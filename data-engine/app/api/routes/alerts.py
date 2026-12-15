@@ -585,15 +585,17 @@ def _triage_rows(alerts, companies, events, relevance=None):
 
     relevance = {} if relevance is None else relevance
     rows = []
+    is_off_topic = None
     for alert in alerts:
         company = companies.get(alert.company_id)
         event = events.get((alert.metadata_ or {}).get("news_event_id"))
         if event and company and alert.alert_type in TRIAGED_NEWS_TYPES:
-            from app.api.routes.news import _is_off_topic
+            if is_off_topic is None:
+                from app.api.routes.news import _is_off_topic as is_off_topic
 
             key = (event.id, company.id)
             if key not in relevance:
-                relevance[key] = _is_off_topic(event, company)
+                relevance[key] = is_off_topic(event, company)
             if relevance[key]:
                 continue
         rows.append(_triage_row(alert, company, event))
@@ -725,7 +727,7 @@ def _alert_sample(db, statement, now, limit):
     return representatives, {a.id: a for a in batch}, companies, events
 
 
-def _alert_projection(db, statement, now):
+def _compute_alert_projection(db, statement, now):
     """Triaje exacto de la campana y la bandeja, sin hidratar todo el histórico.
 
     Se proyectan solo las columnas necesarias. Se reutilizan las relaciones
@@ -739,12 +741,102 @@ def _alert_projection(db, statement, now):
         ResearchAlert.metadata_, ResearchAlert.snoozed_until,
         ResearchAlert.last_triggered_at, ResearchAlert.created_at,
     )
-    for batch in db.execute(candidates.execution_options(yield_per=1000)).partitions():
+    # Lotes de 5.000: con 1.000, las ~38.000 abiertas visibles de producción
+    # (medido 2026-12-15) pagaban ~76 consultas IN de relaciones por lectura;
+    # la metadata media es de 139 B, así que el lote grande no tensiona RAM.
+    for batch in db.execute(candidates.execution_options(yield_per=5000)).partitions():
         companies, events = _alert_relations(db, batch, companies, events)
         if len(relevance) > 2000:
             relevance.clear()
         rows.extend(_triage_rows(batch, companies, events, relevance))
     return triage(rows, now), companies, events
+
+
+# --- Proyección abierta cacheada con singleflight + SWR -------------------
+# Medido en producción (2026-12-15): 51.685 alertas abiertas (~38.000
+# visibles) y cada GET /alerts/open-count o bandeja prioritaria las triaba
+# TODAS en Python: 11 s en vacío, 105 s bajo contención, con el único proceso
+# uvicorn al 101 % de CPU y /health/ready tardando 9,3 s. La campana sondea
+# en bucle y cada sondeo concurrente repetía el escaneo entero (stampede
+# sobre el GIL y el pool). La campana ya cachea su conteo 60 s
+# (_SingleFlightTTLCache), pero la bandeja prioritaria seguía pagando el
+# escaneo entero en cada carga y el recálculo de la campana no compartía
+# nada con ella. Ahora la proyección canónica «open» se calcula
+# una sola vez por tenant y se sirve de memoria:
+# - Huella de pertenencia (count/max/sum de id sobre el mismo statement,
+#   ~54 ms medidos en prod frente a 11 s): cualquier alta/baja/ack/snooze
+#   cambia la huella y la siguiente lectura recalcula; no hay ventana en la
+#   que la campana cuente un conjunto ya distinto.
+# - TTL de 60 s solo acota lo que la huella no ve (severidad efectiva por
+#   edad, titular editado en la noticia enlazada).
+# - Singleflight: un hilo recalcula; el resto sirve la copia anterior
+#   (stale-while-revalidate) o, en frío sin copia, espera soltando antes su
+#   conexión del pool (rollback: en un GET no hay nada que perder) para no
+#   convertir la espera en presión sobre el pool.
+# Solo se cachean los representantes (dataclasses planas, sin sesión); las
+# relaciones ORM de la página elegida se cargan frescas en cada lectura.
+_PROJECTION_TTL_S = 60.0
+_projection_cache: dict = {}
+_projection_locks: dict = {}
+_projection_guard = threading.Lock()
+
+
+def _projection_fingerprint(db, statement) -> tuple:
+    row = db.execute(
+        statement.with_only_columns(
+            func.count(), func.max(ResearchAlert.id), func.sum(ResearchAlert.id),
+        ).order_by(None)
+    ).one()
+    return (row[0], row[1], row[2])
+
+
+def _alert_projection(db, statement, now, *, cache_scope=None):
+    tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
+    if cache_scope is None or tenant_id is None:
+        return _compute_alert_projection(db, statement, now)
+    # La clave incluye el bind: en producción es el único engine; en tests
+    # cada sesión efímera tiene el suyo y nunca hereda la copia de otra BD.
+    key = (db.get_bind(), tenant_id, cache_scope)
+    fingerprint = _projection_fingerprint(db, statement)
+    with _projection_guard:
+        entry = _projection_cache.get(key)
+        lock = _projection_locks.setdefault(key, threading.Lock())
+    if entry is not None and entry[0] == fingerprint and entry[1] > now.timestamp():
+        return list(entry[2]), {}, {}
+    if not lock.acquire(blocking=False):
+        if entry is not None:
+            # Otro hilo ya recalcula: servir la copia anterior es mejor que
+            # encolar otro escaneo de 38.000 filas tras el GIL.
+            return list(entry[2]), {}, {}
+        # Frío sin copia: esperar sin retener conexión del pool.
+        db.rollback()
+        lock.acquire()
+        try:
+            with _projection_guard:
+                entry = _projection_cache.get(key)
+            if entry is not None:
+                return list(entry[2]), {}, {}
+        finally:
+            lock.release()
+        return _alert_projection(db, statement, now, cache_scope=cache_scope)
+    try:
+        # Releer bajo el lock: otro hilo pudo refrescar entre la huella y aquí.
+        with _projection_guard:
+            entry = _projection_cache.get(key)
+        if entry is not None and entry[0] == fingerprint and entry[1] > now.timestamp():
+            return list(entry[2]), {}, {}
+        representatives, companies, events = _compute_alert_projection(db, statement, now)
+        with _projection_guard:
+            if len(_projection_cache) > 32:
+                _projection_cache.clear()
+                _projection_locks.clear()
+            _projection_cache[key] = (
+                fingerprint, now.timestamp() + _PROJECTION_TTL_S, representatives,
+            )
+            _projection_locks[key] = lock
+        return list(representatives), companies, events
+    finally:
+        lock.release()
 
 
 def _open_counts(representatives, now):
@@ -854,7 +946,7 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
     def _compute() -> OpenAlertsCountOut:
         now = datetime.now(UTC)
         statement = _visible_alerts(db, now, status="open")
-        representatives, _, _ = _alert_projection(db, statement, now)
+        representatives, _, _ = _alert_projection(db, statement, now, cache_scope="open")
         return _open_counts(representatives, now)
 
     tenant_id = db.info.get("tenant_id")
@@ -912,7 +1004,10 @@ def _inbox_page(
     if sample:
         representatives, by_id, companies, news_events = _alert_sample(db, statement, now, limit)
     else:
-        representatives, companies, news_events = _alert_projection(db, statement, now)
+        representatives, companies, news_events = _alert_projection(
+            db, statement, now,
+            cache_scope="open" if priority_projection else None,
+        )
     open_count = _open_counts(representatives, now)
     total = open_count.open if priority_projection else len(representatives)
     # Cero pendientes termina la revisión; el historial requiere una petición
