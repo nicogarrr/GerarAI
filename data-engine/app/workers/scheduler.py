@@ -930,7 +930,7 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         from app.services.error_watcher import run_job as run_error_watcher
 
         _register(scheduler, run_error_watcher, "interval", job_id="error_watcher", minutes=5)
-    # Retencion de error_events: apagada por defecto y en simulacro al encenderla.
+    # Retencion de error_events: encendida por defecto solo en simulacro.
     if get_settings().error_events_retention_enabled:
         from app.services.error_events_retention import run_job as run_error_events_retention
 
