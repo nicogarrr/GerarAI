@@ -48,6 +48,12 @@ export interface Alert {
      *  «margen_seguridad_pct», «metrica:roic»…): decide con cuántos
      *  decimales se muestra el umbral en /alerts. */
     targetMetric?: string | null;
+    /** Origen guardado por el motor (metadata.source): «user» si la creó
+     *  el usuario, «thesis» si la sincronizó una tesis, otro valor si la
+     *  generó el sistema; null en reglas heredadas sin origen. Sin este
+     *  dato la lista mezclaba cientos de reglas automáticas con las
+     *  propias y no había forma de filtrar el ruido. */
+    source?: string | null;
 }
 
 export interface CreateAlertInput {
@@ -77,6 +83,7 @@ type ResearchAlertRule = {
     metadata: {
         ticker?: string;
         snoozed_until?: string | null;
+        source?: string | null;
     };
 };
 
@@ -106,6 +113,9 @@ function toAlert(alert: ResearchAlertRule): Alert {
         ruleType: alert.rule_type,
         targetDescription: alert.target?.description ?? null,
         targetMetric: alert.target?.metric ?? null,
+        source: typeof alert.metadata?.source === 'string' && alert.metadata.source.trim()
+            ? alert.metadata.source.trim()
+            : null,
     };
 }
 
