@@ -282,7 +282,7 @@ export function RecommendationsRanking({
                     </span>
                   ) : null}
                   {isExtremeUpside(rec) ? (
-                    <span className="ml-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-200 ring-1 ring-inset ring-amber-500/30">
+                    <span className="ml-1 rounded-full bg-gray-800 px-2 py-0.5 text-xs font-medium text-gray-400 ring-1 ring-inset ring-gray-700/60">
                       {t('recommendations.row.extremeIndicative')}
                     </span>
                   ) : null}
