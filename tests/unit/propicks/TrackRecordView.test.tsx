@@ -63,13 +63,13 @@ describe('ProPicks track record display',()=>{
   expect(await screen.findByText('sin precio de salida')).toBeVisible();expect(screen.getByText(/Serie de SPY sin datos todavía/)).toBeVisible();
   expect(screen.queryByText(/pendiente \(/)).not.toBeInTheDocument();expect(within(screen.getByRole('row',{name:/^ZERO/})).getByText('0,0 %')).toBeVisible();
  });
- it('divisa no declarada: importes N/D con motivo, sin número pelado ni símbolo vacío; con divisa válida se formatea',async()=>{
+ it('divisa no declarada: importes N/D y motivo una sola vez, sin número pelado ni símbolo vacío; con divisa válida se formatea',async()=>{
   mocks.load.mockResolvedValue(data([
    pick({ticker:'SINDIV',currency:null,entry_price:93.9,current_price:95.1,horizon_date:null}),
    pick({ticker:'CONDIV',currency:'USD',entry_price:93.9,current_price:95.1,horizon_date:null}),
   ]));const {container}=render(<TrackRecordView/>);
   const sin=within(await screen.findByRole('row',{name:/^SINDIV/}));
-  expect(sin.getAllByText(/N\/D \(divisa no declarada\)/).length).toBe(2);expect(container.textContent).not.toMatch(/NaN|undefined|null/);
+  expect(sin.getAllByText(/N\/D/).length).toBe(2);expect(screen.getAllByText(/Precios en N\/D: la selección congelada no declara divisa/)).toHaveLength(1);expect(container.textContent).not.toMatch(/NaN|undefined|null/);
   expect(screen.getByRole('row',{name:/^SINDIV/})).not.toHaveTextContent('93.9');
   expect(screen.getByRole('row',{name:/^CONDIV/})).toHaveTextContent(/93,90/);expect(screen.getByRole('row',{name:/^CONDIV/})).not.toHaveTextContent('divisa no declarada');
  });
@@ -101,11 +101,11 @@ describe('ProPicks track record display',()=>{
   if(late) vi.useFakeTimers();
   try {
    fireEvent.click(refresh);
-   if(late) await act(async()=>{await vi.advanceTimersByTimeAsync(30_000);});
+   if(late) await act(async()=>{await vi.advanceTimersByTimeAsync(35_000);});
   } finally {
    if(late) vi.useRealTimers();
   }
-  expect(await screen.findByRole('alert')).toHaveTextContent(failure==='timeout'?/30 segundos/:/No se pudo cargar el histórico/);
+  expect(await screen.findByRole('alert')).toHaveTextContent(failure==='timeout'?/35 segundos/:/No se pudo cargar el histórico/);
   expect(screen.queryByRole('list',{name:'Límites de medición'})).not.toBeInTheDocument();
   expect(screen.queryByText('ANTERIOR')).not.toBeInTheDocument();
   expect(screen.queryByText(/Histórico corto/)).not.toBeInTheDocument();
@@ -193,5 +193,21 @@ describe('ProPicks track record display',()=>{
   render(<TrackRecordView/>);
   expect(await screen.findByText(/2026-01: 20 pasaron de 100/)).toBeVisible();
   expect(screen.getAllByText(/pasaron de/)).toHaveLength(1);
+ });
+
+ it('855 filas: pinta una página, N/D sin duplicar y fecha de cálculo visible',async()=>{
+  const picks=Array.from({length:855},(_,i)=>pick({ticker:`T${i}`,currency:null,entry_price:10,current_price:11,pct_since_entry:null,pct_since_entry_usd:null,spy_pct_since_entry:null,horizon_date:null}));
+  mocks.load.mockResolvedValue(data(picks,{generated_at:'2026-12-15T10:00:00+00:00'}));
+  render(<TrackRecordView/>);
+  expect(await screen.findByText(/Ver tabla completa \(855 filas\)/)).toBeVisible();
+  expect(screen.getByTestId('track-record-generated-at')).toHaveTextContent(/Calculado el/);
+  fireEvent.click(screen.getByText(/Ver tabla completa/));
+  const table=screen.getByRole('table');
+  expect(within(table).getAllByRole('row')).toHaveLength(51);
+  expect(screen.queryByText('T854')).not.toBeInTheDocument();
+  expect(table.textContent).not.toContain('SPY —');
+  expect(screen.getAllByText(/Precios en N\/D/)).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button',{name:/Ver más filas \(50 de 855\)/}));
+  expect(within(table).getAllByRole('row')).toHaveLength(101);
  });
 });
