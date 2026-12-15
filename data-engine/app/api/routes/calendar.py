@@ -34,6 +34,20 @@ async def _empty_connector() -> dict:
     return {"status": "ok", "events": [], "errors": []}
 
 
+# Presupuesto total de /catalysts: el esqueleto de la pagina se declara
+# vencido a los 15 s y el cliente corta a los 14 s sin reintento
+# (lib/actions/catalysts.actions.ts). Sin deadline propio, tres idas al
+# pool de hilos para el alcance + un gather sin cota (BD local lenta)
+# dejaban la pagina en esqueleto/error >20 s sin eventos. Con deadline,
+# lo ya resuelto se conserva y lo pendiente se declara incompleto.
+CATALYSTS_SCOPE_BUDGET_S = 4.0
+CATALYSTS_SOURCES_BUDGET_S = 8.5
+
+
+def _unavailable_source() -> dict:
+    return {"status": "unavailable", "events": [], "errors": ["deadline del calendario agotado"]}
+
+
 def _plus_days(start: date, days: int) -> date:
     """``start + days`` o 400: ``desde=9999-12-31`` desbordaba ``date`` (500)."""
     try:
@@ -173,14 +187,40 @@ async def catalysts_calendar(
     start = desde or _madrid_today()
     end = hasta or _plus_days(start, 14)
     start, end = _resolve_range(start, end)
-    # held_tickers y pending_actions son sqlalchemy sincrono: hilo del pool.
-    held, held_us = await run_in_threadpool(catalyst_service.held_tickers, db)
-    # Pieza 5: el calendario de resultados tambien cubre la watchlist (lineas
-    # US), etiquetadas con origin="watchlist"; la cartera gana el origen.
-    # Una sola consulta para ambas listas (antes la misma, dos veces).
-    watch_us, watch_all = await run_in_threadpool(
-        catalyst_service.watchlist_tickers_both, db, held, held_us
-    )
+
+    def _scope():
+        # Alcance completo en UNA ida al pool (antes tres esperas en serie
+        # a la cola del pool, cada una sin cota): cartera, watchlist y
+        # fichas US para EDGAR, secuencial sobre la misma Session.
+        held_, held_us_ = catalyst_service.held_tickers(db)
+        # Pieza 5: el calendario de resultados tambien cubre la watchlist
+        # (lineas US), etiquetadas con origin="watchlist"; la cartera gana
+        # el origen.
+        watch_us_, watch_all_ = catalyst_service.watchlist_tickers_both(db, held_, held_us_)
+        listings_ = (
+            catalyst_service.company_listings_by_ticker(db, held_us_) if held_us_ else {}
+        )
+        return held_, held_us_, watch_us_, watch_all_, listings_
+
+    try:
+        held, held_us, watch_us, watch_all, filing_listings = await asyncio.wait_for(
+            run_in_threadpool(_scope), timeout=CATALYSTS_SCOPE_BUDGET_S
+        )
+    except TimeoutError:
+        # Hueco honesto y fechado: no se afirma "sin cartera" ni "0
+        # eventos"; el rango va en la respuesta y el estado lo declara.
+        return {
+            "status": "unavailable",
+            "desde": start.isoformat(),
+            "hasta": end.isoformat(),
+            "stale_days": [],
+            "incomplete_sources": ["earnings", "dividends", "filings"],
+            "held_count": 0,
+            "watchlist_count": 0,
+            "count": 0,
+            "events": [],
+            "errors": ["deadline del calendario agotado al leer cartera y watchlist"],
+        }
     if not held and not watch_all:
         return {
             "status": "ok",
@@ -203,35 +243,61 @@ async def catalysts_calendar(
             catalyst_service.upcoming_dividend_records(db, held | watch_all, start, end),
         )
 
+    local_incomplete = False
     if held_us or watch_us:
-        filing_listings = await run_in_threadpool(
-            catalyst_service.company_listings_by_ticker, db, held_us
-        )
         # Las lecturas locales corren DURANTE la espera a NASDAQ/SEC (antes
         # se sumaban despues del gather: con el proveedor lento eran
-        # segundos de BD en serie tras ~8 s de red).
-        earnings, dividends, filings, (pending_actions, dividend_records) = (
-            await asyncio.gather(
-                calendar_connector.fetch_earnings_range(start, end),
-                # El ex-dividendo de una empresa seguida no depende de tener
-                # otra posición US. NASDAQ cubre ambas listas, SEC solo cartera.
-                calendar_connector.fetch_dividends_range(start, end),
-                # Mismo deadline que NASDAQ: van en paralelo, asi la ruta entera
-                # cabe en ~8 s. Con 20 s (presupuesto propio de EDGAR) una SEC
-                # caida retenia la respuesta 20 s y el cliente (15 s) la cortaba:
-                # la pagina perdia tambien lo que si habia (acciones, dividendos).
+        # segundos de BD en serie tras ~8 s de red). Todo el bloque tiene
+        # deadline: lo resuelto se conserva, lo pendiente se declara
+        # incompleto en vez de retener la pagina hasta el error del cliente.
+        tasks = {
+            "earnings": asyncio.ensure_future(
+                calendar_connector.fetch_earnings_range(start, end)),
+            # El ex-dividendo de una empresa seguida no depende de tener
+            # otra posición US. NASDAQ cubre ambas listas, SEC solo cartera.
+            "dividends": asyncio.ensure_future(
+                calendar_connector.fetch_dividends_range(start, end)),
+            # Mismo deadline que NASDAQ: van en paralelo. Con 20 s
+            # (presupuesto propio de EDGAR) una SEC caida retenia la
+            # respuesta 20 s y el cliente la cortaba: la pagina perdia
+            # tambien lo que si habia (acciones, dividendos).
+            "filings": asyncio.ensure_future(
                 catalyst_service.fetch_filing_deadlines(
                     held_us, start, end, budget_seconds=calendar_connector.RANGE_DEADLINE_S,
                     listings=filing_listings,
                 )
                 if held_us
-                else _empty_connector(),
-                run_in_threadpool(_local_reads),
-            )
+                else _empty_connector()
+            ),
+            "local": asyncio.ensure_future(run_in_threadpool(_local_reads)),
+        }
+        done, pending = await asyncio.wait(
+            tasks.values(), timeout=CATALYSTS_SOURCES_BUDGET_S
         )
+        for task in pending:
+            task.cancel()
+        resolved = {
+            name: (task.result() if task in done and not task.cancelled()
+                   and task.exception() is None else None)
+            for name, task in tasks.items()
+        }
+        earnings = resolved["earnings"] or _unavailable_source()
+        dividends = resolved["dividends"] or _unavailable_source()
+        filings = resolved["filings"] or _unavailable_source()
+        if resolved["local"] is None:
+            local_incomplete = True
+            pending_actions, dividend_records = [], []
+        else:
+            pending_actions, dividend_records = resolved["local"]
     else:  # sin posiciones ni seguimiento US no hay nada que cruzar con NASDAQ/EDGAR: no se les pregunta
         earnings = dividends = filings = {"status": "ok", "events": [], "errors": []}
-        pending_actions, dividend_records = await run_in_threadpool(_local_reads)
+        try:
+            pending_actions, dividend_records = await asyncio.wait_for(
+                run_in_threadpool(_local_reads), timeout=CATALYSTS_SOURCES_BUDGET_S
+            )
+        except TimeoutError:
+            local_incomplete = True
+            pending_actions, dividend_records = [], []
     events = catalyst_service.build_catalysts(
         held=held,
         held_us=held_us,
@@ -255,8 +321,14 @@ async def catalysts_calendar(
         "dividends": dividends["status"],
         "filings": filings["status"],
     }
+    # La BD local caida no convierte un "todo no disponible" en parcial.
+    local_status = (
+        "ok" if not local_incomplete
+        else "unavailable" if all(s == "unavailable" for s in statuses.values())
+        else "partial"
+    )
     return {
-        "status": catalyst_service.combine_status(*statuses.values()),
+        "status": catalyst_service.combine_status(*statuses.values(), local_status),
         "incomplete_sources": [name for name, status in statuses.items() if status != "ok"],
         "desde": start.isoformat(),
         "hasta": end.isoformat(),
@@ -264,7 +336,10 @@ async def catalysts_calendar(
         "watchlist_count": len(watch_all),
         "count": len(events),
         "events": events,
-        "errors": earnings["errors"] + dividends["errors"] + filings["errors"],
+        "errors": earnings["errors"] + dividends["errors"] + filings["errors"] + (
+            ["deadline del calendario agotado al leer acciones y dividendos guardados"]
+            if local_incomplete else []
+        ),
         "stale_days": sorted(set(earnings.get("stale_days", []) + dividends.get("stale_days", []))),
     }
 
