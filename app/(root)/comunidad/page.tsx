@@ -180,7 +180,7 @@ export default async function CommunityHubPage() {
             ? t('research.forum.identity', { name: publicUsername })
             : (<>
                 {t('research.forum.usernameHint')}{' '}
-                <Link className="text-teal-300 underline hover:text-teal-200" href="/settings/perfil" prefetch={false}>
+                <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/settings/perfil#username" prefetch={false}>
                   {t('research.forum.chooseUsername')}
                 </Link>
               </>)}
@@ -382,9 +382,14 @@ export default async function CommunityHubPage() {
             <p className="min-w-0 flex-1 text-sm text-gray-400">
               {t('research.forum.hubWatchlistEmpty')}
             </p>
-            <Link className={`${ACTION_CHIP} shrink-0`} href="/screener" prefetch={false}>
-              {t('nav.screener')}
-            </Link>
+            {/* Sin actividad en ningún sitio, la sección tranquila de arriba
+                ya lleva la única CTA a Screener: repetirla aquí era la
+                duplicada que vio la auditoría con la comunidad vacía. */}
+            {!noActivityAnywhere && (
+              <Link className={`${ACTION_CHIP} shrink-0`} href="/screener" prefetch={false}>
+                {t('nav.screener')}
+              </Link>
+            )}
           </div>
         ) : (
           <>
