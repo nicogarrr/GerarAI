@@ -300,3 +300,70 @@ def test_toponimo_homonimo_no_cita_a_la_empresa_bn():
     assert company_is_relevant(
         *bn, headline="Brookfield Corporation reports earnings",
         summary="Brookfield Corporation. Brookfield. Brookfield.")
+
+
+def test_ruido_no_rescatado_por_boilerplate_del_resumen():
+    # La coletilla genérica del agregador no convierte una reseña/suceso
+    # asociado a la empresa en noticia financiera.
+    assert nonfinancial_noise_reason(
+        headline="Microsoft Xbox game review: a stunning adventure",
+        summary="Microsoft shares rose this quarter, analysts said.",
+    ) == "game_entertainment_review"
+    assert nonfinancial_noise_reason(
+        headline="Man killed in crash near Apple store",
+        summary="Apple stock was little changed in the market.",
+    ) == "tragedy_incident_noise"
+    # Hecho material específico en el resumen sí rescata.
+    assert nonfinancial_noise_reason(
+        headline="Fire at TSMC plant", summary="Production halted after the fire.",
+    ) is None
+    assert nonfinancial_noise_reason(
+        headline="Career expert shares tips for graduates",
+    ) == "lifestyle_noise"
+
+
+def test_toponimo_formas_locales_bn():
+    bn = ("BN", "Brookfield Corporation")
+    for headline in (
+        "Brookfield, Wis. approves new library",
+        "Brookfield (Wisconsin) road work starts Monday",
+        "Brookfield, Waukesha County zoning vote",
+        "Brookfield residents oppose new development",
+        "Downtown Brookfield hosts summer festival",
+        "Brookfield-area students win science prize",
+    ):
+        assert not headline_cites_company(*bn, headline), headline
+    assert headline_cites_company(*bn, "Brookfield Corporation raises dividend")
+
+
+def test_fuente_baja_calidad_no_pinta_materialidad_alta():
+    assert effective_materiality(
+        9, headline="Apple earnings beat", source_tier="tier_8_social",
+    ) == 2.0
+    assert effective_materiality(
+        9, headline="Apple earnings beat", source_tier="tier_unknown",
+    ) == 4.0
+    assert effective_materiality(
+        9, headline="Apple earnings beat", source_trust_score=0.25,
+    ) == 2.0
+    assert effective_materiality(
+        9, headline="Apple earnings beat",
+        source_tier="tier_4_reputable_media", source_trust_score=0.72,
+    ) == 9.0
+    # Sin tier/trust conocidos no se inventa cap (legacy).
+    assert effective_materiality(9, headline="Apple earnings beat") == 9.0
+
+
+def test_orden_hora_y_materialidad_coherentes():
+    # Dentro de la misma hora manda la materialidad efectiva; lo de ayer
+    # nunca supera a lo de hoy por score.
+    critico_ayer = news_display_rank_key(8, datetime(2026, 12, 14, 23, 59, tzinfo=UTC), 1)
+    bajo_hoy = news_display_rank_key(2, datetime(2026, 12, 15, 0, 1, tzinfo=UTC), 2)
+    assert bajo_hoy > critico_ayer
+    material_antes = news_display_rank_key(8, datetime(2026, 12, 15, 9, 5, tzinfo=UTC), 3)
+    menor_despues = news_display_rank_key(2, datetime(2026, 12, 15, 9, 55, tzinfo=UTC), 4)
+    assert material_antes > menor_despues
+    # A igual hora y materialidad, lo más reciente primero.
+    assert menor_despues > news_display_rank_key(
+        2, datetime(2026, 12, 15, 9, 10, tzinfo=UTC), 5,
+    )
