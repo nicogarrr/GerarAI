@@ -25,13 +25,16 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
     const ti = useT();
     const [summary, setSummary] = useState<AlertBacklogSummary | null>(null);
     const [busy, setBusy] = useState(false);
+    const [refreshFailed, setRefreshFailed] = useState(false);
     const [confirm, setConfirm] = useState<'archive' | 'pause' | null>(null);
 
     const reload = async () => {
         try {
             setSummary(await getAlertBacklogSummary());
+            setRefreshFailed(false);
         } catch {
             setSummary(null);
+            setRefreshFailed(true);
         }
     };
 
@@ -42,6 +45,25 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
             .catch(() => { if (!cancelled) setSummary(null); });
         return () => { cancelled = true; };
     }, []);
+
+    if (refreshFailed) {
+        return (
+            <section aria-label={ti('alerts.backlog.title')} className="mb-4 rounded-lg border border-gray-700/50 bg-surface-2 p-3">
+                <p role="alert" className="text-sm text-gray-200">{ti('ui.system.failedDetail')}</p>
+                <Button type="button" variant="outline" className="mt-2 min-h-11" disabled={busy} aria-busy={busy} onClick={async () => {
+                    if (busy) return;
+                    setBusy(true);
+                    try {
+                        await reload();
+                    } finally {
+                        setBusy(false);
+                    }
+                }}>
+                    {ti('common.actions.retry')}
+                </Button>
+            </section>
+        );
+    }
 
     if (!summary) return null;
 

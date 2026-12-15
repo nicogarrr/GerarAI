@@ -38,6 +38,8 @@ export type ThesisCommentItem = {
   mine: boolean;
   // Fase 3: la identidad del autor nunca viaja; solo si la sigues (false en lo propio).
   followed?: boolean;
+  like_count?: number;
+  my_like?: boolean;
   status: 'visible' | 'hidden' | 'removed' | string;
   label: string;
 };

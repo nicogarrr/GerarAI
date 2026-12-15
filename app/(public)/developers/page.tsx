@@ -22,10 +22,10 @@ const ENDPOINTS: Array<[string, string]> = [
     ['GET /api/v1/companies/{ticker}/valuation', 'valuation:read'],
     ['GET /api/v1/companies/{ticker}/thesis?include_markdown=false', 'thesis:read'],
     ['GET /api/v1/portfolio', 'portfolio:read'],
-    ['GET /api/v1/watchlist', 'watchlist:read'],
+    ['GET /api/v1/watchlist?limit=&offset=', 'watchlist:read'],
     ['GET /api/v1/screener/screens', 'screener:read'],
     ['GET /api/v1/screener/screens/{id}/matches', 'screener:read'],
-    ['GET /api/v1/openapi.json', '—'],
+    ['GET /api/v1/openapi.json?format=raw', '—'],
 ];
 
 const CURL = `export GERARAI_API_KEY="gerar_live_…"
@@ -47,6 +47,14 @@ response = requests.get(
     timeout=15,
 )
 print(response.json()["data"]["posiciones"])`;
+
+const CLI = `git clone https://github.com/nicogarrr/GerarAI.git
+cd GerarAI && npm install -g ./cli
+gerarai key set gerar_live_…
+gerarai doctor
+gerarai whoami
+gerarai valuation NVDA MSFT --json
+gerarai screens && gerarai screen 1 --limit 20`;
 
 function CodeBlock({ title, code }: { title: string; code: string }) {
     return (
@@ -105,7 +113,7 @@ export default async function DevelopersPage() {
                     ))}
                 </ul>
                 <a
-                    href="/api/v1/openapi.json"
+                    href="/api/v1/openapi.json?format=raw"
                     className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-base font-medium text-gray-100 hover:border-teal-500/50"
                 >
                     {t('settings.developers.openapiCta')}
@@ -122,6 +130,14 @@ export default async function DevelopersPage() {
                 <CodeBlock title={t('settings.developers.curlTitle')} code={CURL} />
                 <CodeBlock title={t('settings.developers.jsTitle')} code={JAVASCRIPT} />
                 <CodeBlock title={t('settings.developers.pythonTitle')} code={PYTHON} />
+            </section>
+
+            <section className={`${section} flex flex-col gap-5`}>
+                <div>
+                    <h2 className={heading}>{t('settings.developers.cliTitle')}</h2>
+                    <p className={body}>{t('settings.developers.cliText')}</p>
+                </div>
+                <CodeBlock title={t('settings.developers.cliCodeTitle')} code={CLI} />
             </section>
 
             <section className={section}>

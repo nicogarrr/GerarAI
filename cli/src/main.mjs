@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import { CliError, createClient } from './client.mjs';
 import { COMMANDS, SilentExit } from './commands.mjs';
-import { loadConfig, trimSlash } from './config.mjs';
+import { ConfigError, loadConfig } from './config.mjs';
 
 export const VERSION = '0.2.0';
 
@@ -102,12 +102,12 @@ async function promptSecret(question) {
 export async function run(argv, { env = process.env, out = console.log, err = console.error, fetchImpl } = {}) {
     const { args, flags } = parseArgs(argv);
     const [command, ...rest] = args;
-    if (!command || flags.help || command === 'help') {
-        out(HELP);
-        return 0;
-    }
     if (flags.version || command === 'version') {
         out(VERSION);
+        return 0;
+    }
+    if (!command || flags.help || command === 'help') {
+        out(HELP);
         return 0;
     }
     const handler = COMMANDS[command];
@@ -116,8 +116,9 @@ export async function run(argv, { env = process.env, out = console.log, err = co
         return 2;
     }
     try {
-        const config = loadConfig(env);
-        if (flags['base-url']) config.baseUrl = trimSlash(flags['base-url']);
+        const [action, field, value] = rest;
+        const repairingBase = command === 'config' && action === 'set' && field === 'base-url' && value;
+        const config = loadConfig(env, repairingBase ? value : flags['base-url']);
         const timeoutMs = flags.timeout ? Number(flags.timeout) * 1000 : 30_000;
         if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new CliError('--timeout debe ser segundos > 0.');
         const ctx = {
@@ -129,13 +130,14 @@ export async function run(argv, { env = process.env, out = console.log, err = co
             promptSecret,
             client: createClient(config, { timeoutMs, ...(fetchImpl ? { fetchImpl } : {}) }),
         };
-        await handler(ctx, rest, flags);
-        return process.exitCode ?? 0;
+        const status = await handler(ctx, rest, flags);
+        return status ?? process.exitCode ?? 0;
     } catch (error) {
         if (error instanceof SilentExit) return 0;
-        if (error instanceof CliError) {
+        if (error instanceof CliError || error instanceof ConfigError) {
             err(`Error: ${error.message}`);
             if (error.hint) err(`  → ${error.hint}`);
+            if (error instanceof ConfigError) err('  → Corrige el origen con «gerarai config set base-url <url>» o usa «--base-url <url>» para una sola ejecución.');
             return 1;
         }
         err(`Error inesperado: ${error?.message ?? error}`);

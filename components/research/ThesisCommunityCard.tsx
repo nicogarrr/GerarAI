@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ThumbsUp, Flag, Pencil, Trash2, UserPlus, UserCheck } from 'lucide-react';
+import { ThumbsUp, Flag, Heart, Pencil, Trash2, UserPlus, UserCheck } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import {
   castThesisVote,
@@ -17,6 +17,7 @@ import {
   type ThesisVotesSummary,
   unfollowCommentAuthor,
 } from '@/lib/actions/thesis-community.actions';
+import { toggleThesisCommentLike } from '@/lib/actions/thesis-social.actions';
 import { updateUsername } from '@/lib/actions/username.actions';
 import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
 
@@ -99,6 +100,21 @@ export function ThesisCommunityCard({
       setItems((prev) => prev.map((entry) => (entry.id === item.id ? { ...entry, followed } : entry)));
     } else if (result.status === 404) {
       setError(t('ui.thesisCommunity.followNotFound'));
+    } else {
+      fail(result);
+    }
+    setPending(false);
+  };
+
+  const toggleLike = async (item: ThesisCommentItem) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    const result = await toggleThesisCommentLike(item.id);
+    if (result.ok) {
+      setItems((prev) => prev.map((entry) => (entry.id === item.id
+        ? { ...entry, my_like: result.data.liked, like_count: result.data.like_count }
+        : entry)));
     } else {
       fail(result);
     }
@@ -325,6 +341,25 @@ export function ThesisCommunityCard({
                     </div>
                   ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {item.status === 'visible' ? (
+                        <button
+                          type="button"
+                          aria-pressed={item.my_like === true}
+                          aria-label={t(item.my_like ? 'ui.thesisSocial.liked' : 'ui.thesisSocial.like')}
+                          disabled={pending}
+                          onClick={() => toggleLike(item)}
+                          className={`flex min-h-11 min-w-11 items-center justify-center gap-1 rounded-lg border px-3 text-sm font-medium disabled:opacity-50 ${
+                            item.my_like
+                              ? 'border-teal-600 bg-teal-950/40 text-teal-200'
+                              : 'border-gray-700 text-gray-200 hover:border-gray-500'
+                          }`}
+                          data-testid={`thesis-comment-like-${item.id}`}
+                        >
+                          <Heart aria-hidden="true" className="h-4 w-4" />
+                          {item.my_like ? t('ui.thesisSocial.liked') : t('ui.thesisSocial.like')}
+                          {(item.like_count ?? 0) > 0 ? <span className="tabular-nums">{item.like_count}</span> : null}
+                        </button>
+                      ) : null}
                       {item.status === 'visible' ? (
                         <button
                           type="button"

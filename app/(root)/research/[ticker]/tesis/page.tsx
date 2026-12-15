@@ -47,7 +47,9 @@ import { NOT_VALUABLE, researchValuability, visiblePublishedThesisRating } from 
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
 import { getThesisTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
+import { ThesisSocialPanel } from '@/components/research/ThesisSocialPanel';
 import { getThesisComments, getThesisVotes } from '@/lib/actions/thesis-community.actions';
+import { getThesisSocialState } from '@/lib/actions/thesis-social.actions';
 import { redirect } from 'next/navigation';
 
 export const dynamic = 'force-dynamic';
@@ -249,6 +251,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // Comunidad (votos y comentarios): igual, null si el backend no responde.
   const communityVotesRead = getThesisVotes(ticker);
   const communityCommentsRead = getThesisComments(ticker);
+  const socialStateRead = getThesisSocialState(ticker);
   const [snapshotRead, workspace, expertThesis] = await Promise.all([
     // null = 404 «compañía ausente del master» (getResearchCompanySnapshot
     // solo devuelve null ahí); cualquier otro fallo es `failed`. Antes ambos
@@ -279,7 +282,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // funcionando y lo trata como inactivo.
   const shareState = published && !isSharedThesis ? await getThesisShareState(ticker) : null;
   const trackRecord = await trackRecordRead;
-  const [communityVotes, communityComments] = await Promise.all([communityVotesRead, communityCommentsRead]);
+  const [communityVotes, communityComments, socialState] = await Promise.all([communityVotesRead, communityCommentsRead, socialStateRead]);
   // Fuentes por cifra: /versions no las trae; /latest si. Solo se muestran
   // cuando la publicada ES la ultima version: la procedencia de un borrador
   // mas nuevo no describe este documento y afirmarlo seria inventarlo.
@@ -590,6 +593,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               </dl>
               <ThesisTrackRecordCard data={trackRecord} />
               <ThesisCommunityCard ticker={ticker} votes={communityVotes} comments={communityComments} />
+              <ThesisSocialPanel ticker={ticker} state={socialState} />
             </section>
 
             {provenance && provenance.length > 0 ? (

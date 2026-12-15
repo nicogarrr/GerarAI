@@ -19,6 +19,7 @@ from app.services.retention_service import run_retention
 from app.services.thesis_job_service import reconcile_thesis_dispatches
 from app.workers.decision_ledger_actors import refresh_decision_ledger
 from app.workers.dramatiq_app import (
+    archive_alert_backlog,
     backfill_document_kpis,
     backfill_finnhub_profiles,
     backfill_sec_fundamentals,
@@ -882,6 +883,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="alert_rule_evaluation",
         minutes=5,
         jitter=60,
+    )
+    # Poda diaria del backlog seguro de alertas (baja/info >30 días):
+    # sin esto el archivado era solo un botón manual y los hechos
+    # abiertos crecían sin drenar (4.646 en la auditoría 2026-12-15).
+    _register(
+        scheduler,
+        partial(enqueue_for_all_tenants, archive_alert_backlog),
+        "cron",
+        job_id="alert_backlog_archive",
+        hour=4,
+        minute=35,
+        jitter=600,
     )
     # PR-4 insider alert outbox: re-evaluacion frecuente es barata porque
     # la dedupe es por fingerprint (rule_version + tx), nunca por ticker.

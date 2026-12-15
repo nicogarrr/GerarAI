@@ -43,7 +43,9 @@ gerarai alerts
 gerarai search nvidia
 ```
 
-Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`).
+Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`). Con API v1, `valuation` y
+`compare` conservan los resultados y errores por ticker; salen con código `1`
+si alguna consulta falla.
 
 ## Autenticación: API key (recomendada) o sesión
 
@@ -52,9 +54,10 @@ enseña una sola vez; en el servidor solo vive su hash). Elige los scopes que
 necesites: `research:read`, `valuation:read`, `thesis:read`,
 `watchlist:read`, `screener:read` y, solo si quieres la cartera,
 `portfolio:read`. Guárdala con `gerarai key set <clave>` (o la variable
-`GERARAI_API_KEY`): con clave, los comandos de datos usan la API pública v1
-(`/api/v1/*`, solo lectura, límite por clave) y `gerarai whoami` enseña la
-clave y sus scopes. Revocarla en Ajustes la apaga al instante.
+`GERARAI_API_KEY`): los comandos compatibles usan la API pública v1
+(`/api/v1/*`, solo lectura, límite por clave). `gerarai whoami` comprueba
+la clave y muestra sus permisos, no el secreto. Revocarla en Ajustes la apaga
+al instante.
 
 Sin clave, `gerarai login` usa el inicio de sesión correo/contraseña de la
 web (better-auth) y guarda la cookie de sesión en
@@ -80,14 +83,27 @@ Opciones globales: `--json`, `--base-url <url>`, `--timeout <segundos>`,
 
 ## Comandos y endpoints
 
-Con API key, el CLI habla con la API pública v1 de gerarai.es
-(documentada en https://gerarai.es/developers); sin clave, con las rutas de
-sesión de la web. No hay backend expuesto aparte.
+La clave solo se envía a rutas de la API pública v1 y la cookie solo a
+rutas web. `news`, `moat`, `screener` y `alerts` siguen usando rutas web.
+`screen` y `screens` requieren una clave con `screener:read`. El CLI no
+sigue redirecciones. La URL base debe ser el origen final HTTPS de confianza
+sin ruta ni parámetros. HTTP solo se admite en localhost para desarrollo.
+Las credenciales guardadas quedan asociadas al origen donde se guardaron.
+Cambiar la URL base no las transfiere. Los ajustes antiguos sin un origen
+registrado para la clave o la cookie no se usan: vuelve a guardar la clave o
+inicia sesión en el origen de confianza. Si quedó una URL base incompatible,
+usa `gerarai config set base-url <url>` para corregirla sin conexiones, o
+`--base-url <url>` para una sola ejecución. Corregir la URL no activa ni
+reasigna las credenciales antiguas. Las variables `GERARAI_API_KEY` y
+`GERARAI_SESSION_COOKIE` se aplican por decisión tuya a la URL base efectiva;
+úsalas solo con un destino de confianza y no reutilices credenciales reales
+contra servicios de desarrollo.
 
 | Comando | Endpoint |
 | ------- | -------- |
-| `doctor` | `GET /api/health`, `GET /api/backend-status`, `GET /api/v1/me` (con clave) / `GET /api/auth/get-session` |
-| `login` / `logout` / `whoami` | `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`, `GET /api/auth/get-session` |
+| `doctor` | Siempre `GET /api/health` y `GET /api/backend-status`. Comprueba `GET /api/v1/me` si hay clave y `GET /api/auth/get-session` si hay cookie. |
+| `login` / `logout` | `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out` |
+| `whoami` | Con clave `GET /api/v1/me`; sin clave `GET /api/auth/get-session` |
 | `search` | Con clave `GET /api/v1/companies?query=…`; sin clave, populares + cartera + watchlist |
 | `company` | Con clave `GET /api/v1/companies/<ticker>` + `/valuation`; sin clave, cotización extendida + resúmenes |
 | `valuation` / `compare` | Con clave `GET /api/v1/companies/<ticker>/valuation`; sin clave, `GET /api/valuation-summaries?symbols=…` |
@@ -99,8 +115,9 @@ sesión de la web. No hay backend expuesto aparte.
 | `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |
 
-Los errores son claros y con siguiente paso: 401 → `gerarai login`, 404 →
-revisa el ticker o si hay tesis publicada, 429 → espera, 5xx → `doctor`.
+Ante un 401, revisa la clave en v1 o la sesión en las rutas web. Ante un 404,
+revisa el ticker o si hay tesis publicada. Ante un 429, espera antes de
+reintentar; ante un 5xx, usa `gerarai doctor`.
 
 ## Desarrollo
 

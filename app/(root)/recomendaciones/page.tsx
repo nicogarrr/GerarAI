@@ -3,6 +3,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
 import { DegradedState, TimedFallback } from '@/components/ui/degraded-state';
+import { PlainSummary } from '@/components/ui/experience-mode';
 
 import { RecommendationsHistoryPanel } from '@/components/research/RecommendationsHistoryPanel';
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
@@ -60,6 +61,9 @@ export default async function RecomendacionesPage() {
         <p>{t('recommendations.page.propicksNote')}{' '}<Link href="/propicks" className="font-medium text-sky-300 hover:underline">{t('nav.items.propicks')}</Link></p>
         <p>{t('recommendations.page.disclaimer')}</p>
       </InfoTip></h1>
+      <div className="mt-3">
+        <PlainSummary>{t('nav.descriptionsPlain.recomendaciones')}</PlainSummary>
+      </div>
       <Suspense fallback={<RankingSkeleton t={t} />}>
         <RankingStream t={t} />
       </Suspense>

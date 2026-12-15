@@ -6,6 +6,8 @@
  *  Con clave, los comandos de datos usan /api/v1/* y sus scopes.
  */
 
+import { normalizeBaseUrl } from './config.mjs';
+
 export class CliError extends Error {
     constructor(message, { hint = null, status = null } = {}) {
         super(message);
@@ -15,34 +17,79 @@ export class CliError extends Error {
     }
 }
 
-export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } = {}) {
-    async function request(path, { method = 'GET', body = null, accept = 'application/json' } = {}) {
-        const headers = { Accept: accept, 'User-Agent': 'gerarai-cli/0.2.0' };
-        if (config.sessionCookie) headers.Cookie = config.sessionCookie;
-        if (config.apiKey) {
-            headers.Authorization = `Bearer ${config.apiKey}`;
-            headers['X-API-Key'] = config.apiKey;
+function effectiveRequest(baseUrl, path) {
+    const requestedPath = path.split('?', 1)[0];
+    if (!/^\/api\/[a-z][a-z0-9-]*(?:\/|$)/.test(requestedPath) ||
+        /[\\#\s]|%(?:2f|5c|25)/i.test(requestedPath) || path.includes('#')) {
+        throw new CliError('Ruta de API no válida.');
+    }
+    const url = new URL(path, baseUrl);
+    if (url.origin !== baseUrl || url.pathname !== requestedPath) throw new CliError('Ruta de API no válida.');
+    return url;
+}
+
+function hideSecrets(value, config, password) {
+    const cookie = config.sessionCookie;
+    const secrets = [config.apiKey, cookie, password];
+    if (cookie) {
+        for (const pair of cookie.split(';')) {
+            const equals = pair.indexOf('=');
+            if (equals !== -1) secrets.push(pair.slice(equals + 1).trim());
         }
-        let init = { method, headers, signal: AbortSignal.timeout(timeoutMs) };
+    }
+    let safe = typeof value === 'string' ? value : '';
+    const variants = new Set();
+    for (const secret of secrets) {
+        if (typeof secret !== 'string' || !secret) continue;
+        variants.add(secret);
+        try { variants.add(encodeURIComponent(secret)); } catch { /* remove raw value */ }
+    }
+    for (const secret of [...variants].sort((a, b) => b.length - a.length)) {
+        safe = safe.replaceAll(secret, '[oculto]');
+    }
+    return safe.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ').slice(0, 160);
+}
+
+export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } = {}) {
+    const baseUrl = normalizeBaseUrl(config.baseUrl);
+    async function request(path, { method = 'GET', body = null, accept = 'application/json' } = {}) {
+        const url = effectiveRequest(baseUrl, path);
+        const route = url.pathname;
+        const headers = { Accept: accept, 'User-Agent': 'gerarai-cli/0.2.0' };
+        if (isPublicApi(route)) {
+            if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`;
+        } else if (config.sessionCookie) {
+            headers.Cookie = config.sessionCookie;
+        }
+        const init = { method, headers, redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) };
         if (body !== null) {
             headers['Content-Type'] = 'application/json';
-            init = { ...init, body: JSON.stringify(body) };
+            init.body = JSON.stringify(body);
         }
         let response;
         try {
-            response = await fetchImpl(`${config.baseUrl}${path}`, init);
+            response = await fetchImpl(url.href, init);
         } catch (error) {
             if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
-                throw new CliError(`La petición a ${config.baseUrl}${path} superó ${timeoutMs / 1000}s.`, {
+                throw new CliError(`La petición superó ${timeoutMs / 1000}s.`, {
                     hint: 'Reintenta o sube el plazo con --timeout <segundos>.',
                 });
             }
-            throw new CliError(`No se pudo conectar con ${config.baseUrl} (${error?.message ?? error}).`, {
+            throw new CliError('No se pudo conectar con GerarAI.', {
                 hint: 'Comprueba tu conexión y la URL base (gerarai config show).',
             });
         }
-        const text = await response.text();
-        if (!response.ok) throw httpError(response.status, text, path);
+        if (response.status >= 300 && response.status < 400) {
+            throw new CliError(`Redirección HTTP ${response.status} no seguida.`, {
+                status: response.status,
+                hint: 'Configura la URL base final de confianza con «gerarai config set base-url <url>».',
+            });
+        }
+        let text;
+        try { text = await response.text(); } catch { throw new CliError('No se pudo leer la respuesta de GerarAI.'); }
+        if (!response.ok) {
+            throw httpError(response.status, text, route, (detail) => hideSecrets(detail, config, body?.password));
+        }
         return { status: response.status, headers: response.headers, text };
     }
 
@@ -52,11 +99,11 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
         try {
             data = text ? JSON.parse(text) : null;
         } catch {
-            throw new CliError(`Respuesta no-JSON de ${path}: ${text.slice(0, 120)}`, {
+            throw new CliError('GerarAI devolvió una respuesta que no es JSON.', {
                 hint: 'Puede que la URL base no apunte a GerarAI (gerarai doctor).',
             });
         }
-        return unwrapSection(data, path);
+        return unwrapSection(data, effectiveRequest(baseUrl, path).pathname, (detail) => hideSecrets(detail, config));
     }
 
     async function getText(path, accept = 'text/markdown') {
@@ -64,19 +111,19 @@ export function createClient(config, { fetchImpl = fetch, timeoutMs = 30_000 } =
         return text;
     }
 
-    return { request, getJson, getText, baseUrl: config.baseUrl };
+    return { request, getJson, getText, baseUrl };
 }
 
 /** Las secciones del inicio responden {data, error}; se devuelve data y un
  *  error de sección se convierte en CliError legible. */
-export function unwrapSection(data, path = '') {
+export function unwrapSection(data, path = '', redact = (detail) => detail) {
     // API pública v1: {data, meta:{request_id}}.
     if (data && typeof data === 'object' && !Array.isArray(data) && 'data' in data && 'meta' in data) {
         return data.data;
     }
     if (data && typeof data === 'object' && !Array.isArray(data) && 'data' in data && 'error' in data) {
         if (data.error) {
-            throw new CliError(`El servidor devolvió un error de sección en ${path}: ${data.error}`, {
+            throw new CliError(`El servidor devolvió un error de sección en ${path}: ${redact(typeof data.error === 'string' ? data.error : data.error?.message) || 'sin detalle'}`, {
                 hint: 'Reintenta en unos segundos; si persiste, «gerarai doctor».',
             });
         }
@@ -85,46 +132,52 @@ export function unwrapSection(data, path = '') {
     return data;
 }
 
-export function httpError(status, text, path) {
+function isPublicApi(path) {
+    return path.startsWith('/api/v1/');
+}
+
+export function httpError(status, text, path, redact = (detail) => detail) {
     let detail = '';
     try {
         const parsed = JSON.parse(text);
         detail = parsed?.error?.message || parsed?.error || parsed?.detail || parsed?.message || '';
-    } catch {
-        detail = text.slice(0, 160);
-    }
+    } catch { /* ignore non-JSON response bodies */ }
+    detail = typeof detail === 'string' ? redact(detail) : '';
     const suffix = detail ? `: ${detail}` : '';
+    const safePath = redact(path);
     if (status === 401) {
-        return new CliError(`No autenticado (401) en ${path}${suffix}`, {
+        return new CliError(`No autenticado (401) en ${safePath}${suffix}`, {
             status,
-            hint: 'Revisa tu API key («gerarai key show», se crea en Ajustes → Conexiones → API pública) o inicia sesión con «gerarai login».',
+            hint: isPublicApi(path)
+                ? 'Revisa tu API key («gerarai key show») en Ajustes → Conexiones → API pública.'
+                : 'Inicia sesión con «gerarai login» o revisa GERARAI_SESSION_COOKIE.',
         });
     }
     if (status === 403) {
-        return new CliError(`Acceso denegado (403) en ${path}${suffix}`, {
+        return new CliError(`Acceso denegado (403) en ${safePath}${suffix}`, {
             status,
             hint: 'Si usas API key, puede faltarle el scope de este bloque: crea una clave con ese permiso en Ajustes → Conexiones → API pública.',
         });
     }
     if (status === 404) {
-        return new CliError(`No encontrado (404) en ${path}${suffix}`, {
+        return new CliError(`No encontrado (404) en ${safePath}${suffix}`, {
             status,
             hint: 'Revisa el ticker; si es una tesis, puede que aún no haya ninguna publicada.',
         });
     }
     if (status === 429) {
-        return new CliError(`Demasiadas peticiones (429) en ${path}${suffix}`, {
+        return new CliError(`Demasiadas peticiones (429) en ${safePath}${suffix}`, {
             status,
             hint: 'Espera un minuto y reintenta.',
         });
     }
     if (status >= 500) {
-        return new CliError(`Error del servidor (${status}) en ${path}${suffix}`, {
+        return new CliError(`Error del servidor (${status}) en ${safePath}${suffix}`, {
             status,
             hint: 'Comprueba el estado con «gerarai doctor» y reintenta.',
         });
     }
-    return new CliError(`Error HTTP ${status} en ${path}${suffix}`, { status });
+    return new CliError(`Error HTTP ${status} en ${safePath}${suffix}`, { status });
 }
 
 /** Extrae las cookies de sesión de una respuesta de login (Set-Cookie). */

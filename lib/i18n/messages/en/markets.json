@@ -12,9 +12,10 @@
             "futuro": "Futures on US indices and US Treasury debt, in points. They arrive about 10 minutes delayed.",
             "accion": "A selection of IBEX 35, Spanish continuous-market and major European stocks (Paris, Frankfurt, Amsterdam, London, Milan, Helsinki, Stockholm and Copenhagen); it is not a volume ranking. The delay varies by exchange according to Yahoo's published estimates: about 15 minutes in Spain, Paris, Xetra and Amsterdam, and about 20 minutes in London and Milan; in Helsinki, Stockholm and Copenhagen Yahoo publishes immediate data and the row timestamp is the reference. Check the timestamp on each quote, which is the source of truth: it may still show the previous close when the market opens. London stocks are quoted in pence (GBp); Stockholm stocks in Swedish krona and Copenhagen stocks in Danish krone.",
             "materia": "Benchmark futures in dollars (European TTF gas, in euros; agriculturals and livestock, in US cents). They arrive about 10 minutes delayed.",
-            "divisa": "Exchange rate between currencies, with no appreciable delay in session. Portfolio conversion uses the ECB rate for each balance or position date, so it can differ when the dates differ: each row states its date."
+            "divisa": "Exchange rate between currencies. EUR/USD is the ECB daily reference (Frankfurter · ECB rates), the same one shown in Markets and whose series Portfolio conversion uses; the other crosses come from Yahoo with no appreciable delay in session. Each row states its date and source."
         },
-        "fxPlain": "In plain terms: EUR/USD 1.1734 USD means 1 euro is worth 1.1734 dollars. The date and time next to each price say how old the figure is.",
+        "fxPlain": "In plain terms: EUR/USD {rate} USD means 1 euro is worth {rate} dollars. It is the ECB daily reference for {date} (Frankfurter · ECB rates), the same figure shown in Markets and whose series Portfolio conversion uses.",
+        "fxPlainNoData": "In plain terms: EUR/USD says how many dollars 1 euro is worth. The ECB daily reference will be shown here with its date when available; it is never replaced by an example figure.",
         "fxNext": "Next step: tap a tab to change group; you do not need to do anything else to check the price.",
         "premarket": "pre-market",
         "postmarket": "after-hours",
@@ -34,7 +35,7 @@
         "searchLabel": "Search this markets list",
         "searchPlaceholder": "Search by name or symbol…",
         "searchEmpty": "No results for “{query}” in this list.",
-        "footer": "Yahoo Finance. Provider timestamps are shown in Madrid time. Older quotes may reflect a market close or a feed delay. The panel refreshes every minute. This is not official market data and is not meant for trading with guarantees.",
+        "footer": "Yahoo Finance, except EUR/USD: ECB daily reference (Frankfurter · ECB rates). Provider timestamps are shown in Madrid time. Older quotes may reflect a market close or a feed delay. The panel refreshes every minute. This is not official market data and is not meant for trading with guarantees.",
         "tableCaption": "Quotes: {group}",
         "columns": {
             "instrument": "Instrument",
@@ -430,7 +431,7 @@
             "taxes": "Taxes"
         },
         "mixedAsOf": "Different dates per indicator: from {earliest} to {latest}. Each row carries its own; this is not a single-day snapshot.",
-        "fxConversion": "At this reference rate: €100 = ${eur100} · $100 = €{usd100}. This is the ECB daily reference; the intraday EUR/USD in the Currencies tab may differ.",
+        "fxConversion": "At this reference rate: €100 = ${eur100} · $100 = €{usd100}. This is the ECB daily reference: the same figure and date as the EUR/USD in the Currencies tab.",
         "officialMacroCounts": "{indicators} indicators from {sources} official sources",
         "officialMacroSourceCounts": "{count} indicators"
     },

@@ -1,0 +1,768 @@
+"""Capa social de tesis: colecciones, suscripciones con notificaciones,
+fork a borrador propio, propuestas de mejora y likes de comentarios.
+
+Lo que ya existia y aqui NO se duplica: comentarios de titulares y seguir
+autores (thesis_comments), voto «me sirve» (thesis_votes) e historial de
+versiones (GET /{ticker}/history). Esto anade lo que faltaba encima:
+
+- Colecciones personales de tesis publicadas (privadas o publicas).
+- Seguir las actualizaciones de una tesis: las notificaciones se
+  materializan al leer la bandeja del destinatario (nadie escribe en el
+  tenant de otro) desde versiones publicadas posteriores a la suscripcion,
+  comentarios de autores seguidos y propuestas recibidas/decididas.
+- Fork: copia la tesis publicada como borrador propio editable, con la
+  procedencia registrada. No hereda votos ni comentarios.
+- Propuestas de mejora: opinion firmada con nombre publico que el tenant
+  dueno de la tesis acepta o rechaza; nunca entra sola en la tesis.
+- Like a comentarios ajenos.
+
+Nada de esto entra en valoracion, puerta de publicacion ni texto de tesis.
+Las respuestas nunca llevan tenant ni user_id de otro usuario.
+"""
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Company,
+    ThesisCollection,
+    ThesisCollectionItem,
+    ThesisComment,
+    ThesisCommentLike,
+    ThesisFork,
+    ThesisImprovementProposal,
+    ThesisInvestorFollow,
+    ThesisSocialNotification,
+    ThesisSubscription,
+    ThesisVersion,
+    ThesisVote,
+)
+from app.services import thesis_comments as _comments
+from app.services import thesis_votes as _votes
+from app.services.thesis_votes import VoteError, votable_thesis
+
+MAX_COLLECTIONS = 20
+MAX_ITEMS_PER_COLLECTION = 100
+MAX_SUBSCRIPTIONS = 100
+MAX_FORKS_PER_DAY = 5
+MAX_PROPOSALS_PER_DAY = 5
+NOTIFICATION_WINDOW_DAYS = 30
+
+_SECTION_RE = re.compile(r"^[a-z0-9_-]{1,80}$")
+
+
+class SocialError(VoteError):
+    pass
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _identity(db: Session) -> tuple[int, str]:
+    try:
+        return _votes._identity(db)
+    except VoteError as exc:
+        raise SocialError(exc.status_code, exc.detail) from exc
+
+
+def _thesis(db: Session, ticker: str) -> ThesisVersion:
+    thesis = votable_thesis(db, ticker)
+    if thesis is None:
+        raise SocialError(404, "No hay tesis publicada.")
+    return thesis
+
+
+def _ticker_of(db: Session, company_id: int) -> str:
+    company = db.get(Company, company_id, execution_options={"include_all_tenants": True})
+    return company.ticker if company else ""
+
+
+def _clean_text(value: object, *, max_len: int, label: str, required: bool = True) -> str:
+    if not isinstance(value, str):
+        raise SocialError(422, f"{label} debe ser texto.")
+    text = " ".join(value.split())
+    if required and not text:
+        raise SocialError(422, f"{label} esta vacio.")
+    if len(text) > max_len:
+        raise SocialError(422, f"{label}: maximo {max_len} caracteres.")
+    if _comments._EMAIL_RE.search(text) or _comments._IBAN_RE.search(text) \
+            or _comments._PHONE_RE.search(text):
+        raise SocialError(422, "Sin datos personales (correo, telefono o IBAN).")
+    if _comments._PROMISE_RE.search(text):
+        raise SocialError(422, "Sin promesas de rentabilidad: comparte tu razonamiento.")
+    return text
+
+
+# ---------------------------------------------------------------- colecciones
+
+def _collection_item(db: Session, row: ThesisCollectionItem) -> dict:
+    return {
+        "company_id": row.company_id,
+        "ticker": _ticker_of(db, row.company_id),
+        "saved_version": row.saved_version,
+        "thesis_version_id": row.thesis_version_id,
+        "created_at": row.created_at,
+    }
+
+
+def _collection_out(db: Session, row: ThesisCollection, *, mine: bool) -> dict:
+    items = db.scalars(
+        select(ThesisCollectionItem)
+        .where(ThesisCollectionItem.collection_id == row.id)
+        .order_by(ThesisCollectionItem.created_at, ThesisCollectionItem.id)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    return {
+        "id": row.id,
+        "name": row.name,
+        "description": row.description,
+        "visibility": row.visibility,
+        "author": row.author_username,
+        "mine": mine,
+        "items": [_collection_item(db, item) for item in items],
+        "created_at": row.created_at,
+    }
+
+
+def _own_collections(db: Session, tenant_id: int, user_id: str) -> list[ThesisCollection]:
+    return list(db.scalars(
+        select(ThesisCollection)
+        .where(ThesisCollection.tenant_id == tenant_id, ThesisCollection.user_id == user_id)
+        .order_by(ThesisCollection.created_at, ThesisCollection.id)
+        .execution_options(include_all_tenants=True)
+    ).all())
+
+
+def list_collections(db: Session) -> dict:
+    tenant_id, user_id = _identity(db)
+    mine = [_collection_out(db, row, mine=True) for row in _own_collections(db, tenant_id, user_id)]
+    public_rows = db.scalars(
+        select(ThesisCollection)
+        .where(ThesisCollection.visibility == "public",
+               ThesisCollection.tenant_id != tenant_id)
+        .order_by(ThesisCollection.created_at.desc(), ThesisCollection.id.desc())
+        .limit(20)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    return {
+        "collections": mine,
+        "public_collections": [_collection_out(db, row, mine=False) for row in public_rows],
+    }
+
+
+def create_collection(db: Session, name: object, description: object = "",
+                      visibility: object = "private") -> dict:
+    tenant_id, user_id = _identity(db)
+    clean_name = _clean_text(name, max_len=80, label="El nombre de la coleccion")
+    clean_desc = _clean_text(description or "", max_len=280, label="La descripcion", required=False)
+    if visibility not in ("private", "public"):
+        raise SocialError(422, "Visibilidad no valida.")
+    if len(_own_collections(db, tenant_id, user_id)) >= MAX_COLLECTIONS:
+        raise SocialError(429, f"Maximo {MAX_COLLECTIONS} colecciones.")
+    row = ThesisCollection(
+        user_id=user_id, name=clean_name, description=clean_desc,
+        visibility=visibility, author_username=db.info.get("username"),
+    )
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise SocialError(409, "Ya tienes una coleccion con ese nombre.") from None
+    return _collection_out(db, row, mine=True)
+
+
+def _own_collection(db: Session, collection_id: int, tenant_id: int, user_id: str) -> ThesisCollection:
+    row = db.scalar(
+        select(ThesisCollection).where(
+            ThesisCollection.id == collection_id,
+            ThesisCollection.tenant_id == tenant_id,
+            ThesisCollection.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    if row is None:
+        raise SocialError(404, "Coleccion no encontrada.")
+    return row
+
+
+def delete_collection(db: Session, collection_id: int) -> dict:
+    tenant_id, user_id = _identity(db)
+    row = _own_collection(db, collection_id, tenant_id, user_id)
+    db.execute(
+        delete(ThesisCollectionItem)
+        .where(ThesisCollectionItem.collection_id == row.id)
+        .execution_options(include_all_tenants=True)
+    )
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": collection_id}
+
+
+def add_to_collection(db: Session, ticker: str, collection_id: int) -> dict:
+    tenant_id, user_id = _identity(db)
+    collection = _own_collection(db, collection_id, tenant_id, user_id)
+    thesis = _thesis(db, ticker)
+    existing = db.scalar(
+        select(ThesisCollectionItem).where(
+            ThesisCollectionItem.collection_id == collection.id,
+            ThesisCollectionItem.company_id == thesis.company_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    if existing is None:
+        count = db.scalar(
+            select(func.count(ThesisCollectionItem.id))
+            .where(ThesisCollectionItem.collection_id == collection.id)
+            .execution_options(include_all_tenants=True)
+        ) or 0
+        if count >= MAX_ITEMS_PER_COLLECTION:
+            raise SocialError(429, f"Maximo {MAX_ITEMS_PER_COLLECTION} tesis por coleccion.")
+        db.add(ThesisCollectionItem(
+            user_id=user_id, collection_id=collection.id, company_id=thesis.company_id,
+            thesis_version_id=thesis.id, saved_version=thesis.version,
+        ))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()  # carrera: ya estaba guardada, mismo resultado
+    return _collection_out(db, collection, mine=True)
+
+
+def remove_from_collection(db: Session, ticker: str, collection_id: int) -> dict:
+    tenant_id, user_id = _identity(db)
+    collection = _own_collection(db, collection_id, tenant_id, user_id)
+    thesis = _thesis(db, ticker)
+    db.execute(
+        delete(ThesisCollectionItem).where(
+            ThesisCollectionItem.collection_id == collection.id,
+            ThesisCollectionItem.company_id == thesis.company_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    db.commit()
+    return _collection_out(db, collection, mine=True)
+
+
+# ------------------------------------------------------- suscripciones y avisos
+
+def _subscription(db: Session, tenant_id: int, user_id: str, company_id: int):
+    return db.scalar(
+        select(ThesisSubscription).where(
+            ThesisSubscription.tenant_id == tenant_id,
+            ThesisSubscription.user_id == user_id,
+            ThesisSubscription.company_id == company_id,
+        ).execution_options(include_all_tenants=True)
+    )
+
+
+def subscribe(db: Session, ticker: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    thesis = _thesis(db, ticker)
+    if _subscription(db, tenant_id, user_id, thesis.company_id) is None:
+        count = db.scalar(
+            select(func.count(ThesisSubscription.id)).where(
+                ThesisSubscription.tenant_id == tenant_id,
+                ThesisSubscription.user_id == user_id,
+            ).execution_options(include_all_tenants=True)
+        ) or 0
+        if count >= MAX_SUBSCRIPTIONS:
+            raise SocialError(429, f"Maximo {MAX_SUBSCRIPTIONS} tesis seguidas.")
+        db.add(ThesisSubscription(
+            user_id=user_id, company_id=thesis.company_id,
+            baseline_thesis_version_id=thesis.id, baseline_version=thesis.version,
+            last_notified_thesis_version_id=thesis.id,
+        ))
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    return {"subscribed": True, "ticker": _ticker_of(db, thesis.company_id),
+            "version": thesis.version}
+
+
+def unsubscribe(db: Session, ticker: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    thesis = _thesis(db, ticker)
+    db.execute(
+        delete(ThesisSubscription).where(
+            ThesisSubscription.tenant_id == tenant_id,
+            ThesisSubscription.user_id == user_id,
+            ThesisSubscription.company_id == thesis.company_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    db.commit()
+    return {"subscribed": False, "ticker": _ticker_of(db, thesis.company_id)}
+
+
+def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
+            body: str = "", company_id: int | None = None,
+            thesis_version_id: int | None = None) -> None:
+    """Anade el aviso si no existe (la unique de dedup manda en carreras)."""
+    exists = db.scalar(
+        select(ThesisSocialNotification.id).where(
+            ThesisSocialNotification.tenant_id == db.info.get("tenant_id"),
+            ThesisSocialNotification.user_id == user_id,
+            ThesisSocialNotification.dedup_key == dedup_key,
+        ).execution_options(include_all_tenants=True)
+    )
+    if exists is None:
+        db.add(ThesisSocialNotification(
+            user_id=user_id, kind=kind, dedup_key=dedup_key, title=title[:200],
+            body=body[:500], company_id=company_id, thesis_version_id=thesis_version_id,
+        ))
+
+
+def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> None:
+    """Genera los avisos pendientes del destinatario al leer su bandeja.
+
+    Solo hechos publicos o propios: versiones PUBLICADAS posteriores a la
+    suscripcion, comentarios visibles de autores seguidos (desde que se les
+    sigue), propuestas dirigidas a mi tenant y decisiones sobre las mias.
+    """
+    since = _now() - timedelta(days=NOTIFICATION_WINDOW_DAYS)
+    subs = db.scalars(
+        select(ThesisSubscription).where(
+            ThesisSubscription.tenant_id == tenant_id,
+            ThesisSubscription.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    ).all()
+    for sub in subs:
+        newest = db.scalar(
+            select(ThesisVersion)
+            .where(ThesisVersion.company_id == sub.company_id,
+                   ThesisVersion.status == "published",
+                   ThesisVersion.created_at >= since)
+            .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
+            .limit(1)
+            .execution_options(include_all_tenants=True)
+        )
+        if newest is None or newest.id == sub.last_notified_thesis_version_id:
+            continue
+        if newest.id == sub.baseline_thesis_version_id:
+            continue
+        if _aware(newest.created_at) <= _aware(sub.created_at):
+            continue
+        ticker = _ticker_of(db, sub.company_id)
+        _notify(
+            db, user_id, kind="thesis_update",
+            dedup_key=f"thesis_update:{newest.id}",
+            title=f"Nueva version de la tesis de {ticker} (v{newest.version})",
+            body=(newest.executive_summary or "")[:500],
+            company_id=sub.company_id, thesis_version_id=newest.id,
+        )
+        sub.last_notified_thesis_version_id = newest.id
+
+    follows = db.scalars(
+        select(ThesisInvestorFollow).where(
+            ThesisInvestorFollow.tenant_id == tenant_id,
+            ThesisInvestorFollow.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    ).all()
+    for follow in follows:
+        comments = db.scalars(
+            select(ThesisComment)
+            .where(ThesisComment.tenant_id == follow.followed_tenant_id,
+                   ThesisComment.user_id == follow.followed_user_id,
+                   ThesisComment.status == "visible",
+                   ThesisComment.created_at >= max(since, _aware(follow.created_at)))
+            .order_by(ThesisComment.created_at.desc())
+            .limit(10)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for comment in comments:
+            ticker = _ticker_of(db, comment.company_id)
+            _notify(
+                db, user_id, kind="author_comment",
+                dedup_key=f"author_comment:{comment.id}",
+                title=f"{comment.author_username or 'Un inversor que sigues'} comento la tesis de {ticker}",
+                body=comment.body[:500], company_id=comment.company_id,
+                thesis_version_id=comment.thesis_version_id,
+            )
+
+    incoming = db.scalars(
+        select(ThesisImprovementProposal)
+        .where(ThesisImprovementProposal.target_tenant_id == tenant_id,
+               ThesisImprovementProposal.tenant_id != tenant_id,
+               ThesisImprovementProposal.created_at >= since)
+        .order_by(ThesisImprovementProposal.created_at.desc())
+        .limit(20)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    for proposal in incoming:
+        ticker = _ticker_of(db, proposal.company_id)
+        _notify(
+            db, user_id, kind="proposal_received",
+            dedup_key=f"proposal_received:{proposal.id}",
+            title=f"Propuesta de mejora para la tesis de {ticker}",
+            body=proposal.title[:500], company_id=proposal.company_id,
+            thesis_version_id=proposal.thesis_version_id,
+        )
+
+    decided = db.scalars(
+        select(ThesisImprovementProposal)
+        .where(ThesisImprovementProposal.tenant_id == tenant_id,
+               ThesisImprovementProposal.user_id == user_id,
+               ThesisImprovementProposal.status.in_(("accepted", "rejected")),
+               ThesisImprovementProposal.decided_at >= since)
+        .order_by(ThesisImprovementProposal.decided_at.desc())
+        .limit(20)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    for proposal in decided:
+        ticker = _ticker_of(db, proposal.company_id)
+        verb = "aceptada" if proposal.status == "accepted" else "rechazada"
+        _notify(
+            db, user_id, kind="proposal_decided",
+            dedup_key=f"proposal_decided:{proposal.id}:{proposal.status}",
+            title=f"Tu propuesta para {ticker} fue {verb}",
+            body=(proposal.decision_note or proposal.title)[:500],
+            company_id=proposal.company_id, thesis_version_id=proposal.thesis_version_id,
+        )
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # otra lectura simultanea ya materializo los mismos avisos
+
+
+def list_notifications(db: Session) -> dict:
+    tenant_id, user_id = _identity(db)
+    _materialize_notifications(db, tenant_id, user_id)
+    rows = db.scalars(
+        select(ThesisSocialNotification)
+        .where(ThesisSocialNotification.tenant_id == tenant_id,
+               ThesisSocialNotification.user_id == user_id)
+        .order_by(ThesisSocialNotification.created_at.desc(), ThesisSocialNotification.id.desc())
+        .limit(50)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    unread = db.scalar(
+        select(func.count(ThesisSocialNotification.id)).where(
+            ThesisSocialNotification.tenant_id == tenant_id,
+            ThesisSocialNotification.user_id == user_id,
+            ThesisSocialNotification.read_at.is_(None),
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    return {
+        "unread": int(unread),
+        "notifications": [
+            {
+                "id": row.id, "kind": row.kind, "title": row.title, "body": row.body,
+                "ticker": _ticker_of(db, row.company_id) if row.company_id else None,
+                "thesis_version_id": row.thesis_version_id,
+                "read": row.read_at is not None, "created_at": row.created_at,
+            }
+            for row in rows
+        ],
+    }
+
+
+def mark_notifications_read(db: Session, notification_id: int | None = None) -> dict:
+    tenant_id, user_id = _identity(db)
+    stmt = select(ThesisSocialNotification).where(
+        ThesisSocialNotification.tenant_id == tenant_id,
+        ThesisSocialNotification.user_id == user_id,
+        ThesisSocialNotification.read_at.is_(None),
+    )
+    if notification_id is not None:
+        stmt = stmt.where(ThesisSocialNotification.id == notification_id)
+    rows = db.scalars(stmt.execution_options(include_all_tenants=True)).all()
+    for row in rows:
+        row.read_at = _now()
+    db.commit()
+    return {"marked_read": len(rows)}
+
+
+# ------------------------------------------------------------------------ fork
+
+def fork_thesis(db: Session, ticker: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    source = _thesis(db, ticker)
+    existing = db.scalar(
+        select(ThesisFork).where(
+            ThesisFork.tenant_id == tenant_id, ThesisFork.user_id == user_id,
+            ThesisFork.source_thesis_version_id == source.id,
+        ).execution_options(include_all_tenants=True)
+    )
+    if existing is not None:
+        return {"forked": True, "already": True, "ticker": _ticker_of(db, source.company_id),
+                "source_version": existing.source_version,
+                "fork_thesis_version_id": existing.fork_thesis_version_id}
+    since = _now() - timedelta(days=1)
+    today = db.scalar(
+        select(func.count(ThesisFork.id)).where(
+            ThesisFork.tenant_id == tenant_id, ThesisFork.user_id == user_id,
+            ThesisFork.created_at >= since,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if today >= MAX_FORKS_PER_DAY:
+        raise SocialError(429, "Demasiados forks hoy.")
+    own_max = db.scalar(
+        select(func.max(ThesisVersion.version)).where(
+            ThesisVersion.tenant_id == tenant_id,
+            ThesisVersion.company_id == source.company_id,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    note = (f"> Fork de la tesis publicada v{source.version} de "
+            f"{_ticker_of(db, source.company_id)}: borrador propio editable, "
+            "sin publicar. Revisa y regenera antes de publicar.\n\n")
+    draft = ThesisVersion(
+        company_id=source.company_id, version=int(own_max) + 1, status="draft",
+        thesis_markdown=note + (source.thesis_markdown or ""),
+        executive_summary=source.executive_summary, rating=source.rating,
+        current_price=source.current_price, bear_value=source.bear_value,
+        base_value=source.base_value, bull_value=source.bull_value,
+        expected_value=source.expected_value, margin_of_safety=source.margin_of_safety,
+        data_confidence_score=source.data_confidence_score,
+        source_coverage_score=source.source_coverage_score,
+        red_team_score=source.red_team_score,
+        valuation_risk_score=source.valuation_risk_score,
+        hypothesis=source.hypothesis, catalysts=source.catalysts,
+        invalidation_criteria=source.invalidation_criteria,
+        invalidation_rules=source.invalidation_rules,
+        scenario_probabilities=source.scenario_probabilities,
+        narrative_sections=source.narrative_sections,
+        valuation_basis=source.valuation_basis,
+    )
+    db.add(draft)
+    db.flush()
+    db.add(ThesisFork(
+        user_id=user_id, company_id=source.company_id,
+        source_thesis_version_id=source.id, source_version=source.version,
+        fork_thesis_version_id=draft.id,
+    ))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise SocialError(409, "Ya hiciste fork de esta version.") from None
+    return {"forked": True, "already": False, "ticker": _ticker_of(db, source.company_id),
+            "source_version": source.version, "fork_thesis_version_id": draft.id,
+            "fork_version": draft.version, "status": "draft"}
+
+
+# ------------------------------------------------------------------ propuestas
+
+def _proposal_out(row: ThesisImprovementProposal, *, mine: bool, can_decide: bool) -> dict:
+    return {
+        "id": row.id, "author": row.author_username, "title": row.title, "body": row.body,
+        "section_key": row.section_key, "status": row.status,
+        "decision_note": row.decision_note, "mine": mine, "can_decide": can_decide,
+        "created_at": row.created_at, "decided_at": row.decided_at,
+    }
+
+
+def create_proposal(db: Session, ticker: str, title: object, body: object,
+                    section_key: object = None) -> dict:
+    tenant_id, user_id = _identity(db)
+    if not db.info.get("username"):
+        raise SocialError(403, "Elige un nombre de usuario para proponer mejoras.")
+    clean_title = _clean_text(title, max_len=120, label="El titulo de la propuesta")
+    clean_body = _clean_text(body, max_len=2000, label="La propuesta")
+    clean_section = None
+    if section_key:
+        if not isinstance(section_key, str) or not _SECTION_RE.match(section_key):
+            raise SocialError(422, "Seccion no valida.")
+        clean_section = section_key
+    thesis = _thesis(db, ticker)
+    if thesis.tenant_id is None:
+        raise SocialError(409, "Esta tesis no tiene tenant dueno al que proponer.")
+    pending = db.scalar(
+        select(ThesisImprovementProposal.id).where(
+            ThesisImprovementProposal.tenant_id == tenant_id,
+            ThesisImprovementProposal.user_id == user_id,
+            ThesisImprovementProposal.thesis_version_id == thesis.id,
+            ThesisImprovementProposal.status == "pending",
+        ).execution_options(include_all_tenants=True)
+    )
+    if pending is not None:
+        raise SocialError(409, "Ya tienes una propuesta pendiente en esta version.")
+    since = _now() - timedelta(days=1)
+    today = db.scalar(
+        select(func.count(ThesisImprovementProposal.id)).where(
+            ThesisImprovementProposal.tenant_id == tenant_id,
+            ThesisImprovementProposal.user_id == user_id,
+            ThesisImprovementProposal.created_at >= since,
+        ).execution_options(include_all_tenants=True)
+    ) or 0
+    if today >= MAX_PROPOSALS_PER_DAY:
+        raise SocialError(429, "Demasiadas propuestas hoy.")
+    row = ThesisImprovementProposal(
+        user_id=user_id, author_username=db.info.get("username"),
+        company_id=thesis.company_id, thesis_version_id=thesis.id,
+        target_tenant_id=thesis.tenant_id, title=clean_title, body=clean_body,
+        section_key=clean_section,
+    )
+    db.add(row)
+    db.commit()
+    return _proposal_out(row, mine=True, can_decide=thesis.tenant_id == tenant_id)
+
+
+def decide_proposal(db: Session, proposal_id: int, action: object, note: object = "") -> dict:
+    tenant_id, _user_id = _identity(db)
+    if action not in ("accept", "reject"):
+        raise SocialError(422, "Accion no valida.")
+    clean_note = _clean_text(note or "", max_len=500, label="La nota", required=False)
+    row = db.get(ThesisImprovementProposal, proposal_id,
+                 execution_options={"include_all_tenants": True})
+    # Solo el tenant dueno de la tesis decide; para el resto no existe.
+    if row is None or row.target_tenant_id != tenant_id:
+        raise SocialError(404, "Propuesta no encontrada.")
+    if row.status != "pending":
+        raise SocialError(409, "Esta propuesta ya esta decidida.")
+    row.status = "accepted" if action == "accept" else "rejected"
+    row.decision_note = clean_note
+    row.decided_at = _now()
+    db.commit()
+    return _proposal_out(row, mine=row.tenant_id == tenant_id, can_decide=True)
+
+
+def _proposals_for(db: Session, thesis: ThesisVersion, tenant_id: int, user_id: str) -> list[dict]:
+    rows = db.scalars(
+        select(ThesisImprovementProposal)
+        .where(ThesisImprovementProposal.thesis_version_id == thesis.id)
+        .order_by(ThesisImprovementProposal.created_at.desc(), ThesisImprovementProposal.id.desc())
+        .limit(50)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    out = []
+    for row in rows:
+        mine = row.tenant_id == tenant_id and row.user_id == user_id
+        can_decide = row.target_tenant_id == tenant_id
+        # Privacidad: una propuesta solo la ven su autor y el dueno de la tesis.
+        if mine or can_decide:
+            out.append(_proposal_out(row, mine=mine, can_decide=can_decide))
+    return out
+
+
+# ----------------------------------------------------------------------- likes
+
+def toggle_comment_like(db: Session, comment_id: int) -> dict:
+    tenant_id, user_id = _identity(db)
+    comment = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
+    mine = comment is not None and comment.tenant_id == tenant_id and comment.user_id == user_id
+    if comment is None or comment.status == "removed" or (comment.status == "hidden" and not mine):
+        raise SocialError(404, "Comentario no encontrado.")
+    if mine:
+        raise SocialError(422, "No puedes dar like a tu propio comentario.")
+    existing = db.scalar(
+        select(ThesisCommentLike).where(
+            ThesisCommentLike.comment_id == comment_id,
+            ThesisCommentLike.tenant_id == tenant_id,
+            ThesisCommentLike.user_id == user_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    if existing is not None:
+        db.delete(existing)
+        liked = False
+    else:
+        db.add(ThesisCommentLike(user_id=user_id, comment_id=comment_id))
+        liked = True
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        liked = True
+    count = db.scalar(
+        select(func.count(ThesisCommentLike.id))
+        .where(ThesisCommentLike.comment_id == comment_id)
+        .execution_options(include_all_tenants=True)
+    ) or 0
+    return {"comment_id": comment_id, "liked": liked, "like_count": int(count)}
+
+
+# ------------------------------------------------------------- estado e historial
+
+def social_state(db: Session, ticker: str) -> dict:
+    tenant_id, user_id = _identity(db)
+    thesis = _thesis(db, ticker)
+    collections = []
+    for row in _own_collections(db, tenant_id, user_id):
+        contains = db.scalar(
+            select(ThesisCollectionItem.id).where(
+                ThesisCollectionItem.collection_id == row.id,
+                ThesisCollectionItem.company_id == thesis.company_id,
+            ).execution_options(include_all_tenants=True)
+        ) is not None
+        collections.append({"id": row.id, "name": row.name,
+                            "visibility": row.visibility, "contains": contains})
+    fork = db.scalar(
+        select(ThesisFork).where(
+            ThesisFork.tenant_id == tenant_id, ThesisFork.user_id == user_id,
+            ThesisFork.source_thesis_version_id == thesis.id,
+        ).execution_options(include_all_tenants=True)
+    )
+    # Historial social: versiones publicadas del mismo linaje (tenant dueno)
+    # con su actividad social por version. El historial completo de
+    # versiones/diffs sigue en GET /{ticker}/history.
+    versions = db.scalars(
+        select(ThesisVersion)
+        .where(ThesisVersion.company_id == thesis.company_id,
+               ThesisVersion.tenant_id == thesis.tenant_id,
+               ThesisVersion.status == "published")
+        .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
+        .limit(10)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    history = []
+    for version in versions:
+        votes = db.scalar(select(func.count(ThesisVote.id))
+                          .where(ThesisVote.thesis_version_id == version.id)
+                          .execution_options(include_all_tenants=True)) or 0
+        comments = db.scalar(select(func.count(ThesisComment.id))
+                             .where(ThesisComment.thesis_version_id == version.id,
+                                    ThesisComment.status == "visible")
+                             .execution_options(include_all_tenants=True)) or 0
+        forks = db.scalar(select(func.count(ThesisFork.id))
+                          .where(ThesisFork.source_thesis_version_id == version.id)
+                          .execution_options(include_all_tenants=True)) or 0
+        proposals = db.scalar(select(func.count(ThesisImprovementProposal.id))
+                              .where(ThesisImprovementProposal.thesis_version_id == version.id)
+                              .execution_options(include_all_tenants=True)) or 0
+        history.append({
+            "thesis_version_id": version.id, "version": version.version,
+            "rating": version.rating, "created_at": version.created_at,
+            "votes": int(votes), "comments": int(comments),
+            "forks": int(forks), "proposals": int(proposals),
+            "current": version.id == thesis.id,
+        })
+    return {
+        "ticker": _ticker_of(db, thesis.company_id),
+        "thesis_version_id": thesis.id,
+        "version": thesis.version,
+        "subscribed": _subscription(db, tenant_id, user_id, thesis.company_id) is not None,
+        "collections": collections,
+        "fork": ({"fork_thesis_version_id": fork.fork_thesis_version_id,
+                  "source_version": fork.source_version} if fork else None),
+        "proposals": _proposals_for(db, thesis, tenant_id, user_id),
+        "history": history,
+    }
+
+
+def social_overview(db: Session) -> dict:
+    """Bandeja de Comunidad: avisos, colecciones y tesis seguidas."""
+    tenant_id, user_id = _identity(db)
+    collections = list_collections(db)
+    subs = db.scalars(
+        select(ThesisSubscription).where(
+            ThesisSubscription.tenant_id == tenant_id,
+            ThesisSubscription.user_id == user_id,
+        ).order_by(ThesisSubscription.created_at.desc())
+        .execution_options(include_all_tenants=True)
+    ).all()
+    return {
+        **collections,
+        **list_notifications(db),
+        "subscriptions": [
+            {"ticker": _ticker_of(db, sub.company_id), "company_id": sub.company_id,
+             "baseline_version": sub.baseline_version, "created_at": sub.created_at}
+            for sub in subs
+        ],
+    }

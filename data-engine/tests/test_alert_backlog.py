@@ -115,3 +115,65 @@ def test_resumen_sin_accion_cuando_todo_es_viejo():
     summary = backlog_summary(rows, NOW)
     assert summary["requires_action"] is False
     assert summary["action_required"] == 0
+
+
+def test_archivo_avanza_tras_las_conservadas_mas_viejas():
+    """Las conservadas (precio) no bloquean la ventana de escaneo.
+
+    Antes un solo ``limit`` sobre las más viejas hacía que >limit
+    filas nunca archivadas en bloque taparan para siempre a las
+    candidatas posteriores: pulsar archivar no drenaba el backlog.
+    """
+    from sqlalchemy import create_engine, select
+    from sqlalchemy.orm import Session
+
+    from app.api.routes.alerts import ArchiveBacklogIn, archive_alert_backlog
+    from app.models.entities import Base, ResearchAlert
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+    with Session(engine) as db:
+        db.info["tenant_id"] = "tenant-test"
+        for index in range(1005):
+            at = now - timedelta(days=90, minutes=index)
+            db.add(ResearchAlert(
+                alert_type="price_below", severity="high", status="open",
+                title=f"Precio bajo el nivel {index}", message="m",
+                fingerprint=f"kept-{index}", channels=["in_app"],
+                created_at=at, last_triggered_at=at, metadata_={},
+            ))
+        for index in range(3):
+            at = now - timedelta(days=45, minutes=index)
+            db.add(ResearchAlert(
+                alert_type="tracked_news", severity="critical", status="open",
+                title=f"Noticia antigua numero {index} de la empresa",
+                message="m", fingerprint=f"old-{index}",
+                channels=["in_app"], created_at=at, last_triggered_at=at,
+                metadata_={"source_url": f"https://example.com/{index}"},
+            ))
+        db.commit()
+
+        dry = archive_alert_backlog(
+            ArchiveBacklogIn(dry_run=True, limit=2), db=db,
+        )
+        assert dry["candidates"] == 2
+        assert dry["archived"] == 0
+        assert dry["scanned"] > 1000
+
+        result = archive_alert_backlog(
+            ArchiveBacklogIn(dry_run=False, limit=2), db=db,
+        )
+        assert result["archived"] == 2
+        statuses = db.scalars(
+            select(ResearchAlert.status).where(
+                ResearchAlert.fingerprint.like("old-%"),
+            )
+        ).all()
+        assert sorted(statuses) == ["open", "resolved", "resolved"]
+        kept = db.scalars(
+            select(ResearchAlert.status).where(
+                ResearchAlert.fingerprint.like("kept-%"),
+            )
+        ).all()
+        assert set(kept) == {"open"}

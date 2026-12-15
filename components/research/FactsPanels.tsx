@@ -5,6 +5,8 @@ import { FactCalculatedLabel } from '@/components/research/FactCalculatedLabel';
 import { factBalanceNotice, factCrossAudit, factDisplayAudit, factStalenessNotice } from '@/lib/research/fact-display-audit';
 import { financialPeriod } from '@/lib/research/financial-display';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { GlossaryTerm } from '@/components/GlossaryTerm';
+import type { GlossaryKey } from '@/lib/glossary';
 import { formatResearchMetric } from '@/lib/research/metric-value';
 import type { ResearchFact } from '@/lib/actions/research.actions';
 import type { ReactNode } from 'react';
@@ -17,6 +19,34 @@ function metricValue(value: number | string | null | undefined, unit: string, lo
   if (value === null || value === undefined) return unknown;
   const parsed = Number(value);
   return Number.isFinite(parsed) ? formatResearchMetric(parsed, unit, locale) : unknown;
+}
+
+/** Métricas cuya etiqueta lleva jerga (CFROI/WACC/ROIC…): en la ficha se
+ *  pintan como término de glosario táctil (en Simple, objetivo de 48 px con
+ *  la (i) visible), nunca como sigla sin explicación. El resto de etiquetas
+ *  ya son lenguaje llano y no llevan tooltip. */
+const METRIC_GLOSSARY: Record<string, GlossaryKey> = {
+  cfroi: 'cfroi',
+  cfroi_approx: 'cfroi',
+  wacc: 'wacc',
+  traceable_wacc: 'wacc',
+  roic: 'roic',
+  ROIC: 'roic',
+  roic_adjusted: 'roic',
+  incremental_roic: 'roic',
+  owner_earnings: 'owner_earnings',
+  margen_seguridad: 'margen_seguridad',
+  free_cash_flow: 'flujo_caja_libre',
+  net_debt: 'deuda_neta',
+  market_cap: 'capitalizacion',
+  eps: 'bpa',
+  eps_diluted: 'bpa',
+};
+
+function MetricLabel({ metric, locale }: { metric: string; locale: Locale }) {
+  const label = metricLabel(metric, locale);
+  const key = METRIC_GLOSSARY[metric];
+  return key ? <GlossaryTerm k={key}>{label}</GlossaryTerm> : <>{label}</>;
 }
 
 /** Hechos visibles en móvil antes de paginar */
@@ -44,7 +74,7 @@ export function FactCard({ fact, ticker, staleness, locale = 'es', audit: auditP
   return (
     <div className="min-w-0 rounded-lg border border-gray-800 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-gray-200">{metricLabel(fact.metric, locale)}</span>
+        <span className="min-w-0 break-words font-medium text-gray-200"><MetricLabel metric={fact.metric} locale={locale} /></span>
         <span className={`text-sm font-semibold ${audit ? 'text-gray-400' : 'text-teal-300'}`}>{audit ? naFor(locale) : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} /></>}</span>
       </div>
       {audit ? <p className="mt-2 text-xs text-gray-400">{audit}</p> : null}
@@ -111,7 +141,7 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
         <tbody>
           {facts.map((fact) => (
             <tr key={fact.id} className="text-gray-300">
-              <th className="border-b border-gray-900 py-2 text-left text-sm font-medium" scope="row">{metricLabel(fact.metric, locale)}<FactSource fact={fact} locale={locale} /></th>
+              <th className="border-b border-gray-900 py-2 text-left text-sm font-medium" scope="row"><MetricLabel metric={fact.metric} locale={locale} /><FactSource fact={fact} locale={locale} /></th>
               <td className="border-b border-gray-900 py-2">{financialPeriod(fact.period, locale)}</td>
               <td className="border-b border-gray-900 py-2 text-right">{auditOf(fact) ? <span className="text-gray-400">{naFor(locale)}<span className="mt-1 block text-xs text-gray-400">{auditOf(fact)}</span></span> : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} />{noticeOf(fact) ? <span className="mt-1 block text-xs text-gray-400">{noticeOf(fact)}</span> : null}</>}</td>
             </tr>
