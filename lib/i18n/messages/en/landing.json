@@ -259,7 +259,7 @@
         "title": "Standard DCF (default)",
         "textPre": "5-year FCFF DCF on revenue and FCF margin from the latest coherent snapshot: if the margin is missing it is derived as FCF/revenue (bounded to 1%-50%) and growth comes from the facts or a default (bounded to -15%/+45%; any excess over 25% fades linearly within the 5 years, because faster growth demands reinvestment and cannot stay flat alongside a high FCF margin). The",
         "textWacc": "WACC",
-        "textMid": "comes from a market-cap band in US dollars (8.5% from $200bn; 9.5% from $50bn; 10.5% from $10bn; 11.5% below; within ±10% of market cap around each cut it interpolates in logs between bands, so 0.1% more market cap cannot move the WACC by 100bp; without a price or an FX rate, the calculated WACC with its reason) and terminal growth uses a default value labelled as such; the snapshot's net debt is subtracted from equity (net cash adds). Bear/base/bull scenarios, a 3x3 growth x WACC sensitivity and a",
+        "textMid": "is the engine's traceable CAPM (risk-free rate + beta × equity risk premium, weighted with market-value debt, from dated sources; without traceable inputs the valuation is not published as firm and stays as guidance with its reason). The market-cap band in US dollars (8.5% from $200bn; 9.5% from $50bn; 10.5% from $10bn; 11.5% below) travels in the trace only as a diagnostic cross-check: it does not discount the DCF. Terminal growth uses a default value labelled as such; the snapshot's net debt is subtracted from equity (net cash adds). Bear/base/bull scenarios, a 3x3 growth x WACC sensitivity and a",
         "textReverseDcf": "reverse DCF",
         "textPost": "are included."
       },

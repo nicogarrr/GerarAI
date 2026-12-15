@@ -104,11 +104,23 @@ def runway(cash: float | None, fcf: float | None, *, missing: str | None = None)
     return {"quarters": cash / qb, "quarterly_burn": qb, "missing": None}
 
 
-def choose_anchor(anchors: Sequence[RevenueAnchor], last_fy: int) -> tuple[RevenueAnchor | None, str | None]:
-    """El ancla de ingresos de la regla (paso 3) o (None, motivo)."""
+def choose_anchor(anchors: Sequence[RevenueAnchor], last_fy: int,
+                  last_revenue: float | None = None) -> tuple[RevenueAnchor | None, str | None]:
+    """El ancla de ingresos de la regla (paso 3) o (None, motivo).
+
+    Una estimación para un año futuro por debajo de los ingresos ya
+    reportados (último ejercicio/TTM, misma unidad en millones) es una
+    estimación fósil anterior a esos resultados (ingresos futuros
+    estimados bajo el TTM ya publicado): se descarta y se sigue con la
+    siguiente fuente, no se valora sobre una rampa que ya quedó atrás.
+    """
     order = {"analistas": 0, "consenso_prensa": 1, "guia": 2, "backlog": 3}
     window = range(last_fy + HORIZON_MIN, last_fy + HORIZON_MAX + 1)
+    stale = [a for a in anchors if a.year in window and a.base and last_revenue
+             and last_revenue > 0 and a.base < last_revenue
+             and a.source not in ("backlog", "estimacion_propia")]
     usable = [a for a in anchors if a.year in window and a.base and a.base > 0
+              and a not in stale
               and a.source not in ("backlog", "estimacion_propia")]
     if usable:
         far = max(a.year for a in usable)
@@ -119,6 +131,11 @@ def choose_anchor(anchors: Sequence[RevenueAnchor], last_fy: int) -> tuple[Reven
     own = [a for a in anchors if a.source == "estimacion_propia" and a.base and a.base > 0]
     if own:
         return own[0], None
+    if stale:
+        years = ", ".join(str(a.year) for a in stale)
+        return None, (f"la estimación de ingresos {years} queda por debajo de los ingresos ya "
+                      "reportados: es anterior a esos resultados y no sirve de ancla; sin otra "
+                      "fuente ni cartera contratada en los filings")
     return None, (f"sin consenso de ingresos {last_fy + HORIZON_MIN}–{last_fy + HORIZON_MAX} (ni de firmas, ni de "
                   "prensa, ni guía de la empresa) y sin cartera contratada en los filings")
 

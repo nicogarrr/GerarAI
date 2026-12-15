@@ -614,6 +614,33 @@ def _canonical_projection(reading: dict, company: Company, thesis: Candidate | N
     return {**reading, 'currency': candidate.currency, 'share_basis': share_basis}
 
 
+def _expected_withheld(source: dict, fallback: dict | None) -> bool:
+    """El ponderado consta retenido por no positivo.
+
+    Se lee de la nota de escenario «expected» o del bruto
+    ``expected_value_raw`` (en el payload o en su traza). Sin esa
+    constancia, un esperado ausente con base válido sigue siendo el
+    respaldo histórico de los motores que solo dan escenario base.
+    """
+    for payload in (source, fallback):
+        if not isinstance(payload, dict):
+            continue
+        notes = payload.get("scenario_notes")
+        if isinstance(notes, dict) and notes.get("expected"):
+            return True
+        trace = payload.get("trace")
+        raws = [payload.get("expected_value_raw")]
+        if isinstance(trace, dict):
+            raws.append(trace.get("expected_value_raw"))
+            trace_notes = trace.get("scenario_notes")
+            if isinstance(trace_notes, dict) and trace_notes.get("expected"):
+                return True
+        for raw in raws:
+            if isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw <= 0:
+                return True
+    return False
+
+
 def listed_value(source: object, *, fallback: dict | None) -> float | None:
     """Valor por acción COTIZADA (lo que se compara con el precio del ticker).
 
@@ -622,20 +649,27 @@ def listed_value(source: object, *, fallback: dict | None) -> float | None:
     (ordinaria x N). Antes se publicaba el valor por ordinaria como valor
     justo del ADR y el margen de seguridad salía con error xN (BABA: 1/8).
     Un ADR sin valores por ADR no tiene valor comparable: None (N/D).
+
+    Si el esperado ponderado consta retenido por no positivo, el base
+    NO lo sustituye: ponderar es la regla declarada y usar el base
+    invertiría el veredicto en silencio (auditoría 15-dic-2026).
     """
     if not isinstance(source, dict):
         return None
+    withheld = _expected_withheld(source, fallback)
     listed = source.get("listed_share_values")
     if isinstance(listed, dict):
-        for key in ("expected", "base"):
+        for key in ("expected",) if withheld else ("expected", "base"):
             value = _positive(listed.get(key))
             if value is not None:
                 return value
+        if withheld:
+            return None
     if source.get("adr_ratio"):
         return None
     if fallback is None:
         return None
-    for key in ("expected_value", "base_value"):
+    for key in ("expected_value",) if withheld else ("expected_value", "base_value"):
         value = _positive(fallback.get(key))
         if value is not None:
             return value
