@@ -32,7 +32,10 @@ test('la pagina pide al servidor la ventana de ?pagina y un evento extra para sa
 });
 
 test('el carril cambia de pagina conservando lane y la API acota limit/offset en SQL', () => {
-  assert.match(flow, /query\.set\('lane', lane\)/);
+  // El reintento vive en NewsFeedSection y fija «todas» explícita sin carril:
+  // el defecto de la página es «Para ti» y un reintento no cambia de carril
+  // en silencio.
+  assert.match(section, /retryParams\.set\('lane', lane \?\? 'todas'\)/);
   assert.match(route, /Annotated\[int, Query\(ge=1, le=100\)\] = 100/);
   assert.match(route, /offset: Annotated\[int, Query\(ge=0\)\] = 0/);
   assert.match(route, /lane: Literal\["empresa", "macro", "gobierno"\]/);

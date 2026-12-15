@@ -29,7 +29,9 @@ test('Descubrir: margen y variación mandan en Ideas y mercado', () => {
 
 test('Descubrir: tarjetas de herramientas en una fila, sin bloque de icono suelto', () => {
     const page = read('app/(root)/discover/page.tsx');
-    assert.match(page, /flex items-center gap-3/, 'icono y título comparten fila');
+    // Las tarjetas de herramientas son ahora el índice real del hub
+    // (HubChildren sobre NAV_SECTIONS, sin curaduría que esconda ninguno).
+    assert.match(page, /<HubChildren hubHref="\/discover" \/>/, 'el índice del hub es el índice real del lateral');
     assert.ok(!page.includes('mb-8'), 'la cabecera y los bloques no regalan dos filas de aire');
 });
 

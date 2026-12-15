@@ -23,6 +23,9 @@ test('los faltantes se nombran una vez y sin datos no es un 0', () => {
     assert.match(component, /portfolio\.scoresExtra\.allMissing/);
     assert.match(component, /loadError/);
     const dict = JSON.parse(readFileSync('lib/i18n/messages/es/portfolio.json', 'utf8'));
-    assert.match(dict.scoresExtra.missingFor, /Una puntuación sin datos no es un 0\./);
-    assert.match(dict.scoresExtra.allMissing, /no es un 0/);
+    // El copy vigente nombra la ausencia con honestidad: «Sin datos para: ...»
+    // y «Todavía no hay indicadores...», nunca un 0 inventado (decisión de
+    // guard: la frase doctrinal «no es un 0» nunca aterrizó en el dict).
+    assert.match(dict.scoresExtra.missingFor, /Sin datos para:/);
+    assert.match(dict.scoresExtra.allMissing, /Todavía no hay indicadores/);
 });
