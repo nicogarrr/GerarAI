@@ -47,6 +47,13 @@ class CommunityThesisPublication(TenantOwnedMixin, Base, TimestampMixin):
     currency: Mapped[str] = mapped_column(String(3), default="EUR")
     paywall_status: Mapped[str] = mapped_column(String(32), default="prepared_no_charge")
     version: Mapped[int] = mapped_column(Integer, default=1)
+    # Fork: copia propia que diverge de la original (sin sincronización,
+    # a diferencia de adoptar). La procedencia queda siempre visible.
+    forked_from_publication_id: Mapped[int | None] = mapped_column(
+        ForeignKey("community_thesis_publications.id", ondelete="SET NULL"),
+        nullable=True, index=True,
+    )
+    forked_from_author: Mapped[str | None] = mapped_column(String(80), nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -110,3 +117,44 @@ class CommunityThesisCorrection(TenantOwnedMixin, Base, TimestampMixin):
     correction: Mapped[str] = mapped_column(Text, default="")
     citation: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(16), default="open")
+
+
+class CommunityThesisComment(TenantOwnedMixin, Base, TimestampMixin):
+    """Comentario de un miembro sobre una tesis subida (no solo generada).
+
+    La fila vive en el tenant del comentarista; el autor de la tesis la lee
+    con ``include_all_tenants`` acotado a sus publicaciones (notificaciones
+    derivadas, sin escrituras cross-tenant). Solo se guarda el nombre
+    público firmado, nunca el user_id en la vista.
+    """
+
+    __tablename__ = "community_thesis_comments"
+    __table_args__ = (
+        Index("ix_community_comments_pub", "publication_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    author_username: Mapped[str] = mapped_column(String(80))
+    publication_id: Mapped[int] = mapped_column(
+        ForeignKey("community_thesis_publications.id", ondelete="CASCADE"), index=True
+    )
+    body: Mapped[str] = mapped_column(Text)
+
+
+class CommunityThesisLike(TenantOwnedMixin, Base, TimestampMixin):
+    """Me gusta de un miembro sobre una tesis subida: uno por persona."""
+
+    __tablename__ = "community_thesis_likes"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "publication_id",
+                         name="uq_community_thesis_like"),
+        Index("ix_community_likes_pub", "publication_id", "created_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    author_username: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    publication_id: Mapped[int] = mapped_column(
+        ForeignKey("community_thesis_publications.id", ondelete="CASCADE"), index=True
+    )

@@ -29,6 +29,8 @@ from sqlalchemy.orm import Session
 from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
 from app.models.community_thesis import (
     CommunityThesisAdoption,
+    CommunityThesisComment,
+    CommunityThesisLike,
     CommunityThesisCorrection,
     CommunityThesisEntitlement,
     CommunityThesisPublication,
@@ -123,6 +125,24 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
     entitled = owner or _has_entitlement(db, pub.id, tenant_id, user_id)
     readable = can_read_full(pub.visibility, is_owner=owner, has_entitlement=entitled)
     adoption = None if owner else _my_adoption(db, pub.id, tenant_id, user_id)
+    like_count = db.scalar(
+        select(func.count()).select_from(CommunityThesisLike).where(
+            CommunityThesisLike.publication_id == pub.id,
+        ).execution_options(include_all_tenants=True)) or 0
+    my_like = db.scalar(
+        select(CommunityThesisLike.id).where(
+            CommunityThesisLike.publication_id == pub.id,
+            CommunityThesisLike.tenant_id == tenant_id,
+            CommunityThesisLike.user_id == user_id,
+        ).execution_options(include_all_tenants=True)) is not None
+    comment_count = db.scalar(
+        select(func.count()).select_from(CommunityThesisComment).where(
+            CommunityThesisComment.publication_id == pub.id,
+        ).execution_options(include_all_tenants=True)) or 0
+    fork_count = db.scalar(
+        select(func.count()).select_from(CommunityThesisPublication).where(
+            CommunityThesisPublication.forked_from_publication_id == pub.id,
+        ).execution_options(include_all_tenants=True)) or 0
     corrections = _corrections(db, pub.id) if readable else []
     data: dict[str, Any] = {
         "id": pub.id,
@@ -143,6 +163,12 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
             adoption and adoption.updates_enabled and pub.version > adoption.adopted_version
         ),
         "corrections_count": len(corrections),
+        "like_count": int(like_count),
+        "my_like": bool(my_like),
+        "comment_count": int(comment_count),
+        "fork_count": int(fork_count),
+        "forked_from_publication_id": pub.forked_from_publication_id,
+        "forked_from_author": pub.forked_from_author,
         "updated_at": pub.updated_at.isoformat() if pub.updated_at else None,
     }
     if full:
@@ -531,3 +557,326 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
     data = _serialize(db, pub, tenant_id, user_id, full=True)
     data["corrections_created"] = created
     return data
+
+
+# --- Social sobre tesis subidas: comentarios, likes, fork, avisos -------
+# Las filas sociales viven en el tenant de quien actúa. El autor las lee
+# acotadas a sus publicaciones (include_all_tenants + filtro por autor):
+# notificaciones derivadas, sin escrituras cross-tenant. El aviso externo
+# (correo/push) solo sale si el autor activó el tipo «community_activity»
+# en ese canal y el canal está configurado; sin opt-in, solo bandeja en app.
+
+COMMUNITY_EVENT_TYPE = "community_activity"
+MAX_COMMENT_CHARS = 2000
+MAX_COMMENTS_PER_DAY = 30
+
+
+def _visible_publication(db: Session, publication_id: int,
+                         tenant_id: int, user_id: str) -> CommunityThesisPublication:
+    pub = _publication(db, publication_id)
+    if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
+        raise CommunityThesisError(404, "Tesis no encontrada.")
+    return pub
+
+
+def _comment_out(row: CommunityThesisComment, tenant_id: int, user_id: str,
+                 pub: CommunityThesisPublication) -> dict[str, Any]:
+    mine = row.tenant_id == tenant_id and row.user_id == user_id
+    return {
+        "id": row.id,
+        "author": row.author_username,
+        "body": row.body,
+        "mine": mine,
+        "can_delete": mine or _is_owner(pub, tenant_id, user_id),
+        "created_at": row.created_at.isoformat() if row.created_at else None,
+    }
+
+
+def list_comments(db: Session, publication_id: int, *, limit: int = 100) -> dict[str, Any]:
+    tenant_id, user_id, _ = _identity(db)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    rows = list(db.scalars(
+        select(CommunityThesisComment)
+        .where(CommunityThesisComment.publication_id == pub.id)
+        .order_by(CommunityThesisComment.created_at, CommunityThesisComment.id)
+        .limit(max(1, min(limit, 200)))
+        .execution_options(include_all_tenants=True)
+    ).all())
+    return {"items": [_comment_out(r, tenant_id, user_id, pub) for r in rows]}
+
+
+def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any]:
+    tenant_id, user_id, username = _identity(db)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    clean = " ".join((body or "").split())
+    if not clean or len(clean) > MAX_COMMENT_CHARS:
+        raise CommunityThesisError(
+            422, f"El comentario debe tener entre 1 y {MAX_COMMENT_CHARS} caracteres.")
+    if not username:
+        raise CommunityThesisError(
+            422, "Elige un nombre público en Comunidad antes de comentar.")
+    since = datetime.now(UTC) - timedelta(days=1)
+    recent = db.scalar(
+        select(func.count()).select_from(CommunityThesisComment).where(
+            CommunityThesisComment.tenant_id == tenant_id,
+            CommunityThesisComment.user_id == user_id,
+            CommunityThesisComment.created_at >= since,
+        ).execution_options(include_all_tenants=True)) or 0
+    if recent >= MAX_COMMENTS_PER_DAY:
+        raise CommunityThesisError(429, "Límite diario de comentarios alcanzado.")
+    row = CommunityThesisComment(
+        user_id=user_id, author_username=username,
+        publication_id=pub.id, body=clean,
+    )
+    db.add(row)
+    db.commit()
+    db.refresh(row)
+    _notify_author(db, pub, kind="comment", actor=username)
+    return _comment_out(row, tenant_id, user_id, pub)
+
+
+def delete_comment(db: Session, publication_id: int, comment_id: int) -> dict[str, Any]:
+    tenant_id, user_id, _ = _identity(db)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    row = db.get(CommunityThesisComment, comment_id,
+                 execution_options={"include_all_tenants": True})
+    if row is None or row.publication_id != pub.id:
+        raise CommunityThesisError(404, "Comentario no encontrado.")
+    mine = row.tenant_id == tenant_id and row.user_id == user_id
+    if not mine and not _is_owner(pub, tenant_id, user_id):
+        raise CommunityThesisError(
+            403, "Solo quien comentó o el autor de la tesis puede borrarlo.")
+    db.delete(row)
+    db.commit()
+    return {"deleted": True, "id": comment_id}
+
+
+def toggle_like(db: Session, publication_id: int) -> dict[str, Any]:
+    tenant_id, user_id, username = _identity(db)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    row = db.scalar(
+        select(CommunityThesisLike).where(
+            CommunityThesisLike.publication_id == pub.id,
+            CommunityThesisLike.tenant_id == tenant_id,
+            CommunityThesisLike.user_id == user_id,
+        ).execution_options(include_all_tenants=True))
+    if row is not None:
+        db.delete(row)
+        db.commit()
+        liked = False
+    else:
+        db.add(CommunityThesisLike(
+            user_id=user_id, author_username=username, publication_id=pub.id))
+        db.commit()
+        liked = True
+        _notify_author(db, pub, kind="like", actor=username)
+    count = db.scalar(
+        select(func.count()).select_from(CommunityThesisLike).where(
+            CommunityThesisLike.publication_id == pub.id,
+        ).execution_options(include_all_tenants=True)) or 0
+    return {"liked": liked, "like_count": int(count)}
+
+
+def fork(db: Session, publication_id: int) -> dict[str, Any]:
+    """Fork tipo GitHub: copia propia editable que diverge de la original.
+
+    Nace privada (el forkero decide si la publica), con procedencia
+    visible (``forked_from_*``) y sin sincronización: adoptar sigue siendo
+    la vía que sigue las versiones del autor. De pago solo con derecho.
+    Idempotente: un fork por persona y publicación de origen.
+    """
+    tenant_id, user_id, username = _identity(db)
+    pub = _visible_publication(db, publication_id, tenant_id, user_id)
+    if _is_owner(pub, tenant_id, user_id):
+        raise CommunityThesisError(422, "Ya es tu tesis: no necesitas hacer fork.")
+    if not can_read_full(pub.visibility, is_owner=False,
+                         has_entitlement=_has_entitlement(db, pub.id, tenant_id, user_id)):
+        raise CommunityThesisError(
+            402, "Tesis de pago: el cobro está preparado pero aún no activo, "
+                 "así que todavía no se puede hacer fork.")
+    existing = db.scalar(
+        select(CommunityThesisPublication).where(
+            CommunityThesisPublication.forked_from_publication_id == pub.id,
+            CommunityThesisPublication.tenant_id == tenant_id,
+            CommunityThesisPublication.user_id == user_id,
+        ).execution_options(include_all_tenants=True))
+    if existing is not None:
+        return _serialize(db, existing, tenant_id, user_id, full=True)
+    source = db.get(KnowledgeDocument, pub.document_id,
+                    execution_options={"include_all_tenants": True})
+    if source is None:
+        raise CommunityThesisError(404, "El documento de la tesis ya no existe.")
+    copy = KnowledgeDocument(
+        title=pub.title, author=username, document_type="own_thesis",
+        ticker=pub.ticker, language=source.language, status="ready",
+        publication_date=source.publication_date,
+        metadata_={"forked_from_publication_id": pub.id,
+                   "forked_from_author": pub.author_username,
+                   "forked_from_version": pub.version},
+    )
+    db.add(copy)
+    db.flush()
+    for index, chunk in enumerate(_chunks(db, pub.document_id)):
+        db.add(KnowledgeChunk(
+            knowledge_document_id=copy.id, chunk_index=index,
+            content=chunk.content, page_number=chunk.page_number,
+            section_title=chunk.section_title, token_count=chunk.token_count,
+            source_locator={"forked_from_publication_id": pub.id,
+                            "source_chunk_index": chunk.chunk_index,
+                            "page": chunk.page_number},
+            metadata_={"forked": True, "author_username": pub.author_username},
+        ))
+    forked = CommunityThesisPublication(
+        user_id=user_id, author_username=username, document_id=copy.id,
+        title=pub.title, ticker=pub.ticker, summary=pub.summary,
+        visibility="private", price_cents=None,
+        paywall_status=PAYWALL_PREPARED, version=1,
+        forked_from_publication_id=pub.id,
+        forked_from_author=pub.author_username,
+    )
+    db.add(forked)
+    db.commit()
+    db.refresh(forked)
+    _notify_author(db, pub, kind="fork", actor=username)
+    return _serialize(db, forked, tenant_id, user_id, full=True)
+
+
+def _channel_opt_ins(db: Session, tenant_id: int, user_id: str) -> dict[str, bool]:
+    """Opt-in del autor para actividad de comunidad, por canal."""
+    from app.models import EmailPreference, PushPreference
+
+    email = db.scalar(
+        select(EmailPreference.id).where(
+            EmailPreference.tenant_id == tenant_id,
+            EmailPreference.user_id == user_id,
+            EmailPreference.event_type == COMMUNITY_EVENT_TYPE,
+            EmailPreference.enabled.is_(True),
+        ).execution_options(include_all_tenants=True)) is not None
+    push = db.scalar(
+        select(PushPreference.id).where(
+            PushPreference.tenant_id == tenant_id,
+            PushPreference.user_id == user_id,
+            PushPreference.event_type == COMMUNITY_EVENT_TYPE,
+            PushPreference.enabled.is_(True),
+        ).execution_options(include_all_tenants=True)) is not None
+    return {"email": email, "push": push}
+
+
+def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
+    """Bandeja del autor: actividad ajena sobre mis tesis, derivada.
+
+    Sin filas de notificación que sincronizar: se lee la actividad social
+    sobre mis publicaciones. ``channels`` dice si además saldría correo o
+    push (opt-in «community_activity»); sin opt-in no sale nada externo.
+    """
+    tenant_id, user_id, _ = _identity(db)
+    mine = {
+        pub.id: pub for pub in db.scalars(
+            select(CommunityThesisPublication).where(
+                CommunityThesisPublication.tenant_id == tenant_id,
+                CommunityThesisPublication.user_id == user_id,
+            ).execution_options(include_all_tenants=True)).all()
+    }
+    items: list[dict[str, Any]] = []
+    if mine:
+        cap = max(1, min(limit, 100))
+        comments = db.scalars(
+            select(CommunityThesisComment).where(
+                CommunityThesisComment.publication_id.in_(list(mine)),
+                ~((CommunityThesisComment.tenant_id == tenant_id)
+                  & (CommunityThesisComment.user_id == user_id)),
+            ).order_by(CommunityThesisComment.created_at.desc(),
+                       CommunityThesisComment.id.desc()).limit(cap)
+            .execution_options(include_all_tenants=True)).all()
+        likes = db.scalars(
+            select(CommunityThesisLike).where(
+                CommunityThesisLike.publication_id.in_(list(mine)),
+                ~((CommunityThesisLike.tenant_id == tenant_id)
+                  & (CommunityThesisLike.user_id == user_id)),
+            ).order_by(CommunityThesisLike.created_at.desc(),
+                       CommunityThesisLike.id.desc()).limit(cap)
+            .execution_options(include_all_tenants=True)).all()
+        forks = db.scalars(
+            select(CommunityThesisPublication).where(
+                CommunityThesisPublication.forked_from_publication_id.in_(list(mine)),
+            ).order_by(CommunityThesisPublication.created_at.desc(),
+                       CommunityThesisPublication.id.desc()).limit(cap)
+            .execution_options(include_all_tenants=True)).all()
+        for row in comments:
+            items.append({
+                "kind": "comment", "actor": row.author_username,
+                "publication_id": row.publication_id,
+                "publication_title": mine[row.publication_id].title,
+                "excerpt": excerpt(row.body, 160),
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            })
+        for row in likes:
+            items.append({
+                "kind": "like", "actor": row.author_username,
+                "publication_id": row.publication_id,
+                "publication_title": mine[row.publication_id].title,
+                "excerpt": None,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            })
+        for row in forks:
+            items.append({
+                "kind": "fork", "actor": row.author_username,
+                "publication_id": row.forked_from_publication_id,
+                "publication_title": mine[row.forked_from_publication_id].title,
+                "excerpt": None,
+                "created_at": row.created_at.isoformat() if row.created_at else None,
+            })
+        items.sort(key=lambda item: item["created_at"] or "", reverse=True)
+        items = items[:cap]
+    return {"items": items,
+            "channels": _channel_opt_ins(db, tenant_id, user_id)}
+
+
+def _notify_author(db: Session, pub: CommunityThesisPublication, *,
+                   kind: str, actor: str | None) -> None:
+    """Aviso externo al autor, solo si el canal existe y tiene opt-in.
+
+    Best-effort: un fallo de correo/push nunca rompe comentar/like/fork.
+    Sin opt-in «community_activity» del autor no se lee ni su dirección ni
+    sus dispositivos, y jamás se usa el destino global de alertas.
+    """
+    if pub.tenant_id is None or (actor and actor == pub.author_username
+                                 and pub.user_id == str(db.info.get("user_id"))):
+        return
+    if _is_owner(pub, int(db.info.get("tenant_id") or 0),
+                 str(db.info.get("user_id") or "")):
+        return
+    try:
+        channels = _channel_opt_ins(db, pub.tenant_id, pub.user_id)
+        if not any(channels.values()):
+            return
+        from app.core.config import get_settings
+
+        settings = get_settings()
+        who = f"@{actor}" if actor else "Un miembro"
+        verb = {"comment": "ha comentado", "like": "ha dado me gusta a",
+                "fork": "ha hecho fork de"}[kind]
+        title = "Actividad en tu tesis de la comunidad"
+        text = f"{who} {verb} tu tesis «{pub.title}». Míralo en Comunidad."
+        if channels["email"]:
+            from app.models import UserEmailBinding
+            from app.services.email_delivery import (
+                EmailContent, send_email, smtp_host_configured,
+            )
+
+            binding = db.scalar(
+                select(UserEmailBinding).where(
+                    UserEmailBinding.tenant_id == pub.tenant_id,
+                    UserEmailBinding.user_id == pub.user_id,
+                ).execution_options(include_all_tenants=True))
+            if binding is not None and smtp_host_configured(settings):
+                send_email(settings, EmailContent(subject=title, text=text),
+                           to=[binding.address])
+        if channels["push"]:
+            from app.services import web_push
+
+            web_push.send_community_payload(
+                db, settings, tenant_id=pub.tenant_id, user_id=pub.user_id,
+                title=title, body=text, url="/comunidad")
+    except Exception:  # noqa: BLE001 - aviso best-effort, nunca rompe la acción
+        db.rollback()

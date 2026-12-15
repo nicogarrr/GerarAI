@@ -15,7 +15,7 @@ from app.models import (
 )
 
 ALERT_TYPE_MACRO = "macro_event"
-EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "valuation_levels", "macro_event", "earnings", "price_alert", "screen_new_matches")
+EVENT_TYPES = ("thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "valuation_levels", "macro_event", "earnings", "price_alert", "screen_new_matches", "community_activity")
 
 
 def event_type(db: Session, alert: ResearchAlert) -> str | None:

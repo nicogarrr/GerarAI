@@ -13,6 +13,9 @@
     "title": "Señales insider",
     "tabsLabel": "Insider o políticos",
     "tabInsider": "Insider",
+    "titlePlain": "Compras de directivos",
+    "tabsLabelPlain": "Compras de directivos o políticos",
+    "tabInsiderPlain": "Compras de directivos",
     "tabPoliticians": "Políticos",
     "excludedFutureRows": "Histórico y agregado · Operaciones excluidas por fecha futura: al menos {count}."
   },

@@ -31,7 +31,31 @@ export type CommunityThesis = {
   adopted_version: number | null;
   update_available: boolean;
   corrections_count: number;
+  like_count: number;
+  my_like: boolean;
+  comment_count: number;
+  fork_count: number;
+  forked_from_publication_id: number | null;
+  forked_from_author: string | null;
   updated_at: string | null;
+};
+
+export type CommunityThesisComment = {
+  id: number;
+  author: string;
+  body: string;
+  mine: boolean;
+  can_delete: boolean;
+  created_at: string | null;
+};
+
+export type CommunityNotification = {
+  kind: 'comment' | 'like' | 'fork' | string;
+  actor: string | null;
+  publication_id: number;
+  publication_title: string;
+  excerpt: string | null;
+  created_at: string | null;
 };
 
 export type CommunityThesisActionResult =
@@ -146,4 +170,75 @@ export async function updateCommunityThesisVisibility(
     });
     return undefined;
   });
+}
+
+export async function toggleCommunityThesisLike(
+  id: number,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => { await post(id, '/like')(); return undefined; });
+}
+
+export async function forkCommunityThesis(
+  id: number,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => { await post(id, '/fork')(); return undefined; });
+}
+
+export async function getCommunityThesisComments(
+  id: number,
+): Promise<CommunityThesisComment[]> {
+  try {
+    const data = await researchRequest<{ items?: CommunityThesisComment[] }>(
+      `${BASE}/${encodeURIComponent(String(id))}/comments`, { timeoutMs: 8_000 },
+    );
+    return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function commentCommunityThesis(
+  id: number,
+  formData: FormData,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => {
+    const body = String(formData.get('body') ?? '').trim();
+    if (!body) throw new AppError('Escribe un comentario.', 'INPUT', 422);
+    await researchRequest(`${BASE}/${encodeURIComponent(String(id))}/comments`, {
+      method: 'POST',
+      body: jsonBody({ body }),
+    });
+    return undefined;
+  });
+}
+
+export async function deleteCommunityThesisComment(
+  id: number,
+  commentId: number,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => {
+    await researchRequest(
+      `${BASE}/${encodeURIComponent(String(id))}/comments/${encodeURIComponent(String(commentId))}`,
+      { method: 'DELETE' },
+    );
+    return undefined;
+  });
+}
+
+export async function getCommunityNotifications(): Promise<{
+  items: CommunityNotification[];
+  channels: { email: boolean; push: boolean };
+} | null> {
+  try {
+    const data = await researchRequest<{
+      items?: CommunityNotification[];
+      channels?: { email: boolean; push: boolean };
+    }>(`${BASE}/notifications`, { timeoutMs: 8_000 });
+    return {
+      items: Array.isArray(data?.items) ? data.items : [],
+      channels: data?.channels ?? { email: false, push: false },
+    };
+  } catch {
+    return null;
+  }
 }

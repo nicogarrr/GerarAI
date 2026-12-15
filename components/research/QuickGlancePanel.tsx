@@ -100,6 +100,12 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   const fairValue = await getCanonicalFairValue(ticker);
   const tk = encodeURIComponent(ticker);
   const rows: React.ReactNode[] = [];
+  // Jerarquía de cifras (UBER, retest 15-dic: 160,54 / 188,42 / 158,25 /
+  // 190 compitiendo en la misma pantalla): la ÚNICA cifra oficial es el
+  // valor justo canónico de FairValueCard. El escenario base del modelo
+  // y el objetivo de analistas son referencias de reconciliación: van
+  // plegados tras un toque, no como filas rivales del titular.
+  const reconciliationRows: React.ReactNode[] = [];
 
   // Escenario base del modelo propio: etiquetado como escenario con su
   // periodo de datos, nunca como el valor justo canónico ni como consenso
@@ -108,7 +114,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     ? model.scenarios?.base?.valuation ?? null
     : null;
   if (baseValuation && Number.isFinite(baseValuation.value_per_share) && isModelCurrency(baseValuation.currency)) {
-    rows.push(
+    reconciliationRows.push(
       <Row
         href={`/research/${tk}?view=valoracion#modelo`}
         key="modelo"
@@ -176,7 +182,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       recorrido !== null && livePrice !== null ? t('research.glance.meanUpside', { pct: formatPercent(recorrido, { digits: 1, signDisplay: 'always' }), price: formatPrice(livePrice, analystTarget.currency) }) : null,
       firms > 0 ? firmsDate : null,
     ].filter((note): note is string => note !== null);
-    rows.push(
+    reconciliationRows.push(
       <Row
         href={`/research/${tk}?view=valoracion#analistas`}
         key="analistas"
@@ -498,7 +504,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
 
   // La tarjeta canónica se pinta aunque no haya filas de vistazo: un «sin
   // valor justo publicable» con su motivo también es información.
-  if (!rows.length && !fairValue) return null;
+  if (!rows.length && !reconciliationRows.length && !fairValue) return null;
   return (
     // div, no <aside aria-label>: el landmark complementary nombrado con el
     // MISMO texto que el h2 anunciaba «Vistazo rápido» dos veces (misma
@@ -506,6 +512,15 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     <div className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
       <FairValueCard compact liveCurrency={liveCurrency} livePrice={livePrice} locale={locale} priceObservation={priceObservation} reading={fairValue} ticker={ticker} />
+      {reconciliationRows.length ? (
+        <details className="mt-2 border-b border-gray-800/70 pb-2" data-testid="glance-reconciliation">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300">
+            {t('research.glance.reconciliationTitle')}
+          </summary>
+          <p className="text-sm leading-5 text-gray-400">{t('research.glance.reconciliationNote')}</p>
+          <ul>{reconciliationRows}</ul>
+        </details>
+      ) : null}
       {rows.length ? <ul className="mt-1">{rows}</ul> : null}
     </div>
   );

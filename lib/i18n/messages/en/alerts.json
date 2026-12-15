@@ -252,7 +252,8 @@
       "shortsRising": "Rising short positions",
       "dailyDigest": "Daily portfolio digest",
       "priceAlert": "Price alerts (above, below or % change)",
-      "screenNewMatches": "New companies in your saved screens"
+      "screenNewMatches": "New companies in your saved screens",
+      "communityActivity": "Comments, likes and forks on your community theses"
     },
     "enableDisabledLoad": "Cannot enable until the device status is checked: use “Retry” below."
   },
