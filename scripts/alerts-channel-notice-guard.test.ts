@@ -1,8 +1,9 @@
 /**
- * Guarda del aviso único de canales (r62): sin canal externo activable
- * sin el usuario, la bandeja in-app es el canal y el aviso va UNA vez
- * con motivo exacto + paso de vinculación existente. Repetir el enlace
- * en cada tarjeta disparada era el duplicado que esta guarda caza.
+ * Guarda de canales: un canal apagado en el servidor no se anuncia
+ * («solo en la app / no activado» era ruido en Inicio, la lista y el
+ * formulario, decisión del dueño 15-dic-2026); solo quedan los pasos
+ * que el usuario sí puede hacer, una sola vez y sin repetir el enlace
+ * en cada tarjeta disparada.
  * Ejecución: node --experimental-strip-types --test scripts/alerts-channel-notice-guard.test.ts
  */
 import test from 'node:test';
@@ -13,6 +14,25 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const source = (rel: string) => readFileSync(join(here, '..', rel), 'utf8');
+
+void test('ninguna superficie anuncia canales apagados en el servidor', () => {
+    for (const rel of [
+        'components/PersonalizedOverview.tsx',
+        'components/alerts/AlertsManager.tsx',
+        'components/alerts/AlertChannelSummary.tsx',
+        'components/alerts/DeliveryChannelsPanel.tsx',
+        'components/alerts/EmailNotifications.tsx',
+        'components/alerts/PushNotifications.tsx',
+        'components/settings/TelegramLinkPanel.tsx',
+    ]) {
+        const text = source(rel);
+        assert.ok(!/noChannel|channelTelegramServerOff|\.serverOff|telegram\.notConfigured|serverAdminHint/.test(text),
+            `${rel} volvió a anunciar un canal no activado`);
+    }
+    const es = JSON.parse(source('lib/i18n/messages/es/alerts.json'));
+    assert.ok(!JSON.stringify(es).includes('aún no está activado'));
+    assert.ok(!JSON.stringify(es).includes('aún no están activados'));
+});
 
 void test('el aviso de canales se define una vez y las tarjetas no repiten el enlace', () => {
     const manager = source('components/alerts/AlertsManager.tsx');

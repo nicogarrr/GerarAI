@@ -75,10 +75,6 @@ export default async function SecurityPage() {
                                 .
                             </p>
                         </>
-                    ) : hasPassword ? (
-                        <p className="text-sm text-gray-300">
-                            {t('security.page.noSmtp')}
-                        </p>
                     ) : null}
                 </div>
             </Panel>

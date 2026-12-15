@@ -77,7 +77,6 @@
     "passwordDescription": "Authenticated change, without relying on email.",
     "forgotBefore": "Forgot your password? Sign out and request a link at",
     "forgotLink": "reset password",
-    "noSmtp": "Email password reset is not configured on this deployment (SMTP is missing). Use the authenticated change above or contact support.",
     "dataTitle": "Data and account",
     "dataDescription": "Export a copy or delete the account and all its data.",
     "sessionsTitle": "Sessions and devices",

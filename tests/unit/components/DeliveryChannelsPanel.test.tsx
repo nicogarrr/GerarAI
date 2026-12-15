@@ -74,37 +74,32 @@ beforeEach(() => {
 });
 
 describe('DeliveryChannelsPanel', () => {
-    it('con los tres canales apagados por el servidor lo dice y no ofrece activar nada', async () => {
+    it('con los tres canales apagados por el servidor el panel no se pinta', async () => {
         api.getTelegramStatus.mockResolvedValue({ configured: false });
+        api.getTelegramSubscriptions.mockResolvedValue([]);
         api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
         api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
 
-        render(<DeliveryChannelsPanel />);
+        const { container } = render(<DeliveryChannelsPanel />);
 
-        const hint = await screen.findByTestId('channels-server-admin');
-        expect(hint).toBeInTheDocument();
-        // La pantalla no nombra variables de entorno: es guía de administración.
-        expect(hint.textContent).not.toContain('TELEGRAM_BOT_TOKEN');
-        expect(hint.textContent).not.toContain('SMTP_HOST');
-        expect(hint.textContent).not.toContain('VAPID');
-        expect(hint.textContent).toContain('administrador');
-        // Sin la CTA contradictoria de «activar un canal en un paso».
-        expect(screen.queryByTestId('channels-next-step')).not.toBeInTheDocument();
+        await waitFor(() => expect(container.querySelector('#canales-entrega')).not.toBeInTheDocument());
+        expect(screen.queryByText(/no está activado|no están activados|sin configurar/)).not.toBeInTheDocument();
     });
 
-    it('con un canal degradado (sin dato) no afirma «todo apagado por el servidor»', async () => {
+    it('con un canal degradado (sin dato) no anuncia los apagados en el servidor', async () => {
         api.getTelegramStatus.mockResolvedValue({ configured: false });
+        api.getTelegramSubscriptions.mockResolvedValue([]);
         api.getEmailAlertStatus.mockRejectedValue(new Error('section down'));
         api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
 
         render(<DeliveryChannelsPanel />);
 
-        // Correo desconocido: el aviso de administrador no puede afirmarse.
-        await screen.findAllByText(/Telegram no está configurado/);
-        expect(screen.queryByTestId('channels-server-admin')).not.toBeInTheDocument();
+        await screen.findByTestId('email-load-error');
+        expect(screen.queryByText(/Telegram no está configurado|no está activado|sin configurar/)).not.toBeInTheDocument();
+        expect(screen.queryByTestId('telegram-notifications')).not.toBeInTheDocument();
     });
 
-    it('con al menos un canal activable por el usuario no muestra el aviso de administrador', async () => {
+    it('con al menos un canal activable por el usuario el panel se pinta', async () => {
         render(<DeliveryChannelsPanel />);
 
         // El montaje por defecto tiene Telegram configurado y vinculado: hay
@@ -112,7 +107,6 @@ describe('DeliveryChannelsPanel', () => {
         // antes de afirmar la ausencia del aviso.
         const telegramSection = await screen.findByTestId('telegram-notifications');
         await within(telegramSection).findAllByRole('checkbox');
-        expect(screen.queryByTestId('channels-server-admin')).not.toBeInTheDocument();
     });
 
     it('muestra toggles de Telegram cuando está vinculado y guarda cambios explícitos', async () => {
@@ -181,7 +175,7 @@ describe('DeliveryChannelsPanel', () => {
         const telegram = within(screen.getByTestId('telegram-notifications'));
         await telegram.findAllByRole('checkbox');
         expect(screen.queryByText(/Telegram: Listo/)).toBeNull();
-        expect(telegram.getByText(/Telegram no está configurado/)).toBeVisible();
+        expect(telegram.queryByText(/Telegram no está configurado/)).toBeNull();
         expect(telegram.getAllByRole('checkbox').every(box => box.matches(':disabled'))).toBe(true);
         fireEvent.click(screen.getByRole('button', { name: /Activar esenciales/ }));
         await waitFor(() => expect(toastApi.success).toHaveBeenCalled());

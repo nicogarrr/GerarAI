@@ -246,10 +246,6 @@
       "trimsOn": "trims alerted",
       "trimsOff": "trims not alerted",
       "channels": "channels: {list}",
-      "emailMissing": " (email not set up)",
-      "alertsOff": " · alerts off",
-      "evalOffStale": "Automatic daily evaluation is turned off on the server: levels don’t update on their own. Tap “Run pending now” to recalculate them.",
-      "evalOffEmpty": "There are no levels yet because automatic daily evaluation is turned off on the server. Tap “Run pending now” to calculate them with today’s closes.",
       "legend": "1X = base contribution; 2X-4X = multiples of your monthly contribution. Our own transparent formula, not DCA Optimizer’s. Decision support, not financial advice.",
       "scope": "watchlist and portfolio"
     },

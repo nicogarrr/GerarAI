@@ -6,8 +6,7 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "ariaLabel": "GerarAI pages",
-    "cookies": "Cookies",
-    "status": "Status"
+    "cookies": "Cookies"
   },
   "shell": {
     "skipLink": "Skip to content",
@@ -167,7 +166,7 @@
     "metaDescription": "How to recover access to your GerarAI account.",
     "h1": "Reset password",
     "bodyConfigured": "If your account has an associated email, we will send you a one-time link that expires in 1 hour. If it does not arrive within a few minutes, check your spam or junk folder. For security we do not confirm whether an email is registered.",
-    "bodyUnconfigured": "This deployment has no outgoing mail configured, so we cannot send you any reset link. If you are already signed in, change your password from Security; if you cannot sign in, use the support channel."
+    "bodyUnconfigured": "We cannot send reset links right now. If you are already signed in, change your password from Security; if you cannot sign in, use the support channel."
   },
   "resetPassword": {
     "metaTitle": "New password",
@@ -416,8 +415,8 @@
         "text": "Finnhub (free tier with key), Yahoo Finance (no key), SEC EDGAR (public access) and the rest of the sources listed above are used with no paid plan."
       },
       "llm": {
-        "title": "LLM models: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "The main language model is DeepSeek V4.1 Flash via OpenCode Go, covered by the owner's subscription with no per-token cost. If OpenCode Go fails or runs out of quota, OpenCode free and Gemini (gemini-3.5-flash-lite and gemini-3.8-flash) answer as free-tier backups. Usage is recorded per model on your account, and the Settings counter marks figures without a public quota API as estimated."
+        "title": "LLM models: Gemini, free tier",
+        "text": "The language models are Google Gemini only (gemini-3.5-flash-lite and, if its quota runs out, gemini-3.8-flash), on its free tier with no per-use cost. Usage is recorded per model on your account; Google does not expose the shared key's real usage, so the Settings counter is our own, marked as estimated."
       },
       "infra": {
         "title": "Infrastructure: self-hosted",
@@ -495,7 +494,7 @@
       "title": "4. Providers and sub-processors",
       "intro": "The service relies on the following providers:",
       "llmStrong": "Language models",
-      "llmRest": ": OpenCode Go (DeepSeek V4.1 Flash) as the platform's main provider, with OpenCode free and Google (Gemini) as backups if the main provider fails. It takes part in the AI features and receives the context sent by those features, which may include research and portfolio data. If you configure your own key with another provider, that provider receives the same context under its own terms.",
+      "llmRest": ": Google (Gemini) as the platform provider. It takes part in the AI features and receives the context sent by those features, which may include research and portfolio data. If you configure your own key with another provider, that provider receives the same context under its own terms.",
       "marketStrong": "Market data providers",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT and other configured free sources. These queries are made per ticker and do not include your personal data.",
       "hostingStrong": "Hosting and databases",

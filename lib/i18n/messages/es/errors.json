@@ -23,7 +23,6 @@
     "authFailed": "No se pudo iniciar sesión. Revisa tu correo y tu contraseña.",
     "authUnavailable": "El servicio de autenticación no está disponible ahora mismo. Inténtalo de nuevo en unos minutos.",
     "invalidSymbol": "Símbolo con formato no válido. Debe tener entre 1 y 10 caracteres y solo letras, números, puntos y guiones.",
-    "missingApiKey": "Este servicio no está configurado en este servidor.",
     "rateLimitExceeded": "Has superado el límite de peticiones. Inténtalo de nuevo en unos minutos.",
     "databaseError": "No se pudo conectar con la base de datos. Inténtalo de nuevo.",
     "externalApiError": "No se pudieron obtener los datos del servicio externo.",
@@ -56,7 +55,6 @@
     "reload": "Recargar"
   },
   "backendThesis": {
-    "expertTeamOff": "El equipo de expertos no está activado.",
     "expertThesisRunNotFound": "No se encontró la ejecución del equipo de expertos.",
     "generationFailedRef": "No se pudo generar la tesis (ref {ref}). Inténtalo de nuevo."
   },

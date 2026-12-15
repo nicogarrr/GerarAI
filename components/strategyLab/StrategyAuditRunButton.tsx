@@ -43,7 +43,7 @@ export function StrategyAuditRunButton() {
         : result.estado === 'datos_pendientes'
             ? t('propicks.audit.runMissing', { series: result.faltan.join(', ') || '—' })
             : result.estado === 'desactivada'
-                ? t('propicks.audit.runDisabled')
+                ? t('propicks.audit.runError')
                 : result.estado === 'error'
                     ? t('propicks.audit.runError')
                     : t('propicks.audit.runDone');

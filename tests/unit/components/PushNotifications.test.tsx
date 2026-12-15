@@ -81,15 +81,15 @@ describe('PushNotifications', () => {
         expect(await screen.findByTestId('push-unsupported')).toHaveTextContent('Telegram');
     });
 
-    it('explains a blocked permission and an unconfigured server', async () => {
+    it('explains a blocked permission and renders nothing with an unconfigured server', async () => {
         setBrowser({ permission: 'denied' });
         const view = render(<PushNotifications />);
         expect(await screen.findByTestId('push-denied')).toBeVisible();
         view.unmount();
         setBrowser({});
         mocks.status.mockResolvedValue({ ...READY, enabled: false, public_key: null });
-        render(<PushNotifications />);
-        expect(await screen.findByTestId('push-server-off')).toBeVisible();
+        const second = render(<PushNotifications />);
+        await waitFor(() => expect(second.container).toBeEmptyDOMElement());
     });
 
     it('enables this device: asks permission, subscribes with the VAPID key and registers', async () => {

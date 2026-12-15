@@ -205,12 +205,10 @@ export function summarizeAlertChannels(
     };
 }
 
-/** Motivo exacto por canal inactivo, en una sola lista para el aviso
- *  único junto a la bandeja/Inicio: «Telegram sin configurar en el
- *  servidor · Correo no configurado · Push sin dispositivos» en vez de
- *  un genérico «sin canal activo» que obliga a bajar al panel para
- *  saber qué falta en cada canal. Solo canales externos no activos;
- *  un canal activo no se lista (ya se nombra en el resumen positivo). */
+/** Motivos accionables por canal inactivo, en una sola lista para el
+ *  aviso único junto a la bandeja: vincular Telegram, registrar el
+ *  dispositivo push o encender el tipo. Un canal apagado en el servidor
+ *  no aparece: el usuario no puede hacer nada y anunciarlo era ruido. */
 export type InactiveChannelStep = {
     labelKey:
         | 'alerts.deliveryChannels.telegramConnectLink'
@@ -226,43 +224,28 @@ export type InactiveChannelReason = {
     reason: AlertChannelReason;
     /** Clave i18n del motivo exacto (mismas claves que el formulario). */
     labelKey: InactiveChannelLabelKey;
-    /** Paso de vinculación/activación que el usuario SÍ puede hacer, o
-     *  null cuando no lo hay: apagado en el servidor (administrador),
-     *  correo de sesión desconocido (el motivo ya dice recargar) o
-     *  estado sin comprobar. Sin paso no se finge una acción. */
+    /** Paso de vinculación/activación que el usuario SÍ puede hacer. */
     step: InactiveChannelStep | null;
 };
 
 export type InactiveChannelLabelKey =
-    | 'alerts.form.channelTelegramServerOff'
     | 'alerts.form.channelTelegramUnlinked'
     | 'alerts.form.channelTelegramDisabled'
-    | 'alerts.email.serverOff'
-    | 'alerts.email.noBinding'
     | 'alerts.form.channelEmailDisabled'
-    | 'alerts.push.serverOff'
     | 'alerts.form.channelPushNoDevices'
-    | 'alerts.form.channelPushDisabled'
-    | 'alerts.form.channelUnknown';
+    | 'alerts.form.channelPushDisabled';
 
 const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<AlertChannelReason, InactiveChannelLabelKey>>> = {
     telegram: {
-        server: 'alerts.form.channelTelegramServerOff',
         unlinked: 'alerts.form.channelTelegramUnlinked',
         disabled: 'alerts.form.channelTelegramDisabled',
-        unknown: 'alerts.form.channelUnknown',
     },
     email: {
-        server: 'alerts.email.serverOff',
-        unbound: 'alerts.email.noBinding',
         disabled: 'alerts.form.channelEmailDisabled',
-        unknown: 'alerts.form.channelUnknown',
     },
     push: {
-        server: 'alerts.push.serverOff',
         devices: 'alerts.form.channelPushNoDevices',
         disabled: 'alerts.form.channelPushDisabled',
-        unknown: 'alerts.form.channelUnknown',
     },
 };
 
@@ -294,12 +277,14 @@ export function inactiveChannelReasons(summary: AlertChannelSummary): InactiveCh
         ['email', summary.email],
         ['push', summary.push],
     ] as const;
+    // Solo motivos que el usuario puede resolver (vincular, registrar el
+    // dispositivo, encender el tipo). Un canal apagado en el servidor no
+    // se anuncia: no hay acción posible y el texto era ruido en Inicio,
+    // la lista y el formulario.
     return channels
         .filter(([, info]) => info.state !== 'on')
-        .map(([channel, info]) => ({
-            channel,
-            reason: info.reason,
-            labelKey: REASON_KEYS[channel][info.reason] ?? 'alerts.form.channelUnknown',
-            step: channelStep(channel, info.reason),
-        }));
+        .flatMap(([channel, info]) => {
+            const labelKey = REASON_KEYS[channel][info.reason];
+            return labelKey ? [{ channel, reason: info.reason, labelKey, step: channelStep(channel, info.reason) }] : [];
+        });
 }

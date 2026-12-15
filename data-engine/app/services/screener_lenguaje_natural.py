@@ -391,8 +391,7 @@ def run_natural_screen(
     """Ejecuta el screening. Las metricas exigen cuenta (tenant) declarada."""
     if screen.metric_filters and tenant_id is None:
         raise ValueError(
-            "Los filtros por metrica necesitan el permiso de cuenta activado "
-            "en el servidor; sin el solo se puede filtrar por sector, bolsa, "
+            "Con esta cuenta solo se puede filtrar por sector, bolsa, "
             "divisa y precio."
         )
     query = select(Company)

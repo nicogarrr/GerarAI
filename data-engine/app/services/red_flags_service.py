@@ -773,11 +773,8 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
             status="sin_datos",
             missing=beneish_missing,
             threshold=BENEISH_ALERT,
-            detail="La ingesta SEC aun no guarda estas metricas; el score completo "
-            "se activa cuando esten. Los componentes disponibles ya son flags "
-            "independientes (TATA, LVGI, GMI)."
-            if beneish_missing
-            else "Las metricas ya estan ingeridas; el calculo del M-Score aun no esta implementado.",
+            detail="Sin datos suficientes para este chequeo. Los componentes "
+            "disponibles ya son flags independientes (TATA, LVGI, GMI).",
         )
     )
 
@@ -790,9 +787,7 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
             "crecimiento receivables (o inventario) - crecimiento ingresos, en pp",
             status="sin_datos",
             missing=ar_missing,
-            detail="Sin receivables/inventario ingeridos no se puede medir el desacople frente a ingresos."
-            if ar_missing
-            else "Receivables e inventario ya ingeridos; el calculo del desacople aun no esta implementado.",
+            detail="Sin datos suficientes para este chequeo.",
         )
     )
 

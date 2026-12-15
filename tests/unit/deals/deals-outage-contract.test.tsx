@@ -9,7 +9,7 @@ vi.mock('@/lib/research/client', () => ({ researchRequest: mocks.request }));
 import DealsPage from '@/app/(root)/deals/page';
 import { AppError, AuthenticationError, ExternalAPIError } from '@/lib/types/errors';
 
-const disabled = 'Esta sección aún no está activada.';
+const empty = 'Ahora mismo no hay deals en efectivo verificados en documentos oficiales.';
 const unavailable = 'no está disponible ahora mismo';
 
 async function renderPage() {
@@ -22,11 +22,11 @@ beforeEach(() => {
     mocks.request.mockReset();
 });
 
-describe('/deals distingue función apagada de lectura fallida', () => {
-    it('conserva el aviso de función apagada únicamente para el 404 explícito del API', async () => {
+describe('/deals no anuncia la sección apagada y distingue la lectura fallida', () => {
+    it('el 404 explícito del API muestra el estado vacío, sin texto de no activada', async () => {
         mocks.request.mockRejectedValue(new AppError('public_deals_disabled', 'RESEARCH_API_ERROR', 404));
         const doc = await renderPage();
-        expect(doc.querySelector('[role="status"]')?.textContent).toBe(disabled);
+        expect(doc.querySelector('[role="status"]')?.textContent).toBe(empty);
         expect(doc.querySelector('a[href="/deals"]')).toBeNull();
         expect(mocks.request).toHaveBeenCalledWith('/api/public-deals');
     });
@@ -40,7 +40,7 @@ describe('/deals distingue función apagada de lectura fallida', () => {
         const doc = await renderPage();
         expect(doc.querySelector('[role="status"]')?.textContent).toContain(unavailable);
         expect(doc.querySelector('a[href="/deals"]')?.textContent).toBe('Reintentar');
-        expect(doc.body.textContent).not.toContain(disabled);
+        expect(doc.body.textContent).not.toContain('aún no está activada');
         expect(doc.body.textContent).not.toContain('Ahora mismo no hay deals');
     });
 

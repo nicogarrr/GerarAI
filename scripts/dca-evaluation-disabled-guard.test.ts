@@ -3,31 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /**
- * realqa-15: con la evaluación diaria apagada en el servidor las 19 empresas
- * salían «Sin evaluar» sin ninguna explicación. El panel lo dice en español y
- * apunta a «Evaluar ahora».
+ * El panel DCA no anuncia «evaluación desactivada en el servidor»
+ * (decisión del dueño 15-dic-2026: textos de no activado fuera).
+ * El botón «Ejecutar pendientes ahora» sigue ahí para recalcular.
  */
 const panel = readFileSync('components/watchlist/DcaSignalsPanel.tsx', 'utf8');
-const types = readFileSync('lib/dca/types.ts', 'utf8');
 
-describe('panel DCA con la evaluación diaria apagada', () => {
-    it('el tipo de respuesta declara evaluation_enabled', () => {
-        assert.match(types, /evaluation_enabled\?: boolean;/);
-    });
-    it('solo avisa cuando el backend dice false explícitamente (backends antiguos: sin aviso)', () => {
-        assert.match(panel, /data\.evaluation_enabled === false/);
-        assert.match(panel, /data-testid="dca-evaluation-disabled"/);
-    });
-    it('explica el motivo y el siguiente paso en español', () => {
-        // i18n: el texto vive en messages/<locale>/watchlist.json.
-        assert.ok(panel.includes("ti('watchlist.dca.panel.evalOffStale')"));
-        assert.ok(panel.includes("ti('watchlist.dca.panel.evalOffEmpty')"));
+describe('panel DCA sin textos de no activado', () => {
+    it('no pinta el aviso de evaluación desactivada ni sus claves', () => {
+        assert.ok(!panel.includes('dca-evaluation-disabled'));
+        assert.ok(!panel.includes('evalOffStale'));
+        assert.ok(!panel.includes('evalOffEmpty'));
         const esPanel = JSON.parse(readFileSync('lib/i18n/messages/es/watchlist.json', 'utf8')).dca.panel;
-        for (const text of [esPanel.evalOffStale, esPanel.evalOffEmpty]) {
-            assert.match(text, /evaluación diaria automática está desactivada en el servidor/);
-            assert.match(text, /Pulsa «Ejecutar pendientes ahora»/);
-        }
-        const enPanel = JSON.parse(readFileSync('lib/i18n/messages/en/watchlist.json', 'utf8')).dca.panel;
-        assert.match(enPanel.evalOffStale, /Run pending now/);
+        assert.equal(esPanel.evalOffStale, undefined);
+        assert.equal(esPanel.evalOffEmpty, undefined);
+    });
+    it('el botón de ejecutar pendientes sigue presente', () => {
+        assert.match(panel, /DcaEvaluateButton/);
     });
 });

@@ -65,7 +65,7 @@ export default function DeliveryChannelsPanel() {
     }
 
     function testResultText(result: DeliveryTestResult): string {
-        const channelLabel = ti(`alerts.deliveryLabels.channel.${result.channel}`);
+        const channelLabel = ti(`alerts.deliveryLabels.channel.${result.channel}` as const);
         if (result.status === 'delivered') return ti('alerts.deliveryChannels.testDelivered', { channel: channelLabel });
         if (result.status === 'not_configured') return ti('alerts.deliveryChannels.testNotConfigured', { channel: channelLabel });
         if (result.status === 'skipped') return ti('alerts.deliveryChannels.testSkipped', { channel: channelLabel });
@@ -125,15 +125,15 @@ export default function DeliveryChannelsPanel() {
             if (!blockers.includes(text)) blockers.push(text);
         };
         if (!pushStatus) addBlocker(unavailable);
-        else if (!pushStatus.enabled || !pushStatus.public_key) addBlocker(ti('alerts.push.serverOff'));
+        else if (!pushStatus.enabled || !pushStatus.public_key) { /* apagado en servidor: no se anuncia */ }
         else if (pushStatus.devices <= 0) addBlocker(`${ti('alerts.form.channelPushNoDevices')}: ${ti('alerts.push.enable')}`);
         else anyChannelReady = true;
         if (!emailStatus) addBlocker(unavailable);
-        else if (!emailStatus.smtp) addBlocker(ti('alerts.email.serverOff'));
+        else if (!emailStatus.smtp) { /* apagado en servidor: no se anuncia */ }
         else if (!emailStatus.email) addBlocker(ti('alerts.email.noBinding'));
         else anyChannelReady = true;
         if (telegramConfigured === undefined) addBlocker(unavailable);
-        else if (!telegramConfigured) addBlocker(ti('alerts.telegram.notConfigured'));
+        else if (!telegramConfigured) { /* apagado en servidor: no se anuncia */ }
         else if (!telegramChatId) addBlocker(ti('alerts.deliveryChannels.telegramNotLinked'));
         else anyChannelReady = true;
     }
@@ -143,6 +143,14 @@ export default function DeliveryChannelsPanel() {
     const allServerOff = deliveryChannelsAllServerOff(telegramConfigured, channelsData);
     const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
         || (channelsData !== null && !anyChannelReady);
+    // Canales que el servidor sí puede enviar: solo esos se enseñan
+    // (chips, prueba de entrega y secciones). Sin ninguno, el panel
+    // entero desaparece en vez de anunciar «no activado» tres veces.
+    const testChannels: DeliveryTestChannel[] = [
+        ...(telegramConfigured ? ['telegram' as const] : []),
+        ...(channelsData?.emailStatus?.smtp ? ['email' as const] : []),
+        ...(channelsData?.pushStatus?.enabled && channelsData.pushStatus.public_key ? ['push' as const] : []),
+    ];
 
     async function toggleTelegram(eventType: PushEventType, enabled: boolean) {
         if (!telegramChatId || (enabled && !telegramConfigured)) return;
@@ -222,6 +230,11 @@ export default function DeliveryChannelsPanel() {
         }
     }
 
+    const hasWithdrawable = Boolean(telegramChatId)
+        || channelsData?.emailStatus?.preferences.some((pref) => pref.enabled)
+        || channelsData?.pushStatus?.preferences.some((pref) => pref.enabled);
+    if (allServerOff && !hasWithdrawable) return null;
+
     return (
         <section
             id="canales-entrega"
@@ -235,25 +248,25 @@ export default function DeliveryChannelsPanel() {
                     </h2>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                    {telegramConfigured === false ? null : (
                     <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
                         {ti('alerts.deliveryLabels.channel.telegram')}:{' '}
                         {telegramReading || !telegramLoaded
                             ? ti('alerts.deliveryChannels.telegramReading')
                             : telegramLoadError
                               ? ti('alerts.deliveryChannels.statusError')
-                              : !telegramConfigured
-                                ? ti('alerts.deliveryLabels.status.notConfigured')
-                                : telegramChatId
-                                  ? ti('alerts.deliveryChannels.statusReady')
-                                  : ti('alerts.deliveryChannels.statusOff')}
+                              : telegramChatId
+                                ? ti('alerts.deliveryChannels.statusReady')
+                                : ti('alerts.deliveryChannels.statusOff')}
                     </span>
+                    )}
                     {channelsData ? ([
                         {
                             label: ti('alerts.deliveryLabels.channel.email'),
                             status: !channelsData.emailStatus
                                 ? ti('alerts.deliveryChannels.statusError')
                                 : !channelsData.emailStatus.smtp
-                                  ? ti('alerts.deliveryLabels.status.notConfigured')
+                                  ? null
                                   : !channelsData.emailStatus.email
                                     ? ti('alerts.deliveryChannels.statusNoEmail')
                                     : ti('alerts.deliveryChannels.statusReady'),
@@ -263,12 +276,12 @@ export default function DeliveryChannelsPanel() {
                             status: !channelsData.pushStatus
                                 ? ti('alerts.deliveryChannels.statusError')
                                 : !channelsData.pushStatus.enabled || !channelsData.pushStatus.public_key
-                                  ? ti('alerts.deliveryLabels.status.notConfigured')
+                                  ? null
                                   : channelsData.pushStatus.devices <= 0
                                     ? ti('alerts.deliveryChannels.statusNoDevices')
                                     : ti('alerts.deliveryChannels.statusReady'),
                         },
-                    ].map((chip) => (
+                    ].filter((chip) => chip.status !== null).map((chip) => (
                         <span key={chip.label} className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
                             {chip.label}: {chip.status}
                         </span>
@@ -313,16 +326,17 @@ export default function DeliveryChannelsPanel() {
                         </Button>
                         {telegramLoadError && !presetBusy ? (
                             <p className="text-sm text-gray-300">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
-                        ) : channelsData && !anyChannelReady && !presetBusy && !allServerOff ? (
+                        ) : channelsData && !anyChannelReady && !presetBusy && blockers.length > 0 ? (
                             <p role="status" className="text-sm text-gray-300" data-testid="channels-next-step">
                                 {ti('alerts.deliveryChannels.presetNextStep', { blockers: blockers.join(' · ') })}
                             </p>
                         ) : null}
                     </div>
 
+                    {testChannels.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm text-gray-400">{ti('alerts.deliveryChannels.testTitle')}</span>
-                        {(['telegram', 'email', 'push'] as const).map((channel) => (
+                        {testChannels.map((channel) => (
                             <Button
                                 key={channel}
                                 type="button"
@@ -335,7 +349,7 @@ export default function DeliveryChannelsPanel() {
                             >
                                 {testBusy === channel
                                     ? ti('alerts.deliveryChannels.testSending')
-                                    : ti('alerts.deliveryChannels.testButton', { channel: ti(`alerts.deliveryLabels.channel.${channel}`) })}
+                                    : ti('alerts.deliveryChannels.testButton', { channel: ti(`alerts.deliveryLabels.channel.${channel}` as const) })}
                             </Button>
                         ))}
                         {testResult ? (
@@ -344,15 +358,6 @@ export default function DeliveryChannelsPanel() {
                             </p>
                         ) : null}
                     </div>
-
-                    {allServerOff ? (
-                        <p
-                            role="status"
-                            data-testid="channels-server-admin"
-                            className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300"
-                        >
-                            {ti('alerts.deliveryChannels.serverAdminHint')}
-                        </p>
                     ) : null}
 
                     <div className="grid gap-3 lg:grid-cols-3">
@@ -360,6 +365,7 @@ export default function DeliveryChannelsPanel() {
 
                         <EmailNotifications refreshSignal={refreshSignal} />
 
+                        {telegramConfigured === false && !telegramChatId ? null : (
                         <section
                             data-testid="telegram-notifications"
                             id="alertas-telegram"
@@ -368,9 +374,6 @@ export default function DeliveryChannelsPanel() {
                             <h2 className="text-base font-semibold text-white">
                                 {ti('alerts.deliveryChannels.telegramTitle')}
                             </h2>
-                            {telegramConfigured === false ? (
-                                <p className="text-sm text-gray-400">{ti('alerts.telegram.notConfigured')}</p>
-                            ) : null}
                             {!telegramLoaded ? (
                                 <p role="status" className="h-5 text-sm text-gray-400" data-testid="telegram-loading-space">{ti('alerts.deliveryChannels.telegramReading')}</p>
                             ) : telegramChatId && telegramSubs ? (
@@ -421,6 +424,7 @@ export default function DeliveryChannelsPanel() {
                                 </Button>
                             ) : null}
                         </section>
+                        )}
                     </div>
                 </div>
             ) : null}

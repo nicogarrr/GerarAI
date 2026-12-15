@@ -87,9 +87,9 @@ def test_metrica_sin_cuenta_es_error_claro(db):
     try:
         run_natural_screen(db, screen, tenant_id=None)
     except ValueError as error:
-        assert "permiso de cuenta" in str(error)
+        assert "solo se puede filtrar" in str(error)
     else:
-        raise AssertionError("debio exigir permiso de cuenta")
+        raise AssertionError("debio limitar los filtros por cuenta")
 
 
 def test_cerebro_responde_screening_y_registra_traza(db):

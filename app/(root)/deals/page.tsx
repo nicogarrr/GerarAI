@@ -16,7 +16,7 @@ export const revalidate = 0;
 /**
  * /deals: deals de fusión en efectivo (US) verificados en EDGAR, tras el flag
  * PUBLIC_DEALS_ENABLED del backend (apagado por defecto: la API responde 404
- * y aquí se declara que la sección no está activada, sin cifras).
+ * y aquí se muestra el estado vacío, sin anunciar la sección).
  */
 export default async function DealsPage() {
     const t = await getT();
@@ -26,7 +26,7 @@ export default async function DealsPage() {
             <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}<InfoTip label={t('discover.deals.title')}><p>{t('discover.deals.intro')}</p></InfoTip></h1>
             <div className="mt-6">
                 {result.status === 'disabled' ? (
-                    <p role="status" className="text-sm text-gray-300">{t('discover.deals.disabled')}</p>
+                    <p role="status" className="text-sm text-gray-300">{t('discover.deals.empty')}</p>
                 ) : result.status === 'unavailable' ? (
                     <div>
                         <p role="status" className="text-sm text-gray-300">{t('ui.system.unavailable', { feature: t('discover.deals.metaTitle') })}</p>

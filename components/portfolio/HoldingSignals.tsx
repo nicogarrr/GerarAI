@@ -77,7 +77,7 @@ export function DcaLevelChip({ symbol, signals, failed = false }: { symbol: stri
     if (failed) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const level = signals.dca?.[symbol.toUpperCase()] ?? null;
     const title = signals.dca === null
-        ? ti('portfolio.holdingSignals.dcaInactive')
+        ? ti('portfolio.holdingSignals.dcaNotEvaluated')
         : level
           ? ti('portfolio.holdingSignals.dcaTitle')
             + (level.signalDate ? ti('portfolio.holdingSignals.dcaTitleDate', { date: f.formatMarketDate(level.signalDate) }) : '')

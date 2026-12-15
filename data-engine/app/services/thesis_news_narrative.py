@@ -103,12 +103,6 @@ def sin_datos() -> list[dict]:
     return [{"titulo": "Análisis narrativo", "parrafos": ["Sin datos"], "mode": "static"}]
 
 
-_RAZONES_COMPENDIO = {
-    "flag": "la narrativa con modelo está apagada por configuración",
-    "provider": "el proveedor de modelo no está disponible (desactivado, sin clave o modelo no gratuito)",
-    "budget": "no hay presupuesto de modelo disponible",
-    "error": "el modelo de lenguaje no está disponible ahora mismo: error del proveedor o respuesta rechazada",
-}
 
 
 # Etiquetas visibles de news.metadata.date_source: el valor crudo («source»,
@@ -137,9 +131,7 @@ def compendio_factual(items: list[dict], now: datetime, razon: str | None = None
         return sin_datos()
     parrafos = [
         "Compendio factual de evidencia reciente: enumeración de titulares "
-        "con fecha y fuente, sin análisis ("
-        + _RAZONES_COMPENDIO.get(razon or "", "el modelo de lenguaje no está disponible en esta generación")
-        + "). No es una interpretación.",
+        "con fecha y fuente, sin análisis. No es una interpretación.",
     ]
     for row in headlines:
         fecha = fecha_es(str(row.get("fecha") or "")[:10]) if row.get("fecha") else "fecha no disponible"

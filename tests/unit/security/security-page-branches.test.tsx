@@ -66,13 +66,13 @@ describe('/security: cobertura de ramas', () => {
     expect(html).not.toContain('two-factor-unavailable');
   });
 
-  it('2FA desconocido, sin SMTP y email ausente: aviso, rama noSmtp y ?? vacío', async () => {
+  it('2FA desconocido, sin SMTP y email ausente: aviso 2FA y sin enlace de restablecimiento', async () => {
     mocks.requireAuthenticatedUser.mockResolvedValueOnce({});
     mocks.getTwoFactorStatus.mockResolvedValueOnce({ success: false });
     mocks.isPasswordResetEmailConfigured.mockReturnValueOnce(false);
     const html = await renderHtml();
     expect(html).toContain('two-factor-unavailable');
-    expect(html).toContain('restablecimiento por correo no está configurado');
+    expect(html).not.toContain('restablecimiento por correo no está configurado');
     expect(html).not.toContain('/forgot-password');
   });
 

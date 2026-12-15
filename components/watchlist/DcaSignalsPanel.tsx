@@ -57,8 +57,6 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
                                 })
                                 : ti('watchlist.dca.panel.globalMin', { level: data.global_min_level })} ·{' '}
                             {data.trims_enabled ? ti('watchlist.dca.panel.trimsOn') : ti('watchlist.dca.panel.trimsOff')} · {ti('watchlist.dca.panel.channels', { list: channels.join(', ') })}
-                            {data.channels.includes('email') && !data.email_configured ? ti('watchlist.dca.panel.emailMissing') : ''}
-                            {data.alerts_enabled ? '' : ti('watchlist.dca.panel.alertsOff')}
                         </p>
                         {data.last_run !== undefined ? (
                             <p className={`text-xs ${runTone}`} data-testid="dca-last-run" role="status">{runSummary.text}</p>
@@ -66,13 +64,6 @@ export default function DcaSignalsPanel({ data, unavailable, ti = esT, locale = 
                     </div>
                     <DcaEvaluateButton />
                 </div>
-                {data.evaluation_enabled === false && data.items.length > 0 ? (
-                    <p className="rounded-md border border-gray-700/60 bg-gray-800/30 px-3 py-2 text-sm text-gray-300" data-testid="dca-evaluation-disabled" role="status">
-                        {data.items.some((item) => item.state)
-                            ? ti('watchlist.dca.panel.evalOffStale')
-                            : ti('watchlist.dca.panel.evalOffEmpty')}
-                    </p>
-                ) : null}
                 <DcaAlertSettingsList items={data.items} />
                 <p className="text-xs text-gray-500">
                     {ti('watchlist.dca.panel.legend')}

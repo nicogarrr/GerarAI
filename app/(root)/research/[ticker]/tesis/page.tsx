@@ -261,9 +261,9 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
       () => ({ value: null, failed: true }),
     ),
     getResearchThesisWorkspace(ticker).catch(() => null),
-    // Tesis del equipo de expertos (EXPERT_TEAM_ENABLED): null si está apagado o no hay.
+    // Tesis del equipo de expertos: apagado en el servidor = sección oculta.
     // Con ?expertRun=N, esa corrida; si no es tuya o no existe, la última.
-    getExpertThesis(ticker, expertRun).then((found) => (found || !expertRun ? found : getExpertThesis(ticker))),
+    getExpertThesis(ticker, expertRun).then((found) => (found.thesis || !expertRun ? found : getExpertThesis(ticker))),
   ]);
   const snapshot = snapshotRead.value;
   const company = snapshot?.company ?? null;
@@ -693,11 +693,11 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
         {!companyMissing && !loadFailed ? (
           <div className="max-w-[40rem]">
             <ExpertThesisPanel
-              thesis={expertThesis}
+              thesis={expertThesis.thesis}
               t={t}
               formatDate={formatUserDate}
               basePath={`/research/${encodeURIComponent(ticker)}/tesis`}
-              ticker={ticker}
+              ticker={expertThesis.available ? ticker : undefined}
               locale={locale}
             />
           </div>

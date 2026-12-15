@@ -345,11 +345,6 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                         {/* account real del servidor: el ticket guía con saldo
                             y posición en la divisa elegida (sin inventar). */}
                         <OrderTicket submitFill={submitFill} onConfirmation={setTrade} disabled={!wired} account={account} fetchOptionChain={fetchOptionChain} />
-                        {!wired ? (
-                            <p className="mt-3 text-xs text-gray-500">
-                                {ti('paperTrading.panel.notWired')}
-                            </p>
-                        ) : null}
                     </Panel>
                 </TabsContent>
                 <TabsContent
@@ -361,11 +356,6 @@ export function ManualDemoPanel({ account, ledger, submitFill, submitFx, submitS
                 >
                     <Panel title={ti('paperTrading.panel.fxPanel')}>
                         <FxTicket submitFx={submitFx} onConfirmation={setFx} disabled={!wired} account={account} />
-                        {!wired ? (
-                            <p className="mt-3 text-xs text-gray-500">
-                                {ti('paperTrading.panel.notWired')}
-                            </p>
-                        ) : null}
                     </Panel>
                     {submitSplit ? (
                         <div className="mt-4">

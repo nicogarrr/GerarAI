@@ -66,7 +66,6 @@
     "metaTitle": "Cash deals",
     "title": "Cash deals (US)",
     "intro": "Companies another company wants to buy for a fixed cash price per share, as stated in the official SEC filing. If the deal closes you receive that price; if it breaks, the stock can fall.",
-    "disabled": "This section is not enabled yet.",
     "empty": "There are no cash deals verified in official filings right now.",
     "incompleteHidden": "Some detected agreements have no cash price verified in the official filing: they are not shown until verified.",
     "sortLabel": "Sort by",

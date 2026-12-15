@@ -6,8 +6,7 @@
     "privacy": "Privacidad",
     "terms": "Términos",
     "ariaLabel": "Páginas de GerarAI",
-    "cookies": "Cookies",
-    "status": "Estado"
+    "cookies": "Cookies"
   },
   "shell": {
     "skipLink": "Saltar al contenido",
@@ -167,7 +166,7 @@
     "metaDescription": "Consulta cómo recuperar el acceso a tu cuenta de GerarAI.",
     "h1": "Restablecer contraseña",
     "bodyConfigured": "Si tu cuenta tiene un email asociado, te enviaremos un enlace de un solo uso que caduca en 1 hora. Si no llega en unos minutos, revisa la carpeta de spam o correo no deseado. Por seguridad no confirmamos si un email está registrado.",
-    "bodyUnconfigured": "Este despliegue no tiene configurado el correo saliente, así que no podemos enviarte ningún enlace de restablecimiento. Si ya has iniciado sesión, cambia la contraseña desde Seguridad; si no puedes entrar, usa el canal de soporte."
+    "bodyUnconfigured": "Ahora mismo no podemos enviar enlaces de restablecimiento. Si ya has iniciado sesión, cambia la contraseña desde Seguridad; si no puedes entrar, usa el canal de soporte."
   },
   "resetPassword": {
     "metaTitle": "Nueva contraseña",
@@ -416,8 +415,8 @@
         "text": "Finnhub (capa gratuita con clave), Yahoo Finance (sin clave), SEC EDGAR (acceso público) y el resto de fuentes listadas arriba se usan sin cuota de pago."
       },
       "llm": {
-        "title": "Modelos LLM: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "El modelo de lenguaje principal es DeepSeek V4.1 Flash vía OpenCode Go, cubierto por la suscripción del dueño sin coste por token. Si OpenCode Go falla o agota su cuota, responden como respaldo OpenCode free y Gemini (gemini-3.5-flash-lite y gemini-3.8-flash) en su capa gratuita. El consumo se registra por modelo en tu cuenta y el contador de Ajustes marca como estimadas las cifras sin API pública de cuota."
+        "title": "Modelos LLM: Gemini, capa gratuita",
+        "text": "Los modelos de lenguaje son solo Gemini de Google (gemini-3.5-flash-lite y, si se agota su cuota, gemini-3.8-flash), en su capa gratuita y sin coste por uso. El consumo se registra por modelo en tu cuenta; Google no expone el consumo real de la clave compartida, así que el contador de Ajustes es el propio, marcado como estimado."
       },
       "infra": {
         "title": "Infraestructura: autoalojada",
@@ -495,7 +494,7 @@
       "title": "4. Proveedores y subencargados",
       "intro": "El servicio se apoya en los siguientes proveedores:",
       "llmStrong": "Modelos de lenguaje",
-      "llmRest": ": OpenCode Go (DeepSeek V4.1 Flash) como proveedor principal de la plataforma, con OpenCode free y Google (Gemini) como respaldo si el principal falla. Interviene en las funciones con IA y recibe el contexto enviado por esas funciones, que puede incluir datos de investigación y de cartera. Si configuras tu propia clave de otro proveedor, ese proveedor recibe ese mismo contexto según sus condiciones.",
+      "llmRest": ": Google (Gemini) como proveedor de la plataforma. Interviene en las funciones con IA y recibe el contexto enviado por esas funciones, que puede incluir datos de investigación y de cartera. Si configuras tu propia clave de otro proveedor, ese proveedor recibe ese mismo contexto según sus condiciones.",
       "marketStrong": "Proveedores de datos de mercado",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT y otras fuentes gratuitas configuradas. Estas consultas se hacen por ticker y no incluyen tus datos personales.",
       "hostingStrong": "Hosting y bases de datos",

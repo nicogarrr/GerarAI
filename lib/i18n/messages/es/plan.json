@@ -179,7 +179,7 @@
     "dimensionSector": "sectores",
     "dimensionAssetClass": "clases de activo",
     "errorCurrencyChange": "Este plan tiene la divisa registrada. Para cambiar el importe hay que actualizar la aplicación y elegir la divisa: no se ha guardado nada.",
-    "errorCurrencyUnavailable": "La divisa de la aportación todavía no está disponible en el servidor: no se ha guardado nada."
+    "errorCurrencyUnavailable": "Esa divisa aún no se puede usar en el plan: no se ha guardado nada."
   },
   "contribution": {
     "trigger": "Registrar aportación",
