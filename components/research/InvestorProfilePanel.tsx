@@ -9,13 +9,11 @@ import {
   updateMyProfileSettings, type ProfileSummary,
 } from '@/lib/actions/investor-profile.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
 const ghost = 'inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 hover:border-teal-500/40 hover:text-teal-200 disabled:opacity-50';
-
-export const investorProfileHref = (username: string) =>
-  `/comunidad/inversor/${encodeURIComponent(username)}`;
 
 /** Ajustes opt-in del perfil inversor: ambos interruptores nacen apagados. */
 export function InvestorProfileSettings() {
