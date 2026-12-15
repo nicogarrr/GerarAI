@@ -13,6 +13,8 @@ import AccessRequestForm from "@/components/forms/AccessRequestForm";
 import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {afterSignUpRoute, cuentaPendienteHref, type PendingAccountState} from "@/lib/auth/pending-account";
 import {useRouter} from "next/navigation";
+import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
+import type { OAuthProviderId } from "@/lib/auth/oauth-providers";
 import React from "react";
 
 /**
@@ -23,9 +25,9 @@ import React from "react";
  * `invitationsEnabled`: con el registro cerrado, enlaza al alta para invitados.
  */
 /** `formToken`: firmado por el servidor al renderizar la pagina (anti-bots, lib/auth/signup-gate.ts). */
-type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean; formToken?: string };
+type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean; formToken?: string; oauthProviders?: readonly OAuthProviderId[] };
 
-const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '' }: SignUpFormProps) => {
+const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '', oauthProviders = [] }: SignUpFormProps) => {
     const t = useT();
     const router = useRouter()
     const [registeredState, setRegisteredState] = React.useState<PendingAccountState | null>(null);
@@ -177,6 +179,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 <AccessRequestForm />
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (
+            <SocialSignInButtons providers={oauthProviders} callbackURL="/inicio" />
             <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
