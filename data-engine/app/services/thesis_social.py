@@ -348,7 +348,7 @@ def unsubscribe(db: Session, ticker: str) -> dict:
 
 
 def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
-            body: str = "", company_id: int | None = None,
+            company_id: int | None = None,
             thesis_version_id: int | None = None) -> None:
     """Anade el aviso si no existe (la unique de dedup manda en carreras)."""
     exists = db.scalar(
@@ -361,7 +361,7 @@ def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
     if exists is None:
         db.add(ThesisSocialNotification(
             user_id=user_id, kind=kind, dedup_key=dedup_key, title=title[:200],
-            body=body[:500], company_id=company_id, thesis_version_id=thesis_version_id,
+            body="", company_id=company_id, thesis_version_id=thesis_version_id,
         ))
 
 
@@ -374,18 +374,24 @@ def _published_comments():
     )
 
 
+def _source_ids(rows: Sequence[ThesisSocialNotification], kind: str) -> list[int]:
+    """Solo claves canónicas de avisos que no se han anonimizado."""
+    ids = []
+    suffix = ":(?:accepted|rejected)" if kind == "proposal_decided" else ""
+    pattern = re.compile(re.escape(kind) + r":([1-9][0-9]{0,9})" + suffix)
+    for row in rows:
+        if row.kind != kind or row.title in UNAVAILABLE:
+            continue
+        match = pattern.fullmatch(row.dedup_key)
+        if match and int(match[1]) <= 2_147_483_647:
+            ids.append(int(match[1]))
+    return ids
+
+
 def _notified_comments(
     db: Session, rows: Sequence[ThesisSocialNotification],
 ) -> dict[str, ThesisComment]:
-    # Una sola lectura de las fuentes de esta página, no otra copia del
-    # cuerpo por cada seguidor. No rehidratar avisos ya anonimizados.
-    ids = []
-    for row in rows:
-        if row.kind != "author_comment" or row.title in UNAVAILABLE:
-            continue
-        match = re.fullmatch(r"author_comment:([1-9][0-9]{0,9})", row.dedup_key)
-        if match and int(match[1]) <= 2_147_483_647:
-            ids.append(int(match[1]))
+    ids = _source_ids(rows, "author_comment")
     if not ids:
         return {}
     comments = db.scalars(
@@ -393,6 +399,72 @@ def _notified_comments(
         .execution_options(include_all_tenants=True, populate_existing=True)
     )
     return {f"author_comment:{comment.id}": comment for comment in comments}
+
+
+def _forum_replies(tenant_id: int, user_id: str):
+    parent = aliased(CompanyPost)
+    return (
+        select(CompanyPost)
+        .join(parent, CompanyPost.reply_to_id == parent.id)
+        .where(parent.tenant_id == tenant_id, parent.user_id == user_id,
+               parent.company_id == CompanyPost.company_id, CompanyPost.status == "visible",
+               ~((CompanyPost.tenant_id == tenant_id) & (CompanyPost.user_id == user_id)))
+    )
+
+
+def _published_proposals():
+    proposal = ThesisImprovementProposal
+    return (
+        select(proposal)
+        .join(ThesisVersion, ThesisVersion.id == proposal.thesis_version_id)
+        .where(ThesisVersion.status == "published",
+               ThesisVersion.company_id == proposal.company_id,
+               ThesisVersion.tenant_id == proposal.target_tenant_id)
+    )
+
+
+def _incoming_proposals(tenant_id: int):
+    return _published_proposals().where(
+        ThesisImprovementProposal.target_tenant_id == tenant_id,
+        ThesisImprovementProposal.tenant_id != tenant_id,
+    )
+
+
+def _decided_proposals(tenant_id: int, user_id: str):
+    return _published_proposals().where(
+        ThesisImprovementProposal.tenant_id == tenant_id,
+        ThesisImprovementProposal.user_id == user_id,
+        ThesisImprovementProposal.status.in_(("accepted", "rejected")),
+        ThesisImprovementProposal.decided_at.is_not(None),
+    )
+
+
+def _notified_posts_and_proposals(
+    db: Session, rows: Sequence[ThesisSocialNotification], tenant_id: int, user_id: str,
+) -> tuple[dict[str, CompanyPost], dict[str, ThesisImprovementProposal]]:
+    # Validar la misma relación que generó el aviso. Una consulta por tipo
+    # presente en la página, nunca acceso por id sin comprobar el destinatario.
+    posts, proposals = {}, {}
+    for kind, query in (
+        ("forum_reply", _forum_replies(tenant_id, user_id)),
+        ("author_forum_post", select(CompanyPost).where(CompanyPost.status == "visible")),
+    ):
+        ids = _source_ids(rows, kind)
+        if ids:
+            for post in db.scalars(query.where(CompanyPost.id.in_(ids))
+                                   .execution_options(include_all_tenants=True, populate_existing=True)):
+                posts[f"{kind}:{post.id}"] = post
+    for kind, query in (
+        ("proposal_received", _incoming_proposals(tenant_id)),
+        ("proposal_decided", _decided_proposals(tenant_id, user_id)),
+    ):
+        ids = _source_ids(rows, kind)
+        if ids:
+            for proposal in db.scalars(query.where(ThesisImprovementProposal.id.in_(ids))
+                                       .execution_options(include_all_tenants=True, populate_existing=True)):
+                suffix = f":{proposal.status}" if kind == "proposal_decided" else ""
+                proposals[f"{kind}:{proposal.id}{suffix}"] = proposal
+    return posts, proposals
 
 
 def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> None:
@@ -518,21 +590,14 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
                 db, user_id, kind="author_forum_post",
                 dedup_key=f"author_forum_post:{post.id}",
                 title=notice_title("author_forum_post", ticker, author=post.author_username),
-                body=post.body[:500], company_id=post.company_id,
+                company_id=post.company_id,
             )
 
     # Respuestas a mis mensajes del foro: sin esto, responder a alguien
     # era hablarle a una pared (nadie se enteraba).
-    parent = aliased(CompanyPost)
     replies = db.scalars(
-        select(CompanyPost)
-        .join(parent, CompanyPost.reply_to_id == parent.id)
-        .where(parent.tenant_id == tenant_id,
-               parent.user_id == user_id,
-               CompanyPost.status == "visible",
-               CompanyPost.created_at >= since,
-               ~((CompanyPost.tenant_id == tenant_id)
-                 & (CompanyPost.user_id == user_id)))
+        _forum_replies(tenant_id, user_id)
+        .where(CompanyPost.created_at >= since)
         .order_by(CompanyPost.created_at.desc())
         .limit(20)
         .execution_options(include_all_tenants=True)
@@ -543,14 +608,11 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
             db, user_id, kind="forum_reply",
             dedup_key=f"forum_reply:{reply.id}",
             title=notice_title("forum_reply", ticker, author=reply.author_username),
-            body=reply.body[:500], company_id=reply.company_id,
+            company_id=reply.company_id,
         )
 
     incoming = db.scalars(
-        select(ThesisImprovementProposal)
-        .where(ThesisImprovementProposal.target_tenant_id == tenant_id,
-               ThesisImprovementProposal.tenant_id != tenant_id,
-               ThesisImprovementProposal.created_at >= since)
+        _incoming_proposals(tenant_id).where(ThesisImprovementProposal.created_at >= since)
         .order_by(ThesisImprovementProposal.created_at.desc())
         .limit(20)
         .execution_options(include_all_tenants=True)
@@ -561,16 +623,12 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
             db, user_id, kind="proposal_received",
             dedup_key=f"proposal_received:{proposal.id}",
             title=notice_title("proposal_received", ticker),
-            body=proposal.title[:500], company_id=proposal.company_id,
+            company_id=proposal.company_id,
             thesis_version_id=proposal.thesis_version_id,
         )
 
     decided = db.scalars(
-        select(ThesisImprovementProposal)
-        .where(ThesisImprovementProposal.tenant_id == tenant_id,
-               ThesisImprovementProposal.user_id == user_id,
-               ThesisImprovementProposal.status.in_(("accepted", "rejected")),
-               ThesisImprovementProposal.decided_at >= since)
+        _decided_proposals(tenant_id, user_id).where(ThesisImprovementProposal.decided_at >= since)
         .order_by(ThesisImprovementProposal.decided_at.desc())
         .limit(20)
         .execution_options(include_all_tenants=True)
@@ -581,7 +639,6 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
             db, user_id, kind="proposal_decided",
             dedup_key=f"proposal_decided:{proposal.id}:{proposal.status}",
             title=notice_title("proposal_decided", ticker, status=proposal.status),
-            body=(proposal.decision_note or proposal.title)[:500],
             company_id=proposal.company_id, thesis_version_id=proposal.thesis_version_id,
         )
     try:
@@ -612,6 +669,7 @@ def list_notifications(db: Session) -> dict:
     scrubbed = False
     english = current_language_is_english()
     comments = _notified_comments(db, rows)
+    posts, proposals = _notified_posts_and_proposals(db, rows, tenant_id, user_id)
     company_ids = {row.company_id for row in rows if row.company_id is not None}
     symbols = {
         company_id: ticker for company_id, ticker in db.execute(
@@ -643,16 +701,15 @@ def list_notifications(db: Session) -> dict:
                 body = comment.body[:500]
                 if ticker:
                     display = notice_title(row.kind, ticker, author=comment.author_username, english=english)
-        elif row.kind in ("forum_reply", "author_forum_post") \
-                and ":" in row.dedup_key:
-            post_id = row.dedup_key.split(":", 1)[1]
-            post = db.get(CompanyPost, int(post_id),
-                          execution_options={"include_all_tenants": True}) \
-                if post_id.isdigit() else None
-            if post is None or post.status != "visible":
+        elif row.kind in ("forum_reply", "author_forum_post"):
+            post = posts.get(row.dedup_key)
+            if (post is None or post.company_id != row.company_id
+                    or _aware(post.created_at) > _aware(row.created_at)):
                 title, body = "Un mensaje del foro ya no está disponible", ""
-            elif ticker:
-                display = notice_title(row.kind, ticker, author=post.author_username, english=english)
+            else:
+                body = post.body[:500]
+                if ticker:
+                    display = notice_title(row.kind, ticker, author=post.author_username, english=english)
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
             version = db.get(ThesisVersion, row.thesis_version_id,
@@ -675,25 +732,22 @@ def list_notifications(db: Session) -> dict:
                                            version=version.version, english=english)
             elif ticker:
                 display = notice_title(row.kind, ticker, version=version.version, english=english)
-        elif row.kind in ("proposal_received", "proposal_decided") \
-                and ":" in row.dedup_key:
-            # La propuesta (o la cuenta que la decidio) puede haber
-            # desaparecido: su titulo/nota no sobreviven en la bandeja.
-            proposal_id = row.dedup_key.split(":")[1]
-            proposal = db.get(
-                ThesisImprovementProposal, int(proposal_id),
-                execution_options={"include_all_tenants": True}) \
-                if proposal_id.isdigit() else None
-            if proposal is None or (
-                row.kind == "proposal_decided"
-                and proposal.status not in ("accepted", "rejected")
-            ):
+        elif row.kind in ("proposal_received", "proposal_decided"):
+            proposal = proposals.get(row.dedup_key)
+            decided = row.kind == "proposal_decided"
+            if (proposal is None or proposal.company_id != row.company_id
+                    or proposal.thesis_version_id != row.thesis_version_id
+                    or _aware(proposal.created_at) > _aware(row.created_at)
+                    or (decided and _aware(proposal.decided_at) > _aware(row.created_at))):
                 title, body = "Una propuesta ya no está disponible", ""
-            elif ticker:
-                display = notice_title(row.kind, ticker, status=proposal.status, english=english)
-        # Los avisos antiguos aún pueden contener el texto anterior a la
-        # edición. El texto vigente solo se incluye en la respuesta.
-        stored_body = "" if row.kind == "author_comment" else body
+            else:
+                body = (proposal.decision_note or proposal.title)[:500] if decided else proposal.title[:500]
+                if ticker:
+                    display = notice_title(row.kind, ticker, status=proposal.status, english=english)
+        # Los textos de terceros viven en la fuente, no en la bandeja.
+        stored_body = "" if row.kind in (
+            "author_comment", "author_forum_post", "forum_reply", "proposal_received", "proposal_decided",
+        ) else body
         if (title, stored_body) != (row.title, row.body):
             # Purga tambien la copia persistida: enmascarar solo al leer
             # dejaba el texto moderado/borrado en DB, export y backups.

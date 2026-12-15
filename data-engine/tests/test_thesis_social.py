@@ -604,3 +604,105 @@ def test_notification_page_batches_comments_and_symbols(engine):
     }
     assert sum("FROM thesis_comments" in sql for sql in queries) == 1
     assert sum("FROM companies" in sql for sql in queries) == 1
+
+
+@pytest.mark.parametrize("as_reply", [True, False])
+def test_forum_notice_uses_visible_source_not_a_persisted_copy(engine, as_reply):
+    from app.models.entities import CompanyPost, ThesisInvestorFollow, ThesisSocialNotification
+    from app.services import company_forum as forum
+
+    reader = _s(engine, 2, username="ana")
+    author = _s(engine, 3, username="marco")
+    parent_id = None
+    if as_reply:
+        parent_id = forum.publish(reader, "PLTR", "¿Cómo ves los ingresos del próximo año?", None)["id"]
+    else:
+        reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=3, followed_user_id="u"))
+        reader.commit()
+    body = "El margen sigue creciendo en el negocio internacional."
+    post = forum.publish(author, "PLTR", body, reply_to=parent_id)
+    notice, = ts.list_notifications(reader)["notifications"]
+    assert notice["kind"] == ("forum_reply" if as_reply else "author_forum_post")
+    assert notice["body"] == body
+    row = reader.query(ThesisSocialNotification).one()
+    assert row.body == ""
+    # No mostrar el texto de un aviso de antes de este cambio ni volver a guardarlo.
+    row.body = "Texto anterior de otra versión del mensaje."
+    reader.commit()
+    assert ts.list_notifications(reader)["notifications"][0]["body"] == body
+    reader.expire_all()
+    assert row.body == ""
+    # Retirar y restaurar el mensaje no convierte el aviso anonimizado en
+    # otra copia del original.
+    for status in ("hidden", "visible"):
+        author.get(CompanyPost, post["id"]).status = status
+        author.commit()
+        current, = ts.list_notifications(reader)["notifications"]
+        assert current["id"] == notice["id"]
+        assert current["body"] == ""
+        assert "marco" not in current["title"]
+
+
+@pytest.mark.parametrize("decision_note", ["Ha cambiado el escenario de costes.", ""])
+def test_proposal_notice_displays_only_the_current_title_or_decision(engine, decision_note):
+    from app.models.entities import ThesisSocialNotification
+
+    version_id = _publish(engine)
+    owner = _s(engine, 1)
+    proposer = _s(engine, 2, username="ana")
+    title = "Revisar el margen previsto."
+    proposal = ts.create_proposal(proposer, "PLTR", title, "La evolución de los costes ha cambiado.")
+    ts.decide_proposal(owner, proposal["id"], "accept", decision_note)
+    for reader, source in ((owner, title), (proposer, decision_note or title)):
+        current, = ts.list_notifications(reader)["notifications"]
+        assert current["body"] == source
+        row = reader.query(ThesisSocialNotification).filter_by(tenant_id=reader.info["tenant_id"]).one()
+        assert row.body == ""
+        row.body = "Contenido antiguo."
+        reader.commit()
+        assert ts.list_notifications(reader)["notifications"][0]["body"] == source
+        reader.expire_all()
+        assert row.body == ""
+    owner.get(ThesisVersion, version_id).status = "draft"
+    owner.commit()
+    for reader in (owner, proposer):
+        current, = ts.list_notifications(reader)["notifications"]
+        assert current["title"] == "Una propuesta ya no está disponible"
+        assert current["body"] == ""
+
+
+def test_proposal_without_published_thesis_creates_no_new_notices(engine):
+    version_id = _publish(engine)
+    owner = _s(engine, 1)
+    proposer = _s(engine, 2, username="ana")
+    proposal = ts.create_proposal(proposer, "PLTR", "Revisión.", "Falta actualizar la previsión.")
+    ts.decide_proposal(owner, proposal["id"], "reject", "Se ha revisado.")
+    owner.get(ThesisVersion, version_id).status = "draft"
+    owner.commit()
+    for reader in (owner, proposer):
+        assert ts.list_notifications(reader) == {"unread": 0, "notifications": []}
+
+
+@pytest.mark.parametrize("missing", ["version", "recipient", "decision", "identity"])
+def test_legacy_proposal_notice_requires_the_original_recipient_and_version(engine, missing):
+    from app.models.entities import ThesisSocialNotification
+
+    version = _publish(engine)
+    proposal = ts.create_proposal(_s(engine, 2), "PLTR", "Revisión.", "Nueva estimación del margen.")
+    ts.decide_proposal(_s(engine, 1), proposal["id"], "accept", "Revisión aprobada.")
+    reader = _s(engine, 3 if missing == "recipient" else 2, user="otra" if missing == "identity" else "u")
+    status = "rejected" if missing == "decision" else "accepted"
+    row = ThesisSocialNotification(
+        user_id=reader.info["user_id"], kind="proposal_decided", company_id=1,
+        thesis_version_id=None if missing == "version" else version,
+        dedup_key=f"proposal_decided:{proposal['id']}:{status}", title="Propuesta", body="Nota anterior.",
+    )
+    reader.add(row)
+    reader.commit()
+    stored_id = row.id
+    items = ts.list_notifications(reader)["notifications"]
+    old, = [item for item in items if item["id"] == stored_id]
+    assert old["title"] == "Una propuesta ya no está disponible"
+    assert old["body"] == ""
+    reader.expire_all()
+    assert row.body == ""
