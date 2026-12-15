@@ -275,7 +275,32 @@
     "value": "Value",
     "weight": "Portfolio weight",
     "shares": "Shares",
-    "ownership": "Stake in issuer"
+    "ownership": "Stake in issuer",
+    "actions": {
+      "compra": "Buy",
+      "venta": "Sell",
+      "nueva": "New",
+      "cerrada": "Closed",
+      "aumento": "Increased",
+      "reduccion": "Reduced",
+      "donacion": "Gift",
+      "alta": "Added",
+      "otro": "Other",
+      "sin_datos": "Unavailable",
+      "concesion": "Grant",
+      "ejercicio": "Exercise",
+      "retencion": "Tax withholding",
+      "conversion": "Derivative conversion",
+      "disposicion_emisor": "Disposition to the issuer",
+      "expiracion": "Derivative expiration",
+      "discrecional": "Discretionary transaction",
+      "swap": "Equity swap",
+      "adquisicion_menor": "Small acquisition",
+      "opa": "Tender offer disposition",
+      "declaracion_anticipada": "Voluntary early report",
+      "herencia": "Inheritance",
+      "fideicomiso_voto": "Voting trust"
+    }
   },
   "publicProfile": {
     "start": "Since {date}",
