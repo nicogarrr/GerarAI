@@ -14,7 +14,7 @@ import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
-import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice, resolveExperienceMode } from '@/lib/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -57,7 +57,7 @@ export default async function SettingsProfilePage() {
         <LanguageForm />
       </Panel>
       <Panel id="nivel" className="scroll-mt-24" title={t('settings.experience.title')} description={t('settings.experience.description')}>
-        <ExperienceModeForm initial={experienceMode} />
+        <ExperienceModeForm initial={experienceMode} accountChoice={parseExperienceModeChoice(accountExperienceMode)} />
       </Panel>
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
