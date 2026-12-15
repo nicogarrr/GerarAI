@@ -54,6 +54,32 @@ html[data-text-size='normal'] { font-size: 100%; }
 html[data-text-size='grande'] { font-size: 113%; }
 html[data-text-size='muy-grande'] { font-size: 125%; }
 
+/* El texto ampliado en pantallas estrechas necesita dos filas de navegación.
+ * Conservamos los cinco destinos y el tamaño de fuente sin solapar letras.
+ * El mismo token reserva espacio para la barra, el foco y el comparador.
+ */
+@media (max-width: 389px) {
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']):has(nav[data-bottom-nav]) {
+        --bottom-nav-h: 5.6rem;
+    }
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']) nav[data-bottom-nav] > ul {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+    }
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']) nav[data-bottom-nav] > ul > li {
+        grid-column: span 2;
+    }
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']) nav[data-bottom-nav] > ul > li:nth-child(4) {
+        grid-column: 2 / span 2;
+    }
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']) nav[data-bottom-nav] > ul > li:nth-child(5) {
+        grid-column: 4 / span 2;
+    }
+    html:is([data-text-size='grande'], [data-text-size='muy-grande']) nav[data-bottom-nav] > ul > li > a {
+        min-height: 0;
+    }
+}
+
 :root {
     --radius: 0.5rem;
 
