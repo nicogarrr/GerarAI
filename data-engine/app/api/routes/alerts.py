@@ -3,7 +3,7 @@ import os
 import re
 import threading
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated, Literal
 from urllib.parse import urlparse
@@ -29,11 +29,13 @@ from app.schemas import (
     ResearchAlertOut,
 )
 from app.services.alert_rule_service import AlertRuleService
+from app.services.alert_backlog import ARCHIVE_MIN_AGE, backlog_summary, is_archive_candidate
 from app.services.alert_triage import (
     OPPORTUNITY_PREFIXES,
     SEVERITIES,
     TRIAGED_NEWS_TYPES,
     TriageRow,
+    effective_severity,
     is_open,
     price_rule_event,
     triage,
@@ -274,6 +276,101 @@ def telegram_status() -> dict:
 def evaluate_alert_rules(db: Session = Depends(get_db)) -> dict:
     results = AlertRuleService().evaluate_all(db)
     return {"status": "ok", "evaluated": len(results), "results": results}
+
+
+class BulkSnoozeAutomaticIn(BaseModel):
+    days: int = Field(default=30, ge=1, le=90)
+
+
+def _rule_origin(rule: AlertRule) -> str:
+    """Mismo criterio que lib/alerts/list-view: user / automática / sin origen."""
+    source = (rule.metadata_ or {}).get("source")
+    if isinstance(source, str) and source.strip():
+        return "mine" if source.strip().lower() == "user" else "automatic"
+    if rule.rule_type == "thesis_invalidation":
+        return "automatic"
+    return "unknown"
+
+
+def _rule_snoozed_until(rule: AlertRule) -> datetime | None:
+    raw = (rule.metadata_ or {}).get("snoozed_until")
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    try:
+        value = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+@router.post("/rules/bulk-snooze-automatic")
+def bulk_snooze_automatic_rules(
+    payload: BulkSnoozeAutomaticIn, db: Session = Depends(get_db)
+) -> dict:
+    """Pausa en bloque las reglas automáticas (738 de 741 en producción).
+
+    Solo automáticas activas: las propias y las heredadas sin origen no
+    se tocan. Es un silencio con fecha (no un borrado ni una
+    desactivación): caduca solo y se puede deshacer en bloque con
+    /rules/bulk-unsnooze-automatic, que solo retira silencios puestos
+    por esta vía (marca ``bulk_snoozed_until``). Un silencio manual más
+    largo que el del bloque se respeta y no se marca.
+    """
+    now = datetime.now(UTC)
+    until = now + timedelta(days=payload.days)
+    snoozed = already = skipped_mine = skipped_unknown = 0
+    rules = db.scalars(select(AlertRule).where(AlertRule.active.is_(True))).all()
+    for rule in rules:
+        origin = _rule_origin(rule)
+        if origin == "mine":
+            skipped_mine += 1
+            continue
+        if origin == "unknown":
+            skipped_unknown += 1
+            continue
+        existing = _rule_snoozed_until(rule)
+        if existing is not None and existing > until:
+            already += 1
+            continue
+        metadata = dict(rule.metadata_ or {})
+        metadata["snoozed_until"] = until.isoformat()
+        metadata["bulk_snoozed_until"] = until.isoformat()
+        rule.metadata_ = metadata
+        snoozed += 1
+    db.commit()
+    return {
+        "snoozed": snoozed,
+        "already_snoozed_longer": already,
+        "skipped_mine": skipped_mine,
+        "skipped_unknown_origin": skipped_unknown,
+        "snoozed_until": until.isoformat(),
+        "days": payload.days,
+    }
+
+
+@router.post("/rules/bulk-unsnooze-automatic")
+def bulk_unsnooze_automatic_rules(db: Session = Depends(get_db)) -> dict:
+    """Deshace la pausa en bloque sin tocar silencios manuales.
+
+    Solo retira el silencio si sigue siendo exactamente el que puso el
+    bloque; si el usuario lo alargó a mano, se respeta.
+    """
+    restored = kept_manual = 0
+    rules = db.scalars(select(AlertRule).where(AlertRule.active.is_(True))).all()
+    for rule in rules:
+        metadata = dict(rule.metadata_ or {})
+        marker = metadata.get("bulk_snoozed_until")
+        if not isinstance(marker, str) or not marker:
+            continue
+        if metadata.get("snoozed_until") == marker:
+            metadata.pop("snoozed_until", None)
+            metadata.pop("bulk_snoozed_until", None)
+            rule.metadata_ = metadata
+            restored += 1
+        else:
+            kept_manual += 1
+    db.commit()
+    return {"restored": restored, "kept_manual_snooze": kept_manual}
 
 
 @router.delete("/rules/{rule_id}", response_model=AlertRuleOut)
@@ -1291,6 +1388,109 @@ def _inbox_page(
         items=result, open_count=open_count, total=total,
         offset=offset, limit=limit, priority_only=priority_only,
     )
+
+
+@router.get("/backlog/summary")
+def alert_backlog_summary(db: Session = Depends(get_db)) -> dict:
+    """«Qué cambió y si requiere acción», en una sola lectura.
+
+    Hechos abiertos deduplicados por severidad efectiva (misma
+    proyección cacheada que la campana), cuántos exigen acción hoy,
+    cuántos son archivados seguros en bloque y el desglose de reglas
+    por origen (propias frente a automáticas). Sin canal externo: el
+    resumen es en la app; ningún canal se inventa aquí.
+    """
+    now = datetime.now(UTC)
+    statement = _visible_alerts(db, now, status="open")
+    representatives, _, _ = _alert_projection(
+        db, statement, now, cache_scope="open",
+    )
+    summary = backlog_summary(representatives, now)
+    rules = db.scalars(select(AlertRule).where(AlertRule.active.is_(True))).all()
+    counts = {"mine": 0, "automatic": 0, "unknown": 0}
+    bulk_snoozed = 0
+    for rule in rules:
+        counts[_rule_origin(rule)] += 1
+        marker = (rule.metadata_ or {}).get("bulk_snoozed_until")
+        until = _rule_snoozed_until(rule)
+        if isinstance(marker, str) and marker and until is not None and until > now:
+            bulk_snoozed += 1
+    summary["rules"] = {
+        "total": len(rules),
+        **counts,
+        "automatic_bulk_snoozed": bulk_snoozed,
+    }
+    return summary
+
+
+class ArchiveBacklogIn(BaseModel):
+    # Por defecto solo cuenta: archivar exige pedirlo explícitamente.
+    dry_run: bool = True
+    limit: int = Field(default=5000, ge=1, le=20000)
+
+
+@router.post("/backlog/archive")
+def archive_alert_backlog(
+    payload: ArchiveBacklogIn, db: Session = Depends(get_db)
+) -> dict:
+    """Poda del backlog sin perder críticas reales.
+
+    Candidatas: abiertas/reconocidas de más de 30 días cuya severidad
+    *efectiva* (triaje editorial) ya es baja/info y de familia
+    informativa. Nunca crítica/alta efectiva, nunca cruces de precio
+    ni invalidaciones de tesis (ver services/alert_backlog). Archivar
+    pasa la fila a resuelta con motivo y fecha: queda en el historial,
+    no se borra. ``dry_run`` (defecto) solo cuenta.
+    """
+    now = datetime.now(UTC)
+    cutoff = now - ARCHIVE_MIN_AGE
+    statement = (
+        _visible_alerts(db, now)
+        .where(
+            ResearchAlert.status.in_(("open", "acknowledged")),
+            func.coalesce(
+                ResearchAlert.last_triggered_at, ResearchAlert.created_at
+            ) < cutoff,
+        )
+        .order_by(
+            func.coalesce(
+                ResearchAlert.last_triggered_at, ResearchAlert.created_at
+            ),
+            ResearchAlert.id,
+        )
+        .limit(payload.limit)
+    )
+    alerts = db.scalars(statement).all()
+    companies, events = _alert_relations(db, alerts)
+    rows = _triage_rows(alerts, companies, events)
+    candidate_ids = set()
+    for row in rows:
+        row.effective_severity = effective_severity(row, now)
+        if is_archive_candidate(row, now):
+            candidate_ids.add(row.id)
+    archived = 0
+    if not payload.dry_run and candidate_ids:
+        for alert in alerts:
+            if alert.id not in candidate_ids:
+                continue
+            alert.status = "resolved"
+            alert.metadata_ = {
+                **(alert.metadata_ or {}),
+                "archived_at": now.isoformat(),
+                "archive_reason": "backlog_baja_info_30d",
+            }
+            archived += 1
+        db.commit()
+        _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
+    return {
+        "dry_run": payload.dry_run,
+        "scanned": len(alerts),
+        "candidates": len(candidate_ids),
+        "archived": archived,
+        "kept": len(alerts) - len(candidate_ids),
+        "cutoff": cutoff.isoformat(),
+        "min_age_days": ARCHIVE_MIN_AGE.days,
+    }
 
 
 @router.get("/{alert_id}/analysis", response_model=AlertAnalysisReadOut,
