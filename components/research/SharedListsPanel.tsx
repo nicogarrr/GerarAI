@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useThesisMutation } from './useThesisMutation';
 
 import {
-  createSharedList, getCommunityLists, getMySharedLists, revokeSharedList,
+  copyCommunityList, createSharedList, getCommunityLists, getMySharedLists, revokeSharedList,
   type SharedList,
 } from '@/lib/actions/shared-lists.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
@@ -15,10 +15,11 @@ const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
 const ghost = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 
-function ListRow({ list, onRevoke, busy }: {
+function ListRow({ list, onRevoke, onCopy, busy }: {
   list: SharedList;
   busy?: boolean;
   onRevoke?: (id: number) => void;
+  onCopy?: (id: number) => void;
 }) {
   const t = useT();
   const f = useFormat();
@@ -50,6 +51,15 @@ function ListRow({ list, onRevoke, busy }: {
           })}`
           : item.symbol).join(' · ')}
       </p>
+      {onCopy && !list.mine && (
+        <div className="mt-2">
+          <button type="button" className={ghost} disabled={busy}
+            data-testid={`shared-list-copy-${list.id}`}
+            onClick={() => onCopy(list.id)}>
+            {t('research.sharedLists.copyToWatchlist')}
+          </button>
+        </div>
+      )}
       {onRevoke && (
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-sm text-gray-400">
@@ -115,6 +125,19 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
     setTitle('');
     setDescription('');
     await refresh();
+  });
+
+  const copy = (id: number) => run(async () => {
+    setNotice(null);
+    const result = await copyCommunityList(id);
+    if (!result.ok) {
+      setError(result.message || t('research.sharedLists.unavailable'));
+      return;
+    }
+    // Copiar dos veces no duplica: el aviso dice cuántos ya seguías.
+    setNotice(t('research.sharedLists.copiedToWatchlist', {
+      added: result.data.added, already: result.data.already,
+    }));
   });
 
   const revoke = (id: number) => run(async () => {
@@ -281,7 +304,10 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
           </p>
         ) : (
           <ul className="mt-2 grid gap-3">
-            {library.map((list) => <ListRow key={list.id} list={list} />)}
+            {library.map((list) => (
+              <ListRow key={list.id} list={list} busy={busy}
+                onCopy={(id) => void copy(id)} />
+            ))}
           </ul>
         )}
       </div>

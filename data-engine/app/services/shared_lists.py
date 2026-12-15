@@ -260,6 +260,28 @@ def copy_to_watchlist(db: Session, token: str) -> dict:
     row = _by_token(db, token)
     if row is None:
         raise CommentError(404, "Lista no disponible.")
+    return _copy_row(db, row)
+
+
+def copy_community_list(db: Session, list_id: int) -> dict:
+    """Copia una lista de la biblioteca de Comunidad por su id.
+
+    La biblioteca no expone el token (solo viaja una vez al crearla), así
+    que sin esta vía las listas públicas se veían pero no se podían
+    copiar sin pedir el enlace al autor. Solo listas con visibilidad
+    community y no revocadas: las de solo enlace siguen exigiendo token
+    y un id ajeno responde el mismo 404 que uno inexistente."""
+    _actor(db)
+    row = db.scalar(select(SharedList).where(
+        SharedList.id == list_id, SharedList.visibility == "community",
+        SharedList.revoked_at.is_(None),
+    ).execution_options(include_all_tenants=True))
+    if row is None:
+        raise CommentError(404, "Lista no disponible.")
+    return _copy_row(db, row)
+
+
+def _copy_row(db: Session, row: SharedList) -> dict:
     symbols = []
     for item in row.items or []:
         symbol = str(item.get("symbol") or "").strip().upper()

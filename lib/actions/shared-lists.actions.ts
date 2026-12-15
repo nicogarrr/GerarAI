@@ -84,6 +84,24 @@ export async function copySharedList(token: string) {
   });
 }
 
+/** Copia una lista de la biblioteca de Comunidad a tu watchlist.
+ * Idempotente en el motor: los símbolos que ya sigues no duplican. */
+export async function copyCommunityList(id: number) {
+  return run(async () => {
+    if (!Number.isSafeInteger(id) || id < 1 || id > 2_147_483_647) {
+      throw new AppError('404', 'INPUT', 404);
+    }
+    const data = await researchRequest<{ added: number; already: number; title: string }>(
+      `/api/community/lists/${id}/copy`,
+      { method: 'POST', retryOnRateLimit: false });
+    if (
+      !Number.isSafeInteger(data?.added) || data.added < 0
+      || !Number.isSafeInteger(data?.already) || data.already < 0
+    ) throw new Error('community list copy');
+    return data;
+  });
+}
+
 export async function getFinancialGoals() {
   return run(async () => {
     const data = await researchRequest<{ goals: FinancialGoal[] }>(
