@@ -114,7 +114,7 @@ const esNum = (n: number) => new Intl.NumberFormat('es-ES', { maximumFractionDig
  *    +12pp -> 88, +24pp -> 98. La escala lineal anterior saturaba a 100
  *    con spread >= +10pp y casi todo el top salía «Valor 100» sin
  *    discriminar (auditoría 15-dic-2026).
- *    La UI lo etiqueta «Spread CFROI-WACC»: mide rentabilidad del capital menos su coste,
+ *    La UI lo etiqueta «Rentabilidad sobre coste del capital»: mide rentabilidad del capital menos su coste,
  *    no valoracion por multiplos. Los factores observacionales (factors-v0) no entran aqui.
  *  - growth/cashFlow/momentum/debtLiquidity: misma forma tanh, centrada en
  *    el antiguo 50 (CAGR 0, margen FCF 12,5 %, momentum 0, deuda 2x) y con
@@ -217,7 +217,7 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     confidenceReasons.push({
       metric: 'spread_cfroi_wacc',
       value: spread,
-      text: `CFROI ${esNum(Number(facts['cfroi_approx']))} % vs WACC ${esNum(Number(facts['wacc']))} %: spread de ${esNum(spread)} puntos`,
+      text: `Rentabilidad del capital en caja ${esNum(Number(facts['cfroi_approx']))} % frente a coste del capital ${esNum(Number(facts['wacc']))} %: diferencia de ${esNum(spread)} puntos`,
     });
   }
   if (cagr !== null) {
