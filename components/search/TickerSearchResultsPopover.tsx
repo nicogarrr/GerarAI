@@ -48,6 +48,7 @@ export default function TickerSearchResultsPopover({ anchorRef, open, onOpenChan
                             type="button"
                             id={`${listId}-${index}`}
                             role="option"
+                            tabIndex={-1}
                             disabled={disabled || disabledSymbols.includes(stock.symbol.toUpperCase())}
                             aria-disabled={disabled || disabledSymbols.includes(stock.symbol.toUpperCase())}
                             aria-selected={active === index}

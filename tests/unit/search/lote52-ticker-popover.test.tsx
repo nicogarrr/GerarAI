@@ -37,6 +37,7 @@ describe('TickerSearchResultsPopover (lote 52)', () => {
         expect(listbox).toBeTruthy();
         const options = screen.getAllByRole('option');
         expect(options).toHaveLength(2);
+        options.forEach((option) => expect(option).toHaveAttribute('tabindex', '-1'));
         expect(options[0].textContent).toContain('ASTS');
         expect(options[1].textContent).toContain('SAN');
         expect(options[1].getAttribute('aria-selected')).toBe('true');

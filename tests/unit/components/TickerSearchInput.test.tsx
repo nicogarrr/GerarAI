@@ -164,6 +164,28 @@ describe('TickerSearchInput', () => {
         expect(onEnter).not.toHaveBeenCalled();
     });
 
+    it('flechas, Escape e Intro durante la composición no navegan ni confirman una sugerencia', async () => {
+        const onSelect = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices')] });
+        render(<TickerSearchInput onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AM');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        const active = input.getAttribute('aria-activedescendant');
+        expect(active).toBeTruthy();
+        for (const key of ['ArrowDown', 'Escape', 'Enter']) {
+            expect(fireEvent.keyDown(input, { key, isComposing: true })).toBe(true);
+        }
+        // Algunos navegadores notifican el final de composición con 229.
+        expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(true);
+        expect(input).toHaveFocus();
+        expect(input).toHaveAttribute('aria-expanded', 'true');
+        expect(input).toHaveAttribute('aria-activedescendant', active);
+        expect(onSelect).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ symbol: 'AMZN' }));
+    });
+
     it('Intro con la primera sugerencia ya seguida elige la primera elegible', async () => {
         const onSelect = vi.fn();
         searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices')] });
