@@ -221,7 +221,12 @@ x-web-push-env: &web-push-env
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   WEB_PUSH_TIMEOUT_SECONDS: ${WEB_PUSH_TIMEOUT_SECONDS:-10}
 
-# Configuracion LLM compartida por los procesos que generan texto.
+# Configuracion LLM compartida por TODOS los procesos app: el validador
+# de config.py exige GEMINI_API_KEY+confirmacion en produccion cuando
+# LLM_PROVIDER=gemini, tambien en workers/scheduler que importan Settings
+# aunque no generen texto. Sin este merge, un recreate por compose (o el
+# clonador del swap forzando gemini) dejaba esos procesos sin clave y en
+# crash-loop, o revertidos al defecto opencode-go del codigo.
 x-llm-env: &llm-env
   LLM_ENABLED: ${LLM_ENABLED:-true}
   # gemini = Gemini unico sin OpenCode Go (produccion desde 2026-12-15).
@@ -740,7 +745,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "official-closes"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
     logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "python -m app.workers.consumer_health official-closes"]
@@ -767,7 +772,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${WORKER_THREADS:-2}", "-Q", "prices"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       # Ready reservations match threads; delayed retries stay in Redis.
       dramatiq_queue_prefetch: "${WORKER_THREADS:-2}"
       dramatiq_delay_queue_prefetch: "1"
@@ -803,7 +808,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${EXTERNA_THREADS:-2}", "-Q", "externa"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       FMP_API_KEY: ${FMP_API_KEY:-}
       # Trabajos pesados y largos (universo, backfills): sin prefetch extra,
@@ -841,7 +846,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${SEC_THREADS:-2}", "-Q", "sec"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       # CPU raiz 15-dic: este carril no hace backfills largos (chunk de 3
       # empresas, time_limit del actor 180 s); sin techo una sola SQL
       # patologica retenia conexion y CPU de Postgres sin limite (el
@@ -882,7 +887,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${FINNHUB_THREADS:-2}", "-Q", "finnhub"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       # Backfills largos: sin prefetch extra (mismo patron que externa/knowledge).
       dramatiq_queue_prefetch: "1"
@@ -914,7 +919,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${YAHOO_THREADS:-2}", "-Q", "yahoo", "yahoo-news"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       # Ready reservations match threads; delayed retries stay in Redis.
       dramatiq_queue_prefetch: "${YAHOO_THREADS:-2}"
       dramatiq_delay_queue_prefetch: "1"
@@ -943,7 +948,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "dca-manual"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
     logging: *default-logging
     healthcheck:
       test: ["CMD-SHELL", "python -m app.workers.consumer_health dca-manual"]
@@ -1185,7 +1190,7 @@ services:
     # por su cuenta y la tasa combinada provocaria 429 en tormenta.
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "2", "-Q", "gdelt"]
     environment:
-      <<: [*app-env, *worker-db-env, *web-push-env]
+      <<: [*app-env, *worker-db-env, *llm-env, *web-push-env]
       FMP_API_KEY: ${FMP_API_KEY:-}
       FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       FRED_API_KEY: ${FRED_API_KEY:-}
@@ -1249,7 +1254,7 @@ services:
     # kernel mataba el worker (CONSTRAINT_MEMCG). 4G ya aplicado en runtime.
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "knowledge"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       # Un job pesado en curso como mucho: sin prefetch extra.
       dramatiq_queue_prefetch: "1"
       dramatiq_delay_queue_prefetch: "1"
@@ -1310,7 +1315,7 @@ services:
     restart: unless-stopped
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "${DOCUMENTS_THREADS:-1}", "-Q", "documents"]
     environment:
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       # Un job pesado en curso como mucho: sin prefetch extra.
       dramatiq_queue_prefetch: "1"
       dramatiq_delay_queue_prefetch: "1"
@@ -1352,7 +1357,7 @@ services:
     command: ["python", "-m", "app.workers.scheduler"]
     environment:
       GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
-      <<: [*app-env, *worker-db-env]
+      <<: [*app-env, *worker-db-env, *llm-env]
       EIA_API_KEY: ${EIA_API_KEY:-}
       IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
       IBKR_FLEX_QUERY_ID: ${IBKR_FLEX_QUERY_ID:-}
