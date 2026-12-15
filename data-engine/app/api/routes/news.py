@@ -445,11 +445,11 @@ def news_events(
                 # se declara archivo, nunca frescura.
                 archive_fallback = True
 
-    # «Para ti» (tickers) y ficha (ticker): no fecha pura. Dentro de la
-    # página servida manda materialidad (crítico >=7 primero; luego día y
-    # score), con clickbait/ruido capeado a 2 para que nunca encabece como
-    # crítico. El barrido/paginación sigue por fecha: solo se reordena la
-    # página visible, no se inventan filas ni se salta ninguna.
+    # «Para ti» (tickers) y ficha (ticker): orden temporal estricto
+    # (auditoría 2026-12-15: no ordenaba por hora). La materialidad se
+    # etiqueta en la fila —clickbait/ruido capeado a 2, genérica de
+    # mercado por debajo de crítico— pero no reordena el feed. El
+    # barrido/paginación ya es por fecha; la clave lo deja explícito.
     if ticker or tickers:
         def _rank(item):
             if isinstance(item[0], str) and item[0] == "cluster":
