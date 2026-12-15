@@ -50,6 +50,9 @@ def test_extract_per_claims_spanish_and_english():
     assert extract_per_claims("Cotiza a un PER de 12,5x, barato.") == [12.5]
     assert extract_per_claims("P/E 18 and price-to-earnings of 9") == [18.0, 9.0]
     assert extract_per_claims("Sin múltiplos aquí.") == []
+    # Un año no es un múltiplo: «PER en 2024» no afirma un PER de 202.
+    assert extract_per_claims("El PER en 2024 era alto.") == []
+    assert extract_per_claims("PER de 2024,5 en el titular.") == []
 
 
 def test_per_correction_tolerance_and_missing_actual():
