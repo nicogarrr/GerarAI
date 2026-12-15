@@ -24,6 +24,8 @@ const ready: AiAvailability = {
     feature: 'chat', state: 'unverified', can_start: true, reason: 'not_probed', retry_after_seconds: null, resets_at: null,
 };
 const quota: AiAvailability = { ...ready, state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: 3600 };
+// Cuota de OpenCode Go agotada pero Gemini responde como respaldo.
+const degradedGemini: AiAvailability = { ...ready, state: 'degraded', can_start: true, reason: 'quota', retry_after_seconds: 3600, provider: 'gemini' };
 const question = '¿Qué riesgos tiene esta empresa?';
 const chat = vi.fn();
 let status: AiAvailability | null;
@@ -229,7 +231,7 @@ describe('Biblioteca desde el Cerebro bloqueado', () => {
     });
 
     it('una pregunta de chat de 2000 caracteres no se recorta ni se manda si supera el máximo de búsqueda', async () => {
-        status = { ...quota, state: 'degraded', can_start: true };
+        status = quota;
         const input = await open();
         const original = 'a'.repeat(2000);
         fireEvent.change(input, { target: { value: original } });
@@ -269,7 +271,6 @@ describe('Biblioteca desde el Cerebro bloqueado', () => {
 describe('Cerebro: distinguir un aviso de una respuesta sin perder la pregunta', () => {
     it.each([
         { ...quota },
-        { ...quota, state: 'degraded', can_start: true },
     ] as const)('cuota sin fecha en la acción ($state) después de una lectura apta en el panel', async block => {
         const input = await open();
         request.mockResolvedValueOnce(block);
@@ -288,6 +289,16 @@ describe('Cerebro: distinguir un aviso de una respuesta sin perder la pregunta',
         expect(chat).toHaveBeenCalledTimes(1);
         expect(JSON.stringify(chat.mock.calls[0][0].history)).not.toContain(question);
         expect(screen.getAllByText(question)).toHaveLength(1);
+    });
+
+    it('degradado por cuota con Gemini activo: Enviar habilitado y aviso de respaldo', async () => {
+        status = degradedGemini;
+        const input = await open();
+        expect(send()).toBeEnabled();
+        expect(screen.getByTestId('ai-availability-state')).toHaveTextContent(/responderá Gemini como respaldo/);
+        await act(async () => { enter(input); });
+        expect(await screen.findByText('Respuesta local POOL')).toBeInTheDocument();
+        expect(chat).toHaveBeenCalledTimes(1);
     });
 
     it.each([

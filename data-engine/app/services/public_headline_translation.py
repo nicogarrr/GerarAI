@@ -77,6 +77,11 @@ def needs_translation(text: str) -> bool:
 
 def free_provider():
     settings = get_settings()
+    if settings.gemini_only:
+        # Gemini unico tambien aqui: nada de fijar opencode-go por la
+        # puerta de atras ni gastar su cuota en titulares. Modelo None:
+        # la cascada Gemini prueba Flash-Lite -> Flash con sus defaults.
+        return create_llm_provider(settings), None
     model = settings.opencode_go_model
     if _resolved_verified_free_model(model, settings) is None:
         return None, None
@@ -102,6 +107,9 @@ def free_provider_chain() -> list:
     )
 
     settings = get_settings()
+    if settings.gemini_only:
+        provider, model = free_provider()
+        return [(provider, model)] if provider is not None else []
     chain = []
     provider, model = free_provider()
     if provider is not None:

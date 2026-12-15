@@ -901,14 +901,27 @@ def _llm_quota_degraded(settings) -> bool:
     cache caduco se pide un refresco en segundo plano. Sin esto readiness
     decia ``llm: ok`` con la cuota del Cerebro agotada hasta la renovacion
     mensual y /estado pintaba «Inteligencia artificial: Operativo».
+
+    La cadena activa manda: si un candidato puede responder (Gemini unico
+    o respaldo Gemini con la cuota de OpenCode Go agotada) NO hay
+    ``degraded:quota``; un breaker viejo de un proveedor fuera de la
+    cadena tampoco degrada. Con LLM_PROVIDER=gemini ni se consulta la
+    cuota de Go (ni cache ni refresco en segundo plano).
     """
     try:
-        from app.services.llm_availability import _global_quota_wait_seconds
+        from app.services.llm_availability import availability
 
-        if _global_quota_wait_seconds() > 0:
+        chat = availability("chat", settings)
+        if chat.get("can_start"):
+            return False
+        if chat.get("state") == "paused" and chat.get("reason") in ("quota", "payment"):
             return True
+        if chat.get("state") == "off":
+            return False
     except Exception:  # noqa: BLE001 - seguir con la cache de Go
         pass
+    if getattr(settings, "gemini_only", False):
+        return False
     if not getattr(settings, "chat_go_subscription_enabled", False):
         return False
     if not (getattr(settings, "opencode_go_api_key", "") or "").strip():
@@ -939,7 +952,11 @@ def _probe_llm(settings) -> str:
     issue = llm_configuration_issue(settings)
     if issue:
         return f"error:{issue}"
-    health_url = bridge_health_url(getattr(settings, "opencode_go_base_url", ""))
+    health_url = (
+        None
+        if getattr(settings, "gemini_only", False)
+        else bridge_health_url(getattr(settings, "opencode_go_base_url", ""))
+    )
     if health_url:
         import urllib.error
         import urllib.request

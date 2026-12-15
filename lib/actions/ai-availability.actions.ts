@@ -13,6 +13,10 @@ export type AiAvailability = {
     // cuando la pausa es por cuota/pago y el backend la conoce (A13-H1).
     // null = no disponible: el aviso usa la espera del breaker.
     resets_at: string | null;
+    // Proveedor que respondería ahora (primer candidato no pausado de la
+    // cadena, p. ej. 'gemini' cuando OpenCode Go está sin cuota). null si
+    // no hay cadena o el backend aún no lo declara.
+    provider?: string | null;
 };
 
 export async function getAiAvailability(feature: AiFeature): Promise<AiAvailability> {

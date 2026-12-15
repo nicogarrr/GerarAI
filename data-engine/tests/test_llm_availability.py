@@ -169,8 +169,8 @@ def _two_feature_quota_setup(monkeypatch):
     from types import SimpleNamespace
 
     from app.llm import base
-    chat_provider = SimpleNamespace(name='prov-chat', _api_key='key-chat', marker='chat')
-    thesis_provider = SimpleNamespace(name='prov-thesis', _api_key='key-thesis', marker='thesis')
+    chat_provider = SimpleNamespace(name='opencode-go-subscription', _api_key='key-chat', marker='chat')
+    thesis_provider = SimpleNamespace(name='opencode-go', _api_key='key-thesis', marker='thesis')
 
     def fake_candidates(provider, request):
         if getattr(provider, 'marker', None) == 'chat':
@@ -192,8 +192,8 @@ def test_quota_wait_is_the_same_for_every_feature(monkeypatch):
     bloqueo; ahora ambas superficies ven el bloqueo más largo.
     """
     base, now = _two_feature_quota_setup(monkeypatch)
-    monkeypatch.setitem(base._interactive_quota_breaker, ('prov-chat', 'model-chat'), now + 9 * 3600)
-    monkeypatch.setitem(base._interactive_quota_breaker, ('prov-thesis', 'model-thesis'), now + 24 * 3600)
+    monkeypatch.setitem(base._interactive_quota_breaker, ('opencode-go-subscription', 'model-chat'), now + 9 * 3600)
+    monkeypatch.setitem(base._interactive_quota_breaker, ('opencode-go', 'model-thesis'), now + 24 * 3600)
     chat = availability('chat', cfg())
     thesis = availability('thesis', cfg())
     assert chat['state'] == 'paused' and thesis['state'] == 'paused'
@@ -206,8 +206,8 @@ def test_plain_rate_limit_wait_stays_per_feature(monkeypatch):
     """La unificación es solo para cuota/pago: un rate limit corto
     (origin) sigue siendo por función y no infla la espera de nadie."""
     base, now = _two_feature_quota_setup(monkeypatch)
-    monkeypatch.setitem(base._free_tier_breaker, ('prov-chat', 'model-chat'), now + 120)
-    monkeypatch.setitem(base._free_tier_breaker, ('prov-thesis', 'model-thesis'), now + 300)
+    monkeypatch.setitem(base._free_tier_breaker, ('opencode-go-subscription', 'model-chat'), now + 120)
+    monkeypatch.setitem(base._free_tier_breaker, ('opencode-go', 'model-thesis'), now + 300)
     chat = availability('chat', cfg())
     thesis = availability('thesis', cfg())
     assert chat['state'] == 'paused' and thesis['state'] == 'paused'

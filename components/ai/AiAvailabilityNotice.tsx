@@ -67,7 +67,7 @@ export function useAiAvailability(feature: AiFeature, sharedBlocks?: AiAvailabil
     const recordQuotaPause = useCallback((wait: number | null, resetsAt: string | null) => {
         const status: AiAvailability = {
             feature, state: 'paused', can_start: false, reason: 'quota',
-            retry_after_seconds: wait, resets_at: resetsAt,
+            retry_after_seconds: wait, resets_at: resetsAt, provider: null,
         };
         request.current += 1;
         (sharedBlocks ?? localBlocks.current).set(feature, status);
@@ -235,11 +235,10 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
     // la pausa confirmada (motivo + renovación) sigue visible mientras se
     // relee, en vez de degradarse a una comprobación genérica que parecía
     // colgada. «Comprobando» solo se pinta sin ningún estado conocido.
-    // Cerebro (failFastQuota): con la cuota agotada y fecha conocida no se
-    // ofrece el respaldo degradado —medido en móvil: >20 s y error
-    // genérico—; el aviso dice pausa + cuota + renovación en una línea y
-    // el envío queda bloqueado en el panel. Otras superficies conservan
-    // el degradado con respaldo.
+    // Cerebro (failFastQuota): solo bloquea la pausa real sin ningún
+    // candidato (can_start=false). En degradado hay respaldo activo
+    // (Gemini con la cuota de OpenCode Go agotada): el envío sigue
+    // habilitado y el aviso nombra al proveedor que responderá.
     const quotaResetAt = failFastQuota ? knownQuotaResetAt(status) : null;
     const quotaBlocked = failFastQuota && knownQuotaBlock(status);
     const key = quotaBlocked ? 'paused' : status?.state ?? (checking ? 'checking' : 'unknown');
@@ -265,6 +264,12 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
     // lo diga en pausa (fail-fast: tesis/Cerebro) y otra en degradado con
     // respaldo (debate): misma renovación/espera = un solo aviso, y gana
     // la de mayor prioridad, que es la que dice la pausa con fecha.
+    const providerLabel = status?.provider
+        ? ({ gemini: 'Gemini', groq: 'Groq', 'opencode-go': 'OpenCode Go', 'opencode-go-subscription': 'OpenCode Go', 'opencode-free': 'OpenCode free', openrouter: 'OpenRouter' } as Record<string, string>)[status.provider] ?? status.provider
+        : null;
+    const stateCopy = key === 'degraded' && providerLabel
+        ? t('brain.aiAvailability.degradedWithProvider', { provider: providerLabel })
+        : t(labels[key]);
     const noticeIdentity = knownQuotaBlock(status)
         ? `quota|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`
         : `${key}|${reasonKey ?? ''}|${status?.resets_at ?? ''}|${renewalCopy ?? ''}|${failed ? 'failed' : ''}`;
@@ -272,7 +277,7 @@ export function AiAvailabilityNotice({ availability, dedupePriority = 0, failFas
     if (!noticeVisible) return null;
     return <div className="w-full rounded-md border border-gray-700 bg-surface-2 px-3 py-2.5 text-sm leading-6 text-gray-200">
         <div role="status" aria-live="polite" data-testid="ai-availability-state">
-            <p className="flex items-start gap-2"><Info aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-slate-400" /><span>{t(labels[key])}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</span></p>
+            <p className="flex items-start gap-2"><Info aria-hidden="true" className="mt-1 h-4 w-4 shrink-0 text-slate-400" /><span>{stateCopy}{reasonKey ? ` ${t(reasonKey)}` : null}{renewalCopy ? ` ${renewalCopy}` : null}</span></p>
             {failed && !checking && status ? <p>{t('brain.aiAvailability.refreshFailedBlocked')}</p> : null}
         </div>
         {failed && !checking ? <p>{t('brain.aiAvailability.checkFailedHint')}</p> : null}

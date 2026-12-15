@@ -225,7 +225,9 @@ x-web-push-env: &web-push-env
 x-llm-env: &llm-env
   LLM_ENABLED: ${LLM_ENABLED:-true}
   # gemini = Gemini unico sin OpenCode Go (produccion desde 2026-12-15).
-  LLM_PROVIDER: ${LLM_PROVIDER:-opencode-go}
+  # Defecto gemini: un swap/clonado de env que pierda LLM_PROVIDER no debe
+  # revertir a OpenCode Go ni gastar su cuota hasta nuevo aviso del dueno.
+  LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
   # Equipo de expertos (recopilador, mezcla de analistas, escéptico y tesis v2).
   # Apagado por defecto en el repo; producción lo enciende con EXPERT_TEAM_ENABLED=1.
   EXPERT_TEAM_ENABLED: ${EXPERT_TEAM_ENABLED:-0}
