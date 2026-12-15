@@ -25,6 +25,27 @@ async function usersCollection() {
   return db.collection<SessionUser & { username?: string }>('user');
 }
 
+export type UsernameAvailability = 'free' | 'taken' | 'invalid' | 'unavailable' | 'current';
+
+/**
+ * ¿Está libre este nombre? Solo lectura: no asigna nada. Elegir sigue
+ * siendo un gesto explícito de la persona en Ajustes (Guardar), y la
+ * unicidad la sigue cerrando updateUsername + el índice único.
+ */
+export async function checkUsernameAvailability(raw: string): Promise<UsernameAvailability> {
+  const auth = await getAuth();
+  const session = await auth.api.getSession({ headers: await headers() });
+  if (!session?.user?.id) return 'unavailable';
+  const check = validateUsername(raw);
+  if (!check.ok) return 'invalid';
+  const user = session.user as SessionUser;
+  if (typeof user.username === 'string' && normalizeUsername(user.username) === check.username) return 'current';
+  const users = await usersCollection();
+  if (!users) return 'unavailable';
+  const taken = await users.findOne({ username: check.username, _id: { $ne: user.id } } as Record<string, unknown>);
+  return taken ? 'taken' : 'free';
+}
+
 /**
  * Editar el nombre de usuario público desde ajustes: se puede cambiar
  * cuando se quiera, siempre que el nuevo nombre esté libre. La validación
