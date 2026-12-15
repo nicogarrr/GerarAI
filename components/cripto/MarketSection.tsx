@@ -2,6 +2,7 @@ import Link from 'next/link';
 import type { CriptoMarketItem, CriptoMarketResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { changeToneClass } from '@/lib/format';
+import { coverageCounts } from '@/lib/market/mercado-lectura';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
@@ -74,6 +75,20 @@ export function MarketSection({ data, ti = esT, fmt }: {
                 {ti('markets.cripto.marketTitle')}
             </h2>
             <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNote')}</p>
+            {data !== null && data.items.length > 0 ? (
+                <p className="mt-1 text-sm tabular-nums text-gray-300">
+                    {(() => {
+                        const counts = coverageCounts(data.items, (item) => item.estado === 'ok' && item.precio_usd !== null);
+                        return ti('markets.cripto.marketCounts', {
+                            withData: counts.withData,
+                            total: counts.total,
+                            without: counts.withoutData > 0
+                                ? ti('markets.cripto.marketCountsWithout', { count: counts.withoutData })
+                                : '',
+                        });
+                    })()}
+                </p>
+            ) : null}
             {data === null || data.items.length === 0 ? (
                 <div role="status" className="mt-4 text-sm text-gray-400">
                     <p>
