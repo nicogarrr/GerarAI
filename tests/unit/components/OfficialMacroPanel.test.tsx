@@ -16,8 +16,14 @@ describe('OfficialMacroPanel', () => {
         ]} />);
         expect(screen.getByText(en ? '2.15%' : /2,15\s*%/)).toBeInTheDocument();
         expect(screen.getByText(en ? '10.25%' : /10,25\s*%/)).toBeInTheDocument();
-        for (const date of ['2026-11-11', '2026-10', '2026-12-03']) {
-            const time = screen.getByText(date, { selector: 'time' });
+        // Periodos en el idioma activo, nunca ISO crudo; el atributo
+        // dateTime conserva el valor máquina.
+        const periods: [string, RegExp][] = en
+            ? [['2026-11-11', /Nov 11, 2026/], ['2026-10', /October 2026/], ['2026-12-03', /Dec 3, 2026/]]
+            : [['2026-11-11', /11 nov 2026/], ['2026-10', /octubre de 2026/], ['2026-12-03', /3 dic 2026/]];
+        for (const [date, label] of periods) {
+            const time = screen.getByText(label, { selector: 'time' });
+            expect(time).toHaveAttribute('datetime', date);
             expect(time).toHaveClass('whitespace-nowrap');
             expect(time.parentElement).not.toHaveClass('whitespace-nowrap');
         }
