@@ -93,7 +93,7 @@ function applyDated<T extends WatchlistEntryData>(entry: T, dated: DatedMap): T 
 
 /** Repinta la fila entera con el cierre datado cuando llega la promesa compartida. */
 async function DatedRow<T extends WatchlistEntryData>({ stock, promise, render }: { stock: T; promise: Promise<DatedMap>; render: (stock: T) => ReactNode }) {
-    const dated = await promise.catch((): DatedMap => ({}));
+    const dated = await boundedSlot(promise) ?? {};
     return <>{render(applyDated(stock, dated))}</>;
 }
 
@@ -113,7 +113,8 @@ type DcaSignalsResult = Awaited<ReturnType<typeof getDcaSignals>>;
     return). Ahora el panel aparece cuando llega la promesa. Lógica, datos y
     componentes DCA intactos: solo cambia DÓNDE se espera la promesa. */
 async function DcaPanelStream({ promise, ti, locale }: { promise: Promise<DcaSignalsResult>; ti: Parameters<typeof DcaSignalsPanel>[0]['ti']; locale: Parameters<typeof DcaSignalsPanel>[0]['locale'] }) {
-    const dca = await promise;
+    const dca = await boundedSlot(promise);
+    if (!dca) return <DcaSignalsPanel data={null} unavailable ti={ti} locale={locale} />;
     return <DcaSignalsPanel data={dca.data} unavailable={dca.unavailable} ti={ti} locale={locale} />;
 }
 
@@ -122,7 +123,8 @@ async function DcaPanelStream({ promise, ti, locale }: { promise: Promise<DcaSig
     por símbolo es la MISMA de antes (Map: si viniera un duplicado, gana el
     último) — solo cambia DÓNDE se espera la promesa, nunca qué dato se elige. */
 async function DcaBadgeStream({ promise, symbol }: { promise: Promise<DcaSignalsResult>; symbol: string }) {
-    const dca = await promise;
+    const dca = await boundedSlot(promise);
+    if (!dca) return null;
     const dcaBySymbol = new Map<string, DcaSignalItem>((dca.data?.items ?? []).map((item) => [item.symbol.toUpperCase(), item]));
     return <DcaLevelBadge item={dcaBySymbol.get(symbol)} signalMonths={dca.data?.signal_months ?? null} compact />;
 }
@@ -133,10 +135,25 @@ async function BasicsRowStream({ promise, render }: {
     promise: Promise<ResearchCompanyBasics | null>;
     render: (basics: ResearchCompanyBasics | null) => ReactNode;
 }) {
-    return <>{render(await promise)}</>;
+    // Sin basics a tiempo la fila sale parcial (símbolo y enlace), no en
+    // «Cargando…» permanente.
+    return <>{render(await boundedSlot(promise))}</>;
 }
 
 type SettledEntry = { ok: true; value: WatchlistEntryData | null } | { ok: false };
+
+/**
+ * Presupuesto único de los slots por streaming (filas, objetivo, métricas
+ * del monitor, cobertura, grid, DCA, 13F): pasado este plazo el slot pinta
+ * su parcial/error con reintento en vez de quedarse en «Cargando…» sin fin.
+ * La lectura cortada sigue en vuelo y calienta la caché para el reintento.
+ */
+const ENTRY_DATA_BUDGET_MS = WATCHLIST_ROW_BUDGET_MS;
+
+/** Promesa de slot acotada: valor, o null si tarda más del presupuesto o falla. */
+async function boundedSlot<T>(promise: Promise<T>): Promise<T | null> {
+    return withinBudget(promise.catch(() => null), ENTRY_DATA_BUDGET_MS).then((r) => r.value);
+}
 
 /** Fila con sus datos de entrada (cotización viva, cap, PER) por streaming:
     el documento pinta la fila con los basics del master y estos datos llegan
@@ -150,9 +167,10 @@ async function EntryRowStream({ promise, render }: { promise: Promise<SettledEnt
 
 /** Piezas de página que necesitan las entradas resueltas (grid de
     valoraciones, leyenda de cap N/D): llegan por streaming, como las filas. */
-async function StocksStream({ promise, render }: { promise: Promise<WatchlistStock[]>; render: (stocks: WatchlistStock[]) => ReactNode }) {
-    const stocks = await promise;
-    return <>{render(stocks)}</>;
+async function StocksStream({ promise, fallback, render }: { promise: Promise<WatchlistStock[]>; fallback: WatchlistStock[]; render: (stocks: WatchlistStock[]) => ReactNode }) {
+    // Parcial con las filas ya pintadas si las entradas no llegan a tiempo.
+    const stocks = await boundedSlot(promise);
+    return <>{render(stocks ?? fallback)}</>;
 }
 
 // Una única lectura de FX por página. Ni los nombres ni el orden de las
@@ -171,11 +189,19 @@ async function AnalystTargetStream({ promise, stock }: {
     return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
 }
 
-async function ThesisCoverageStream({ promise, t }: {
+async function ThesisCoverageStream({ promise, retryHref, t }: {
     promise: ReturnType<typeof getWatchlistThesisCoverage>;
+    retryHref: string;
     t: Awaited<ReturnType<typeof getT>>;
 }) {
-    const { coverage } = await promise;
+    const result = await boundedSlot(promise);
+    if (!result) {
+        return <>
+            {t('watchlist.page.slotUnavailable')}{' '}
+            <Link prefetch={false} href={retryHref} className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200">{t('watchlist.page.slotRetry')}</Link>
+        </>;
+    }
+    const { coverage } = result;
     // Pausar un valor lo excluye del denominador activo, no del total.
     if (!coverage || coverage.evaluated <= 0) return null;
     return <>
@@ -187,7 +213,10 @@ async function ThesisCoverageStream({ promise, t }: {
 
 type MonitorData = Awaited<ReturnType<typeof getWatchlistMonitor>>;
 async function MonitorStockStream({ promise, render }: { promise: Promise<MonitorData>; render: (data: MonitorData) => ReactNode }) {
-    return <>{render(await promise)}</>;
+    // Métricas del monitor acotadas al mismo presupuesto: pasado el plazo
+    // cada slot pinta su parcial «no disponible» en vez de «—»/cargando.
+    const data = await boundedSlot(promise);
+    return <>{render(data ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] } as MonitorData)}</>;
 }
 
 async function DatedValuationGrid({ stocks, promise, render }: { stocks: WatchlistStock[]; promise: Promise<DatedMap>; render: (stocks: WatchlistStock[]) => ReactNode }) {
@@ -305,7 +334,6 @@ export default async function WatchlistPage({
     // fuente que Movers y Mercado, etiquetado «Cierre <fecha>», F358), nunca
     // un «sin datos» fabricado ni una espera ilimitada. Las lecturas siguen
     // en vuelo y calientan las cachés para la siguiente carga.
-    const ENTRY_DATA_BUDGET_MS = WATCHLIST_ROW_BUDGET_MS;
     // El master (nombre, bolsa, divisa) en UNA petición agregada al backend,
     // fuera del presupuesto: antes era un GET /api/companies/{ticker} por
     // símbolo y carga (20+ round trips; oleada de 16 medida en prod a ~0,9 s,
@@ -893,7 +921,7 @@ export default async function WatchlistPage({
                     <div className="@container mb-2">
                         <p className="min-h-[3lh] text-sm leading-relaxed text-gray-400 @min-[480px]:min-h-[2lh] @min-[920px]:min-h-[1lh]">
                             <Suspense fallback={<span aria-busy="true">{t('common.states.loading')}</span>}>
-                                <ThesisCoverageStream promise={coveragePromise} t={t} />
+                                <ThesisCoverageStream promise={coveragePromise} retryHref={pageHref(page)} t={t} />
                             </Suspense>
                         </p>
                     </div>
@@ -1267,7 +1295,7 @@ export default async function WatchlistPage({
             <Suspense fallback={null}>
                 <DcaPanelStream promise={dcaPromise} ti={t} locale={locale} />
             </Suspense>
-            <Suspense fallback={null}><New13fSection promise={new13fPromise} t={t} /></Suspense>
+            <Suspense fallback={null}><New13fSection promise={boundedSlot(new13fPromise).then((result) => result ?? { data: null, unavailable: true })} t={t} /></Suspense>
             {!listUnavailable && watchlistStocks.length > 0 ? (
                 <div
                     id="watchlist-analisis"
@@ -1282,7 +1310,7 @@ export default async function WatchlistPage({
                         <ValuationSummaryGrid quotes={summaryQuotes(displayStocks, monitorData)} />
                     ) : (
                         <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
-                            <StocksStream promise={entriesStocksPromise} render={(stocks) => monitorEl((data) => (
+                            <StocksStream promise={entriesStocksPromise} fallback={watchlistStocks} render={(stocks) => monitorEl((data) => (
                                 <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
                                     <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} render={(datedStocks) => <ValuationSummaryGrid quotes={summaryQuotes(datedStocks, data)} />} />
                                 </Suspense>
