@@ -139,13 +139,14 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                 initialStatus="degraded"
                 initialComponents={components}
                 initialHistory={{
-                    since: '2026-12-15T07:00:00.000Z',
+                    since: '2026-12-15T06:00:00.000Z',
                     checkedAt: '2026-12-15T08:19:00.000Z',
-                    checks: 100,
-                    okChecks: 0,
+                    checks: 250,
+                    okChecks: 40,
                     degradedChecks: 98,
                     downChecks: 2,
                     splitChecks: 100,
+                    splitSince: '2026-12-15T07:00:00.000Z',
                     persistent: true,
                     transitions: [
                         { status: 'degraded', at: '2026-12-15T07:30:00.000Z' },
@@ -155,7 +156,10 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                 }}
             />,
         );
-        expect(screen.getByText(/100 comprobaciones desde el .*\(hora de Madrid\): 98\s% sin caída y 98\s% con limitaciones\./)).toBeInTheDocument();
+        // Cuotas excluyentes sobre la ventana del desglose (100 desde las
+        // 08:00 CET), no sobre las 250 desde las 07:00: antes salía el
+        // «98 % sin caída y 98 % con limitaciones» que parecía un error.
+        expect(screen.getByText(/En las 100 comprobaciones con desglose desde el .*08:00 CET \(hora de Madrid\): 0\s% operativas \(0\), 98\s% con limitaciones \(98\) y 2\s% caídas \(2\)\./)).toBeInTheDocument();
         expect(screen.getByText(/Degradado desde el .*08:30 CET \(hora de Madrid\)/)).toBeInTheDocument();
         expect(screen.queryByText(/Caído desde/)).not.toBeInTheDocument();
         // Solo la fila del componente afectado, ninguna del historial.
