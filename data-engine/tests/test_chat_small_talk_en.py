@@ -24,7 +24,7 @@ from app.services.chat_service import ChatService
 
 @pytest.fixture(autouse=True)
 def _flag(monkeypatch):
-    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    monkeypatch.setenv("I18N_GENERATION_ENABLED", "false")  # apagado explicito: encendido por defecto desde 2026-12-15
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
