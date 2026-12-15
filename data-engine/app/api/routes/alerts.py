@@ -37,6 +37,7 @@ from app.services.alert_triage import (
     TRIAGED_NEWS_TYPES,
     TriageRow,
     company_identity,
+    dedup_keys,
     effective_severity,
     is_open,
     price_rule_event,
@@ -1069,8 +1070,8 @@ def _projection_note_user_action(db, alert_id: int, action: str) -> None:
     """La acción del usuario se refleja ya en la copia, sin re-triar todo.
 
     Reconocer/resolver/silenciar retira el representante de la copia
-    abierta (misma semántica que la lectura exacta: si había copias
-    plegadas del mismo hecho, el refresco de fondo promueve la siguiente).
+    abierta (la acción cierra también las copias plegadas del mismo
+    hecho, así que el refresco de fondo no promueve ninguna).
     Reabrir no puede inventar su fila de triaje: marca generación y el
     refresco la trae. La fecha as_of no se toca: la copia sigue fechada
     en su proyección, y la huella distinta la declara stale.
@@ -1825,6 +1826,111 @@ def get_alert_analysis(alert_id: int, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+def _same_fact_copy_ids(db: Session, alert: ResearchAlert) -> list[int]:
+    """Ids de las copias aún accionables del mismo hecho que ``alert``.
+
+    La bandeja enseña un representante por hecho (``alert_triage.triage``
+    pliega las copias y declara ``grouped_count``), pero la acción solo
+    transicionaba esa fila: la siguiente copia abierta se promovía a
+    representante y el mismo aviso resurgía tras «Alerta descartada»
+    (61 copias del mismo hecho en producción, 2026-12-15). Descartar,
+    reconocer o silenciar el hecho debe cerrar todas sus copias, con la
+    misma identidad (``dedup_keys``, cierre transitivo) que las plegó.
+    """
+    if alert.company_id is not None:
+        company = db.get(Company, alert.company_id)
+        identity = company_identity(company.ticker if company else None)
+        if identity:
+            # Dos filas Company del mismo ticker (SAN y SAN.MC) son la
+            # misma empresa para dedup: sus copias también se cierran.
+            pattern = (
+                identity.replace("\\", "\\\\").replace("%", "\\%")
+                .replace("_", "\\_") + "%"
+            )
+            company_ids = [
+                company_id
+                for company_id, ticker in db.execute(
+                    select(Company.id, Company.ticker).where(
+                        func.upper(Company.ticker).like(pattern, escape="\\")
+                    )
+                )
+                if company_identity(ticker) == identity
+            ]
+            if alert.company_id not in company_ids:
+                company_ids.append(alert.company_id)
+        else:
+            company_ids = [alert.company_id]
+        scope = ResearchAlert.company_id.in_(company_ids)
+    else:
+        scope = ResearchAlert.company_id.is_(None)
+    # Acotar el escaneo a la familia del hecho: fuera de ella ninguna
+    # clave de dedup puede coincidir (ver alert_triage.dedup_keys).
+    kind = func.lower(ResearchAlert.alert_type)
+    target_kind = (alert.alert_type or "").lower()
+    if _is_news_family(alert.alert_type):
+        family = or_(kind.contains("news", autoescape=True),
+                     kind == "thesis_invalidation")
+    elif target_kind.startswith("insider"):
+        family = kind.startswith("insider", autoescape=True)
+    elif "filing" in target_kind or target_kind in ("new_filing", "earnings_release"):
+        family = or_(kind.contains("filing", autoescape=True),
+                     kind.in_(("new_filing", "earnings_release")))
+    else:
+        family = kind == target_kind
+    candidates = db.execute(
+        select(
+            ResearchAlert.id, ResearchAlert.company_id, ResearchAlert.status,
+            ResearchAlert.severity, ResearchAlert.alert_type,
+            ResearchAlert.title, ResearchAlert.metadata_,
+            ResearchAlert.snoozed_until, ResearchAlert.last_triggered_at,
+            ResearchAlert.created_at,
+        ).where(
+            scope,
+            family,
+            ResearchAlert.status.in_(("open", "acknowledged", "snoozed")),
+            ResearchAlert.alert_type.notin_(INTERNAL_ALERT_TYPES),
+            or_(
+                ResearchAlert.metadata_["audience"].as_string().is_(None),
+                ResearchAlert.metadata_["audience"].as_string() != "internal_ops",
+            ),
+        )
+    ).all()
+    companies, events = _alert_relations(db, candidates)
+    keys_by_id: dict[int, set] = {}
+    for candidate in candidates:
+        row = _triage_row(
+            candidate,
+            companies.get(candidate.company_id),
+            events.get((candidate.metadata_ or {}).get("news_event_id")),
+        )
+        keys_by_id[candidate.id] = set(dedup_keys(row))
+    if alert.id not in keys_by_id:
+        # El representante ya estaba resuelto: sus claves salen de su
+        # propia fila, y las copias abiertas del hecho se cierran igual.
+        companies, events = _alert_relations(db, [alert], companies, events)
+        row = _triage_row(
+            alert,
+            companies.get(alert.company_id),
+            events.get((alert.metadata_ or {}).get("news_event_id")),
+        )
+        keys_by_id[alert.id] = set(dedup_keys(row))
+    # Cierre transitivo, como el union-find del triaje: compartir
+    # cualquier clave con un miembro del hecho es ser el mismo hecho.
+    matched = {alert.id}
+    known_keys = set(keys_by_id[alert.id])
+    pending = {cid: keys for cid, keys in keys_by_id.items() if cid != alert.id}
+    grew = True
+    while grew:
+        grew = False
+        for candidate_id, keys in list(pending.items()):
+            if keys & known_keys:
+                matched.add(candidate_id)
+                known_keys |= keys
+                del pending[candidate_id]
+                grew = True
+    return sorted(matched - {alert.id})
+
+
 @router.post("/{alert_id}/action", response_model=ResearchAlertOut)
 def action_alert(
     alert_id: int,
@@ -1834,14 +1940,34 @@ def action_alert(
     alert = db.get(ResearchAlert, alert_id)
     if not alert:
         raise HTTPException(status_code=404, detail="Alert not found")
+    # Las copias se localizan antes de transicionar: el representante
+    # aún abierto forma parte del grupo que las define.
+    copy_ids = (
+        _same_fact_copy_ids(db, alert)
+        if payload.action in ("acknowledge", "resolve", "snooze")
+        else []
+    )
+    service = ReviewAlertService()
     try:
-        ReviewAlertService().transition_alert(
+        service.transition_alert(
             alert,
             action=payload.action,
             actor=payload.actor,
             snoozed_until=payload.snoozed_until,
         )
+        # El hecho entero sale de la bandeja, no solo su representante:
+        # si no, la siguiente copia abierta resurge como el mismo aviso.
+        for copy in db.scalars(
+            select(ResearchAlert).where(ResearchAlert.id.in_(copy_ids))
+        ) if copy_ids else []:
+            service.transition_alert(
+                copy,
+                action=payload.action,
+                actor=payload.actor,
+                snoozed_until=payload.snoozed_until,
+            )
     except ValueError as exc:
+        db.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(alert)
