@@ -436,7 +436,8 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // librería; la opción existe en lightweight-charts para esto.
                     layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#a1a1aa', fontSize: 12, attributionLogo: false, panes: { separatorColor: '#27272a' } },
                     grid: { vertLines: { color: 'rgba(63,63,70,0.35)' }, horzLines: { color: 'rgba(63,63,70,0.55)' } },
-                    crosshair: { mode: 1, // Magnet: se ciñe al cierre real, no interpola vertLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' }, horzLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' } },
+                    // Magnet (mode 1): se ciñe al cierre real, no interpola.
+                    crosshair: { mode: 1, vertLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' }, horzLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' } },
                     rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.1 } },
                     // minBarSpacing por defecto (0,5 px) ponía techo a lo que fitContent
                     // puede encajar: ~664 barras en 332 px. En 5A/Máx (1.256-11.569
