@@ -11,9 +11,12 @@ export type AlertsOverviewData = {
     inboxError?: boolean;
     /** La bandeja exacta sigue en vuelo: el total aún no se afirma. */
     inboxPending?: boolean;
+    /** La bandeja ya llegó por onInbox antes que el overview: el retorno
+     *  trae la muestra y NO debe pisar la bandeja exacta ya pintada. */
+    inboxDelivered?: boolean;
 };
 
-/** Llegada tardía de la bandeja exacta, sin bloquear reglas ni acciones. */
+/** Llegada de la bandeja exacta, sin bloquear reglas ni acciones. */
 export type AlertsInboxArrival =
     | { recent: TriggeredAlertDelivery[]; page: AlertInboxMeta | null }
     | { inboxError: true }
@@ -32,10 +35,22 @@ type AlertPreview = Pick<AlertsOverviewData, 'telegramStatus' | 'recent'> & {
     result: Extract<UserAlertsResult, { ok: true }>;
 };
 
-/** Dos GET paralelas: reglas y muestra se devuelven en cuanto llegan; el
- *  total exacto (triar 4.641 abiertas) NO bloquea la página ni sus botones.
- *  Si la bandeja termina antes que el overview viaja en el retorno; si no,
- *  llega por onInbox. Nunca se cuenta la muestra como total. */
+function arrivalOf(read: { value: { recent: TriggeredAlertDelivery[]; page: AlertInboxMeta | null } } | { error: unknown }): AlertsInboxArrival {
+    if ('error' in read) {
+        const status = read.error instanceof Error
+            ? /^alert inbox http (401|403|429)$/.exec(read.error.message)?.[1] : undefined;
+        return status ? { accessStatus: Number(status) } : { inboxError: true };
+    }
+    return read.value;
+}
+
+/** Dos GET paralelas y ninguna bloquea a la otra: la que llega primero
+ *  se pinta primero. Antes, si el overview (741 reglas) tardaba con el
+ *  motor degradado, la bandeja exacta ya llegada esperaba en silencio
+ *  hasta que el overview resolvía o expiraba a los 15 s. Ahora la
+ *  bandeja se entrega por onInbox en cuanto llega, y el retorno del
+ *  overview declara inboxDelivered para que la muestra no la pise.
+ *  Nunca se cuenta la muestra como total. */
 export async function fetchAlertsOverview(
     onPreview?: (preview: AlertPreview) => void,
     onInbox?: (arrival: AlertsInboxArrival) => void,
@@ -45,9 +60,18 @@ export async function fetchAlertsOverview(
     // Sin signal compartida: abortar el overview no debe matar la bandeja,
     // que tiene su propio plazo en fetchAlertInbox.
     let pending = true;
+    let overviewSettled = false;
+    let delivered: AlertsInboxArrival | null = null;
     const inbox = fetchAlertInbox(0, true)
         .then((value) => ({ value }), (error: unknown) => ({ error }))
         .finally(() => { pending = false; });
+    if (onInbox) {
+        void inbox.then((read) => {
+            if (overviewSettled || delivered) return;
+            delivered = arrivalOf(read);
+            onInbox(delivered);
+        });
+    }
     try {
         const res = await fetch('/api/alerts/overview', { cache: 'no-store', signal: controller.signal });
         if (!res.ok) throw new Error(`alerts overview http ${res.status}`);
@@ -58,20 +82,29 @@ export async function fetchAlertsOverview(
         }
         const { result, recent, telegramStatus } = data;
         if (!result.ok) return { result, telegramStatus, recent: [] };
+        if (delivered) {
+            // La bandeja ya se pintó: ni preview con la muestra ni un
+            // segundo onInbox. Un acceso retirado sigue mandando.
+            if ('accessStatus' in delivered) {
+                throw new Error(`alerts overview http ${delivered.accessStatus}`);
+            }
+            return {
+                result, telegramStatus, recent, page: null,
+                inboxPending: true, inboxDelivered: true,
+                ...('inboxError' in delivered ? { inboxError: true } : {}),
+            };
+        }
         if (pending) {
             onPreview?.({ result, telegramStatus, recent });
             void inbox.then((read) => {
-                if ('error' in read) {
-                    const status = read.error instanceof Error
-                        ? /^alert inbox http (401|403|429)$/.exec(read.error.message)?.[1] : undefined;
-                    onInbox?.(status ? { accessStatus: Number(status) } : { inboxError: true });
-                    return;
-                }
-                onInbox?.(read.value);
+                if (delivered) return;
+                delivered = arrivalOf(read);
+                onInbox?.(delivered);
             });
             return { result, telegramStatus, recent, page: null, inboxPending: true };
         }
         const read = await inbox;
+        delivered = arrivalOf(read);
         if ('error' in read) {
             const status = read.error instanceof Error
                 ? /^alert inbox http (401|403|429)$/.exec(read.error.message)?.[1] : undefined;
@@ -80,6 +113,7 @@ export async function fetchAlertsOverview(
         }
         return { result, telegramStatus, ...read.value };
     } finally {
+        overviewSettled = true;
         clearTimeout(timeout);
     }
 }
