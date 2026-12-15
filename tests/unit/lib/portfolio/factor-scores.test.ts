@@ -30,12 +30,26 @@ describe('deriveFactorScores', () => {
         expect(out.value).toBe(90);
     });
 
-    it('sin métrica real o sin conteo verificado: null, nunca inventado', () => {
+    it('sin métrica real o sin ningún conteo verificado: null, nunca inventado', () => {
         expect(deriveFactorScores({ ...base, sharpe: null }).quality).toBeNull();
-        const noCount = deriveFactorScores({ ...base, snapshots: null });
+        const noCount = deriveFactorScores({ ...base, snapshots: null, observations: null });
         expect(noCount).toEqual({
             quality: null, growth: null, value: null, provisional: false, sessions: null,
         });
         expect(deriveFactorScores({ ...base, observations: 1, snapshots: 1 }).quality).toBeNull();
+    });
+
+    it('un solo conteo verificado: bandas parciales etiquetadas provisionales, no vacío', () => {
+        const out = deriveFactorScores({ ...base, snapshots: null });
+        expect(out.sessions).toBe(3);
+        expect(out.provisional).toBe(true);
+        expect(out.quality).not.toBeNull();
+        expect(out.growth).not.toBeNull();
+        expect(out.value).not.toBeNull();
+        // Aunque el conteo conocido supere el mínimo, el ausente no está
+        // verificado: sigue provisional y encogido según el conocido.
+        const long = deriveFactorScores({ ...base, observations: 40, snapshots: null });
+        expect(long.provisional).toBe(true);
+        expect(long.quality).toBe(74);
     });
 });

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { CriptoMarketItem, CriptoMarketResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { changeToneClass } from '@/lib/format';
@@ -74,13 +75,20 @@ export function MarketSection({ data, ti = esT, fmt }: {
             </h2>
             <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNote')}</p>
             {data === null || data.items.length === 0 ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">
-                    {data !== null && data.status === 'restricted'
-                        ? ti('markets.cripto.marketRestricted')
-                        : stale
-                        ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
-                        : ti('markets.cripto.marketUnavailable')}
-                </p>
+                <div role="status" className="mt-4 text-sm text-gray-400">
+                    <p>
+                        {data !== null && data.status === 'restricted'
+                            ? ti('markets.cripto.marketRestricted')
+                            : stale
+                            ? ti('markets.cripto.marketStale', { date: fmt.dateTime(data.leido as string) })
+                            : ti('markets.cripto.marketUnavailable')}
+                    </p>
+                    {data === null || data.status !== 'restricted' ? (
+                        <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                            {ti('common.actions.retry')}
+                        </Link>
+                    ) : null}
+                </div>
             ) : (
                 <>
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
@@ -93,12 +101,16 @@ export function MarketSection({ data, ti = esT, fmt }: {
                             {ti('markets.cripto.marketRead', { date: fmt.dateTime(data.leido) })}
                         </p>
                     ) : null}
-                    {data.fuente_caida && data.leido ? (
+                    {data.actualizando && data.leido ? (
+                        <p role="status" className="mt-1 text-xs text-gray-400">
+                            {ti('markets.cripto.marketRefreshing', { date: fmt.dateTime(data.leido) })}
+                        </p>
+                    ) : data.fuente_caida && data.leido ? (
                         <p role="status" className="mt-1 text-xs text-gray-400">
                             {ti('markets.cripto.marketSourceDown', { date: fmt.dateTime(data.leido) })}
                         </p>
                     ) : null}
-                    {data.aviso && !data.fuente_caida ? (
+                    {data.aviso && !data.fuente_caida && !data.actualizando ? (
                         <p role="status" className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNoContrastNote')}</p>
                     ) : null}
                     <p className="mt-2 text-sm text-gray-200">

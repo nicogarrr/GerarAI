@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { CriptoSentimentIndicator, CriptoSentimentResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 
@@ -64,7 +65,12 @@ export function FearGreedSection({ data, ti = esT, formatDate }: {
             <h2 id="fng-title" className="text-xl font-semibold text-gray-100">{ti('markets.cripto.fngTitle')}</h2>
             <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.fngNote')}</p>
             {data === null || data.indicators.length === 0 ? (
-                <p role="status" className="mt-4 text-sm text-gray-400">{ti('markets.cripto.fngUnavailable')}</p>
+                <div role="status" className="mt-4 text-sm text-gray-400">
+                    <p>{ti('markets.cripto.fngUnavailable')}</p>
+                    <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                        {ti('common.actions.retry')}
+                    </Link>
+                </div>
             ) : (
                 <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                     {data.indicators.map((item) => (

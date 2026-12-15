@@ -3,6 +3,16 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
 
+/**
+ * Presupuesto de /cripto: el backend declara su plazo a los 6 s y sirve
+ * copia fechada o vacío honesto. Con el presupuesto global (15 s + reintento
+ * de timeout = hasta 24 s por sección) la página entera esperaba a la
+ * sección más lenta y salía vacía. 8 s sin reintento: el fallo se declara
+ * en la sección y el reintento es del usuario, no una segunda ejecución
+ * automática sobre un motor ya lento.
+ */
+const CRIPTO_REQUEST = { timeoutMs: 8_000, retryOnTimeout: false } as const;
+
 export type CriptoSentimentIndicator = {
     id: 'fng_cripto';
     nombre: string;
@@ -29,7 +39,7 @@ export type CriptoSentimentResult = {
 /** GET /api/cripto/sentimiento: Fear & Greed Index (alternative.me) con fuente y día. */
 export async function getCriptoSentiment(): Promise<CriptoSentimentResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento');
+    return researchRequest<CriptoSentimentResult>('/api/cripto/sentimiento', CRIPTO_REQUEST);
 }
 
 export type CriptoMarketItem = {
@@ -62,6 +72,8 @@ export type CriptoMarketResult = {
     leido: string | null;
     /** true cuando Kraken ha fallado y se sirve la última lectura en caché: la UI lo avisa. */
     fuente_caida: boolean;
+    /** true cuando Kraken no contestó dentro del plazo y se sirve la copia fechada en `leido`. */
+    actualizando?: boolean;
     aviso: string | null;
     items: CriptoMarketItem[];
 };
@@ -69,7 +81,7 @@ export type CriptoMarketResult = {
 /** GET /api/cripto/mercado: ranking por volumen (Kraken) con contraste de precio (Coinbase). */
 export async function getCriptoMarket(): Promise<CriptoMarketResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoMarketResult>('/api/cripto/mercado');
+    return researchRequest<CriptoMarketResult>('/api/cripto/mercado', CRIPTO_REQUEST);
 }
 
 export type CriptoSenalItem = {
@@ -95,7 +107,7 @@ export type CriptoSenalesResult = {
 /** GET /api/cripto/senales: ultimas senales del escaner (desfasadas sin cifra). */
 export async function getCriptoSenales(): Promise<CriptoSenalesResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoSenalesResult>('/api/cripto/senales');
+    return researchRequest<CriptoSenalesResult>('/api/cripto/senales', CRIPTO_REQUEST);
 }
 
 export type CriptoInformeTipo = {
@@ -122,5 +134,5 @@ export type CriptoInformeResult = {
 /** GET /api/cripto/informe: resumen del paper trading (N/D donde no hay datos). */
 export async function getCriptoInforme(): Promise<CriptoInformeResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CriptoInformeResult>('/api/cripto/informe');
+    return researchRequest<CriptoInformeResult>('/api/cripto/informe', CRIPTO_REQUEST);
 }

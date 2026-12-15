@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { CalendarDays } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { PageHeader } from '@/components/ui/page-header';
@@ -72,6 +73,11 @@ export default async function IposPage() {
 
     const upcoming = calendar.events.filter((event) => event.status === 'upcoming');
     const priced = calendar.events.filter((event) => event.status === 'priced');
+    // Degradado y sin eventos: «no publica próximas salidas» seria un hecho
+    // que la fuente no ha confirmado; el aviso vivia solo en la viñeta (i)
+    // y el contador pintaba 0. Mismo patron que CalendarEvents/dividendos:
+    // vacio degradado en el cuerpo, con motivo y reintento, sin contador.
+    const degradedEmpty = calendar.status !== 'ok' && calendar.events.length === 0;
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-4">
@@ -100,7 +106,7 @@ export default async function IposPage() {
                         </CalendarInfoTip>
                     </>
                 )}
-                actions={<div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
+                actions={degradedEmpty ? undefined : <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
                     <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
                     {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })} {calendar.count === 1 ? ti('calendar.ipos.countSingular') : ti('calendar.ipos.countPlural')}
                 </div>}
@@ -108,25 +114,41 @@ export default async function IposPage() {
 
 
 
-            <section className="rounded-lg border border-gray-800 bg-surface-1 p-4">
-                <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
-                    {ti('calendar.ipos.upcomingTitle')}
-                    <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">{upcoming.length}</Badge>
-                </h2>
-                <div className="mt-3">
-                    <IpoList events={upcoming} empty={ti('calendar.ipos.emptyUpcoming')} ti={ti} f={f} />
+            {degradedEmpty ? (
+                <div role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+                    <p>{ti(calendar.status === 'unavailable'
+                        ? 'calendar.ipos.degradedUnavailable'
+                        : 'calendar.ipos.degradedPartial')}</p>
+                    {calendar.stale_months?.length ? (
+                        <p className="mt-1">{ti('calendar.ipos.staleCopy', { months: ipoMonthsLabel(calendar.stale_months, f.locale) })}</p>
+                    ) : null}
+                    <Link href="/calendar/ipos" className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                        {ti('common.actions.retry')}
+                    </Link>
                 </div>
-            </section>
+            ) : (
+                <>
+                <section className="rounded-lg border border-gray-800 bg-surface-1 p-4">
+                    <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
+                        {ti('calendar.ipos.upcomingTitle')}
+                        <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">{upcoming.length}</Badge>
+                    </h2>
+                    <div className="mt-3">
+                        <IpoList events={upcoming} empty={ti('calendar.ipos.emptyUpcoming')} ti={ti} f={f} />
+                    </div>
+                </section>
 
-            <section className="rounded-lg border border-gray-800 bg-surface-1 p-4">
-                <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
-                    {ti('calendar.ipos.pricedTitle')}
-                    <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">{priced.length}</Badge>
-                </h2>
-                <div className="mt-3">
-                    <IpoList events={priced} empty={ti('calendar.ipos.emptyPriced')} ti={ti} f={f} />
-                </div>
-            </section>
+                <section className="rounded-lg border border-gray-800 bg-surface-1 p-4">
+                    <h2 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
+                        {ti('calendar.ipos.pricedTitle')}
+                        <Badge variant="outline" className="border-gray-700 font-normal text-gray-400">{priced.length}</Badge>
+                    </h2>
+                    <div className="mt-3">
+                        <IpoList events={priced} empty={ti('calendar.ipos.emptyPriced')} ti={ti} f={f} />
+                    </div>
+                </section>
+                </>
+            )}
         </main>
     );
 }

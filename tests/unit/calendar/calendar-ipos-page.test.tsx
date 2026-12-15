@@ -113,6 +113,15 @@ describe('página de IPOs', () => {
         expect(screen.queryByText(/Copia guardada/)).not.toBeInTheDocument();
     });
 
+    it('degradado y sin eventos: vacío honesto en el cuerpo con reintento, sin contador 0', async () => {
+        getIpoCalendar.mockResolvedValue({ ...calendarOk, status: 'unavailable', count: 0, events: [] });
+        render(await IposPage());
+        expect(screen.getByText(/no responde|no se pudo|sin datos/i)).toBeInTheDocument();
+        expect(screen.queryByText(/no publica próximas salidas/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/0 salidas/)).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/calendar/ipos');
+    });
+
     it('backend caído: pantalla de reintento, no un error en crudo', async () => {
         getIpoCalendar.mockRejectedValue(new Error('ECONNREFUSED'));
         render(await IposPage());

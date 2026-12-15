@@ -361,3 +361,48 @@ def test_source_row_lista_para_el_registro_unico():
     assert row["id"] == "kraken_market" and row["fuente"] == "Kraken"
     assert row["periodo"] == T0_ISO and row["estado"] == "ok"
     assert "Uso propio" in row["licencia"] and "coinbase.com/legal/market_data" in row["licencia"]
+
+
+def test_plazo_de_refresco_sirve_copia_fechada_y_no_cuelga(monkeypatch):
+    monkeypatch.setattr(svc, "REFRESH_WAIT_SECONDS", 0.05)
+    asyncio.run(svc.get_market(_client(), now=lambda: T0))
+
+    class Lento:
+        async def kraken(self):
+            await asyncio.sleep(0.5)
+            raise conn.CriptoSpotError("tarde")
+
+        async def coinbase(self):  # pragma: no cover - no se llega si Kraken falla
+            return {}
+
+    async def escenario():
+        out = await svc.get_market(Lento(), now=lambda: T0 + timedelta(seconds=70))
+        # Copia fechada servida dentro del plazo, etiquetada actualizando.
+        assert out["status"] == "partial" and out["actualizando"] is True
+        assert out["leido"] == T0_ISO and out["items"][0]["precio_usd"] == 50266.2
+        assert "mientras se actualiza" in out["aviso"]
+        await svc._inflight  # el refresco sigue en vuelo y anota el fallo
+        out = await svc.get_market(Lento(), now=lambda: T0 + timedelta(seconds=71))
+        assert out["fuente_caida"] is True and out["actualizando"] is False
+
+    asyncio.run(escenario())
+
+
+def test_plazo_de_refresco_sin_cache_es_vacio_honesto(monkeypatch):
+    monkeypatch.setattr(svc, "REFRESH_WAIT_SECONDS", 0.05)
+
+    class Lento:
+        async def kraken(self):
+            await asyncio.sleep(0.2)
+            return {}, T0
+
+        async def coinbase(self):
+            return {}
+
+    async def escenario():
+        out = await svc.get_market(Lento(), now=lambda: T0)
+        assert out["status"] == "unavailable" and out["items"] == []
+        assert out["actualizando"] is True and "reintenta" in out["aviso"]
+        await svc._inflight
+
+    asyncio.run(escenario())
