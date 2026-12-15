@@ -419,6 +419,8 @@
       "title": "See it with your companies",
       "text": "Create your account or request access to apply this methodology to your portfolio and your theses.",
       "signUp": "Create account or request access",
+      "signedInTitle": "Apply it to your companies",
+      "signedInText": "You already have an account: apply this methodology to your portfolio and theses from your dashboard.",
       "help": "Read the help"
     }
   },
