@@ -236,20 +236,14 @@ describe('summarizeAlertChannels', () => {
     });
 });
 
-describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
-    it('sin ningún canal activo lista los tres motivos, sin fingir activación', () => {
+describe('inactiveChannelReasons: solo motivos accionables por el usuario', () => {
+    it('canales apagados en el servidor no se anuncian', () => {
         const summary = summarizeAlertChannels(telegramOff, delivery({
             emailStatus: emailStatus({ smtp: false }),
             pushStatus: pushStatus({ enabled: false, devices: 0 }),
         }), 'price_above');
         expect(summary.hasActiveOutbound).toBe(false);
-        // Apagado en el servidor: motivo exacto y ningún paso fingido
-        // para el usuario (lo configura el administrador).
-        expect(inactiveChannelReasons(summary)).toEqual([
-            { channel: 'telegram', reason: 'server', labelKey: 'alerts.form.channelTelegramServerOff', step: null },
-            { channel: 'email', reason: 'server', labelKey: 'alerts.email.serverOff', step: null },
-            { channel: 'push', reason: 'server', labelKey: 'alerts.push.serverOff', step: null },
-        ]);
+        expect(inactiveChannelReasons(summary)).toEqual([]);
     });
 
     it('un canal activo no se lista; los demás dicen su motivo', () => {
@@ -280,15 +274,13 @@ describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
         });
     });
 
-    it('correo sin sesión conocida no inventa paso: el motivo dice recargar', () => {
+    it('correo sin sesión conocida no se anuncia en el aviso de canales', () => {
         const summary = summarizeAlertChannels(telegramConfigured, delivery({
             telegramSubs: [telegramSub('price_alert', true)],
             emailStatus: emailStatus({ email: null }),
             pushStatus: pushStatus({}),
         }), 'price_above');
-        expect(inactiveChannelReasons(summary)).toEqual([
-            { channel: 'email', reason: 'unbound', labelKey: 'alerts.email.noBinding', step: null },
-        ]);
+        expect(inactiveChannelReasons(summary)).toEqual([]);
     });
 });
 

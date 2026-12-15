@@ -730,7 +730,6 @@
     "dcaSplitLink": "See the contribution split by DCA level →"
   },
   "holdingSignals": {
-    "dcaInactive": "The DCA level engine is not active yet: no level.",
     "dcaTitle": "DCA level from your formula",
     "dcaTitleDate": " (close {date})",
     "dcaTitleForming": "; month still forming, confirmed at close",

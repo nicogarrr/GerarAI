@@ -27,18 +27,15 @@ describe('notification panel loading layout', () => {
             expect(placeholder?.parentElement).toHaveClass('space-y-3');
         }
     });
-    it('replaces the email placeholder with the real server-off status', async () => {
-        // emailStatus y pushStatus DISTINTOS a propósito: si el panel de correo
-        // leyera pushStatus (activado, con otra forma) no saldría "servidor sin correo".
+    it('sin SMTP el panel de correo desaparece tras cargar', async () => {
         fetchDeliveryChannels.mockResolvedValue({
             telegramSubs: [],
             emailStatus: { smtp: false, email: null, preferences: [] },
             pushStatus: { enabled: true, public_key: 'pk', preferences: [] },
         });
-        render(<EmailNotifications />);
+        const { container } = render(<EmailNotifications />);
         expect(screen.getByTestId('email-loading-space')).toBeInTheDocument();
-        expect(await screen.findByTestId('email-server-off')).toBeVisible();
-        await waitFor(() => expect(screen.queryByTestId('email-loading-space')).not.toBeInTheDocument());
+        await waitFor(() => expect(container).toBeEmptyDOMElement());
         expect(fetchDeliveryChannels).toHaveBeenCalled();
     });
     it('shows the bound address from emailStatus, not from pushStatus', async () => {
@@ -49,7 +46,6 @@ describe('notification panel loading layout', () => {
         });
         render(<EmailNotifications />);
         expect(await screen.findByTestId('email-bound-address')).toHaveTextContent('nico@example.com');
-        expect(screen.queryByTestId('email-server-off')).not.toBeInTheDocument();
         expect(screen.queryByTestId('email-load-error')).not.toBeInTheDocument();
     });
     it('if the shared read fails, the email panel warns instead of staying blank', async () => {
@@ -57,6 +53,5 @@ describe('notification panel loading layout', () => {
         render(<EmailNotifications />);
         expect(await screen.findByTestId('email-load-error')).toBeVisible();
         expect(screen.queryByTestId('email-loading-space')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('email-server-off')).not.toBeInTheDocument();
     });
 });

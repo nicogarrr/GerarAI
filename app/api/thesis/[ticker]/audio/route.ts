@@ -21,7 +21,7 @@ async function resolve(ctx: Ctx, method: 'GET' | 'POST'): Promise<Resolved> {
     return { error: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
   }
   if (!BACKEND_URL) {
-    return { error: NextResponse.json({ error: 'Backend no configurado' }, { status: 503 }) };
+    return { error: NextResponse.json({ error: 'Servicio no disponible ahora mismo' }, { status: 503 }) };
   }
   const path = `/api/thesis/${encodeURIComponent(ticker.toUpperCase())}/audio`;
   return { path, identity: await researchIdentityHeaders({ method, path }) };

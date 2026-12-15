@@ -74,13 +74,13 @@ describe('GET /api/transcripts/[ticker]/pdf: copy por idioma', () => {
         const en = await GET(req('***', 'gerarai_locale=en'), { params: Promise.resolve({ ticker: '***' }) });
         await expect(en.json()).resolves.toEqual({ error: 'Invalid ticker' });
     });
-    it('backend no configurado: 503 con su mensaje, por idioma', async () => {
+    it('sin backend: 503 genérico, por idioma', async () => {
         const { GET } = await loadRoute(undefined);
         const es = await GET(req('ASTS'), { params: Promise.resolve({ ticker: 'ASTS' }) });
         expect(es.status).toBe(503);
-        await expect(es.json()).resolves.toEqual({ error: 'Backend no configurado' });
+        await expect(es.json()).resolves.toEqual({ error: 'PDF no disponible' });
         const en = await GET(req('ASTS', 'gerarai_locale=en'), { params: Promise.resolve({ ticker: 'ASTS' }) });
-        await expect(en.json()).resolves.toEqual({ error: 'Backend not configured' });
+        await expect(en.json()).resolves.toEqual({ error: 'PDF unavailable' });
     });
     it('cruzado: ticker invalido Y backend caido -> gana la validacion (400, no 503)', async () => {
         const { GET } = await loadRoute(undefined);

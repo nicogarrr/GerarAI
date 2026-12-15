@@ -51,11 +51,10 @@
     "offsetAria": "Fijar umbral {offset} respecto al precio actual",
     "channelsTitle": "Dónde te llegará",
     "channelsPlainActive": "La verás en la app y también te avisaremos fuera de la app.",
-    "channelsPlainOnlyApp": "Solo la verás en la app: ningún aviso fuera de la app está activado.",
+    "channelsPlainOnlyApp": "La verás en Alertas.",
     "channelsDetail": "Ver el detalle de cada aviso",
     "channelInAppOn": "en la app, siempre la verás en Alertas",
     "channelTelegramOn": "Telegram: te llegará por Telegram",
-    "channelTelegramServerOff": "Telegram aún no está activado",
     "channelTelegramUnlinked": "Telegram: conecta tu chat en Ajustes si quieres recibirla también ahí",
     "channelTelegramDisabled": "Telegram conectado, pero apagado para este tipo de alerta",
     "channelEmailOn": "Correo: te llegará a {email}",
@@ -64,15 +63,12 @@
     "channelPushNoDevices": "en tu móvil: aún no hay ningún dispositivo conectado",
     "channelPushDisabled": "en tu móvil: apagado para este tipo de alerta",
     "channelTypeOnlyApp": "este tipo de alerta solo se ve en la app",
-    "channelUnknown": "no se pudo comprobar este aviso",
     "channelsLoading": "Consultando tus canales…",
     "channelsUnavailable": "No se pudieron consultar tus canales. Vuelve a comprobarlos antes de guardar la alerta.",
     "retryChannels": "Volver a consultar canales",
     "channelsError": "No se pudieron consultar tus canales. Si creas la alerta, no podemos confirmar qué canales externos te avisarán.",
     "repeatPrice": "Se dispara cada vez que se cumple, como mucho una vez por hora mientras se siga cumpliendo.",
     "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",
-    "noChannel": "Solo la verás en la app: ningún aviso fuera de la app está activado.",
-    "noChannelServer": "Solo la verás en la app: los avisos fuera de la app aún no están activados.",
     "goToChannels": "Ir a Canales de entrega",
     "channelStepEnable": "Activar en Canales de entrega"
   },
@@ -93,10 +89,6 @@
     "bulkDeleted": "{count} alertas eliminadas",
     "bulkPartialSnoozed": "{done} de {total} alertas silenciadas hasta {date}; {failed} fallaron",
     "bulkPartialDeleted": "{done} de {total} alertas eliminadas; {failed} fallaron"
-  },
-  "telegram": {
-    "configured": "Canal Telegram configurado en el servidor",
-    "notConfigured": "Telegram no está configurado. No se enviarán avisos por Telegram."
   },
   "session": {
     "signIn": "Iniciar sesión"
@@ -125,8 +117,7 @@
     "distance": "distancia al umbral"
   },
   "channels": {
-    "label": "Canales",
-    "appOnlyRules": "Tus reglas actuales solo avisan en la app: las de noticias y resultados no tienen canal externo."
+    "label": "Canales"
   },
   "edit": {
     "title": "Editar alerta"
@@ -226,7 +217,6 @@
     "iosAdd": "Añadir a pantalla de inicio",
     "iosPost": ", y vuelve a abrir esta página desde el icono.",
     "unsupported": "Este navegador no admite avisos push. Los avisos por Telegram y por correo siguen funcionando.",
-    "serverOff": "Los avisos push aún no están activados en el servidor.",
     "denied": "Bloqueaste las notificaciones de GerarAI. Para activarlas, permítelas en los ajustes del navegador o del sistema.",
     "intro": "Recibe avisos aunque no tengas la app abierta. Tú eliges qué tipos; el aviso trae la fuente y la hora.",
     "enable": "Activar avisos en este dispositivo",
@@ -324,7 +314,6 @@
     "title": "Avisos por correo",
     "intro": "Los avisos que actives llegan a tu correo:",
     "legend": "Tipos de aviso por correo",
-    "serverOff": "El correo aún no está activado. No se enviarán avisos por correo.",
     "noBinding": "Todavía no conocemos el correo de tu sesión: recarga la página",
     "errorSave": "No se pudo guardar la preferencia de correo.",
     "errorLoad": "No se pudo cargar el estado de los avisos por correo. Reintenta en unos segundos.",
@@ -360,12 +349,11 @@
     "statusError": "Error de carga",
     "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer.",
     "presetNextStep": "Para activar un canal en un paso: {blockers}",
-    "serverAdminHint": "Ningún canal puede activarse desde tu cuenta: el servidor no tiene configurado el envío. Solo el administrador puede configurar un canal; mientras tanto, las alertas quedan registradas en la app.",
     "testTitle": "Probar que llega:",
     "testButton": "Probar {channel}",
     "testSending": "Enviando prueba…",
     "testDelivered": "Prueba entregada por {channel}.",
-    "testNotConfigured": "{channel} no está configurado en el servidor: no se envió nada.",
+    "testNotConfigured": "No se pudo enviar la prueba por {channel}.",
     "testSkipped": "Sin destino propio verificado para {channel}: no se envió nada.",
     "testCooldown": "Ya se envió una prueba por {channel} hace poco; espera para repetirla.",
     "testFailed": "La prueba por {channel} no se pudo entregar."

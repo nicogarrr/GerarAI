@@ -65,7 +65,7 @@
     "other": "{count} filtros guardados"
   },
   "openScreeners": "Abrir screeners",
-  "engineDownText": "La tabla muestra precios como lectura offline, sin análisis de cobertura. El motor de filtros guardados no está disponible.",
+  "engineDownText": "La tabla muestra precios de la última lectura, sin análisis de cobertura.",
   "noSavedFiltersText": "El motor de análisis responde, pero no hay filtros guardados.",
   "createFirstLink": "Crea el primero en Screeners",
   "sectorFilterLabel": "Filtrar por sector",

@@ -13,7 +13,7 @@ import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 
 /**
  * Avisos por correo a la direccion propia del usuario (la de su sesion), con
- * opt-in por tipo. Sin SMTP en el servidor la seccion avisa y no deja activar.
+ * opt-in por tipo. Sin SMTP en el servidor la seccion no se pinta.
  */
 export default function EmailNotifications({ refreshSignal = 0 }: { refreshSignal?: number }) {
     const ti = useT();
@@ -72,16 +72,14 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
         }
     }
 
+    if (status && !status.smtp && !status.preferences.some((pref) => pref.enabled)) return null;
+
     return (
         <section data-testid="email-notifications" id="alertas-email" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.email.title')}</h2>
             {!status ? (loadError ? null : (
                 <p role="status" className="h-5 text-sm text-gray-400" data-testid="email-loading-space">{ti('alerts.email.reading')}</p>
-            )) : !status.smtp ? (
-                <p className="text-sm text-gray-400" data-testid="email-server-off">
-                    {ti('alerts.email.serverOff')}
-                </p>
-            ) : !status.email ? (
+            )) : !status.email ? (
                 <p className="text-sm text-gray-400" data-testid="email-no-binding">
                     {ti('alerts.email.noBinding')}
                 </p>
@@ -98,6 +96,7 @@ export default function EmailNotifications({ refreshSignal = 0 }: { refreshSigna
                                     type="checkbox"
                                     className="size-4 shrink-0 accent-teal-400"
                                     checked={pref.enabled}
+                                    disabled={!status.smtp && !pref.enabled}
                                     onChange={(event) => void toggle(pref.event_type, event.target.checked)}
                                 />
                                 <span>{ti(PUSH_TYPE_LABEL_KEYS[pref.event_type])}</span>

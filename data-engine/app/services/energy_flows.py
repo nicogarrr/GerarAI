@@ -155,7 +155,7 @@ def build_energy_flow(theme, db=None, tenant: int | None = None) -> dict:
         year, sectors, total = load_revenue(api_key, namespace=namespace)
     except RuntimeError:
         payload["notes"] = [
-            "EIA no configurada o no disponible: gasto eléctrico N/D. No se estiman importes."
+            "Gasto eléctrico: N/D."
         ]
         return payload
     source = {

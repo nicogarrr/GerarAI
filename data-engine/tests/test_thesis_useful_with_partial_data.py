@@ -285,24 +285,18 @@ def test_hypothesis_with_price_but_no_valuation_says_so():
     assert "faltan datos de mercado" not in text
 
 
-def test_compendio_factual_states_the_real_reason_for_each_degradation():
+def test_compendio_factual_no_declara_la_razon_interna():
     items = [{"id": "n1", "source_headline": "HYMC 8-K filed 2026-10-13",
               "date": "2026-10-13T00:00:00+00:00", "date_source": "sec",
               "source": "SEC", "url": "https://www.sec.gov/Archives/edgar/data/1718405/x"}]
     now = datetime(2026, 10, 21, tzinfo=UTC)
-
-    def text_for(razon):
+    for razon in ("flag", "provider", "budget", "error", None):
         sections = compendio_factual(items, now, razon)
-        return "\n".join(p for sec in sections for p in sec["parrafos"])
-
-    assert "apagada por configuración" in text_for("flag")
-    assert "proveedor de modelo no está disponible" in text_for("provider")
-    assert "presupuesto" in text_for("budget")
-    assert "error del proveedor" in text_for("error")
-    # Sin razon: texto legado, sigue sin presentarse como análisis.
-    assert "sin análisis" in text_for(None)
-    # El flag apagado NO se presenta como «modelo no disponible»
-    assert "no está disponible" not in text_for("flag")
+        text = "
+".join(p for sec in sections for p in sec["parrafos"])
+        assert "sin análisis" in text
+        for ruido in ("configuración", "proveedor de modelo", "presupuesto", "no está disponible"):
+            assert ruido not in text
 
 
 def test_maybe_news_narrative_flag_off_reports_config_not_unavailability(monkeypatch):

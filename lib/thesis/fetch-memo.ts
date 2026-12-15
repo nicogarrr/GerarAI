@@ -24,7 +24,7 @@ export async function fetchMemoMarkdown(args: {
     return { ok: false, response: NextResponse.json({ error: 'Ticker no valido' }, { status: 400 }) };
   }
   if (!BACKEND_URL) {
-    return { ok: false, response: NextResponse.json({ error: 'Backend no configurado' }, { status: 503 }) };
+    return { ok: false, response: NextResponse.json({ error: 'Servicio no disponible ahora mismo' }, { status: 503 }) };
   }
   const path = `/api/thesis/${encodeURIComponent(tickerRaw.toUpperCase())}/memo.md`;
   const identity = await researchIdentityHeaders({ method: 'GET', path });

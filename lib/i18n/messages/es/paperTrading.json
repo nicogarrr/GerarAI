@@ -26,7 +26,6 @@
     "historyMayBeStale": "Hay una operación sin confirmar. El historial puede no incluirla todavía.",
     "refreshHistory": "Actualizar historial",
     "historyLabel": "Historial de operaciones",
-    "notWired": "El registro en servidor todavía no está conectado; el formulario se activará cuando lo esté.",
     "loadMoreError": "No se pudo cargar más historial: {error}",
     "splitPanel": "Split de acciones"
   },

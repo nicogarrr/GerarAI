@@ -12,10 +12,9 @@ import { useT } from '@/lib/i18n/client';
  * crearla: lo que el panel «Canales de entrega» ya sabe (Telegram vinculado,
  * correo con SMTP, push con dispositivos, opt-in de «Alertas de precio») se
  * enseña aquí, en vez de dejar que el usuario asuma que le llegará por el
- * canal que imagina. Sin canal externo activo se avisa de que solo
- * quedará en la app y se enlaza al panel para activarlo, pero el alta no
- * se bloquea: en la app siempre entrega. Si no se conoce el estado, se
- * ofrece volver a comprobarlo sin impedir guardar.
+ * canal que imagina. Un canal apagado en el servidor no se anuncia (no
+ * hay acción posible); solo quedan los pasos del usuario. El alta no
+ * se bloquea: en la app siempre entrega.
  */
 export function AlertChannelSummary({
     summary,
@@ -77,36 +76,29 @@ export function AlertChannelSummary({
         </span>
     );
 
+    // null = no se pinta: canal apagado en el servidor o sin comprobar.
     const telegramText =
         summary.telegram.state === 'on'
             ? ti('alerts.form.channelTelegramOn')
-            : summary.telegram.reason === 'server'
-              ? ti('alerts.form.channelTelegramServerOff')
-              : summary.telegram.reason === 'unlinked'
-                ? ti('alerts.form.channelTelegramUnlinked')
-                : summary.telegram.reason === 'disabled'
-                  ? ti('alerts.form.channelTelegramDisabled')
-                  : ti('alerts.form.channelUnknown');
+            : summary.telegram.reason === 'unlinked'
+              ? ti('alerts.form.channelTelegramUnlinked')
+              : summary.telegram.reason === 'disabled'
+                ? ti('alerts.form.channelTelegramDisabled')
+                : null;
     const emailText =
         summary.email.state === 'on'
             ? ti('alerts.form.channelEmailOn', { email: summary.email.email ?? '' })
-            : summary.email.reason === 'server'
-              ? ti('alerts.email.serverOff')
-              : summary.email.reason === 'unbound'
-                ? ti('alerts.email.noBinding')
-                : summary.email.reason === 'disabled'
-                  ? ti('alerts.form.channelEmailDisabled')
-                  : ti('alerts.form.channelUnknown');
+            : summary.email.reason === 'disabled'
+              ? ti('alerts.form.channelEmailDisabled')
+              : null;
     const pushText =
         summary.push.state === 'on'
             ? ti('alerts.form.channelPushOn')
-            : summary.push.reason === 'server'
-              ? ti('alerts.push.serverOff')
-              : summary.push.reason === 'devices'
-                ? ti('alerts.form.channelPushNoDevices')
-                : summary.push.reason === 'disabled'
-                  ? ti('alerts.form.channelPushDisabled')
-                  : ti('alerts.form.channelUnknown');
+            : summary.push.reason === 'devices'
+              ? ti('alerts.form.channelPushNoDevices')
+              : summary.push.reason === 'disabled'
+                ? ti('alerts.form.channelPushDisabled')
+                : null;
 
     const goToChannelsButton = (
         <Button
@@ -151,29 +143,29 @@ export function AlertChannelSummary({
                         <span className="min-w-0 break-words text-gray-400">· {ti('alerts.form.channelTypeOnlyApp')}</span>
                     ) : (
                         <>
-                            <span aria-hidden="true" className="text-gray-600">·</span>
-                            {channelPart(
-                                summary.telegram,
-                                telegramText,
-                                summary.telegram.reason === 'unlinked' ? (
-                                    <Link
-                                        href="/settings/conexiones"
-                                        className="inline-flex min-h-11 items-center break-words text-teal-400 hover:underline"
-                                    >
-                                        {ti('alerts.deliveryChannels.telegramConnectLink')}
-                                    </Link>
-                                ) : null,
-                            )}
-                            <span aria-hidden="true" className="text-gray-600">·</span>
-                            {channelPart(
-                                summary.email,
-                                emailText,
-                            )}
-                            <span aria-hidden="true" className="text-gray-600">·</span>
-                            {channelPart(
-                                summary.push,
-                                pushText,
-                            )}
+                            {telegramText ? <>
+                                <span aria-hidden="true" className="text-gray-600">·</span>
+                                {channelPart(
+                                    summary.telegram,
+                                    telegramText,
+                                    summary.telegram.reason === 'unlinked' ? (
+                                        <Link
+                                            href="/settings/conexiones"
+                                            className="inline-flex min-h-11 items-center break-words text-teal-400 hover:underline"
+                                        >
+                                            {ti('alerts.deliveryChannels.telegramConnectLink')}
+                                        </Link>
+                                    ) : null,
+                                )}
+                            </> : null}
+                            {emailText ? <>
+                                <span aria-hidden="true" className="text-gray-600">·</span>
+                                {channelPart(summary.email, emailText)}
+                            </> : null}
+                            {pushText ? <>
+                                <span aria-hidden="true" className="text-gray-600">·</span>
+                                {channelPart(summary.push, pushText)}
+                            </> : null}
                         </>
                     )}
                 </p>

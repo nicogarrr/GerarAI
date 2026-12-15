@@ -341,3 +341,58 @@ def test_legacy_thesis_update_without_version_does_not_keep_text(engine):
     assert len(out) == 1
     assert out[0]["body"] == ""
     assert row.body == ""
+
+
+@pytest.mark.parametrize(
+    ("alias", "linked", "visible"),
+    [("ana_123", True, True), ("ana", True, False), ("ana_123", False, False)],
+)
+def test_author_notice_requires_exact_alias_and_published_version(engine, alias, linked, visible):
+    from app.models.entities import CommunityProfile, ThesisSocialNotification
+
+    version_id = _publish(engine)
+    with _s(engine, 1, user="autor", username=alias) as owner:
+        owner.add(CommunityProfile(user_id="autor", username=alias, profile_public=True))
+        owner.commit()
+    db = _s(engine, 2)
+    # Aviso anterior al cambio de alias o a la retirada de la versión
+    # (la FK de la notificación usa ON DELETE SET NULL).
+    title = "@ana_123 publico la tesis de PLTR (v1)"
+    notice = ThesisSocialNotification(
+        user_id="u", kind="author_thesis", dedup_key=f"author_thesis:{version_id}",
+        company_id=1, thesis_version_id=version_id if linked else None, title=title,
+        body="Resumen antiguo que no debe salir",
+    )
+    db.add(notice)
+    db.commit()
+
+    items = ts.list_notifications(db)["notifications"]
+    assert len(items) == 1
+    assert ("@ana_123" in items[0]["title"]) is visible
+    assert items[0]["body"] == ""
+    db.expire_all()
+    assert ("@ana_123" in notice.title) is visible
+    assert notice.body == ""
+    assert ts.list_notifications(db)["notifications"] == items
+
+
+def test_materialized_author_notice_does_not_keep_released_alias(engine):
+    from app.models.entities import CommunityProfile, ThesisInvestorFollow, ThesisSocialNotification
+
+    with _s(engine, 1, user="autor", username="ana_123") as owner:
+        owner.add(CommunityProfile(user_id="autor", username="ana_123", profile_public=True))
+        owner.commit()
+    db = _s(engine, 2)
+    db.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=1, followed_user_id="autor"))
+    db.commit()
+    _publish(engine)
+    original = ts.list_notifications(db)["notifications"]
+    assert len(original) == 1 and original[0]["title"].startswith("@ana_123 ")
+
+    with _s(engine, 1, user="autor", username="ana") as owner:
+        owner.query(CommunityProfile).one().username = "ana"
+        owner.commit()
+    current = ts.list_notifications(db)["notifications"]
+    assert len(current) == 1 and "@" not in current[0]["title"]
+    assert current[0]["id"] == original[0]["id"]
+    assert "@" not in db.query(ThesisSocialNotification).one().title

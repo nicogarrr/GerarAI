@@ -23,7 +23,6 @@ import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destina
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
-import { inactiveChannelReasons } from '@/lib/alerts/channel-status';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
@@ -1506,38 +1505,20 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     />
     );
 
-    // Estado REAL de canales: sin canal externo activo, una alerta crítica
-    // en Inicio no avisa a nadie fuera de la app; se dice aquí, con la
-    // acción de configurarlo, en vez de dejar que se asuma la entrega.
-    // Con canal activo se nombran los que entregan. Sin dato (unknown) no
-    // se afirma ni que entrega ni que no: se dice que no se pudo comprobar.
+    // Canales externos activos, en una línea. Sin canal activo no se
+    // anuncia nada: el aviso «solo en la app / no activado» era ruido
+    // repetido en Inicio (decisión del dueño, 15-dic-2026).
     const activeChannelLabels = alertChannels ? [
         t('alerts.deliveryLabels.channel.inApp'),
         ...(alertChannels.telegram.state === 'on' ? [t('alerts.deliveryLabels.channel.telegram')] : []),
         ...(alertChannels.email.state === 'on' ? [t('alerts.deliveryLabels.channel.email')] : []),
         ...(alertChannels.push.state === 'on' ? [t('alerts.deliveryLabels.channel.push')] : []),
     ] : [];
-    const alertsChannelsNotice = !alertsLoading && alertChannels && (alertsTotal > 0 || publishableTriggered.length > 0) ? (
-        alertChannels.allKnown && !alertChannels.hasActiveOutbound ? (
-            <div className="mb-3 rounded-lg border border-gray-600/40 bg-gray-500/10 p-3" role="alert" data-testid="home-alerts-no-channel">
-                <p className="text-sm text-gray-200">{t(alertChannels.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</p>
-                <p className="mt-1 text-sm text-gray-400">{inactiveChannelReasons(alertChannels).map((entry) => t(entry.labelKey)).join(' · ')}</p>
-                <IntentLink href="/alerts#canales-entrega" className="mt-1 inline-flex min-h-[44px] items-center text-sm text-teal-300 hover:underline">
-                    {t('alerts.form.goToChannels')}
-                </IntentLink>
-            </div>
-        ) : alertChannels.hasActiveOutbound ? (
-            <p className="mb-3 text-sm text-gray-400" data-testid="home-alerts-channels">
-                {t('alerts.channels.label')}: {activeChannelLabels.join(' · ')}
-            </p>
-        ) : (
-            <p className="mb-3 text-sm text-gray-400" role="status" data-testid="home-alerts-channels-unknown">
-                {t('alerts.form.channelUnknown')}{' '}
-                <IntentLink href="/alerts#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-300 hover:underline">
-                    {t('alerts.form.goToChannels')}
-                </IntentLink>
-            </p>
-        )
+    const alertsChannelsNotice = !alertsLoading && alertChannels?.hasActiveOutbound
+        && (alertsTotal > 0 || publishableTriggered.length > 0) ? (
+        <p className="mb-3 text-sm text-gray-400" data-testid="home-alerts-channels">
+            {t('alerts.channels.label')}: {activeChannelLabels.join(' · ')}
+        </p>
     ) : null;
 
     // Conteos reales de la bandeja en el pie de la tarjeta: la muestra

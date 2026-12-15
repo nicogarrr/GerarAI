@@ -51,11 +51,10 @@
     "offsetAria": "Set threshold {offset} from current price",
     "channelsTitle": "Where it will reach you",
     "channelsPlainActive": "You will see it in the app and we will also notify you outside the app.",
-    "channelsPlainOnlyApp": "You will only see it in the app: no notice outside the app is switched on.",
+    "channelsPlainOnlyApp": "You will see it in Alerts.",
     "channelsDetail": "See the detail for each notice",
     "channelInAppOn": "in the app, you will always see it in Alerts",
     "channelTelegramOn": "Telegram: it will reach you on Telegram",
-    "channelTelegramServerOff": "Telegram is not switched on yet",
     "channelTelegramUnlinked": "Telegram not linked: link your chat in Settings to also receive it on Telegram",
     "channelTelegramDisabled": "Telegram is linked, but this alert type is off for Telegram",
     "channelEmailOn": "Email: it will reach you at {email}",
@@ -64,15 +63,12 @@
     "channelPushNoDevices": "on your phone: no device connected yet",
     "channelPushDisabled": "Push: this alert type is off for notifications",
     "channelTypeOnlyApp": "this alert type is only shown in the app",
-    "channelUnknown": "Not checked: this channel's status could not be read",
     "channelsLoading": "Checking your channels…",
     "channelsUnavailable": "We could not check your channels. Check them again before saving this alert.",
     "retryChannels": "Check channels again",
     "channelsError": "We could not check your channels. If you create the alert, we cannot confirm which external channels will notify you.",
     "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
     "repeatEvent": "News and earnings: once per new event.",
-    "noChannel": "You will only see it in the app: no notice outside the app is switched on.",
-    "noChannelServer": "You will only see it in the app: notices outside the app are not switched on yet.",
     "goToChannels": "Go to Delivery channels",
     "channelStepEnable": "Enable in Delivery channels"
   },
@@ -93,10 +89,6 @@
     "bulkDeleted": "{count} alerts deleted",
     "bulkPartialSnoozed": "{done} of {total} alerts snoozed until {date}; {failed} failed",
     "bulkPartialDeleted": "{done} of {total} alerts deleted; {failed} failed"
-  },
-  "telegram": {
-    "configured": "Telegram channel configured on the server",
-    "notConfigured": "Telegram is not configured. Alerts will not be sent via Telegram."
   },
   "session": {
     "signIn": "Sign in"
@@ -125,8 +117,7 @@
     "distance": "distance to threshold"
   },
   "channels": {
-    "label": "Channels",
-    "appOnlyRules": "Your current rules only notify in the app: news and earnings rules have no external channel."
+    "label": "Channels"
   },
   "edit": {
     "title": "Edit alert"
@@ -226,7 +217,6 @@
     "iosAdd": "Add to Home Screen",
     "iosPost": ", then reopen this page from the icon.",
     "unsupported": "This browser does not support push notifications. Telegram and email notifications keep working.",
-    "serverOff": "Push notifications are not enabled on the server yet.",
     "denied": "You blocked GerarAI notifications. To enable them, allow them in the browser or system settings.",
     "intro": "Receive notifications even when the app is not open. You choose which types; the notice includes the source and the time.",
     "enable": "Enable notifications on this device",
@@ -324,7 +314,6 @@
     "title": "Email alerts",
     "intro": "The alerts you enable are sent to your email:",
     "legend": "Email alert types",
-    "serverOff": "Email is not switched on yet. Alerts will not be sent by email.",
     "noBinding": "We do not know your session email yet: reload the page",
     "errorSave": "The email preference could not be saved.",
     "errorLoad": "The email alerts status could not be loaded. Try again in a few seconds.",
@@ -360,12 +349,11 @@
     "statusError": "Load error",
     "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read.",
     "presetNextStep": "One step to enable a channel: {blockers}",
-    "serverAdminHint": "No channel can be enabled from your account: the server has no delivery configured. Only the administrator can set up a channel; until then, alerts are only recorded in the app.",
     "testTitle": "Check it arrives:",
     "testButton": "Test {channel}",
     "testSending": "Sending test…",
     "testDelivered": "Test delivered via {channel}.",
-    "testNotConfigured": "{channel} is not configured on the server: nothing was sent.",
+    "testNotConfigured": "The {channel} test could not be sent.",
     "testSkipped": "No verified own destination for {channel}: nothing was sent.",
     "testCooldown": "A test via {channel} was sent recently; wait before repeating it.",
     "testFailed": "The test via {channel} could not be delivered."

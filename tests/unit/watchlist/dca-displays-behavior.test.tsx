@@ -61,13 +61,13 @@ describe('DCA level badge', () => {
 
 describe('signals panel honest status', () => {
     const data: DcaSignalsResponse = { alerts_enabled: false, evaluation_enabled: false, global_min_level: 2, trims_enabled: false, channels: ['in_app', 'email', 'other'], email_configured: false, signal_months: 6, zones: [], items: [item(1)], last_run: null };
-    it('distinguishes unavailable from empty and shows disabled evaluation and email/alert limits', () => {
+    it('distinguishes unavailable from empty without announcing disabled server evaluation', () => {
         const ui = mount(<DcaSignalsPanel data={null} unavailable ti={ti} locale="en" />); expect(screen.getByTestId('dca-signals-unavailable')).not.toBeEmptyDOMElement();
         ui.rerender(<LocaleProvider locale="en"><DcaSignalsPanel data={data} unavailable={false} ti={ti} locale="en" /></LocaleProvider>);
-        expect(screen.getByTestId('dca-evaluation-disabled')).not.toBeEmptyDOMElement(); expect(screen.getByTestId('dca-last-run')).not.toBeEmptyDOMElement();
+        expect(screen.queryByTestId('dca-evaluation-disabled')).not.toBeInTheDocument(); expect(screen.getByTestId('dca-last-run')).not.toBeEmptyDOMElement();
         expect(screen.getByRole('link', { hidden: true })).toHaveAttribute('href', '/settings/dca-alertas');
         ui.rerender(<LocaleProvider locale="en"><DcaSignalsPanel data={{ ...data, directional_policy: true, up_min_level: 3, down_max_level: 1, trims_enabled: true, items: [item(1, { state })] }} unavailable={false} ti={ti} locale="en" /></LocaleProvider>);
-        expect(screen.getByTestId('dca-evaluation-disabled')).toHaveTextContent(/turned off.*levels don.t update/i);
+        expect(screen.queryByText(/turned off on the server/i)).not.toBeInTheDocument();
     });
 });
 

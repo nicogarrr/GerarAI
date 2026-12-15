@@ -126,7 +126,7 @@ const FLOW_EN: Record<string, string> = {
   'Sin reparto público verificable: no hay fuente gratuita de cuánto le compra cada gastador':
     'No verifiable public split: there is no free source for how much each spender buys from it',
   'Sin importes: no hay fuente gratuita del reparto por proveedor': 'No amounts: there is no free source for the split by supplier',
-  'EIA no configurada o no disponible: gasto eléctrico N/D. No se estiman importes.': `EIA not configured or unavailable: electricity spending ${naFor('en')}. No amounts are estimated.`,
+  'Gasto eléctrico: N/D.': `Electricity spending: ${naFor('en')}.`,
   'Ingresos declarados por vendedores de electricidad; datos revisables': 'Revenue reported by electricity sellers; data subject to revision',
   'Sin reparto de estos ingresos entre empresas cotizadas': 'No split of this revenue across listed companies',
   'Total agregado del mismo flujo, no ingresos atribuibles a las empresas de la cesta': 'Aggregate total of the same flow, not revenue attributable to the basket companies',

@@ -843,7 +843,7 @@ class DocumentIngestionService:
             from ebooklib import ITEM_DOCUMENT
             from ebooklib import epub as _epub
         except Exception as exc:  # pragma: no cover - dependencia instalada
-            raise ValueError("El lector EPUB no esta disponible") from exc
+            raise ValueError("No se pudo leer este EPUB; prueba con PDF o DOCX") from exc
         import tempfile
 
         blocks: list[ParsedBlock] = []
@@ -897,7 +897,7 @@ class DocumentIngestionService:
         try:
             from PIL import Image
         except Exception as exc:  # pragma: no cover - Pillow es dependencia
-            raise ValueError("El lector de imagenes no esta disponible") from exc
+            raise ValueError("No se pudo leer esta imagen; prueba con PDF o DOCX") from exc
         try:
             with Image.open(BytesIO(content)) as image:
                 image.verify()

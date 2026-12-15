@@ -24,7 +24,7 @@ async function getHandler(
     notFoundError: t('research.transcriptsPdf.noTranscript'),
     unavailableError: t('research.transcriptsPdf.pdfUnavailable'),
     invalidTickerError: t('research.transcriptsPdf.invalidTicker'),
-    backendDownError: t('research.transcriptsPdf.backendDown'),
+    backendDownError: t('research.transcriptsPdf.pdfUnavailable'),
   });
   if (!result.ok) return result.response;
   const pdf = await buildTranscriptPdf(result.transcript, {

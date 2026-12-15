@@ -36,12 +36,11 @@ beforeEach(() => {
 });
 
 describe('email notification preferences', () => {
-    it('does not offer opt-in while SMTP is unavailable', async () => {
+    it('renders nothing while SMTP is unavailable', async () => {
         getStatus.mockResolvedValue({ ...status(), smtp: false });
-        render(<EmailNotifications />);
-        expect(await screen.findByTestId('email-server-off')).toHaveTextContent('alerts.email.serverOff');
+        const { container } = render(<EmailNotifications />);
+        await waitFor(() => expect(container).toBeEmptyDOMElement());
         expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
-        expect(screen.queryByTestId('email-bound-address')).not.toBeInTheDocument();
     });
 
     it('does not offer opt-in without the session-bound email', async () => {
