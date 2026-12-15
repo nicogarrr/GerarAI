@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useThesisMutation } from './useThesisMutation';
 import { ThumbsUp, Flag, Heart, Pencil, Trash2, UserPlus, UserCheck } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import {
@@ -63,8 +64,7 @@ export function ThesisCommunityCard({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [reportingId, setReportingId] = useState<number | null>(null);
   const [reportedIds, setReportedIds] = useState<number[]>([]);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { pending, error, setError, run } = useThesisMutation();
   // Flujo guiado: la cuenta no tiene nombre público y lo elige aquí mismo
   // (fase 3). El borrador del comentario se conserva y se publica al guardar.
   const [askingUsername, setAskingUsername] = useState(false);
@@ -75,25 +75,19 @@ export function ThesisCommunityCard({
   const mine = items.find((item) => item.mine) ?? null;
 
   const fail = (result: { ok: boolean; status?: number | null; message?: string }) => {
-    setError(result.status === 401 ? t('ui.thesisCommunity.signIn') : (result.message ?? null));
+    setError(result.status === 401 ? t('ui.thesisCommunity.signIn') : (result.message || t('ui.rootError.unexpected')));
   };
 
-  const toggleVote = async () => {
-    if (!voteState || pending) return;
-    setPending(true);
-    setError(null);
+  const toggleVote = () => run(async () => {
+    if (!voteState) return;
     const result = voteState.my_vote ? await removeThesisVote(ticker) : await castThesisVote(ticker);
     if (result.ok) setVoteState(result.data);
     else fail(result);
-    setPending(false);
-  };
+  });
 
   // 404: el comentario ya no existe o se ocultó mientras mirabas; 422/429 traen su
   // motivo en español desde el backend (uno mismo, sin nombre público, topes).
-  const toggleFollow = async (item: ThesisCommentItem) => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  const toggleFollow = (item: ThesisCommentItem) => run(async () => {
     const result = item.followed ? await unfollowCommentAuthor(item.id) : await followCommentAuthor(item.id);
     if (result.ok) {
       const followed = result.data.followed === true;
@@ -103,13 +97,9 @@ export function ThesisCommunityCard({
     } else {
       fail(result);
     }
-    setPending(false);
-  };
+  });
 
-  const toggleLike = async (item: ThesisCommentItem) => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  const toggleLike = (item: ThesisCommentItem) => run(async () => {
     const result = await toggleThesisCommentLike(item.id);
     if (result.ok) {
       setItems((prev) => prev.map((entry) => (entry.id === item.id
@@ -118,14 +108,11 @@ export function ThesisCommunityCard({
     } else {
       fail(result);
     }
-    setPending(false);
-  };
+  });
 
-  const publish = async () => {
+  const publishDraft = async () => {
     const body = draft.trim();
-    if (!body || pending) return;
-    setPending(true);
-    setError(null);
+    if (!body) return;
     const result = editing
       ? await editThesisComment(ticker, body)
       : await createThesisComment(ticker, body);
@@ -133,7 +120,14 @@ export function ThesisCommunityCard({
       const saved = result.data;
       setItems((prev) => {
         const rest = prev.filter((item) => item.id !== saved.id && !item.mine);
-        return [...rest, saved];
+        // La respuesta de edición no agrega las reacciones. No reemplazar
+        // las ya conocidas por sus valores por defecto ni heredarlas en otro id.
+        const current = editing ? prev.find((item) => item.mine && item.id === saved.id) : null;
+        return [...rest, current ? {
+          ...saved,
+          like_count: current.like_count ?? saved.like_count,
+          my_like: current.my_like ?? saved.my_like,
+        } : saved];
       });
       setDraft('');
       setEditing(false);
@@ -144,29 +138,26 @@ export function ThesisCommunityCard({
     } else {
       fail(result);
     }
-    setPending(false);
   };
 
-  const saveUsernameAndPublish = async () => {
+  const publish = () => run(publishDraft);
+
+  const saveUsernameAndPublish = () => run(async () => {
     const name = usernameDraft.trim();
-    if (!name || pending) return;
-    setPending(true);
-    setError(null);
+    if (!name || !draft.trim()) return;
     const chosen = await updateUsername(name);
     if (!chosen.ok) {
       // Validador compartido con el alta y ajustes: el mensaje ya viene
       // listo (en uso, no válido...).
       setError(chosen.message);
-      setPending(false);
       return;
     }
     setAskingUsername(false);
     setUsernameDraft('');
-    // El nombre ya queda sellado: publicar ahora reutiliza el borrador.
-    // publish() sale sin actuar si pending sigue alto: hay que bajarlo antes.
-    setPending(false);
-    await publish();
-  };
+    // Ambos pasos comparten el bloqueo; si el segundo falla el alias
+    // ya está guardado y solo queda reintentar el comentario.
+    await publishDraft();
+  });
 
   const startEdit = () => {
     if (!mine) return;
@@ -176,10 +167,7 @@ export function ThesisCommunityCard({
     setError(null);
   };
 
-  const remove = async () => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  const remove = () => run(async () => {
     const result = await deleteThesisComment(ticker);
     if (result.ok) {
       setItems((prev) => prev.filter((item) => !item.mine));
@@ -189,13 +177,9 @@ export function ThesisCommunityCard({
     } else {
       fail(result);
     }
-    setPending(false);
-  };
+  });
 
-  const report = async (id: number, reason: ThesisReportReason) => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  const report = (id: number, reason: ThesisReportReason) => run(async () => {
     const result = await reportThesisComment(id, reason);
     if (result.ok) {
       setReportedIds((prev) => [...prev, id]);
@@ -203,8 +187,7 @@ export function ThesisCommunityCard({
     } else {
       fail(result);
     }
-    setPending(false);
-  };
+  });
 
   const REASONS: { key: ThesisReportReason; label: string }[] = [
     { key: 'spam', label: t('ui.thesisCommunity.reasonSpam') },
@@ -270,6 +253,11 @@ export function ThesisCommunityCard({
                   ) : null}
                   {item.mine ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {item.status === 'visible' && (item.like_count ?? 0) > 0 ? (
+                        <span className="text-sm tabular-nums text-gray-400" data-testid="thesis-comment-own-likes">
+                          {t('research.communityTheses.likes', { count: item.like_count ?? 0 })}
+                        </span>
+                      ) : null}
                       {confirmingDelete ? (
                         <>
                           <span className="text-xs text-gray-400">{t('ui.thesisCommunity.deleteConfirm')}</span>
@@ -294,6 +282,7 @@ export function ThesisCommunityCard({
                         <>
                           <button
                             type="button"
+                            disabled={pending}
                             onClick={startEdit}
                             className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-gray-400 hover:text-gray-200"
                             data-testid="thesis-comment-edit"
@@ -303,6 +292,7 @@ export function ThesisCommunityCard({
                           </button>
                           <button
                             type="button"
+                            disabled={pending}
                             onClick={() => setConfirmingDelete(true)}
                             className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-gray-400 hover:text-red-300"
                             data-testid="thesis-comment-delete"
@@ -402,6 +392,7 @@ export function ThesisCommunityCard({
               <input
                 id="thesis-username-input"
                 type="text"
+                readOnly={pending}
                 value={usernameDraft}
                 maxLength={20}
                 autoComplete="off"
@@ -422,7 +413,7 @@ export function ThesisCommunityCard({
                 </button>
                 <button
                   type="button"
-                  disabled={pending || usernameDraft.trim().length === 0}
+                  disabled={pending || !usernameDraft.trim() || !draft.trim()}
                   onClick={saveUsernameAndPublish}
                   className="flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
                   data-testid="thesis-username-save"
@@ -437,6 +428,7 @@ export function ThesisCommunityCard({
             <label htmlFor="thesis-comment-body" className="sr-only">{t('ui.thesisCommunity.placeholder')}</label>
             <textarea
               id="thesis-comment-body"
+              readOnly={pending}
               value={draft}
               maxLength={MAX_LEN}
               rows={3}
@@ -453,6 +445,7 @@ export function ThesisCommunityCard({
                 {editing ? (
                   <button
                     type="button"
+                    disabled={pending}
                     onClick={() => { setEditing(false); setDraft(''); }}
                     className="flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-400"
                   >

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useThesisMutation } from './useThesisMutation';
 import Link from 'next/link';
 import { Bell, Bookmark, Trash2 } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
@@ -13,21 +14,18 @@ import {
 
 /**
  * Bandeja social de tesis en Comunidad: notificaciones de actualizaciones
- * y autores seguidos, mis colecciones, colecciones publicas y tesis que
- * sigo. Sin datos del backend no se pinta nada: el hub no cae por esto.
+ * y autores seguidos, mis colecciones, colecciones públicas y tesis que sigo.
  */
 export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview | null }) {
   const t = useT();
-  const fmt = useFormat();
-  const [notifications, setNotifications] = useState(overview?.notifications ?? []);
-  const [unread, setUnread] = useState(overview?.unread ?? 0);
-  const [collections, setCollections] = useState<ThesisCollection[]>(overview?.collections ?? []);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   // Sin datos del backend no es «sin notificaciones»: antes la bandeja
   // desaparecia en silencio y el fallo parecia un vacio legitimo.
-  if (!overview || !Array.isArray(overview.notifications) || !Array.isArray(overview.collections)) {
+  if (
+    !overview || !Array.isArray(overview.notifications) || !Array.isArray(overview.subscriptions)
+    || !Array.isArray(overview.collections) || !Array.isArray(overview.public_collections)
+    || [...overview.collections, ...overview.public_collections].some((row) => !Array.isArray(row?.items))
+  ) {
     return (
       <section aria-labelledby="thesis-social-inbox-title" data-testid="thesis-social-inbox-unavailable">
         <h2 id="thesis-social-inbox-title" className="text-base font-semibold text-gray-100">
@@ -40,10 +38,18 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
     );
   }
 
-  const markRead = async () => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  return <SocialInboxContent overview={overview} />;
+}
+
+function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
+  const t = useT();
+  const fmt = useFormat();
+  const [notifications, setNotifications] = useState(overview.notifications);
+  const [unread, setUnread] = useState(overview.unread);
+  const [collections, setCollections] = useState<ThesisCollection[]>(overview.collections);
+  const { pending, error, setError, run } = useThesisMutation();
+
+  const markRead = () => run(async () => {
     const result = await markThesisNotificationsRead();
     if (result.ok) {
       setNotifications((prev) => prev.map((row) => ({ ...row, read: true })));
@@ -51,21 +57,16 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
     } else {
       setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
     }
-    setPending(false);
-  };
+  });
 
-  const removeCollection = async (id: number) => {
-    if (pending) return;
-    setPending(true);
-    setError(null);
+  const removeCollection = (id: number) => run(async () => {
     const result = await deleteThesisCollection(id);
     if (result.ok) {
       setCollections((prev) => prev.filter((row) => row.id !== id));
     } else {
       setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
     }
-    setPending(false);
-  };
+  });
 
   const collectionCard = (collection: ThesisCollection) => (
     <li key={collection.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-collection-${collection.id}`}>
