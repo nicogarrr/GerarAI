@@ -1,16 +1,20 @@
 /**
- * Modo de experiencia de la interfaz: «principiante» o «avanzado».
+ * Modo de experiencia de la interfaz: «principiante», «intermedio» o «avanzado» (experto).
  *
  * Compartido por el layout servidor (lee la cookie y pinta el modo en el
  * primer render, sin parpadeo) y por el selector de Ajustes (escribe la
  * cookie y pide re-render, como el idioma y la barra lateral).
  *
  * Qué cambia el modo — y qué no:
- * - Principiante: las explicaciones en lenguaje llano se ven sin tocar
- *   nada y el detalle técnico queda plegado tras un toque.
- * - Avanzado: el detalle técnico se ve de entrada y no se repiten las
- *   explicaciones básicas.
- * - Ningún módulo, dato ni cifra se oculta en ninguno de los dos modos:
+ * - Principiante: resumen en lenguaje llano y siguiente paso visibles
+ *   sin tocar nada; el detalle técnico queda plegado tras un toque.
+ * - Intermedio: resumen llano breve y detalle plegado tras un toque,
+ *   sin repetir la explicación básica en cada pantalla.
+ * - Avanzado (experto en la interfaz): el detalle técnico se ve de
+ *   entrada y no se repiten las explicaciones básicas. El valor de
+ *   cookie histórico «avanzado» se conserva para no perder la elección
+ *   ya guardada; solo cambia su etiqueta visible a «Experto».
+ * - Ningún módulo, dato ni cifra se oculta en ningún modo:
  *   solo cambia cuánto contexto acompaña a cada dato.
  *
  * Sin cookie el modo es «avanzado»: es el comportamiento que la app ha
@@ -18,14 +22,14 @@
  */
 export const EXPERIENCE_MODE_COOKIE = 'gerarai_experience_mode';
 
-export type ExperienceMode = 'principiante' | 'avanzado';
+export type ExperienceMode = 'principiante' | 'intermedio' | 'avanzado';
 
-export const EXPERIENCE_MODES: readonly ExperienceMode[] = ['principiante', 'avanzado'];
+export const EXPERIENCE_MODES: readonly ExperienceMode[] = ['principiante', 'intermedio', 'avanzado'];
 
 export const DEFAULT_EXPERIENCE_MODE: ExperienceMode = 'avanzado';
 
 export function isExperienceMode(value: unknown): value is ExperienceMode {
-  return value === 'principiante' || value === 'avanzado';
+  return value === 'principiante' || value === 'intermedio' || value === 'avanzado';
 }
 
 /** Valor de cookie (o cualquier entrada) -> modo válido, fail-safe. */
