@@ -2341,6 +2341,11 @@
       "stale": "The previous job was left in an inconsistent state. Retry to start a new generation.",
       "access": "The server reported an account access problem.",
       "unknown": "The server did not specify the cause."
+    },
+    "fcfReceipt": {
+      "noCitableSources": "No citable sources were found.",
+      "internalAttemptLimit": "The source search did not complete.",
+      "checkUnavailable": "Could not check whether the source search was available."
     }
   },
   "companyMenu": {
