@@ -68,8 +68,8 @@
     "channelsError": "We could not check your channels. If you create the alert, we cannot confirm which external channels will notify you.",
     "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
     "repeatEvent": "News and earnings: once per new event.",
-    "noChannel": "No active channel: this alert would only be recorded in the app and no notice would reach you. Enable at least one channel in Delivery channels.",
-    "noChannelServer": "No active channel: this instance has no delivery channel configured (Telegram, email or push) and none can be enabled from your account. Only the server administrator can enable one; until then, alerts are only recorded in the app.",
+    "noChannel": "No active channel: it will only be recorded in the app, with no external notice.",
+    "noChannelServer": "No active channel on the server: it will only be recorded in the app, with no external notice.",
     "goToChannels": "Go to Delivery channels"
   },
   "errors": {

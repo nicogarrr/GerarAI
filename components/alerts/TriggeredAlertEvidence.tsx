@@ -28,11 +28,6 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         {publicHeadline
             ? <ExternalNewsHeadline headline={publicHeadline} className="mt-1 text-sm text-gray-300" />
             : <p className="mt-1 text-sm text-gray-300">{copy.summary}</p>}
-        {item.groupedCount ? (
-            <p className="mt-1 text-sm text-gray-400" data-testid="alert-grouped-copies">
-                {t('alerts.triggered.groupedCopies', { count: item.groupedCount + 1 })}
-            </p>
-        ) : null}
         {item.anomaly ? (
             <p className="mt-1 text-sm font-medium text-gray-300" data-testid="alert-anomaly">
                 {t(item.anomaly.severity === 'extremo' ? 'alerts.triggered.anomalyExtreme' : 'alerts.triggered.anomalyNotable', {
@@ -42,27 +37,32 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
                 })}
             </p>
         ) : null}
-        <div className="mt-1 flex flex-wrap items-center gap-x-4">
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 text-sm">
             {item.alert_type === 'daily_digest' ? (
-                <Link className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                <Link className="inline-flex min-h-11 items-center font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href="/portfolio?tab=movimientos#portfolio-market-moves">
                     {t('alerts.card.dailyDigestViewPortfolio')}
                 </Link>
             ) : eventSource ? (
-                <a className="inline-flex min-h-11 items-center text-xs font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                <a className="inline-flex min-h-11 items-center font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href={eventSource} rel="noopener noreferrer" target="_blank">
                     {t('alerts.triggered.openEventSource')}{sourceLabel ? ` · ${sourceLabel}` : ''}
                 </a>
-            ) : <span className="text-xs text-gray-400">{sourceLabel ?? t('alerts.triggered.eventSourceMissing')}</span>}
+            ) : <span className="text-gray-400">{sourceLabel ?? t('alerts.triggered.eventSourceMissing')}</span>}
+            {item.groupedCount ? (
+                <span className="text-gray-400" data-testid="alert-grouped-copies">
+                    {t('alerts.triggered.groupedCopies', { count: item.groupedCount + 1 })}
+                </span>
+            ) : null}
             {item.ticker ? (
-                <Link className="inline-flex min-h-11 items-center text-xs text-gray-300 hover:text-teal-200 hover:underline"
+                <Link className="inline-flex min-h-11 items-center text-gray-300 hover:text-teal-200 hover:underline"
                     href={alertThesisHref(item.ticker, item.id)}>
                     {t('alerts.triggered.reviewThesis', { ticker: item.ticker })}
                 </Link>
             ) : null}
         </div>
         {showDetails ? (
-        <details className="mt-1 text-xs text-gray-400">
+        <details className="mt-1 text-sm text-gray-400">
             <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
             {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>

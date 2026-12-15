@@ -43,7 +43,7 @@ export function AlertChannelSummary({
         return (
             <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
-                <p role="status" className="mt-1 text-xs text-gray-500">{ti('alerts.form.channelsLoading')}</p>
+                <p role="status" className="mt-1 text-sm text-gray-400">{ti('alerts.form.channelsLoading')}</p>
             </div>
         );
     }
@@ -52,7 +52,7 @@ export function AlertChannelSummary({
         return (
             <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
-                <p className="mt-1 text-xs text-gray-300" role="alert">
+                <p className="mt-1 text-sm text-gray-300" role="alert">
                     {ti('alerts.form.channelsUnavailable')}
                 </p>
                 <Button type="button" variant="outline" className="mt-2 min-h-11" onClick={onRetryChannels}>
@@ -68,7 +68,7 @@ export function AlertChannelSummary({
         text: string,
         fix?: ReactNode,
     ) => (
-        <li className="flex flex-wrap items-baseline gap-x-2 text-xs">
+        <li className="flex flex-wrap items-baseline gap-x-2 text-sm">
             <span className="font-medium text-gray-300">{label}:</span>
             <span className={info.state === 'on' ? 'text-teal-300' : 'text-gray-400'}>{text}</span>
             {info.state !== 'on' && fix ? <span>{fix}</span> : null}
@@ -112,7 +112,7 @@ export function AlertChannelSummary({
             variant="outline"
             size="sm"
             onClick={onGoToChannels}
-            className="min-h-[44px] px-3 text-xs sm:min-h-9"
+            className="min-h-[44px] px-3 text-sm sm:min-h-9"
         >
             {ti('alerts.form.goToChannels')}
         </Button>
@@ -132,7 +132,7 @@ export function AlertChannelSummary({
                     ti('alerts.form.channelInAppOn'),
                 )}
                 {summary.typeOnlyApp ? (
-                    <li className="text-xs text-gray-400">{ti('alerts.form.channelTypeOnlyApp')}</li>
+                    <li className="text-sm text-gray-400">{ti('alerts.form.channelTypeOnlyApp')}</li>
                 ) : (
                     <>
                         {channelRow(
@@ -161,12 +161,12 @@ export function AlertChannelSummary({
                     </>
                 )}
             </ul>
-            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-xs text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
-            <p className="mt-2 text-xs text-gray-500">
+            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-sm text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
+            <p className="mt-2 text-sm text-gray-400">
                 {isPriceType ? ti('alerts.form.repeatPrice') : ti('alerts.form.repeatEvent')}
             </p>
             {warnNoChannel ? (
-                <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 p-3" role="alert">
+                <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 px-3 py-2" role="alert">
                     <p className="text-sm text-gray-300">
                         {summary.allServerOff ? ti('alerts.form.noChannelServer') : ti('alerts.form.noChannel')}
                     </p>

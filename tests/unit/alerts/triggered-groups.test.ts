@@ -115,6 +115,23 @@ describe('dedupeTriggeredAlerts', () => {
     expect(result.map((i) => i.id)).toEqual([1, 3]);
   });
 
+  it('el plegado se declara: groupedCount cuenta copias, no la misma fila repetida', () => {
+    const result = dedupeTriggeredAlerts([full(1), full(1), full(2), full(3)]);
+    expect(result).toHaveLength(1);
+    // 3 hechos distintos (1, 2 y 3): 2 copias plegadas en el representante.
+    expect(result[0].groupedCount).toBe(2);
+    const syndicated = dedupeTriggeredAlerts([
+      { ...full(1, { alert_type: 'tracked_news', eventForm: null, sourceUrl: 'https://medio-a.example/nvda' }),
+        title: 'Noticia sobre ASTS: ASTS recorta su previsión anual de ingresos',
+        eventHeadline: 'ASTS recorta su previsión anual de ingresos' },
+      { ...full(2, { alert_type: 'tracked_news', eventForm: null, sourceUrl: 'https://medio-b.example/copia' }),
+        title: 'Noticia sobre ASTS: ASTS recorta su previsión anual de ingresos',
+        eventHeadline: 'ASTS recorta su previsión anual de ingresos' },
+    ]);
+    expect(syndicated).toHaveLength(1);
+    expect(syndicated[0].groupedCount).toBe(1);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),
@@ -181,6 +198,22 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real' }))).toBe('medium');
     expect(countActionableTriggered([news({ eventHeadline: 'Titular real', status: 'open' })])).toBe(0);
   });
+  it('crítica solo con titular, fuente del hecho y fecha: portada o fecha futura no encabezan', () => {
+    const now = Date.parse('2026-12-15T12:00:00Z');
+    const base = { eventHeadline: 'NVDA recorta su previsión de ingresos' };
+    // Artículo + fecha válida: crítica, como la campana.
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda-guidance' }), now)).toBe('critical');
+    // Portada del medio: fuente declarada, no verificable del hecho → alta.
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/' }), now)).toBe('high');
+    expect(displaySeverity(news({ ...base, sourceUrl: 'http://localhost/noticia' }), now)).toBe('high');
+    // Sin fecha afirmable o con fecha futura: ni crítica ni alta.
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', triggeredAt: null, createdAt: '' }), now)).toBe('medium');
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', eventDate: '2026-12-20' }), now)).toBe('medium');
+    expect(displaySeverity(news({ ...base, severity: 'high', sourceName: 'Reuters', eventDate: 'no-es-fecha' }), now)).toBe('medium');
+    // Precio crítico con disparo futuro tampoco alimenta el badge.
+    expect(displaySeverity({ ...alert(7, 'critical', 'NVDA', 'price_above', '2026-12-20T10:00:00Z') }, now)).toBe('medium');
+  });
+
   it('la noticia sin titular no sustituye al disparo acreditado de las mismas 24 h', () => {
     const pending = news({ sourceUrl: 'https://example.com/noticia', triggeredAt: '2026-12-14T11:00:00Z' });
     const verified = news({ id: 2, publicSourceHeadline: 'Resultados trimestrales', sourceUrl: 'https://example.com/resultados' });
