@@ -12,7 +12,8 @@
     "retry": "Reintentar",
     "moversEmpty": "Sin movimientos comparables en la última sesión.",
     "moversAsOf": "Subidas y bajadas de la sesión del {date}.",
-    "moversStale": "Sesión anterior a hoy: no es el movimiento de hoy."
+    "moversStale": "Sesión anterior a hoy: no es el movimiento de hoy.",
+    "moversNoDate": "La fuente no declara la sesión de estos movimientos: no consta que sean de hoy."
   },
   "ideas": {
     "title": "Ideas",
