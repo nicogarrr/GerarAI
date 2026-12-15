@@ -167,7 +167,9 @@ export function AlertChannelSummary({
             </p>
             {warnNoChannel ? (
                 <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 p-3" role="alert">
-                    <p className="text-sm text-gray-300">{ti('alerts.form.noChannel')}</p>
+                    <p className="text-sm text-gray-300">
+                        {summary.allServerOff ? ti('alerts.form.noChannelServer') : ti('alerts.form.noChannel')}
+                    </p>
                 </div>
             ) : null}
             {showSettings ? <div className="mt-2">{goToChannelsButton}</div> : null}

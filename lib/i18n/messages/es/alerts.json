@@ -69,6 +69,7 @@
     "repeatPrice": "Se dispara cada vez que se cumple, como mucho una vez por hora mientras se siga cumpliendo.",
     "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",
     "noChannel": "Sin canal activo: esta alerta solo quedaría registrada en la app y no te llegaría ningún aviso. Activa al menos un canal en Canales de entrega.",
+    "noChannelServer": "Sin canal activo: esta instancia no tiene configurado ningún envío (Telegram, correo ni push) y no se puede activar desde tu cuenta. Solo el administrador del servidor puede habilitarlo; hasta entonces, las alertas solo quedan registradas en la app.",
     "goToChannels": "Ir a Canales de entrega"
   },
   "errors": {
@@ -347,7 +348,8 @@
     "telegramSaveNotRetried": "Volver a consultar no reintenta el guardado que falló.",
     "statusError": "Error de carga",
     "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer.",
-    "presetNextStep": "Para activar un canal en un paso: {blockers}"
+    "presetNextStep": "Para activar un canal en un paso: {blockers}",
+    "serverAdminHint": "Ningún canal puede activarse desde tu cuenta: el servidor no tiene configurado el envío. Solo el administrador puede configurar un canal; mientras tanto, las alertas quedan registradas en la app."
   },
   "view": {
     "total": "{total} reglas",

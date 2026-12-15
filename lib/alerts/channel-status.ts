@@ -40,6 +40,23 @@ export type AlertChannelReason =
     | 'disabled'
     | 'typeOnlyApp';
 
+/**
+ * ¿Los tres canales externos apagados por configuración del SERVIDOR? Una
+ * sola decisión para el panel y el resumen: exige un false EXPLÍCITO en
+ * Telegram, correo y push. Un valor ausente, undefined o malformado es
+ * «desconocido», nunca «apagado por el servidor».
+ */
+export function deliveryChannelsAllServerOff(
+    telegramConfigured: boolean | null | undefined,
+    delivery: DeliveryChannelsData | null,
+): boolean {
+    return (
+        telegramConfigured === false &&
+        delivery?.emailStatus?.smtp === false &&
+        delivery?.pushStatus?.enabled === false
+    );
+}
+
 export type AlertChannelInfo = {
     state: AlertChannelState;
     reason: AlertChannelReason;
@@ -60,6 +77,10 @@ export type AlertChannelSummary = {
     allKnown: boolean;
     /** El tipo elegido no tiene canal externo por diseño (solo en la app). */
     typeOnlyApp: boolean;
+    /** Los tres canales externos apagados por configuración del SERVIDOR:
+     *  desde la cuenta no hay nada que activar; el siguiente paso es del
+     *  administrador de la instancia (variables de entorno), no del usuario. */
+    allServerOff: boolean;
 };
 
 const OFF = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'off', reason });
@@ -156,5 +177,7 @@ export function summarizeAlertChannels(
             email.state !== 'unknown' &&
             push.state !== 'unknown',
         typeOnlyApp,
+        allServerOff:
+            !typeOnlyApp && deliveryChannelsAllServerOff(telegramStatus?.configured, delivery),
     };
 }

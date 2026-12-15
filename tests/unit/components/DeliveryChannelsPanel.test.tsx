@@ -74,6 +74,47 @@ beforeEach(() => {
 });
 
 describe('DeliveryChannelsPanel', () => {
+    it('con los tres canales apagados por el servidor lo dice y no ofrece activar nada', async () => {
+        api.getTelegramStatus.mockResolvedValue({ configured: false });
+        api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+        api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
+
+        render(<DeliveryChannelsPanel />);
+
+        const hint = await screen.findByTestId('channels-server-admin');
+        expect(hint).toBeInTheDocument();
+        // La pantalla no nombra variables de entorno: es guía de administración.
+        expect(hint.textContent).not.toContain('TELEGRAM_BOT_TOKEN');
+        expect(hint.textContent).not.toContain('SMTP_HOST');
+        expect(hint.textContent).not.toContain('VAPID');
+        expect(hint.textContent).toContain('administrador');
+        // Sin la CTA contradictoria de «activar un canal en un paso».
+        expect(screen.queryByTestId('channels-next-step')).not.toBeInTheDocument();
+    });
+
+    it('con un canal degradado (sin dato) no afirma «todo apagado por el servidor»', async () => {
+        api.getTelegramStatus.mockResolvedValue({ configured: false });
+        api.getEmailAlertStatus.mockRejectedValue(new Error('section down'));
+        api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
+
+        render(<DeliveryChannelsPanel />);
+
+        // Correo desconocido: el aviso de administrador no puede afirmarse.
+        await screen.findAllByText(/Telegram no está configurado/);
+        expect(screen.queryByTestId('channels-server-admin')).not.toBeInTheDocument();
+    });
+
+    it('con al menos un canal activable por el usuario no muestra el aviso de administrador', async () => {
+        render(<DeliveryChannelsPanel />);
+
+        // El montaje por defecto tiene Telegram configurado y vinculado: hay
+        // algo que el usuario sí puede activar. Esperar a la carga completa
+        // antes de afirmar la ausencia del aviso.
+        const telegramSection = await screen.findByTestId('telegram-notifications');
+        await within(telegramSection).findAllByRole('checkbox');
+        expect(screen.queryByTestId('channels-server-admin')).not.toBeInTheDocument();
+    });
+
     it('muestra toggles de Telegram cuando está vinculado y guarda cambios explícitos', async () => {
         render(<DeliveryChannelsPanel />);
 
@@ -294,22 +335,24 @@ describe('DeliveryChannelsPanel', () => {
         await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
     });
 
-    it('esenciales: sin ningún canal listo informa con toast y no escribe nada', async () => {
+    it('esenciales: sin ningún canal listo el preset queda deshabilitado y no escribe nada', async () => {
         api.getPushStatus.mockResolvedValue({ enabled: false, public_key: null, devices: 0, preferences: [] });
         api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
         api.getTelegramSubscriptions.mockResolvedValue([]);
         render(<DeliveryChannelsPanel />);
         await screen.findByRole('link', { name: 'Conectar Telegram en Ajustes' });
 
-        fireEvent.click(
-            screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' }),
-        );
+        // Vivo A12: con todos los canales en error el preset se deshabilita
+        // (activar algo sin saber por qué canal llegará es un riesgo real).
+        const preset = screen.getByRole('button', { name: 'Activar esenciales: Precio, Tesis rota y Resumen diario' });
+        expect(preset).toBeDisabled();
+        fireEvent.click(preset);
 
-        await waitFor(() => expect(toastApi.info).toHaveBeenCalled());
         expect(api.setPushPreference).not.toHaveBeenCalled();
         expect(api.setEmailAlertPreference).not.toHaveBeenCalled();
         expect(api.setTelegramSubscription).not.toHaveBeenCalled();
         expect(toastApi.success).not.toHaveBeenCalled();
+        expect(toastApi.info).not.toHaveBeenCalled();
     });
 
     it('esenciales: si alguna escritura falla avisa con toast de error (no de éxito)', async () => {
