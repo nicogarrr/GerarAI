@@ -56,7 +56,9 @@ function labelMapKeys(view: string): Set<string> {
   ];
   const keys = new Set<string>();
   for (const block of blocks) {
-    for (const [, key] of block.matchAll(/^\s*(\w+):/gm)) keys.add(key);
+    // Varias claves pueden ir en la misma línea (mapas compactos): sin ancla ^.
+    // Los mapas usan t() o ti() según el helper del componente.
+    for (const [, key] of block.matchAll(/(\w+):\s*ti?\(/g)) keys.add(key);
   }
   return keys;
 }
@@ -72,7 +74,13 @@ function listedColumns(view: string): string[][] {
 function returnedKeys(file: string, from: string, to: string): string[] {
   const begin = file.indexOf(from);
   // `to` se busca DESPUES de `from`: helpers/@staticmethod pueden estar antes.
-  const end = file.indexOf(to, begin + from.length);
+  // Y la función termina en la SIGUIENTE def al mismo nivel: sin este corte el
+  // bloque sangraba al helper posterior (_fiscal_fifo_sell) y sus claves
+  // internas (proceeds_eur, cost_eur...), que pinta planFiscal, se exigían
+  // en el mapa de etiquetas genérico.
+  const nextDef = file.indexOf('\n    def ', begin + from.length);
+  let end = file.indexOf(to, begin + from.length);
+  if (nextDef > 0 && (end < 0 || nextDef < end)) end = nextDef;
   const block = begin >= 0 && end > begin ? file.slice(begin, end) : '';
   assert.ok(block.length > 0, `no se encontró ${from} en la fuente del backend`);
   // El ÚLTIMO return es el que responde la consulta; los anteriores son
@@ -87,14 +95,15 @@ void test('RecordDetail etiqueta los campos con el mismo mecanismo que RecordLis
   // Mismo nombre de prop y mismo fallback: sin mapa, la clave cruda sigue
   // visible (nunca se oculta), pero con mapa el usuario no lee `PLAN_EXISTS`.
   assert.match(recordViews, /columnLabels\?: Record<string, string>;/);
-  assert.match(recordViews, /\{columnLabels\?\.\[key\] \?\? key\}/);
+  // Forma vigente (#9589): la clave sin etiqueta se humaniza, no va en crudo.
+  assert.match(recordViews, /\{columnLabels\?\.\[key\] \?\? humanizeKey\(key, ti\)\}/);
   assert.equal(
-    recordViews.match(/columnLabels\?\.\[key\] \?\? key/g)?.length,
+    recordViews.match(/columnLabels\?\.\[key\] \?\? humanizeKey\(key, ti\)/g)?.length,
     1,
     'el fallback de RecordDetail aparece una sola vez (el de RecordList lo cubre su propio guard)',
   );
   // El patrón de RecordList no se toca: lo fija taxes-holdings-headers-guard.
-  assert.equal(recordViews.match(/columnLabels\?\.\[column\] \?\? column/g)?.length, 2);
+  assert.equal(recordViews.match(/columnLabels\?\.\[column\] \?\? humanizeKey\(column, ti\)/g)?.length, 2);
 });
 
 void test('toda columna listada tiene etiqueta visible', () => {
@@ -136,7 +145,11 @@ void test('el plan etiqueta todas las claves que devuelve el backend', () => {
   const metrics = returnedKeys(planService, 'def plan_metrics', 'def _expected_base');
   const drift = returnedKeys(planService, 'def drift_analysis', '@staticmethod');
   const contributions = returnedKeys(planRoute, 'def list_contributions', '@router.post("/contributions"');
+  // «reason» se etiqueta por vía especial: PlanView la pinta con
+  // t('plan.values.fiscalSinDatos', { reason }), no con una entrada del mapa.
+  assert.match(plan, /t\('plan\.values\.fiscalSinDatos', \{ reason: record\.reason \}\)/);
   for (const key of [...metrics, ...drift, ...contributions]) {
+    if (key === 'reason') continue;
     assert.ok(labels.has(key), `PlanView no etiqueta la clave «${key}» que devuelve el backend`);
   }
   // El `id` lo añade la ruta, no plan_metrics (metrics["id"] = plan.id).
@@ -150,11 +163,14 @@ void test('los valores anidados no se serializan como JSON crudo en la celda', (
   // `JSON.stringify` dentro de un line-clamp escondía el dato detrás de un
   // bloque de código truncado con las claves internas en crudo.
   assert.ok(!recordViews.includes('JSON.stringify(value)'));
-  assert.match(recordViews, /function describeValue\(value: unknown, depth: number(, t\?: TranslateFn)?\): string \{/);
+  // Forma vigente: el traductor llega con default esT (#9589).
+  assert.match(recordViews, /function describeValue\(value: unknown, depth: number, ti: TranslateFn = esT\): string \{/);
   // Y lo que no cabe se cuenta, no desaparece sin aviso.
   // En el idioma elegido («+N more» en inglés); sin traductor, en español.
-  assert.match(recordViews, /t\('data\.moreItems', \{ count \}\)/);
-  assert.match(recordViews, /\+\$\{count\} más/);
+  assert.match(recordViews, /ti\('data\.moreItems', \{ count \}\)/);
+  // El literal vive en el diccionario (#9589); esT lo usa por defecto.
+  const esData = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/data.json', import.meta.url), 'utf8'));
+  assert.equal(esData.moreItems, '+{count} más');
 });
 
 void test('una fila mutada se actualiza con la respuesta del backend', () => {
