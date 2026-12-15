@@ -6,6 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from pydantic import SecretStr
 
 from app.api.routes import knowledge_rag as rag_routes
 from app.services.knowledge_rag.retrieval import search_knowledge
@@ -20,10 +21,10 @@ def _payload(path: str, rights: str = "public_domain"):
 
 
 def test_cbr01_ruta_reservada_de_otro_tenant_rechazada(monkeypatch):
-    monkeypatch.setattr(rag_routes, "_enabled", lambda: SimpleNamespace())
+    monkeypatch.setattr(rag_routes, "_enabled", lambda: SimpleNamespace(knowledge_rag_ingest_operator_token=SecretStr("a" * 32)))
     for path in ("theses/thesis-nvda-v1.md", "./propicks/run-1.txt", "strategy-lab/verdict-1.txt"):
         with pytest.raises(HTTPException) as exc:
-            rag_routes.create_source(_payload(path), db=SimpleNamespace(info={}))
+            rag_routes.create_source(_payload(path), request=SimpleNamespace(headers={}), db=SimpleNamespace(info={}))
         assert exc.value.status_code == 403
 
 
@@ -36,10 +37,10 @@ def test_cbr01_derechos_los_deriva_el_servidor(monkeypatch, tmp_path):
     )
     settings = SimpleNamespace(
         knowledge_rag_inbox_dir=tmp_path, knowledge_rag_max_file_mb=10,
-        knowledge_rag_min_free_gb=0,
+        knowledge_rag_min_free_gb=0, knowledge_rag_ingest_operator_token=SecretStr("a" * 32),
     )
     monkeypatch.setattr(rag_routes, "_enabled", lambda: settings)
-    monkeypatch.setattr(rag_routes, "resolve_inbox_path", lambda *a: tmp_path / "x.md")
+    monkeypatch.setattr(rag_routes, "resolve_inbox_path", lambda root, *_args: root / "x.md")
     monkeypatch.setattr(rag_routes, "check_disk", lambda *a: None)
 
     def fake_register(db, *, path, relative_path, meta, tenant_id):
@@ -50,7 +51,8 @@ def test_cbr01_derechos_los_deriva_el_servidor(monkeypatch, tmp_path):
     monkeypatch.setattr(rag_routes, "_dispatch", lambda db, src: src)
     out = rag_routes.create_source(
         _payload("manual/x.md", rights="public_domain"),
-        db=SimpleNamespace(info={"tenant_id": 3}),
+        request=SimpleNamespace(headers={"X-Knowledge-Ingest-Token": "a" * 32}),
+        db=SimpleNamespace(info={"tenant_id": 3, "user_id": "fixture-operator"}),
     )
     assert captured["rights"] == "private_use"  # nunca public_shared por payload
     assert out["rights"] == "private_use"

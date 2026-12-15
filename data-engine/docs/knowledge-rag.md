@@ -169,8 +169,21 @@ valor presente en `.env.production` manda sobre el defecto del compose), `_QUERY
 
 ## API (`/api/knowledge-rag`)
 
-`POST /sources` (ruta RELATIVA al inbox + metadatos; sin subir bytes; dedupe por sha256),
 `GET /sources`, `GET /sources/{id}`, `POST /query`, `GET /status`.
+
+`POST /sources` requiere identidad firmada del tenant y un token separado de operación
+(`X-Knowledge-Ingest-Token`, configurado en el backend con
+`KNOWLEDGE_RAG_INGEST_OPERATOR_TOKEN`, mínimo 32 caracteres). Sin token configurado
+el alta HTTP queda cerrada. La ruta es relativa al staging de operación
+`operator/tenant-<id>/` dentro del inbox; solo operación coloca ficheros allí.
+El servidor fija `private_use`, sin usar los derechos declarados por el cliente.
+Para fuentes oficiales se usa `scripts/ingest_official_sources.py` y su manifiesto
+revisado. No copiar exportaciones de otros tenants al staging de operación.
+
+Antes de encender v2 en un entorno con datos previos, revisar las altas históricas
+contra el manifiesto y los orígenes internos conocidos. Aislar y retirar registros,
+padres y puntos no verificados antes de servir consultas. La tabla antigua no guarda
+qué vía creó una fuente; los derechos declarados por sí solos no prueban procedencia.
 
 ## Integracion en prod
 
