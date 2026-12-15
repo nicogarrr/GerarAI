@@ -139,3 +139,19 @@ def test_post_runs_usa_el_tenant_del_contexto_y_es_idempotente(db):
     assert not any(v["creada"] for v in segunda["veredictos"])
     assert len(db.scalars(select(StrategyLabVerdict)).all()) == 3
     db.info["tenant_id"] = 1
+
+
+@pytest.mark.parametrize('n', [300, 504])
+def test_post_runs_panel_comun_sin_margen_para_holdout_no_escribe(db, n):
+    from sqlalchemy import select
+
+    from app.models.strategy_lab_verdict import StrategyLabVerdict
+    from tests.test_strategy_lab_runner import _sembrar
+
+    _sembrar(db, n)
+    out = asyncio.run(route.run_lote_endpoint(0, db))
+    assert out['estado'] == 'historia_insuficiente'
+    assert out['n_sesiones'] == n
+    assert out['holdout_sesiones'] == 504
+    assert out['veredictos'] == []
+    assert db.scalars(select(StrategyLabVerdict)).all() == []

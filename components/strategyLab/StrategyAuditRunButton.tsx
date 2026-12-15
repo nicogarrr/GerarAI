@@ -39,6 +39,7 @@ export function StrategyAuditRunButton() {
     }
 
     const message = result === null ? null
+        : result.estado === 'historia_insuficiente' ? t('labels.backendValues.insufficient_data')
         : result.estado === 'datos_pendientes'
             ? t('propicks.audit.runMissing', { series: result.faltan.join(', ') || '—' })
             : result.estado === 'desactivada'
