@@ -143,3 +143,40 @@ describe('/screener?tab=filtros: puntuación transversal (pro_score P9)', () => 
     expect(html).not.toContain('1/4 criterios');
   });
 });
+
+
+describe('/screener?tab=filtros: paginación y limpieza', () => {
+  const query = { left: 'net_margin', operator: '>', right: '0.1', ranking: 'roe', direction: 'asc' };
+  const matchingRows = Array.from({ length: 26 }, (_, index) => rowOf({
+    company_id: index + 1, ticker: `FIXTURE${index + 1}`,
+  }));
+  const result = resultOf({ results: matchingRows, company_count: 26, match_count: 26 });
+  const paramsOf = (link: Element) => new URL(link.getAttribute('href') ?? '', 'http://localhost');
+  const resultsOf = (html: string) => {
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+    const heading = Array.from(parsed.querySelectorAll('h2')).find((h) => h.textContent === 'Resultados del filtro');
+    return heading?.closest('section');
+  };
+
+  it('la página siguiente conserva exactamente el filtro y el ranking', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(result);
+    const section = resultsOf(await renderPage(query));
+    expect(section?.querySelectorAll('tbody tr')).toHaveLength(25);
+    const next = Array.from(section?.querySelectorAll('nav a') ?? []).find((link) => link.textContent === 'Siguiente');
+    expect(next).toBeDefined();
+    expect(Object.fromEntries(paramsOf(next!).searchParams)).toEqual({ tab: 'filtros', ...query, pagina: '2' });
+  });
+
+  it('desde la última página permite limpiar sin arrastrar filtro, ranking ni página', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(result);
+    const section = resultsOf(await renderPage({ ...query, pagina: '2' }));
+    expect(section?.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(section?.querySelector('tbody')?.textContent).toContain('FIXTURE26');
+    const clear = Array.from(section?.querySelectorAll('a') ?? []).filter((link) => link.textContent === 'Limpiar el filtro');
+    expect(clear.map((link) => link.getAttribute('href'))).toEqual(['/screener?tab=filtros']);
+    mocks.runAdHocScreen.mockClear();
+    const reset = await renderPage({});
+    expect(resultsOf(reset)).toBeUndefined();
+    expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
+  });
+});
