@@ -15,7 +15,7 @@ const alertsPage = readFileSync('app/(root)/alerts/page.tsx', 'utf8');
 test('el calendario cruza resultados de watchlist US etiquetados por origen', () => {
     // La consulta conjunta devuelve primero las cotizadas en EE. UU.
     // Comprobar el cableado, no el nombre del lector individual retirado.
-    assert.match(route, /watch_us,\s*watch_all\s*=\s*await run_in_threadpool\(\s*catalyst_service\.watchlist_tickers_both,/);
+    assert.match(route, /watch_us_, watch_all_ = catalyst_service\.watchlist_tickers_both\(db, held_, held_us_\)/);
     assert.match(route, /watchlist_us=watch_us,\s*watchlist=watch_all,/);
     assert.match(service, /"origin": "cartera" if in_held else "watchlist"/);
     assert.match(page, /event\.origin === 'watchlist'/);
@@ -31,7 +31,9 @@ test('los enlaces antiguos redirigen al único gestor de alertas', () => {
 });
 
 test('resultados y ex-dividendos para cartera o seguimiento US; plazos SEC solo de cartera', () => {
-    assert.match(route, /if held_us or watch_us:[\s\S]*?asyncio\.gather\(\s*calendar_connector\.fetch_earnings_range\(start, end\),[\s\S]*?calendar_connector\.fetch_dividends_range\(start, end\),/);
+    // Forma vigente: futures con deadline compartido (las lecturas locales
+    // corren durante la espera a NASDAQ/SEC), no un gather posicional.
+    assert.match(route, /if held_us or watch_us:[\s\S]*?"earnings": asyncio\.ensure_future\(\s*calendar_connector\.fetch_earnings_range\(start, end\)\),[\s\S]*?"dividends": asyncio\.ensure_future\(\s*calendar_connector\.fetch_dividends_range\(start, end\)\),/);
     assert.match(route, /catalyst_service\.fetch_filing_deadlines\(\s*held_us,[\s\S]*?\)\s*if held_us\s*else _empty_connector\(\)/);
 });
 
