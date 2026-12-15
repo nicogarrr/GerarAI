@@ -1242,13 +1242,29 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // Aviso de canales UNA sola vez: si hay eventos en la bandeja va junto a
     // ellos (ahí se leen las críticas y ahí importa saber que ningún canal
     // externo avisa); si no, junto a la lista de reglas. Nunca en los dos.
+    const inactiveReasons = listChannelSummary ? inactiveChannelReasons(listChannelSummary) : [];
     const channelsNotice = showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
-            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
                 <span>{ti(listChannelSummary.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</span>
-                <span className="text-gray-400">{inactiveChannelReasons(listChannelSummary).map((entry) => ti(entry.labelKey)).join(' · ')}</span>
-                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                    {ti('alerts.form.goToChannels')}
-                </Link>
+                {/* Motivo exacto + paso existente por canal, en el aviso
+                    único: vincular Telegram en Ajustes, activar push en
+                    este dispositivo o encender el tipo en el panel. Sin
+                    paso posible (servidor) no se pinta acción fingida. */}
+                {inactiveReasons.map((entry) => (
+                    <span key={entry.channel} className="inline-flex flex-wrap items-center gap-x-2 text-gray-400">
+                        <span>{ti(entry.labelKey)}</span>
+                        {entry.step ? (
+                            <Link href={entry.step.href} className="inline-flex min-h-[44px] items-center text-teal-400 underline underline-offset-2 hover:underline sm:min-h-0">
+                                {ti(entry.step.labelKey)}
+                            </Link>
+                        ) : null}
+                    </span>
+                ))}
+                {inactiveReasons.every((entry) => entry.step === null) ? (
+                    <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
+                        {ti('alerts.form.goToChannels')}
+                    </Link>
+                ) : null}
             </p>
         ) : listChannelSummary && listChannelSummary.hasActiveOutbound ? (
             <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
@@ -1646,7 +1662,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                 <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
                                 <div className="mt-2 flex flex-wrap gap-1.5">
                                     {item.channels.length === 0 ? (
-                                        <Link href="#canales-entrega" className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200">{ti('alerts.triggered.noChannels')}</Link>
+                                        // Sin canales externos registrados el aviso
+                                        // vive en la bandeja: se dice una vez por
+                                        // tarjeta como canal real, sin repetir el
+                                        // enlace de vinculación en cada fila (el
+                                        // aviso único de arriba ya lo trae).
+                                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
+                                            {etiquetaCanal('in_app', ti)}
+                                        </span>
                                     ) : (
                                         [...new Set(item.channels)].map((channel) => {
                                             const delivery = item.deliveries[channel];
