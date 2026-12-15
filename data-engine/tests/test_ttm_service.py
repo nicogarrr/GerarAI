@@ -200,3 +200,109 @@ def test_ocf_negativo_nota_distinta_del_capex(db):
     fcf = next(m for m in payload["metrics"] if m["metric"] == "free_cash_flow")
     assert fcf["note"] is not None
     assert "ya es negativo" in fcf["note"]
+
+
+_CAPEX_GENERIC = "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&ticker=CAPS&type=10-K"
+_CAPEX_ACCESSION = "0000001234-25-000001"
+_CAPEX_EXACT = "https://www.sec.gov/Archives/edgar/data/1234/000000123425000001/0000001234-25-000001-index.htm"
+
+
+def _capex_doc(db, company, *, url=_CAPEX_GENERIC, source="SEC", published=None):
+    document = Document(
+        company_id=company.id, title="Synthetic filing source", source_type=source,
+        source_url=url, published_at=published, metadata_={"provider": source, "normalized": True},
+    )
+    db.add(document)
+    db.flush()
+    return document
+
+
+def _capex_input(db, company, end, quarter, amount, document, *, source="SEC",
+                 filed=None, accession=_CAPEX_ACCESSION, reported=True, unit="EUR"):
+    db.add(FinancialFact(
+        company_id=company.id, metric="capital_expenditure", value=Decimal(amount),
+        period=f"{end.isoformat()}:{quarter}", fiscal_quarter=quarter, source_type=source,
+        unit=unit, is_reported=reported, source_id=document.id if document else None,
+        accession_number=accession, filed=filed,
+    ))
+
+
+def _capex_response(db, company):
+    from app.schemas.ttm import CompanyTtmOut
+
+    db.commit()
+    response = CompanyTtmOut.model_validate(build_company_ttm(db, company)).model_dump(mode="json")
+    return _metric(response, "capital_expenditure")
+
+
+@pytest.mark.parametrize(
+    ("case", "expected"), [
+        ("linked", ["SEC"]), ("direct_filing", ["SEC"]), ("unlinked", None),
+        ("missing_date", None), ("before_period", None), ("future", None), ("no_accession", None),
+        ("wrong_host", None), ("another_filing", None), ("wrong_doc_date", None),
+        ("wrong_company", None), ("wrong_doc_origin", None), ("vendor", None),
+        ("wrong_wrapper_ticker", None), ("duplicate_wrapper_ticker", None),
+        ("alternate_wrapper_cik", None), ("missing_wrapper_query", None),
+        ("merged_esef", None), ("synthesized_zero", None),
+    ],
+)
+def test_capex_zero_requires_traceable_filing_and_remains_zero(db, case, expected):
+    from datetime import date, datetime, timedelta, timezone
+
+    company = _company(db, "CAPS")
+    company.cik = "1234"
+    end = date(2024, 12, 31)
+    filed = date(2025, 2, 10)
+    document = _capex_doc(
+        db, _company(db, "OTHER") if case == "wrong_company" else company,
+        source="ESEF" if case in {"wrong_doc_origin", "merged_esef"} else "SEC",
+        url={
+            "direct_filing": _CAPEX_EXACT,
+            "wrong_doc_date": _CAPEX_EXACT,
+            "another_filing": _CAPEX_EXACT.replace("000001", "000002"),
+            "wrong_host": _CAPEX_GENERIC.replace("www.sec.gov", "www.sec.gov@fixture.invalid"),
+            "merged_esef": None,
+            "wrong_wrapper_ticker": _CAPEX_GENERIC.replace("ticker=CAPS", "ticker=OTHER"),
+            "duplicate_wrapper_ticker": _CAPEX_GENERIC + "&ticker=OTHER",
+            "alternate_wrapper_cik": _CAPEX_GENERIC.replace("ticker=CAPS", "CIK=9876"),
+            "missing_wrapper_query": _CAPEX_GENERIC.split("?")[0],
+        }.get(case, _CAPEX_GENERIC),
+        published=datetime(2025, 2, 11 if case == "wrong_doc_date" else 10, tzinfo=timezone.utc),
+    )
+    date_override = {"missing_date": None, "before_period": end - timedelta(days=1), "future": date.today() + timedelta(days=1)}
+    source = {"vendor": "FMP", "merged_esef": "ESEF"}.get(case, "SEC")
+    _capex_input(db, company, end, "FY", 0, None if case == "unlinked" else document,
+                 filed=date_override.get(case, filed), accession=None if case == "no_accession" else _CAPEX_ACCESSION,
+                 source=source, reported=case != "synthesized_zero")
+    capex = _capex_response(db, company)
+    assert capex["capex_filing_sources"] == expected
+    assert Decimal(capex["value"]) == 0
+    assert (capex["unit"], capex["basis"], capex["period_end"]) == ("EUR", "FY", end.isoformat())
+
+
+@pytest.mark.parametrize("case", ["linked", "vendor", "stored_positive", "derived_positive", "mixed_unit"])
+def test_capex_certification_preserves_ttm_and_checks_derived_quarter_sign(db, case):
+    from datetime import date, timedelta
+
+    company = _company(db, "CAPS")
+    company.cik = "1234"
+    document = _capex_doc(db, company)
+    ends = [date(2024, 3, 31), date(2024, 6, 30), date(2024, 9, 30), date(2024, 12, 31),
+            date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30)]
+    labels = ["Q1", "Q2", "Q3", "FY", "Q1", "Q2", "Q3"]
+    for i, (end, label) in enumerate(zip(ends, labels, strict=True)):
+        amount = (-200 if case == "derived_positive" else -360) if label == "FY" else -90
+        _capex_input(db, company, end, label, 10 if i == 6 and case == "stored_positive" else amount, document,
+                     filed=end + timedelta(days=45), source="FMP" if i == 6 and case == "vendor" else "SEC",
+                     unit="USD" if i == 6 and case == "mixed_unit" else "EUR")
+    capex = _capex_response(db, company)
+    assert capex["capex_filing_sources"] == (["SEC"] if case in {"linked", "mixed_unit"} else None)
+    if case == "mixed_unit":
+        assert capex["basis"] == "FY" and Decimal(capex["value"]) == -360 and not capex["quarters"]
+    else:
+        assert (capex["unit"], capex["basis"], capex["provenance"]) == ("EUR", "TTM", "INFERIDO")
+        assert len(capex["fact_ids"]) == 7 and len(capex["quarters"]) == 4
+        q4 = capex["quarters"][0]
+        assert q4["origin"] == "FY-9M" and not q4["reported"]
+        assert Decimal(q4["value"]) == (70 if case == "derived_positive" else -90)
+        assert Decimal(capex["value"]) == {"derived_positive": -200, "stored_positive": -260}.get(case, -360)

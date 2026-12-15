@@ -28,6 +28,7 @@ class TtmMetricOut(BaseModel):
     note: str | None = None
     fact_ids: list[int] = Field(default_factory=list)
     quarters: list[TtmQuarterOut] = Field(default_factory=list)
+    capex_filing_sources: list[Literal["SEC"]] | None = None
 
 
 class CompanyTtmOut(BaseModel):
