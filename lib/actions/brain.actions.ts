@@ -68,7 +68,7 @@ export type BrainToolTraceEntry = {
 };
 
 /** Traza de herramientas saneada: forma tipada, acotada, sin secretos. */
-export function sanitizeToolTrace(raw: unknown): BrainToolTraceEntry[] {
+function sanitizeToolTrace(raw: unknown): BrainToolTraceEntry[] {
     if (!Array.isArray(raw)) return [];
     const entries: BrainToolTraceEntry[] = [];
     for (const item of raw.slice(0, 12)) {
