@@ -31,7 +31,7 @@ GerarAI opera con una arquitectura desacoplada:
 
 1. **Cero Secretos Hardcodeados**: Ninguna contraseña, clave privada, ni token de API se almacena en el código fuente. Las suites de prueba `test_no_hardcoded_credentials.py` verifican continuamente el repositorio.
 2. **Carga desde Variables de Entorno**: Todas las credenciales sensibles provienen de variables de entorno seguras (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, etc.).
-3. **Rechazo de Contraseñas Débiles**: El sistema bloquea contraseñas comunes (`admin`, `password123`, etc.) y exige un mínimo de 12 caracteres combinando mayúsculas, minúsculas y caracteres no alfabéticos.
+3. **Contraseñas**: Better Auth exige entre 8 y 128 caracteres (`minPasswordLength`/`maxPasswordLength` en `lib/better-auth/auth.ts`). No hay hoy lista de contraseñas comunes ni requisitos de composición; el freno real es el rate limit por IP y por cuenta, el 2FA TOTP opcional y la aprobación manual de cuentas. Subir el mínimo es una decisión de producto pendiente antes de abrir a usuarios reales, no una defensa ya activa.
 4. **Inicialización de Administrador Segura**: El script `data-engine/scripts/create_initial_admin.py` permite crear o inicializar la cuenta administrativa sin exponer claves en logs ni en historial de terminales.
 
 ---
@@ -105,9 +105,9 @@ Verificado en `test_security_headers.py`.
 
 Si descubres una vulnerabilidad de seguridad en GerarAI:
 1. **No abras un issue público**: Para proteger a los usuarios, no divulgues la vulnerabilidad públicamente.
-2. **Contacto**: Envía un informe detallado por correo a `security@gerarai.com` (o al contacto de seguridad del repositorio).
+2. **Contacto**: El canal canónico es el advisory privado de GitHub descrito en `SECURITY.md` (Security → Advisories → New draft advisory en `nicogarrr/GerarAI`); no hay un buzón `security@` publicado.
 3. **Información requerida**:
    - Descripción de la vulnerabilidad y componentes afectados.
    - Pasos detallados para reproducir o prueba de concepto (PoC).
    - Impacto estimado sobre la confidencialidad, integridad o disponibilidad.
-4. **Tiempo de respuesta**: El equipo confirmará la recepción en un plazo máximo de 48 horas y proporcionará actualizaciones periódicas hasta su resolución.
+4. **Tiempo de respuesta**: Objetivo de primera respuesta de 7 días, como fija `SECURITY.md`. No se ofrece recompensa (proyecto personal sin bug bounty).
