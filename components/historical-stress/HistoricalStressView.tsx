@@ -29,7 +29,7 @@ function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f:
     const reasonKey: StressReasonKey = REASON_KEYS.includes(window.reason as StressReasonKey)
         ? (window.reason as StressReasonKey)
         : 'incomplete_portfolio';
-    return <article className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+    return <article className="min-w-0 break-words rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h3 className="text-xl font-semibold text-gray-100">{window.year}</h3>
         {window.status === 'SIN_DATOS' ? <div className="mt-3 text-sm text-gray-400">
             <p className="text-gray-400">{ti(REASON_LABEL_KEYS[reasonKey] as Parameters<TFunction>[0])}</p>
@@ -39,7 +39,7 @@ function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f:
                 <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.yearReturn')}</dt><dd>{f.formatPercent(window.return)}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.maxDrawdown')}</dt><dd className="text-red-300">{f.formatPercent(window.max_drawdown)}</dd></div>
                 <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.peakTrough')}</dt><dd className="text-right">{day(window.peak_date)}<br />{day(window.trough_date)}</dd></div>
-                <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.recoveryFromPeak')}</dt><dd className="text-right"><span className="whitespace-nowrap">{window.recovery_date ? ti('portfolio.stress.recoveryDays', { days: window.recovery_days ?? '' }) : window.recovery_status === 'history_gaps' ? ti('portfolio.stress.recoveryUnverified') : ti('portfolio.stress.recoveryNone')}</span><br /><span className="whitespace-nowrap">{window.recovery_date ? day(window.recovery_date) : ti('portfolio.stress.recoveryUntil', { date: day(window.last_observation) })}</span></dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-gray-400">{ti('portfolio.stress.recoveryFromPeak')}</dt><dd className="text-right"><span className="break-words">{window.recovery_date ? ti('portfolio.stress.recoveryDays', { days: window.recovery_days ?? '' }) : window.recovery_status === 'history_gaps' ? ti('portfolio.stress.recoveryUnverified') : ti('portfolio.stress.recoveryNone')}</span><br /><span className="break-words">{window.recovery_date ? day(window.recovery_date) : ti('portfolio.stress.recoveryUntil', { date: day(window.last_observation) })}</span></dd></div>
             </dl>
             {window.attribution?.contributions.length ? <div className="mt-4 border-t border-gray-800 pt-3">
                 <h4 className="text-xs font-semibold text-gray-300">{ti('portfolio.stress.contributionsTitle')}</h4>
@@ -78,22 +78,22 @@ export default function HistoricalStressView({ report }: { report: HistoricalStr
     const pages = Math.ceil(report.companies.length / size);
     // El filtro puede reducir el informe sin desmontar esta vista.
     const page = Math.min(requestedPage, Math.max(0, pages - 1));
-    return <div className="space-y-6">
+    return <div className="min-w-0 space-y-6">
         {report.mode === 'portfolio' && <section aria-label={ti('portfolio.stress.portfolioLabel')}>
             <h2 className="mb-3 font-semibold text-gray-100">{ti('portfolio.stress.currentPortfolio')}</h2>
             <p className="mb-4 text-sm text-gray-400">{ti('portfolio.stress.portfolioNote')}</p>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
+            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
         </section>}
         {report.companies.length === 0 && <p className="rounded-xl border border-gray-800 p-5 text-gray-400">{ti('portfolio.stress.noPositions')}</p>}
         {report.companies.slice(page * size, (page + 1) * size).map(company => <section key={company.ticker} aria-label={company.ticker}>
             <h2 className="mb-3 font-semibold text-teal-300">{company.ticker}{company.weight !== null ? ti('portfolio.stress.weightSuffix', { weight: f.formatPercent(company.weight) }) : ''}</h2>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{company.windows.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
+            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{company.windows.map(window => <WindowCard key={window.year} window={window} ti={ti} f={f} />)}</div>
             <p className="mt-2 text-xs text-gray-500">
                 {company.source_url ? <a className="inline-flex min-h-11 min-w-11 items-center text-teal-300 underline" href={company.source_url} target="_blank" rel="noopener noreferrer">{company.source}</a> : company.source} · {ti('portfolio.stress.adjustedClose')} · {company.currency ?? ti('portfolio.stress.currencyNoData')} · {ti('portfolio.stress.fetched', { date: day(company.fetched_at) })}
                 {company.weight_as_of ? ti('portfolio.stress.weightAsOf', { date: day(company.weight_as_of) }) : ''}
             </p>
         </section>)}
-        {pages > 1 && <nav aria-label={ti('portfolio.stress.paginationLabel')} className="flex items-center justify-between gap-3 text-sm">
+        {pages > 1 && <nav aria-label={ti('portfolio.stress.paginationLabel')} className="flex flex-wrap items-center justify-between gap-3 text-sm">
             <button className="min-h-11 min-w-11 rounded border border-gray-700 px-3 py-2 disabled:opacity-40" disabled={page === 0} onClick={() => setPage(page - 1)}>{ti('portfolio.stress.previous')}</button>
             <span>{page + 1} / {pages}</span>
             <button className="min-h-11 min-w-11 rounded border border-gray-700 px-3 py-2 disabled:opacity-40" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>{ti('portfolio.stress.next')}</button>
