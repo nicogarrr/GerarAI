@@ -116,8 +116,15 @@ describe('formato con el idioma activo en componentes traducidos', () => {
   });
 
   it('ningún .tsx con useT/getT formatea en castellano fijo', () => {
+    // Excepción documentada: RecordViews es una superficie es-only por diseño
+    // actual — sus números (formatRecordNumber) y fechas (Intl es-ES +
+    // Europe/Madrid) van fijos a propósito; normalizeVisibleFormat con el
+    // default es es coherente ahí. Si la superficie se internacionaliza,
+    // quita la excepción y pasa el locale.
+    const ES_ONLY = new Set(['components/data/RecordViews.tsx']);
     const offenders: string[] = [];
     for (const file of ['app', 'components', 'lib'].flatMap((dir) => tsxFiles(join(ROOT, dir)))) {
+      if (ES_ONLY.has(relative(ROOT, file))) continue;
       const hits = findUnlocalizedFormatting(readFileSync(file, 'utf8'), file, localeIndex);
       if (hits.length) offenders.push(`${relative(ROOT, file)}: ${hits.join('; ')}`);
     }
