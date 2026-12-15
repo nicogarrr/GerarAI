@@ -16,7 +16,7 @@ describe('strategy factsheet honest performance display',()=>{
   render(<StrategyFactsheet {...props}/>);
   expect(screen.getByText('Sin métricas de desempeño')).toBeVisible();
   expect(screen.getByText('Qué decide esta estrategia')).toBeVisible();
-  expect(screen.getByText('Spread CFROI-WACC')).toBeVisible();
+  expect(screen.getByText('Rentabilidad sobre coste del capital')).toBeVisible();
   expect(screen.queryByText('Retorno neto')).not.toBeInTheDocument();
 
   const help = screen.getByRole('button', { name: /Por qué no hay cifras aquí/ });

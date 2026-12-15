@@ -62,7 +62,7 @@ void test('la causalidad es la real: valoración <- CFROI/WACC, momentum <- prec
     for (const [name, text] of [['intro', page]] as const) {
         // La categoría de tarjeta es el spread CFROI-WACC (calidad), no
         // valoración por precio: el copy no puede seguir llamándola así.
-        assert.match(text, /«Spread CFROI-WACC» de la tarjeta necesita CFROI y WACC/, `${name}: el spread debe atribuirse a CFROI/WACC`);
+        assert.match(text, /«Rentabilidad sobre coste del capital» de la tarjeta necesita la rentabilidad del capital en caja \(CFROI\) y su coste \(WACC\)/, `${name}: la diferencia debe atribuirse a CFROI/WACC`);
         assert.match(text, /no si la acción está barata/, `${name}: el spread no es valoración`);
         assert.match(text, /Sesgo declarado: la valoración .* y el momentum no pesan en ese ranking/, `${name}: sesgo calidad-cara declarado en UI`);
         assert.match(text, /una empresa de calidad cara puede liderarlo/, `${name}: consecuencia del sesgo en llano`);

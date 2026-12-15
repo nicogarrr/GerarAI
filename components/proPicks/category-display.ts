@@ -17,7 +17,7 @@ export const CATEGORY_KEYS: readonly CategoryKey[] = [
 
 /** Etiqueta de la categoría en la caja del embudo. */
 export const CATEGORY_LABEL_ES: Record<CategoryKey, string> = {
-    value: 'Spread CFROI-WACC',
+    value: 'Rentabilidad sobre coste del capital',
     growth: 'Crecimiento',
     profitability: 'Rentabilidad',
     cashFlow: 'Flujo de caja',
@@ -32,7 +32,7 @@ export const CATEGORY_LABEL_ES: Record<CategoryKey, string> = {
  * momentum_12m y net_debt_to_ebitda (que no aplica a bancos).
  */
 export const CATEGORY_NEUTRAL_CAUSE: Record<CategoryKey, string> = {
-    value: 'faltan entradas de CFROI o WACC',
+    value: 'faltan la rentabilidad del capital en caja o su coste',
     growth: 'sin historial suficiente para calcular el crecimiento anualizado de ingresos',
     profitability: 'sin el marcador de calidad auditado',
     cashFlow: 'sin el margen de flujo libre de 5 años',
@@ -42,7 +42,7 @@ export const CATEGORY_NEUTRAL_CAUSE: Record<CategoryKey, string> = {
 
 /** Etiqueta en inglés (mismo orden y claves que la española). */
 export const CATEGORY_LABEL_EN: Record<CategoryKey, string> = {
-    value: 'CFROI-WACC spread',
+    value: 'Return over cost of capital',
     growth: 'Growth',
     profitability: 'Profitability',
     cashFlow: 'Cash flow',
@@ -52,7 +52,7 @@ export const CATEGORY_LABEL_EN: Record<CategoryKey, string> = {
 
 /** La misma causa que `CATEGORY_NEUTRAL_CAUSE`, en inglés. */
 export const CATEGORY_NEUTRAL_CAUSE_EN: Record<CategoryKey, string> = {
-    value: 'missing CFROI or WACC inputs',
+    value: 'missing cash return on capital or its cost',
     growth: 'insufficient revenue history to calculate annualized growth',
     profitability: 'missing the audited quality score',
     cashFlow: 'missing the 5-year free cash flow margin',

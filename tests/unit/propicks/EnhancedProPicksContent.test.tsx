@@ -109,7 +109,7 @@ describe('EnhancedProPicksContent: lista', () => {
         );
         expect(screen.getByText('Spread de 43,9 puntos').parentElement).toHaveAttribute(
             'title',
-            'Dato verificado: Spread CFROI–WACC = 43.9',
+            'Dato verificado: Rentabilidad del capital menos su coste = 43.9',
         );
     });
 
@@ -169,7 +169,7 @@ describe('EnhancedProPicksContent: lista', () => {
         // La cobertura vive tras la (i) del Top (ruido fuera, 2026-12-13).
         fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /Más información/ : /More information/ }));
         const note = screen.getByText(locale === 'es' ? /Faltan datos en las empresas mostradas/ : /Coverage gaps among the picks shown/);
-        expect(note).toHaveTextContent(locale === 'es' ? /Spread CFROI-WACC: 1 de 2 sin datos.*Momentum: 2 de 2 sin datos/ : /CFROI-WACC spread: 1 of 2 without data.*Momentum: 2 of 2 without data/);
+        expect(note).toHaveTextContent(locale === 'es' ? /Rentabilidad sobre coste del capital: 1 de 2 sin datos.*Momentum: 2 de 2 sin datos/ : /Return over cost of capital: 1 of 2 without data.*Momentum: 2 of 2 without data/);
         expect(screen.queryByText(/Cobertura completa|Full coverage/)).not.toBeInTheDocument();
         // Dos enlaces por tarjeta (#7973): deduplicar antes de comparar.
         expect([...new Set(screen.getAllByRole('link').map((link) => link.getAttribute('href')))].slice(0, 2)).toEqual(['/research/AAPL', '/research/MSFT']);
