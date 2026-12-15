@@ -31,7 +31,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import CompanyActionsMenu from '@/components/research/CompanyActionsMenu';
 import { BrainAskForm, ChangesFeed, ThesisApproveButton, ThesisAudioPlayer, ThesisExportMenu, ThesisWatchPanel, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
-import { collapseVersionHistory, versionHistoryBadges } from '@/lib/research/version-history';
+import { collapseVersionHistory, thesisVersionsTotal, versionHistoryBadges } from '@/lib/research/version-history';
 import { FairValueHistoryPanel } from '@/components/research/FairValueHistoryPanel';
 import { ListingStaleBanner } from '@/components/research/ListingStaleBanner';
 import { formatPeerValue, peerMedianText } from '@/lib/research/peer-format';
@@ -1006,7 +1006,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <div className="mx-auto max-w-[1600px] space-y-6">
             <HistoryBackLink className="inline-flex min-h-[44px] items-center text-sm text-gray-500 hover:text-gray-200 sm:min-h-0" href="/research" sameDestinationOnly={false} historyChildren={<><ArrowLeft className="mr-2 h-4 w-4" />{t('research.fichaBackHistory')}</>}><ArrowLeft className="mr-2 h-4 w-4" />Research</HistoryBackLink>
             <EmptyState
-              description={t('research.identity.verifiedDesc', { ticker, name: verification.sec.name, exchange: verification.provider.exchange, currency: verification.provider.currency ? `, ${verification.provider.currency}` : t('research.identity.currencyNa') })}
+              description={t('research.identity.verifiedDesc', { ticker, name: verification.sec.name, exchange: exchangeDisplayName(verification.provider.exchange) ?? verification.provider.exchange, currency: verification.provider.currency ? `, ${verification.provider.currency}` : t('research.identity.currencyNa') })}
               icon={ShieldAlert}
               title={t('research.identity.verifiedTitle')}
               titleAs="h1"
@@ -1572,7 +1572,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <Button asChild variant="ghost">
             <Link className="inline-flex min-h-11 items-center" href="/track-record">{t('research.trackRecordPage.link')}</Link>
           </Button>
-          <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.history.length })}</Badge>
+          <Badge variant="outline">{t('research.fichaVersionsCount', { count: thesisVersionsTotal(data.historyDetail.count, data.historyDetail.history.length, data.history.length) })}</Badge>
           <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
         </div>
         {data.changePreview && data.changePreview.baseline !== 'no_published' ? (
@@ -1668,7 +1668,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <summary id="thesis-history" className="flex min-h-[44px] scroll-mt-24 cursor-pointer flex-wrap items-center justify-between gap-2 text-base font-semibold tracking-tight text-gray-100 sm:min-h-0">
             <span>{t('research.fichaVersionHistory')}</span>
             <span className="flex flex-wrap items-center gap-2 text-xs font-normal text-gray-400">
-              <Badge variant="outline">{t('research.fichaVersionsCount', { count: data.historyDetail.history.length })}</Badge>
+              <Badge variant="outline">{thesisVersionsTotal(data.historyDetail.count, data.historyDetail.history.length, data.history.length) > data.historyDetail.history.length
+                ? t('research.fichaVersionsShownCount', { shown: data.historyDetail.history.length, count: thesisVersionsTotal(data.historyDetail.count, data.historyDetail.history.length, data.history.length) })
+                : t('research.fichaVersionsCount', { count: data.historyDetail.history.length })}</Badge>
               {data.historyDetail.history[0] ? (
                 <span className="tabular-nums">
                   {t('research.fichaLatestVersionTag', {
