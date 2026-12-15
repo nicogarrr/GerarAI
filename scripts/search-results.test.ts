@@ -60,14 +60,17 @@ test('sin ticker exacto el comportamiento previo no cambia', () => {
     assert.deepEqual(onePerIssuer(rows, 'ASML HOLDING').map((r: { symbol: string }) => r.symbol), ['ASML.AS']);
 });
 
-test('marketPriority pone EE. UU. antes que bolsas secundarias (CPT Camden antes que CPT.BK)', () => {
+test('marketPriority prioriza relevancia; el mercado y el orden de fuente desempatan', () => {
     const rows = [
         { symbol: 'CPT.BK', description: 'CAPITAL TRUST' },
         { symbol: 'CPT.SW', description: 'CPT SA' },
         { symbol: 'CPTX', description: 'CAMDEN PROPERTY TRUST' },
         { symbol: 'CPT.MC', description: 'CPT' },
     ];
-    assert.deepEqual(marketPriority(rows, 'CPT').map((r: { symbol: string }) => r.symbol), ['CPTX', 'CPT.SW', 'CPT.MC', 'CPT.BK']);
+    assert.deepEqual(marketPriority(rows, 'CPT').map((r: { symbol: string }) => r.symbol), ['CPT.SW', 'CPT.MC', 'CPTX', 'CPT.BK']);
+    assert.deepEqual(marketPriority(rows, 'zzzq').map((r: { symbol: string }) => r.symbol), ['CPTX', 'CPT.SW', 'CPT.MC', 'CPT.BK']);
+    const sameMarket = [{ symbol: 'BBB' }, { symbol: 'AAA' }];
+    assert.deepEqual(marketPriority(sameMarket, 'zzzq'), sameMarket);
     const exact = [{ symbol: 'ABC.BK' }, { symbol: 'ABC' }];
     assert.equal(marketPriority(exact, 'ABC.BK')[0].symbol, 'ABC.BK');
 });

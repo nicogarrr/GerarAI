@@ -15,5 +15,6 @@ test("research uses the shared menu and is searchable as Empresas", () => {
     assert.equal(research?.searchAliasKey, "nav.items.empresas");
     assert.equal(JSON.parse(readFileSync("lib/i18n/messages/es/nav.json", "utf8")).items.empresas, "Empresas");
     const search = readFileSync("components/SearchCommandDialog.tsx", "utf8");
-    assert.match(search, /item\.searchAliasKey\s*\?\s*t\(item\.searchAliasKey\)/);
+    assert.match(search, /const aliases = \[\s*\.\.\.\(item\.searchAliasKey \? \[t\(item\.searchAliasKey\)\] : \[\]\)/);
+    assert.match(search, /exactHaystacks: \[[^\]]*\.\.\.aliases\]/);
 });
