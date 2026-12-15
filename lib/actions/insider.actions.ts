@@ -183,6 +183,8 @@ export interface InsiderFeedSignal {
     known_total_value?: number | null;
     window_value_missing?: number;
     window_start?: string;
+    /** Última compra de la ventana del cluster (= date). */
+    window_end?: string;
 }
 
 export interface InsiderFeedResult {
@@ -204,7 +206,15 @@ export interface InsiderFeedResult {
         filings_pending: number;
         /** Copias de la misma operación retiradas antes de sumar (totales = filas deduplicadas). */
         duplicates_removed?: number;
+        /** Señales totales antes de capar las listas visibles (10/20/10). */
+        clusters_count?: number;
+        c_suite_buys_count?: number;
+        big_buys_count?: number;
     };
+    /** Frescura del motor sobre toda la ventana deduplicada (sin filtro ni límite). */
+    as_of?: string;
+    latest_transaction_date?: string | null;
+    latest_filing_date?: string | null;
     /** Operaciones con fecha futura excluidas del feed (se declaran, no se suman). */
     excluded_future_rows?: number;
     clusters: InsiderFeedSignal[];
