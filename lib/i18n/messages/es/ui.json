@@ -34,6 +34,7 @@
     "removeCompare": "Quitar {symbol} del comparador",
     "inCompare": "En el comparador",
     "clearRecents": "Borrar recientes",
+    "clearSearch": "Limpiar búsqueda",
     "compareGroup": "Comparador ({n})",
     "openCompare": "Abrir el comparador",
     "compareHint": "Añade empresas con la balanza; la bandeja se guarda en este navegador"
