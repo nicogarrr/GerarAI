@@ -53,3 +53,16 @@ describe('deriveFactorScores', () => {
         expect(long.quality).toBe(74);
     });
 });
+
+describe('deriveFactorScores: métricas fuera de rango no saturan la banda', () => {
+    it('winRate en % (60) se descarta como componente, no premia con 100', () => {
+        const out = deriveFactorScores({ ...base, winRate: 60, observations: 40, snapshots: 40 });
+        // Solo Sharpe: clamp(50 + 1,2*25) = 80.
+        expect(out.quality).toBe(80);
+    });
+    it('caída máxima con signo positivo no es resiliencia 100: banda ausente', () => {
+        const out = deriveFactorScores({ ...base, maxDrawdown: 0.05, observations: 40, snapshots: 40 });
+        expect(out.value).toBeNull();
+        expect(deriveFactorScores({ ...base, maxDrawdown: -1.5 }).value).toBeNull();
+    });
+});
