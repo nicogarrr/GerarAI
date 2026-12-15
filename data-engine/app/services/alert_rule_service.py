@@ -4,7 +4,7 @@ import logging
 import math
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
-from typing import Any
+from typing import Any, TypeGuard
 
 from sqlalchemy import desc, event, func, select
 from sqlalchemy.orm import Session
@@ -73,6 +73,11 @@ def _numeric_threshold(value: Any) -> float | None:
         # de 1e400» se cumplía siempre (y «si sube» nunca).
         return None
     return result
+
+
+def _valid_quote(value: Decimal | None) -> TypeGuard[Decimal]:
+    """Un cero centinela no es una cotización. Una variación del 0 % sí es válida."""
+    return value is not None and value.is_finite() and value > 0
 
 
 def _is_non_finite(value: Any) -> bool:
@@ -728,6 +733,8 @@ class AlertRuleService:
         if kind == "market_price":
             prices = _latest_prices()
             if prices:
+                if not _valid_quote(prices[0].close):
+                    return None, {"kind": kind, "status": "missing", "market_price_id": prices[0].id}
                 age_days = (date.today() - prices[0].date).days
                 # El umbral se pide «en <divisa de la empresa>» (ficha): el
                 # cierre va a esa misma unidad. TSCO.L cotiza en GBp y reporta
@@ -773,7 +780,7 @@ class AlertRuleService:
             if position is None or position.market_price is None:
                 return None, {"kind": kind, "status": "missing"}
             raw_price = Decimal(position.market_price)
-            if not raw_price.is_finite() or raw_price <= 0:
+            if not _valid_quote(raw_price):
                 return None, {"kind": kind, "status": "missing", "position_id": position.id}
             position_price = self._price_in_threshold_unit(
                 db, rule, raw_price, unit=position.currency, on=position.as_of
@@ -823,18 +830,13 @@ class AlertRuleService:
             # (200 -> 110 tras un split 2:1 es +10 %, no -45 %). Mismo criterio
             # que el digest de cartera (portfolio_moves_service). Sin ajuste en
             # alguna fila se usa el cierre cotizado, como hasta ahora.
-            if (
-                latest.adj_close is not None
-                and previous.adj_close is not None
-                and latest.adj_close > 0
-                and previous.adj_close > 0
-            ):
+            if _valid_quote(latest.adj_close) and _valid_quote(previous.adj_close):
                 current_value, previous_value = latest.adj_close, previous.adj_close
                 basis = "adj_close"
             else:
                 current_value, previous_value = latest.close, previous.close
                 basis = "close"
-            if previous_value is None or current_value is None or previous_value == 0:
+            if not _valid_quote(previous_value) or not _valid_quote(current_value):
                 return None, {"kind": kind, "status": "missing_two_prices"}
             # Cada cierre en la divisa principal de SU cotizacion (70 GBp y
             # 0,71 GBP son 0,70 y 0,71 GBP): mezclar peniques y libras daba
