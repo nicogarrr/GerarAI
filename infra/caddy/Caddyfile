@@ -43,3 +43,14 @@
 	}
 	reverse_proxy gerarai-frontend:3000
 }
+
+# Legacy DuckDNS (enlace en un tuit no editable, orden de Nicolas
+# 2026-12-15): 301 ruta a ruta al canonico conservando path y query.
+# Solo lectura: un POST de API/webhook no se convierte en GET; responde
+# 410 visible. www.gerarai.es es CNAME a este host pero llega con su
+# propio Host y lo sirve el bloque frontend, sin bucle.
+gerarai.duckdns.org {
+	@lectura method GET HEAD
+	redir @lectura https://gerarai.es{uri} permanent
+	respond "GerarAI se ha mudado a https://gerarai.es" 410
+}
