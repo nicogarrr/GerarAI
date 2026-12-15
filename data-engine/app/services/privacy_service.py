@@ -38,6 +38,10 @@ from app.models import (
     CompanyPost,
     CompanyPostReport,
     CompanyPostVote,
+    CommunityThesisAdoption,
+    CommunityThesisCorrection,
+    CommunityThesisEntitlement,
+    CommunityThesisPublication,
     CriptoPaperTrade,
     CustomMetricDefinition,
     DailyBrief,
@@ -276,6 +280,13 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # objetivos financieros declarados por el titular.
     ("shared_lists", SharedList),
     ("financial_goals", FinancialGoal),
+    # Comunidad de tesis (0189): publicaciones, adopciones y derechos del
+    # titular; las correcciones citan fragmentos de su tesis, asi que
+    # tambien viajan. Sin secretos en ninguna de las cuatro tablas.
+    ("community_thesis_publications", CommunityThesisPublication),
+    ("community_thesis_adoptions", CommunityThesisAdoption),
+    ("community_thesis_entitlements", CommunityThesisEntitlement),
+    ("community_thesis_corrections", CommunityThesisCorrection),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
