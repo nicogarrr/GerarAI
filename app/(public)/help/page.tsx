@@ -1,20 +1,21 @@
 import { Metadata } from 'next';
 import { headers } from 'next/headers';
 import HelpTabs from '@/components/help/HelpTabs';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
 import { getAuth } from '@/lib/better-auth/auth';
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getT();
-  return {
-  title: t('landing.help.metaTitle'),
-  description: t('landing.help.metaDescription'),
+  const [t, locale] = await Promise.all([getT(), getLocale()]);
   // Página pública: el centro de ayuda se lee sin iniciar sesión, aunque los
   // módulos que documenta (research, cartera, ProPicks) sí exijan cuenta.
-  robots: { index: true, follow: true },
-  alternates: { canonical: '/help' },
-  };
+  return publicPageMetadata({
+    title: t('landing.help.metaTitle'),
+    description: t('landing.help.metaDescription'),
+    path: '/help',
+    locale,
+  });
 }
 
 // Forzar renderizado dinámico
