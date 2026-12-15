@@ -45,12 +45,32 @@ const MODULE_LINKS: Record<string, { href: string; labelKey: TranslationKey }> =
  * Sección diferida: sus tres lecturas externas (hasta 8 s cada una) ya
  * no bloquean la cabecera ni el panel de cotizaciones.
  */
+/** Fuente legible por indicador: el catálogo manda el nombre crudo en
+ * inglés («ECB via Frankfurter») y se pintaba tal cual junto a la cifra. */
+const FREE_SOURCE_KEYS: Record<string, TranslationKey> = {
+    'treasury-avg-rate': 'markets.horizon.sourceCopy.treasuryFiscal.name',
+    'treasury-debt': 'markets.horizon.sourceCopy.treasuryFiscal.name',
+    'ecb-eurusd': 'markets.horizon.sourceCopy.frankfurterEcb.name',
+};
+
 async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHorizon | null; t: TranslateFn; fmt: Formatters }) {
     const free = await getFreeIndicators(horizon).catch(() => ({ enabled: false, indicators: [] }));
     if (!free.enabled) return null;
+    // As-of único: si todos los indicadores comparten fecha, se declara
+    // una vez en la cabecera (formateada es-ES) en vez de repetir la
+    // fecha ISO cruda en cada fila; si las fechas difieren, cada fila
+    // lleva la suya formateada para no mezclar sesiones en silencio.
+    const dates = [...new Set(free.indicators.map((item) => item.date).filter(Boolean))];
+    const singleAsOf = dates.length === 1 ? dates[0] : null;
     return (
         <section aria-label={t('markets.horizon.freeTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
             <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.freeTitle')}</h2>
+            {singleAsOf ? (
+                <p className="mt-1 text-sm text-gray-400">
+                    {t('markets.horizon.officialMacroObservedDate')}{' '}
+                    <time dateTime={singleAsOf}>{fmt.formatUserDate(singleAsOf)}</time>
+                </p>
+            ) : null}
             <ul className="mt-2 space-y-1 text-sm text-gray-300">
                 {free.indicators.map((item) => (
                     <li key={item.id} className="flex flex-wrap justify-between gap-2">
@@ -61,7 +81,10 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
                                 : item.unit === 'usd'
                                     ? fmt.formatMoneyCompact(item.value, 'USD')
                                     : fmt.formatNumber(item.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
-                            {' · '}{item.date}{' · '}{item.source}
+                            {!singleAsOf && item.date ? (
+                                <>{' · '}<time dateTime={item.date}>{fmt.formatUserDate(item.date)}</time></>
+                            ) : null}
+                            {FREE_SOURCE_KEYS[item.id] ? <>{' · '}{t(FREE_SOURCE_KEYS[item.id])}</> : null}
                         </span>
                     </li>
                 ))}
