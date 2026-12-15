@@ -2,7 +2,7 @@
 // NOTA: las funciones de nivel DCA (mapDcaSignals, dcaLevelText) pertenecen a la
 // zona congelada DCA y no se ejercitan aquí a propósito.
 import { describe, expect, it } from 'vitest';
-import { fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
+import { fairValueCoverage, fairValueGapPercent, fairValueLabelText, mapFairValues, type HoldingFairValue } from '@/lib/portfolio/holding-signals';
 
 describe('mapFairValues', () => {
     it('mapea lecturas válidas a mayúsculas con su procedencia', () => {
@@ -149,5 +149,33 @@ describe('banda de cordura del valor justo (plausibility_warning)', () => {
             .toBe('Valuation engine · expected value · outside plausibility band');
         expect(fairValueLabelText('Tesis publicada v3 · fuera de banda de plausibilidad', 'en'))
             .toBe('Published thesis v3 · outside plausibility band');
+    });
+});
+
+describe('fairValueCoverage: solo publicables en el numerador', () => {
+    const fv = (over: Partial<HoldingFairValue>): HoldingFairValue => ({
+        value: 10, source: 'motor', label: 'Motor', asOf: null, currency: 'EUR', publishable: true, ...over,
+    });
+    it('orientativo y extremo fuera de banda no suman como publicado (1 de 7, no 3 de 7)', () => {
+        const holdings = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((symbol) => ({ symbol, quantity: 1 }));
+        const out = fairValueCoverage(holdings, {
+            A: fv({}),
+            B: fv({ source: 'motor_orientativo', publishable: false }),
+            C: fv({ plausibilityWarning: { message: 'fuera de banda', ratioToPrice: 27, band: [0.2, 5] } }),
+        });
+        expect(out.withFairValue).toBe(1);
+        expect(out.total).toBe(7);
+        expect(out.indicative).toEqual(['B', 'C']);
+        expect(out.withFairValue + out.missing.length).toBe(out.total);
+    });
+    it('un corto cuenta en el denominador y una fila cerrada (cantidad 0) no', () => {
+        const out = fairValueCoverage(
+            [{ symbol: 'A', quantity: -5 }, { symbol: 'B', quantity: 0 }, { symbol: 'A', quantity: 2 }],
+            { A: fv({}) },
+        );
+        expect(out).toEqual({ withFairValue: 1, total: 1, missing: [], indicative: [] });
+    });
+    it('tesis antigua (stale): sin potencial, como en la ficha', () => {
+        expect(fairValueGapPercent(10, 'EUR', fv({ value: 15, stale: true }))).toBeNull();
     });
 });
