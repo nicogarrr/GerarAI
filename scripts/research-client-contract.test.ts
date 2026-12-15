@@ -113,6 +113,30 @@ describe('researchRequest: timeout configurable', () => {
     assert.ok(budgets[0] < 900, 'sin espera de backoff');
   });
 
+  it('alertas y DCA tienen presupuesto propio de 30s sin reintento de timeout', async () => {
+    assert.equal(RESEARCH_TIMEOUTS.ALERTS_MS, 30_000);
+    assert.equal(RESEARCH_TIMEOUTS.DCA_SIGNALS_MS, 30_000);
+    assert.equal(researchTimeoutFor('/api/alerts/inbox?limit=15&offset=0', 'GET'), 30_000);
+    assert.equal(researchTimeoutFor('/api/alerts?limit=3', 'GET', { fast: true }), 30_000);
+    assert.equal(researchTimeoutFor('/api/alerts/open-count', 'GET'), 30_000);
+    assert.equal(researchTimeoutFor('/api/watchlist/dca-signals', 'GET'), 30_000);
+    assert.equal(researchTimeoutFor('/api/watchlist/dca-signals/MSFT/hit-rates', 'GET'), 30_000);
+    // Lecturas ligeras fuera del presupuesto pesado: global con reintento.
+    assert.equal(researchTimeoutFor('/api/alerts/telegram-status', 'GET'), 15_000);
+    assert.equal(researchTimeoutFor('/api/watchlist/dca-signals/manual-runs/7', 'GET'), 15_000);
+    // El timeout de la bandeja NO se reenvía: una sola ejecución en el motor.
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    }) as typeof fetch;
+    await assert.rejects(
+      researchRequest('/api/alerts/inbox?limit=15&offset=0'),
+      /timeout de 30000 ms/,
+    );
+    assert.equal(calls, 1);
+  });
+
   it('retryOnTimeout no se envia al backend ni afecta a lecturas con exito', async () => {
     let seen: RequestInit | undefined;
     globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {

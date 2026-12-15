@@ -110,6 +110,21 @@ export const RESEARCH_TIMEOUTS = {
   // ~10 s en arrancar y cada lectura pedía 8 s con reintento = dos
   // lecturas pesadas en paralelo por panel. 20 s una sola vez.
   THESIS_TRACK_RECORD_MS: 20_000,
+  // Alertas (bandeja/muestra/campana): la proyección exacta tria las
+  // ~51.685 abiertas en frío (11 s medidos el 2026-12-15; en caliente
+  // sirve de la caché singleflight del backend). Con el presupuesto
+  // global (15 s + reintento de 8 s) la página esperaba ~24 s y el
+  // reintento apilaba otra lectura sobre el motor justo en frío
+  // (amplificador A11). 30 s una sola vez, sin reintento
+  // (NO_TIMEOUT_RETRY_PATHS): cabe la proyección fría y el reintento
+  // manual ya entra en caliente.
+  ALERTS_MS: 30_000,
+  // Lista DCA: payload cacheado en Redis 5 min por tenant, pero en
+  // frío recalcula watchlist+cartera+estados; con 15 s + reintento el
+  // segundo intento competía con el cálculo que iba a llenar la
+  // caché. Mismo criterio: 30 s una sola vez, sin reintento. (El
+  // backtest ya tenía el suyo; hit-rates comparte ruta y criterio.)
+  DCA_SIGNALS_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -158,6 +173,14 @@ const NO_TIMEOUT_RETRY_PATHS = [
   /^\/api\/propicks\/track-record(\?|$)/,
   /^\/api\/thesis-track-record(\?|$)/,
   /^\/api\/decision-ledger(\?|$)/,
+  // Alertas: proyección de las abiertas en frío; reintentar apila otra
+  // lectura sobre el motor (ver ALERTS_MS). Cubre bandeja, muestra,
+  // campana y reglas; telegram-status es ligero y conserva el
+  // presupuesto global con reintento. Las mutaciones no son GET.
+  /^\/api\/alerts(\?|$|\/(?!telegram-status(\?|$)))/,
+  // DCA: lista/hit-rates/backtest comparten criterio (ver
+  // DCA_SIGNALS_MS); manual-runs es sondeo ligero y queda fuera.
+  /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -209,6 +232,13 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'GET' && /^\/(api\/thesis-track-record|api\/decision-ledger)(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS;
+  }
+  // Alertas y DCA: presupuesto propio aunque el caller pida fast.
+  if (method.toUpperCase() === 'GET' && /^\/api\/alerts(\?|$|\/(?!telegram-status(\?|$)))/.test(path)) {
+    return RESEARCH_TIMEOUTS.ALERTS_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/.test(path)) {
+    return RESEARCH_TIMEOUTS.DCA_SIGNALS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
