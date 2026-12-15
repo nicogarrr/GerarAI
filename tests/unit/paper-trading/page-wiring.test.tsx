@@ -5,7 +5,7 @@ import PaperTradingPage, { generateMetadata } from '@/app/(root)/paper-trading/p
 const mocks = vi.hoisted(() => ({
     account: vi.fn(), history: vi.fn(), valuation: vi.fn(),
     place: vi.fn(), convert: vi.fn(), chain: vi.fn(),
-    panel: vi.fn(), revalidate: vi.fn(),
+    panel: vi.fn(), behavior: vi.fn(), revalidate: vi.fn(),
 }));
 vi.mock('next/headers', () => ({
     cookies: async () => ({ get: () => undefined }),
@@ -24,7 +24,7 @@ vi.mock('@/lib/actions/demo-option-chain.actions', () => ({ getDemoOptionChain: 
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1', tradingHorizon: null }) }));
 // Panel servidor asíncrono que fetchea al backend: sin mock suspende todo el
 // árbol renderizado (body vacío, el role="alert" no aparece) y hace red real.
-vi.mock('@/components/paper-trading/BehaviorSimPanel', () => ({ BehaviorSimPanel: () => null }));
+vi.mock('@/components/paper-trading/BehaviorSimPanel', () => ({ BehaviorSimPanel: (props: unknown) => { mocks.behavior(props); return null; } }));
 vi.mock('@/components/paper-trading/ManualDemoPanel', () => ({ ManualDemoPanel: (p: unknown) => { mocks.panel(p); return null; } }));
 vi.mock('@/components/ui/page-header', () => ({ PageHeader: () => null }));
 
@@ -57,6 +57,7 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(props.valuation).toEqual({ total: 1 });
         expect(props.valuationAsOf).toBe(123);
         expect(props.fetchOptionChain).toBe(mocks.chain);
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [ORDER] });
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
     it('degrades valuation and history failures honestly: empty ledger, visible loadError, null valuation', async () => {
@@ -69,6 +70,13 @@ describe('paper-trading page wiring (server actions + data path)', () => {
         expect(props.valuation).toBeNull();
         expect(props.valuationAsOf).toBeNull();
         expect(screen.getByRole('alert')).toHaveTextContent('Sin historial');
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: null });
+    });
+    it('hands off an empty comparison sample only when the history read succeeded', async () => {
+        mocks.history.mockResolvedValue({ ok: true, orders: [], hasMore: false, nextBefore: null });
+        await renderPage();
+        expect(mocks.behavior).toHaveBeenCalledWith({ demoRows: [] });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
     it('submitFill maps outcomes and revalidates the ledger only on a persisted rejection', async () => {
         const { submitFill } = await renderPage();
