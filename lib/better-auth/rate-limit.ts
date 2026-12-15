@@ -48,6 +48,14 @@ export function buildAuthRateLimit(
             // /sign-in/email (3/10 s por IP); sin regla propia caía al
             // cupo general y era la vía blanda de credential stuffing.
             '/sign-in/username': { window: 10, max: 3 },
+            // OAuth: arrancar el flujo y volver del proveedor también
+            // tienen freno por IP (el alta OAuth nace aprobada, así que
+            // este límite es la primera barrera anti-abuso junto a la
+            // verificación de email del proveedor).
+            '/sign-in/social': { window: 60, max: 10 },
+            '/callback/google': { window: 60, max: 20 },
+            '/callback/apple': { window: 60, max: 20 },
+            '/callback/github': { window: 60, max: 20 },
         },
     };
 }
