@@ -72,6 +72,11 @@ describe('Estrategia sin veredictos', () => {
         expect(card).toHaveTextContent(canRun === false ? /desactivada/ : /no se ha podido confirmar si se puede ejecutar/i);
     });
 
+    it('sin panel pero con ejecucion confirmada, el vacio no es callejon sin salida', async () => {
+        const card = await emptyState(undefined, true);
+        expect(within(card).getByTestId('strategy-audit-run')).toBeInTheDocument();
+    });
+
     it('no ofrece ejecutar mientras el propio panel informa que faltan datos', async () => {
         const card = await emptyState({ estado: 'datos_pendientes', faltan: ['DTB3'] }, true);
         expect(within(card).queryByTestId('strategy-audit-run')).toBeNull();
