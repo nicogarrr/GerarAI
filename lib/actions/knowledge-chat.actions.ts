@@ -2,7 +2,7 @@
 
 import type { BrainPageContext } from '@/lib/brain/page-context';
 import { syncedThesisId } from '@/lib/knowledge/document-reference';
-import type { LibraryAnalysis } from '@/lib/knowledge/analysis';
+import type { AnalysisCitation, LibraryAnalysis } from '@/lib/knowledge/analysis';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { isNextRedirectError, ValidationError } from '@/lib/types/errors';
 
@@ -15,11 +15,7 @@ export type LibraryAnswer = {
   message: string | null;
   answers: {
     text: string | null;
-    citation: {
-      chunk_id: number; document_id: number; thesis_version_id?: number; title: string; author: string | null;
-      page_number: number | null; chunk_index: number; quote: string;
-      source_url: string | null; publication_date: string | null; document_type: string;
-    };
+    citation: AnalysisCitation;
   }[];
 };
 

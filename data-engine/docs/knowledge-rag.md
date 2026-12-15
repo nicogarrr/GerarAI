@@ -52,12 +52,13 @@ Cableado: chat general y tesis (`library_context`, `thesis_context` y
 NO es doctrina: sirve los documentos de la empresa (`document_chunk`) con
 el indice legacy, sin puerta por flag pero sin pata v2 (ese corpus no vive
 en `knowledge_rag_v2`);
-`/api/knowledge/chat` mantiene su contrato de filas SQL (sus citas exigen
-`chunk_id`/`document_id` de `KnowledgeDocument`, que un pasaje v2 no tiene:
-ver "Limites declarados") y su pata legacy ya no tiene puerta por flag;
-`/api/knowledge-rag/query` sigue siendo el acceso directo al v2, con
-traduccion ES->EN de la consulta (la frontera unificada no la aplica: es
-asincrona y depende del LLM).
+`/api/knowledge/chat` consulta v2 con el flag de v2, y mantiene las rutas
+legacy y SQL como respaldo. Las citas verificadas v2 llevan
+`source_kind: "knowledge_rag_v2"`, `source_id` y un `chunk_id` opaco (id del
+punto); no simulan un `document_id` de Biblioteca. Solo enlazan un original
+si tienen una URL válida. El acceso directo a v2 es `/api/knowledge-rag/query`.
+La traducción ES→EN de la consulta, cuando está disponible, también se usa en
+la frontera unificada.
 
 Flag: `KNOWLEDGE_RAG_ENABLED=false`. API y actor responden 503 / rechazan el trabajo mientras este apagado.
 
@@ -360,14 +361,10 @@ evaluación de relevancia. Resultados de la corrida de producción: pendientes.
 ## Limites declarados
 
 - Piloto v1 sobre corpus del repo (no de doctrina): el recall sobre cartas y libros sigue sin medirse.
-- `/api/knowledge/chat` no sirve pasajes v2: su contrato de citas exige
-  `chunk_id`/`document_id` enteros de `KnowledgeDocument` y un pasaje v2
-  (fuente `knowledge_rag_sources`) no tiene documento de biblioteca
-  equivalente; inventar el id seria citar un documento que no existe. El v2
-  llega al chat general y a `/api/knowledge-rag/query`. Para llevarlo a la
-  biblioteca hace falta un tipo de cita con `source_kind: "knowledge_rag"` +
-  `source_id` en frontend (`lib/actions/knowledge-chat.actions.ts`) y
-  `ask_library` (`app/services/knowledge_chat.py`).
+- Una pregunta acotada a un `document_id` o `collection_id` conserva su
+  alcance exacto con las lecturas legacy/SQL. El índice migrado no tiene un
+  vínculo fiable con cada documento o colección: no ampliamos esa pregunta
+  a toda la Biblioteca para intentar obtener citas v2.
 - La frontera unificada aplica `corpus="any"` (o inferido `dated`/`evergreen`),
   `include_public=True`, extraccion de autor/ticker y traduccion ES->EN
   (`query_translation.english_variant`, fail-closed) ademas de la deduplicacion

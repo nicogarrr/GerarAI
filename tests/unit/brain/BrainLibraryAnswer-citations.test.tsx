@@ -114,3 +114,17 @@ describe('BrainLibraryAnswer: línea de citación y enlaces', () => {
         expect(screen.getByText(/Warren Buffett · Carta 1984/)).toBeTruthy();
     });
 });
+
+it('renders the verified v2 source without inventing a library fragment link', () => {
+    render(<BrainLibraryAnswer result={result(cite({
+        source_kind: 'knowledge_rag_v2', source_id: 27, chunk_id: 'point-uuid',
+        document_id: null, chunk_index: null, page_number: 3,
+        source_url: 'https://example.com/letter.pdf#page=3',
+    }))} />);
+    const line = screen.getByText(/Buffett · Carta 1984/);
+    expect(line.textContent).not.toContain('Fragmento');
+    expect(screen.queryByText('Ver fragmento')).toBeNull();
+    expect(screen.getAllByRole('link').map(link => link.getAttribute('href'))).toEqual([
+        'https://example.com/letter.pdf#page=3',
+    ]);
+});

@@ -422,20 +422,74 @@ def degraded_analysis(result: dict) -> dict:
     return result
 
 
+def _verified_library_sources(
+    db: Session, question: str, *, scope: str, author: str | None, ticker: str | None,
+) -> dict[int, dict]:
+    from app.services.knowledge_rag.domain import DocType
+    from app.services.knowledge_rag.store import SearchFilters
+    from app.services.library_context import expand_query_en
+    from app.services.unified_retrieval import retrieve_unified
+
+    tenant_id = db.info.get("tenant_id")
+    if type(tenant_id) is not int or tenant_id <= 0:
+        return {}
+    filters = SearchFilters(
+        corpus="any", authors=(author,) if author else (), ticker=ticker,
+        doc_types=(DocType.LETTER.value,) if scope == "letters" else (), include_public=True,
+    )
+    db.rollback()
+    expanded = expand_query_en(question)
+    result = retrieve_unified(
+        question, db=db, tenant_id=tenant_id, limit=6, filters=filters,
+        include_lexical=False, legacy_search=lambda *_: [],
+        query_variants=[expanded] if expanded else [],
+    )
+    sources = {}
+    for passage in result.passages:
+        if not (
+            passage.origin == "knowledge_rag_v2" and passage.verified
+            and passage.verification == "citation_hash" and passage.point_id
+            and type(passage.source_id) is int and passage.source_id > 0
+        ):
+            continue
+        text = passage.text[:2200]
+        # The model gets a request-local numeric key. The citation sent to the
+        # client retains the actual v2 point and source IDs, not a SQL chunk ID.
+        sources[len(sources) + 1] = {"text": text, "citation": {
+            "source_kind": "knowledge_rag_v2", "source_id": passage.source_id,
+            "chunk_id": passage.point_id, "document_id": None, "chunk_index": None,
+            "title": passage.title or "Documento de Biblioteca", "author": passage.author,
+            "page_number": passage.page_number, "quote": text,
+            "source_url": build_citation_deep_link(source_url=passage.source_uri, page_start=passage.page_number),
+            "publication_date": passage.published_date, "document_type": passage.doc_type or "",
+        }}
+    return sources
+
+
 async def ask_library(db: Session, question: str, *, scope: str = "letters",
                       author: str | None = None, document_id: int | None = None,
                       collection_id: int | None = None, mode: str = "respuesta", provider=None,
                       ticker: str | None = None) -> dict:
-    rows, retrieval = retrieve(db, question, scope=scope, author=author,
-                              document_id=document_id, collection_id=collection_id,
-                              ticker=ticker)
+    sources = {}
+    # Never broaden a pinned document or private collection to the full index.
+    # Migrated v2 sources do not all carry a trustworthy legacy document ID.
+    if document_id is None and collection_id is None and getattr(get_settings(), "knowledge_rag_enabled", False):
+        try:
+            sources = _verified_library_sources(db, question, scope=scope, author=author, ticker=ticker)
+        except Exception as exc:  # noqa: BLE001 - keep the SQL/legacy fallback
+            logger.warning("Verified Library retrieval unavailable: %s", type(exc).__name__)
+    retrieval = "knowledge_rag_v2"
+    if not sources:
+        rows, retrieval = retrieve(db, question, scope=scope, author=author,
+                                  document_id=document_id, collection_id=collection_id,
+                                  ticker=ticker)
+        # Los modelos solo pueden citar el texto efectivamente enviado.
+        sources = {c.id: {"text": c.content[:2200], "citation": _citation(c, d, c.content[:2200])} for c, d in rows}
     result = {"status": "sin_datos", "kind": "doctrina", "mode": mode, "retrieval": retrieval, "answers": [],
               "message": "No hay fragmentos de la biblioteca para esta pregunta."}
-    if not rows:
+    if not sources:
         db.rollback()
         return result
-    # Los modelos solo pueden citar el texto efectivamente enviado; nunca adjudicar páginas o URLs.
-    sources = {c.id: {"text": c.content[:2200], "citation": _citation(c, d, c.content[:2200])} for c, d in rows}
     # Termina la lectura antes de esperar al LLM: no retiene una conexión del pool.
     db.rollback()
     fallback = [{"text": None, "citation": source["citation"]} for source in sources.values()]
