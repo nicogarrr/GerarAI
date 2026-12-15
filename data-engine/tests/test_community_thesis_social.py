@@ -755,3 +755,27 @@ def test_repeated_adopt_keeps_existing_copy_without_rebuilding(db, monkeypatch):
 def test_unadopt_unknown_publication_remains_noop(db):
     as_user(db, 2, "reader", "marco")
     assert service.unadopt(db, 999999) == {"adopted": False}
+
+
+def test_notification_queries_scope_by_join_without_loading_all_publications(db):
+    from sqlalchemy import event
+
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    service.create_comment(db, pub_id, "Comentario de prueba")
+    as_user(db, 1, "author", "luz")
+    statements = []
+
+    def record(_conn, _cursor, statement, _params, _context, _many):
+        statements.append(statement.lower())
+
+    engine = db.get_bind()
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        items = service.notifications(db, limit=1)["items"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert [item["publication_id"] for item in items] == [pub_id]
+    activity = [sql for sql in statements if "community_thesis_publications" in sql]
+    assert len(activity) == 3
+    assert all("join community_thesis_publications" in sql and "limit" in sql for sql in activity)

@@ -28,7 +28,7 @@ from html import unescape
 from typing import Any
 
 from sqlalchemy import case, delete, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.tenancy import session_tenant_id
@@ -1158,67 +1158,34 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
     push (opt-in «community_activity»); sin opt-in no sale nada externo.
     """
     tenant_id, user_id, _ = _identity(db)
-    mine = {
-        pub.id: pub for pub in db.scalars(
-            select(CommunityThesisPublication).where(
-                CommunityThesisPublication.tenant_id == tenant_id,
-                CommunityThesisPublication.user_id == user_id,
-            ).execution_options(include_all_tenants=True)).all()
-    }
+    cap = max(1, min(limit, 100))
+    origin = aliased(CommunityThesisPublication)
     items: list[dict[str, Any]] = []
-    if mine:
-        cap = max(1, min(limit, 100))
-        comments = db.scalars(
-            select(CommunityThesisComment).where(
-                CommunityThesisComment.publication_id.in_(list(mine)),
-                CommunityThesisComment.status == "visible",
-                ~((CommunityThesisComment.tenant_id == tenant_id)
-                  & (CommunityThesisComment.user_id == user_id)),
-            ).order_by(CommunityThesisComment.created_at.desc(),
-                       CommunityThesisComment.id.desc()).limit(cap)
-            .execution_options(include_all_tenants=True)).all()
-        likes = db.scalars(
-            select(CommunityThesisLike).where(
-                CommunityThesisLike.publication_id.in_(list(mine)),
-                ~((CommunityThesisLike.tenant_id == tenant_id)
-                  & (CommunityThesisLike.user_id == user_id)),
-            ).order_by(CommunityThesisLike.created_at.desc(),
-                       CommunityThesisLike.id.desc()).limit(cap)
-            .execution_options(include_all_tenants=True)).all()
-        forks = db.scalars(
-            select(CommunityThesisPublication).where(
-                CommunityThesisPublication.forked_from_publication_id.in_(list(mine)),
-            ).order_by(CommunityThesisPublication.created_at.desc(),
-                       CommunityThesisPublication.id.desc()).limit(cap)
-            .execution_options(include_all_tenants=True)).all()
-        for row in comments:
+    # Une con las publicaciones del destinatario en SQL. No hidrata toda su
+    # biblioteca ni replica un IN sin límite en las tres consultas de actividad.
+    for kind, model, origin_id, filters in (
+        ("comment", CommunityThesisComment, CommunityThesisComment.publication_id,
+         (CommunityThesisComment.status == "visible",)),
+        ("like", CommunityThesisLike, CommunityThesisLike.publication_id, ()),
+        ("fork", CommunityThesisPublication, CommunityThesisPublication.forked_from_publication_id, ()),
+    ):
+        rows = db.execute(
+            select(model, origin.title).join(origin, origin.id == origin_id)
+            .where(origin.tenant_id == tenant_id, origin.user_id == user_id,
+                   ~((model.tenant_id == tenant_id) & (model.user_id == user_id)), *filters)
+            .order_by(model.created_at.desc(), model.id.desc()).limit(cap)
+            .execution_options(include_all_tenants=True)
+        )
+        for row, title in rows:
             items.append({
-                "kind": "comment", "actor": row.author_username,
-                "publication_id": row.publication_id,
-                "publication_title": mine[row.publication_id].title,
-                "excerpt": excerpt(row.body, 160),
+                "kind": kind, "actor": row.author_username,
+                "publication_id": row.forked_from_publication_id if kind == "fork" else row.publication_id,
+                "publication_title": title,
+                "excerpt": excerpt(row.body, 160) if kind == "comment" else None,
                 "created_at": row.created_at.isoformat() if row.created_at else None,
             })
-        for row in likes:
-            items.append({
-                "kind": "like", "actor": row.author_username,
-                "publication_id": row.publication_id,
-                "publication_title": mine[row.publication_id].title,
-                "excerpt": None,
-                "created_at": row.created_at.isoformat() if row.created_at else None,
-            })
-        for row in forks:
-            items.append({
-                "kind": "fork", "actor": row.author_username,
-                "publication_id": row.forked_from_publication_id,
-                "publication_title": mine[row.forked_from_publication_id].title,
-                "excerpt": None,
-                "created_at": row.created_at.isoformat() if row.created_at else None,
-            })
-        items.sort(key=lambda item: item["created_at"] or "", reverse=True)
-        items = items[:cap]
-    return {"items": items,
-            "channels": _channel_opt_ins(db, tenant_id, user_id)}
+    items.sort(key=lambda item: item["created_at"] or "", reverse=True)
+    return {"items": items[:cap], "channels": _channel_opt_ins(db, tenant_id, user_id)}
 
 
 _NOTIFY_REDIS: dict[str, Any] = {"client": None, "down_until": 0.0}
