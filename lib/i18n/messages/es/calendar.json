@@ -212,6 +212,7 @@
     "macroTitle": "Próximos eventos macro",
     "sourcesDown": "Sin datos de: {names}. No se muestran fechas de esas fuentes.",
     "sourcesPartial": "El calendario oficial de {names} no cubre todo el rango.",
+    "sourcesStale": "Copia guardada de {name} leída el {date}: la fuente no ha respondido ahora mismo.",
     "emptyMacro": "Sin eventos oficiales en los próximos 60 días.",
     "emptyMacroUnavailable": "No se han podido cargar los próximos eventos macro ahora mismo. No se afirma que no haya eventos.",
     "official": "Oficial",

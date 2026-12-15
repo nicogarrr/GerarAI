@@ -90,3 +90,21 @@ describe('pulsoHoy', () => {
         expect(pulso.vix).toBeNull();
     });
 });
+
+describe('pulsoHoy: símbolos duplicados', () => {
+    it('el mismo índice dos veces cuenta una y se queda la hora más reciente', () => {
+        const pulso = pulsoHoy([
+            quote('A', -2, 100), quote('A', 0.4, 200), quote('B', 0.3, 200), quote('C', 0.2, 200),
+        ]);
+        expect(pulso.medidos).toBe(3);
+        expect(pulso.suben).toBe(3);
+        expect(pulso.bajan).toBe(0);
+        expect(pulso.lideres.map((q) => q.symbol)).toEqual(['A', 'B', 'C']);
+    });
+
+    it('una copia sin cambio no desplaza a la medible del mismo símbolo', () => {
+        const pulso = pulsoHoy([quote('A', 0.4, 100), quote('A', null, 999), quote('B', 0.3, 100)]);
+        expect(pulso.medidos).toBe(2);
+        expect(pulso.suben).toBe(2);
+    });
+});
