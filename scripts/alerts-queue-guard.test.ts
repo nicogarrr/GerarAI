@@ -43,11 +43,21 @@ test('el carril de alertas va en cola dedicada consumida por un worker DEDICADO'
     ]) {
         assert.match(
             workers,
-            new RegExp(`@dramatiq\\.actor\\([^)]*queue_name=ALERT_QUEUE_NAME\\)\\ndef ${actor}\\(`),
+            // El decorador de coalescencia y su comentario justificativo van
+            // entre el actor y el def (contrato vigente, 15-dic-2026).
+            new RegExp(`@dramatiq\\.actor\\([^)]*queue_name=ALERT_QUEUE_NAME[^)]*\\)[\\s\\S]{0,600}?def ${actor}\\(`),
             `${actor} sin queue_name alerts`,
         );
     }
     assert.match(workers, /ALERT_QUEUE_NAME = "alerts"/);
+    // Giro deliberado (15-dic-2026, comentario en dramatiq_app.py): el carril
+    // SÍ coalescenta, con invariantes que hacen seguro el giro — ventana de
+    // coalescencia < cadencia del tick (5 min) y time_limit <= ventana, así
+    // el siguiente tick siempre corre: se suprime la pasada solapada, nunca
+    // se pierde una evaluación.
+    assert.match(workers, /@_coalesce_on_success\("evaluate_alert_rules", 4 \* 60,/, 'ventana 4 min < cadencia 5 min');
+    assert.match(workers, /@dramatiq\.actor\(max_retries=1, queue_name=ALERT_QUEUE_NAME, time_limit=240_000\)/, 'time_limit 240 s <= ventana');
+    assert.match(workers, /@_coalesce_on_success\("dispatch_tracked_news_alerts", 12 \* 60,/);
     // scan_insider_watchlist es ingesta/escaneo, no entrega: se queda en default.
     assert.doesNotMatch(workers, /queue_name=ALERT_QUEUE_NAME\)\ndef scan_insider_watchlist/);
     assertDedicatedAlertsWorker(compose);
