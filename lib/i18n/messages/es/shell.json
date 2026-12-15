@@ -54,11 +54,6 @@
   "accessibility": {
     "title": "Lectura y botones",
     "description": "Tamaño de letra, contraste, movimiento y botones más grandes. Se aplica al momento y se guarda en este aparato.",
-    "textSize": "Tamaño de la letra",
-    "textSizeHint": "Agranda todo el texto de la app.",
-    "textNormal": "Normal",
-    "textLarge": "Grande",
-    "textXlarge": "Muy grande",
     "contrast": "Contraste",
     "contrastHint": "«Más contraste» aclara el texto secundario y marca más los bordes.",
     "auto": "Como el aparato",
