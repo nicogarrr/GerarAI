@@ -20,7 +20,11 @@ export type ResearchValuabilitySnapshot = {
 
 const BLOCKED_LAYER_STATUSES = new Set(['insufficient_data', 'blocked', 'preview_only']);
 const NO_VALUATION_STATUSES = new Set(['', 'missing', 'empty', 'not_generated']);
-const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial']);
+// 'final' es el estado persistido de una valoración publicable
+// (valuation_service.persist_output: final si publishable, draft si no);
+// sin él el índice decía «valoración no publicable» de empresas que la
+// ficha sí publica, y retenía su margen.
+const PUBLISHED_VALUATION_STATUSES = new Set(['ok', 'partial', 'final']);
 /** Estados que vetan aunque el flag diga publicable: no hay cifra que publicar. */
 const HARD_BLOCKED_STATUSES = new Set([...BLOCKED_LAYER_STATUSES, ...NO_VALUATION_STATUSES]);
 
@@ -35,7 +39,7 @@ const HARD_BLOCKED_STATUSES = new Set([...BLOCKED_LAYER_STATUSES, ...NO_VALUATIO
  * - flag `true` con cualquier otro estado (partial, stale, degradado o
  *   sin estado) publica: es la decisión del backend y todas las
  *   superficies la leen igual;
- * - sin flag, solo publica estado ok/partial.
+ * - sin flag, solo publica estado ok/partial/final.
  * Toda superficie decide con esta función (o `modelIsPublishable`), nunca
  * con `model.publishable` crudo ni con su propio `status !== 'ok'`.
  */
