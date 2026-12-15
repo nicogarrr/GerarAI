@@ -718,6 +718,7 @@
     "allMissing": "No indicators yet: they need verified portfolio sessions or declared dividends with coverage on your holdings.",
     "loadError": "The indicators could not be loaded. Retry in a few seconds.",
     "insufficientHistory": "{labels}: they need {min} verified sessions; there are {snapshots} valuations and {observations} return observations.",
+    "provisional": "Consistency, return and resilience are provisional: derived from the available history ({sessions} of {min} verified sessions) and shrunk toward neutral until the history is complete.",
     "strongestWeakest": "Strongest: {strong} ({strongValue}/100) · Weakest: {weak} ({weakValue}/100)."
   },
   "tearsheetExtra": {
