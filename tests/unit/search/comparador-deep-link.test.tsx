@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const fetchQuotes = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/market/extended-quotes-fetch', () => ({ fetchExtendedQuotes: fetchQuotes }));
 vi.mock('@/lib/i18n/client', () => ({
-    useT: () => (key: string, vars?: { symbol?: string }) => vars?.symbol ? `${key}:${vars.symbol}` : key,
+    useT: () => (key: string, vars?: { symbol?: string; feature?: string }) => vars?.symbol || vars?.feature ? `${key}:${vars.symbol ?? vars.feature}` : key,
     useFormat: () => ({ formatPercent: String, formatPrice: (value: number) => `price:${value}`, formatMarketDate: String }),
 }));
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));
@@ -52,5 +52,48 @@ describe('Comparador, enlaces de la misma ruta', () => {
         rerender(await view());
         expect(stockLink('MSFT')).toBeVisible();
         expect(loadCompareStocks().map(({ symbol }) => symbol)).toEqual(['MSFT']);
+    });
+
+    it('deja ver el precio mientras espera valoración y recupera solo la fuente que falla', async () => {
+        let resolveFirst: (response: { ok: boolean }) => void = () => undefined;
+        const valuation = vi.fn().mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }));
+        valuation.mockResolvedValue({ ok: true, json: async () => ({ data: { AAPL: { health: { piotroski: { score: 8, evaluated: 9 } } } } }) });
+        vi.stubGlobal('fetch', valuation);
+        fetchQuotes.mockResolvedValue({ AAPL: { price: 254 } });
+        render(await view('AAPL,MSFT'));
+        expect(await screen.findByText('price:254')).toBeVisible();
+        expect(screen.getByText('ui.compare.loading')).toBeVisible();
+        await act(async () => { resolveFirst({ ok: false }); });
+        expect(screen.getByRole('alert')).toHaveTextContent('ui.system.unavailable:ui.compare.fairValue');
+        expect(screen.getByText('price:254')).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'ui.compare.retry' }));
+        expect(screen.getByText('price:254')).toBeVisible();
+        expect(await screen.findByText('8/9')).toBeVisible();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(fetchQuotes).toHaveBeenCalledTimes(1);
+        expect(valuation).toHaveBeenCalledTimes(2);
+    });
+
+    it('conserva la valoración al fallar los precios y reintenta solo el precio', async () => {
+        const valuation = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ data: { AAPL: { health: { piotroski: { score: 7, evaluated: 9 } } } } }) });
+        vi.stubGlobal('fetch', valuation);
+        fetchQuotes.mockRejectedValueOnce(new Error('quote transport')).mockResolvedValue({ AAPL: { price: 254 } });
+        render(await view('AAPL,MSFT'));
+        expect(await screen.findByText('7/9')).toBeVisible();
+        expect(screen.getByRole('alert')).toHaveTextContent('ui.system.unavailable:ui.compare.price');
+        fireEvent.click(screen.getByRole('button', { name: 'ui.compare.retry' }));
+        expect(screen.getByText('7/9')).toBeVisible();
+        expect(await screen.findByText('price:254')).toBeVisible();
+        expect(valuation).toHaveBeenCalledTimes(1);
+        expect(fetchQuotes).toHaveBeenCalledTimes(2);
+    });
+
+    it('mantiene el aviso conjunto si fallan ambas fuentes', async () => {
+        const valuation = vi.fn().mockResolvedValue({ ok: false });
+        vi.stubGlobal('fetch', valuation);
+        fetchQuotes.mockRejectedValue(new Error('quote transport'));
+        render(await view('AAPL,MSFT'));
+        expect(await screen.findByText('ui.compare.failed')).toBeVisible();
+        expect(screen.getAllByRole('button', { name: 'ui.compare.retry' })).toHaveLength(1);
     });
 });
