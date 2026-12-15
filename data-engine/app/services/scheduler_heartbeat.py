@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -32,10 +33,15 @@ HEARTBEAT_FUTURE_TOLERANCE = timedelta(minutes=5)
 
 _clients: dict[str, Any] = {}
 _clients_lock = threading.Lock()
-# Latch de lectura: si Redis no responde al arrancar, el catch-up semanal
-# se desactiva para este proceso tras el primer fallo (no se paga el
-# timeout por cada job semanal ni en cada build_scheduler de los tests).
-_read_failed = False
+# Enfriamiento de lectura: si Redis no responde, no se paga el timeout por
+# cada job al registrar el scheduler, pero tampoco se desactiva la lectura
+# para toda la vida del proceso. El latch permanente anterior dejaba sin
+# anclaje ni catch-up a todos los jobs si Redis tardaba en estar listo al
+# arrancar (deploy): un job largo (news_refresh, 2 h) reiniciaba su contador
+# en cada reinicio y podia no disparar nunca con deploys frecuentes,
+# degradando readiness por heartbeat_stale_news_refresh (2026-12-15).
+READ_FAILURE_COOLDOWN_SECONDS = 60.0
+_read_failed_until = 0.0
 
 
 def heartbeat_key(job_id: str) -> str:
@@ -91,10 +97,10 @@ def record_job(job_id: str, *, redis_url: str | None = None) -> bool:
 def last_runs(job_ids: list[str], *, redis_url: str | None = None) -> dict[str, datetime | None]:
     """Latidos de varios jobs en una lectura, para readiness.
 
-    Sin el latch de ``last_run``: aquel protege el catch-up semanal de
-    pagar timeouts repetidos, pero aqui un fallo transitorio de Redis al
-    arrancar dejaria el estado publico degradado hasta reiniciar el
-    proceso. Lanza si Redis no responde (el llamador degrada el check);
+    Sin el enfriamiento de ``last_run_state``: aquel protege el registro
+    del scheduler de pagar timeouts repetidos, pero aqui un fallo
+    transitorio de Redis dejaria el estado publico degradado mas tiempo
+    del necesario. Lanza si Redis no responde (el llamador degrada el check);
     un job sin latido o con valor ilegible vale None, nunca una fecha
     inventada.
     """
@@ -115,33 +121,53 @@ def last_runs(job_ids: list[str], *, redis_url: str | None = None) -> dict[str, 
     return result
 
 
-def last_run(job_id: str, *, redis_url: str | None = None) -> datetime | None:
-    """Ultimo latido de un job, o None si no hay / no se puede leer.
+def last_run_state(
+    job_id: str, *, redis_url: str | None = None
+) -> tuple[datetime | None, bool]:
+    """(ultimo latido, lectura fiable) de un job.
 
-    Fail-open como record_job: cualquier fallo devuelve None y activa el
-    latch de lectura. OJO: None significa "no consta ejecucion", no
-    "seguro que no corrio"; el catch-up del scheduler lo trata como
-    no ejecutado solo dentro de su ventana acotada y con actores
-    idempotentes/coalescidos, asi que un duplicado ocasional es el
-    precio de no perder una semana entera.
+    La segunda componente distingue "no consta latido" (lectura OK, clave
+    ausente o ilegible: no hay cadencia que preservar) de "no se pudo leer"
+    (Redis caido o en enfriamiento: la cadencia es desconocida). Quien
+    programa el arranque necesita esa diferencia: ante desconocido, un job
+    largo debe adelantar una corrida escalonada en vez de esperar otro
+    intervalo entero, o cada deploy con Redis aun sin listo lo deja
+    famelico. Fail-open: nunca lanza.
     """
-    global _read_failed
-    if _read_failed:
-        return None
+    global _read_failed_until
+    if time.monotonic() < _read_failed_until:
+        return None, False
     try:
         url = redis_url or get_settings().redis_url
         raw = _client_for(url).get(heartbeat_key(job_id))
         if not raw:
-            return None
+            return None, True
         if isinstance(raw, bytes):
             raw = raw.decode("utf-8", "replace")
         parsed = datetime.fromisoformat(str(raw).strip())
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
+        return (parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)), True
+    except ValueError:
+        # Valor ilegible con lectura OK: no consta latido, sin enfriamiento.
+        return None, True
     except Exception:
-        _read_failed = True
+        _read_failed_until = time.monotonic() + READ_FAILURE_COOLDOWN_SECONDS
         logger.warning(
             "scheduler_heartbeat: no se pudo leer el latido de %s; "
-            "catch-up semanal desactivado en este proceso",
-            job_id, exc_info=True,
+            "lecturas en enfriamiento %.0fs",
+            job_id, READ_FAILURE_COOLDOWN_SECONDS,
+            exc_info=True,
         )
-        return None
+        return None, False
+
+
+def last_run(job_id: str, *, redis_url: str | None = None) -> datetime | None:
+    """Ultimo latido de un job, o None si no hay / no se puede leer.
+
+    OJO: None significa "no consta ejecucion", no "seguro que no corrio";
+    el catch-up del scheduler lo trata como no ejecutado solo dentro de su
+    ventana acotada y con actores idempotentes/coalescidos, asi que un
+    duplicado ocasional es el precio de no perder una semana entera. Para
+    distinguir ausencia de ilegibilidad, ver last_run_state.
+    """
+    seen, _reliable = last_run_state(job_id, redis_url=redis_url)
+    return seen
