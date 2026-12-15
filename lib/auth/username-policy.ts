@@ -32,6 +32,9 @@ const RESERVED = new Set([
   'admin', 'administrador', 'administrator', 'soporte', 'support', 'ayuda', 'help',
   'gerarai', 'root', 'system', 'sistema', 'moderador', 'moderator', 'mod',
   'oficial', 'official', 'equipo', 'team', 'staff', 'null', 'undefined',
+  // Ruta del perfil inversor (/api/community/profiles/following): ese
+  // nombre haría inalcanzable el perfil de quien lo eligiera.
+  'following',
 ]);
 
 const OFFENSIVE = new Set([
