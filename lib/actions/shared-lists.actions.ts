@@ -9,13 +9,14 @@ import type { components } from '@/lib/research/openapi.generated';
 export type SharedList = components['schemas']['SharedListOut'];
 export type FinancialGoal = components['schemas']['GoalOut'];
 
-type Result<T> = { ok: true; data: T } | { ok: false; message?: string };
+type Result<T> = { ok: true; data: T } | { ok: false; message?: string; status?: 401 };
 
 async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
   try {
     await requireAuthenticatedUser();
     return { ok: true, data: await task() };
   } catch (error) {
+    if (error instanceof AppError && error.statusCode === 401) return { ok: false, status: 401 };
     // El motivo del motor viaja al usuario: compartir sin símbolos,
     // sin valores en cartera o con 50 listas activas no es un
     // «no disponible» genérico que no dice qué cambiar.

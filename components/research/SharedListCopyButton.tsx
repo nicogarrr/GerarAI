@@ -17,13 +17,17 @@ export function SharedListCopyButton({ token }: { token: string }) {
         className="inline-flex min-h-11 items-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50"
         onClick={async () => {
           setBusy(true);
-          const result = await copySharedList(token);
-          setBusy(false);
-          setNotice(result.ok
-            ? t('research.sharedLists.copiedToWatchlist', {
-              added: result.data.added, already: result.data.already,
-            })
-            : t('research.sharedLists.unavailable'));
+          setNotice(null);
+          try {
+            const result = await copySharedList(token);
+            setNotice(result.ok
+              ? t('research.sharedLists.copiedToWatchlist', { added: result.data.added, already: result.data.already })
+              : t(result.status === 401 ? 'research.sharedLists.copyRequiresSignIn' : 'research.sharedLists.unavailable'));
+          } catch {
+            setNotice(t('research.sharedLists.unavailable'));
+          } finally {
+            setBusy(false);
+          }
         }}
       >
         {t('research.sharedLists.copyToWatchlist')}
