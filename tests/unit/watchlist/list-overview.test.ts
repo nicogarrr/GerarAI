@@ -148,6 +148,32 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(fx.ratio).toBeNull();
         expect(fx.sanity).toBe('unknown');
     });
+    it('cuarentena: extremo no publicable sin cifra ni ratio, con motivo; dentro de banda visible', () => {
+        for (const fair of [2700, 12]) {
+            const r = fairValueReading({ ...base, fair_value: fair, fair_value_publishable: false, fair_value_source: 'motor_orientativo' }, 100, 'USD');
+            expect(r.kind).toBe('none');
+            expect(r.value).toBeNull();
+            expect(r.ratio).toBeNull();
+            expect(r.margin).toBeNull();
+            expect(r.extreme).toBe(true);
+            expect(r.quarantined).toBe(true);
+            expect(r.reason).toMatch(/cuarentena/);
+        }
+        // Sin precio local manda el ratio del backend también en cuarentena.
+        const backend = fairValueReading({ ...base, fair_value: 2700, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_ratio: 27 }, null, null);
+        expect(backend.quarantined).toBe(true);
+        expect(backend.value).toBeNull();
+        // Orientativo dentro de banda: cifra etiquetada, sin cuarentena.
+        const inside = fairValueReading({ ...base, fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo' }, 100, 'USD');
+        expect(inside).toMatchObject({ kind: 'indicative', value: 90, quarantined: false });
+        // Cabecera: cuarentena = sin valoración con motivo + extremo, no cubierto.
+        const breakdown = valuationBreakdown([
+            { fair_value: 2700, fair_value_publishable: false, fair_value_source: 'motor_orientativo', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 27 },
+            rated('infravalorada'),
+        ]);
+        expect(breakdown).toMatchObject({ total: 2, unrated: 1, indicative: 0, covered: 1, extreme: 1, undervalued: 1 });
+        expect(breakdown.unratedReasons[0].reason).toMatch(/cuarentena/);
+    });
     it('extremo se capa por lado: 12,5x y 0,08x no van como titular preciso', () => {
         expect(extremeRatioSide(12.5)).toBe('above');
         expect(extremeRatioSide(0.08)).toBe('below');
