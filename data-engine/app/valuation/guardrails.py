@@ -408,6 +408,54 @@ def _strong_evidence(result: Mapping[str, Any]) -> tuple[bool, dict[str, Any]]:
     }
 
 
+def _expected_withheld(result: Mapping[str, Any]) -> float | None:
+    """Valor esperado bruto retenido por no positivo, si consta.
+
+    Auditoría 15-dic-2026: un ponderado negativo se retuvo
+    como N/D y aun así el escenario base se usó como valor justo. El
+    bruto viaja en ``trace.expected_value_raw`` (o en la nota de
+    escenario «expected»); sin ese dato no se infiere retención.
+    """
+    trace = result.get("trace")
+    candidates = [result.get("expected_value_raw")]
+    if isinstance(trace, Mapping):
+        candidates.append(trace.get("expected_value_raw"))
+    for candidate in candidates:
+        value = _finite(candidate)
+        if value is not None and value <= 0:
+            return value
+    notes = result.get("scenario_notes")
+    if isinstance(trace, Mapping) and not isinstance(notes, Mapping):
+        notes = trace.get("scenario_notes")
+    if isinstance(notes, Mapping) and notes.get("expected"):
+        # Nota sin bruto: retención declarada, magnitud desconocida.
+        return 0.0
+    return None
+
+
+def _explicit_growth_vs_wacc(result: Mapping[str, Any]) -> tuple[float, float] | None:
+    """(crecimiento explícito, WACC) si el primero supera al segundo.
+
+    Crecer al 33,9 % con un WACC menor no es imposible en la fase
+    explícita, pero sin freno declarado el valor lo decide la
+    perpetuidad: se declara, no se recorta en silencio.
+    """
+    trace = result.get("trace")
+    growth = _finite(result.get("revenue_growth"))
+    wacc = _finite(result.get("wacc"))
+    if isinstance(trace, Mapping):
+        if growth is None:
+            growth = _finite(trace.get("revenue_growth"))
+        semantics = trace.get("growth_semantics")
+        if growth is None and isinstance(semantics, Mapping):
+            growth = _finite(semantics.get("applied_stage1_revenue_growth"))
+        if wacc is None:
+            wacc = _finite(trace.get("wacc"))
+    if growth is None or wacc is None or growth <= wacc:
+        return None
+    return growth, wacc
+
+
 def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
     """Diagnóstico de guardarraíles de un resultado de motor. No muta."""
     price, values = _price_and_values(result)
@@ -467,6 +515,12 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
         "scenario_probabilities_display_percent": display_probabilities_percent(
             probabilities
         ),
+        "expected_withheld_non_positive": _expected_withheld(result),
+        "explicit_growth_above_wacc": (
+            {"growth": pair[0], "wacc": pair[1]}
+            if (pair := _explicit_growth_vs_wacc(result)) is not None
+            else None
+        ),
     }
 
 
@@ -488,7 +542,12 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
     # bajista quede por encima del precio: eso se declara aunque el
     # esperado sea N/D, porque el rango sigue sin acotar la pérdida.
     # El resto de resultados insufficient_data no se ensucia.
-    if _finite(result.get("expected_value")) is None and not guard["bear_above_price"]:
+    if (
+        _finite(result.get("expected_value")) is None
+        and not guard["bear_above_price"]
+        and guard["expected_withheld_non_positive"] is None
+        and guard["explicit_growth_above_wacc"] is None
+    ):
         return result
     result["guardrails"] = guard
     trace = result.get("trace")
@@ -542,6 +601,27 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
         )
         block("scenario_probabilities_invalid")
 
+    if guard["expected_withheld_non_positive"] is not None:
+        raw = guard["expected_withheld_non_positive"]
+        warn(
+            "expected_value_non_positive",
+            "El valor esperado ponderado por escenarios no es positivo"
+            + (f" ({raw:.2f} por acción)" if raw < 0 else "")
+            + " y se retiene como N/D: el escenario base no lo sustituye "
+            "como valor justo, porque ponderar los escenarios es la regla "
+            "declarada y cambiarla en silencio invertiría el veredicto.",
+        )
+        block("expected_value_non_positive")
+    if guard["explicit_growth_above_wacc"] is not None:
+        pair = guard["explicit_growth_above_wacc"]
+        warn(
+            "explicit_growth_above_wacc",
+            f"El crecimiento explícito supuesto ({_pct_es(pair['growth'])}) "
+            f"supera el WACC ({_pct_es(pair['wacc'])}): en la fase explícita "
+            "puede ocurrir en una empresa en rampa, pero el valor queda "
+            "dominado por cuánto se desvanece ese crecimiento antes del "
+            "valor terminal; revisar ese desvanecimiento antes de decidir.",
+        )
     if guard["bear_above_price"]:
         warn(
             "bear_scenario_above_price",
