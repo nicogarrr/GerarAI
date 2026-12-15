@@ -59,7 +59,10 @@ function toDisplayReport(raw: DataRecord | null, i18n: TaxI18n): DataRecord | nu
     if (summary === null || typeof summary !== 'object' || Array.isArray(summary)) return raw;
     const display: DataRecord = { ...(summary as DataRecord) };
     if (raw.generated_at) display.generated_at = raw.generated_at;
-    const humanized = humanizeTaxReport(display, i18n);
+    const filing = raw.filing && typeof raw.filing === 'object' && !Array.isArray(raw.filing)
+        ? raw.filing as DataRecord
+        : null;
+    const humanized = humanizeTaxReport(display, i18n, filing);
     // F183: sin `generated_at` y con `persisted=false` el informe se
     // calculó al vuelo y no está guardado: la fila «Generado» lo declara
     // en lugar de simplemente no existir.
@@ -175,7 +178,7 @@ function summaryText(value: string, i18n: TaxI18n): string {
     return i18n.f.locale === 'en' ? taxText(value, 'en') : value;
 }
 
-function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
+function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecord | null = null): DataRecord {
     const tFn = i18n.t;
     const currency = typeof summary.base_currency === 'string' && summary.base_currency
         ? summary.base_currency
@@ -193,8 +196,10 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
     // ambigua sin resolver, decir "faltan tipos de cambio" miente. Se
     // declaran ambas causas si coexisten.
     const missingFx = Array.isArray(summary.missing_fx) && summary.missing_fx.length > 0;
-    const ambiguousCash = summary.manual_review === true
-        || (Array.isArray(summary.ambiguous_cash) && summary.ambiguous_cash.length > 0);
+    // Solo la lista declara caja ambigua: `manual_review` también se activa
+    // por duplicados/sin clasificar/etc. y atribuirle el N/D a la caja
+    // inventaba la causa.
+    const ambiguousCash = Array.isArray(summary.ambiguous_cash) && summary.ambiguous_cash.length > 0;
     const overSold = Array.isArray(summary.over_sell) ? summary.over_sell.map(String) : [];
     const costUnknown = Array.isArray(summary.cost_unknown) ? summary.cost_unknown.map(String) : [];
     const nullReason = [
@@ -205,11 +210,31 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
         ambiguousCash ? tFn('taxes.values.reasonAmbiguousCash') : null,
         missingFx ? tFn('taxes.values.reasonMissingFx') : null,
     ].filter(Boolean).join(tFn('taxes.values.reasonJoin'));
-    const nullLabel = nullReason ? `${i18n.t('common.na')} (${nullReason})` : i18n.t('common.na');
+    // N/D nunca mudo: un informe guardado antiguo (p. ej. de octubre) puede
+    // traer totales nulos sin las listas que hoy explican la causa; sin
+    // motivo tras la (i) el usuario no sabe si falta un dato o hay que
+    // regenerar el informe.
+    const nullLabel = `${i18n.t('common.na')} (${nullReason || tFn('taxes.values.reasonNotComputed')})`;
     const display: DataRecord = {};
     for (const [key, value] of Object.entries(summary)) {
         const label = humanizeKey(key, tFn);
-        if (moneyKeys.has(key)) {
+        if (key === 'fiscal_year') {
+            // Un ejercicio no es una cantidad: como número, el detalle lo
+            // agrupaba con separador de miles («2.026»).
+            display[label] = value === null || value === undefined ? i18n.t('common.na') : String(value);
+        } else if (key === 'manual_review') {
+            // Mismo conteo que la tarjeta de preparación y la cola del
+            // asistente (manualReviewCount): el booleano del resumen excluye
+            // ventas descubiertas, coste desconocido, FX, coste 0 y las
+            // revisiones de filing, y el detalle decía «No» con 7 puntos
+            // en revisión en la tarjeta.
+            const reviewCount = manualReviewCount(summary, filing);
+            display[label] = reviewCount > 0
+                ? tFn('taxes.cockpit.checkManualReviewIssues', { count: reviewCount })
+                : value === true
+                    ? tFn('taxes.values.yes')
+                    : tFn('taxes.values.no');
+        } else if (moneyKeys.has(key)) {
             display[label] = value === null || value === undefined
                 ? nullLabel
                 : i18n.f.formatMoney(value as number | string, currency);
@@ -266,11 +291,23 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n): DataRecord {
         } else if (key === 'method') {
             display[label] = ({ fifo: tFn('taxes.values.methodFifo') } as Record<string, string>)[String(value).toLowerCase()] ?? String(value);
         } else if (key === 'generated_at') {
-            display[label] = i18n.f.formatUserDateTime(value as string);
+            // Sin fecha válida no hay fila «Generado: N/D» en la cabecera:
+            // el estado (guardado/al vuelo/desactualizado) ya se declara
+            // aparte y un N/D ahí no aporta nada.
+            if (typeof value === 'string' && value && !Number.isNaN(Date.parse(value))) {
+                display[label] = i18n.f.formatUserDateTime(value);
+            }
         } else if (typeof value === 'boolean') {
             display[label] = value ? tFn('taxes.values.yes') : tFn('taxes.values.no');
         } else {
             display[label] = value;
+        }
+    }
+    if (!('manual_review' in summary)) {
+        const reviewCount = manualReviewCount(summary, filing);
+        if (reviewCount > 0) {
+            display[tFn('taxes.labels.manualReview')] =
+                tFn('taxes.cockpit.checkManualReviewIssues', { count: reviewCount });
         }
     }
     return display;
