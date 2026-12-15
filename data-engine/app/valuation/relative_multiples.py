@@ -193,15 +193,19 @@ class MultipleReading:
 
 
 def enterprise_value(
-    *, price: float, shares: float, total_debt: float, cash: float
+    *, price: float, shares: float, total_debt: float | None = None,
+    cash: float | None = None, net_debt: float | None = None,
 ) -> float:
-    """``EV = market cap + total debt - cash``.
+    """``EV = market cap + net debt`` (canonical debt definition).
 
-    Same expression as ``HistoricalValuationService`` (which computes
-    ``market_cap + debt - cash``). Debt and cash are **required**: a missing
-    debt fact is not zero debt, and defaulting it to 0.0 would produce an
-    enterprise value equal to the market cap and then a multiple that looks
-    cheap purely because the debt was ignored.
+    ``net_debt`` is the single bridge every model must agree on
+    (``total_debt - cash_and_equivalents`` at one balance-sheet close, the
+    snapshot derivation). When only the split is known it is computed from
+    it; when only the net figure is known (UBER, dic-2026: the net-debt fact
+    existed while total debt and cash came from different closes) the EV
+    multiple is still calculable and must not come out N/D. If both are
+    given and disagree, that is two debt definitions in one call: refuse
+    instead of picking one silently. A missing debt fact is not zero debt.
     """
     if shares <= 0:
         raise RelativeMultipleError(
@@ -213,7 +217,25 @@ def enterprise_value(
             "positive_market_price",
             f"price is {price}: a relative multiple on a non-positive price is not a multiple.",
         )
-    return price * shares + total_debt - cash
+    if net_debt is not None and total_debt is not None and cash is not None:
+        split = total_debt - cash
+        if abs(split - net_debt) > max(1.0, abs(net_debt) * 0.01):
+            raise RelativeMultipleError(
+                "net_debt_definition_conflict",
+                f"net_debt {net_debt} disagrees with total_debt - cash {split}: "
+                "two debt definitions, no enterprise value until they reconcile.",
+            )
+    bridge = net_debt if net_debt is not None else (
+        total_debt - cash if total_debt is not None and cash is not None else None
+    )
+    if bridge is None or not math.isfinite(bridge):
+        raise RelativeMultipleError(
+            "net_debt",
+            "An enterprise value needs net_debt, or total_debt AND "
+            "cash_and_equivalents from the same close: unknown leverage is "
+            "not zero leverage.",
+        )
+    return price * shares + bridge
 
 
 def derive_multiple(
@@ -224,6 +246,7 @@ def derive_multiple(
     fundamentals: dict[str, float],
     total_debt: float | None = None,
     cash: float | None = None,
+    net_debt: float | None = None,
 ) -> MultipleReading:
     """Derive one multiple for one company from its price and fundamentals.
 
@@ -266,15 +289,15 @@ def derive_multiple(
             status="not_meaningful",
             reason=f"{denominator_metric} is {denominator:.4f}: not a usable denominator.",
         )
-    if spec["requires_debt"] and (total_debt is None or cash is None):
+    if spec["requires_debt"] and net_debt is None and (total_debt is None or cash is None):
         return MultipleReading(
             kind=kind,
             value=None,
             status="missing_denominator",
             reason=(
-                "An enterprise-value multiple needs total_debt AND "
-                "cash_and_equivalents: a missing debt fact is unknown "
-                "leverage, not zero leverage."
+                "An enterprise-value multiple needs net_debt, or "
+                "total_debt AND cash_and_equivalents: a missing debt fact "
+                "is unknown leverage, not zero leverage."
             ),
         )
     if spec["side"] == "equity":
@@ -288,9 +311,9 @@ def derive_multiple(
         numerator = price if spec["denominator_basis"] == "per_share" else price * shares
         value = numerator / denominator
     else:
-        assert total_debt is not None and cash is not None
         value = enterprise_value(
-            price=price, shares=shares, total_debt=total_debt, cash=cash
+            price=price, shares=shares, total_debt=total_debt, cash=cash,
+            net_debt=net_debt,
         ) / denominator
     if not math.isfinite(value):
         return MultipleReading(
@@ -471,6 +494,7 @@ def implied_value(
     shares: float,
     total_debt: float | None = None,
     cash: float | None = None,
+    net_debt: float | None = None,
 ) -> float:
     """Value per share obtained by applying a peer multiple to own fundamentals.
 
@@ -479,7 +503,9 @@ def implied_value(
     * equity-side ``P/E``:    ``price = multiple * eps``
     * equity-side ``P/B``:    ``price = multiple * book_value / shares``
     * equity-side ``P/FCF``:  ``price = multiple * free_cash_flow / shares``
-    * enterprise-side:        ``price = (multiple * denominator - debt + cash) / shares``
+    * enterprise-side:        ``price = (multiple * denominator - net_debt) / shares``
+      (``net_debt = total_debt - cash`` at one close; either form is accepted,
+      both together must agree -- see :func:`enterprise_value`)
 
     Two failure modes are refusals, not numbers:
 
@@ -526,13 +552,25 @@ def implied_value(
         if spec["denominator_basis"] == "per_share":
             return peer_multiple * denominator
         return peer_multiple * denominator / shares
-    if total_debt is None or cash is None:
+    if net_debt is not None and total_debt is not None and cash is not None:
+        split = total_debt - cash
+        if abs(split - net_debt) > max(1.0, abs(net_debt) * 0.01):
+            raise RelativeMultipleError(
+                "net_debt_definition_conflict",
+                f"net_debt {net_debt} disagrees with total_debt - cash {split}: "
+                "two debt definitions, no implied price until they reconcile.",
+            )
+    bridge = net_debt if net_debt is not None else (
+        total_debt - cash if total_debt is not None and cash is not None else None
+    )
+    if bridge is None or not math.isfinite(bridge):
         raise RelativeMultipleError(
             "net_debt",
-            f"An implied {kind} needs total_debt AND cash_and_equivalents to "
-            "convert an enterprise value into an equity value.",
+            f"An implied {kind} needs net_debt, or total_debt AND "
+            "cash_and_equivalents, to convert an enterprise value into an "
+            "equity value.",
         )
-    return (peer_multiple * denominator - total_debt + cash) / shares
+    return (peer_multiple * denominator - bridge) / shares
 
 
 def relative_diagnostics(
