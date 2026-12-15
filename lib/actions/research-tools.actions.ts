@@ -807,6 +807,8 @@ export async function searchResearchLibrary(input: {
   ticker?: string;
   entityTypes?: string;
   sourceTypes?: string;
+  docType?: string;
+  docLang?: string;
   statuses?: string;
   collectionId?: number;
   dateFrom?: string;
@@ -828,6 +830,8 @@ export async function searchResearchLibrary(input: {
       ticker: input.ticker?.trim().toUpperCase() || null,
       entity_types: csv(input.entityTypes),
       source_types: csv(input.sourceTypes),
+      document_types: csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']),
+      document_language: input.docLang === 'es' || input.docLang === 'en' ? input.docLang : null,
       statuses: csv(input.statuses),
       collection_id: input.collectionId || null,
       date_from: input.dateFrom || null,
@@ -836,7 +840,17 @@ export async function searchResearchLibrary(input: {
       include_vector: input.includeVector !== false,
     }),
   });
-  return toUniversalSearchResponse(raw);
+  const result = toUniversalSearchResponse(raw);
+  // Un backend anterior ignora campos que no reconoce. No mostrar resultados
+  // sin filtrar bajo filtros activos durante una actualización escalonada.
+  const wantedTypes = csv(KNOWLEDGE_TYPE_FILTERS[input.docType ?? '']).sort();
+  const wantedLang = input.docLang === 'es' || input.docLang === 'en' ? input.docLang : null;
+  const actualTypes = result.filters?.document_types;
+  if ((wantedTypes.length && (!Array.isArray(actualTypes) || JSON.stringify(actualTypes) !== JSON.stringify(wantedTypes)))
+    || (wantedLang && result.filters?.document_language !== wantedLang)) {
+    throw new Error('El motor de búsqueda no confirmó los filtros de Biblioteca.');
+  }
+  return result;
 }
 
 function criteriaFromForm(formData: FormData): ScreenCriterion[] {

@@ -152,7 +152,7 @@ def test_ensure_collection_crea_coleccion_e_indices_si_falta(monkeypatch):
     client = _FakeQdrantClient(collections=[])
     idx._ensure_collection(client)
     assert client.created_collections[0][0] == "portfolio_research_documents"
-    assert client.created_indexes == ["tenant_id", "ticker", "entity_type", "public_shared"]
+    assert client.created_indexes == ["tenant_id", "ticker", "entity_type", "public_shared", "knowledge_document_id"]
 
 
 def test_ensure_payload_indexes_solo_crea_los_que_faltan(monkeypatch):
@@ -162,7 +162,7 @@ def test_ensure_payload_indexes_solo_crea_los_que_faltan(monkeypatch):
         payload_schema={"tenant_id": object()},
     )
     idx._ensure_payload_indexes(client, "portfolio_research_documents")
-    assert client.created_indexes == ["ticker", "entity_type", "public_shared"]
+    assert client.created_indexes == ["ticker", "entity_type", "public_shared", "knowledge_document_id"]
 
 
 def test_query_filter_siempre_incluye_tenant(monkeypatch):
@@ -190,6 +190,18 @@ def test_query_filter_include_public_es_tenant_or_publico(monkeypatch):
     public = idx._query_filter(None, None, include_public=True)
     assert [c.key for c in public.must] == ["public_shared"]
     assert public.should is None
+
+
+def test_query_filter_adds_knowledge_document_ids_without_replacing_tenant(monkeypatch):
+    index = _index(monkeypatch)
+    query_filter = index._query_filter(
+        None, 7, entity_type="knowledge_chunk", knowledge_document_ids=[3, 12],
+    )
+    assert {condition.key: condition.match.model_dump() for condition in query_filter.must} == {
+        "tenant_id": {"value": 7},
+        "entity_type": {"value": "knowledge_chunk"},
+        "knowledge_document_id": {"any": [3, 12]},
+    }
 
 
 @pytest.fixture
