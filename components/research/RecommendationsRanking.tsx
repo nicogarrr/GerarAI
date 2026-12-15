@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
 import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, isExtremeUpside, SCORE_COMPONENT_MAX, studyBlocker, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { safetyMarginFromUpside } from '@/lib/research/fair-value-gap';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque: la tabla única vive en lib/research/recommendations. */
@@ -215,6 +216,11 @@ export function RecommendationsRanking({
         const mainGap = rawGap && rawGap.toLowerCase() !== what.toLowerCase() ? rawGap : null;
         const hasMissingData = rec.missing_data.some((entry) => stripMissingTag(entry).trim().length > 0);
         const notPublishable = valuationNotPublishable(rec);
+        // Margen equivalente del MISMO V/P (conversión canónica
+        // lib/research/fair-value-gap): es la cifra que el screener
+        // publica como margen de seguridad (V−P)/V. Sin él, +196,8 %
+        // aquí y +66,3 % allí se leían como cifras contradictorias.
+        const marginEquivalent = notPublishable ? null : safetyMarginFromUpside(rec.upside_pct);
         const shownScore = decisionScore(rec);
         // Leyenda sin bloques a cero: diez etiquetas por fila, la mayoría
         // «0/5», era ruido; la cobertura y el hueco principal ya dicen lo
@@ -267,6 +273,14 @@ export function RecommendationsRanking({
                 <span className="text-sm text-gray-300">
                   {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
                   {t('recommendations.row.vsFairValue')}
+                  {marginEquivalent !== null ? (
+                    <span className="text-gray-400">
+                      {' · '}
+                      {t('recommendations.row.marginOfSafety', {
+                        value: `${marginEquivalent < -1 ? '≤ ' : ''}${fmt.formatPercent(Math.max(marginEquivalent, -1), { digits: 1, signDisplay: 'always' })}`,
+                      })}
+                    </span>
+                  ) : null}
                   {isExtremeUpside(rec) ? (
                     <span className="ml-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-200 ring-1 ring-inset ring-amber-500/30">
                       {t('recommendations.row.extremeIndicative')}
