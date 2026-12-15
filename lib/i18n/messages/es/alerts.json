@@ -443,5 +443,27 @@
     "invalid": "Revisa los valores: la media larga debe tener más sesiones que la corta.",
     "symbolRequired": "Escribe el símbolo de la empresa antes de crear la alerta.",
     "symbolInvalid": "Ese símbolo no es válido: usa el ticker de la empresa, por ejemplo AAPL."
+  },
+  "backlog": {
+    "title": "Qué cambió",
+    "requiresAction": "{count} por revisar hoy (Crítica ×{critical} · Alta ×{high}): requiere acción.",
+    "noAction": "Nada urgente: ninguna crítica ni alta por revisar hoy.",
+    "grouped": "{count} copias del mismo hecho ya están agrupadas en un solo aviso.",
+    "archiveButton": "Archivar avisos antiguos",
+    "archiveHint": "Solo avisos de más de {days} días ya en baja o informativos. Quedan en el historial; ninguna crítica ni alta se archiva.",
+    "archiveConfirmTitle": "Archivar avisos antiguos",
+    "archiveConfirm": "Se archivarán los avisos de más de {days} días ya en baja o informativos ({count} hechos agrupados, con sus copias). Seguirán en el historial y ninguna crítica ni alta se tocará.",
+    "archiveDone": "{count} avisos archivados. Siguen en el historial.",
+    "archiveError": "No se pudieron archivar los avisos. Inténtalo de nuevo.",
+    "rulesSummary": "Reglas activas: {total} ({mine} tuyas · {automatic} automáticas).",
+    "pauseAutomatic": "Pausar automáticas 30 días",
+    "pauseConfirmTitle": "Pausar reglas automáticas",
+    "pauseConfirm": "Se pausarán {count} reglas automáticas durante 30 días. Tus reglas no se tocan y podrás reactivarlas en bloque.",
+    "pauseDone": "{count} reglas automáticas pausadas durante 30 días.",
+    "resumeAutomatic": "Reactivar pausadas en bloque ({count})",
+    "resumeDone": "{count} reglas automáticas reactivadas.",
+    "rulesError": "No se pudo completar la acción sobre las reglas. Inténtalo de nuevo.",
+    "confirm": "Confirmar",
+    "cancel": "Cancelar"
   }
 }
