@@ -12,6 +12,7 @@ import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-co
 import { useFormat, useT } from '@/lib/i18n/client';
 import { EmptyState } from '@/components/ui/empty-state';
 import UsernameForm from '@/components/settings/UsernameForm';
+import { investorProfileHref } from '@/components/research/InvestorProfilePanel';
 
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -303,7 +304,15 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
         <li key={post.id} className="py-4 first:pt-0 [overflow-wrap:anywhere]">
           <article aria-label={t('research.forum.by', { name: post.author })}>
             <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="text-sm font-semibold text-teal-300">@{post.author}
+              <span className="text-sm font-semibold text-teal-300">
+                {post.author ? (
+                  <Link
+                    href={investorProfileHref(post.author)} prefetch={false}
+                    className="inline-flex min-h-11 items-center hover:text-teal-200 [overflow-wrap:anywhere]"
+                  >
+                    @{post.author}
+                  </Link>
+                ) : null}
                 {post.author_points > 0 && (
                   <span className="ml-2 font-normal text-gray-400">
                     {t('research.community.myPoints', {
