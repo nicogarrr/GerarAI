@@ -1,8 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
 
 const noop = () => {};
+
+const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+function setClipboard(value: { writeText: (text: string) => Promise<void> } | undefined) {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, writable: true, value });
+}
+afterEach(() => {
+    if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+});
 
 function filing(overrides: Record<string, unknown> = {}) {
     return {
@@ -174,7 +183,7 @@ describe('FilingSection con datos', () => {
 
     it('agrupa las casillas por seccion de Renta Web y permite copiar cada casilla', async () => {
         const writeText = vi.fn().mockResolvedValue(undefined);
-        Object.assign(navigator, { clipboard: { writeText } });
+        setClipboard({ writeText });
         renderFiling(filing());
 
         expect(screen.getByText(/Ganancias y pérdidas patrimoniales/)).toBeInTheDocument();
@@ -184,7 +193,31 @@ describe('FilingSection con datos', () => {
         const copyBtn = screen.getByRole('button', { name: /Copiar 0328 · Transmisión global/i });
         fireEvent.click(copyBtn);
         expect(writeText).toHaveBeenCalledWith('12345,67');
-        expect(await screen.findByText('Copiado')).toBeInTheDocument();
+        expect(await within(copyBtn).findByText('Copiado')).toBeInTheDocument();
+    });
+
+    it('no confirma un copiado imposible si el navegador no expone el portapapeles', async () => {
+        setClipboard(undefined);
+        renderFiling(filing());
+        const button = screen.getByRole('button', { name: /Copiar 0328 · Transmisión global/i });
+        fireEvent.click(button);
+        expect(await screen.findByText('No se pudo copiar')).toBeVisible();
+        expect(within(button).queryByText('Copiado')).not.toBeInTheDocument();
+        expect(within(button.parentElement!.parentElement!).getByText(/12\.345,67\s*€/u)).toBeVisible();
+    });
+
+    it('una denegación es visible y un nuevo intento confirmado limpia el aviso', async () => {
+        const writeText = vi.fn().mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError')).mockResolvedValueOnce(undefined);
+        setClipboard({ writeText });
+        renderFiling(filing());
+        const button = screen.getByRole('button', { name: /Copiar 0328 · Transmisión global/i });
+        fireEvent.click(button);
+        expect(await screen.findByText('No se pudo copiar')).toHaveAttribute('role', 'status');
+        expect(within(button).queryByText('Copiado')).not.toBeInTheDocument();
+        fireEvent.click(button);
+        expect(await within(button).findByText('Copiado')).toBeVisible();
+        expect(screen.queryByText('No se pudo copiar')).not.toBeInTheDocument();
+        expect(writeText.mock.calls).toEqual([['12345,67'], ['12345,67']]);
     });
 
     it('no muestra boton copiar cuando la casilla es N/D o pendiente de TME', () => {
