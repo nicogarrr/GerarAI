@@ -93,6 +93,15 @@ export const getScreenerStocksReal = cache(
   },
 );
 
+/** Tope de la lectura del screener: sin él caía en el presupuesto global
+ * (15 s + reintento tras timeout) y en frío la pantalla tardaba >25 s para
+ * enseñar 0/35 y luego 9/35. Con tope y sin reintento resuelve a último
+ * bueno fechado o a estado declarado, nunca a esqueleto sin fin. */
+export const SCREENER_READ_TIMEOUT_MS = 8_000;
+const SCREENER_LAST_GOOD_TTL_MS = 30 * 60_000;
+type ScreenerLastGood = { rows: RealScreenerRow[]; universeSize: number | null; at: number };
+const screenerLastGood = new Map<string, ScreenerLastGood>();
+
 /** Versión con estado: además de las filas devuelve `refreshing` (carga fría
  *  con refresco en vuelo, distinto de «filtro sin resultados») y el tamaño
  *  del universo seguido, para que la pantalla declare su alcance real. */
@@ -102,6 +111,8 @@ export const getScreenerStocksRealWithStatus = cache(
     refreshing: boolean;
     unavailable: boolean;
     universeSize: number | null;
+    /** Fecha (ISO) si rows es la última lectura buena, no una vigente. */
+    staleAsOf?: string | null;
   }> => {
     await requireAuthenticatedUser();
     const params = new URLSearchParams();
@@ -113,10 +124,23 @@ export const getScreenerStocksRealWithStatus = cache(
     }
     params.set('limit', String(filters.limit ?? 25));
     const qs = params.toString();
-    const data = await researchRequest<RealScreenerResponse>(
-      `/api/screeners/real${qs ? `?${qs}` : ''}`,
-      { cache: 'no-store' },
-    );
+    const lastGood = () => {
+      const hit = screenerLastGood.get(qs);
+      if (!hit) return null;
+      if (Date.now() - hit.at > SCREENER_LAST_GOOD_TTL_MS) { screenerLastGood.delete(qs); return null; }
+      return hit;
+    };
+    let data: RealScreenerResponse;
+    try {
+      data = await researchRequest<RealScreenerResponse>(
+        `/api/screeners/real${qs ? `?${qs}` : ''}`,
+        { cache: 'no-store', timeoutMs: SCREENER_READ_TIMEOUT_MS, retryOnTimeout: false },
+      );
+    } catch (error) {
+      const hit = lastGood();
+      if (!hit) throw error;
+      return { rows: hit.rows, refreshing: false, unavailable: false, universeSize: hit.universeSize, staleAsOf: new Date(hit.at).toISOString() };
+    }
     const rows = data?.screener ?? [];
     const refreshing = data?.refreshing === true;
     // Sin filas y sin refresh en vuelo: el proveedor no tiene datos. No se
@@ -148,7 +172,15 @@ export const getScreenerStocksRealWithStatus = cache(
         priceRegisteredAt: d.registeredAt,
       };
     });
-    return { rows: mapped, refreshing, unavailable, universeSize };
+    if (mapped.length > 0) {
+      screenerLastGood.set(qs, { rows: mapped, universeSize, at: Date.now() });
+      return { rows: mapped, refreshing, unavailable, universeSize, staleAsOf: null };
+    }
+    // Frío sin filas (refresco en vuelo o proveedor caído): la última
+    // lectura buena fechada antes que un 0/total que parece vacío real.
+    const hit = (refreshing || unavailable) ? lastGood() : null;
+    if (hit) return { rows: hit.rows, refreshing, unavailable: false, universeSize: hit.universeSize, staleAsOf: new Date(hit.at).toISOString() };
+    return { rows: mapped, refreshing, unavailable, universeSize, staleAsOf: null };
   },
 );
 
@@ -279,5 +311,5 @@ export async function getSavedScreenerEngines(): Promise<
   await requireAuthenticatedUser();
   return researchRequest<
     Array<{ id: number; name: string; description: string; alerts_enabled: boolean; last_run_at: string | null }>
-  >('/api/screeners/screens', { cache: 'no-store' });
+  >('/api/screeners/screens', { cache: 'no-store', timeoutMs: SCREENER_READ_TIMEOUT_MS, retryOnTimeout: false });
 }
