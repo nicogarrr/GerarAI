@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { cappedValuationPoints, decisionScore, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
@@ -73,13 +73,22 @@ export { decisionScore };
 /** Ranking por puntuación decisoria; lo que no pasa la puerta va tras lo
  *  publicable y vigente (orientación, no decisión), sin base al final. */
 export function sortRecommendations(items: RankingItem[]): RankingItem[] {
-  return [...items].sort(
+  const confidence = (r: RankingItem) =>
+    Number.isFinite(r.confidence) ? Math.min(1, Math.max(0, r.confidence)) : -1;
+  return dedupeRankingItems(items).sort(
     (a, b) =>
       Number(valuationNotPublishable(a)) - Number(valuationNotPublishable(b)) ||
       (decisionScore(b) ?? -1) - (decisionScore(a) ?? -1) ||
-      b.confidence - a.confidence ||
+      confidence(b) - confidence(a) ||
       a.ticker.localeCompare(b.ticker),
   );
+}
+
+/** Puntos de un bloque acotados a su máximo: ni negativos ni 999 %. */
+function blockPoints(rec: RankingItem, block: ScoreBlock): number {
+  if (block === 'valoracion') return cappedValuationPoints(rec);
+  const raw = rec.score_components?.[block] ?? 0;
+  return Number.isFinite(raw) ? Math.min(SCORE_BLOCK_MAX[block], Math.max(0, raw)) : 0;
 }
 
 function stripMissingTag(entry: string): string {
@@ -168,8 +177,12 @@ export function RecommendationsRanking({
       {slice.items.map((rec) => {
         const origin = origins[rec.ticker];
         const components = rec.score_components ?? {};
-        const blocksPresent = rec.confidence_blocks_present;
-        const blocksTotal = rec.confidence_blocks_total ?? 10;
+        // Cobertura sin duplicados y sin pasar del total declarado.
+        const blocksTotalRaw = rec.confidence_blocks_total ?? 10;
+        const blocksTotal = Number.isInteger(blocksTotalRaw) && blocksTotalRaw > 0 ? blocksTotalRaw : 10;
+        const blocksPresent = rec.confidence_blocks_present === undefined
+          ? undefined
+          : [...new Set(rec.confidence_blocks_present)].slice(0, blocksTotal);
         const capReason =
           rec.confidence_cap_reason === 'stale_fair_value'
             ? t('recommendations.row.capStale')
@@ -179,8 +192,11 @@ export function RecommendationsRanking({
                 ? t('recommendations.row.capNotPlausible')
                 : null;
         const verdict = effectiveVerdict(rec);
-        const fairDate = rec.fair_value?.as_of ? rec.fair_value.as_of.slice(0, 10) : null;
-        const priceDate = rec.price_as_of ? rec.price_as_of.slice(0, 10) : null;
+        // Solo fechas reales y no futuras se enseñan; una imposible se
+        // lee como no declarada, no se pinta tal cual.
+        const fairDate = declaredIsoDate(rec.fair_value?.as_of);
+        const priceDate = declaredIsoDate(rec.price_as_of);
+        const thesisDate = declaredIsoDate(rec.thesis_as_of);
         const mainGap = rec.missing_data.length > 0 ? stripMissingTag(rec.missing_data[0]) : null;
         const notPublishable = valuationNotPublishable(rec);
         const shownScore = decisionScore(rec);
@@ -231,7 +247,8 @@ export function RecommendationsRanking({
                     present: blocksPresent.length,
                     total: blocksTotal,
                   })}
-                  {capReason !== null && rec.confidence_cap !== null && rec.confidence_cap !== undefined ? (
+                  {capReason !== null && rec.confidence_cap !== null && rec.confidence_cap !== undefined &&
+                   Number.isFinite(rec.confidence_cap) && rec.confidence_cap >= 0 && rec.confidence_cap <= 1 ? (
                     <>
                       {' · '}
                       {t('recommendations.row.capPrefix')}{' '}
@@ -252,6 +269,10 @@ export function RecommendationsRanking({
               {priceDate !== null
                 ? t('recommendations.row.priceAsOf', { date: priceDate })
                 : t('recommendations.row.priceDateMissing')}
+              {' · '}
+              {thesisDate !== null
+                ? t('recommendations.row.thesisAsOf', { date: thesisDate })
+                : t('recommendations.row.thesisDateMissing')}
             </p>
             {shownScore !== null && Object.keys(components).length > 0 ? (
               <div className="mt-3">
@@ -261,7 +282,7 @@ export function RecommendationsRanking({
                   aria-label={`${shownScore}/${rec.score_max}`}
                 >
                   {SCORE_BLOCK_ORDER.map((block) => {
-                    const points = block === 'valoracion' ? cappedValuationPoints(rec) : components[block] ?? 0;
+                    const points = blockPoints(rec, block);
                     if (points <= 0) return null;
                     return (
                       <span
@@ -283,7 +304,7 @@ export function RecommendationsRanking({
                           : rec.fair_value?.publishable === true && rec.fair_value.stale === false
                             ? t('recommendations.row.valuationNotPlausible')
                             : t('recommendations.row.valuationNotPublishable')
-                        : `${block === 'valoracion' ? cappedValuationPoints(rec) : components[block] ?? 0}/${SCORE_BLOCK_MAX[block]}`}
+                        : `${blockPoints(rec, block)}/${SCORE_BLOCK_MAX[block]}`}
                     </span>
                   ))}
                 </p>
