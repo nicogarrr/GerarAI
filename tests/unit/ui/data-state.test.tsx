@@ -20,12 +20,12 @@ describe('DataState: carga, error, vacío y dato viejo no se confunden', () => {
 
   it('error dice que la lectura falló (no «sin datos») y ofrece reintento', () => {
     const onRetry = vi.fn();
-    renderInMode('avanzado', <DataState kind="error" onRetry={onRetry} />);
+    renderInMode('experto', <DataState kind="error" onRetry={onRetry} />);
     expect(screen.getByRole('alert')).toHaveTextContent('No se pudieron cargar los datos');
     expect(screen.getByText(/no significa que no haya datos/)).toBeInTheDocument();
     screen.getByRole('button', { name: /Reintentar/ }).click();
     expect(onRetry).toHaveBeenCalledTimes(1);
-    // En avanzado no se repite la explicación básica.
+    // En experto no se repite la explicación básica.
     expect(screen.queryByText(/Un error de carga no es lo mismo/)).not.toBeInTheDocument();
   });
 
@@ -37,7 +37,7 @@ describe('DataState: carga, error, vacío y dato viejo no se confunden', () => {
 
   it('dato viejo avisa encima del dato, con procedencia, antigüedad y reintento', () => {
     renderInMode(
-      'avanzado',
+      'experto',
       <DataState
         kind="stale"
         onRetry={() => {}}
@@ -61,7 +61,7 @@ describe('DataState: carga, error, vacío y dato viejo no se confunden', () => {
 
 describe('ProvenanceLine', () => {
   it('sin fecha ni fuente lo declara, no lo omite ni lo inventa', () => {
-    renderInMode('avanzado', <ProvenanceLine provenance="SIN_DATOS" />);
+    renderInMode('experto', <ProvenanceLine provenance="SIN_DATOS" />);
     expect(screen.getByText('SIN DATOS')).toBeInTheDocument();
     expect(screen.getByText('Fuente no declarada')).toBeInTheDocument();
     expect(screen.getByText('fecha no consta')).toBeInTheDocument();
@@ -69,13 +69,13 @@ describe('ProvenanceLine', () => {
 
   it('una fecha futura se declara como tal', () => {
     renderInMode(
-      'avanzado',
+      'experto',
       <ProvenanceLine asOf="2027-01-01T00:00:00Z" now={NOW} source="Proveedor" />,
     );
     expect(screen.getByText(/fecha futura/)).toBeInTheDocument();
   });
 
-  it('en principiante explica la etiqueta; en avanzado no', () => {
+  it('en principiante explica la etiqueta; en experto no', () => {
     const { unmount } = renderInMode(
       'principiante',
       <ProvenanceLine asOf="2026-12-14T11:00:00Z" explain now={NOW} provenance="INFERIDO" source="Cálculo propio" />,
@@ -85,7 +85,7 @@ describe('ProvenanceLine', () => {
     expect(screen.getByText(/La etiqueta dice de dónde sale el dato/)).toBeInTheDocument();
     unmount();
     renderInMode(
-      'avanzado',
+      'experto',
       <ProvenanceLine asOf="2026-12-14T11:00:00Z" explain now={NOW} provenance="INFERIDO" source="Cálculo propio" />,
     );
     expect(screen.queryByText(/La etiqueta dice de dónde sale el dato/)).not.toBeInTheDocument();
@@ -93,7 +93,7 @@ describe('ProvenanceLine', () => {
 
   it('solo enlaza fuentes https', () => {
     renderInMode(
-      'avanzado',
+      'experto',
       <ProvenanceLine asOf="2026-12-14T11:00:00Z" href="http://example.com" now={NOW} source="X" />,
     );
     expect(screen.queryByRole('link', { name: 'Ver fuente' })).not.toBeInTheDocument();
