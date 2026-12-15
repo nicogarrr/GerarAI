@@ -59,7 +59,14 @@ export function clearPrivateViewsOnSignOut(): void {
     invalidate();
 }
 
-export type PrivateView = 'alerts' | 'knowledge' | 'plan' | 'recommendations';
+export type PrivateView =
+    | 'alerts'
+    | 'knowledge'
+    | 'plan'
+    | 'recommendations'
+    // Último dato bueno por pantalla motor y ruta exacta
+    // (lib/cache/last-good.ts). Misma memoria volátil por usuario.
+    | `last-good:${string}`;
 export type PrivateViewScope = ReturnType<typeof createPrivateViewScope>;
 
 /** Created once by each authenticated shell. A revoked scope never reopens. */
@@ -87,8 +94,8 @@ export function createPrivateViewScope(userId: string) {
             }
             return entry.value;
         },
-        write(key: PrivateView, uid: string, value: unknown): void {
-            if (uid === userId && active()) entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+        write(key: PrivateView, uid: string, value: unknown, entryTtlMs: number = ttlMs): void {
+            if (uid === userId && active()) entries.set(key, { value, expiresAt: Date.now() + entryTtlMs });
         },
         remove(key: PrivateView, uid: string): void { if (uid === userId && active()) entries.delete(key); },
         revoke(): void { revoked = true; entries.clear(); },

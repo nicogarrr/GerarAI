@@ -21,6 +21,7 @@ export function StaleDataBanner({
     retryLabel,
     retryHref,
     onRetry,
+    retryDisabled,
 }: {
     /** Texto ya traducido con la fecha de la copia («Datos del …»). */
     cachedAtText: string;
@@ -30,6 +31,8 @@ export function StaleDataBanner({
     retryHref?: string;
     /** Reintento en cliente; si viene, manda sobre `router.refresh()`. */
     onRetry?: () => void;
+    /** Reintento en curso: botón bloqueado hasta que la lectura responda o venza. */
+    retryDisabled?: boolean;
 }) {
     const router = useRouter();
     return (
@@ -52,7 +55,9 @@ export function StaleDataBanner({
                     </a>
                 ) : (
                     <Button
+                        aria-busy={retryDisabled || undefined}
                         className="min-h-[44px]"
+                        disabled={retryDisabled}
                         onClick={onRetry ?? (() => router.refresh())}
                         type="button"
                     >

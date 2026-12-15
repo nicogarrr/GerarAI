@@ -34,6 +34,8 @@ type DegradedStateProps = {
    * también valdría, pero un refresh conserva la posición y el estado local.
    */
   onRetry?: () => void;
+  /** Reintento en curso: botón bloqueado hasta que responda o venza el plazo. */
+  retryDisabled?: boolean;
 };
 
 /**
@@ -51,6 +53,7 @@ export function DegradedState({
   retryHref,
   action,
   onRetry,
+  retryDisabled,
 }: DegradedStateProps) {
   const router = useRouter();
   return (
@@ -75,7 +78,9 @@ export function DegradedState({
           </Link>
         ) : (
           <Button
+            aria-busy={retryDisabled || undefined}
             className="min-h-[44px]"
+            disabled={retryDisabled}
             onClick={onRetry ?? (() => router.refresh())}
             type="button"
           >
