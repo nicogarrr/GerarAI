@@ -184,6 +184,19 @@ export class RequestCache {
         this.pendingRequests.delete(key);
     }
 
+    /** Invalida todas las claves con un prefijo (p. ej. las lecturas de
+     *  alertas de un usuario: reglas, muestra, bandeja por página y
+     *  campana comparten prefijo y deben caer juntas tras actuar, o la
+     *  lista y el badge enseñan totales de lecturas distintas). */
+    invalidatePrefix(prefix: string): void {
+        for (const key of [...this.cache.keys()]) {
+            if (key.startsWith(prefix)) this.cache.delete(key);
+        }
+        for (const key of [...this.pendingRequests.keys()]) {
+            if (key.startsWith(prefix)) this.pendingRequests.delete(key);
+        }
+    }
+
     /**
      * Clear all cache
      */
