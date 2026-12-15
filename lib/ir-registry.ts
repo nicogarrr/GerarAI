@@ -453,6 +453,24 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_events/2026/Nov/04/Uber-Q3-Earnings-Call-Transcript.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q3-2026-Earnings-Conference-Call/default.aspx' },
                 ],
             },
+            {
+                // Pagina oficial del evento (leida con navegador el 2026-12-15): enlaza Webcast,
+                // Press Release, Supplemental Information, Prepared Remarks y Transcript, con fecha
+                // "August 5, 2026 05:00 AM PT". Transcripcion abierta: "Corrected Transcript
+                // 05-Aug-2026" (FactSet); supplemental: "Q2 2026 Earnings Supplemental Data".
+                // Misma curaduria que T3: nota y Prepared Remarks fuera (sin tipo propio).
+                // El anuncio oficial de fecha declara "replay accessible for at least 90 days":
+                // esa ventana (2026-08-05 + 90 d) ya paso y el enlace q4inc solo sirve la carcasa
+                // HTML de registro (sin evidencia de reproduccion vigente): webcast/grabacion NO se
+                // enlazan. Quedan pagina del evento y PDFs oficiales.
+                date: '2026-08-05',
+                period: 'T2 2026',
+                url: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q2-2026-Earnings-Conference-Call/default.aspx',
+                assets: [
+                    { kind: 'presentacion', url: 'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q2/supplemental-info/Uber-Q2-26-Earnings-Supplemental-Data.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q2-2026-Earnings-Conference-Call/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s23.q4cdn.com/407969754/files/doc_events/2026/Aug/05/Uber-Q2-26-Earnings-Call-Transcript.pdf', source: 'https://investor.uber.com/news-events/events-and-presentations/event-details/2026/Uber-Q2-2026-Earnings-Conference-Call/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -552,6 +570,20 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://s22.q4cdn.com/959853165/files/content_files/Netflix-Inc-_Earnings-Call_2026-10-20_English.pdf', source: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Third-Quarter-2026-Earnings-Interview-2026-XLx2EEzwii/default.aspx' },
                 ],
             },
+            {
+                // Pagina oficial del evento (leida con navegador el 2026-12-15): enlaza Video
+                // Interview (YouTube, publicada 2026-07-16), Letter to Shareholders (PDF),
+                // Financial Statements (XLSX) y Transcript (PDF). Fecha en la propia pagina:
+                // July 16, 2026. Transcripcion abierta: "FQ2 2026 Earnings Call Transcript".
+                // Misma curaduria que T3: solo video y transcripcion.
+                date: '2026-07-16',
+                period: 'T2 2026',
+                url: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Second-Quarter-2026-Earnings-Interview-2026-YudK6GN8y2/default.aspx',
+                assets: [
+                    { kind: 'webcast', url: 'https://www.youtube.com/embed/qqGCRlldcXY?si=xbzfqyBkPV1oHnY5', source: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Second-Quarter-2026-Earnings-Interview-2026-YudK6GN8y2/default.aspx' },
+                    { kind: 'transcripcion', url: 'https://s22.q4cdn.com/959853165/files/doc_financials/2026/q2/Netflix-Inc-_Earnings-Call_2026-07-16T00_00_00_English-1.pdf', source: 'https://ir.netflix.net/investor-news-and-events/investor-events/event-details/2026/Netflix-Second-Quarter-2026-Earnings-Interview-2026-YudK6GN8y2/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -643,6 +675,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                 url: 'https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Third-Quarter-Results/default.aspx',
                 assets: [
                     { kind: 'grabacion', url: 'https://ir.aboutamazon.com/files/doc_earnings/2026/q3/Q3-2026-Amazon-Earnings-Conference-Call.mp3', source: 'https://ir.aboutamazon.com/events/event-details/2026/Q3-2026-Amazoncom-Inc-Earnings-Conference-Call/default.aspx' },
+                ],
+            },
+            {
+                // Nota oficial de resultados (leida el 2026-12-15): "July 30, 2026". La pagina
+                // oficial del evento enlaza "Click here for webcast" (mp3 de la llamada completa),
+                // earnings release (PDF) y webcast slides (PDF). Misma curaduria que T3: solo el audio.
+                date: '2026-07-30',
+                period: 'T2 2026',
+                url: 'https://ir.aboutamazon.com/news-release/news-release-details/2026/Amazon-com-Announces-Second-Quarter-Results/default.aspx',
+                assets: [
+                    { kind: 'grabacion', url: 'https://ir.aboutamazon.com/files/doc_earnings/2026/q2/Amazon-Quarterly-Earnings-Report-Q2-2026-Full-Call-v1.mp3', source: 'https://ir.aboutamazon.com/events/event-details/2026/Q2-2026-Amazoncom-Inc-Earnings-Conference-Call/default.aspx' },
                 ],
             },
         ],

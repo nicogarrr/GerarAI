@@ -280,6 +280,30 @@ describe('LatestIrResults', () => {
     }
   });
 
+  it('historial de la primera ampliacion curada: UBER/NFLX/AMZN muestran su T2 2026 con enlaces oficiales verificados', () => {
+    const uber = render(<LatestIrResults ticker="UBER" today="2026-12-15" />);
+    let item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    // El stream q4inc del T2 (misma URL que el replay, ventana oficial de 90 d ya pasada,
+    // solo carcasa HTML) no se enlaza: quedan pagina del evento y PDFs oficiales.
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación', 'Transcripción']);
+    expect(within(item).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      IR_REGISTRY.UBER.events[1].url,
+      'https://s23.q4cdn.com/407969754/files/doc_earnings/2026/q2/supplemental-info/Uber-Q2-26-Earnings-Supplemental-Data.pdf',
+      'https://s23.q4cdn.com/407969754/files/doc_events/2026/Aug/05/Uber-Q2-26-Earnings-Call-Transcript.pdf',
+    ]);
+    uber.unmount();
+    const nflx = render(<LatestIrResults ticker="NFLX" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Webcast', 'Transcripción']);
+    nflx.unmount();
+    render(<LatestIrResults ticker="AMZN" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Grabación']);
+  });
+
   it('la ficha lo monta en la seccion de eventos, junto al panel de eventos', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
     expect(page).toMatch(/optionalSection\('eventos'[^\n]*<CompanyEventsSources[\s\S]{0,350}Europe\/Madrid/);
