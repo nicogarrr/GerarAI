@@ -31,12 +31,27 @@ describe('GuidedTour', () => {
         // necesita el tour en marcha parte de la petición explícita.
         currentParams = new URLSearchParams('tour=1');
         currentPathname = '/inicio';
+        window.history.replaceState(null, '', '/inicio?tour=1');
     });
 
     it('?tour=1 arranca en el paso 1 de 6', () => {
         render(<GuidedTour userId="u1" />);
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(screen.getByText('Paso 1 de 6')).toBeInTheDocument();
+    });
+
+    it('consume solo la petición del tour sin añadir historial y no lo abre al recargar', () => {
+        window.history.replaceState(null, '', '/inicio?tour=1&vista=lista#mercado');
+        const entries = window.history.length;
+        const page = render(<GuidedTour userId="u1" />);
+        expect(screen.getByText('Paso 1 de 6')).toBeInTheDocument();
+        expect(window.location.pathname + window.location.search + window.location.hash).toBe('/inicio?vista=lista#mercado');
+        expect(window.history.length).toBe(entries);
+        fireEvent.click(screen.getByRole('button', { name: 'Saltar tour' }));
+        page.unmount();
+        currentParams = new URLSearchParams(window.location.search);
+        render(<GuidedTour userId="u1" />);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
     it('sin ?tour=1 no arranca solo aunque no haya marca (accesible desde Ayuda)', () => {

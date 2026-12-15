@@ -56,7 +56,14 @@ export default function GuidedTour({ userId }: { userId: string }) {
         // efecto se vuelve a ejecutar al cambiar pathname.
         if (pathname !== '/inicio') return;
         if (!forced) return;
+        const url = new URL(window.location.href);
+        // La petición es de un solo uso: Atrás o recargar no deben volver
+        // a abrir el tour ni mover el foco tras saltarlo. Conservamos las
+        // otras opciones de Inicio y no añadimos una entrada al historial.
+        if (url.searchParams.get('tour') !== '1') return;
         setStep((prev) => prev ?? 0);
+        url.searchParams.delete('tour');
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     }, [forced, pathname]);
      
 
