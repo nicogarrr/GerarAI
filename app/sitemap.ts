@@ -3,6 +3,10 @@ import { MetadataRoute } from 'next';
 import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { siteUrl } from '@/lib/config/site';
 import {
+  PUBLIC_COMPANIES,
+  publicCompanyPath,
+} from '@/lib/public/public-companies';
+import {
   INDEXABLE_PUBLIC_ROUTES,
   PRICING_PUBLIC_ROUTE,
 } from '@/lib/public/public-pages';
@@ -29,6 +33,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     INDEXABLE_PUBLIC_ROUTES[0],
     ...(isPricingPageEnabled() ? [PRICING_PUBLIC_ROUTE] : []),
     ...INDEXABLE_PUBLIC_ROUTES.slice(1),
+    // Fichas públicas de empresa: solo el subconjunto curado, nunca un
+    // ticker arbitrario ni la ficha completa tras sesión (/research).
+    ...PUBLIC_COMPANIES.map((company) => ({
+      path: publicCompanyPath(company.ticker),
+      changeFrequency: 'monthly' as const,
+      priority: 0.6,
+    })),
   ];
   return routes.map((route) => ({
     url: `${base}${route.path}`,
