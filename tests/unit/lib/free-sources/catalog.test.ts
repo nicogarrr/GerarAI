@@ -36,7 +36,7 @@ describe('fuentes gratuitas por horizonte', () => {
     it('filtra indicadores por plazo: intradía no recibe fuentes diarias/mensuales', () => {
         const indicators = [
             parseFiscalDebt({ data: [{ tot_pub_debt_out_amt: '38000000000000', record_date: '2026-12-11' }] })!,
-            parseFrankfurterEurUsd({ date: '2026-12-12', rate: 1.16 })!,
+            parseFrankfurterEurUsd({ date: '2026-12-12', base: 'EUR', quote: 'USD', rate: 1.16 }, '2026-12-15')!,
         ];
         expect(freeIndicatorsForHorizon(indicators, 'intradia')).toEqual([]);
         expect(freeIndicatorsForHorizon(indicators, 'corto').map((i) => i.id)).toEqual(['ecb-eurusd']);
@@ -69,10 +69,25 @@ describe('fuentes gratuitas por horizonte', () => {
         expect(parseFiscalAvgRate({ data: [{ security_desc: 'Total Marketable', avg_interest_rate_amt: '3.25', record_date: '2026-11-30' }] })?.value).toBe(3.25);
         expect(parseFiscalAvgRate({ data: [] })).toBeNull();
         expect(parseFiscalDebt({ data: [{ tot_pub_debt_out_amt: '38000000000000', record_date: '2026-12-11' }] })?.unit).toBe('usd');
-        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rate: 1.16 })?.value).toBe(1.16);
-        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rates: { USD: 1.17 } })?.value).toBe(1.17);
+        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rate: 1.16 }, '2026-12-15')?.value).toBe(1.16);
+        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rates: { USD: 1.17 } }, '2026-12-15')?.value).toBe(1.17);
         expect(parseFrankfurterEurUsd(null)).toBeNull();
-        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rate: 0 })).toBeNull();
+        expect(parseFrankfurterEurUsd({ date: '2026-12-12', rate: 0 }, '2026-12-15')).toBeNull();
+    });
+
+    it('EUR/USD BCE: par invertido, fecha inválida/futura o foto caducada no se pintan como actuales', () => {
+        // Auditoría 2026-12-15: Mercados enseñaba 1,0754 y la conversión
+        // de cartera implicaba ≈1,176; una foto vieja o el par al revés
+        // no puede presentarse como referencia de hoy.
+        const hoy = '2026-12-15';
+        expect(parseFrankfurterEurUsd({ date: '2026-12-14', base: 'EUR', quote: 'USD', rate: 1.0754 }, hoy)?.value).toBe(1.0754);
+        expect(parseFrankfurterEurUsd({ date: '2026-12-14', base: 'USD', quote: 'EUR', rate: 0.9299 }, hoy)).toBeNull();
+        expect(parseFrankfurterEurUsd({ date: '2026-12-14', base: 'EUR', quote: 'GBP', rate: 0.85 }, hoy)).toBeNull();
+        expect(parseFrankfurterEurUsd({ date: '14/12/2026', rate: 1.0754 }, hoy)).toBeNull();
+        expect(parseFrankfurterEurUsd({ date: '2026-12-16', rate: 1.0754 }, hoy)).toBeNull();
+        // 7 días (fin de semana + festivos TARGET) entra; 8 ya es caducado.
+        expect(parseFrankfurterEurUsd({ date: '2026-12-08', rate: 1.0754 }, hoy)).not.toBeNull();
+        expect(parseFrankfurterEurUsd({ date: '2026-12-07', rate: 1.176 }, hoy)).toBeNull();
     });
 });
 
