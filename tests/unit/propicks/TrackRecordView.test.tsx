@@ -206,8 +206,24 @@ describe('ProPicks track record display',()=>{
   expect(within(table).getAllByRole('row')).toHaveLength(51);
   expect(screen.queryByText('T854')).not.toBeInTheDocument();
   expect(table.textContent).not.toContain('SPY —');
-  expect(screen.getAllByText(/Precios en N\/D/)).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button',{name:/Ver más filas \(50 de 855\)/}));
-  expect(within(table).getAllByRole('row')).toHaveLength(101);
+  expect(screen.getAllByText(/Precios en N\/D en 855 filas/)).toHaveLength(1);
+  expect(screen.getByTestId('track-record-page-info')).toHaveTextContent(/Página 1 de 18/);
+  fireEvent.click(screen.getByRole('button',{name:'Siguiente'}));
+  expect(within(table).getAllByRole('row')).toHaveLength(51);
+  expect(screen.getByText('T50')).toBeVisible();
+  expect(screen.queryByText('T0')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Buscar en el histórico'),{target:{value:'T854'}});
+  expect(screen.getByText('T854')).toBeVisible();
+  expect(screen.getByTestId('track-record-page-info')).toHaveTextContent(/de 1 con la búsqueda \(855 en total\)/);
+ });
+ it('conteos que cuadran y sin historial vencido con primer vencimiento',async()=>{
+  mocks.load.mockResolvedValue(data([pick(),pick({ticker:'OTRA',company_id:2})],{
+   counts:{registered_picks:780,without_ticker:3,duplicates_collapsed:10,table_rows:767,passed_count_total:780,currency_undeclared_rows:0},
+   summary_90d:{picks_total:767,picks_matured_90d:0,picks_measured_90d:0,picks_missing_outcome_90d:0,distinct_tickers_measured_90d:0,median_pct_90d:null,median_spy_pct_90d:null,median_excess_vs_spy_90d:null,share_beating_spy_90d:null,share_negative_90d:null,median_pct_90d_net_est:null,median_excess_vs_spy_90d_net_est:null,first_horizon_date:'2026-12-24'},
+   benchmark:{symbol:'SPY',currency:'USD',fx_applied:true}}));
+  render(<TrackRecordView/>);
+  expect(await screen.findByTestId('track-record-counts')).toHaveTextContent(/780 selecciones registradas = 767 en la tabla \+ 10 duplicadas/);
+  expect(screen.getByTestId('track-record-no-matured')).toHaveTextContent(/Sin historial vencido todavía: 0 de 767/);
+  expect(screen.getByTestId('track-record-no-matured')).toHaveTextContent(/24 dic/);
  });
 });
