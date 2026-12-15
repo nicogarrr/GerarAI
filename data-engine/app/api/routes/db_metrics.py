@@ -165,10 +165,18 @@ def _get_table_bloat(db: Session) -> dict[str, Any]:
 
 async def _collect_metrics(db: Session) -> dict[str, Any]:
     """Collect all database metrics in parallel."""
+    # Only the bind crosses threads. Each collector opens and closes its own
+    # Session in the thread that runs its SQL, not in the request dependency.
+    bind = db.get_bind()
+
+    def collect_storage(collector):
+        with Session(bind=bind) as worker_db:
+            return collector(worker_db)
+
     pool_stats, disk_usage, table_bloat = await asyncio.gather(
         asyncio.to_thread(_get_pool_stats),
-        asyncio.to_thread(_get_disk_usage, db),
-        asyncio.to_thread(_get_table_bloat, db),
+        asyncio.to_thread(collect_storage, _get_disk_usage),
+        asyncio.to_thread(collect_storage, _get_table_bloat),
         return_exceptions=True,
     )
     

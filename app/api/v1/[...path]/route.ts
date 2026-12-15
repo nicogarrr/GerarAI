@@ -29,6 +29,13 @@ function methodNotAllowed() {
 }
 
 async function relay(request: Request, path: string[]) {
+    // URL parsers normalize exact dot segments, even after encodeURIComponent.
+    if (path.some((segment) => segment === '.' || segment === '..')) {
+        return NextResponse.json(
+            { error: { code: 'invalid_path', message: 'La ruta de la API no es válida.', request_id: null } },
+            { status: 400, headers: { 'Cache-Control': 'no-store' } },
+        );
+    }
     const safePath = path.map((segment) => encodeURIComponent(segment)).join('/');
     const url = new URL(request.url);
     const headers: Record<string, string> = { Accept: 'application/json' };

@@ -25,3 +25,15 @@ it('relays the raw OpenAPI query and document without authentication or wrapping
     expect(response.headers.get('x-ratelimit-remaining')).toBe('59');
     expect(response.headers.get('cache-control')).toBe('no-store');
 });
+
+it.each(['.', '..'])('rejects the non-canonical segment %s without forwarding', async (segment) => {
+    const fetcher = vi.fn(async () => new Response(null, { status: 200 }));
+    vi.stubGlobal('fetch', fetcher);
+    const response = await GET(new Request('https://fixture.invalid/api/v1/fixture'), {
+        params: Promise.resolve({ path: [segment] }),
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe('invalid_path');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(fetcher).not.toHaveBeenCalled();
+});

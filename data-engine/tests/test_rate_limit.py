@@ -185,3 +185,26 @@ def test_auth_failure_limiter_returns_429_after_repeated_401():
     # tambien corta peticiones posteriores de esa IP hasta que expire la ventana
     assert client.get("/ok").status_code == 429
     _local_hits.clear()
+
+
+def test_public_api_uses_own_auth_budget_not_the_signed_session_budget(monkeypatch):
+    monkeypatch.setattr(rate_limit_module, "get_settings", lambda: _settings())
+
+    async def exhausted(*_args, **_kwargs):
+        return rate_limit_module.AUTH_FAILURE_LIMIT
+
+    monkeypatch.setattr(rate_limit_module, "_count_hits", exhausted)
+    app = FastAPI()
+    app.add_middleware(rate_limit_module.AuthFailureLimitMiddleware)
+
+    @app.get("/api/v1/me")
+    def public_key_endpoint():
+        return {"handler_reached": True}
+
+    @app.get("/api/v10/me")
+    def different_endpoint():
+        return {"handler_reached": True}
+
+    client = TestClient(app)
+    assert client.get("/api/v1/me").json() == {"handler_reached": True}
+    assert client.get("/api/v10/me").status_code == 429

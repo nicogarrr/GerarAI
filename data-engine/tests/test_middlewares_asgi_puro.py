@@ -75,3 +75,11 @@ def test_csrf_igual_que_antes():
         ).status_code
         == 200
     )
+
+
+def test_hsts_only_on_https_asgi_scope_not_a_forwarded_header():
+    https = TestClient(_app(), base_url="https://fixture.invalid")
+    assert https.get("/x").headers["strict-transport-security"] == "max-age=31536000"
+    assert https.post("/x").headers["strict-transport-security"] == "max-age=31536000"
+    http = TestClient(_app(), base_url="http://fixture.invalid")
+    assert "strict-transport-security" not in http.get("/x", headers={"X-Forwarded-Proto": "https"}).headers
