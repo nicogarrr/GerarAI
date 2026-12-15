@@ -6,6 +6,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { duplicateHoldingSymbols } from '@/lib/portfolio-scope';
+import { netWorthBreakdown } from '@/lib/portfolio/cartera-canonical';
 import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/portfolio.actions';
 
 type Props = {
@@ -44,8 +45,9 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
   // tenant sin selector de cuenta/cartera; si una empresa tiene varias
   // filas, se dice junto al total en vez de escalarlo en silencio.
   const duplicateSymbols = duplicateHoldingSymbols(summary.holdings);
-  const marginDebt = summary.marginDebt ?? 0;
-  const cashAssets = summary.cashAssets ?? summary.cash;
+  // Mismo desglose canónico que Inicio y la tarjeta de valor total:
+  // bruto + caja − deuda = neto, también con caja neta negativa.
+  const breakdown = netWorthBreakdown(summary);
   // Motivo del N/D (W11 / auditoría 8 §3): un «N/D» pelado no dice nada.
   // Con el coste en revisión el motivo es el mensaje real del backend
   // (cost_reconciliation.message, el mismo que antes se repetía por fila en
@@ -79,7 +81,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
   // amarillo en la vista principal (captura 14-dic-2026).
   const noticeDetail = (
     <>
-      {costReview ? <p>{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="font-medium whitespace-nowrap text-teal-300 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
+      {costReview ? <p>{ti('portfolio.summary.costReviewNotice')}{' '}<Link href="/settings" className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-2">{ti('portfolio.summary.reviewInSettings')}</Link></p> : null}
       {summary.valuationHold.length > 0 ? (
         <p>{ti(summary.valuationHold.length === 1 ? 'portfolio.valuationHoldNotice.one' : 'portfolio.valuationHoldNotice.other', { n: summary.valuationHold.length, tickers: summary.valuationHold.map((h) => h.ticker).join(', ') })}</p>
       ) : null}
@@ -154,13 +156,13 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         </p>
         {nothingYet ? emptyNote : (
           <p className="text-sm text-gray-400 mt-1">
-            {marginDebt > 0
+            {breakdown.hasDebt
               ? ti('portfolio.summary.netWorthWithDebt', {
-                  equity: format(summary.equityValue),
-                  cash: format(cashAssets),
-                  debt: format(marginDebt),
+                  equity: format(breakdown.equityValue),
+                  cash: format(breakdown.cashAssets),
+                  debt: format(breakdown.marginDebt),
                 })
-              : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
+              : ti('portfolio.summary.netWorth', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet) })}
           </p>
         )}
         {!nothingYet ? (

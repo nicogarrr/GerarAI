@@ -15,6 +15,8 @@ import { type TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { type FollowedEarningsCalendar } from '@/lib/actions/catalysts.actions';
 import type { HomeAlertRule } from '@/lib/home/read-section';
 import { holdingDisplayMode, valuationHoldLabel } from '@/lib/portfolio/holding-display';
+import { netWorthBreakdown, portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
+import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
@@ -81,10 +83,15 @@ function HomeFairValueHint({ holding, signals, failed = false }: { holding: Port
     const fair = signals.fairValues[holding.symbol.toUpperCase()];
     if (!fair) return <span className="text-sm text-gray-500">{t('home.fair.none')}</span>;
     const gap = fairValueGapPercent(holding.currentPrice, holding.nativeCurrency, fair);
+    // Extremo/no publicable/antiguo: la cifra se enseña etiquetada
+    // orientativa también en Inicio; antes una tesis fuera de banda
+    // salía como «VJ 1.234 · tesis», sin aviso, y el nowrap empujaba
+    // la fila fuera de la pantalla en móvil.
+    const indicative = !fair.publishable || Boolean(fair.plausibilityWarning) || Boolean(fair.stale);
     return (
-        <span className="whitespace-nowrap text-sm text-gray-300 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
+        <span className="min-w-0 break-words text-sm text-gray-300 tabular-nums" title={t('home.fair.title', { label: fair.label })}>
             {t('home.fair.abbr')} {gap !== null ? formatPercent(gap, { fromRatio: false, digits: 0, signDisplay: 'always' }) : formatNumber(fair.value)}
-            <span className="text-gray-500"> · {fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
+            <span className="text-gray-500"> · {indicative ? t('home.fair.indicative') : fair.source === 'tesis' ? t('home.fair.source.tesis') : fair.source === 'motor' ? t('home.fair.source.motor') : t('home.fair.source.orient')}</span>
         </span>
     );
 }
@@ -1071,10 +1078,19 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     const allUnquoted = unquotedCount > 0 && unquotedCount === portfolioSummary?.holdings.length;
     const showCostAction = insight.kind === 'no-cost-basis'
         && portfolioSummary?.holdings.some((h) => !h.valuationHold && !h.costReviewMessage && (h.cost === null || h.cost <= 0));
+    const costReview = portfolioSummary?.holdings.some((h) => Boolean(h.costReviewMessage)) ?? false;
     const gainHelp = insight.kind === 'empty' ? t('home.portfolio.empty')
         : showCostAction ? t('home.portfolio.noCostBasis')
+        // Guion por coste IBKR en revisión: sin esto Inicio pintaba «—»
+        // mudo y Cartera sí explicaba el motivo en la misma cartera.
+        : insight.kind === 'no-cost-basis' && costReview ? t('portfolio.summary.costReviewNotice')
         : insight.kind === 'movement' && insight.partial ? t('home.portfolio.partial')
         : null;
+    // Desglose y fecha canónicos, los mismos que Cartera (misma cifra,
+    // misma explicación): bruto + caja − deuda = neto y una sola
+    // declaración de foto caja/posiciones.
+    const breakdown = portfolioSummary ? netWorthBreakdown(portfolioSummary) : null;
+    const asOf = portfolioSummary ? portfolioAsOf(portfolioSummary) : null;
 
     /** Mayor variación absoluta desde la compra, no cambio de hoy ni su causa.
      *  Sin base de coste no hay dato para elegir esta posición. */
@@ -1163,12 +1179,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     <InlineSectionError message={portfolioError} onRetry={() => retrySection('portfolio')} retrying={retrying.portfolio} details={{ href: '/portfolio', label: t('home.portfolio.details') }} />
                 ) : portfolioSummary && portfolioHasValue ? (
                     <div className="space-y-2" data-testid="home-portfolio-compact">
-                        {/* Inicio es resumen: total y G/P. El desglose
-                            (posiciones brutas, caja, deuda de margen) vive
-                            en Cartera; repetirlo aquí duplicaba la misma
-                            pantalla en dos hubs. La fecha de valoración y
-                            el aviso de FX parcial sí se quedan: sin ellos
-                            el total se leería como completo y actual. */}
+                        {/* Inicio es resumen: total y G/P, con la MISMA
+                            explicación del neto que Cartera (bruto + caja
+                            − deuda) en una línea: sin ella, un efectivo
+                            negativo bajaba el total sin decir por qué y
+                            la cifra no cuadraba con las posiciones. */}
                         <div className="grid grid-cols-2 items-end gap-3">
                             <span className="min-w-0">
                                 <span className="block text-sm text-gray-400">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
@@ -1199,25 +1214,40 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     : t('home.portfolio.partialQuotes', { missing: unquotedCount, total: portfolioSummary.holdings.length })}
                             </p>
                         ) : null}
-                        {/* Fecha de valoración y foto de caja/posiciones en UNA
-                            línea: eran dos párrafos para dos fechas (captura
-                            2026-12-14: tarjeta enorme y vacía). Mismos datos. */}
-                        {portfolioSummary.valuedAt || (portfolioSummary.cashAsOf && portfolioSummary.positionsAsOf
-                            && portfolioSummary.cashAsOf !== portfolioSummary.positionsAsOf) ? (
-                            <p className="-mt-1 text-sm text-gray-500">
-                                {portfolioSummary.valuedAt ? (
-                                    <span data-testid="portfolio-valued-at">{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</span>
-                                ) : null}
-                                {portfolioSummary.cashAsOf && portfolioSummary.positionsAsOf
-                                    && portfolioSummary.cashAsOf !== portfolioSummary.positionsAsOf ? (
-                                    <span data-testid="portfolio-cash-positions-as-of">
-                                        {portfolioSummary.valuedAt ? ' · ' : ''}
-                                        {t('portfolio.summary.cashPositionsAsOf', {
-                                            cash: formatDate(portfolioSummary.cashAsOf),
-                                            positions: formatDate(portfolioSummary.positionsAsOf),
+                        {/* Desglose del neto, fecha de la foto e instante de
+                            cálculo en UN párrafo: eran varias líneas para
+                            la misma cifra (captura 2026-12-14). La fecha
+                            es la de caja/posiciones (única declaración,
+                            mezcla o ausencia incluidas); valuedAt es solo
+                            cuándo se calculó, no la fecha de la foto. */}
+                        {portfolioSummary && breakdown && asOf ? (
+                            <p className="-mt-1 min-w-0 break-words text-sm text-gray-500">
+                                <span className="block" data-testid="portfolio-net-worth-breakdown">
+                                    {breakdown.hasDebt
+                                        ? t('portfolio.summary.netWorthWithDebt', {
+                                            equity: formatMoney(breakdown.equityValue, portfolioSummary.baseCurrency),
+                                            cash: formatMoney(breakdown.cashAssets, portfolioSummary.baseCurrency),
+                                            debt: formatMoney(breakdown.marginDebt, portfolioSummary.baseCurrency),
+                                        })
+                                        : t('portfolio.summary.netWorth', {
+                                            equity: formatMoney(breakdown.equityValue, portfolioSummary.baseCurrency),
+                                            cash: formatMoney(breakdown.cashNet, portfolioSummary.baseCurrency),
                                         })}
-                                    </span>
-                                ) : null}
+                                </span>
+                                <span className="block" data-testid="portfolio-cash-positions-as-of">
+                                    {asOf.kind === 'mixed'
+                                        ? t('portfolio.summary.cashPositionsAsOf', { cash: formatDate(asOf.cash), positions: formatDate(asOf.positions) })
+                                        : asOf.kind === 'single'
+                                            ? t('portfolio.summary.asOfSingle', { date: formatDate(asOf.date) })
+                                            : asOf.kind === 'cash-undated'
+                                                ? t('portfolio.summary.cashUndatedPositions', { positions: formatDate(asOf.positions) })
+                                                : asOf.kind === 'positions-undated'
+                                                    ? t('portfolio.summary.positionsUndatedCash', { cash: formatDate(asOf.cash) })
+                                                    : t('portfolio.summary.asOfUndated')}
+                                    {portfolioSummary.valuedAt ? (
+                                        <span data-testid="portfolio-valued-at">{' · '}{t('portfolio.summary.valuedAt', { time: formatUserDateTime(portfolioSummary.valuedAt) })}</span>
+                                    ) : null}
+                                </span>
                             </p>
                         ) : null}
                         {portfolioSummary.status === 'incomplete_fx' ? (
@@ -1294,10 +1324,14 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             </p>
                         ) : null}
                         {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (
-                            <p className="text-sm text-gray-500" data-testid="home-fair-value-coverage">
+                            <p className="break-words text-sm text-gray-500" data-testid="home-fair-value-coverage">
                                 {t('portfolio.holdings.fairValueCoverage', { withFair: fairCoverage.withFairValue, total: fairCoverage.total })}
+                                {fairCoverage.indicative.length > 0
+                                    ? t('portfolio.holdings.fairValueCoverageIndicative', { n: fairCoverage.indicative.length })
+                                    : ''}
                             </p>
                         ) : null}
+                        <PortfolioBeginnerRamp />
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                         {showCostAction ? (
                             // Qué dato falta y cómo completarlo, en la fila de

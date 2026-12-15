@@ -8,6 +8,8 @@ import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
 import { cashFreshness } from './PortfolioDataNotice';
+import { netWorthBreakdown, portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
+import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
 type TearsheetStream = Promise<{ value: PortfolioTearsheetType | null; error: string | null }>;
@@ -74,8 +76,10 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     const cashAsOf = summary.cashAsOf ?? freshness?.cashDate ?? null;
     const positionsAsOf = summary.positionsAsOf ?? freshness?.positionsDate ?? null;
     const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
-    const marginDebt = summary.marginDebt ?? 0;
-    const cashAssets = summary.cashAssets ?? summary.cash;
+    // Desglose canónico compartido con Inicio: bruto + caja − deuda =
+    // neto, también sin split del backend (caja neta negativa = deuda).
+    const breakdown = netWorthBreakdown(summary);
+    const asOf = portfolioAsOf({ ...summary, cashAsOf, positionsAsOf });
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, {
             minimumFractionDigits: 2,
@@ -84,33 +88,42 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
         : '—';
 
     return (
-        <section aria-label={ti('portfolio.glance.title')} className="mb-4 grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <>
+        <section aria-label={ti('portfolio.glance.title')} className="mb-4 grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
                 <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
                     {nothingYet ? '—' : format(summary.totalValue)}
                 </p>
                 {!nothingYet ? (
-                    <p className="mt-1 text-sm text-gray-500">
-                        {marginDebt > 0
+                    <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-net-worth-breakdown">
+                        {breakdown.hasDebt
                             ? ti('portfolio.summary.netWorthWithDebt', {
-                                equity: format(summary.equityValue),
-                                cash: format(cashAssets),
-                                debt: format(marginDebt),
+                                equity: format(breakdown.equityValue),
+                                cash: format(breakdown.cashAssets),
+                                debt: format(breakdown.marginDebt),
                             })
-                            : ti('portfolio.summary.netWorth', { equity: format(summary.equityValue), cash: format(summary.cash) })}
+                            : ti('portfolio.summary.netWorth', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet) })}
                     </p>
                 ) : null}
-                {!nothingYet && cashAsOf && positionsAsOf && cashAsOf !== positionsAsOf ? (
-                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
-                        {ti('portfolio.summary.cashPositionsAsOf', {
-                            cash: f.formatDate(cashAsOf),
-                            positions: f.formatDate(positionsAsOf),
-                        })}
-                    </p>
-                ) : !nothingYet && summary.cash !== 0 && positionsAsOf && !cashAsOf ? (
-                    <p className="mt-1 text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
-                        {ti('portfolio.dataNotice.freshnessUnknownShort')}
+                {/* Una sola declaración de fecha para el total: foto única,
+                    mezcla de fechas o ausencia declarada. Antes, sin fecha
+                    de caja o con fechas iguales no se decía nada y el
+                    total se leía como foto de hoy. */}
+                {!nothingYet ? (
+                    <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
+                        {asOf.kind === 'mixed'
+                            ? ti('portfolio.summary.cashPositionsAsOf', {
+                                cash: f.formatDate(asOf.cash),
+                                positions: f.formatDate(asOf.positions),
+                            })
+                            : asOf.kind === 'single'
+                                ? ti('portfolio.summary.asOfSingle', { date: f.formatDate(asOf.date) })
+                                : asOf.kind === 'cash-undated'
+                                    ? ti('portfolio.summary.cashUndatedPositions', { positions: f.formatDate(asOf.positions) })
+                                    : asOf.kind === 'positions-undated'
+                                        ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
+                                        : ti('portfolio.summary.asOfUndated')}
                     </p>
                 ) : null}
             </div>
@@ -160,5 +173,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                 </Suspense>
             </div>
         </section>
+        {!nothingYet ? <div className="mb-4"><PortfolioBeginnerRamp /></div> : null}
+        </>
     );
 }

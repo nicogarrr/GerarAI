@@ -22,10 +22,13 @@ describe('Tu cartera hoy compacta', () => {
         assert.doesNotMatch(home, /text-center py-8/);
     });
 
-    it('fecha de valoración y foto de caja comparten línea con sus testids', () => {
+    it('desglose del neto, foto de caja e instante de cálculo comparten párrafo con sus testids', () => {
         assert.match(home, /data-testid="portfolio-valued-at"/);
         assert.match(home, /data-testid="portfolio-cash-positions-as-of"/);
-        const meta = home.slice(home.indexOf('portfolio-valued-at') - 400, home.indexOf('portfolio-cash-positions-as-of') + 200);
+        assert.match(home, /data-testid="portfolio-net-worth-breakdown"/);
+        // Un solo <p> de metadatos: desglose, as-of y valuedAt van como
+        // spans dentro, no como párrafos sueltos que agrandan la tarjeta.
+        const meta = home.slice(home.indexOf('portfolio-net-worth-breakdown') - 400, home.indexOf('portfolio-valued-at') + 200);
         assert.equal((meta.match(/<p /g) ?? []).length, 1);
     });
 

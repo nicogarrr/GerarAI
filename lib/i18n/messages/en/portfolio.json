@@ -64,12 +64,12 @@
     "colSince": "Held since",
     "colDca": "DCA level",
     "colFairValue": "Fair value",
-        "fairValueCoverage": "Published fair value for {withFair} of {total} positions (unique symbols, excluding cash)",
-        "fairValueCoverageFailed": "Fair value: coverage could not be loaded",
-        "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. The fraction counts only publishable values inside the plausibility band (0.2x-5x the price); an indicative, extreme or stale-thesis value is shown labelled in its row, but does not count as published and enters neither the upside nor the scenario forecast.",
-        "cashAsOf": "Cash as of {date}",
-        "cashUndated": "cash undated",
-        "positionsAsOf": "positions as of {date}",
+    "fairValueCoverage": "Published fair value for {withFair} of {total} positions (unique symbols, excluding cash)",
+    "fairValueCoverageFailed": "Fair value: coverage could not be loaded",
+    "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. The fraction counts only publishable values inside the plausibility band (0.2x-5x the price); an indicative, extreme or stale-thesis value is shown labelled in its row, but does not count as published and enters neither the upside nor the scenario forecast.",
+    "cashAsOf": "Cash as of {date}",
+    "cashUndated": "cash undated",
+    "positionsAsOf": "positions as of {date}",
     "colAnalyst": "Analyst target",
     "colDcaFair": "DCA · Fair value",
     "analystTitle": "Average analyst price target consensus by firm. Unofficial source.",
@@ -92,7 +92,13 @@
     "smallPositionsShow": "Other small positions ({count}) · {total}",
     "smallPositionsHide": "Hide small positions",
     "priceAsOf": "price as of {date}",
-    "priceUndated": "undated price"
+    "priceUndated": "undated price",
+    "ledgerShort": "from your trades, not reconciled",
+    "snapshotShort": "from the statement, unverified",
+    "ledgerPnlText": "In {currency}: {amount}{pct} · from your trades, not reconciled",
+    "snapshotPnlText": "In {currency}: {amount}{pct} · from the statement, unverified",
+    "costQuantityMismatch": "Cost computed from {trades} shares in your trades; the position holds {position}. It is an estimate, not the reconciled cost.",
+    "fairValueCoverageIndicative": " · {n} more only as a labelled indicative figure in their row (not publishable, stale or out of band: not a signal)"
   },
   "dividends": {
     "covNoData": "No declared dividends on record",
@@ -181,7 +187,7 @@
     "noChartCurrent": "Current value: {value}",
     "tabWealth": "Wealth",
     "noChartShort": "There are not yet two linked verifiable valuations to draw the trend.",
-        "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds.",
+    "chartLoadError": "The valuation series could not be loaded. Retry in a few seconds.",
     "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
     "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended.",
     "chartRangeValuation": "Chart data: {start} – {end} (last point: current valuation, the same figure as the summary).",
@@ -506,7 +512,11 @@
     "noDataShort": "No cost basis recorded",
     "costReviewShort": "Cost under review (IBKR statement)",
     "reviewInSettings": "Review in Settings →",
-    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates"
+    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates",
+    "asOfSingle": "Cash and positions snapshot as of {date}",
+    "cashUndatedPositions": "Cash undated · positions as of {positions}: the total mixes undated cash",
+    "positionsUndatedCash": "Positions undated · cash as of {cash}: the total mixes undated positions",
+    "asOfUndated": "Cash and positions undated: the total is not a snapshot of a single day"
   },
   "importImage": {
     "cta": "Import screenshot",
@@ -1584,5 +1594,19 @@
     "detail": "Severity {severity}. Measured {value} against a {threshold} threshold. Indicative diversification thresholds, not a buy or sell recommendation.",
     "detailSubjects": "Affects: {subjects}.",
     "detailMethod": "Computed on read from your stored positions, cash and price dates; it creates no alerts or orders."
+  },
+  "beginner": {
+    "title": "What do I look at first? Quick guide",
+    "stepTotal": "First, the total value: what your positions are worth, plus the cash in the account, minus anything you owe the broker (margin debt). If cash is negative, that debt is already subtracted from the total.",
+    "stepGain": "Next, the gain or loss: it compares today’s price with what you paid on average (average cost). A dash (—) is not zero: it means that cost is not verified yet. If it says “from your trades”, it is an estimate computed from your buys and sells, pending reconciliation with the statement.",
+    "stepFairValue": "Last, fair value: an estimate of what the company might be worth, not a guaranteed price. If it says “indicative” or “outside the band”, the figure is extreme or unreliable: treat it as a hint, never as an instruction to buy or sell.",
+    "summary": "In plain terms: the total already subtracts what you owe the broker, a dash (—) is not zero, and an “indicative” fair value is not a signal.",
+    "nextStep": "Next step: look first at the total value and its date; then, if the gain shows a dash, check the cost under Positions.",
+    "levelsTitle": "Guide by level: beginner · intermediate · expert",
+    "levelBeginner": "Beginner",
+    "levelIntermediate": "Intermediate",
+    "levelExpert": "Expert",
+    "intermediate": "Average cost is what you paid per share on average; the gain compares today’s price with that cost. The “1 of 7” coverage counts only publishable fair values: the rest may appear as a labelled indicative figure in their row, without counting as a signal. Positive cash and margin debt are shown separately so the net adds up: positions + cash − debt.",
+    "expert": "Detail: a cost “from your trades” is derived from the ledger (buys with fees, sells at average cost) and enters neither totals nor verified P/L until reconciled with the IBKR statement; if the ledger covers a different share count, the row says so. The total’s date is the cash/positions snapshot (if they differ or one is missing, it is stated; it is not the computation instant). Outside the 0.2x–5x price band, fair value publishes no upside and does not count in coverage."
   }
 }

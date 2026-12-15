@@ -27,6 +27,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage } from '@/lib/portfolio/holding-signals';
+import { ledgerQuantityDiffers } from '@/lib/portfolio/cartera-canonical';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
@@ -131,11 +132,29 @@ function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; form
     }
     const unverified = holding.avgPriceUnverified ?? null;
     if (unverified !== null && unverified > 0) {
+        // La procedencia manda en la etiqueta: derivado de las operaciones
+        // reales del ledger no es el extracto IBKR en revisión, y decir
+        // solo «sin verificar» escondía que hay compras reales detrás.
+        // La divisa es la declarada por el backend, no la asumida.
+        const label = holding.costUnverifiedBasis === 'trades_ledger'
+            ? ti('portfolio.holdings.ledgerShort')
+            : holding.costUnverifiedBasis === 'stored_snapshot'
+                ? ti('portfolio.holdings.snapshotShort')
+                : ti('portfolio.holdings.unverifiedShort');
+        const quantityNote = ledgerQuantityDiffers(holding.costUnverifiedTradesQuantity, holding.quantity)
+            ? ti('portfolio.holdings.costQuantityMismatch', {
+                trades: holding.costUnverifiedTradesQuantity,
+                position: holding.quantity,
+            })
+            : null;
         return (
             <>
-                {format(unverified, holding.nativeCurrency)}{' '}
-                <span className="text-sm text-gray-400" title={holding.costReviewMessage ?? undefined}>
-                    ({ti('portfolio.holdings.unverifiedShort')})
+                {format(unverified, holding.costUnverifiedCurrency ?? holding.nativeCurrency)}{' '}
+                <span
+                    className="text-sm text-gray-400"
+                    title={[quantityNote, holding.costReviewMessage].filter(Boolean).join(' ') || undefined}
+                >
+                    ({label})
                 </span>
             </>
         );
@@ -153,12 +172,18 @@ function UnverifiedPnlLine({ holding, gainKnown, format, ti, f }: { holding: Por
     const cost = holding.nativeCostUnverified ?? null;
     if (gain === null || cost === null || cost <= 0) return null;
     const pct = ` (${f.formatPercent((gain / cost) * 100, { fromRatio: false, digits: 2, signDisplay: 'always' }, ABSENCE_TOKEN)})`;
+    const currency = holding.costUnverifiedCurrency ?? holding.nativeCurrency;
+    const key = holding.costUnverifiedBasis === 'trades_ledger'
+        ? 'portfolio.holdings.ledgerPnlText'
+        : holding.costUnverifiedBasis === 'stored_snapshot'
+            ? 'portfolio.holdings.snapshotPnlText'
+            : 'portfolio.holdings.unverifiedPnlText';
     return (
         <span
-            className="block text-right text-sm text-gray-400"
+            className="block break-words text-right text-sm text-gray-400"
             title={holding.costReviewMessage ?? undefined}
         >
-            {ti('portfolio.holdings.unverifiedPnlText', { currency: holding.nativeCurrency, amount: format(gain, holding.nativeCurrency), pct })}
+            {ti(key, { currency, amount: format(gain, currency), pct })}
         </span>
     );
 }
@@ -667,7 +692,14 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
               <span>
                 {signals.fairValuesFailed
                   ? ti('portfolio.holdings.fairValueCoverageFailed')
-                  : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })}
+                  : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })
+                    // «1 de 7» a secas no decía qué pasa con las otras 6:
+                    // las orientativas (no publicables, antiguas o fuera
+                    // de banda) se cuentan aparte, etiquetadas en su fila
+                    // y nunca como señal.
+                    + (coverage.indicative.length > 0
+                        ? ti('portfolio.holdings.fairValueCoverageIndicative', { n: coverage.indicative.length })
+                        : '')}
               </span>
               <InfoTip label={ti('portfolio.holdings.colFairValue')}><p>{ti('portfolio.holdings.fairValueCoverageHelp')}</p></InfoTip>
             </p>

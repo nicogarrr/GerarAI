@@ -64,12 +64,12 @@
     "colSince": "En cartera desde",
     "colDca": "Nivel DCA",
     "colFairValue": "Valor justo",
-        "fairValueCoverage": "Valor justo publicado en {withFair} de {total} posiciones (símbolos únicos, sin caja)",
-        "fairValueCoverageFailed": "Valor justo: no se pudo cargar la cobertura",
-        "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. La fracción cuenta solo valores publicables dentro de la banda de plausibilidad (0,2x-5x el precio); un valor orientativo, extremo o de una tesis antigua se enseña etiquetado en su fila, pero no suma como publicado ni entra en el potencial ni en la previsión por escenarios.",
-        "cashAsOf": "Caja a {date}",
-        "cashUndated": "caja sin fecha",
-        "positionsAsOf": "posiciones a {date}",
+    "fairValueCoverage": "Valor justo publicado en {withFair} de {total} posiciones (símbolos únicos, sin caja)",
+    "fairValueCoverageFailed": "Valor justo: no se pudo cargar la cobertura",
+    "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. La fracción cuenta solo valores publicables dentro de la banda de plausibilidad (0,2x-5x el precio); un valor orientativo, extremo o de una tesis antigua se enseña etiquetado en su fila, pero no suma como publicado ni entra en el potencial ni en la previsión por escenarios.",
+    "cashAsOf": "Caja a {date}",
+    "cashUndated": "caja sin fecha",
+    "positionsAsOf": "posiciones a {date}",
     "colAnalyst": "Obj. analistas",
     "colDcaFair": "DCA · Valor justo",
     "analystTitle": "Consenso medio de precios objetivo por firma. Fuente no oficial.",
@@ -92,7 +92,13 @@
     "smallPositionsShow": "Otras posiciones pequeñas ({count}) · {total}",
     "smallPositionsHide": "Ocultar posiciones pequeñas",
     "priceAsOf": "precio de {date}",
-    "priceUndated": "precio sin fecha"
+    "priceUndated": "precio sin fecha",
+    "ledgerShort": "desde tus operaciones, sin conciliar",
+    "snapshotShort": "del extracto, sin verificar",
+    "ledgerPnlText": "En {currency}: {amount}{pct} · desde tus operaciones, sin conciliar",
+    "snapshotPnlText": "En {currency}: {amount}{pct} · del extracto, sin verificar",
+    "costQuantityMismatch": "Coste calculado con {trades} acciones de tus operaciones; la posición tiene {position}. Es una estimación, no el coste conciliado.",
+    "fairValueCoverageIndicative": " · {n} más solo como cifra orientativa etiquetada en su fila (no publicable, antigua o fuera de banda: no es una señal)"
   },
   "dividends": {
     "covNoData": "Sin dividendos declarados registrados",
@@ -181,7 +187,7 @@
     "noChartCurrent": "Valor actual: {value}",
     "tabWealth": "Patrimonio",
     "noChartShort": "Aún no hay dos valoraciones verificables enlazadas para dibujar la evolución.",
-        "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos.",
+    "chartLoadError": "No se pudo cargar la serie de valoraciones. Reintenta en unos segundos.",
     "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
     "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan.",
     "chartRangeValuation": "Datos del gráfico: {start} – {end} (último punto: valoración actual, la misma cifra que el resumen).",
@@ -506,7 +512,11 @@
     "noDataShort": "Sin base de coste registrada",
     "costReviewShort": "Coste en revisión (extracto IBKR)",
     "reviewInSettings": "Revisar en Ajustes →",
-    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas"
+    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas",
+    "asOfSingle": "Foto de caja y posiciones a {date}",
+    "cashUndatedPositions": "Caja sin fecha · posiciones a {positions}: el total mezcla una caja sin fechar",
+    "positionsUndatedCash": "Posiciones sin fecha · caja a {cash}: el total mezcla posiciones sin fechar",
+    "asOfUndated": "Caja y posiciones sin fecha: el total no es una foto de un día concreto"
   },
   "importImage": {
     "cta": "Importar captura",
@@ -1584,5 +1594,19 @@
     "detail": "Severidad {severity}. Valor medido {value} frente a un umbral de {threshold}. Umbrales de diversificación orientativos, no una recomendación de compra o venta.",
     "detailSubjects": "Afecta a: {subjects}.",
     "detailMethod": "Se calcula en lectura desde tus posiciones, caja y fechas de precio guardadas; no crea alertas ni órdenes."
+  },
+  "beginner": {
+    "title": "¿Qué miro primero? Guía rápida",
+    "stepTotal": "Primero, el valor total: es lo que valen tus posiciones, más el dinero en caja, menos lo que debas al bróker (deuda de margen). Si la caja es negativa, esa deuda ya está restada en el total.",
+    "stepGain": "Después, la ganancia o pérdida: compara el precio de hoy con lo que pagaste de media (coste medio). Un guion (—) no es cero: significa que ese coste aún no está verificado. Si dice «desde tus operaciones», es una estimación calculada con tus compras y ventas, pendiente de conciliar con el extracto.",
+    "stepFairValue": "Por último, el valor justo: es una estimación de lo que podría valer la empresa, no un precio seguro. Si dice «orientativo» o «fuera de banda», la cifra es extrema o poco fiable: mírala como una pista, nunca como una orden de comprar o vender.",
+    "summary": "En llano: el total ya resta lo que debas al bróker, un guion (—) no es cero y un valor justo «orientativo» no es una señal.",
+    "nextStep": "Siguiente paso: mira primero el valor total y su fecha; después, si la ganancia lleva guion, revisa el coste en Posiciones.",
+    "levelsTitle": "Guía por nivel: principiante · intermedio · experto",
+    "levelBeginner": "Principiante",
+    "levelIntermediate": "Intermedio",
+    "levelExpert": "Experto",
+    "intermediate": "El coste medio es lo que pagaste de media por acción; la ganancia compara el precio de hoy con ese coste. La cobertura «1 de 7» cuenta solo valores justos publicables: el resto puede salir como cifra orientativa etiquetada en su fila, sin contar como señal. Caja positiva y deuda de margen se enseñan por separado para que el neto cuadre: posiciones + caja − deuda.",
+    "expert": "Detalle: el coste «desde tus operaciones» se deriva del ledger (compras con comisiones, ventas al coste medio) y no entra en totales ni en la G/P verificada hasta conciliar con el extracto IBKR; si el ledger cubre otra cantidad de acciones, la fila lo declara. La fecha del total es la foto de caja/posiciones (si difieren o falta una, se dice; no es el instante de cálculo). Fuera de la banda 0,2x–5x el precio, el valor justo no publica potencial ni suma en la cobertura."
   }
 }
