@@ -8,7 +8,8 @@
     "eyebrow": "Eventos corporativos",
     "title": "Acciones corporativas",
     "countOne": "{n} evento",
-    "count": "{n} eventos"
+    "count": "{n} eventos",
+    "scope": "{mine} en tu cartera · {total} en total"
   },
   "backToTicker": "Volver a {ticker}",
   "view": {
@@ -58,7 +59,8 @@
   "filter": {
     "onlyMine": "Solo mi cartera",
     "hiddenForeign": "{n} eventos de empresas sin posición ocultos",
-    "emptyMine": "Sin eventos de tu cartera. Hay {n} de empresas sin posición: desmarca «Solo mi cartera» para verlos.",
-    "hiddenForeignOne": "1 evento de una empresa sin posición oculto"
+    "emptyMine": "Sin eventos de tu cartera. Hay {n} fuera de tu cartera: desmarca «Solo mi cartera» para verlos.",
+    "hiddenForeignOne": "1 evento de una empresa sin posición oculto",
+    "breakdown": "{visible} visibles · {hidden} ocultos · {total} en total"
   }
 }

@@ -21,7 +21,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -107,6 +107,28 @@ class CorporateActionService:
         return {cid for cid in (with_position | with_trades) if cid is not None}
 
     @staticmethod
+    def companies_in_portfolio(db: Session, company_ids: set[int]) -> set[int]:
+        """Empresas con posición ACTUAL (cantidad > 0), en lote.
+
+        Es el alcance de «solo mi cartera»: una posición cerrada con
+        operaciones históricas sigue teniendo libro que un split puede
+        ajustar (companies_with_holding), pero ya no es cartera y no debe
+        colarse en el filtro por defecto."""
+        if not company_ids:
+            return set()
+        return {
+            cid
+            for cid in db.scalars(
+                select(Position.company_id).where(
+                    Position.company_id.in_(company_ids),
+                    Position.quantity > 0,
+                    *tenant_filters(db, Position),
+                )
+            )
+            if cid is not None
+        }
+
+    @staticmethod
     def is_historical(action: CorporateAction, first_trade_date: object) -> bool:
         """Split anterior (o igual) a la primera operacion de la posicion: las
         acciones ya se compraron post-split, asi que ya esta reflejado y
@@ -119,15 +141,25 @@ class CorporateActionService:
         )
 
     def list_actions(self, db: Session, *, limit: int = 500) -> list[CorporateAction]:
+        # Las posiciones actuales entran antes que el ruido ajeno: con el
+        # filtro «solo mi cartera» en cliente, un tope por recencia global
+        # dejaba fuera eventos de la cartera tras cientos de splits ajenos
+        # recientes, y los conteos visibles/ocultos no cuadraban con la BD.
+        in_portfolio = select(Position.company_id).where(
+            Position.quantity > 0,
+            *tenant_filters(db, Position),
+        )
         return list(
             db.scalars(
                 select(CorporateAction)
                 .join(Company, CorporateAction.company_id == Company.id)
-                # Lo mas reciente primero: el tope recorta la historia antigua, no
-                # los eventos accionables. Con orden ascendente, los cientos de
-                # splits de los anos 70 de la ingesta del universo llenaban el
-                # limite y dejaban fuera los de ahora.
-                .order_by(CorporateAction.effective_date.desc(), CorporateAction.id.desc())
+                # Dentro de cada alcance, lo mas reciente primero: el tope
+                # recorta la historia antigua, no los eventos accionables.
+                .order_by(
+                    case((CorporateAction.company_id.in_(in_portfolio), 0), else_=1),
+                    CorporateAction.effective_date.desc(),
+                    CorporateAction.id.desc(),
+                )
                 .limit(limit)
             )
         )

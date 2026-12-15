@@ -8,7 +8,8 @@
     "eyebrow": "Corporate events",
     "title": "Corporate actions",
     "countOne": "{n} event",
-    "count": "{n} events"
+    "count": "{n} events",
+    "scope": "{mine} in your portfolio · {total} in total"
   },
   "backToTicker": "Back to {ticker}",
   "view": {
@@ -58,7 +59,8 @@
   "filter": {
     "onlyMine": "Only my portfolio",
     "hiddenForeign": "{n} events from companies with no position hidden",
-    "emptyMine": "No events from your portfolio. There are {n} from companies with no position: uncheck “Only my portfolio” to see them.",
-    "hiddenForeignOne": "1 event from a company with no position hidden"
+    "emptyMine": "No events from your portfolio. There are {n} outside your portfolio: uncheck “Only my portfolio” to see them.",
+    "hiddenForeignOne": "1 event from a company with no position hidden",
+    "breakdown": "{visible} visible · {hidden} hidden · {total} in total"
   }
 }

@@ -35,7 +35,11 @@ class CorporateActionInput(BaseModel):
 
 
 def _payload(
-    action, ticker: str | None, first_trade_date=None, has_holding: bool = True
+    action,
+    ticker: str | None,
+    first_trade_date=None,
+    has_holding: bool = True,
+    in_portfolio: bool | None = None,
 ) -> dict:
     return {
         "id": action.id,
@@ -53,6 +57,10 @@ def _payload(
         # También si ya se aplicó: una aplicada ajena no es «de mi cartera»
         # y con el filtro por defecto se colaba en la lista y en la cuenta.
         "no_position": not has_holding,
+        # Posición actual (cantidad > 0): alcance de «solo mi cartera».
+        # Distinto de no_position: una posición cerrada con operaciones
+        # tiene libro ajustable pero ya no es cartera.
+        "in_portfolio": has_holding if in_portfolio is None else in_portfolio,
     }
 
 
@@ -103,6 +111,7 @@ def _declared_dividends(db: Session, *, days: int = 120) -> list[dict]:
                 "applied_at": None,
                 "historical": False,
                 "no_position": False,
+                "in_portfolio": True,
                 "declared": True,
                 "amount_per_share": float(record.amount),
                 "currency": record.currency,
@@ -126,6 +135,7 @@ def _declared_dividends(db: Session, *, days: int = 120) -> list[dict]:
                 "applied_at": None,
                 "historical": False,
                 "no_position": False,
+                "in_portfolio": True,
                 "declared": False,
                 "amount_per_share": None,
                 "currency": event.currency,
@@ -200,16 +210,25 @@ def list_actions(
     )
     firsts = service.first_trade_dates(db, company_ids)
     held = service.companies_with_holding(db, company_ids)
+    in_portfolio = service.companies_in_portfolio(db, company_ids)
     payload = [
         _payload(
             action,
             tickers.get(action.company_id),
             firsts.get(action.company_id),
             action.company_id in held,
+            action.company_id in in_portfolio,
         )
         for action in actions
     ]
-    return payload + _declared_dividends(db)
+    # Orden único por fecha: los dividendos declarados se añadían al final
+    # sin importar su fecha ex, rompiendo el orden de la lista.
+    merged = payload + _declared_dividends(db)
+    merged.sort(
+        key=lambda item: (item["effective_date"] or "", item["ticker"] or ""),
+        reverse=True,
+    )
+    return merged
 
 
 @router.post("", status_code=201)
@@ -229,7 +248,13 @@ def create_action(payload: CorporateActionInput, db: Session = Depends(get_db)) 
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     company = db.get(Company, action.company_id)
     held = service.companies_with_holding(db, {action.company_id}) if action.company_id else set()
-    return _payload(action, company.ticker if company else None, has_holding=action.company_id in held)
+    in_portfolio = service.companies_in_portfolio(db, {action.company_id}) if action.company_id else set()
+    return _payload(
+        action,
+        company.ticker if company else None,
+        has_holding=action.company_id in held,
+        in_portfolio=action.company_id in in_portfolio,
+    )
 
 
 @router.post("/{action_id}/apply")
@@ -241,7 +266,13 @@ def apply_action(action_id: int, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     company = db.get(Company, action.company_id)
     held = service.companies_with_holding(db, {action.company_id}) if action.company_id else set()
-    return _payload(action, company.ticker if company else None, has_holding=action.company_id in held)
+    in_portfolio = service.companies_in_portfolio(db, {action.company_id}) if action.company_id else set()
+    return _payload(
+        action,
+        company.ticker if company else None,
+        has_holding=action.company_id in held,
+        in_portfolio=action.company_id in in_portfolio,
+    )
 
 
 @router.delete("/{action_id}", status_code=204)

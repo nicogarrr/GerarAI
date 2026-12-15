@@ -50,9 +50,13 @@ describe('página de acciones corporativas', () => {
     });
 
     it('la cuenta de la cabecera respeta el filtro ?ticker y pluraliza bien', async () => {
-        getCorporateActions.mockResolvedValue([{ ticker: 'TSLA' }, { ticker: 'AAPL' }]);
+        getCorporateActions.mockResolvedValue([
+            { ticker: 'TSLA', in_portfolio: true },
+            { ticker: 'AAPL', in_portfolio: false, no_position: false },
+        ]);
         const { unmount } = render(await CorporateActionsPage({ searchParams: params() }));
-        expect(screen.getByText('2 eventos')).toBeInTheDocument();
+        // Alcance explícito y que cuadra: cartera + fuera = total.
+        expect(screen.getByText('1 en tu cartera · 2 en total')).toBeInTheDocument();
         unmount();
         render(await CorporateActionsPage({ searchParams: params('tsla') }));
         expect(screen.getByText('1 evento')).toBeInTheDocument();
