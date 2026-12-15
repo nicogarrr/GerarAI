@@ -1603,21 +1603,16 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     <div className="mt-2 space-y-4">
                         {groupTriggeredAlerts(triggeredView.visible).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
+                            {/* Cabecera de grupo mínima: valor y familia. El
+                                desglose por severidad ya va una vez en el
+                                resumen de la bandeja y cada tarjeta lleva su
+                                chip; repetirlo por grupo era ruido. El conteo
+                                solo aparece si agrupa más de una, para que los
+                                grupos sumen las filas de la página. */}
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
-                              {group.ticker ? <span className="font-normal text-gray-400"> · {ti(group.alertType === 'news' ? 'alerts.triggered.groupFamily.news' : group.alertType === 'insider' ? 'alerts.triggered.groupFamily.insider' : group.alertType === 'filing' ? 'alerts.triggered.groupFamily.filing' : group.alertType === 'price' ? 'alerts.triggered.groupFamily.price' : 'alerts.triggered.groupFamily.other')}</span> : null}{' '}
-                              <span className="font-normal text-gray-400">
-                                {([
-                                    ['critical', 'alerts.triggered.groupSeverityCritical'],
-                                    ['high', 'alerts.triggered.groupSeverityHigh'],
-                                    ['medium', 'alerts.triggered.groupSeverityMedium'],
-                                    ['low', 'alerts.triggered.groupSeverityLow'],
-                                    ['info', 'alerts.triggered.groupSeverityInfo'],
-                                  ] as const)
-                                  .filter(([severity]) => (group.severityCounts[severity] ?? 0) > 0)
-                                  .map(([severity, key]) => `${ti(key)} ×${group.severityCounts[severity]}`)
-                                  .join(' · ')}
-                              </span>
+                              {group.ticker ? <span className="font-normal text-gray-400"> · {ti(group.alertType === 'news' ? 'alerts.triggered.groupFamily.news' : group.alertType === 'insider' ? 'alerts.triggered.groupFamily.insider' : group.alertType === 'filing' ? 'alerts.triggered.groupFamily.filing' : group.alertType === 'price' ? 'alerts.triggered.groupFamily.price' : 'alerts.triggered.groupFamily.other')}</span> : null}
+                              {group.items.length > 1 ? <span className="font-normal tabular-nums text-gray-400">· {ti('alerts.triggered.groupCount', { count: group.items.length })}</span> : null}
                             </h4>
                             <div className="mt-2 space-y-2">
                         {group.items.map((item) => {
@@ -1660,46 +1655,29 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     </time>
                                 </div>
                                 <TriggeredAlertEvidence item={item} t={cardT} locale={cardLocale} />
-                                <div className="mt-2 flex flex-wrap gap-1.5">
-                                    {item.channels.length === 0 ? (
-                                        // Sin canales externos registrados el aviso
-                                        // vive en la bandeja: se dice una vez por
-                                        // tarjeta como canal real, sin repetir el
-                                        // enlace de vinculación en cada fila (el
-                                        // aviso único de arriba ya lo trae).
-                                        <span className="inline-flex items-center gap-1 rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
-                                            {etiquetaCanal('in_app', ti)}
-                                        </span>
-                                    ) : (
-                                        [...new Set(item.channels)].map((channel) => {
-                                            const delivery = item.deliveries[channel];
-                                            // Sin registro de entrega no hay estado «pendiente»:
-                                            // mostrar pendiente sería inventar un envío en curso.
-                                            const status = delivery?.status;
-                                            const statusText = status == null
-                                                ? ti('alerts.deliveryLabels.status.none')
-                                                : etiquetaEstadoEntrega(status, ti);
-                                            const channelText = etiquetaCanal(channel, ti);
-                                            const title = ti('alerts.triggered.channelTitle', { channel: channelText, status: statusText });
-                                            const reason = etiquetaErrorEntrega(delivery?.error, ti);
-                                            const tone =
-                                                status === 'delivered'
-                                                    ? 'border-teal-800 text-teal-300'
-                                                    : status === 'failed'
-                                                      ? 'border-red-800 text-red-300'
-                                                      : 'border-gray-700 text-gray-400';
-                                            return (
-                                                <span
-                                                    key={channel}
-                                                    title={reason ? `${title} · ${reason}` : title}
-                                                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm ${tone}`}
-                                                >
-                                                    {channelText}: {statusText}
-                                                </span>
-                                            );
-                                        })
-                                    )}
-                                </div>
+                                {/* Canal por tarjeta, solo si falló: el estado
+                                    general va una vez arriba (channelsNotice) y
+                                    en el panel; repetir «En la app» o
+                                    «Telegram: sin registro» en cada fila era
+                                    una fila de ruido por alerta. Un fallo sí
+                                    es accionable y trae su motivo visible, no
+                                    solo en el tooltip. */}
+                                {[...new Set(item.channels)]
+                                    .filter((channel) => item.deliveries[channel]?.status === 'failed')
+                                    .map((channel) => {
+                                        const delivery = item.deliveries[channel];
+                                        const channelText = etiquetaCanal(channel, ti);
+                                        const statusText = etiquetaEstadoEntrega('failed', ti);
+                                        const reason = etiquetaErrorEntrega(delivery?.error, ti);
+                                        return (
+                                            <p
+                                                key={channel}
+                                                className="mr-1.5 mt-2 inline-flex flex-wrap items-center gap-1 rounded-full border border-red-800 px-2.5 py-0.5 text-sm text-red-300"
+                                            >
+                                                {channelText}: {statusText}{reason ? ` · ${reason}` : ''}
+                                            </p>
+                                        );
+                                    })}
                                 <div className="mt-3 flex flex-wrap items-center gap-2">
                                     {!showingCache && item.status !== 'acknowledged' && item.status !== 'resolved' ? (
                                         <Button
