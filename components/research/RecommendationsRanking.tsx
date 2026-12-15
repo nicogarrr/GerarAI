@@ -198,26 +198,32 @@ export function RecommendationsRanking({
                       ? t('recommendations.row.capModelWarnings')
                       : rec.confidence_cap_reason === 'estimated_inputs'
                         ? t('recommendations.row.capEstimatedInputs')
-                        : null;
+                        : rec.confidence_cap_reason
+                          ? t('recommendations.row.capUnknown')
+                          : null;
         const verdict = effectiveVerdict(rec);
         const blocker = studyBlocker(rec);
-        const blockerText = blocker === 'not_publishable'
-          ? t('recommendations.row.blockerNotPublishable')
-          : blocker === 'stale'
-            ? t('recommendations.row.blockerStale')
-            : blocker === 'not_plausible' || blocker === 'upside_out_of_band'
-              ? t('recommendations.row.blockerNotPlausible')
-              : blocker === 'model_discrepancy'
-                ? t('recommendations.row.blockerModelDiscrepancy')
-                : blocker === 'upside_below_15'
-                  ? t('recommendations.row.blockerUpside')
-                  : blocker === 'score_below_threshold'
-                    ? t('recommendations.row.blockerScore', { score: decisionScore(rec) ?? 0 })
-                    : blocker === 'confidence_below_50'
-                      ? t('recommendations.row.blockerConfidence')
-                      : blocker === 'incoherent'
-                        ? t('recommendations.row.blockerIncoherent')
-                        : null;
+        const blockerText = blocker === 'no_fair_value'
+          ? t('recommendations.row.blockerNoFairValue')
+          : blocker === 'currency_mismatch'
+            ? t('recommendations.row.blockerCurrencyMismatch')
+            : blocker === 'not_publishable'
+              ? t('recommendations.row.blockerNotPublishable')
+              : blocker === 'stale'
+                ? t('recommendations.row.blockerStale')
+                : blocker === 'not_plausible' || blocker === 'upside_out_of_band'
+                  ? t('recommendations.row.blockerNotPlausible')
+                  : blocker === 'model_discrepancy'
+                    ? t('recommendations.row.blockerModelDiscrepancy')
+                    : blocker === 'upside_below_15'
+                      ? t('recommendations.row.blockerUpside')
+                      : blocker === 'score_below_threshold'
+                        ? t('recommendations.row.blockerScore', { score: decisionScore(rec) ?? 0 })
+                        : blocker === 'confidence_below_50'
+                          ? t('recommendations.row.blockerConfidence')
+                          : blocker === 'incoherent'
+                            ? t('recommendations.row.blockerIncoherent')
+                            : null;
         // Solo fechas reales y no futuras se enseñan; una imposible se
         // lee como no declarada, no se pinta tal cual.
         const fairDate = declaredIsoDate(rec.fair_value?.as_of);
