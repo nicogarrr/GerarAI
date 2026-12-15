@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import threading
 import time
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -780,17 +781,88 @@ def _ordered_inbox(representatives, now, ticker):
     return result
 
 
+class _SingleFlightTTLCache:
+    """Cache TTL con un solo calculo en vuelo por clave.
+
+    /open-count proyecta y tria TODAS las alertas abiertas (51.685 en
+    produccion el 2026-12-15): cada sondeo de la campana retenia una
+    conexion del pool 50-107 s en idle-in-transaction mientras Python
+    triaba (backend al 101 % de CPU, Postgres al 0,01 %), y los
+    sondeos se apilaban (39 peticiones lentas en 20 min, 6-10
+    conexiones fuera, readiness en pool_pressure). Con singleflight
+    solo un sondeo por tenant y TTL paga la proyeccion; los demas
+    esperan SIN sacar conexion (get_db ya solto la de preflight y el
+    handler no consulta hasta ser lider) o leen el valor cacheado.
+    """
+
+    def __init__(self, ttl_s: float = 60.0, clock=time.monotonic) -> None:
+        self._ttl_s = ttl_s
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._entries: dict = {}
+        self._inflight: dict = {}
+
+    def get_or_compute(self, key, compute):
+        while True:
+            with self._lock:
+                entry = self._entries.get(key)
+                if entry is not None and entry[0] > self._clock():
+                    return entry[1]
+                event = self._inflight.get(key)
+                if event is None:
+                    event = threading.Event()
+                    self._inflight[key] = event
+                    leader = True
+                else:
+                    leader = False
+            if not leader:
+                event.wait()
+                continue
+            try:
+                value = compute()
+            except BaseException:
+                with self._lock:
+                    self._inflight.pop(key, None)
+                event.set()
+                raise
+            with self._lock:
+                if len(self._entries) > 64:
+                    self._entries.clear()
+                self._entries[key] = (self._clock() + self._ttl_s, value)
+                self._inflight.pop(key, None)
+            event.set()
+            return value
+
+    def invalidate(self, key) -> None:
+        with self._lock:
+            self._entries.pop(key, None)
+
+
+_OPEN_COUNT_CACHE = _SingleFlightTTLCache(ttl_s=60.0)
+
+
 @router.get("/open-count", response_model=OpenAlertsCountOut)
 def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
     """Abiertas por severidad efectiva antes de paginar la bandeja.
 
     Un hecho por empresa y documento; sin operativas internas ni copias
-    resueltas. Los silencios caducados cuentan como abiertos.
+    resueltas. Los silencios caducados cuentan como abiertos. Cacheado
+    60 s por tenant con singleflight (ver _SingleFlightTTLCache); una
+    accion sobre una alerta invalida la entrada de su tenant.
     """
-    now = datetime.now(UTC)
-    statement = _visible_alerts(db, now, status="open")
-    representatives, _, _ = _alert_projection(db, statement, now)
-    return _open_counts(representatives, now)
+
+    def _compute() -> OpenAlertsCountOut:
+        now = datetime.now(UTC)
+        statement = _visible_alerts(db, now, status="open")
+        representatives, _, _ = _alert_projection(db, statement, now)
+        return _open_counts(representatives, now)
+
+    tenant_id = db.info.get("tenant_id")
+    if tenant_id is None:
+        # Sin tenant (dev/tests sin identidad) no se cachea: la clave
+        # compartida mezclaria alcances distintos.
+        return _compute()
+    return _OPEN_COUNT_CACHE.get_or_compute(tenant_id, _compute)
 
 
 @router.get("/inbox", response_model=AlertInboxPageOut)
@@ -1018,6 +1090,7 @@ def action_alert(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     db.commit()
     db.refresh(alert)
+    _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
     return alert
 
 
