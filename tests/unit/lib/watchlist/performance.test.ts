@@ -9,6 +9,12 @@ describe('periodReturnPct', () => {
         expect(periodReturnPct(0)).toBe(0);
     });
 
+    it('por debajo de -100 % es imposible en largo: N/D, no un -150 %', () => {
+        expect(periodReturnPct(-100)).toBe(-100);
+        expect(periodReturnPct(-100.1)).toBeNull();
+        expect(periodReturnPct(-999)).toBeNull();
+    });
+
     it('un hueco o un valor no finito es N/D, nunca 0', () => {
         expect(periodReturnPct(null)).toBeNull();
         expect(periodReturnPct(undefined)).toBeNull();
@@ -52,6 +58,15 @@ describe('analystUpsidePct', () => {
     it('objetivo por encima y por debajo del precio', () => {
         expect(analystUpsidePct(110, 100)).toBeCloseTo(10, 10);
         expect(analystUpsidePct(90, 100)).toBeCloseTo(-10, 10);
+    });
+
+    it('fuera de la banda de cordura 0,2x-5x se suprime el % (unidad mezclada)', () => {
+        expect(analystUpsidePct(500, 100)).toBeCloseTo(400, 10);
+        expect(analystUpsidePct(501, 100)).toBeNull();
+        expect(analystUpsidePct(20, 100)).toBeCloseTo(-80, 10);
+        expect(analystUpsidePct(19, 100)).toBeNull();
+        // El caso peniques/libras: objetivo 5.020 frente a precio 45,15.
+        expect(analystUpsidePct(5020, 45.15)).toBeNull();
     });
 
     it('sin objetivo o sin precio no hay potencial', () => {
