@@ -51,9 +51,12 @@ type Props = {
     providers: readonly OAuthProviderId[];
     /** Ruta interna ya saneada a la que volver tras entrar. */
     callbackURL?: string;
+    /** Ruta interna ya saneada si el proveedor devuelve error: conserva el
+     *  destino (`?next=`) para que reintentar no pierda la página pedida. */
+    errorCallbackURL?: string;
 };
 
-export default function SocialSignInButtons({ providers, callbackURL = '/inicio' }: Props) {
+export default function SocialSignInButtons({ providers, callbackURL = '/inicio', errorCallbackURL = '/sign-in' }: Props) {
     const t = useT();
     const [starting, setStarting] = useState<OAuthProviderId | null>(null);
     const [failed, setFailed] = useState(false);
@@ -70,7 +73,7 @@ export default function SocialSignInButtons({ providers, callbackURL = '/inicio'
                 body: JSON.stringify({
                     provider,
                     callbackURL,
-                    errorCallbackURL: '/sign-in',
+                    errorCallbackURL,
                 }),
             });
             const data = (await response.json().catch(() => null)) as { url?: unknown } | null;
