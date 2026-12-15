@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
+import { CommunityCommentReport } from '@/components/research/CommunityCommentReport';
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
   adoptCommunityThesis,
@@ -396,8 +397,13 @@ export async function CommunityTheses(
                   <ul className="mt-2 grid gap-2">
                     {comments.map((comment) => (
                       <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
-                        <span className="min-w-0 font-medium text-teal-300 [overflow-wrap:anywhere]">@{comment.author}</span>
+                        {comment.author && (
+                          <span className="min-w-0 font-medium text-teal-300 [overflow-wrap:anywhere]">@{comment.author}</span>
+                        )}
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
+                        {comment.mine === false && (
+                          <CommunityCommentReport publicationId={thesis.id} commentId={comment.id} author={comment.author} />
+                        )}
                         {comment.can_delete ? (
                           <MutationForm action={deleteCommunityThesisComment.bind(null, thesis.id, comment.id)}>
                             <button className="inline-flex min-h-11 items-center text-sm text-gray-400 hover:text-gray-100" type="submit">

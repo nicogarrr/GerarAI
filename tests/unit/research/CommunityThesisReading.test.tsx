@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { createFormatters } from '@/lib/format';
 
-const { feed, detail, comments } = vi.hoisted(() => ({
-  feed: vi.fn(), detail: vi.fn(), comments: vi.fn(),
+const { feed, detail, comments, report } = vi.hoisted(() => ({
+  feed: vi.fn(), detail: vi.fn(), comments: vi.fn(), report: vi.fn(),
 }));
 
+vi.mock('@/lib/actions/community-comment-review.actions', () => ({ reportUploadedComment: report }));
 vi.mock('@/components/forms/FileUploadInputLazy', () => ({ FileUploadInputLazy: () => null }));
 vi.mock('@/components/forms/MutationForm', () => ({
   MutationForm: ({ children }: { children: ReactNode }) => <form>{children}</form>,
@@ -106,4 +107,20 @@ it('no mezcla la conversación con otra tesis si el detalle no corresponde', asy
 it('solo sugiere subir la primera en una lista vacía sin consulta ni lectura', async () => {
   render(await CommunityTheses({ query: '  ' }));
   expect(screen.getByTestId('community-theses-empty')).toBeInTheDocument();
+});
+
+it('CT-12: reporta en la tesis elegida, sin confundir su id con el del comentario propio', async () => {
+  comments.mockResolvedValue([
+    { id: 7, mine: false, author: 'lector', body: 'Opinión ajena' },
+    { id: 11, mine: true, author: 'yo', body: 'Propio' },
+  ]);
+  report.mockResolvedValue({ ok: true, data: { reported: true } });
+  render(await CommunityTheses({ query: 'otra', selectedId: 8 }));
+  expect(screen.getAllByRole('button', { name: /Reportar/ })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: /Reportar comentario de @lector/ }));
+  fireEvent.change(screen.getByRole('combobox', { name: /por qué lo reportas/i }), { target: { value: 'spam' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reportar' }));
+  expect(await screen.findByText('Reportado, gracias.')).toBeInTheDocument();
+  expect(report).toHaveBeenCalledWith(8, 7, 'spam');
+  expect(screen.getByText('Opinión ajena')).toBeInTheDocument();
 });

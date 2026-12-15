@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { InfoTip } from '@/components/ui/info-tip';
 
+import { CommunityCommentReview } from '@/components/research/CommunityCommentReview';
+import { getUploadedCommentReview } from '@/lib/actions/community-comment-review.actions';
 import { ThesisModerationQueue } from '@/components/research/ThesisModerationQueue';
 import { getForumReview } from '@/lib/actions/company-forum.actions';
 import { getCommentReviewQueue } from '@/lib/actions/thesis-community.actions';
@@ -24,7 +26,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function ModerationPage() {
   const t = await getT();
   const queue = await getCommentReviewQueue();
-  const forum = queue.ok ? await getForumReview() : null;
+  const [forum, uploaded] = queue.ok
+    ? await Promise.all([getForumReview(), getUploadedCommentReview()])
+    : [null, null];
   return (
     <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl">
       <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('ui.thesisModeration.title')}<InfoTip label={t('ui.thesisModeration.title')}><p>{t('ui.thesisModeration.description')}</p></InfoTip></h1>
@@ -38,6 +42,7 @@ export default async function ModerationPage() {
           <p role="alert" className="text-sm text-red-300" data-testid="thesis-moderation-forbidden">{queue.message}</p>
         )}
       </div>
+      {uploaded && <CommunityCommentReview initial={uploaded} />}
       {forum && <section className="mt-6 border-t border-gray-800 pt-4">
         <h2 className="mb-2 text-base font-semibold text-gray-100">{t('research.forum.review')}</h2>
         {forum.ok ? <>
