@@ -93,6 +93,7 @@ def _seed_event(db, company: Company) -> ThesisWatchEvent:
         thesis_markdown="# Tesis",
         executive_summary="Resumen",
         rating="watch",
+        catalysts=[{"label": "Lanzamiento BlueBird", "due_date": "Q4 2026"}],
     )
     db.add(thesis)
     db.flush()
@@ -100,12 +101,12 @@ def _seed_event(db, company: Company) -> ThesisWatchEvent:
         tenant_id=1,
         company_id=company.id,
         thesis_version_id=thesis.id,
-        watch_key="lanzamiento-bluebird",
+        watch_key="lanzamiento:lanzamiento-bluebird",
         kind="lanzamiento",
         label="Lanzamiento BlueBird",
         expected_window="Q4 2026",
         state="retrasado",
-        source_quote="El lanzamiento esta previsto en Q4 2026.",
+        source_quote="Lanzamiento BlueBird",
         materiality_score=8,
     )
     db.add(item)
@@ -160,10 +161,10 @@ def test_get_devuelve_linea_temporal_con_evento_pendiente(client, sessions):
     body = response.json()
     assert body["thesis_version"] == 3
     assert body["pending_change"] is True
-    assert [item["watch_key"] for item in body["items"]] == ["lanzamiento-bluebird"]
+    assert [item["watch_key"] for item in body["items"]] == ["lanzamiento:lanzamiento-bluebird"]
     assert len(body["events"]) == 1
     assert body["events"][0]["id"] == event.id
-    assert body["events"][0]["assumption"] == "El lanzamiento esta previsto en Q4 2026."
+    assert body["events"][0]["assumption"] == "Lanzamiento BlueBird"
     assert body["events"][0]["decision"] is None
 
 
