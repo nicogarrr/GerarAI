@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import type { RankingItem, Recommendation } from '@/lib/research/recommendations';
+import { decisionScore, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
@@ -58,28 +58,20 @@ const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
   sin_base: 'bg-gray-500/15 text-gray-400 ring-gray-500/30',
 };
 
-/** Valor justo no publicable: ni potencial ni puntos de valoración son
- *  señal decisoria (defensa frente a respuestas cacheadas del motor). */
+/** Valor justo tras la puerta cerrada (no publicable, desactualizado o
+ *  fuera de banda): ni potencial ni puntos de valoración son señal
+ *  decisoria. La regla vive en lib/research/recommendations (puerta única
+ *  compartida con la página y el motor); aquí solo se reexporta. */
 export function valuationNotPublishable(
   rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value'>,
 ): boolean {
-  // Fail-closed: solo un publishable === true explícito habilita potencial
-  // y los 35/35 de valoración. Sin valor justo (o respuesta antigua sin el
-  // campo) tampoco hay señal de valoración que puntuar.
-  return rec.confidence_cap_reason === 'not_publishable' || rec.fair_value?.publishable !== true;
+  return !valuationDecisionGrade(rec);
 }
 
-/** Puntuación decisoria: sin los puntos de valoración si el valor justo
- *  no es publicable (el motor ya no los suma; esto corrige respuestas
- *  antiguas/cacheadas que aún traen el 35/35). */
-export function decisionScore(rec: RankingItem): number | null {
-  if (rec.score === null) return null;
-  if (!valuationNotPublishable(rec)) return rec.score;
-  return Math.max(0, rec.score - (rec.score_components?.valoracion ?? 0));
-}
+export { decisionScore };
 
-/** Ranking por puntuación decisoria; lo no publicable va tras lo
- *  publicable (orientación, no decisión), sin base al final. */
+/** Ranking por puntuación decisoria; lo que no pasa la puerta va tras lo
+ *  publicable y vigente (orientación, no decisión), sin base al final. */
 export function sortRecommendations(items: RankingItem[]): RankingItem[] {
   return [...items].sort(
     (a, b) =>
@@ -272,7 +264,9 @@ export function RecommendationsRanking({
                     <span key={block} className="whitespace-nowrap">
                       {blockLabels[block]}{' '}
                       {notPublishable && block === 'valoracion'
-                        ? t('recommendations.row.valuationNotPublishable')
+                        ? rec.fair_value?.publishable === true && rec.fair_value.stale === true
+                          ? t('recommendations.row.valuationStale')
+                          : t('recommendations.row.valuationNotPublishable')
                         : `${components[block] ?? 0}/${SCORE_BLOCK_MAX[block]}`}
                     </span>
                   ))}
