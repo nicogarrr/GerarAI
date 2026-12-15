@@ -208,15 +208,35 @@ def drain_missing_backfill(
             if missing_after <= 0:
                 summary["stop_reason"] = "done"
                 break
+            if int(result.get("batch_documents") or 0) == 0:
+                # Sin candidatos tras excluir los que ya fallaron en esta
+                # corrida: lo que queda pendiente es solo lo irreparable
+                # en esta pasada, no un atasco del resto de la biblioteca.
+                summary["stop_reason"] = (
+                    "only_failed_remaining" if summary["errors"] else "no_progress"
+                )
+                break
             if len(summary["errors"]) >= max_errors:
                 summary["stop_reason"] = "max_errors"
                 break
-            if previous_missing is not None and missing_after >= previous_missing:
+            batch_errors = result.get("errors") or []
+            if (
+                previous_missing is not None
+                and missing_after >= previous_missing
+                and not batch_errors
+            ):
                 summary["stop_reason"] = "no_progress"
                 break
-            if previous_missing is None and int(result.get("chunks_indexed") or 0) == 0:
+            if (
+                previous_missing is None
+                and int(result.get("chunks_indexed") or 0) == 0
+                and not batch_errors
+            ):
                 summary["stop_reason"] = "no_progress"
                 break
+            # Un lote entero de errores no es sin-progreso: esos
+            # documentos quedan excluidos del siguiente lote (ver
+            # run_batch en main) y la cola avanza a los de detras.
             previous_missing = missing_after
             if batch_number == max_batches:
                 summary["stop_reason"] = "max_batches"
@@ -464,6 +484,12 @@ def main() -> None:
             return
         if args.missing_only:
             attempted = 0
+            # Documentos que ya fallaron en esta corrida: sin excluirlos
+            # encabezaban cada lote (orden por id) y los de detras no se
+            # intentaban nunca; el backfill no llegaba a cero aunque el
+            # resto de la biblioteca fuera indexable. RAGIndex ya aceptaba
+            # ``exclude``; el script no se lo pasaba.
+            failed: set[tuple[str, int]] = set()
 
             def run_batch(_batch_number: int) -> dict:
                 nonlocal attempted
@@ -486,7 +512,13 @@ def main() -> None:
                     db,
                     limit_documents=batch_documents,
                     limit_chunks=args.batch_chunks,
+                    exclude=failed,
                 )
+                for error in result.get("errors") or []:
+                    if error.get("knowledge_document_id") is not None:
+                        failed.add(("knowledge", int(error["knowledge_document_id"])))
+                    elif error.get("document_id") is not None:
+                        failed.add(("document", int(error["document_id"])))
                 attempted += int(result.get("batch_documents") or 0)
                 last_missing[0] = int(result.get("chunks_missing_after") or 0)
                 return result
@@ -536,7 +568,13 @@ def main() -> None:
                 indent=2, default=str,
             ))
             if summary["errors"]:
-                raise SystemExit(f"Backfill con {len(summary['errors'])} errores.")
+                raise SystemExit(
+                    f"Backfill con {len(summary['errors'])} errores; quedan "
+                    f"{summary['chunks_missing_after']} chunks sin indexar "
+                    f"(motivo: {summary['stop_reason']}). Los documentos "
+                    "fallidos quedan excluidos solo en esta corrida: "
+                    "repararlos o relanzar con --max-errors mayor."
+                )
             if summary["stop_reason"] not in {"done", "limit_documents"} and summary[
                 "chunks_missing_after"
             ]:
