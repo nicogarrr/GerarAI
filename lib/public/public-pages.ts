@@ -29,6 +29,10 @@ export const PRICING_PUBLIC_ROUTE = {
 export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
     '/',
     '/ejemplo',
+    // Fichas públicas de empresa (/empresa/[ticker], subconjunto curado en
+    // lib/public/public-companies.ts): rastreables como el resto del árbol
+    // público; /research y /stocks siguen bloqueados abajo.
+    '/empresa',
     '/metodologia',
     '/help',
     '/estado',
@@ -169,5 +173,8 @@ export function resolvePublicCta({
 const PAGES_WITH_OWN_DISCLAIMER = new Set(['/', '/ejemplo', '/precios']);
 
 export function showPublicFooterDisclaimer(requestedPath: string): boolean {
-    return !PAGES_WITH_OWN_DISCLAIMER.has(requestedPath.split('?')[0]);
+    const path = requestedPath.split('?')[0];
+    // Las fichas públicas de empresa llevan su aviso junto al CTA final.
+    if (path.startsWith('/empresa/')) return false;
+    return !PAGES_WITH_OWN_DISCLAIMER.has(path);
 }
