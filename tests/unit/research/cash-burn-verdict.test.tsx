@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import CashBurnVerdict from '@/components/research/CashBurnVerdict';
 import ThesisMemo from '@/components/research/ThesisMemo';
-import { canShowThesisText } from '@/components/research/ThesisSummary';
+import { canShowThesisFigures, canShowThesisText } from '@/components/research/ThesisSummary';
 import type { ResearchThesis } from '@/lib/actions/research.actions';
 import { analysisStatusLabel } from '@/lib/tracked-analysis-status';
 import { cashBurnEvidenceFromThesis, cashBurnEvidenceFromValuation, isCashBurn } from '@/lib/research/cash-burn';
@@ -86,10 +86,12 @@ describe('quema_de_caja: veredicto, no hueco de datos', () => {
         expect(screen.getByText('Datos pendientes')).toBeInTheDocument();
     });
 
-    it('el texto de la tesis se muestra con quema de caja con cualquier modelo; insufficient_data sigue retenido', () => {
+    it('quema de caja tiene su veredicto; el borrador con datos insuficientes solo permite leer el texto', () => {
         expect(canShowThesisText({ status: 'quema_de_caja', version: 1 }, { publishable: false })).toBe(true);
         expect(canShowThesisText({ status: 'quema_de_caja', version: 1 }, null)).toBe(true);
-        expect(canShowThesisText({ status: 'insufficient_data', version: 1 }, { publishable: true })).toBe(false);
+        const draft = { status: 'insufficient_data', version: 1 };
+        expect(canShowThesisText(draft, { publishable: true })).toBe(true);
+        expect(canShowThesisFigures(draft, { publishable: true })).toBe(false);
     });
 
     it('cobertura: veredicto propio, no «No valorable / falta evidencia»', () => {

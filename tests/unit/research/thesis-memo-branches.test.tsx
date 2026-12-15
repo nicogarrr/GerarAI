@@ -19,6 +19,21 @@ const thesis = (over: Record<string, unknown>): ResearchThesis => ({
 } as unknown as ResearchThesis);
 
 describe('ThesisMemo ramas de narrativa, catalizadores e importes', () => {
+    it.each([
+        ['es', 'Sin cifras de valoración.', /el texto guardado también se retiene/i],
+        ['en', 'No valuation figures.', /the saved text is also withheld/i],
+    ] as const)('shows a readable draft without claiming its visible summary is hidden (%s)', (locale, notice, falseNotice) => {
+        const { container } = render(<ThesisMemo locale={locale} currency="USD" model={{ publishable: true }} thesis={thesis({
+            status: 'insufficient_data', rating: 'insufficient_data', executive_summary: 'Summary fixture for review',
+            base_value: 8765, expected_value: 8423, margin_of_safety: 0.8765,
+            valuation_basis: { margin_of_safety_convention: 'discount_to_value_v1' },
+        })} />);
+        expect(screen.getByText('Summary fixture for review')).toBeVisible();
+        expect(container).not.toHaveTextContent(/8[,.]765|8[,.]423|87[,.]65|Margen de seguridad|Margin of safety/i);
+        expect(screen.queryByText(falseNotice)).not.toBeInTheDocument();
+        expect(screen.getByText(notice)).toBeVisible();
+    });
+
     it('la URL de la narrativa enlaza con la etiqueta de fuente', () => {
         render(<ThesisMemo model={{ publishable: true }} thesis={thesis({
             narrative_sections: [{ titulo: 'Negocio', parrafos: ['Véase https://example.com/informe y texto sin enlace.'] }],
