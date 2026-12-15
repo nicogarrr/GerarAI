@@ -608,7 +608,7 @@
   "glance": {
     "title": "Quick glance",
     "modelExplain": "What it would be worth under our model's central scenario; not the fair value nor a promise",
-    "roicExplain": "Return on invested capital versus its cost (WACC): above the cost, it creates value",
+    "roicExplain": "Return on invested capital versus its cost (calculated WACC, CAPM with sources): above the cost, it creates value. The fair-value DCF discounts with the methodology market-cap band (8.5% from $200bn), a different rate for a different use.",
     "analystsExplain": "Average price analysts expect; they are usually late to changes",
     "exDividendExplain": "From that day the share trades without the right to that dividend",
     "betaExplain": "1 = moves like the market; above 1 amplifies, below 1 dampens",
@@ -1171,7 +1171,12 @@
     "weightedValueIncomplete": "Weighted value: N/A. It requires bear, base and bull values in a known currency, with valid model weights totaling 100%.",
     "fcfMarginYear": "FCF margin {year}",
     "marginGap": "The base scenario terminal FCF margin ({terminal}) differs from the normalized one ({normalized}): the terminal figure already reflects the scenario path, not the starting assumption.",
-    "tamInferred": "inferred estimate"
+    "tamInferred": "inferred estimate",
+    "agreementCheap": "DCF and reverse DCF agree: the base value is above the price and the required growth sits below the base assumption.",
+    "agreementExpensive": "DCF and reverse DCF agree: the base value is below the price and the required growth exceeds the base assumption.",
+    "agreementInLine": "DCF and reverse DCF agree: price and base value are in line with the assumed growth.",
+    "agreementConflict": "DCF and reverse DCF conclude in opposite directions: they do not start from the same assumptions or price, so confidence in the joint conclusion is low until they are reconciled.",
+    "waccBridge": "This WACC is the long-term model’s calculated cost of capital (CAPM with sources). The fair-value DCF discounts with the methodology market-cap band (8.5% from $200bn; 9.5% / 10.5% / 11.5% below): different rates for different uses, not a discrepancy."
   },
   "journal": {
     "title": "Decision journal",
@@ -1582,7 +1587,8 @@
     "debateNoTicker": "Debate unavailable without a ticker: reload the page to challenge the thesis.",
     "fullMemo": "Full memo",
     "scaleHigherBetter": "Higher = better",
-    "scaleHigherWorse": "Higher = more risk"
+    "scaleHigherWorse": "Higher = more risk",
+    "probabilitySource": "The probabilities (p) are the model weights saved when this thesis version was generated; other engines (shareholder IRR) use different fixed conventions, declared on their card."
   },
   "thesisDoc": {
     "metaTitle": "Investment thesis",
@@ -2583,7 +2589,14 @@
     "probability": "Probability {pct}",
     "statusInsufficient": "Insufficient data",
     "statusNotMeaningful": "Not meaningful",
-    "statusNotApplicable": "Not applicable"
+    "statusNotApplicable": "Not applicable",
+    "probabilitySource": "Probabilities follow this engine’s fixed convention ({choice}), not the model or thesis weights.",
+    "probabilityChoice": {
+      "simetrico": "symmetric 25/50/25",
+      "uniforme": "uniform 33/33/33",
+      "sesgo_bajista": "bearish tilt 40/45/15",
+      "sesgo_alcista": "bullish tilt 15/45/40"
+    }
   },
   "thesis5y": {
     "title": "5-year projection",
