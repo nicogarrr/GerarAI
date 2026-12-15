@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 
@@ -73,17 +74,51 @@ class TerminalFCFNotPositiveError(ValueError):
         super().__init__(message)
 
 
-def run_dcf(inputs: DCFInputs) -> DCFResult:
-    if inputs.shares_outstanding <= 0:
+def _validate_common(
+    *, revenue: float, revenue_growth: float, wacc: float,
+    terminal_growth: float, net_debt: float, shares_outstanding: float,
+    years: int, minority_interest: float, preferred_stock: float,
+    margins: tuple[float, ...],
+) -> None:
+    # NaN pasa cualquier comparación (<= da False): sin este chequeo un
+    # ingreso NaN producía un valor por acción NaN con status ok aguas
+    # arriba. Ingresos negativos con margen negativo daban FCF positivo
+    # inventado, y un crecimiento <= -100 % alterna el signo de los
+    # ingresos año a año. (Minoritarios negativos NO se rechazan: un
+    # déficit atribuible a minoritarios es un saldo contable real y suma
+    # al equity en el puente.)
+    numeric = (
+        revenue, revenue_growth, wacc, terminal_growth, net_debt,
+        shares_outstanding, minority_interest, preferred_stock, *margins,
+    )
+    if not all(math.isfinite(v) for v in numeric):
+        raise ValueError("dcf inputs must be finite")
+    if revenue <= 0:
+        # Subclase histórica: los motores capturan TerminalFCFNotPositiveError
+        # para declarar el camino no válido sin tumbar la valoración.
+        raise TerminalFCFNotPositiveError("revenue must be positive for a fcff dcf")
+    if revenue_growth <= -1:
+        raise ValueError("revenue_growth must be greater than -1")
+    if shares_outstanding <= 0:
         raise ValueError("shares_outstanding must be positive")
-    if inputs.wacc <= inputs.terminal_growth:
+    if wacc <= terminal_growth:
         raise WaccNotAboveTerminalGrowthError()
-    if inputs.years < 1:
+    if years < 1:
         raise ValueError("years must be at least 1")
-    if 1 + inputs.wacc <= 0:
+    if 1 + wacc <= 0:
         # (1 + wacc) ** year alternaria de signo con un WACC <= -1: los
         # factores de descuento darian negativos y el valor presente, inventado.
         raise ValueError("wacc must be greater than -1")
+
+
+def run_dcf(inputs: DCFInputs) -> DCFResult:
+    _validate_common(
+        revenue=inputs.revenue, revenue_growth=inputs.revenue_growth,
+        wacc=inputs.wacc, terminal_growth=inputs.terminal_growth,
+        net_debt=inputs.net_debt, shares_outstanding=inputs.shares_outstanding,
+        years=inputs.years, minority_interest=inputs.minority_interest,
+        preferred_stock=inputs.preferred_stock, margins=(inputs.fcf_margin,),
+    )
 
     forecast = []
     present_value = 0.0
@@ -159,14 +194,14 @@ def run_dcf_margin_convergence(inputs: ConvergenceDCFInputs) -> DCFResult:
     Si el FCF del último año (el que alimenta el terminal) no es positivo, la
     perpetuidad no tiene sentido y se rechaza: convergir no alcanza madurez.
     """
-    if inputs.shares_outstanding <= 0:
-        raise ValueError("shares_outstanding must be positive")
-    if inputs.wacc <= inputs.terminal_growth:
-        raise WaccNotAboveTerminalGrowthError()
-    if inputs.years < 1:
-        raise ValueError("years must be at least 1")
-    if 1 + inputs.wacc <= 0:
-        raise ValueError("wacc must be greater than -1")
+    _validate_common(
+        revenue=inputs.revenue, revenue_growth=inputs.revenue_growth,
+        wacc=inputs.wacc, terminal_growth=inputs.terminal_growth,
+        net_debt=inputs.net_debt, shares_outstanding=inputs.shares_outstanding,
+        years=inputs.years, minority_interest=inputs.minority_interest,
+        preferred_stock=inputs.preferred_stock,
+        margins=(inputs.initial_fcf_margin, inputs.target_fcf_margin),
+    )
 
     forecast = []
     present_value = 0.0
