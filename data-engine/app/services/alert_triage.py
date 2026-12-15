@@ -43,6 +43,15 @@ usuario):
   investigación cerrada sin cargos) como mucho «medium»: ya no hay
   nada que defender hoy. Sin dirección declarada manda el titular
   solo para esa resolución favorable inequívoca.
+- Sin dirección declarada, el titular inequívoco también capa: un
+  hecho positivo material (resultados por encima de lo previsto, subida
+  de previsiones o del dividendo, mejora de recomendación, recompra)
+  como mucho «high»; uno neutro (en línea con lo previsto, previsiones
+  sin cambios) como mucho «medium»; positivo y adverso en el mismo
+  titular es mixto («high» hasta confirmar el lado adverso). Solo
+  adverso no capa. Auditoría 2026-12-15: 70 crítica/alta con noticias
+  positivas o neutras pintadas como «Crítica» porque el productor no
+  declaró dirección y la materialidad heredaba la severidad guardada.
 - Una noticia genérica de mercado («stock market today», «stocks to
   watch», cierre de índices) o lifestyle/suceso sin hecho material de
   la empresa nunca es critical/high aunque traiga titular y URL
@@ -250,6 +259,60 @@ _FAVORABLE_RESOLUTION = re.compile(
 )
 
 
+# Dirección inferida del titular cuando el productor no la declaró.
+# Solo marcadores inequívocos de hecho (no «sube en bolsa hoy», que es
+# genérica): resultados, previsiones, dividendo, recomendación, recompra.
+_POSITIVE_HEADLINE = re.compile(
+    r"\b(?:beats?|tops?|exceeds?|surpass\w*)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b"
+    r"|\b(?:raises?|raised|hikes?|lifts?|boosts?|increases?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend|buyback)\b"
+    r"|\b(?:dividend (?:increase|hike|raise)|increases? (?:the )?dividend|raises? (?:the )?dividend)\b"
+    r"|\b(?:share buyback|buyback (?:program|programme|authorization)|repurchase program)\b"
+    r"|\b(?:upgrad\w+|price target (?:raised|increased|hiked))\b"
+    r"|\b(?:record (?:revenue|profit|earnings|sales)|all-time high (?:revenue|profit))\b"
+    r"|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
+    r"|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
+    r"|\b(?:recompra de acciones|dividendo extraordinario|beneficio r[eé]cord|ingresos r[eé]cord)\b"
+    r"|\bmejora (?:su |la )?recomendaci[oó]n\b",
+    re.IGNORECASE,
+)
+_NEUTRAL_HEADLINE = re.compile(
+    r"\b(?:in line with|meets?)\b[^.]{0,30}\b(?:estimates?|expectations?|forecasts?|consensus)\b"
+    r"|\b(?:reaffirms?|maintains?|keeps?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b"
+    r"|\b(?:en l[ií]nea con|cumple)\b[^.]{0,30}\b(?:previsiones|estimaciones|consenso)\b"
+    r"|\b(?:mantiene|confirma|reitera)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
+    r"|\bsin cambios en (?:las )?previsiones\b",
+    re.IGNORECASE,
+)
+_ADVERSE_HEADLINE = re.compile(
+    r"\b(?:miss(?:es|ed)?|falls? short of|below)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b"
+    r"|\b(?:cuts?|lowers?|reduces?|slashes?|withdraws?|suspends?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b"
+    r"|\b(?:downgrad\w+|price target (?:cut|lowered|reduced))\b"
+    r"|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b"
+    r"|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
+    r"|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
+    r"|\b(?:aviso de beneficios|profit warning|rebaja (?:su |la )?recomendaci[oó]n)\b",
+    re.IGNORECASE,
+)
+
+
+def _headline_direction_cap(row: TriageRow) -> str | None:
+    """Techo por dirección inferida del titular (sin dirección declarada)."""
+    text = _evidence_headline(row)
+    if not text:
+        return None
+    positive = bool(_POSITIVE_HEADLINE.search(text))
+    adverse = bool(_ADVERSE_HEADLINE.search(text))
+    if positive and adverse:
+        return "high"  # mixto: se lee hoy, no alarma hasta confirmar
+    if positive:
+        return "high"
+    if adverse:
+        return None
+    if _NEUTRAL_HEADLINE.search(text):
+        return "medium"
+    return None
+
+
 def _direction_cap(row: TriageRow) -> str | None:
     """Techo de severidad por dirección del hecho, o None si no capa.
 
@@ -267,7 +330,11 @@ def _direction_cap(row: TriageRow) -> str | None:
         return "medium"
     if direction == "mixed":
         return "high"
-    return None
+    if direction == "negative":
+        return None
+    # Sin dirección declarada (o valor desconocido) manda el titular
+    # inequívoco: positivo/neutro no es «crítica» por materialidad.
+    return _headline_direction_cap(row)
 
 
 def _routine_news(row: TriageRow) -> bool:

@@ -632,3 +632,120 @@ export async function getAlertTickerQuote(symbol: string): Promise<AlertTickerQu
         return null;
     }
 }
+
+/** Resumen del backlog: qué cambió, si requiere acción y reglas por origen. */
+export interface AlertBacklogSummary {
+    openFacts: number;
+    bySeverity: Record<'critical' | 'high' | 'medium' | 'low' | 'info', number>;
+    actionRequired: number;
+    requiresAction: boolean;
+    groupedCopies: number;
+    archiveCandidates: number;
+    archiveMinAgeDays: number;
+    oldestOpenDays: number | null;
+    rules: {
+        total: number;
+        mine: number;
+        automatic: number;
+        unknown: number;
+        automaticBulkSnoozed: number;
+    };
+}
+
+interface AlertBacklogSummaryRow {
+    open_facts: number;
+    by_severity: AlertBacklogSummary['bySeverity'];
+    action_required: number;
+    requires_action: boolean;
+    grouped_copies: number;
+    archive_candidates: number;
+    archive_min_age_days: number;
+    oldest_open_days: number | null;
+    rules: {
+        total: number;
+        mine: number;
+        automatic: number;
+        unknown: number;
+        automatic_bulk_snoozed: number;
+    };
+}
+
+/** GET /api/alerts/backlog/summary — una lectura, sin estimar desde la página. */
+export async function getAlertBacklogSummary(): Promise<AlertBacklogSummary> {
+    await requireAuthenticatedUser();
+    const row = await researchRequest<AlertBacklogSummaryRow>('/api/alerts/backlog/summary');
+    return {
+        openFacts: row.open_facts,
+        bySeverity: row.by_severity,
+        actionRequired: row.action_required,
+        requiresAction: row.requires_action,
+        groupedCopies: row.grouped_copies,
+        archiveCandidates: row.archive_candidates,
+        archiveMinAgeDays: row.archive_min_age_days,
+        oldestOpenDays: row.oldest_open_days,
+        rules: {
+            total: row.rules.total,
+            mine: row.rules.mine,
+            automatic: row.rules.automatic,
+            unknown: row.rules.unknown,
+            automaticBulkSnoozed: row.rules.automatic_bulk_snoozed,
+        },
+    };
+}
+
+export interface ArchiveBacklogResult {
+    dryRun: boolean;
+    scanned: number;
+    candidates: number;
+    archived: number;
+    kept: number;
+}
+
+/**
+ * POST /api/alerts/backlog/archive — poda en bloque de avisos viejos ya
+ * baja/info. Con dryRun solo cuenta; archivar exige dryRun=false y la
+ * confirmación previa en la vista. Nunca toca crítica/alta efectiva.
+ */
+export async function archiveAlertBacklog(dryRun: boolean): Promise<ArchiveBacklogResult> {
+    await requireAuthenticatedUser();
+    if (typeof dryRun !== 'boolean') throw new ValidationError('Acción no válida', 'dryRun');
+    const row = await researchRequest<{
+        dry_run: boolean; scanned: number; candidates: number; archived: number; kept: number;
+    }>('/api/alerts/backlog/archive', {
+        method: 'POST',
+        body: jsonBody({ dry_run: dryRun }),
+    });
+    if (!dryRun && row.archived > 0) await invalidateAlertCaches();
+    return {
+        dryRun: row.dry_run,
+        scanned: row.scanned,
+        candidates: row.candidates,
+        archived: row.archived,
+        kept: row.kept,
+    };
+}
+
+/** Pausa en bloque solo las reglas automáticas; las propias no se tocan. */
+export async function bulkSnoozeAutomaticRules(days: number): Promise<{ snoozed: number; snoozedUntil: string }> {
+    await requireAuthenticatedUser();
+    if (!Number.isInteger(days) || days < 1 || days > 90) {
+        throw new ValidationError('Plazo no válido', 'days');
+    }
+    const row = await researchRequest<{ snoozed: number; snoozed_until: string }>(
+        '/api/alerts/rules/bulk-snooze-automatic',
+        { method: 'POST', body: jsonBody({ days }) },
+    );
+    await invalidateAlertCaches();
+    return { snoozed: row.snoozed, snoozedUntil: row.snoozed_until };
+}
+
+/** Deshace la pausa en bloque sin tocar silencios puestos a mano. */
+export async function bulkUnsnoozeAutomaticRules(): Promise<{ restored: number }> {
+    await requireAuthenticatedUser();
+    const row = await researchRequest<{ restored: number }>(
+        '/api/alerts/rules/bulk-unsnooze-automatic',
+        { method: 'POST', body: jsonBody({}) },
+    );
+    await invalidateAlertCaches();
+    return { restored: row.restored };
+}

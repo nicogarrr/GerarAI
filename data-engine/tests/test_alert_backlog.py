@@ -1,0 +1,117 @@
+"""Backlog de alertas: severidad editorial, resumen y poda segura.
+
+Auditoría 2026-12-15: 4.661 hechos, 741 reglas (738 automáticas) y 70
+crítica/alta con noticias positivas o neutras como «Crítica». Sin
+dirección declarada, el titular inequívoco capa la severidad; el
+resumen dice si requiere acción y la poda solo archiva baja/info
+vieja de familia informativa, nunca una crítica real.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+from app.services.alert_backlog import backlog_summary, is_archive_candidate
+from app.services.alert_triage import TriageRow, triage
+
+NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
+
+
+def _row(row_id: int, headline: str, **kw) -> TriageRow:
+    # Empresa distinta por fila: el cupo accionable por empresa (máx. 3)
+    # no debe enmascarar la severidad editorial que se está probando.
+    base = dict(
+        id=row_id, severity="critical", status="open",
+        alert_type="tracked_news", title=f"Noticia: {headline}",
+        company_id=100 + row_id, ticker=f"T{row_id}", headline=headline,
+        source_url=f"https://example.com/{row_id}",
+        event_date=NOW - timedelta(hours=3),
+        triggered_at=NOW - timedelta(hours=2),
+        created_at=NOW - timedelta(hours=2),
+    )
+    base.update(kw)
+    return TriageRow(**base)
+
+
+def test_positiva_sin_direccion_declarada_no_es_critica():
+    rows = triage([
+        _row(1, "Brookfield beats estimates and raises guidance"),
+        _row(2, "Brookfield sube el dividendo y anuncia recompra de acciones"),
+        _row(3, "Analyst upgrades Brookfield, price target raised"),
+        # Adversa material: sigue crítica.
+        _row(4, "Brookfield misses estimates and cuts guidance"),
+        # Mixta: alta hasta confirmar el lado adverso.
+        _row(5, "Brookfield beats estimates but cuts guidance"),
+        # Neutra: media.
+        _row(6, "Brookfield earnings in line with estimates"),
+        _row(7, "Brookfield mantiene las previsiones para 2026"),
+    ], NOW)
+    by_id = {row.id: row.effective_severity for row in rows}
+    assert by_id[1] == "high"
+    assert by_id[2] == "high"
+    assert by_id[3] == "high"
+    assert by_id[4] == "critical"
+    assert by_id[5] == "high"
+    assert by_id[6] == "medium"
+    assert by_id[7] == "medium"
+
+
+def test_direccion_declarada_manda_sobre_el_titular():
+    rows = triage([
+        _row(1, "Brookfield beats estimates", impact_direction="negative"),
+        _row(2, "Brookfield cuts guidance", impact_direction="positive"),
+    ], NOW)
+    by_id = {row.id: row.effective_severity for row in rows}
+    assert by_id[1] == "critical"
+    assert by_id[2] == "high"
+
+
+def _old(row_id: int, days: int, **kw) -> TriageRow:
+    at = NOW - timedelta(days=days)
+    headline = kw.pop("headline", "Brookfield Corporation update")
+    return _row(
+        row_id, headline,
+        event_date=at, triggered_at=at, created_at=at, **kw,
+    )
+
+
+def test_poda_solo_baja_info_vieja_informativa():
+    rows = triage([
+        _old(1, 45),                                   # info por edad: archivable
+        _old(2, 10),                                   # reciente: no
+        _old(3, 45, alert_type="price_below"),         # precio: nunca en bloque
+        _old(4, 45, alert_type="thesis_invalidation"),  # tesis: nunca en bloque
+        _old(5, 45, status="resolved"),                # ya resuelta
+        _old(6, 45, alert_type="valuation_level", severity="high"),
+    ], NOW)
+    candidates = {row.id for row in rows if is_archive_candidate(row, NOW)}
+    assert candidates == {1, 6}
+    # La crítica reciente jamás es candidata.
+    fresh = triage([_row(9, "Brookfield cuts guidance and warns on profit")], NOW)
+    assert fresh[0].effective_severity == "critical"
+    assert not is_archive_candidate(fresh[0], NOW)
+
+
+def test_resumen_que_cambio_y_si_requiere_accion():
+    rows = triage([
+        _row(1, "Brookfield cuts guidance and warns on profit"),
+        _row(2, "Brookfield beats estimates and raises guidance"),
+        _old(3, 60),
+        _old(4, 60, headline="Brookfield Corporation update",
+             source_url="https://example.com/3"),
+    ], NOW)
+    summary = backlog_summary(rows, NOW)
+    assert summary["requires_action"] is True
+    assert summary["action_required"] == 2  # crítica + alta
+    assert summary["by_severity"]["critical"] == 1
+    assert summary["by_severity"]["high"] == 1
+    assert summary["archive_candidates"] >= 1
+    assert summary["oldest_open_days"] == 60
+    assert summary["open_facts"] == len(rows)
+
+
+def test_resumen_sin_accion_cuando_todo_es_viejo():
+    rows = triage([_old(1, 60), _old(2, 90, ticker="UNH", company_id=8)], NOW)
+    summary = backlog_summary(rows, NOW)
+    assert summary["requires_action"] is False
+    assert summary["action_required"] == 0

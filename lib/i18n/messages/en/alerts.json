@@ -444,5 +444,27 @@
     "invalid": "Check the values: the long average must have more sessions than the short one.",
     "symbolRequired": "Enter the company symbol before creating the alert.",
     "symbolInvalid": "That symbol is not valid: use the company ticker, for example AAPL."
+  },
+  "backlog": {
+    "title": "What changed",
+    "requiresAction": "{count} to review today (Critical ×{critical} · High ×{high}): action required.",
+    "noAction": "Nothing urgent: no critical or high alerts to review today.",
+    "grouped": "{count} copies of the same event are already grouped into a single alert.",
+    "archiveButton": "Archive old alerts",
+    "archiveHint": "Only alerts older than {days} days already at low or info. They stay in history; no critical or high alert is archived.",
+    "archiveConfirmTitle": "Archive old alerts",
+    "archiveConfirm": "Alerts older than {days} days already at low or info will be archived ({count} grouped events, with their copies). They stay in history and no critical or high alert will be touched.",
+    "archiveDone": "{count} alerts archived. They remain in history.",
+    "archiveError": "The alerts could not be archived. Try again.",
+    "rulesSummary": "Active rules: {total} ({mine} yours · {automatic} automatic).",
+    "pauseAutomatic": "Pause automatic rules for 30 days",
+    "pauseConfirmTitle": "Pause automatic rules",
+    "pauseConfirm": "{count} automatic rules will be paused for 30 days. Your own rules are untouched and you can resume them in bulk.",
+    "pauseDone": "{count} automatic rules paused for 30 days.",
+    "resumeAutomatic": "Resume bulk-paused rules ({count})",
+    "resumeDone": "{count} automatic rules resumed.",
+    "rulesError": "The rule action could not be completed. Try again.",
+    "confirm": "Confirm",
+    "cancel": "Cancel"
   }
 }
