@@ -146,7 +146,7 @@ describe('ranking paginado en memoria', () => {
     expect(row.missing_data).toEqual([fixture.missing_data[0]]);
     expect(row).not.toHaveProperty('sources');
     expect(row).not.toHaveProperty('risks');
-    expect(row.fair_value).toEqual({ thesis_version: 3, publishable: true, stale: true, plausible: null });
+    expect(row.fair_value).toEqual({ thesis_version: 3, publishable: true, stale: true, plausible: null, as_of: '2026-12-01' });
   });
 });
 
@@ -157,7 +157,7 @@ describe('valor justo no publicable (coherencia 15-dic-2026)', () => {
       confidence_cap: 0.5, confidence_cap_reason: 'not_publishable',
       fair_value: { ...fixture.fair_value!, publishable: false, stale: false },
     });
-    const publishable = rankingItem({ ...fixture, ticker: 'PUBL', score: 40 });
+    const publishable = rankingItem({ ...freshFixture, ticker: 'PUBL', score: 40 });
     render(<RecommendationsRanking items={[indicative, publishable]} origins={{}} />);
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveAttribute('data-testid', 'recommendation-PUBL');
@@ -202,5 +202,36 @@ describe('puerta única: desactualizado tampoco puntúa (coherencia con el marge
       evaluated: 4, publishable: 3, fresh: 2, plausible: 2,
       upside: 1, score: 1, confidence: 0, study: 0,
     });
+  });
+});
+
+describe('cordura: potencial extremo y plausibilidad explícita', () => {
+  it('+166 % publicable no puntúa 35/35: curva de cordura 32/35 y fecha declarada', () => {
+    const extreme = rankingItem({
+      ...freshFixture, ticker: 'EXTRE', score: 95, upside_pct: 1.66,
+      fair_value: { ...freshFixture.fair_value!, as_of: '2026-12-10' },
+    });
+    render(<RecommendationsRanking items={[extreme]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-EXTRE').textContent ?? '');
+    expect(text).toContain('+166,0 %');
+    expect(text).toContain('Valoración 32/35');
+    expect(text).not.toContain('35/35');
+    // Puntuación decisoria: 95 - (35 - 32) de exceso sobre la curva.
+    expect(text).toContain('Puntuación 92/100');
+    expect(text).toContain('Valor justo a 2026-12-10');
+    expect(text).toContain('precio sin fecha de sesión declarada');
+  });
+
+  it('plausible nulo cierra la puerta: sin potencial ni puntos de valoración', () => {
+    const unknown = rankingItem({
+      ...freshFixture, ticker: 'UNKN', score: 95, upside_pct: 1.87,
+      fair_value: { ...freshFixture.fair_value!, plausible: null },
+    });
+    render(<RecommendationsRanking items={[unknown]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-UNKN').textContent ?? '');
+    expect(text).not.toContain('+187');
+    expect(text).not.toContain('35/35');
+    expect(text).toContain('Valoración fuera de banda');
+    expect(text).toContain('Puntuación 60/100');
   });
 });
