@@ -94,3 +94,24 @@ describe('ThesisMemo: evidencia parcial', () => {
         expect(screen.queryByText(new RegExp(title))).not.toBeInTheDocument();
     });
 });
+
+describe('ThesisMemo: borrador legible sin cifras (FICHA-02)', () => {
+    it('narrativa, hipótesis, catalizadores, invalidación y memo se leen en borrador; los escenarios no', () => {
+        render(<ThesisMemo model={{ publishable: false }} currency="USD" thesis={thesis({
+            status: 'draft',
+            executive_summary: 'Resumen ejecutivo del borrador.',
+            hypothesis: 'Hipótesis única del borrador legible.',
+            narrative_sections: [{ titulo: 'Negocio', parrafos: ['Párrafo narrativo del borrador.'] }],
+            catalysts: [{ name: 'Resultados', date: '2027-01-15' }],
+            invalidation_criteria: ['Criterio de invalidación del borrador.'],
+            thesis_markdown: 'Memo completo del borrador.',
+            bear_value: 987.65, base_value: 987.65, bull_value: 987.65, expected_value: 987.65,
+        })} />);
+        expect(screen.getByText('Párrafo narrativo del borrador.')).toBeInTheDocument();
+        expect(screen.getByText('Hipótesis única del borrador legible.')).toBeInTheDocument();
+        expect(screen.getByText('Criterio de invalidación del borrador.')).toBeInTheDocument();
+        expect(screen.getByText(/Memo completo del borrador/)).toBeInTheDocument();
+        // Las cifras siguen tras la puerta publicable: ni escenarios ni valor.
+        expect(screen.queryByText(/987/)).not.toBeInTheDocument();
+    });
+});
