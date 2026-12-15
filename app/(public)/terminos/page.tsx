@@ -2,19 +2,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { SUPPORT_EMAIL } from '@/lib/config/brand';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Texto pendiente de validación jurídica por el titular: no se indexa,
+    // pero la tarjeta social sí es la de esta página, no la de la portada.
+    return publicPageMetadata({
         title: t('landing.terminos.metaTitle'),
         description: t('landing.terminos.metaDescription'),
-        // Texto pendiente de validación jurídica por el titular: no se indexa.
-        robots: { index: false, follow: false },
-        alternates: { canonical: '/terminos' },
-    };
+        path: '/terminos',
+        locale,
+        indexable: false,
+    });
 }
 
 export default async function TermsPage() {
