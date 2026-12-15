@@ -145,6 +145,21 @@ describe('/watchlist escenarios', () => {
     expect(order(page)).toEqual(['BBB', 'AAA']);
   });
 
+  it('IAW-14: orden y paginación conservan ?cols= (columnas elegidas)', async () => {
+    m.state.mockResolvedValue({ items: Array.from({ length: 20 }, (_, i) => item(`T${String(i).padStart(2, '0')}`)), unavailable: false });
+    const page = await render({ sort: 'symbol', dir: 'asc', cols: 'price,pe' });
+    const links = attrValues(page, 'href') as string[];
+    expect(links).toContain('/watchlist?sort=symbol&dir=desc&cols=price%2Cpe');
+    const next = links.find((href) => typeof href === 'string' && href.includes('page=2'));
+    expect(next).toContain('cols=price%2Cpe');
+    expect(next).toContain('sort=symbol');
+    // Valores no válidos no se propagan.
+    const dirty = await render({ sort: 'symbol', cols: 'price,inventada' });
+    const dirtyLinks = attrValues(dirty, 'href') as string[];
+    expect(dirtyLinks).toContain('/watchlist?sort=symbol&dir=asc&cols=price');
+    expect(dirtyLinks.join(' ')).not.toContain('inventada');
+  });
+
   it('fallo de backend: la fila caída declara «sin datos» (nunca 0 ni precio viejo como fresco) y la lista no disponible avisa', async () => {
     m.state.mockResolvedValue({ items: ['BOOM', 'AAPL'].map(item), unavailable: false });
     m.entry.mockImplementation(async (symbol: string) => {
