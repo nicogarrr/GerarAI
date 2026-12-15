@@ -89,8 +89,8 @@ describe('libro de decisiones', () => {
     expect(markup).toContain('borrador');
     expect(markup).toMatch(/30d: \+10[,.]0\s*%/);
     expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
-    expect(markup).toContain('30 d: verificadas 1 de 1 · pendientes 0');
-    expect(markup).toContain('365 d: verificadas 0 de 1 · pendientes 1');
+    expect(markup).toContain('30 d: 1 verificadas + 0 pendientes + 0 no verificables (sin precio para comprobarlas) = 1 decisiones');
+    expect(markup).toContain('365 d: 0 verificadas + 1 pendientes + 0 no verificables (sin precio para comprobarlas) = 1 decisiones');
     expect(markup).toContain('Muestra pendiente de verificar');
     expect(markup).toContain('05/01/2026');
     // Detalle (tesis, disenso, invalidación, citas) dentro de <details>.
@@ -125,6 +125,21 @@ describe('libro de decisiones', () => {
     expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
     expect(markup).toContain('365 d: pendiente hasta el 05/01/2027');
     expect(markup).toContain('Estudiar');
+  });
+
+  it('los conteos por horizonte cuadran: verificadas + pendientes + no verificables = total', async () => {
+    // Auditoría: 780 predicciones y verificadas+pendientes sumaban 767;
+    // las 13 no verificables no salían en la etiqueta.
+    const markup = await html({
+      ...data,
+      horizon_counts: {
+        '30': { total: 780, verified: 700, pending: 67, unverifiable: 13 },
+        '90': { total: 780, verified: 600, pending: 167, unverifiable: 13 },
+        '365': { total: 780, verified: 0, pending: 767, unverifiable: 13 },
+      },
+    } as DecisionLedger);
+    expect(markup).toContain('30 d: 700 verificadas + 67 pendientes + 13 no verificables (sin precio para comprobarlas) = 780 decisiones');
+    expect(markup).toContain('365 d: 0 verificadas + 767 pendientes + 13 no verificables (sin precio para comprobarlas) = 780 decisiones');
   });
 
   it('sin datos declara el vacío; sin respuesta declara el fallo', async () => {
@@ -195,7 +210,7 @@ describe('libro de decisiones', () => {
     expect(markup).toContain('Decisiones en seguimiento: 1.');
     expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
     expect(markup).not.toContain('30 d: pendiente');
-    expect(markup).toContain('30 d: verificadas 0 de 1 · pendientes 0');
+    expect(markup).toContain('30 d: 0 verificadas + 0 pendientes + 1 no verificables (sin precio para comprobarlas) = 1 decisiones');
 
     const truncated = await html({
       ...data, status: 'pending', entries_total: 0, entries: [],

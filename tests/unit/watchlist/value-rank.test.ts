@@ -26,6 +26,16 @@ describe('puesto relativo por valor justo (sustituye a infravalorada/sobrevalora
     it('el resumen ya no dice infravaloradas ni sobrevaloradas', () => {
         expect(es.page.fairValue.summary).not.toMatch(/infravalorad|sobrevalorad/);
         expect(en.page.fairValue.summary).not.toMatch(/undervalued|overvalued/);
+        // Reconciliación puesto/cobertura: valor justo en 28 de 55 y puesto
+        // en 23 de 55 solo cuadran si se declaran las 5 sin puesto y por qué.
+        for (const messages of [es, en]) {
+            expect(messages.page.fairValue.summaryUnranked).toContain('{ranked}');
+            expect(messages.page.fairValue.summaryUnranked).toContain('{covered}');
+            expect(messages.page.fairValue.summaryUnranked).toContain('{unranked}');
+            expect(messages.page.fairValue.summaryUnranked).toContain('{total}');
+        }
+        expect(es.page.fairValue.summaryUnranked).toMatch(/no tienen puesto comparable/);
+        expect(en.page.fairValue.summaryUnranked).toMatch(/no comparable rank/);
         for (const q of [1, 2, 3, 4, 5]) {
             const key = `rankQ${q}` as keyof typeof es.page.fairValue;
             expect(es.page.fairValue[key]).toBeTruthy();

@@ -518,7 +518,14 @@ export default async function WatchlistPage({
         // barra de abajo: aquí salía con otra base (los que tienen puesto,
         // no los de valor justo publicable) y los mismos rótulos llevaban
         // conteos distintos en la misma pantalla (duplicados 13-dic-2026).
-        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear, ranked: rankSummary.ranked, total: watchlistItems.length })}</p> : rankSummarySlot;
+        // Reconciliación con la cobertura de abajo: tener cifra de valor
+        // justo (28 de 55) no es tener puesto comparable (23 de 55). La
+        // diferencia se declara aquí, con su motivo, para que las dos
+        // cifras de la misma pantalla cuadren sin hacer la resta a mano.
+        const covered = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike)).covered;
+        const unranked = covered - rankSummary.ranked;
+        const summaryParams = { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear, ranked: rankSummary.ranked, total: watchlistItems.length, covered, unranked };
+        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{unranked > 0 ? t('watchlist.page.fairValue.summaryUnranked', summaryParams) : t('watchlist.page.fairValue.summary', summaryParams)}</p> : rankSummarySlot;
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
