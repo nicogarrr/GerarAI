@@ -67,6 +67,35 @@
     },
     "indicative": "orientativo, no es una señal"
   },
+  "firstRun": {
+    "eyebrow": "Empieza aquí",
+    "title": "Bienvenido a GerarAI",
+    "summary": "GerarAI te ayuda a entender empresas antes de invertir en ellas: qué hacen, cuánto ganan, qué riesgos tienen y a qué precio cotizan, con las fuentes a la vista. No compra ni vende por ti: la decisión es siempre tuya.",
+    "riskTitle": "Antes de mirar cifras: riesgo y diversificación",
+    "riskLoss": "Invertir puede hacerte perder dinero: el precio de una empresa puede bajar y no recuperarse. No inviertas dinero que necesites a corto plazo.",
+    "riskDiversify": "Diversificar es repartir entre varias empresas y sectores: si una va mal, las demás amortiguan el golpe. Todo a una sola empresa es la forma más arriesgada de empezar.",
+    "riskResearch": "Lo que ves aquí es investigación para decidir mejor, no una recomendación de compra. Contrasta las fuentes y desconfía de cualquier promesa de rentabilidad segura.",
+    "routeTitle": "Tu ruta corta: tres pasos",
+    "steps": {
+      "follow": {
+        "title": "Sigue 2 empresas que conozcas",
+        "body": "Empieza por empresas cuyo negocio entiendas. Seguirlas no cuesta dinero: solo las pone en tu lista para ver qué cambia.",
+        "cta": "Añadir empresas"
+      },
+      "read": {
+        "title": "Lee el resumen en lenguaje llano de una",
+        "body": "Abre su ficha y lee primero el resumen sencillo: qué hace, cómo gana dinero y qué puede salir mal. El detalle técnico espera a un toque.",
+        "cta": "Buscar empresa"
+      },
+      "alert": {
+        "title": "Crea una alerta y deja que te avise",
+        "body": "En vez de mirar precios cada día, pide un aviso si algo importante cambia. Así la app trabaja para ti y no al revés.",
+        "cta": "Crear alerta"
+      }
+    },
+    "skipBody": "¿Ya conoces GerarAI y prefieres entrar directo?",
+    "skipCta": "Ver el panel completo"
+  },
   "steps": {
     "title": "Primeros pasos",
     "progress": "{done} de 4 pasos completados.",

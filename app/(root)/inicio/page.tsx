@@ -1,9 +1,14 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import dynamic from 'next/dynamic';
 import { after } from 'next/server';
 import { cookies } from 'next/headers';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
+// «Empieza aquí» solo se descarga en la primera entrada (sin nivel
+// elegido): el panel de siempre no paga su JS ni el del selector.
+const FirstRunGuide = dynamic(() => import('@/components/onboarding/FirstRunGuide'));
+import { shouldShowFirstRun } from '@/lib/home/first-run';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';
 import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
@@ -38,24 +43,37 @@ async function getUser() {
     }
 }
 
-export default async function Home() {
-    // Una sola lectura de resultados seguidos para la fila «resultados de
-    // hoy» del resumen y la tira de días (A21). Se lanza ANTES de resolver
-    // la sesión y sin esperarla: ambas comparten la sesión deduplicada por
-    // petición, así la lectura al backend no espera en serie a la auth de la
-    // página. El primer pantallazo no depende de ella y cada bloque la suma
-    // al llegar. Si falla, null y ambos bloques se omiten, como hacía la
-    // tira sola.
-    const earningsCalendar = getFollowedEarnings().catch(() => null);
+export default async function Home({
+    searchParams,
+}: {
+    searchParams: Promise<{ panel?: string | string[] }>;
+}) {
+    // Primera entrada: sin nivel de detalle elegido, quien acaba de ser
+    // aprobado aterriza en «Empieza aquí» (resumen llano, riesgo y
+    // diversificación, elección de nivel sin preselección y ruta corta),
+    // no en el panel completo. Al elegir nivel —o con ?panel=1, que no
+    // guarda ninguna elección— Inicio es el panel de siempre. La guía no
+    // lee cartera ni resultados: no se lanzan esas lecturas.
     const user = await getUser();
-    const userId = user.id;
-    // Primer uso: si no eligió nivel de detalle ni en la cuenta ni en
-    // este navegador, «Primeros pasos» le ofrece elegirlo (Simple /
-    // Intermedio / Experto) antes de seguir con la puesta en marcha.
     const experienceChosen = hasExperienceModeChoice(
         user.experienceMode,
         (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value,
     );
+    if (shouldShowFirstRun({ experienceChosen, panelParam: (await searchParams).panel })) {
+        after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
+        return (
+            <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
+                <FirstRunGuide />
+            </main>
+        );
+    }
+    // Una sola lectura de resultados seguidos para la fila «resultados de
+    // hoy» del resumen y la tira de días (A21), sin esperarla: el primer
+    // pantallazo no depende de ella y cada bloque la suma
+    // al llegar. Si falla, null y ambos bloques se omiten, como hacía la
+    // tira sola.
+    const earningsCalendar = getFollowedEarnings().catch(() => null);
+    const userId = user.id;
     // Medición de recurrencia propia (sin trackers): una apertura de Inicio
     // por visita, tras responder para no pagar latencia en el primer pintado.
     after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
