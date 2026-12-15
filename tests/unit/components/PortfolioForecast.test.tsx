@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import PortfolioForecast from '@/components/portfolio/PortfolioForecast';
 
 beforeAll(() => {
@@ -68,7 +68,7 @@ describe('PortfolioForecast sin tesis publicada', () => {
 });
 
 describe('PortfolioForecast con datos', () => {
-    it('escenarios: signo explicito, falta de escenario es N/D, horizontes mezclados', () => {
+    it('escenarios: signo explicito, falta de escenario es guion discreto sin N/D, horizontes mezclados', () => {
         render(<PortfolioForecast forecast={fc()} />);
         const bear = screen.getByText('Bajista').parentElement!;
         expect(bear.textContent).toContain('-5,0\u00a0%');
@@ -78,7 +78,9 @@ describe('PortfolioForecast con datos', () => {
         expect(base.textContent).toContain('horizontes mezclados');
         expect(base.textContent).toContain('Cobertura 90,0\u00a0%');
         const bull = screen.getByText('Alcista').parentElement!;
-        expect(within(bull).getAllByText('N/D').length).toBeGreaterThan(0);
+        expect(bull.textContent).toContain('—');
+        expect(bull.textContent).toContain('Sin escenario calculable');
+        expect(bull.textContent).not.toContain('N/D');
         expect(bull.textContent).not.toContain('0,0\u00a0%');
     });
 
@@ -91,12 +93,13 @@ describe('PortfolioForecast con datos', () => {
         expect(screen.getByText(/Sin cobertura completa de la cartera valorada/)).toBeInTheDocument();
     });
 
-    it('scenarios null: los tres escenarios N/D', () => {
+    it('scenarios null: los tres escenarios con guion y motivo, sin N/D repetido', () => {
         render(<PortfolioForecast forecast={fc({ portfolio: portfolio({ scenarios: null }) })} />);
-        expect(screen.getByText('Bajista').parentElement!.textContent).toContain('N/D');
+        expect(screen.getByText('Bajista').parentElement!.textContent).toContain('Sin escenario calculable');
+        expect(screen.getByText('Bajista').parentElement!.textContent).not.toContain('N/D');
     });
 
-    it('fila de posicion: peso, subset valorado, parcial y N/D', () => {
+    it('fila de posicion: peso, subset valorado, parcial y guion sin dato', () => {
         render(<PortfolioForecast forecast={fc({ positions: [
             pos({ ticker: 'AAA', weight: 0.25, weight_scope: 'valued_subset' }),
             pos({ ticker: 'BBB', expected_cagr: null, partial_expected_cagr: 0.04, probability_mass: 0.5, model_version: 2, price_veracity: 'MANUAL' }),
@@ -109,7 +112,8 @@ describe('PortfolioForecast con datos', () => {
         expect(row('BBB').textContent).toContain('modelo v2');
         expect(row('BBB').textContent).toContain('MANUAL');
         expect(row('CCC').textContent).not.toMatch(/\d,\d%/);
-        expect(row('CCC').textContent).toContain('N/D');
+        expect(row('CCC').textContent).toContain('—');
+        expect(row('CCC').textContent).not.toContain('N/D');
     });
 
     it('verosimilitud no oficial se resalta distinto de OFICIAL', () => {
