@@ -2341,6 +2341,11 @@
       "stale": "El trabajo anterior quedó en un estado inconsistente. Reintenta para lanzar una generación nueva.",
       "access": "El servidor indicó un problema de acceso a la cuenta.",
       "unknown": "El servidor no indicó la causa."
+    },
+    "fcfReceipt": {
+      "noCitableSources": "No se encontraron fuentes que se pudieran citar.",
+      "internalAttemptLimit": "No se completó la búsqueda de fuentes.",
+      "checkUnavailable": "No se pudo comprobar si la búsqueda de fuentes estaba disponible."
     }
   },
   "companyMenu": {
