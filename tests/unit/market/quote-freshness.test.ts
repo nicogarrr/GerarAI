@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { classifyQuoteKind, expectedLatestCloseDate, isLatestSessionClose, mapBackendYahooQuote, sanitizeFinnhubQuote, sessionDateEt } from '@/lib/market/quote-freshness';
+import { classifyQuoteKind, expectedLatestCloseDate, isLatestSessionClose, mapBackendYahooQuote, sanitizeFinnhubQuote, selectDatedClose, sessionDateEt } from '@/lib/market/quote-freshness';
 import { isUsQuoteLine, quoteSymbolFor } from '@/lib/market/quote-symbol';
 
 const utc = (d: number, h: number, mi = 0, mo = 9) => Date.UTC(2026, mo, d, h, mi);
@@ -84,6 +84,22 @@ describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
         expect(mapBackendYahooQuote({ c: 5, cd: 'ayer' })!.closeDate).toBeNull();
         expect(mapBackendYahooQuote({ c: 0, pc: 0 })).toBeNull();
         expect(mapBackendYahooQuote(undefined)).toBeNull();
+    });
+    it('variación incoherente o imposible pasa a N/D y el precio se conserva', () => {
+        const t = sec(utc(28, 15, 0));
+        // dp -150 % imposible; d que no cuadra con c-pc (split/unidad).
+        expect(sanitizeFinnhubQuote({ c: 10, d: -15, dp: -150, pc: 9, t }, now)).toMatchObject({ c: 10, d: null, dp: null });
+        expect(sanitizeFinnhubQuote({ c: 10, d: 1, dp: 11.11, pc: 9, t }, now)).toMatchObject({ d: 1, dp: 11.11 });
+        expect(mapBackendYahooQuote({ c: 100, d: 90, dp: 900, pc: 10, cd: '2026-10-27' }, now)).toMatchObject({ c: 100, d: null, dp: null });
+        // Sin precio o sin cierre previo no hay variación que pintar.
+        expect(sanitizeFinnhubQuote({ pc: 9, d: 1, dp: 11, t }, now)).toMatchObject({ c: null, d: null, dp: null });
+        // Máximo < mínimo: extremos N/D.
+        expect(sanitizeFinnhubQuote({ c: 10, h: 8, l: 12, pc: 9, t }, now)).toMatchObject({ h: null, l: null });
+    });
+    it('un cierre fechado en el futuro no gana a uno bueno ni se atribuye', () => {
+        const close = { price: 10, currency: 'USD', change: null, changePercent: null, previousClose: null, date: '2026-11-05', source: null, registeredAt: null };
+        expect(selectDatedClose(close, { price: 9, priceAsOf: '2026-10-27', currency: 'USD' }, now)).toBeUndefined();
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-11-05' }, now)!.closeDate).toBeNull();
     });
 });
 
