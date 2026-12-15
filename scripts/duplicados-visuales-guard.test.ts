@@ -28,14 +28,19 @@ test('la procedencia de la watchlist se dice una vez, en la barra, no en el resu
     assert.doesNotMatch(enWatchlist, /"summary": "[^"]*\{source\}/);
     assert.doesNotMatch(watchlistPage, /fairValue\.summary', \{ source:/);
     // La nota de la barra sigue llevando la procedencia (tesis/motor).
-    assert.match(watchlistPage, /overview\.sourceNote', \{ labels: breakdown\.labels\.join\(' \/ '\), source: sourceNote \}/);
+    // La firma vigente añade `covered` al mismo InfoTip (#9200): se pinea la
+    // presencia de la nota con su procedencia, no la lista exacta de argumentos.
+    assert.match(watchlistPage, /overview\.sourceNote', \{ labels: breakdown\.labels\.join\(' \/ '\), source: sourceNote/);
 });
 
 test('el aviso de disponibilidad de IA idéntico se pinta una sola vez por pantalla', () => {
     assert.match(notice, /useNoticeSlot\(/);
     assert.match(notice, /if \(!noticeVisible\) return null;/);
     // El panel flotante del Cerebro gana sobre el aviso de la página.
-    assert.match(brainPanel, /<AiAvailabilityNotice availability=\{availability\} dedupePriority=\{1\} \/>/);
+    // Valor vigente (#9200): dedupePriority={10}. La semántica de useNoticeSlot
+    // es «mayor prioridad gana», así que el Cerebro (10) sigue tapando el
+    // aviso de página (0/1); pinea también failFastQuota, que lo acompaña.
+    assert.match(brainPanel, /<AiAvailabilityNotice availability=\{availability\} dedupePriority=\{10\} failFastQuota/);
 });
 
 test('el aviso del Cerebro no repite su texto dentro de la misma línea (bug 01:49)', () => {
@@ -51,7 +56,9 @@ test('el aviso del Cerebro no repite su texto dentro de la misma línea (bug 01:
     assert.match(notice, /\(key === 'off' && status\?\.reason === 'disabled'\)/);
     // Sin ruido de hora de comprobación y renovación en la misma línea.
     assert.doesNotMatch(notice, /aiAvailability\.(checkedAt|checkFailedAt)/);
-    assert.match(notice, /\{renewalCopy \? ` \$\{renewalCopy\}` : null\}<\/p>/);
+    // Forma vigente: la renovación cierra el <span> de estado dentro del <p>,
+    // tras stateCopy y el motivo no redundante.
+    assert.match(notice, /\{renewalCopy \? ` \$\{renewalCopy\}` : null\}<\/span><\/p>/);
 });
 
 test('el aviso de filas futuras de Insider sale una sola vez en la pagina', () => {
