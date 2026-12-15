@@ -11,6 +11,7 @@ import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { Pager } from '@/components/research/Pager';
+import { normalizeVisibleFormat } from '@/lib/format';
 import { useViewportDedup } from '@/components/ui/viewport-dedup';
 
 export type DataRecord = Record<string, unknown>;
@@ -29,6 +30,20 @@ const KEY_LABELS_ES: Record<string, string> = {
     created_at: 'Creado el',
     updated_at: 'Actualizado el',
     provenance: 'Procedencia',
+    market_cap: 'Capitalización',
+    enterprise_value: 'Valor de empresa',
+    free_cash_flow: 'Flujo de caja libre',
+    dividend_yield: 'Rentabilidad por dividendo',
+    payout_ratio: 'Porcentaje de beneficio repartido',
+    revenue: 'Ingresos',
+    net_income: 'Beneficio neto',
+    total_debt: 'Deuda total',
+    cash: 'Caja',
+    shares_outstanding: 'Acciones en circulación',
+    price: 'Precio',
+    currency: 'Divisa',
+    source: 'Fuente',
+    status: 'Estado',
 };
 
 /** `target_pct` -> `target pct`: la clave interna no se muestra como snake_case. */
@@ -65,7 +80,7 @@ function describeValue(value: unknown, depth: number, t?: TranslateFn): string {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? (t ? t('data.yes') : 'Sí') : (t ? t('data.no') : 'No');
     if (typeof value === 'number') return formatRecordNumber(value);
-    if (typeof value === 'string') return value;
+    if (typeof value === 'string') return normalizeVisibleFormat(value);
     if (value instanceof Date) return value.toISOString();
     if (depth <= 0) return Array.isArray(value) ? `[${value.length}]` : '{…}';
     if (Array.isArray(value)) {
@@ -103,7 +118,7 @@ export function formatRecordValue(value: unknown, t?: TranslateFn): string {
             }).format(date).replace(/\u00a0|\u202f/g, ' ');
         }
     }
-    return String(value);
+    return normalizeVisibleFormat(String(value));
 }
 
 /** Normaliza un array de respuestas a DataRecord[] (los primitivos se envuelven) */
