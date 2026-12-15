@@ -102,12 +102,12 @@ from app.services.portfolio_snapshot_service import (
     ranked_daily_snapshots,
 )
 from app.services.portfolio_wealth_service import PortfolioWealthService, RebalanceParams
-from app.services.portfolio_xray_service import build_portfolio_xray
 from app.services.portfolio_whatif_service import (
     PortfolioWhatIfService,
     WhatIfError,
     WhatIfModification,
 )
+from app.services.portfolio_xray_service import build_portfolio_xray
 from app.services.position_value import position_base_value
 from app.services.tax_report_service import (
     CASH_UNIT_QUANTITIES,
