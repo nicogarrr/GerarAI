@@ -35,12 +35,13 @@
       "rankQ5": "Entre el 20 % más caro",
       "rankTitle": "Valor justo / precio frente a {peers} empresas valoradas por el motor: más barata que el {pct} %. Es un puesto, no un precio objetivo.",
       "rankEvidence": "Medido ({universe}, {years}, {companies} empresas): a {months} meses el 20 % más barato frente al 20 % más caro, {spreads} puntos de rentabilidad frente al SPY; «infravalorada» a secas batía al SPY a 12 meses el {under} % de las veces, y el resto el {rest} %.",
-      "columnTitle": "Valor justo único (tesis publicada o motor) y margen frente al precio. El orientativo va etiquetado como inferido.",
+      "columnTitle": "Valor justo único (tesis publicada o motor) y margen frente al precio. Banda de cordura: desde 2× o hasta 0,5× el precio se marca «Revisar»; fuera de 0,2×–5× va sin margen. El orientativo va etiquetado como inferido.",
       "indicative": "inferido · motor orientativo",
       "fromThesis": "tesis publicada",
       "fromEngine": "motor de valoración",
       "none": "Sin valor justo: ni tesis publicada ni valoración del motor con datos suficientes.",
-      "extreme": "fuera de banda 0,2x–5x: orientación, sin margen"
+      "extreme": "fuera de banda 0,2x–5x: orientación, sin margen",
+      "review": "Revisar: {ratio}× el precio"
     },
     "earningsUnavailable": "Calendario de resultados no disponible ahora mismo.",
     "earningsPartial": "Calendario de resultados incompleto: puede faltar alguna fecha.",
@@ -139,7 +140,8 @@
       "title": "Ninguna de nuestras fuentes reconoce este ticker: puede que el símbolo sea incorrecto. Sigue en tu watchlist hasta que lo quites."
     },
     "range52wShortSessions": "No se pudo verificar la cobertura de 52 semanas ({sessions} cierres guardados).",
-    "thesisCoverageTotal": " · {total} en la watchlist"
+    "thesisCoverageTotal": " · {total} en la watchlist",
+    "sessionAge": "hace {days} d"
   },
   "dca": {
     "engine": {
