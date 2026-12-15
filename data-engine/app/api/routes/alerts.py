@@ -567,6 +567,13 @@ def _triage_row(alert, company, event):
         observation_source=str(observation_source) if observation_source else None,
         observation_date=observation_date,
         news_event_id=metadata.get("news_event_id") if isinstance(metadata.get("news_event_id"), int) else None,
+        # Dirección del hecho: sin ella el triaje no distinguía una
+        # desestimación favorable (positiva) de una demanda nueva.
+        impact_direction=(
+            event.impact_direction if event and event.impact_direction
+            else metadata.get("impact_direction")
+            if isinstance(metadata.get("impact_direction"), str) else None
+        ),
         valuation_ratio=_valuation_ratio(metadata),
     )
 
@@ -1221,6 +1228,10 @@ def _inbox_page(
                 out.metadata["grouped_count"] = triage_row.grouped_count
             if alert.severity != triage_row.effective_severity:
                 out.metadata["severity_original"] = alert.severity
+            if triage_row.impact_direction:
+                # La vista espeja el techo por dirección en copias
+                # guardadas; sin declararla pintaría la severidad vieja.
+                out.metadata["impact_direction"] = triage_row.impact_direction
             if triage_row.implausible:
                 # Extremo fuera de la banda 0,2x-5x: se declara, no se
                 # presenta como oportunidad (ver alert_triage).
