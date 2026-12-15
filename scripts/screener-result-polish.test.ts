@@ -10,12 +10,17 @@ test('share-class suffix is not a market label',()=>{
  assert.equal(exchangeDisplayName('NYSE'),'NYSE');
  assert.equal(exchangeDisplayName('NASDAQ NMS - GLOBAL MARKET'),'NASDAQ');
 });
-test('saved screener has durable breadcrumb, conditional ranking and real criterion gap',()=>{
+// @ts-expect-error node explicit extension
+import {buildCrumbs} from '../lib/nav/build-crumbs.ts';
+test('saved screener keeps its parent crumbs, conditional ranking and real criterion gap',()=>{
  const screen=readFileSync('app/(root)/screeners/[screenId]/page.tsx','utf8');
  assert.ok(screen.includes('result.ranking_formula ? <Badge'));
  assert.ok(screen.includes('flex flex-wrap items-baseline gap-2'));
- assert.ok(readFileSync('components/layout/Breadcrumbs.tsx','utf8').includes('dataset.pageBreadcrumb'));
- assert.ok(readFileSync('components/screeners/ScreenBreadcrumbName.tsx','utf8').includes('dataset.pageBreadcrumb'));
+ // Las migas usan el catálogo y no repiten el H1 de la página activa.
+ const crumbs = readFileSync('components/layout/Breadcrumbs.tsx','utf8');
+ assert.match(crumbs, /buildCrumbs\(pathname\)\.slice\(0, -1\)/);
+ assert.deepEqual(buildCrumbs('/screeners/5').slice(0, -1).map(({ href }) => href), ['/inicio', '/discover']);
+ assert.match(screen, /<h1\b[^>]*>\{name\}<\/h1>/);
 });
 
 test('USD delta has currency sign and percent retains Spanish locale',()=>{

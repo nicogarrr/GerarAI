@@ -25,7 +25,8 @@ const route = readFileSync('data-engine/app/api/routes/knowledge.py', 'utf8');
 
 describe('r61 biblioteca backfill', () => {
   it('el aviso de pendientes ofrece indexar un lote seguro', () => {
-    assert.match(knowledge, /pending_chunks > 0 \? <LibraryIndexBackfillButton \/>/);
+    // El botón conserva la condición y recibe los contadores para explicar el lote.
+    assert.match(knowledge, /library\.indexTotals\.pending_chunks > 0 \? \(\s*<LibraryIndexBackfillButton\s+indexedChunks=\{library\.indexTotals\.indexed_chunks\}\s+totalChunks=\{library\.indexTotals\.chunks\}\s+pendingChunks=\{library\.indexTotals\.pending_chunks\}\s*\/>/);
     assert.match(button, /data-testid="library-index-backfill"/);
     assert.match(actions, /\/api\/knowledge\/index\/backfill-missing/);
     assert.match(actions, /timeoutMs: 50_000/);
