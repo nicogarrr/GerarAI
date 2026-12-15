@@ -6,7 +6,8 @@ fondo (tesis programadas, narrativas de noticias) y cualquier llamada al
 motor que no traiga la cabecera X-GerarAI-Language.
 
 Con I18N_GENERATION_ENABLED apagado la preferencia se guarda pero no cambia
-nada: todo se sigue generando en espanol (ver app/core/i18n.py).
+nada: todo se sigue generando en espanol (ver app/core/i18n.py). Encendido
+por defecto desde 2026-12-15.
 """
 
 from __future__ import annotations
