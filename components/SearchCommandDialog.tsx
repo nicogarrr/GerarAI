@@ -42,6 +42,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const [popularLoading, setPopularLoading] = useState(false)
     const [popularError, setPopularError] = useState(false)
     const [searchError, setSearchError] = useState(false)
+    // Consulta ya resuelta por el proveedor (ok): si volvió vacía, lo
+    // tecleado no existe como empresa y no se ofrece su ficha directa.
+    const [settledQuery, setSettledQuery] = useState("")
     const [selectedValue, setSelectedValue] = useState("")
     // Populares: si no llegan por props (el shell ya no las bloquea en el
     // primer byte), se cargan perezosamente al abrir el buscador. La cache
@@ -171,7 +174,9 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // poco común, mercado no cubierto). Antes «KO» sin sugerencias acababa en
     // «Sin resultados» y no había forma de llegar a la ficha desde aquí.
     const typedSymbol = searchTerm.trim().toUpperCase();
-    const directSymbol = !commandQuery
+    const settledEmpty = settledQuery === typedSymbol && typedSymbol.length > 0
+        && stocks.length === 0 && !searchError && !loading;
+    const directSymbol = !commandQuery && !settledEmpty
         ? directSymbolFor(searchTerm, displayStocks, Boolean(exactNavItem))
         : null;
 
@@ -196,8 +201,10 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             if (!controller.signal.aborted) {
                 if (result.status === 'error') {
                     setSearchError(true);
+                    setSettledQuery("");
                 } else {
                     setStocks(result.stocks);
+                    setSettledQuery(query.trim().toUpperCase());
                     // No fijar la seleccion aqui: el valor por defecto del
                     // Command ya apunta al primer resultado VISIBLE (con el
                     // impulso cartera/seguimiento/reciente aplicado y el
@@ -557,6 +564,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             setSearchTerm(value);
                             abortControllerRef.current?.abort();
                             setSearchError(false);
+                            setSettledQuery("");
                             setSelectedValue("");
                             setLoading(Boolean(value.trim()));
                             // Una consulta distinta invalida también las filas YA pintadas:
@@ -619,8 +627,11 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     {providerError ? (
                         <div role="alert" className="search-list-indicator">{t('ui.command.error')}</div>
                     ) : null}
-                    {!providerLoading && !providerError && companyGroupCount === 0 && recentStocks.length === 0 && favoriteStocks.length === 0 && compare.length === 0 && !exactCommand && !libraryHref
-                        && (!isSearchMode || visibleRoutes.length === 0) ? (
+                    {/* «Sin resultados» explícito aunque quede la fila de
+                        biblioteca debajo: buscar zzzqqq no decía nada y
+                        Enter abría una ficha inexistente (pestaña persistente). */}
+                    {!providerLoading && !providerError && displayStocks.length === 0 && partialCommands.length === 0 && !exactCommand
+                        && (!isSearchMode ? recentStocks.length === 0 && favoriteStocks.length === 0 && compare.length === 0 : visibleRoutes.length === 0) ? (
                         <div role="status" className="search-list-indicator">
                             {isSearchMode ? t('ui.search.noResults') : t('ui.command.noStocks')}
                         </div>
