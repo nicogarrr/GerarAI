@@ -62,6 +62,39 @@ def clear_qdrant_pool() -> None:
         _QDRANT_CLIENT_POOL.clear()
 
 
+def select_backfill_batch(
+    candidates: list[tuple[str, int, int]],
+    *,
+    limit_documents: int | None = None,
+    limit_chunks: int | None = None,
+) -> list[tuple[str, int, int]]:
+    """Lote seguro de backfill: acota documentos Y fragmentos a re-embeber.
+
+    ``candidates`` es ``(tipo, id, fragmentos_totales)`` en orden de
+    prioridad. Re-ingerir un documento re-embebe TODOS sus fragmentos, no
+    solo los que faltan, asi que el presupuesto se mide en totales. El
+    primer candidato entra siempre aunque supere el tope de fragmentos:
+    sin eso, un documento grande (998 fragmentos) bloquearia el lote para
+    siempre y el boton no haria progreso nunca. Con el primero dentro, el
+    resto solo entra si cabe entero en el presupuesto.
+    """
+    if limit_documents is not None and limit_documents < 1:
+        raise ValueError("limit_documents must be >= 1")
+    if limit_chunks is not None and limit_chunks < 1:
+        raise ValueError("limit_chunks must be >= 1")
+    selected: list[tuple[str, int, int]] = []
+    spent = 0
+    for candidate in candidates:
+        if limit_documents is not None and len(selected) >= limit_documents:
+            break
+        total = max(int(candidate[2]), 0)
+        if selected and limit_chunks is not None and spent + total > limit_chunks:
+            break
+        selected.append(candidate)
+        spent += total
+    return selected
+
+
 class RAGIndex:
     collection_name = "portfolio_research_documents"
     # Coleccion versionada e5-large (migracion W-G4): 1024 dims. La historica
@@ -623,6 +656,7 @@ class RAGIndex:
         db,
         *,
         limit_documents: int | None = None,
+        limit_chunks: int | None = None,
         dry_run: bool = False,
     ) -> dict:
         """Indexa solo los documentos con chunks sin punto en Qdrant.
@@ -639,7 +673,7 @@ class RAGIndex:
         tenant de la sesion. ``dry_run`` solo cuenta, sin embeber ni tocar
         Qdrant. Un documento que falla se registra y no detiene el lote.
         """
-        from sqlalchemy import func, select
+        from sqlalchemy import case, func, select
 
         from app.models import Document, DocumentChunk, KnowledgeChunk, KnowledgeDocument
 
@@ -648,44 +682,69 @@ class RAGIndex:
             raise ValueError("Tenant context is required to backfill the vector index")
         if limit_documents is not None and limit_documents < 1:
             raise ValueError("limit_documents must be >= 1")
+        if limit_chunks is not None and limit_chunks < 1:
+            raise ValueError("limit_chunks must be >= 1")
 
-        def _missing() -> tuple[list[int], list[int], int]:
+        def _missing() -> tuple[list[tuple[str, int, int]], int]:
+            # (tipo, id, fragmentos totales a re-embeber) + pendientes.
+            # El total manda en el presupuesto: re-ingerir re-embebe todo
+            # el documento, no solo los fragmentos sin punto.
             knowledge_rows = db.execute(
                 select(
                     KnowledgeChunk.knowledge_document_id,
                     func.count(KnowledgeChunk.id),
+                    func.sum(
+                        case(
+                            (KnowledgeChunk.qdrant_point_id.is_(None), 1), else_=0
+                        )
+                    ),
                 )
                 .join(
                     KnowledgeDocument,
                     KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
                 )
-                .where(
-                    KnowledgeDocument.tenant_id == tenant_id,
-                    KnowledgeChunk.qdrant_point_id.is_(None),
-                )
+                .where(KnowledgeDocument.tenant_id == tenant_id)
                 .group_by(KnowledgeChunk.knowledge_document_id)
+                .having(
+                    func.sum(
+                        case(
+                            (KnowledgeChunk.qdrant_point_id.is_(None), 1), else_=0
+                        )
+                    )
+                    > 0
+                )
                 .order_by(KnowledgeChunk.knowledge_document_id)
             ).all()
             document_rows = db.execute(
-                select(DocumentChunk.document_id, func.count(DocumentChunk.id))
-                .join(Document, Document.id == DocumentChunk.document_id)
-                .where(
-                    Document.tenant_id == tenant_id,
-                    DocumentChunk.qdrant_point_id.is_(None),
+                select(
+                    DocumentChunk.document_id,
+                    func.count(DocumentChunk.id),
+                    func.sum(
+                        case((DocumentChunk.qdrant_point_id.is_(None), 1), else_=0)
+                    ),
                 )
+                .join(Document, Document.id == DocumentChunk.document_id)
+                .where(Document.tenant_id == tenant_id)
                 .group_by(DocumentChunk.document_id)
+                .having(
+                    func.sum(
+                        case((DocumentChunk.qdrant_point_id.is_(None), 1), else_=0)
+                    )
+                    > 0
+                )
                 .order_by(DocumentChunk.document_id)
             ).all()
-            missing_chunks = sum(int(row[1]) for row in knowledge_rows) + sum(
-                int(row[1]) for row in document_rows
+            candidates = [
+                ("knowledge", int(row[0]), int(row[1] or 0)) for row in knowledge_rows
+            ] + [("document", int(row[0]), int(row[1] or 0)) for row in document_rows]
+            missing_chunks = sum(int(row[2] or 0) for row in knowledge_rows) + sum(
+                int(row[2] or 0) for row in document_rows
             )
-            return (
-                [int(row[0]) for row in knowledge_rows],
-                [int(row[0]) for row in document_rows],
-                missing_chunks,
-            )
+            return candidates, missing_chunks
 
-        knowledge_ids, document_ids, missing_before = _missing()
+        candidates, missing_before = _missing()
+        knowledge_ids = [cid for kind, cid, _ in candidates if kind == "knowledge"]
+        document_ids = [cid for kind, cid, _ in candidates if kind == "document"]
         result: dict = {
             "tenant_id": tenant_id,
             "collection": self._collection(),
@@ -694,6 +753,8 @@ class RAGIndex:
             "documents_missing": len(document_ids),
             "chunks_missing_before": missing_before,
             "chunks_missing_after": missing_before,
+            "batch_documents": 0,
+            "batch_chunks": 0,
             "documents_indexed": 0,
             "chunks_indexed": 0,
             "errors": [],
@@ -701,38 +762,34 @@ class RAGIndex:
         if dry_run:
             return result
 
-        budget = limit_documents
-        for document_id in knowledge_ids:
-            if budget is not None and budget <= 0:
-                break
-            budget = None if budget is None else budget - 1
-            document = db.get(KnowledgeDocument, document_id)
-            if document is None:
-                continue
-            outcome = self.ingest_knowledge_document(db, document)
+        batch = select_backfill_batch(
+            candidates,
+            limit_documents=limit_documents,
+            limit_chunks=limit_chunks,
+        )
+        result["batch_documents"] = len(batch)
+        result["batch_chunks"] = sum(total for _, _, total in batch)
+        for kind, document_id, _total in batch:
+            if kind == "knowledge":
+                document = db.get(KnowledgeDocument, document_id)
+                if document is None:
+                    continue
+                outcome = self.ingest_knowledge_document(db, document)
+                error_key = "knowledge_document_id"
+            else:
+                document = db.get(Document, document_id)
+                if document is None:
+                    continue
+                outcome = self.ingest_document(db, document)
+                error_key = "document_id"
             if outcome.get("error"):
                 result["errors"].append(
-                    {"knowledge_document_id": document_id, "error": outcome["error"]}
+                    {error_key: document_id, "error": outcome["error"]}
                 )
             else:
                 result["documents_indexed"] += 1
                 result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
-        for document_id in document_ids:
-            if budget is not None and budget <= 0:
-                break
-            budget = None if budget is None else budget - 1
-            document = db.get(Document, document_id)
-            if document is None:
-                continue
-            outcome = self.ingest_document(db, document)
-            if outcome.get("error"):
-                result["errors"].append(
-                    {"document_id": document_id, "error": outcome["error"]}
-                )
-            else:
-                result["documents_indexed"] += 1
-                result["chunks_indexed"] += int(outcome.get("chunks_indexed", 0))
-        result["chunks_missing_after"] = _missing()[2]
+        result["chunks_missing_after"] = _missing()[1]
         return result
 
     def rebuild_tenant(self, db) -> dict:
