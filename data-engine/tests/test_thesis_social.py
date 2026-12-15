@@ -208,3 +208,79 @@ def test_social_state_history_counts_per_version(engine):
     assert [row["version"] for row in state["history"]] == [2, 1]
     assert state["history"][0]["current"] is True
     assert state["history"][1]["current"] is False
+
+
+def test_unsubscribe_and_remove_collection_after_unpublish(engine):
+    thesis_id = _publish(engine)
+    db = _s(engine, 2, username="ana")
+    ts.subscribe(db, "PLTR")
+    collection = ts.create_collection(db, "Seguimiento")
+    ts.add_to_collection(db, "PLTR", collection["id"])
+    # El autor retira la tesis: deshacer no puede quedar atascado en 404.
+    with Session(engine) as owner:
+        owner.info["tenant_id"] = 1
+        owner.get(ThesisVersion, thesis_id).status = "draft"
+        owner.commit()
+    assert ts.unsubscribe(db, "PLTR")["subscribed"] is False
+    assert ts.remove_from_collection(db, "PLTR", collection["id"])["items"] == []
+    with pytest.raises(ts.SocialError) as exc:
+        ts.unsubscribe(db, "NOPE")
+    assert exc.value.status_code == 404
+
+
+def test_notification_body_scrubbed_when_comment_hidden(engine):
+    _publish(engine)
+    from app.models.entities import Portfolio, Position, ThesisComment
+    for tenant in (2, 3):
+        db = _s(engine, tenant)
+        pf = Portfolio(name="Main")
+        db.add(pf)
+        db.flush()
+        db.add(Position(portfolio_id=pf.id, company_id=1, quantity=10))
+        db.add(Position(portfolio_id=pf.id, company_id=2, quantity=10))
+        db.commit()
+        db.close()
+    comment = tc.create_comment(_s(engine, 3, username="autor"),
+                                "PLTR", "Tesis razonable con margen defendible.")
+    follower = _s(engine, 2, username="seguidor")
+    tc.follow_comment_author(follower, comment["id"])
+    _publish(engine, company=2)
+    second = tc.create_comment(_s(engine, 3, username="autor"),
+                               "MSFT", "La recompra sostiene el beneficio.")
+    out = ts.list_notifications(follower)
+    assert out["notifications"][0]["body"] == "La recompra sostiene el beneficio."
+    # Moderado despues: la bandeja deja de ensenar el texto copiado.
+    with Session(engine) as mod:
+        mod.info["tenant_id"] = 3
+        mod.get(ThesisComment, second["id"]).status = "hidden"
+        mod.commit()
+    out = ts.list_notifications(follower)
+    assert out["notifications"][0]["body"] == ""
+    assert "recompra" not in out["notifications"][0]["title"]
+
+
+def test_following_and_unfollow_author_without_profile(engine):
+    _publish(engine)
+    from app.models.entities import Portfolio, Position
+    from app.services import community_profiles as cp
+    for tenant in (2, 3):
+        db = _s(engine, tenant)
+        pf = Portfolio(name="Main")
+        db.add(pf)
+        db.flush()
+        db.add(Position(portfolio_id=pf.id, company_id=1, quantity=10))
+        db.commit()
+        db.close()
+    comment = tc.create_comment(_s(engine, 3, username="autor"),
+                                "PLTR", "Tesis razonable con margen defendible.")
+    follower = _s(engine, 2, username="seguidor")
+    tc.follow_comment_author(follower, comment["id"])
+    # Sin fila de perfil el follow se lista y se puede deshacer por nombre.
+    listed = cp.following(follower)["profiles"]
+    assert [p["username"] for p in listed] == ["autor"]
+    assert listed[0]["following"] is True
+    assert cp.unfollow(follower, "autor") == {"followed": False}
+    assert cp.following(follower)["profiles"] == []
+    # Idempotente y sin oraculo para nombres inexistentes.
+    assert cp.unfollow(follower, "autor") == {"followed": False}
+    assert cp.unfollow(follower, "nadie_asi") == {"followed": False}
