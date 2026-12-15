@@ -423,8 +423,8 @@
   "privacyDefaults": {
     "title": "Privacidad por defecto",
     "description": "Tu perfil, tu cartera y tu actividad en Comunidad nacen privados. Nada se comparte hasta que tú lo publicas.",
-    "profile": "Perfil: privado. Tu nombre de usuario solo aparece si publicas en Comunidad.",
-    "portfolio": "Cartera: privada. No hay cartera pública ni se comparte por defecto.",
+    "profile": "Perfil: privado por defecto. Solo se abre si activas tu perfil inversor; entonces otros miembros ven tus tesis publicadas y listas de comunidad.",
+    "portfolio": "Cartera: privada por defecto. Solo se ve si abres la cartera pública en tu perfil, y solo con símbolos y pesos, nunca importes.",
     "community": "Comunidad: solo publicas si eliges nombre de usuario y escribes; las listas compartidas nacen con enlace revocable, fuera de la biblioteca común."
   },
   "apiKeys": {
