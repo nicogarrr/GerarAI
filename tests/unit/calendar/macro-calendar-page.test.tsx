@@ -49,7 +49,7 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getCpiEffectsIndicators: (...a: unknown[]) => getCpiEffectsIndicators(...a),
     getTreasuryAuctionsIndicators: (...a: unknown[]) => getTreasuryAuctionsIndicators(...a),
 }));
-vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: () => true }));
+vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (error: unknown) => error instanceof Error && ['offline', 'ECONNREFUSED'].includes(error.message) }));
 vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
 
 import MacroCalendarPage from '@/app/(root)/macro-calendar/page';
@@ -251,11 +251,44 @@ describe('página de calendario macro y 8-K', () => {
         expect(mixed.container.querySelectorAll('blockquote[lang="en"]')).toHaveLength(1);
     });
 
-    it('una caída en 8-K no se presenta como un documento sin texto ni como una lista vacía', async () => {
+    it('con 8-K caído conserva la agenda sana y reintenta el mismo tramo', async () => {
+        getMacroEvents.mockResolvedValue(macroOk({ events: [{
+            kind: 'jolts', date: '2026-11-03', title: 'Agenda sintética', source_url: 'https://www.bls.gov/jlt/', label: 'OFICIAL',
+        }] }));
+        getEightKDigest.mockRejectedValue(new Error('offline'));
+        await renderPage({ macro: '2', k8: '3' });
+        expect(screen.getByText('Agenda sintética')).toBeVisible();
+        const failed = screen.getByRole('region', { name: '8-K de tus compañías' });
+        expect(within(failed).getByRole('status')).toBeVisible();
+        expect(within(failed).getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
+        expect(screen.queryByText(/Sin extractos|Sin 8-K relevantes|Sin texto completo/)).toBeNull();
+    });
+
+    it('con agenda caída conserva los 8-K sanos', async () => {
+        getMacroEvents.mockRejectedValue(new Error('offline'));
+        getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem])] }));
+        await renderPage();
+        expect(screen.getByText('Net income rose.')).toBeVisible();
+        const failed = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        expect(within(failed).getByRole('status')).toBeVisible();
+        expect(within(failed).queryByText(/Sin eventos oficiales/)).toBeNull();
+    });
+
+    it('con 8-K caído conserva también el orden y conteo de agenda de la página', async () => {
+        const event = { kind: 'jolts', date: '2026-11-03', title: 'Sin hora sintético', source_url: 'https://www.bls.gov/jlt/', label: 'OFICIAL' };
+        getMacroEvents.mockResolvedValue(macroOk({ events: [event, { ...event, title: 'Con hora sintético', time_et: '08:30' }] }));
         getEightKDigest.mockRejectedValue(new Error('offline'));
         await renderPage();
-        expect(screen.getByText('backend caído')).toBeVisible();
-        expect(screen.queryByText(/Sin extractos|Sin 8-K relevantes|Sin texto completo/)).toBeNull();
+        const agenda = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        expect(within(agenda).getByRole('status')).toHaveTextContent('2');
+        const rows = within(agenda).getAllByRole('listitem');
+        expect(rows[0]).toHaveTextContent('Con hora sintético');
+        expect(rows[1]).toHaveTextContent('Sin hora sintético');
+    });
+
+    it('no oculta errores ajenos a la disponibilidad', async () => {
+        getMacroEvents.mockRejectedValue(new Error('permiso denegado'));
+        await expect(MacroCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('permiso denegado');
     });
 
     it('parámetros de página basura o fuera de rango caen a 1', async () => {
