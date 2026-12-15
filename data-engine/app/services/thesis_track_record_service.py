@@ -759,7 +759,21 @@ def _build_tenant_track_record(
     for company_rows in per_company.values():
         s = _daily_samples(company_rows)
         sums = {label: _summary(s[label]) for label in HORIZON_LABELS}
-        if not any(v["samples"] for v in sums.values()):
+        # La UI deriva la «muestra pendiente» de esta lista (horizonte 6M/12M
+        # sin muestras): excluir a las empresas totalmente pendientes hacia
+        # que el conteo de pendientes no cuadrara con el detalle y que, si
+        # todas estaban pendientes, la seccion desapareciera pese a
+        # status="pending". Se incluyen tambien las pendientes de madurar
+        # (samples=0 se pinta N/D, nunca acierto); las excluidas sin ningun
+        # horizonte pendiente ni muestra siguen fuera.
+        has_pending_horizon = any(
+            isinstance(h, dict)
+            and h.get("status") == "pending"
+            and h.get("horizon") in ("6M", "12M")
+            for row in company_rows
+            for h in (row.horizons or [])
+        )
+        if not any(v["samples"] for v in sums.values()) and not has_pending_horizon:
             continue
         best, reason = best_horizon(sums)
         tickers.append({"ticker": company_rows[0].ticker, "horizons": sums, "best_horizon": best,
