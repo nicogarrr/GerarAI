@@ -9,9 +9,22 @@ from __future__ import annotations
 import asyncio
 import json
 
+import pytest
+
 import main
 from app.core.config import Settings
 from app.llm.readiness import bridge_health_url, llm_configuration_issue
+
+
+@pytest.fixture(autouse=True)
+def _isolate_ready_probe():
+    # /health/ready comparte durante 5 s incluso un 503 entre peticiones.
+    # Cada caso cambia de configuración, no de instante en esa misma ronda.
+    main._reset_ready_cache_for_tests()
+    try:
+        yield
+    finally:
+        main._reset_ready_cache_for_tests()
 
 
 def _settings(**extra) -> Settings:
@@ -78,6 +91,10 @@ def _patch_checks(monkeypatch, settings) -> None:
     monkeypatch.setattr(main, "_probe_qdrant", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_minio", lambda _settings: "ok")
     monkeypatch.setattr(main, "_probe_embeddings", lambda _settings: "ok")
+    # El estado agregado solo es ready si también responden las opcionales.
+    monkeypatch.setattr(main, "_probe_pool", lambda _settings: "ok")
+    monkeypatch.setattr(main, "_probe_queues", lambda _settings: "ok")
+    monkeypatch.setattr(main, "_probe_scheduler", lambda _settings: "ok")
 
 
 def _ready() -> tuple[int, dict]:
