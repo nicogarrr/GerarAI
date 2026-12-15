@@ -349,6 +349,33 @@ def test_correccion_per_se_refresca_sin_duplicarse(db):
     assert "24.0x" in second["corrections"][0]["correction"]
 
 
+def test_per_correction_requires_public_provenance_for_every_source_fact(db):
+    from app.models import CalculatedMetric, Company, FinancialFact
+
+    company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
+                      currency="EUR", company_type="bank", valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    public_fact = FinancialFact(
+        company_id=company.id, metric="net_income", value=100, fiscal_year=2025, period="annual",
+        source_type="sec", source_id=None, is_reported=True)
+    manual_fact = FinancialFact(
+        company_id=company.id, metric="net_income", value=100, fiscal_year=2025, period="annual",
+        source_type="manual", source_id=None, is_reported=True)
+    db.add_all([public_fact, manual_fact])
+    db.flush()
+    metric = CalculatedMetric(company_id=company.id, metric="pe_ratio", period="ttm",
+                              status="ok", value=20.0, formula="precio / BPA",
+                              source_fact_ids=[manual_fact.id])
+    db.add(metric)
+    db.commit()
+    as_user(db, 1, "author", "luz")
+    assert service.check_corrections(db, db.info["public_id"])["corrections_created"] == 0
+    metric.source_fact_ids = [public_fact.id]
+    db.commit()
+    assert service.check_corrections(db, db.info["public_id"])["corrections_created"] == 1
+
+
 def test_buscar_en_el_texto_solo_donde_puedes_leer(db):
     # Fragmentos con una palabra que no está en título/resumen/ticker/autor.
     from app.models import KnowledgeChunk as _Chunk

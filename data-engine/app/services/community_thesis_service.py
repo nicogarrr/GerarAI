@@ -59,6 +59,7 @@ from app.services.knowledge_library_service import (
     paid_theses_enabled,
 )
 from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+from app.services.shared_public_fundamentals import _filter_private_calculated_metrics
 
 _PER_METRIC_NAMES = ("pe_ratio", "per", "price_earnings", "price_to_earnings", "pe_ttm")
 _PRIVATE_NEWS_SOURCES = ("seed", "manual", "test", "dummy", "placeholder")
@@ -784,6 +785,11 @@ def _actual_per(db: Session, ticker: str, tenant_id: int | None) -> tuple[float 
         .execution_options(include_all_tenants=True)
     )
     if row is None or row.value is None:
+        return None, {}
+    # Una métrica del catálogo solo es cita comunitaria si TODOS sus
+    # antecedentes pasan el filtro público ya usado para compartir fundamentales;
+    # sin eso, la fórmula/ID podría filtrar un hecho manual o privado.
+    if row not in _filter_private_calculated_metrics(db, [row]):
         return None, {}
     return float(row.value), {
         "metric": row.metric, "period": row.period, "formula": row.formula,
