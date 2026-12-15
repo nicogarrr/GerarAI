@@ -181,4 +181,57 @@ describe('summarizeAlertChannels', () => {
         );
         expect(summary.email).toMatchObject({ state: 'off', reason: 'unbound' });
     });
+
+    it('los tres canales apagados por el servidor: allServerOff lo distingue de lo activable por el usuario', () => {
+        const serverOff = summarizeAlertChannels(
+            telegramOff,
+            delivery({
+                telegramSubs: [],
+                emailStatus: emailStatus({ smtp: false }),
+                pushStatus: pushStatus({ enabled: false, public_key: null, devices: 0, preferences: [] }),
+            }),
+            'price_above',
+        );
+        expect(serverOff.hasActiveOutbound).toBe(false);
+        expect(serverOff.allKnown).toBe(true);
+        expect(serverOff.allServerOff).toBe(true);
+
+        // Telegram sin vincular es activable por el usuario: ya no es «todo servidor».
+        const actionable = summarizeAlertChannels(
+            telegramConfigured,
+            delivery({
+                telegramSubs: [],
+                emailStatus: emailStatus({ smtp: false }),
+                pushStatus: pushStatus({ enabled: false, public_key: null, devices: 0, preferences: [] }),
+            }),
+            'price_above',
+        );
+        expect(actionable.telegram).toMatchObject({ state: 'off', reason: 'unlinked' });
+        expect(actionable.allServerOff).toBe(false);
+
+        // Un canal degradado (sin dato) es «desconocido», nunca «servidor».
+        const degraded = summarizeAlertChannels(
+            telegramOff,
+            delivery({
+                telegramSubs: [],
+                emailStatus: null,
+                pushStatus: pushStatus({ enabled: false, public_key: null, devices: 0, preferences: [] }),
+            }),
+            'price_above',
+        );
+        expect(degraded.allServerOff).toBe(false);
+
+        // Un campo ausente o malformado (undefined) tampoco es «servidor»:
+        // solo un false explícito en los tres canales cuenta.
+        const malformed = summarizeAlertChannels(
+            telegramOff,
+            delivery({
+                telegramSubs: [],
+                emailStatus: { email: 'nico@example.com', preferences: [] } as unknown as EmailAlertStatus,
+                pushStatus: { public_key: 'k', devices: 1, preferences: [] } as unknown as PushStatus,
+            }),
+            'price_above',
+        );
+        expect(malformed.allServerOff).toBe(false);
+    });
 });

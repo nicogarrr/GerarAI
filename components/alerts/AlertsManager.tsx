@@ -1231,7 +1231,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // externo avisa); si no, junto a la lista de reglas. Nunca en los dos.
     const channelsNotice = showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
             <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
-                <span>{ti('alerts.form.noChannel')}</span>
+                <span>{ti(listChannelSummary.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</span>
                 <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
                     {ti('alerts.form.goToChannels')}
                 </Link>

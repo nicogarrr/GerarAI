@@ -69,6 +69,7 @@
     "repeatPrice": "It fires every time the condition holds, at most once an hour while it keeps holding.",
     "repeatEvent": "News and earnings: once per new event.",
     "noChannel": "No active channel: this alert would only be recorded in the app and no notice would reach you. Enable at least one channel in Delivery channels.",
+    "noChannelServer": "No active channel: this instance has no delivery channel configured (Telegram, email or push) and none can be enabled from your account. Only the server administrator can enable one; until then, alerts are only recorded in the app.",
     "goToChannels": "Go to Delivery channels"
   },
   "errors": {
@@ -347,7 +348,8 @@
     "telegramSaveNotRetried": "Reading again does not retry the failed save.",
     "statusError": "Load error",
     "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read.",
-    "presetNextStep": "One step to enable a channel: {blockers}"
+    "presetNextStep": "One step to enable a channel: {blockers}",
+    "serverAdminHint": "No channel can be enabled from your account: the server has no delivery configured. Only the administrator can set up a channel; until then, alerts are only recorded in the app."
   },
   "view": {
     "total": "{total} rules",

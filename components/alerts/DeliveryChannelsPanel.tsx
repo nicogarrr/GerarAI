@@ -14,6 +14,7 @@ import {
     type TelegramSubscription,
 } from '@/lib/actions/telegram.actions';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
+import { deliveryChannelsAllServerOff } from '@/lib/alerts/channel-status';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
 import { useT } from '@/lib/i18n/client';
@@ -94,6 +95,10 @@ export default function DeliveryChannelsPanel() {
         if (!telegramConfigured) blockers.push(ti('alerts.telegram.notConfigured'));
         else if (!telegramChatId) blockers.push(ti('alerts.deliveryChannels.telegramNotLinked'));
     }
+    // Los tres apagados por el SERVIDOR (decisión única en channel-status):
+    // desde la cuenta no hay nada que activar; el siguiente paso es del
+    // administrador de la instancia, no del usuario.
+    const allServerOff = deliveryChannelsAllServerOff(telegramConfigured, channelsData);
     const anyChannelReady = channelsData !== null && blockers.length < 3;
     const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
         || (channelsData !== null && !anyChannelReady);
@@ -244,12 +249,22 @@ export default function DeliveryChannelsPanel() {
                         </Button>
                         {telegramLoadError && !presetBusy ? (
                             <p className="text-xs text-gray-500">{ti('alerts.deliveryChannels.presetNeedsChannels')}</p>
-                        ) : channelsData && !anyChannelReady && !presetBusy ? (
+                        ) : channelsData && !anyChannelReady && !presetBusy && !allServerOff ? (
                             <p role="status" className="text-sm text-gray-300" data-testid="channels-next-step">
                                 {ti('alerts.deliveryChannels.presetNextStep', { blockers: blockers.join(' · ') })}
                             </p>
                         ) : null}
                     </div>
+
+                    {allServerOff ? (
+                        <p
+                            role="status"
+                            data-testid="channels-server-admin"
+                            className="rounded-md border border-gray-600/40 bg-gray-500/10 p-3 text-sm text-gray-300"
+                        >
+                            {ti('alerts.deliveryChannels.serverAdminHint')}
+                        </p>
+                    ) : null}
 
                     <div className="grid gap-4 lg:grid-cols-3">
                         <PushNotifications refreshSignal={refreshSignal} />
