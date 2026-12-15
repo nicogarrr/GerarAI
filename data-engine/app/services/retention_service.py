@@ -29,12 +29,12 @@ from app.core.database import SessionLocal
 from app.core.tenancy import tenant_filters
 from app.models import (
     ChatTelemetryEvent,
-    ProductEvent,
     ClaimEvidence,
     Document,
     DocumentChunk,
     EvidenceSuggestion,
     KPIExtractionCandidate,
+    ProductEvent,
     Tenant,
 )
 from app.services.document_store import DocumentStore
