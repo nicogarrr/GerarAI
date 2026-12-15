@@ -48,7 +48,7 @@ import { ResearchDocumentsSection } from '@/components/research/sections/Researc
 import { QuickGlancePanel } from '@/components/research/QuickGlancePanel';
 import { DividendSnapshotWithKeyStats, dividendSkeletonHeightPx, DIVIDEND_SKELETON_CLASS } from '@/components/research/DividendSnapshotWithKeyStats';
 import { getAnalystConsensus } from '@/lib/research/analyst-targets';
-import { getDecisionFairValue } from '@/lib/research/fair-value';
+import { getCanonicalFairValue, getDecisionFairValue } from '@/lib/research/fair-value';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { researchValuabilityReason, researchValuabilityReasonLabel, valuationIsPublishable, visibleThesisRating } from '@/lib/research/coverage-state';
@@ -2162,7 +2162,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             build={async () => {
               const [result] = await (shareholderIrrRead ?? []);
               if (result && !result.ok) throw result.error ?? new Error(result.reason);
-              return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} />;
+              // Misma lectura canónica que Resumen/Inicio/cartera: el panel
+              // TIR reconcilia su ponderado contra ella, no compite con ella.
+              const canonicalFairValue = await getCanonicalFairValue(ticker);
+              return <ShareholderIrrPanel data={result?.value ?? null} locale={locale} canonicalFairValue={canonicalFairValue} />;
             }}
             onError={() => <SectionLoadError locale={locale} title={t('research.shareholderIrr.title')} />}
           />
