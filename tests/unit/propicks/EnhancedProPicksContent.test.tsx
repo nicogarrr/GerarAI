@@ -58,7 +58,7 @@ describe('EnhancedProPicksContent: lista', () => {
                 initialPassedCount={2}
             />,
         );
-        expect(screen.getByText('Top 2')).toBeInTheDocument();
+        expect(screen.getByText('Top 2 para investigar')).toBeInTheDocument();
         const links = screen.getAllByRole('link');
         // Cada tarjeta tiene DOS enlaces a la ficha (#7973: el pie con
         // «Seguir» salió del <Link> y «Ver análisis completo» es otro <Link>).
@@ -135,7 +135,7 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(screen.queryByText(/Precio registrado/)).not.toBeInTheDocument();
     });
 
-    it('una JOYA sustituye a la nota y las categorías sin datos salen N/D, nunca un 50', () => {
+    it('una insignia «Destaca en el embudo» sustituye a la nota y las categorías sin datos salen N/D, nunca un 50', () => {
         render(
             <EnhancedProPicksContent
                 initialPicks={[
@@ -148,7 +148,7 @@ describe('EnhancedProPicksContent: lista', () => {
                 generatedAt="2026-10-27"
             />,
         );
-        expect(screen.getByText(/JOYA/)).toBeInTheDocument();
+        expect(screen.getByText('Destaca en el embudo')).toBeInTheDocument();
         expect(screen.queryByText('A-')).not.toBeInTheDocument();
         expect(screen.getAllByText('N/D').length).toBeGreaterThan(0);
         expect(screen.queryByText('n/d*')).not.toBeInTheDocument();
@@ -323,7 +323,7 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         const onRunUpdated = vi.fn();
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" onRunUpdated={onRunUpdated} />);
         fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
-        expect(await screen.findByText('Top 2')).toBeInTheDocument();
+        expect(await screen.findByText('Top 2 para investigar')).toBeInTheDocument();
         expect(generateEnhancedProPicksWithRun).toHaveBeenCalledWith({
             timePeriod: 'month',
             limit: 20,
@@ -358,7 +358,7 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
         expect(screen.getByText('AAPL')).toBeInTheDocument();
         generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick(), pick({ symbol: 'KO' })]));
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
-        expect(await screen.findByText('Top 2')).toBeInTheDocument();
+        expect(await screen.findByText('Top 2 para investigar')).toBeInTheDocument();
         expect(screen.queryByText(/No se pudo actualizar la selección/)).not.toBeInTheDocument();
     });
 
@@ -474,6 +474,7 @@ describe('EnhancedProPicksContent: leyenda y «por qué» (a9-ux P1)', () => {
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText(/Grados: A \(verde\)/)).toBeInTheDocument();
         expect(screen.getByText(/n\/d\* = sin datos/)).toBeInTheDocument();
-        expect(screen.getByText('Por qué este pick')).toBeInTheDocument();
+        expect(screen.getByText('Por qué aparece en la lista')).toBeInTheDocument();
+        expect(screen.getByText(/Lista para investigar, no para comprar/)).toBeInTheDocument();
     });
 });
