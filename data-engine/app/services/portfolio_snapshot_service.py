@@ -739,18 +739,26 @@ class PortfolioSnapshotService:
         transactions = db.scalars(select(Transaction).where(*conditions)).all()
         total = Decimal("0")
         ambiguous: list[int] = []
-        # Lote FX: 1 query para todos los flujos (anti N+1).
-        flow_rates = self.fx.rates_for(
+        # Lote FX: 1 query para todos los flujos (anti N+1), pero cada flujo
+        # se convierte con el tipo de SU fecha (ventana unica), no con el de
+        # la foto: un deposito de hace un mes no vale el EUR/USD de hoy.
+        flow_table = self.fx.fx_table(
             db,
-            quote_currencies={transaction.currency for transaction in transactions},
+            currencies={transaction.currency for transaction in transactions if transaction.currency},
             base_currency=base_currency,
-            as_of=as_of,
+            as_of_max=as_of,
         )
         for transaction in transactions:
             if transaction.action == "cash_misc":
                 ambiguous.append(transaction.id)
                 continue
-            rate = flow_rates.get(currency_key(transaction.currency))
+            rate = PortfolioFXService.rate_from_table(
+                flow_table,
+                quote_currency=transaction.currency,
+                base_currency=base_currency,
+                as_of=transaction.trade_date,
+                max_age_days=MAX_FX_AGE_DAYS,
+            )
             if rate is None:
                 ambiguous.append(transaction.id)
                 continue
