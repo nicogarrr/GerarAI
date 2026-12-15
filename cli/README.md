@@ -1,7 +1,7 @@
 # GerarAI CLI
 
 Cliente de terminal de [GerarAI](https://gerarai.es): cartera, watchlist,
-valoración, tesis, foso (moat), noticias, screener y alertas sin abrir el
+valoración, tesis, ProPicks, foso (moat), noticias, screener y alertas sin abrir el
 navegador. Node ≥ 20, **cero dependencias**.
 
 ## Instalación
@@ -39,6 +39,7 @@ gerarai moat NVDA
 gerarai screener --sector Technology --limit 10
 gerarai screens                         # tus screeners guardados
 gerarai screen 1 --limit 20             # resultados del screener 1
+gerarai propicks --limit 10             # selección ProPicks vigente
 gerarai alerts
 gerarai search nvidia
 ```
@@ -112,6 +113,7 @@ contra servicios de desarrollo.
 | `news` | `GET /api/companies/<ticker>/novedades?days=…` |
 | `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches` (clave con `screener:read`) |
 | `watchlist` | Con clave `GET /api/v1/watchlist`; sin clave, `GET /api/home/watchlist?limit=…` |
+| `propicks` | `GET /api/v1/propicks?limit=…` (clave con `research:read`) |
 | `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |
 
