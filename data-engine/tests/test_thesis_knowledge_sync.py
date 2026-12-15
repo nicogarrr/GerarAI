@@ -18,8 +18,8 @@ from app.models import (
     ProcessingJob,
     ThesisVersion,
 )
-from app.services.thesis_approval_service import apply_approval_decision
 from app.services import thesis_knowledge_sync
+from app.services.thesis_approval_service import apply_approval_decision
 from app.services.thesis_knowledge_sync import THESIS_KNOWLEDGE_SYNC_JOB_TYPE, sync_thesis_knowledge
 
 
