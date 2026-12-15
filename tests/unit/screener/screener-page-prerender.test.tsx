@@ -172,8 +172,45 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).toContain('XYZ');
     expect(html).toContain('Calidad');
     expect(html).toContain('Momentum');
-    // universeSize pinta el alcance junto al H1 ("1200 grandes compañías").
-    expect(html).toContain('1200');
+    // El denominador representa el universo global, no el sector seleccionado.
+    expect(html).toContain('1.200 empresas en el universo total del screener');
+  });
+
+  it.each([
+    ['es', 'Resultados visibles: 3 · 1.200 empresas en el universo total del screener', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Fuente no declarada (1/3)'],
+    ['en', 'Filter results: 3', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Source not declared (1/3)'],
+  ])('declara universo global y el reparto de fuentes, no solo la moda (%s)', async (locale, coverage, ...sources) => {
+    mocks.locale = locale;
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('ONE', { priceSource: 'finnhub' }),
+      rowOf('TWO', { priceSource: 'yfinance' }),
+      rowOf('THREE', { priceSource: 'unknown_internal' }),
+    ]));
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    expect(doc.body.textContent).toContain(coverage);
+    if (locale === 'en') expect(doc.body.textContent).not.toContain('1,200');
+    const summary = doc.querySelector('[data-testid="screener-quote-provenance"]');
+    for (const source of sources) expect(summary?.textContent).toContain(source);
+    expect(doc.body.textContent).not.toContain('unknown_internal');
+  });
+
+  it('muestra el resultado sin inventar el universo cuando falta y conserva una fuente unánime', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
+      rowOf('ONE', { priceSource: 'finnhub' }),
+    ], { universeSize: null }));
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    expect(doc.body.textContent).toContain('Resultados del filtro: 1 · Cobertura: N/D');
+    const summary = doc.querySelector('[data-testid="screener-quote-provenance"]');
+    expect(summary?.textContent).toContain('Finnhub');
+    expect(summary?.textContent).not.toContain('1/1');
+  });
+
+  it('lectura no disponible: muestra el alcance sin afirmar cero empresas ni fuente', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([], { unavailable: true, universeSize: null }));
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    expect(doc.body.textContent).toContain('Cobertura: N/D');
+    expect(doc.body.textContent).toContain('Fuente no declarada');
+    expect(doc.body.textContent).not.toContain('Resultados visibles: 0');
   });
 
   it('variación: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono estándar', async () => {
