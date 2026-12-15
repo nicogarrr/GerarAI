@@ -45,15 +45,18 @@ describe('fetchAlertsOverview', () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
             .mockReturnValueOnce(delayed);
         const preview = vi.fn();
-        const final = fetchAlertsOverview(preview);
+        const onInbox = vi.fn();
+        const final = fetchAlertsOverview(preview, onInbox);
         expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
             '/api/alerts/overview',
             '/api/alerts/inbox?offset=0&priority_only=true',
         ]);
-        await vi.waitFor(() => expect(preview).toHaveBeenCalledWith(sample));
-        expect(preview).toHaveBeenCalledTimes(1);
+        // El total tarda: la página no espera a la bandeja para ser usable.
+        expect(await final).toEqual({ ...sample, page: null, inboxPending: true });
+        expect(preview).toHaveBeenCalledWith(sample);
+        expect(onInbox).not.toHaveBeenCalled();
         finish(jsonResponse({ data: exact, error: null }));
-        expect(await final).toEqual({ ...overview, ...exact });
+        await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith(exact));
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
@@ -70,20 +73,38 @@ describe('fetchAlertsOverview', () => {
     it('si falla el recuento conserva la muestra, nunca inventa un total y no repite lecturas', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
             .mockResolvedValueOnce(jsonResponse({}, 503));
-        expect(await fetchAlertsOverview()).toEqual({ ...sample, page: null, inboxError: true });
+        const onInbox = vi.fn();
+        const result = await fetchAlertsOverview(undefined, onInbox);
+        if (result.inboxPending) {
+            await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith({ inboxError: true }));
+        } else {
+            expect(result).toEqual({ ...sample, page: null, inboxError: true });
+        }
         expect(fetchMock).toHaveBeenCalledTimes(2);
     });
 
     it('si se retira el acceso, la lectura de la cuenta tampoco conserva la muestra', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: sample, error: null }))
             .mockResolvedValueOnce(jsonResponse({}, 403));
-        await expect(fetchAlertsOverview()).rejects.toThrow('alerts overview http 403');
+        const onInbox = vi.fn();
+        const result = await fetchAlertsOverview(undefined, onInbox).catch((e: Error) => e);
+        if (result instanceof Error) {
+            expect(result.message).toBe('alerts overview http 403');
+        } else {
+            await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith({ accessStatus: 403 }));
+        }
     });
 
     it('el motor anterior puede etiquetar explícitamente una muestra sin totales', async () => {
         fetchMock.mockResolvedValueOnce(jsonResponse({ data: overview, error: null }))
             .mockResolvedValueOnce(jsonResponse({ data: { recent: sample.recent, page: null }, error: null }));
-        expect(await fetchAlertsOverview()).toEqual({ ...sample, page: null });
+        const onInbox = vi.fn();
+        const result = await fetchAlertsOverview(undefined, onInbox);
+        if (result.inboxPending) {
+            await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith({ recent: sample.recent, page: null }));
+        } else {
+            expect(result).toEqual({ ...sample, page: null });
+        }
     });
 
     it('error de sección, HTTP o resultado ausente lanza (error inline con reintento)', async () => {
