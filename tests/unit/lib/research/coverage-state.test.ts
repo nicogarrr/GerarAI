@@ -43,6 +43,15 @@ describe('valuationIsPublishable (regla única MSFT)', () => {
         expect(modelIsPublishable(null)).toBe(false);
         expect(researchValuabilityReason({ ...good, model_summary: { status: 'stale', publishable: true } })).toBe('valuable');
     });
+    it('final es la valoración publicable persistida; draft no (backend persist_output)', () => {
+        // valuation_summary.status no es ok/partial: es final/draft. Sin
+        // 'final' el índice retenía el margen de empresas publicables.
+        expect(valuationIsPublishable('final', undefined)).toBe(true);
+        expect(valuationIsPublishable('final', false)).toBe(false);
+        expect(valuationIsPublishable('draft', undefined)).toBe(false);
+        expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'final' } })).toBe('valuable');
+        expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'draft' } })).toBe('valuation_not_publishable');
+    });
     it('cobertura y vista de valoración leen la misma regla para partial', () => {
         expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'partial' } })).toBe('valuable');
     });
