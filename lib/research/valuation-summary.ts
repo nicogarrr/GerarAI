@@ -60,7 +60,10 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
  * every derived percentage.
  */
 export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
-  if (!fair.publishable) return null;
+  // Publicable pero antiguo (stale) tampoco da margen «actual»: la misma
+  // puerta en Vistazo, tarjeta de valor justo y decisión, para que una
+  // superficie no calcule lo que otra declara N/D (MSFT 15-dic-2026).
+  if (!fair.publishable || fair.stale) return null;
   if (!fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
   // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Comparar en
   // mayúsculas igualaba 1.500 p con un valor justo de 15 £ (margen −9.900 %).
