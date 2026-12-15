@@ -90,7 +90,8 @@ export async function runScreenerBacktest(input: ScreenerBacktestInput): Promise
             slippage_bps: input.slippageBps,
             years: input.years,
         }),
-        timeoutMs: 120_000,
+        // app/(root)/layout.tsx allows 60 s; leave time for auth and the response.
+        timeoutMs: 50_000,
         retryOnTimeout: false,
     });
 }
