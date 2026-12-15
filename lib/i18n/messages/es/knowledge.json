@@ -261,5 +261,8 @@
   "moreActions": "Más acciones",
   "indexPlainSummary": "Parte de tus documentos todavía no se puede encontrar al preguntar. No se ha perdido nada: falta indexarlos.",
   "indexNextStep": "Siguiente paso: pulsa «Indexar ahora». Se hace por lotes, sin borrar lo que ya funciona y sin aprobar nada por ti.",
-  "indexTechnicalDetail": "Ver el detalle de fragmentos"
+  "indexTechnicalDetail": "Ver el detalle de fragmentos",
+  "indexSearchableProgress": "{pct} % buscable · {indexed} de {chunks} fragmentos",
+  "addDocumentToCollection": "Añadir documento",
+  "emptyCollectionsHint": "Sin documentos todavía: añade uno o borra la colección."
 }

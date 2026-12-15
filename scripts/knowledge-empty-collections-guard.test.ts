@@ -43,6 +43,38 @@ describe('knowledge empty collections guard', () => {
   });
 });
 
+describe('knowledge index progress and empty collection actions guard', () => {
+  it('el progreso buscable se ve sin abrir el detalle técnico', () => {
+    const button = readFileSync('components/knowledge/LibraryIndexBackfillButton.tsx', 'utf8');
+    assert.match(button, /role="progressbar"/);
+    assert.match(button, /aria-valuenow=\{pct\}/);
+    assert.match(button, /knowledge\.indexSearchableProgress/);
+    // La página pasa los totales reales; sin ellos la barra mentiría.
+    assert.match(page, /indexedChunks=\{library\.indexTotals\.indexed_chunks\}/);
+    assert.match(page, /totalChunks=\{library\.indexTotals\.chunks\}/);
+    assert.match(page, /pendingChunks=\{library\.indexTotals\.pending_chunks\}/);
+    const esK = JSON.parse(readFileSync('lib/i18n/messages/es/knowledge.json', 'utf8'));
+    assert.match(esK.indexSearchableProgress, /% buscable/);
+  });
+
+  it('cada colección vacía ofrece añadir un documento a esa colección', () => {
+    const details = page.match(/<details className="mt-3">[\s\S]*?<\/details>/);
+    assert.ok(details, 'desplegable localizado');
+    assert.match(details[0], /knowledge\.emptyCollectionsHint/);
+    assert.match(details[0], /\/knowledge\?tab=subir&collection=\$\{collection\.id\}/);
+    assert.match(details[0], /knowledge\.addDocumentToCollection/);
+    // La pestaña Subir preselecciona solo una colección del tenant.
+    assert.match(page, /collections\.some\(\(collection\) => String\(collection\.id\) === query\.collection\)/);
+    assert.match(page, /name="collection_id" defaultValue=\{uploadCollectionId\}/);
+  });
+
+  it('sin bloque grande de «no tengo datos» en Biblioteca', () => {
+    assert.ok(!/no tengo datos/i.test(page), 'copy de callejón sin salida eliminado');
+    const esK = readFileSync('lib/i18n/messages/es/knowledge.json', 'utf8');
+    assert.ok(!/no tengo datos/i.test(esK), 'sin «no tengo datos» en el diccionario');
+  });
+});
+
 describe('knowledge stale document param guard', () => {
   it('los fragmentos solo se piden si el documento existe en la biblioteca', () => {
     const page = readFileSync('app/(root)/knowledge/page.tsx', 'utf8');
