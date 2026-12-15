@@ -105,8 +105,8 @@ describe('sideLabel / insiderCodeLabel', () => {
         expect(insiderCodeLabel('A', es)).toBe('Concesión');
         expect(insiderCodeLabel('a', en)).toBe('Grant or award');
         expect(insiderCodeLabel('M', en)).toBe('Option exercise');
-        expect(insiderCodeLabel('Z', en)).toBe('Code Z');
-        expect(insiderCodeLabel('Z', es)).toBe('Código Z');
+        expect(insiderCodeLabel('Z', en)).toBe('insider.feed.codeLabels.Z');
+        expect(insiderCodeLabel('Q', es)).toBe('Código Q');
         expect(insiderCodeLabel('', en)).toBe('—');
     });
     it('P y S se tratan como compra/venta; el resto se traduce; desconocido se muestra crudo', () => {
@@ -114,7 +114,11 @@ describe('sideLabel / insiderCodeLabel', () => {
         expect(insiderCodeLabel('S')).toBe('Venta');
         expect(insiderCodeLabel('M')).toBe('Ejercicio de opción');
         expect(insiderCodeLabel('f')).toBe('Retención fiscal'); // case-insensitive
-        expect(insiderCodeLabel('Z')).toBe('Código Z');
+        expect(insiderCodeLabel('Z')).toBe('Fideicomiso de voto');
+        expect(insiderCodeLabel('L')).toBe('Adquisición menor');
+        expect(insiderCodeLabel('V')).toBe('Declaración anticipada voluntaria');
+        expect(insiderCodeLabel('F;P')).toBe('Retención fiscal · Compra');
+        expect(insiderCodeLabel('P/RP')).toBe('Compra · Código RP');
         expect(insiderCodeLabel('')).toBe('—');
         expect(insiderCodeLabel(null)).toBe('—');
     });
