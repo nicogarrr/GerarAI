@@ -42,6 +42,7 @@ import { DeleteCollectionButton } from '@/components/knowledge/DeleteCollectionB
 import { DeleteDocumentButton } from '@/components/knowledge/DeleteDocumentButton';
 import { ShareThesisForm, UploadVisibilityFields } from '@/components/knowledge/ShareThesisForm';
 import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
+import { splitKnowledgeCollections } from '@/lib/knowledge/collection-counts';
 import { KnowledgeDocumentsFilter, type KnowledgeLangFilter, type KnowledgeTypeFilter } from '@/components/knowledge/KnowledgeDocumentsFilter';
 import { LibrarySearchForm } from '@/components/knowledge/LibrarySearchForm';
 import { LibraryIndexBackfillButton } from '@/components/knowledge/LibraryIndexBackfillButton';
@@ -290,16 +291,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const collectionNames = new Map(collections.map((collection) => [collection.id, collection.name]));
   const documentNames = new Map(documents.map((document) => [document.id, document.title]));
   const activeJobs = jobs.filter((job) => job.status === 'queued' || job.status === 'running');
-  const collectionsWithCount = (() => {
-    const withCount = collections.map((collection) => ({
-      collection,
-      count: library.collectionCounts[String(collection.id)] ?? 0,
-    }));
-    return {
-      nonEmpty: withCount.filter((entry) => entry.count > 0),
-      empty: withCount.filter((entry) => entry.count === 0),
-    };
-  })();
+  const collectionsWithCount = splitKnowledgeCollections(collections.map((collection) => ({
+    collection,
+    count: library.collectionCounts[String(collection.id)] ?? 0,
+  })));
   // «Añadir documento» de una colección vacía llega con ?collection=<id> y
   // la pestaña Subir la trae preseleccionada; un id ajeno o caducado cae a
   // «Sin colección», nunca a una colección que no es del tenant.
