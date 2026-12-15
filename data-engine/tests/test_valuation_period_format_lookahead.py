@@ -390,3 +390,20 @@ def test_valuation_without_periods_still_records_its_cutoff(monkeypatch) -> None
         "by_precision": {},
         "opaque_periods": [],
     }
+
+
+def test_opaque_period_warning_is_visible_and_not_duplicated() -> None:
+    valuation = {"trace": {"periods": {"revenue": "FY"}}, "warnings": ["existing"]}
+    cutoff = date(2025, 3, 31)
+    valuation_service._assert_no_lookahead_guard(valuation, as_of=cutoff)
+    valuation_service._assert_no_lookahead_guard(valuation, as_of=cutoff)
+    warning = valuation["trace"]["point_in_time"]["opaque_periods_warning"]
+    assert cutoff.isoformat() in warning
+    assert valuation["warnings"] == ["existing", warning]
+
+
+def test_known_period_does_not_create_an_opaque_period_warning() -> None:
+    valuation = {"trace": {"periods": {"revenue": "2024-12-31:FY"}}}
+    valuation_service._assert_no_lookahead_guard(valuation, as_of=date(2025, 3, 31))
+    assert "warnings" not in valuation
+    assert "opaque_periods_warning" not in valuation["trace"]["point_in_time"]
