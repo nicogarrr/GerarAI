@@ -310,12 +310,20 @@ export default function ProPicksTabs({ headers, strategies, initialPicks, genera
                     />
                 </Card>
 
+                {/* RM-18: la ficha recibe el backtest walk-forward GLOBAL ya
+                    calculado en la pestaña (baseline momentum-only): sin él la
+                    ficha solo decía «sin datos» pese a existir la corrida. Sin
+                    visitar Backtesting no hay run y la ficha lo declara, sin
+                    disparar cálculo alguno. */}
                 {currentMerged && (
                     <StrategyFactsheet
                         strategyId={currentMerged.id}
                         name={currentMerged.name}
                         description={currentMerged.description}
                         available={currentAvailable}
+                        backtest={walkForward}
+                        loading={loading}
+                        error={error}
                     />
                 )}
 
