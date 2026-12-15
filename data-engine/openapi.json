@@ -49,6 +49,22 @@
         "title": "AdHocScreen",
         "type": "object"
       },
+      "AdoptRequest": {
+        "properties": {
+          "fork": {
+            "default": false,
+            "title": "Fork",
+            "type": "boolean"
+          },
+          "subscribe": {
+            "default": true,
+            "title": "Subscribe",
+            "type": "boolean"
+          }
+        },
+        "title": "AdoptRequest",
+        "type": "object"
+      },
       "AlertAnalysisCitationOut": {
         "properties": {
           "as_of": {
@@ -2016,6 +2032,7 @@
       "Body_new_version_api_community_theses__publication_id__version_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -2036,6 +2053,7 @@
       "Body_upload_api_community_theses_upload_post": {
         "properties": {
           "file": {
+            "contentMediaType": "application/octet-stream",
             "format": "binary",
             "title": "File",
             "type": "string"
@@ -2174,6 +2192,23 @@
             "maxLength": 500,
             "minLength": 2,
             "title": "Title",
+            "type": "string"
+          },
+          "version_of_document_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version Of Document Id"
+          },
+          "visibility": {
+            "default": "tenant_private",
+            "maxLength": 20,
+            "title": "Visibility",
             "type": "string"
           }
         },
@@ -10263,7 +10298,8 @@
               "macro_event",
               "earnings",
               "price_alert",
-              "screen_new_matches"
+              "screen_new_matches",
+              "community_activity"
             ],
             "title": "Event Type",
             "type": "string"
@@ -14571,8 +14607,7 @@
               {
                 "type": "null"
               }
-            ],
-            "title": "Portfolio"
+            ]
           },
           "portfolio_public": {
             "title": "Portfolio Public",
@@ -16155,6 +16190,18 @@
               }
             ],
             "title": "Today"
+          },
+          "today_by_model": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Today By Model"
           }
         },
         "required": [
@@ -24819,6 +24866,7 @@
         "type": "object"
       },
       "ProfileSettingsIn": {
+        "additionalProperties": false,
         "properties": {
           "bio": {
             "default": "",
@@ -24837,7 +24885,6 @@
             "type": "boolean"
           }
         },
-        "required": [],
         "title": "ProfileSettingsIn",
         "type": "object"
       },
@@ -25011,7 +25058,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Section Key"
           },
           "title": {
@@ -25462,7 +25508,8 @@
               "macro_event",
               "earnings",
               "price_alert",
-              "screen_new_matches"
+              "screen_new_matches",
+              "community_activity"
             ],
             "title": "Event Type",
             "type": "string"
@@ -30988,7 +31035,8 @@
               "macro_event",
               "earnings",
               "price_alert",
-              "screen_new_matches"
+              "screen_new_matches",
+              "community_activity"
             ],
             "title": "Event Type",
             "type": "string"
@@ -34434,43 +34482,6 @@
         "title": "ValuationResponse",
         "type": "object"
       },
-      "VisibilityUpdate": {
-        "properties": {
-          "price_cents": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Price Cents"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "maxLength": 2000,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Summary"
-          },
-          "visibility": {
-            "maxLength": 16,
-            "title": "Visibility",
-            "type": "string"
-          }
-        },
-        "required": [
-          "visibility"
-        ],
-        "title": "VisibilityUpdate",
-        "type": "object"
-      },
       "WatchDecisionRequest": {
         "properties": {
           "actor": {
@@ -36317,6 +36328,70 @@
           }
         },
         "title": "WorkflowRunRequest",
+        "type": "object"
+      },
+      "app__api__routes__community_theses__VisibilityUpdate": {
+        "properties": {
+          "price_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Cents"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "visibility": {
+            "maxLength": 16,
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility"
+        ],
+        "title": "VisibilityUpdate",
+        "type": "object"
+      },
+      "app__api__routes__knowledge__VisibilityUpdate": {
+        "properties": {
+          "price_cents": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Cents"
+          },
+          "visibility": {
+            "maxLength": 20,
+            "title": "Visibility",
+            "type": "string"
+          }
+        },
+        "required": [
+          "visibility"
+        ],
+        "title": "VisibilityUpdate",
         "type": "object"
       },
       "app__api__routes__options_mc__MonteCarloRequest": {
@@ -38294,7 +38369,8 @@
                 "macro_event",
                 "earnings",
                 "price_alert",
-                "screen_new_matches"
+                "screen_new_matches",
+                "community_activity"
               ],
               "title": "Event Type",
               "type": "string"
@@ -39261,7 +39337,8 @@
                 "macro_event",
                 "earnings",
                 "price_alert",
-                "screen_new_matches"
+                "screen_new_matches",
+                "community_activity"
               ],
               "title": "Event Type",
               "type": "string"
@@ -43971,7 +44048,8 @@
                 "macro_event",
                 "earnings",
                 "price_alert",
-                "screen_new_matches"
+                "screen_new_matches",
+                "community_activity"
               ],
               "title": "Event Type",
               "type": "string"
@@ -50933,6 +51011,32 @@
         "operationId": "feed_api_community_theses_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -51122,32 +51226,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "q",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Q"
             }
           }
         ],
@@ -51184,6 +51262,16 @@
         "operationId": "notifications_api_community_theses_notifications_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -51374,16 +51462,6 @@
               ],
               "title": "X-Cavaai-Username-Signature"
             }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "title": "Limit",
-              "type": "integer"
-            }
           }
         ],
         "responses": {
@@ -51408,7 +51486,10 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Notifications"
+        "summary": "Notifications",
+        "tags": [
+          "community"
+        ]
       }
     },
     "/api/community-theses/upload": {
@@ -51648,8 +51729,17 @@
     },
     "/api/community-theses/{publication_id}": {
       "get": {
-        "operationId": "detail_api_community_theses_publication_id_get",
+        "operationId": "detail_api_community_theses__publication_id__get",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -51840,15 +51930,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -51882,8 +51963,17 @@
     },
     "/api/community-theses/{publication_id}/adopt": {
       "delete": {
-        "operationId": "unadopt_api_community_theses_publication_id_adopt_delete",
+        "operationId": "unadopt_api_community_theses__publication_id__adopt_delete",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -52074,15 +52164,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -52114,8 +52195,17 @@
         ]
       },
       "post": {
-        "operationId": "adopt_api_community_theses_publication_id_adopt_post",
+        "operationId": "adopt_api_community_theses__publication_id__adopt_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -52306,15 +52396,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -52348,8 +52429,17 @@
     },
     "/api/community-theses/{publication_id}/checkout": {
       "post": {
-        "operationId": "checkout_api_community_theses_publication_id_checkout_post",
+        "operationId": "checkout_api_community_theses__publication_id__checkout_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -52540,15 +52630,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -52585,6 +52666,25 @@
         "operationId": "comments_api_community_theses__publication_id__comments_get",
         "parameters": [
           {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -52774,25 +52874,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 100,
-              "title": "Limit",
-              "type": "integer"
             }
           }
         ],
@@ -52818,11 +52899,23 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Comments"
+        "summary": "Comments",
+        "tags": [
+          "community"
+        ]
       },
       "post": {
         "operationId": "create_comment_api_community_theses__publication_id__comments_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -53013,15 +53106,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -53057,13 +53141,34 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Create Comment"
+        "summary": "Create Comment",
+        "tags": [
+          "community"
+        ]
       }
     },
     "/api/community-theses/{publication_id}/comments/{comment_id}": {
       "delete": {
         "operationId": "delete_comment_api_community_theses__publication_id__comments__comment_id__delete",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -53254,24 +53359,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "path",
-            "name": "comment_id",
-            "required": true,
-            "schema": {
-              "title": "Comment Id",
-              "type": "integer"
             }
           }
         ],
@@ -53297,13 +53384,25 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Comment"
+        "summary": "Delete Comment",
+        "tags": [
+          "community"
+        ]
       }
     },
     "/api/community-theses/{publication_id}/corrections/check": {
       "post": {
-        "operationId": "corrections_check_api_community_theses_publication_id_corrections_check_post",
+        "operationId": "corrections_check_api_community_theses__publication_id__corrections_check_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -53494,15 +53593,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -53539,6 +53629,15 @@
         "operationId": "fork_api_community_theses__publication_id__fork_post",
         "parameters": [
           {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -53728,15 +53827,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -53762,13 +53852,25 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Fork"
+        "summary": "Fork",
+        "tags": [
+          "community"
+        ]
       }
     },
     "/api/community-theses/{publication_id}/like": {
       "post": {
         "operationId": "like_api_community_theses__publication_id__like_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -53959,15 +54061,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -53993,13 +54086,25 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Like"
+        "summary": "Like",
+        "tags": [
+          "community"
+        ]
       }
     },
     "/api/community-theses/{publication_id}/sync": {
       "post": {
-        "operationId": "sync_api_community_theses_publication_id_sync_post",
+        "operationId": "sync_api_community_theses__publication_id__sync_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -54190,15 +54295,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -54232,8 +54328,17 @@
     },
     "/api/community-theses/{publication_id}/version": {
       "post": {
-        "operationId": "new_version_api_community_theses_publication_id_version_post",
+        "operationId": "new_version_api_community_theses__publication_id__version_post",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -54424,15 +54529,6 @@
                 }
               ],
               "title": "X-Cavaai-Username-Signature"
-            }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
             }
           }
         ],
@@ -54476,8 +54572,17 @@
     },
     "/api/community-theses/{publication_id}/visibility": {
       "patch": {
-        "operationId": "visibility_api_community_theses_publication_id_visibility_patch",
+        "operationId": "visibility_api_community_theses__publication_id__visibility_patch",
         "parameters": [
+          {
+            "in": "path",
+            "name": "publication_id",
+            "required": true,
+            "schema": {
+              "title": "Publication Id",
+              "type": "integer"
+            }
+          },
           {
             "in": "header",
             "name": "x-cavaai-user",
@@ -54669,22 +54774,13 @@
               ],
               "title": "X-Cavaai-Username-Signature"
             }
-          },
-          {
-            "in": "path",
-            "name": "publication_id",
-            "required": true,
-            "schema": {
-              "title": "Publication Id",
-              "type": "integer"
-            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/VisibilityUpdate"
+                "$ref": "#/components/schemas/app__api__routes__community_theses__VisibilityUpdate"
               }
             }
           },
@@ -94277,6 +94373,265 @@
         ]
       }
     },
+    "/api/knowledge/community/theses": {
+      "get": {
+        "operationId": "community_theses_api_knowledge_community_theses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ticker",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 32,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ticker"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Community Theses Api Knowledge Community Theses Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Community Theses",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/knowledge/corpus/ingest-async": {
       "post": {
         "description": "Encola la primera descarga del corpus libre de cartas para este tenant.\n\nResponde de inmediato (202): el actor `ingest_letters_corpus` descarga e\ningiere los PDFs publicos (Numantia, Buffett, Azvalor, Magallanes) con el\ncontexto de tenant del solicitante. Idempotente por dedupe SHA-256.",
@@ -96345,6 +96700,252 @@
         ]
       }
     },
+    "/api/knowledge/documents/{document_id}/adopt": {
+      "post": {
+        "operationId": "adopt_document_api_knowledge_documents__document_id__adopt_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdoptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Adopt Document Api Knowledge Documents  Document Id  Adopt Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Adopt Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/knowledge/documents/{document_id}/chunks": {
       "get": {
         "operationId": "document_chunks_api_knowledge_documents__document_id__chunks_get",
@@ -96607,6 +97208,239 @@
         ]
       }
     },
+    "/api/knowledge/documents/{document_id}/download": {
+      "get": {
+        "description": "Original privado: solo el tenant dueno, nunca documentos compartidos.",
+        "operationId": "download_document_api_knowledge_documents__document_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
     "/api/knowledge/documents/{document_id}/extract-principles": {
       "post": {
         "operationId": "extract_principles_api_knowledge_documents__document_id__extract_principles_post",
@@ -96838,6 +97672,1200 @@
           }
         },
         "summary": "Extract Principles",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/documents/{document_id}/review": {
+      "post": {
+        "description": "El Cerebro contrasta la tesis subida (PER citado, noticias que la\npueden invalidar) y devuelve hallazgos con fuente; no reescribe nada.",
+        "operationId": "review_document_api_knowledge_documents__document_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Document Api Knowledge Documents  Document Id  Review Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Review Document",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/documents/{document_id}/subscription": {
+      "get": {
+        "operationId": "document_subscription_api_knowledge_documents__document_id__subscription_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Document Subscription Api Knowledge Documents  Document Id  Subscription Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Subscription",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/documents/{document_id}/subscription/sync": {
+      "post": {
+        "operationId": "sync_document_subscription_api_knowledge_documents__document_id__subscription_sync_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sync Document Subscription Api Knowledge Documents  Document Id  Subscription Sync Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sync Document Subscription",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/documents/{document_id}/versions": {
+      "get": {
+        "operationId": "document_versions_api_knowledge_documents__document_id__versions_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Document Versions Api Knowledge Documents  Document Id  Versions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Document Versions",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/documents/{document_id}/visibility": {
+      "patch": {
+        "operationId": "update_document_visibility_api_knowledge_documents__document_id__visibility_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "document_id",
+            "required": true,
+            "schema": {
+              "title": "Document Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/app__api__routes__knowledge__VisibilityUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Document Visibility Api Knowledge Documents  Document Id  Visibility Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Document Visibility",
         "tags": [
           "knowledge"
         ]
@@ -137231,7 +139259,7 @@
     },
     "/api/recommendations": {
       "get": {
-        "description": "Recomendaciones por lotes; sin rec\u00e1lculos ni escrituras.\n\nEl lote comparte las lecturas comunes (cartera, catalizadores, DCA,\nvalor justo y RAG en ``search_many``): en serie por ticker el universo\nreal tardaba 10,8-47,9 s en producci\u00f3n (2026-12-13).",
+        "description": "Recomendaciones por lotes; sin rec\u00e1lculos ni escrituras.\n\nEl lote comparte las lecturas comunes (cartera, catalizadores, DCA,\nvalor justo y RAG en ``search_many``): en serie por ticker el universo\nreal tardaba 10,8-47,9 s en producci\u00f3n (2026-12-13). En fr\u00edo no\nbloquea: responde ``pending`` al instante, calcula en fondo por\ntrozos y sirve parciales fechados hasta completar (ver arriba).",
         "operationId": "recommendations_api_recommendations_get",
         "parameters": [
           {
@@ -145715,7 +147743,7 @@
     },
     "/api/settings/llm/usage": {
       "get": {
-        "description": "Panel de uso de la cadena de plataforma (Ajustes).\n\nGo: cuota REAL del proveedor (GET /zen/go/v1/usage, verificado\n2026-11-01). OpenCode free y Gemini: sin API de cuota publica, se\nmuestran los contadores propios marcados como estimados y el estado del\nbreaker de cuota (abierto hasta el reset/Retry-After del proveedor).\nTenants con clave propia (BYOK): su consumo es cosa de su proveedor.",
+        "description": "Panel de uso de la cadena de plataforma (Ajustes).\n\nGo: cuota REAL del proveedor (GET /zen/go/v1/usage, verificado\n2026-11-01). OpenCode free y Gemini: sin API de cuota publica, se\nmuestran los contadores propios marcados como estimados y el estado del\nbreaker de cuota (abierto hasta el reset/Retry-After del proveedor).\nTenants con clave propia (BYOK): su consumo es cosa de su proveedor.\n\nGemini unico (produccion desde 2026-12-15): solo viaja la pata de\nGemini. Pintar OpenCode Go/free como \u00abDesactivado\u00bb junto a un subtitulo\nde cadena Go->free->Gemini describia una cadena que ya no responde, y\nel contador de Gemini se separa por modelo porque su tope gratuito\npublicado es por modelo y sobre la clave compartida de la plataforma\n(Google no expone el consumo real de esa clave).",
         "operationId": "get_llm_usage_api_settings_llm_usage_get",
         "parameters": [
           {
