@@ -31,5 +31,7 @@ export default async function ComparadorPage({
                 && symbol.length <= SYMBOL_VALIDATION.MAX_LENGTH
                 && SYMBOL_VALIDATION.PATTERN.test(symbol)),
     )].slice(0, COMPARE_STOCKS_MAX);
-    return <CompareView initialSymbols={initialSymbols} />;
+    // Next conserva la vista al cambiar solo la query. Cambiar la lista
+    // normalizada debe volver a sembrar la bandeja, no reutilizar la anterior.
+    return <CompareView key={initialSymbols.join(',')} initialSymbols={initialSymbols} />;
 }
