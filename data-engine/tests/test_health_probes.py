@@ -23,6 +23,15 @@ import main as main_module
 from app.api.routes import health as health_module
 
 
+@pytest.fixture(autouse=True)
+def _sin_cache_de_readiness():
+    """La ronda de readiness se cachea 5 s: sin reset, un test heredaria
+    el resultado del anterior en vez de sondear con sus mocks."""
+    main_module._reset_ready_cache_for_tests()
+    yield
+    main_module._reset_ready_cache_for_tests()
+
+
 def test_health_db_probe_runs_off_the_event_loop(monkeypatch):
     """El handler async no debe ejecutar SQL síncrono en el loop."""
     import threading
@@ -405,9 +414,42 @@ def test_ready_concurrente_coalesce_en_una_ronda(monkeypatch):
     assert sorted(calls) == sorted(
         ["_probe_database", "_probe_redis", "_probe_qdrant", "_probe_minio",
          "_probe_pool", "_probe_queues", "_probe_embeddings", "_probe_llm"])
-    # Sin cache tras completar: la llamada secuencial siguiente sondea fresco.
+    # Cache corta tras completar (15-dic-2026): la llamada secuencial
+    # inmediata sirve la misma ronda sin re-sondear; expirado el TTL,
+    # la siguiente sondea fresco.
+    asyncio.run(main_module.health_ready())
+    assert len(calls) == 8
+    expires_at, status_code, content = main_module._READY_CACHE
+    main_module._READY_CACHE = (0.0, status_code, content)
     asyncio.run(main_module.health_ready())
     assert len(calls) == 16
+
+
+def test_ready_cachea_tambien_el_fallo_y_expira(monkeypatch):
+    """Con la BD caida, martillear readiness no martillea al motor: el
+    503 se sirve de cache hasta el TTL y luego se vuelve a sondear."""
+    calls = []
+
+    def _db_caida(_settings):
+        calls.append("database")
+        return "error:OperationalError"
+
+    for probe in ("_probe_redis", "_probe_qdrant", "_probe_minio",
+                  "_probe_pool", "_probe_queues", "_probe_embeddings",
+                  "_probe_scheduler", "_probe_llm"):
+        monkeypatch.setattr(main_module, probe, lambda _settings: "ok")
+    monkeypatch.setattr(main_module, "_probe_database", _db_caida)
+
+    first = asyncio.run(main_module.health_ready())
+    second = asyncio.run(main_module.health_ready())
+    assert first.status_code == second.status_code == 503
+    assert calls == ["database"]
+
+    _expires_at, status_code, content = main_module._READY_CACHE
+    main_module._READY_CACHE = (0.0, status_code, content)
+    third = asyncio.run(main_module.health_ready())
+    assert third.status_code == 503
+    assert calls == ["database", "database"]
 
 
 def _fake_model_cache(root, model, payload="model.onnx"):

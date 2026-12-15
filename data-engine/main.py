@@ -4,6 +4,7 @@ import asyncio
 import logging
 import math
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -1044,12 +1045,35 @@ async def _run_health_probe(name: str, probe, settings, executor=None) -> tuple[
 
 # Single-flight de readiness: el healthcheck de Docker, el vigilante de
 # despliegue y cualquier monitor externo pueden coincidir; sin coalescer,
-# cada llamada concurrente encolaba su propia ronda de 8 sondas en
-# executors de 1-6 hilos y las rondas encoladas perdian su deadline de 1 s
+# cada llamada concurrente encolaba su propia ronda de 9 sondas en
+# executors de 1-8 hilos y las rondas encoladas perdian su deadline de 1 s
 # sin haber corrido (error:TimeoutError con las dependencias sanas, justo
-# bajo contencion). Las llamadas concurrentes comparten UNA ronda; no hay
-# cache tras completarla: la siguiente llamada secuencial sondea fresco.
+# bajo contencion). Las llamadas concurrentes comparten UNA ronda.
+#
+# Cache corta tras completar (15-dic-2026): sin ella, las llamadas
+# SECUENCIALES (healthcheck Docker cada 15 s + las dos sondas del frontend
+# con claves de cache distintas + vigilante de despliegue) repetian la
+# ronda completa cada pocos segundos: conexion a BD, tres clientes Redis
+# nuevos (ping, colas, latidos), HTTP a Qdrant y al bridge LLM, HEAD
+# autenticado a Garage y escaneo de pesos de embeddings, todo en hilos
+# compitiendo por el GIL con el trafico real. Con el backend saturado de
+# CPU eso producia TimeoutError en sondas baratas (queues, un GET a Redis
+# sano) y 503 intermitentes al healthcheck: la sonda empeoraba la caida
+# que media. El resultado (tambien el fallo: martillear a un motor que se
+# recupera no lo ayuda, mismo criterio que la cache del frontend) se
+# sirve hasta 5 s; la verdad se retrasa como mucho ese TTL, igual que ya
+# hacia la cache publica de 5 s del frontend.
 _READY_INFLIGHT: "asyncio.Task[tuple[int, dict]] | None" = None
+_READY_CACHE_TTL_SECONDS = 5.0
+# (expira_en_monotonic, codigo HTTP, cuerpo) de la ultima ronda completada.
+_READY_CACHE: "tuple[float, int, dict] | None" = None
+
+
+def _reset_ready_cache_for_tests() -> None:
+    """Solo para tests: cada caso parte sin ronda cacheada ni en vuelo."""
+    global _READY_INFLIGHT, _READY_CACHE
+    _READY_INFLIGHT = None
+    _READY_CACHE = None
 
 
 @app.get("/health/ready")
@@ -1081,7 +1105,11 @@ async def health_ready():
     nunca ``ready`` falso ni 503 — la app sirve sin RAG y el arreglo es
     de ops (poblar la cache), no un reinicio a ciegas.
     """
-    global _READY_INFLIGHT
+    global _READY_INFLIGHT, _READY_CACHE
+    cached = _READY_CACHE
+    if cached is not None and time.monotonic() < cached[0]:
+        # Copia superficial: el llamante no debe mutar la ronda cacheada.
+        return JSONResponse(status_code=cached[1], content=dict(cached[2]))
     task = _READY_INFLIGHT
     if task is None or task.done() or task.get_loop() is not asyncio.get_running_loop():
         task = asyncio.ensure_future(_health_ready_once())
@@ -1091,7 +1119,11 @@ async def health_ready():
     finally:
         if _READY_INFLIGHT is task and task.done():
             _READY_INFLIGHT = None
-    return JSONResponse(status_code=status_code, content=content)
+    # Solo se cachea una ronda completada; si _health_ready_once lanzara
+    # (las sondas capturan sus errores; seria get_settings), la excepcion
+    # ya salio por el await y la siguiente llamada vuelve a sondear.
+    _READY_CACHE = (time.monotonic() + _READY_CACHE_TTL_SECONDS, status_code, content)
+    return JSONResponse(status_code=status_code, content=dict(content))
 
 
 async def _health_ready_once() -> tuple[int, dict]:

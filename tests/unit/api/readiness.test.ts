@@ -28,6 +28,8 @@ const CHECKS_OK = {
     object_storage: 'ok',
     pool: 'ok',
     queues: 'ok',
+    embeddings: 'ok',
+    scheduler: 'ok',
     llm: 'ok',
 };
 
@@ -35,7 +37,7 @@ const CHECKS_OK = {
 // fuera (middleware → /sign-in, 307). /api/readiness lo proxea en público,
 // mismo patrón que /api/backend-status, reenviando status + checks tal cual.
 describe('/api/readiness: proxy público de /health/ready', () => {
-    it('motor listo: 200 con status ready y los siete checks', async () => {
+    it('motor listo: 200 con status ready y los nueve checks', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
         const res = await GET();
         expect(res.status).toBe(200);
@@ -65,6 +67,17 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         const body = await res.json();
         expect(body.status).toBe('degraded');
         expect(body.checks.database).toBe('error:OperationalError');
+    });
+
+    it('scheduler caído: degraded aunque el backend diga ready', async () => {
+        fetchMock.mockResolvedValueOnce(
+            upstream(200, { status: 'ready', checks: { ...CHECKS_OK, scheduler: 'error:heartbeat_stale_queue_watchdog' } }),
+        );
+        const res = await GET();
+        expect(res.status).toBe(200);
+        const body = await res.json();
+        expect(body.status).toBe('degraded');
+        expect(body.checks.scheduler).toBe('error:heartbeat_stale_queue_watchdog');
     });
 
     it('backend sin red: 503 {status: unavailable, checks: {}}', async () => {
