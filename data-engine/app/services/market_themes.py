@@ -6,10 +6,15 @@ fichero: no existe una fuente gratuita fiable de pertenencia a temas. Consecuenc
 declaradas: la cesta es la de hoy (sesgo de supervivencia), la media es simple (no es
 un indice) y solo hay cierre diario.
 
-Honestidad de los datos: un valor sin cierre del año anterior (YTD) o sin cierre de hace
-un mes (1M) no cuenta para esa metrica; un tema solo publica una metrica si al menos el
-70 % de sus valores la tiene. Nunca se rellena un hueco con un cero. Cada valor lleva ademas su razon de
-estar en la cesta (REASONS), un hecho verificable sobre su negocio.
+Honestidad de los datos: todas las metricas usan la MISMA sesion de referencia (la
+mediana de los ultimos cierres del universo) y un valor solo cuenta si su ultimo cierre
+es de esa sesion: no se mezclan sesiones ni ventanas de distinta longitud bajo la
+etiqueta 1M. La ventana 1M va del ultimo cierre en o antes de la fecha de hace un mes
+(como mucho 4 dias antes, fin de semana/festivo) al cierre de la sesion, y el payload
+declara ambas fechas (m1_from/m1_to). Un valor sin cierre de la sesion, del año anterior
+(YTD) o de hace un mes (1M) no cuenta para esa metrica; un tema solo publica una metrica
+si al menos el 70 % de sus valores la tiene. Nunca se rellena un hueco con un cero. Cada
+valor lleva ademas su razon de estar en la cesta (REASONS), un hecho verificable.
 """
 
 from __future__ import annotations
@@ -403,8 +408,12 @@ def basket_reason(basket: dict, ticker: str) -> str | None:
 
 # Cobertura minima para publicar una metrica de un tema.
 MIN_COVERAGE = 0.7
-# Un valor cuyo ultimo cierre va mas de 7 dias por detras de la sesion mas reciente
-# (deslistado, suspendido, dato congelado) no entra en ninguna metrica.
+# La base 1M es el ultimo cierre en o antes de la fecha de hace un mes, pero como
+# mucho 4 dias antes (fin de semana largo/festivo). Mas atras la ventana ya no es
+# un mes (con 7 dias llegaba a 37) y el valor no cuenta para 1M.
+BASE_MAX_LAG_DAYS = 4
+# Compatibilidad: antes un valor hasta 7 dias por detras de la sesion contaba con
+# una ventana mas corta que un mes; ya no cuenta (ver symbol_returns).
 MAX_STALE_DAYS = 7
 # Giro: 1M y YTD de signo contrario y 1M de al menos 1 punto (ruido por debajo).
 TURN_MIN_ABS_1M = 1.0
@@ -483,9 +492,13 @@ def _last_on_or_before(
 def symbol_returns(candles: dict | None, session: date) -> dict:
     """Rentabilidades de un valor frente a la sesion de referencia.
 
-    `session` es la sesion mas reciente de TODO el universo. YTD = ultimo cierre frente al
-    ultimo cierre anterior al 1 de enero de ese año. 1M = frente al ultimo cierre de hace
-    un mes (hasta 7 dias antes de esa fecha; mas atras es un hueco, no un dato).
+    `session` es la sesion de referencia de TODO el universo. Solo cuenta un valor cuyo
+    ultimo cierre es de esa sesion exacta: si va por detras (suspendido, sin negociar,
+    dato congelado) su ventana seria mas corta que la declarada y mezclarla en la media
+    engaña, asi que no entra en ninguna metrica (la cobertura n/N lo declara).
+    YTD = cierre de la sesion frente al ultimo cierre anterior al 1 de enero de ese año.
+    1M = cierre de la sesion frente al ultimo cierre en o antes de la fecha de hace un
+    mes (hasta BASE_MAX_LAG_DAYS antes por fin de semana/festivo; mas atras es un hueco).
     """
     bars = _bars(candles, session)
     result: dict = {"last_date": None, "ytd": None, "m1": None}
@@ -493,7 +506,7 @@ def symbol_returns(candles: dict | None, session: date) -> dict:
         return result
     last_date, last_close = bars[-1]
     result["last_date"] = last_date
-    if (session - last_date).days > MAX_STALE_DAYS:
+    if last_date != session:
         return result
     year_start = date(session.year, 1, 1)
     base_ytd = _last_on_or_before(bars, year_start - timedelta(days=1), year_start - timedelta(days=12))
@@ -501,7 +514,7 @@ def symbol_returns(candles: dict | None, session: date) -> dict:
         value = (last_close / base_ytd - 1.0) * 100.0
         result["ytd"] = value if math.isfinite(value) else None
     target = _month_back(session)
-    base_1m = _last_on_or_before(bars, target, target - timedelta(days=MAX_STALE_DAYS))
+    base_1m = _last_on_or_before(bars, target, target - timedelta(days=BASE_MAX_LAG_DAYS))
     if base_1m is not None:
         value = (last_close / base_1m - 1.0) * 100.0
         result["m1"] = value if math.isfinite(value) else None
@@ -532,6 +545,8 @@ def compute_themes(
         return {
             "status": "sin_datos",
             "as_of": None,
+            "m1_from": None,
+            "m1_to": None,
             "intraday": False,
             "generated_at": (generated_at or datetime.now(UTC)).isoformat(),
             "source": "Yahoo Finance",
@@ -540,10 +555,13 @@ def compute_themes(
             "symbols_with_data": 0,
             "themes": [],
         }
-    # Sesion de referencia: la mas reciente que tienen AL MENOS tres valores; asi un unico
-    # valor con un dato futuro o erroneo no deja a todos los demas como "obsoletos".
+    # Sesion de referencia: la mediana de los ultimos cierres. Con la tercera mas
+    # reciente, una actualizacion parcial (unos pocos valores ya en la sesion nueva y
+    # el resto en la anterior) mezclaba sesiones en la misma media; con la mediana la
+    # sesion solo avanza cuando al menos la mitad del universo ya la tiene, y un valor
+    # con fecha futura o erronea queda recortado a la sesion como los demas.
     ordered = sorted(last_dates, reverse=True)
-    session = ordered[min(2, len(ordered) - 1)]
+    session = ordered[len(ordered) // 2]
 
     per_symbol = {sym: symbol_returns(candles.get(sym), session) for sym in universe}
     with_data = sum(1 for r in per_symbol.values() if r["ytd"] is not None or r["m1"] is not None)
@@ -604,9 +622,17 @@ def compute_themes(
     themes.sort(key=lambda t: (t["rank"] is None, t["rank"] or 0))
 
     published = sum(1 for t in themes if t["ytd"]["pct"] is not None)
+    published_1m = sum(1 for t in themes if t["m1"]["pct"] is not None)
     return {
-        "status": "ok" if published == len(themes) and with_data >= 0.9 * len(universe) else "parcial",
+        # Parcial tambien si falta 1M en algun tema: antes un payload sin 1M
+        # publicable se declaraba "ok" y la vista 1M parecia completa.
+        "status": "ok" if published == len(themes) and published_1m == len(themes)
+        and with_data >= 0.9 * len(universe) else "parcial",
         "as_of": session.isoformat(),
+        # Ventana 1M declarada: base = ultimo cierre en o antes de m1_from,
+        # fin = cierre de m1_to (la sesion). La UI pinta ambas fechas.
+        "m1_from": _month_back(session).isoformat(),
+        "m1_to": session.isoformat(),
         "intraday": last_point_is_intraday(session, generated_at or datetime.now(UTC)),
         "generated_at": (generated_at or datetime.now(UTC)).isoformat(),
         "source": "Yahoo Finance",
@@ -695,7 +721,8 @@ class ThemesCache:
     def _pending_payload() -> dict:
         # Aún no ha terminado ninguna descarga: no fabricar fecha ni precios.
         return {
-            "status": "sin_datos", "as_of": None, "intraday": False,
+            "status": "sin_datos", "as_of": None, "m1_from": None, "m1_to": None,
+            "intraday": False,
             "generated_at": None, "source": "Yahoo Finance", "method": "media simple",
             "symbols_total": len(all_symbols()), "symbols_with_data": 0, "themes": [],
         }
