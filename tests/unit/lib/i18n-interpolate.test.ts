@@ -17,6 +17,15 @@ describe('interpolate acepta {var} y {{var}} como el mismo hueco', () => {
         expect(t('brain.aiAvailability.wait', { seconds: 45 })).toContain('45 s');
     });
 
+    it('conteos enteros con separador de miles es-ES; el año no se agrupa', () => {
+        const t = createTranslator('es');
+        // «1151 comprobaciones» y «1818 fragmentos» salían sin separador:
+        // la interpolación pintaba el entero en crudo.
+        expect(t('help.status.historyNoSplit', { checks: 1151, since: '1 dic' })).toContain('1.151 comprobaciones');
+        expect(t('knowledge.freshnessRagIndexed', { indexed: 1818, total: 1818 })).toContain('1.818 de 1.818 fragmentos');
+        expect(t('help.status.historyNoSplit', { checks: 55, since: '1 dic' })).toContain('55 comprobaciones');
+    });
+
     it('sin variable no inventa nada: en desarrollo lanza; en producción declara ausencia, nunca el hueco literal', () => {
         const t = createTranslator('es');
         expect(() => t('knowledge.freshnessIngested', {})).toThrow(/Falta la variable/);
