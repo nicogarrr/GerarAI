@@ -9941,6 +9941,12 @@ export interface components {
             ranking_direction: "asc" | "desc";
             /** Ranking Formula */
             ranking_formula?: string | null;
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "watchlist";
         };
         /** AlertAnalysisCitationOut */
         AlertAnalysisCitationOut: {
@@ -18625,6 +18631,12 @@ export interface components {
             ranking_direction: "asc" | "desc";
             /** Ranking Formula */
             ranking_formula?: string | null;
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "watchlist";
         };
         /** ScreenerCriterionOut */
         ScreenerCriterionOut: {
@@ -18775,6 +18787,12 @@ export interface components {
             ranking_direction: string;
             /** Ranking Formula */
             ranking_formula: string | null;
+            /**
+             * Universe
+             * @default all
+             * @enum {string}
+             */
+            universe: "all" | "watchlist";
         };
         /** SessionBriefingPreferenceIn */
         SessionBriefingPreferenceIn: {
