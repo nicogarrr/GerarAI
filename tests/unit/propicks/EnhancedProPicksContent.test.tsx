@@ -156,7 +156,7 @@ describe('EnhancedProPicksContent: lista', () => {
         // cada tarjeta ni sobre la lista.
         expect(screen.queryByText(/La valoración \(DCF\) no entra en este ranking/)).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
-        expect(screen.getByText(/la puntuación ponderada usa un valor neutro \(50\)/)).toBeInTheDocument();
+        expect(screen.getByText(/queda fuera del score ponderado \(pesos renormalizados sobre el resto\)/)).toBeInTheDocument();
         expect(screen.getByText(/La valoración \(DCF\) no entra en este ranking/)).toBeInTheDocument();
     });
 

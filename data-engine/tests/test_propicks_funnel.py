@@ -626,3 +626,90 @@ def test_execute_run_rechaza_un_segundo_embudo_concurrente():
         # Liberado el candado, el embudo vuelve a poder ejecutarse.
         run = execute_run(db, top_n=10)
         assert run.id is not None
+
+
+# --- Criterio único de datos ausentes + sesgo/desempate (bugs 4/5) ---------
+
+
+def test_score_coverage_below_minimum_does_not_rank():
+    """Renormalizar sobre un fragmento no es comparable: con cobertura del
+    score < 60 % del peso aplicable la empresa no rankea (antes renormalizaba
+    sin mínimo y el score descansaba en dos componentes)."""
+    with _db() as db:
+        thin = _company("THINSCORE")
+        db.add(thin)
+        db.flush()
+        metrics = dict(GOOD_METRICS)
+        # Pasa el gate de cobertura de métricas (6/9) y calidad, pero del
+        # score solo quedan spreads (0,40) + ROE (0,10) = 0,50 < 0,60:
+        # sin moat, sin FCF margin, sin owner earnings, sin conversión y
+        # sin CAGR (no hay facts de ingresos).
+        for metric in (
+            "quality_moat_score_v2",
+            "fcf_margin_5y",
+            "owner_earnings_5y",
+            "fcf_conversion",
+        ):
+            del metrics[metric]
+        for metric, value in metrics.items():
+            _metric(db, thin, metric, value)
+        for year in range(2021, 2026):
+            _fact(db, thin, "net_income", "100", year)
+        db.commit()
+
+        (result,), stats = run_funnel(db)
+        assert not result.passed
+        assert result.score is None
+        assert any(g.startswith("score_coverage:") for g in result.failed_gates)
+        assert result.coverage["score_coverage"] == "insufficient"
+        assert result.metrics["score_coverage_ratio"] == 0.5
+        assert stats["params"]["min_score_coverage_ratio"] == 0.6
+        assert stats["params"]["missing_data_criterion"] == (
+            "renormalize_with_declared_coverage"
+        )
+        assert stats["params"]["ranking_bias"] == (
+            "quality_growth_no_valuation_momentum_weight"
+        )
+
+
+def test_score_coverage_declared_for_ranked_company():
+    with _db() as db:
+        good = _company("GOODCOV")
+        db.add(good)
+        db.flush()
+        _full_metrics(db, good)
+        _five_good_years(db, good)
+        db.commit()
+
+        (result,), _stats = run_funnel(db)
+        assert result.passed and result.score is not None
+        assert result.coverage["score_coverage"] == "ok"
+        assert result.metrics["score_coverage_ratio"] == 1.0
+        assert result.metrics["score_covered_weight"] == 1.0
+
+
+def test_value_factor_only_breaks_exact_ties_when_both_present():
+    """La valoración no pondera (cambiaría el ranking sin validar): solo
+    desempata empates exactos, y la ausencia del factor ni gana ni pierde."""
+    from app.services.propicks_funnel_service import FunnelResult, _compare_ranked
+
+    def result(cid, score, value):
+        return FunnelResult(
+            company_id=cid, passed=True, score=score,
+            metrics={"factor_value_pct": value},
+        )
+
+    cheap = result(2, 80.0, 0.9)
+    expensive = result(1, 80.0, 0.1)
+    assert _compare_ranked(cheap, expensive) < 0  # empate exacto: gana barata
+    assert _compare_ranked(expensive, cheap) > 0
+
+    better_score_expensive = result(3, 80.0001, 0.0)
+    assert _compare_ranked(better_score_expensive, cheap) < 0  # el score manda
+
+    no_value = result(1, 80.0, None)
+    with_value = result(2, 80.0, 0.99)
+    # Sin factor en una de las dos no hay desempate por valoración: manda el
+    # id estable, la presencia del dato no da ventaja.
+    assert _compare_ranked(no_value, with_value) < 0
+    assert _compare_ranked(with_value, no_value) > 0

@@ -1,12 +1,14 @@
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 
 /**
- * F184: puntuación visible de una categoría del pick. El embudo v1 pondera
- * seis categorías, pero las que no tienen datos para todo el universo caen a
- * 50 neutral (marcadas en `facts` con su flag `*_neutral_sin_datos`, y la
+ * F184: puntuación visible de una categoría del pick. Las categorías sin
+ * datos vienen marcadas en `facts` con su flag `*_neutral_sin_datos` (y la
  * deuda de bancos con `deuda_neutral_banco`): un «50» pelado se leía como un
- * score real. Regla: categoría neutral -> se muestra n/d, nunca el 50;
- * categoría con datos -> su score real.
+ * score real. Regla: categoría sin datos -> se muestra n/d, nunca el 50
+ * interno (placeholder de forma que NO entra en el score general: los pesos
+ * se renormalizan sobre las categorías con datos, criterio único con el
+ * embudo backend; ver renormalizedCategoryScore en propicksValidation).
+ * Categoría con datos -> su score real.
  */
 export type CategoryKey = 'value' | 'growth' | 'profitability' | 'cashFlow' | 'momentum' | 'debtLiquidity';
 

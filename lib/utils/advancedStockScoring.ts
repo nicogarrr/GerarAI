@@ -9,13 +9,20 @@
  * Motor multifactorial que pondera métricas comparándolas siempre contra pares del sector.
  *
  * FÓRMULA DE SCORING (pesos calibrados, suman 1.0):
- *   overallScore = round(
- *     value * 0.15 + growth * 0.20 + profitability * 0.25 +
- *     cashFlow * 0.15 + momentum * 0.10 + debtLiquidity * 0.15
- *   )
+ *   overallScore = round( Σ categoría·peso / Σ pesos con datos )
+ *   value 0.15 + growth 0.20 + profitability 0.25 + cashFlow 0.15 +
+ *   momentum 0.10 + debtLiquidity 0.15 (con cobertura completa el divisor es 1)
  * Cada categoría puntúa 0-100. Rentabilidad pesa más (25%) porque discrimina
  * calidad del negocio; momentum pesa menos (10%) porque es el factor más ruidoso.
  * Ver SCORING_WEIGHTS: es la única fuente de verdad de los pesos.
+ *
+ * CRITERIO ÚNICO de datos ausentes (mismo que ProPicks/embudo): una categoría
+ * sin ningún dato de entrada NO vale 0 ni 50 neutro en el score general; se
+ * excluye y los pesos se renormalizan sobre las categorías con datos,
+ * declarando la cobertura en `scoreCoverage`/`facts`. Por debajo del mínimo
+ * de cobertura (60 % del peso) el score se declara insuficiente: no es
+ * comparable con uno de cobertura completa. Dentro de una categoría con
+ * datos, los puntos son evidencia acumulada por submétrica presente.
  */
 
 import { getSectorAverages } from '@/lib/actions/sectorData.actions';
@@ -88,6 +95,18 @@ export interface AdvancedScoreData {
     /** Instante de corte de los datos usados (ISO). Ningún dato posterior a asOf entra al cálculo. */
     asOf: string;
     /**
+     * Cobertura del score general: fracción del peso con datos, categorías
+     * presentes/ausentes y si alcanza el mínimo comparable (60 %). Las
+     * ausentes quedaron fuera del cálculo (renormalización), no entraron
+     * como 0 ni como 50 neutro.
+     */
+    scoreCoverage?: {
+        coveredWeight: number;
+        sufficient: boolean;
+        presentCategories: string[];
+        missingCategories: string[];
+    };
+    /**
      * Foto de las métricas reales que alimentaron el score (precio, PER, márgenes...).
      * Todo número mostrado en UI o en `reasons` debe existir aquí: es la base
      * de la validación anti-alucinación (ver lib/utils/propicksValidation.ts).
@@ -148,13 +167,15 @@ export async function calculateAdvancedStockScore(
         console.warn(`No hay datos disponibles del sector ${sector} para comparación`);
     }
 
+    // Sin datos del sector no hay media que inventar: null (la comparación
+    // sale null más abajo), nunca un 50 neutro disfrazado de promedio.
     const sectorAverages = sectorData?.averages || {
-        value: 50, // Neutral - sin comparación
-        growth: 50,
-        profitability: 50,
-        cashFlow: 50,
-        momentum: 50,
-        debtLiquidity: 50,
+        value: null,
+        growth: null,
+        profitability: null,
+        cashFlow: null,
+        momentum: null,
+        debtLiquidity: null,
     };
 
     // Usar métricas promedio del sector para comparaciones más precisas
@@ -521,15 +542,44 @@ export async function calculateAdvancedStockScore(
     }
 
     // ========== CALCULAR SCORE FINAL ==========
-    // Usa SCORING_WEIGHTS (única fuente de verdad; fórmula en el docstring del módulo).
-    const overallScore = Math.round(
-        categoryScores.value * SCORING_WEIGHTS.value +
-        categoryScores.growth * SCORING_WEIGHTS.growth +
-        categoryScores.profitability * SCORING_WEIGHTS.profitability +
-        categoryScores.cashFlow * SCORING_WEIGHTS.cashFlow +
-        categoryScores.momentum * SCORING_WEIGHTS.momentum +
-        categoryScores.debtLiquidity * SCORING_WEIGHTS.debtLiquidity
-    );
+    // Criterio único de datos ausentes: categoría sin ningún dato de entrada
+    // queda fuera y los pesos se renormalizan (antes su 0 arrastraba el
+    // score como si fuera una medición pésima, y en ProPicks la misma
+    // ausencia valía 50 neutro: tres criterios para el mismo hueco).
+    const categoryPresent: Record<keyof typeof SCORING_WEIGHTS, boolean> = {
+        value: pe !== null || pb !== null || ps !== null || evEbitda !== null,
+        growth: revenueGrowth !== null || epsGrowth !== null || ebitdaGrowth !== null,
+        profitability: netMargin !== null || roe !== null || roa !== null,
+        cashFlow: fcfYield !== null || priceToFcf !== null || cashFlowPerShare !== null,
+        momentum: Boolean(
+            (candles && candles.prices.length > 63)
+            || (quote.dp && !quoteAfterCutoff)
+            || (indexComparison.vsSP500 && !explicitCutoff),
+        ),
+        debtLiquidity: debtToEquity !== null || currentRatio !== null
+            || quickRatio !== null || interestCoverage !== null,
+    };
+    const categoryKeys = Object.keys(SCORING_WEIGHTS) as Array<keyof typeof SCORING_WEIGHTS>;
+    const presentCategories = categoryKeys.filter((key) => categoryPresent[key]);
+    const missingCategories = categoryKeys.filter((key) => !categoryPresent[key]);
+    const coveredWeight = presentCategories.reduce((sum, key) => sum + SCORING_WEIGHTS[key], 0);
+    const scoreCoverage = {
+        coveredWeight: Math.round(coveredWeight * 1000) / 1000,
+        // Mismo mínimo que ProPicks (MIN_SCORE_COVERAGE_RATIO = 0.6).
+        sufficient: coveredWeight >= 0.6,
+        presentCategories,
+        missingCategories,
+    };
+    facts['cobertura_score_pct'] = Math.round(coveredWeight * 100);
+    facts['categorias_con_datos'] = presentCategories.length;
+    if (!scoreCoverage.sufficient) facts['cobertura_score_insuficiente'] = 'si';
+    const overallScore = coveredWeight > 0
+        ? Math.round(
+            presentCategories.reduce(
+                (sum, key) => sum + categoryScores[key] * SCORING_WEIGHTS[key], 0,
+            ) / coveredWeight,
+        )
+        : 0;
 
     // V7: el delta vs sector resta scores de la MISMA formula y el MISMO
     // conjunto de metricas en ambos lados (computeComparableCategoryScores).
@@ -571,6 +621,7 @@ export async function calculateAdvancedStockScore(
         overallScore,
         grade,
         categoryScores,
+        scoreCoverage,
         asOf: resolvedAsOf,
         facts,
         sectorComparison: sectorData ? {

@@ -16,6 +16,8 @@ import { readFileSync } from 'node:fs';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
 import { CATEGORY_KEYS, categoryNeutralNote, CATEGORY_NEUTRAL_CAUSE } from '../components/proPicks/category-display.ts';
+// @ts-expect-error TS5097: idem.
+import { SCORE_NEUTRAL_FACT_FLAGS, MIN_SCORE_COVERAGE_RATIO } from '../lib/utils/propicksValidation.ts';
 
 import type { TranslateFn } from '../lib/i18n/translate';
 
@@ -44,7 +46,8 @@ describe('copy de cobertura de la selección visible', () => {
     assert.deepEqual(note.missingKeys, ['value', 'momentum']);
     assert.match(note.text, /Spread CFROI-WACC: 4 de 20 sin datos/);
     assert.match(note.text, /Momentum: 20 de 20 sin datos/);
-    assert.match(note.text, /50 neutro en el score general, no como una puntuación medida/);
+    assert.match(note.text, /quedan fuera del score general: los pesos se renormalizan/);
+    assert.match(note.text, /no entran como 50 neutro/);
   });
 
   it('las seis causas son las métricas que el embudo lee de verdad', () => {
@@ -53,6 +56,18 @@ describe('copy de cobertura de la selección visible', () => {
       assert.ok(CATEGORY_NEUTRAL_CAUSE[key].length > 0, `${key} sin causa declarada`);
     }
     assert.match(categoryNeutralNote({ debtLiquidity: 5 }, 5, 'es', t)?.text ?? '', /no aplica a bancos/);
+  });
+
+  it('los flags sin-datos del score coinciden con los de la tarjeta y el mínimo es 60 %', () => {
+    // Criterio único: la categoría que la tarjeta pinta n/d es exactamente
+    // la que queda fuera del score renormalizado.
+    const display = readFileSync('lib/propicks/category-display.ts', 'utf8');
+    for (const flags of Object.values(SCORE_NEUTRAL_FACT_FLAGS)) {
+      for (const flag of flags) assert.ok(display.includes(flag), `${flag} no está en category-display`);
+    }
+    assert.equal(MIN_SCORE_COVERAGE_RATIO, 0.6);
+    const funnel = readFileSync('data-engine/app/services/propicks_funnel_service.py', 'utf8');
+    assert.match(funnel, /MIN_SCORE_COVERAGE_RATIO = 0\.6/);
   });
 
   it('la línea medida deriva la cobertura de los marcadores de las tarjetas', () => {

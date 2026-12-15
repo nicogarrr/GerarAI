@@ -45,6 +45,20 @@ describe('calculateStrategyScore', () => {
         const adaptive = getStrategyById('adaptive')!;
         expect(calculateStrategyScore(score({ value: 100 }), adaptive)).toBe(20);
     });
+    it('categoría sin datos: fuera y pesos renormalizados, nunca 50 neutro ni 0', () => {
+        const sinGrowth = score({ value: 100, growth: 50 });
+        sinGrowth.facts = { crecimiento_neutral_sin_datos: 'si' };
+        // custom pesa value/growth 0,5/0,5: sin growth renormaliza a value.
+        expect(calculateStrategyScore(sinGrowth, custom)).toBe(100);
+        const sinValue = score({ value: 50, growth: 80 });
+        sinValue.scoreCoverage = {
+            coveredWeight: 0.85, sufficient: true,
+            presentCategories: ['growth'], missingCategories: ['value'],
+        };
+        expect(calculateStrategyScore(sinValue, custom)).toBe(80);
+        // El filtro mínimo de una categoría sin datos no es verificable.
+        expect(passesStrategyFilters(sinValue, custom, 'Technology', 50, 2000)).toBe(false);
+    });
     it('la estrategia difiere del score general: momentum pesa más en Momentum', () => {
         const momentum = getStrategyById('momentum')!;
         expect(calculateStrategyScore(score({ momentum: 100 }), momentum)).toBe(40);

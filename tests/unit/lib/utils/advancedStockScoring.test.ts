@@ -35,8 +35,14 @@ describe('calculateAdvancedStockScore - sin datos de sector', () => {
         const r = await calculateAdvancedStockScore({ metrics: { metric: METRICS }, profile: PROFILE, quote: {} });
         expect(r.sectorComparison).toBeNull();
         expect(r.categoryScores).toEqual({ value: 100, growth: 85, profitability: 90, cashFlow: 70, momentum: 0, debtLiquidity: 100 });
-        expect(r.overallScore).toBe(80);
-        expect(r.grade).toBe('B+');
+        // Criterio único: momentum sin datos queda FUERA y los pesos se
+        // renormalizan (80 / 0,9 = 89), no entra como 0 ni como 50 neutro.
+        expect(r.overallScore).toBe(89);
+        expect(r.grade).toBe('A-');
+        expect(r.scoreCoverage).toMatchObject({
+            coveredWeight: 0.9, sufficient: true, missingCategories: ['momentum'],
+        });
+        expect(r.facts.cobertura_score_pct).toBe(90);
         expect(r.facts).toMatchObject({ sector: 'Technology', pe: 10, roe: 30 });
         // Sin medias reales del sector los textos no dicen «vs sector».
         expect(r.reasons.strengths).toContain('PER bajo (10,0)');
@@ -44,11 +50,13 @@ describe('calculateAdvancedStockScore - sin datos de sector', () => {
         expect(r.reasons.strengths.join(' ')).not.toContain('vs sector');
     });
 
-    it('sin ninguna métrica: todo a 0, nota F, sin razones inventadas', async () => {
+    it('sin ninguna métrica: todo a 0, nota F, cobertura insuficiente declarada', async () => {
         mocks.sector.mockResolvedValue(null);
         const r = await calculateAdvancedStockScore({ metrics: {}, profile: {}, quote: {} });
         expect(r.overallScore).toBe(0);
         expect(r.grade).toBe('F');
+        expect(r.scoreCoverage).toMatchObject({ coveredWeight: 0, sufficient: false });
+        expect(r.facts.cobertura_score_insuficiente).toBe('si');
         expect(r.reasons.strengths).toEqual([]);
         expect(r.facts.sector).toBe('Desconocido');
     });
@@ -68,6 +76,23 @@ describe('calculateAdvancedStockScore - sin datos de sector', () => {
     });
 });
 
+describe('calculateAdvancedStockScore - criterio único de datos ausentes', () => {
+    it('categoría ausente no vale 50 neutro ni 0: renormaliza y declara cobertura', async () => {
+        mocks.sector.mockResolvedValue(null);
+        // Solo rentabilidad con datos (margen 25 % + ROE 30 % + ROA 12 % = 90):
+        // renormalizado = 90 con cobertura 25 % (insuficiente, declarada);
+        // con 50 neutro saldría 60 y con 0 saldría 23: ninguno es el criterio.
+        const r = await calculateAdvancedStockScore({
+            metrics: { metric: { netProfitMarginTTM: 25, roeTTM: 30, roaTTM: 12 } },
+            profile: PROFILE, quote: {},
+        });
+        expect(r.categoryScores.profitability).toBe(90);
+        expect(r.overallScore).toBe(90);
+        expect(r.scoreCoverage).toMatchObject({ coveredWeight: 0.25, sufficient: false });
+        expect(r.facts.cobertura_score_insuficiente).toBe('si');
+    });
+});
+
 describe('calculateAdvancedStockScore - con datos reales del sector', () => {
     const SECTOR = {
         averages: { value: 40, growth: 30, profitability: 50, cashFlow: null, momentum: null, debtLiquidity: 60 },
@@ -76,8 +101,13 @@ describe('calculateAdvancedStockScore - con datos reales del sector', () => {
     it('compara contra el sector con la MISMA fórmula en ambos lados (V7)', async () => {
         mocks.sector.mockResolvedValue(SECTOR);
         const r = await calculateAdvancedStockScore({ metrics: { metric: METRICS }, profile: PROFILE, quote: {} });
-        expect(r.overallScore).toBe(86);
-        expect(r.grade).toBe('A-');
+        // Sin velas ni quote, momentum no tiene datos: renormalizado fuera.
+        const w = SCORING_WEIGHTS;
+        const weighted = r.categoryScores.value * w.value + r.categoryScores.growth * w.growth
+            + r.categoryScores.profitability * w.profitability + r.categoryScores.cashFlow * w.cashFlow
+            + r.categoryScores.debtLiquidity * w.debtLiquidity;
+        expect(r.overallScore).toBe(Math.round(weighted / 0.9));
+        expect(r.scoreCoverage?.missingCategories).toEqual(['momentum']);
         expect(r.sectorComparison?.sector).toBe('Technology');
         expect(r.sectorComparison?.vsSector).toEqual({
             value: 60, growth: 50, profitability: 50, cashFlow: null, momentum: null, debtLiquidity: 10,
