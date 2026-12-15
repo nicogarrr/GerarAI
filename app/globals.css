@@ -662,6 +662,8 @@
  * ahí los campos caían a 14 px (zoom automático de Safari iOS al enfocar,
  * también en horizontal) y los objetivos a 32-40 px, por debajo de los
  * 44 px de las guías iOS/Android. El ancho no dice si hay dedo; el puntero sí.
+ * La prueba con persona de 50 años poco móvil (4/10) seguía fallando el
+ * acierto con 44 px e iconos pegados: el suelo con dedo sube a 48 px.
  *
  * Sin capa a propósito: tiene que ganar a las utilidades sm:/md: de cada
  * componente, que es justo el patrón que corrige. Solo con puntero grueso:
@@ -674,7 +676,7 @@
     select,
     textarea {
         font-size: max(16px, 1em);
-        min-height: 44px;
+        min-height: 48px;
     }
 
     button,
@@ -688,10 +690,10 @@
     [role="switch"],
     [role="slider"],
     summary {
-        min-height: 44px;
+        min-height: 48px;
         /* Solo el alto no basta: un boton de icono de 36x44 sigue siendo
            dificil de acertar con el dedo (guias iOS/Android: 44x44). */
-        min-width: 44px;
+        min-width: 48px;
     }
 
     /* Enlaces de accion (inline-flex): son botones con otro nombre y el
@@ -699,8 +701,8 @@
        tablet. Los enlaces en prosa (inline, subrayados) quedan fuera:
        WCAG 2.5.8 los exceptua y forzarles 44 px romperia el texto. */
     a[class*="inline-flex"] {
-        min-height: 44px;
-        min-width: 44px;
+        min-height: 48px;
+        min-width: 48px;
     }
 
     /* El label que envuelve checkbox/radio ES el objetivo tactil; si el
@@ -708,7 +710,17 @@
        Los sr-only (segmentados) ya viven en un label de 44 px. */
     label:has(> input[type="checkbox"]:not(.sr-only)),
     label:has(> input[type="radio"]:not(.sr-only)) {
-        min-height: 44px;
+        min-height: 48px;
+    }
+
+    /* Tablas densas: con dedo, cada celda respira (48 px de fila aprox.)
+       y la fila se acierta sin tocar la de al lado. Sin capa: gana al
+       py-2 de cada tabla, que es justo la densidad que se corrige. */
+    td,
+    th {
+        padding-top: 0.75rem;
+        padding-bottom: 0.75rem;
+        line-height: 1.45;
     }
 }
 
@@ -965,5 +977,80 @@
     }
     :focus-visible {
         outline-width: 3px;
+    }
+}
+
+/*
+ * Preferencias de accesibilidad elegidas en Ajustes (lib/ui/
+ * accessibility-preferences): los mismos efectos que prefers-contrast /
+ * prefers-reduced-motion, pero a petición de la persona aunque su aparato
+ * no lo pida, más tamaño de letra y botones cómodos. data-* en <html>,
+ * puesto antes de pintar por el script temprano de app/layout.tsx.
+ */
+html[data-text-size="large"] {
+    font-size: 112.5%;
+}
+html[data-text-size="xlarge"] {
+    font-size: 125%;
+}
+html[data-contrast="more"] {
+    --color-gray-500: #d4d4d8;
+    --color-warn: #d4d4d8;
+    --muted-foreground: #d4d4d8;
+    --border: rgb(255 255 255 / 0.35);
+    --input: #a1a1aa;
+    --color-border-strong: #a1a1aa;
+}
+html[data-contrast="more"] :focus-visible {
+    outline-width: 3px;
+}
+html[data-motion="reduced"] .brain-breathe,
+html[data-motion="reduced"] .animate-pulse,
+html[data-motion="reduced"] .animate-spin,
+html[data-motion="reduced"] .animate-bounce,
+html[data-motion="reduced"] .animate-ping,
+html[data-motion="reduced"] .animate-in,
+html[data-motion="reduced"] .animate-out {
+    animation: none;
+}
+html[data-motion="reduced"] *,
+html[data-motion="reduced"] *::before,
+html[data-motion="reduced"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+}
+/* Botones cómodos: 52 px y separación en las tiras de pestañas/menús. */
+html[data-touch="comfortable"] button,
+html[data-touch="comfortable"] [role="button"],
+html[data-touch="comfortable"] [role="tab"],
+html[data-touch="comfortable"] [role="menuitem"],
+html[data-touch="comfortable"] a[class*="inline-flex"],
+html[data-touch="comfortable"] summary {
+    min-height: 52px;
+    min-width: 52px;
+}
+html[data-touch="comfortable"] [data-slot="tabs-list"] {
+    gap: 0.5rem;
+}
+
+/*
+ * Pestañas en móvil sin scroll horizontal: la tira envuelve en varias
+ * filas y todas las pestañas se ven a la vez. La fila única desplazable
+ * (patrón A24) escondía pestañas fuera de pantalla; quien usa poco el
+ * móvil no descubre lo que no se ve (cartera: 8 pestañas, prueba 50 años).
+ * En pantallas anchas se mantiene la fila única con indicio.
+ */
+@media (max-width: 639.98px) {
+    [data-slot="tabs-list"] {
+        flex-wrap: wrap;
+        overflow-x: visible;
+        background-image: none;
+        gap: 0.5rem;
+    }
+    [data-slot="tabs-trigger"] {
+        flex: 1 1 auto;
+        min-height: 48px;
     }
 }
