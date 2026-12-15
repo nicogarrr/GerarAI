@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
     classifyScreenState,
     isLastGoodSnapshot,
+    lastGoodRouteEvidence,
     resolveWithLastGood,
     sanitizeSnapshotHtml,
     screenForPathname,
@@ -10,6 +11,12 @@ import {
     shouldServeSnapshot,
     LastGoodTimeoutError,
 } from '@/lib/cache/last-good';
+
+it('iguala el sello con claves reordenadas, pero distingue valores repetidos en otro orden', () => {
+    const original = lastGoodRouteEvidence('/screener', new URLSearchParams('z=%C3%BAltimo&a=dos%20palabras&a=b'));
+    expect(original).toBe(lastGoodRouteEvidence('/screener', [['a', 'dos palabras'], ['a', 'b'], ['z', 'último']]));
+    expect(original).not.toBe(lastGoodRouteEvidence('/screener', new URLSearchParams('a=b&a=dos+palabras&z=%C3%BAltimo')));
+});
 
 describe('registro de pantallas motor', () => {
     it('cubre las pantallas pedidas', () => {

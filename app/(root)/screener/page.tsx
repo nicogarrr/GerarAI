@@ -1,3 +1,4 @@
+import { lastGoodRouteEvidence } from '@/lib/cache/last-good';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
@@ -332,8 +333,16 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       ? fmt.formatPrice(i.price, 'USD')
       : fmt.formatNumber(i.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
+  // Solo esta vista acredita la query: el servidor ya ha resuelto las
+  // filas con el sector y el orden de estos mismos parámetros.
+  const routeEvidence = !backendDown && rows.length > 0
+    ? lastGoodRouteEvidence('/screener', Object.entries(params ?? {}).flatMap(([name, value]) =>
+      (Array.isArray(value) ? value : [value]).flatMap((entry) => entry === undefined ? [] : [[name, entry] as const]),
+    ))
+    : undefined;
+
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
+    <main id="content" tabIndex={-1} data-last-good-route={routeEvidence} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
       <ScreenerTabs active="explorar" />
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
