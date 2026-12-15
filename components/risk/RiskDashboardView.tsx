@@ -147,6 +147,9 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
         // La procedencia sigue en la API; no se pinta como etiqueta de
         // fuente (decisión de producto 2026-10-31: sin etiquetas de fuente).
         if (key === 'provenance') continue;
+        // Instante técnico del cálculo: la fecha visible ya va en
+        // data_as_of; sin etiqueta propia salía «COMPUTED AT» en crudo.
+        if (key === 'computed_at') continue;
         const label = humanizeRiskKey(t, key);
         if (key === 'total_value' || key === 'equity_value') {
             display[label] = value === null || value === undefined
