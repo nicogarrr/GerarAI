@@ -23,6 +23,7 @@ const readSource = (rel: string) => readFileSync(join(root, rel), 'utf8');
 describe('exchangeDisplayName (semántica F156)', () => {
     it('la subdivisión no verificable desaparece: solo el mercado', () => {
         assert.equal(exchangeDisplayName('NASDAQ NMS - GLOBAL MARKET'), 'NASDAQ');
+        assert.equal(exchangeDisplayName('NASDAW'), 'NASDAQ');
         assert.equal(exchangeDisplayName('NASDAQ NMS - GLOBAL SELECT MARKET'), 'NASDAQ');
         assert.equal(exchangeDisplayName('NEW YORK STOCK EXCHANGE, INC.'), 'NYSE');
         assert.equal(exchangeDisplayName('NYSE MKT LLC'), 'NYSE American');
