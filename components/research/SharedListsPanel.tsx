@@ -61,7 +61,7 @@ function ListRow({ list, onRevoke }: {
   );
 }
 
-export function SharedListsPanel({ canPublish = true }: { canPublish?: boolean }) {
+export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }: { canPublish?: boolean; hideUsernameHint?: boolean }) {
   const t = useT();
   const [mine, setMine] = useState<SharedList[] | null>(null);
   const [library, setLibrary] = useState<SharedList[] | null>(null);
@@ -126,9 +126,13 @@ export function SharedListsPanel({ canPublish = true }: { canPublish?: boolean }
           Con nombre, el alta va plegada: sin listas, el formulario
           abierto era media Comunidad. */}
       {!canPublish ? (
+        // En Comunidad el aviso ya va con el formulario de nombre de
+        // usuario de arriba: repetirlo aquí duplicaba el mismo texto.
+        hideUsernameHint ? null : (
         <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-400" data-testid="shared-lists-username-needed">
           {t('research.forum.usernameHint')}
         </p>
+        )
       ) : (
       <details className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="shared-lists-create-details">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
