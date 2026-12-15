@@ -190,15 +190,73 @@ def test_caso_no_asts_permiso_farmaceutico(db):
     assert result["position"]["label"] == "sin posicion"
 
 
-def test_flag_apagado_cero_items_y_cero_eventos(db):
+def test_flag_apagado_cero_items_y_cero_eventos(db, monkeypatch):
     company, thesis = _asts(db)
-    # Sin force y con el flag por defecto (apagado): comportamiento actual.
+    # El valor por defecto puede cambiar; aquí probamos explícitamente apagado.
+    monkeypatch.setattr("app.services.thesis_watch.watch_enabled", lambda: False)
     assert derive_watch_items(db, thesis) == []
     assert evaluate_watch_evidence(
         db, company, text=ASTS_NEWS, source_url=ASTS_URL,
     ) == []
     assert list(db.scalars(select(ThesisWatchItem)).all()) == []
     assert list(db.scalars(select(ThesisWatchEvent)).all()) == []
+
+
+@pytest.mark.parametrize("headline", [
+    "Market recap: investors are waiting as global production is delayed.",
+    "La producción de otra planta europea se retrasa por los aranceles.",
+    "The 10-Q reports production is delayed at a different plant.",
+    "An unrelated 8-K states that factory production was delayed.",
+    "The 8-K dated 2026-03-14 states that factory production was delayed.",
+])
+def test_resumen_ajeno_no_revoca_un_hito_de_filing_confirmado(db, headline):
+    company = _company(db, ticker="FABX")
+    thesis = _published_thesis(db, company, [
+        "SEC 8-K 2026-02-11: producción del módulo Lince en la fábrica Boreal.",
+    ])
+    initial = evaluate_watch_evidence(
+        db, company,
+        text="Form 8-K 2026-02-11: production of Lince at Boreal is confirmed.",
+        source_url="https://example.com/issuer/8-k", force=True,
+    )
+    assert len(initial) == 1
+    item = derive_watch_items(db, thesis, force=True)[0]
+    assert item.state == "confirmado"
+    result = evaluate_watch_evidence(
+        db, company, text=headline,
+        source_url="https://example.com/market/roundup", force=True,
+    )
+    assert result == []
+    assert item.state == "confirmado"
+    assert db.query(ThesisWatchEvent).count() == 1
+    assert db.query(ResearchReview).count() == 1
+    assert db.query(ResearchAlert).filter_by(severity="high").count() == 0
+
+
+def test_titular_generico_no_cambia_un_hito_aunque_comparta_categoria(db):
+    company, _ = _asts(db)
+    assert evaluate_watch_evidence(
+        db, company, text="Market recap: investors are waiting as global production is delayed.",
+        source_url="https://example.com/market/overview", force=True,
+    ) == []
+    assert db.query(ResearchAlert).count() == 0
+
+
+@pytest.mark.parametrize("headline", [
+    "La producción de Lince en Boreal se retrasa un trimestre.",
+    "Form 8‑K dated 2026-02-11: production was delayed until May.",
+])
+def test_seguimiento_del_mismo_proyecto_o_del_mismo_formulario(db, headline):
+    company = _company(db, ticker="FABY")
+    _published_thesis(db, company, [
+        "SEC 8-K 2026-02-11: producción del módulo Lince en la fábrica Boreal.",
+    ])
+    result = evaluate_watch_evidence(
+        db, company, text=headline,
+        source_url="https://example.com/issuer/update", force=True,
+    )
+    assert len(result) == 1
+    assert result[0].relation == "retrasa"
 
 
 def test_sin_hitos_declarados_no_se_inventa_nada(db):

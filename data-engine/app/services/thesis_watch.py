@@ -46,6 +46,7 @@ from app.models.entities import (
     ThesisWatchEvent,
     ThesisWatchItem,
 )
+from app.services.news_relevance import is_generic_market_headline
 from app.services.position_value import position_base_value
 from app.valuation.currency import normalize_currency
 
@@ -330,6 +331,41 @@ def _content_tokens(text: str) -> set[str]:
     }
 
 
+# Una categoría compartida («producción», «guidance»…) no identifica
+# el comunicado al que se refiere la tesis. Se reconocen también los
+# guiones no separables habituales en documentos y titulares.
+_FILING = re.compile(
+    r"\b(8-k|6-k|10-[kq]|20-f|40-f)\b"
+    r"(?:\s*(?:[(:,]|del?|dated|of)?\s*(20\d\d-\d\d-\d\d))?"
+)
+_DASHES = str.maketrans("‑‐–", "---")
+_SIGNAL_TOKENS = _content_tokens(" ".join((
+    *(term for terms in KIND_TERMS.values() for term in terms),
+    *_DELAY, *_CONFIRM, *_CONTRADICT, "form filing informe trimestre quarter",
+)))
+
+
+def _filing_matches(label: str, sentence: str, shared_tokens: set[str]) -> bool:
+    filing = _FILING.search(_norm(label).translate(_DASHES))
+    if filing is None:
+        return True
+    form, day = filing.groups()
+    references = _FILING.findall(_norm(sentence).translate(_DASHES))
+    if references:
+        dates = {date_ref for ref, date_ref in references if ref == form}
+        if not dates or (day and day not in dates and "" not in dates):
+            return False
+        if day and day in dates:
+            return True
+    # Una actualización puede citar el proyecto sin repetir «8-K».
+    # Exigir dos términos del asunto, no el año ni las palabras que
+    # ya se usaron para asignar la categoría o la dirección del cambio.
+    return len({
+        token for token in shared_tokens
+        if not token.isdigit() and token not in _SIGNAL_TOKENS
+    }) >= 2
+
+
 def watch_match_score(
     kind: str,
     label: str,
@@ -351,7 +387,10 @@ def watch_match_score(
     label_tokens = _content_tokens(label) | _content_tokens(
         (driver_key or "").replace("_", " ")
     )
-    overlap = len(label_tokens & _content_tokens(sentence))
+    shared = label_tokens & _content_tokens(sentence)
+    if not _filing_matches(label, sentence, shared):
+        return None
+    overlap = len(shared)
     if kind in sentence_kinds:
         return overlap * 2 + 3
     if kind in ("metrica", "otro"):
@@ -447,6 +486,8 @@ def evaluate_watch_evidence(
     # traer ningun termino de kind y aun asi ser la evidencia del hito.
     best: tuple[int, ThesisWatchItem, str, str] | None = None
     for sentence in _sentences(text):
+        if is_generic_market_headline(sentence):
+            continue
         relation = _relation(sentence)
         if relation == "actualiza":
             continue  # sin senal operativa no se abre revision
