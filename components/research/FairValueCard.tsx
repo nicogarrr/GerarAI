@@ -10,6 +10,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
 import { boundedSafetyMargin, safetyMargin } from '@/lib/research/valuation-summary';
+import { assessFairValueCoherence, coherenceText } from '@/lib/research/model-coherence';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 
@@ -112,6 +113,12 @@ export function FairValueCard({
   const warningsCount = Array.isArray(reading.warnings) ? reading.warnings.length : 0;
   const solidBasis = hasValue && reading.publishable && !reading.stale
     && estimated.length === 0 && warningsCount === 0;
+  // Coherencia visible (no solo tras la (i)): confianza derivada con sus
+  // motivos, retraso y discrepancia cifra↔rango declarada si la hay.
+  const coherence = assessFairValueCoherence(reading);
+  const ct = coherenceText(locale);
+  const confidenceLabel = ct[coherence.confidence];
+  const reasonList = coherence.reasons.map((r) => ct.reasons[r]).join(' · ');
 
   return (
     <section
@@ -171,6 +178,19 @@ export function FairValueCard({
               + (ageText ? ` · ${ageText}` : '')
             : t('research.fairValueCard.noDate')}
         </p>
+      ) : null}
+
+      {hasValue ? (
+        <p className="mt-1 min-w-0 text-sm leading-6 text-gray-300 [overflow-wrap:anywhere]" data-testid="fair-value-coherence">
+          <span className="font-medium text-gray-100">{ct.confidence}: {confidenceLabel}</span>
+          {!compact && reasonList ? <span className="text-gray-400">{' · '}{reasonList}</span> : null}
+          {!compact && coherence.rangeWidthPct !== null ? (
+            <span className="block text-gray-400">{ct.rangeWidth(formatPercent(coherence.rangeWidthPct, { digits: 0, fromRatio: false }))}</span>
+          ) : null}
+        </p>
+      ) : null}
+      {coherence.discrepancy ? (
+        <p className="mt-1 min-w-0 text-sm leading-6 text-amber-200 [overflow-wrap:anywhere]" data-testid="fair-value-discrepancy">{ct.discrepancy}</p>
       ) : null}
 
       {estimated.length ? (
