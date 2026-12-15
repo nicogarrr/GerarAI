@@ -5,7 +5,7 @@ import logging
 import math
 import threading
 import time
-import uuid
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -306,6 +306,38 @@ private_dependencies = [
 ]
 
 
+async def _detail_response(
+    request: Request,
+    status: int,
+    detail: str,
+    *,
+    public_code: str,
+    headers: Mapping[str, str] | None = None,
+    request_id: str | None = None,
+) -> JSONResponse:
+    """Conserva el detalle privado o el contrato de v1, sin descontar dos veces."""
+    if not request.url.path.startswith("/api/v1/"):
+        return JSONResponse(status_code=status, content={"detail": detail}, headers=headers)
+
+    from app.services import public_api
+
+    ref = request_id or public_api.new_request_id()
+    measured = getattr(request.state, "public_api_rate_headers", None)
+    if measured is None and status in {404, 405, 422}:
+        # FastAPI puede resolver el método, la ruta o validar los parámetros
+        # antes de entrar en _serve. Aún no se ha medido ningún presupuesto.
+        limit = (public_api.OPENAPI_IP_RATE_LIMIT if request.url.path == "/api/v1/openapi.json"
+                 else public_api.IP_RATE_LIMIT)
+        try:
+            measured = await public_api.enforce_limits(request, None, ip_limit=limit)
+        except public_api.PublicApiError as exc:
+            return public_api.error_response(exc, ref)
+    error = public_api.PublicApiError(
+        status, public_code, detail, headers={**(measured or {}), **(headers or {})},
+    )
+    return public_api.error_response(error, ref)
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
     """Cierre de red para excepciones no capturadas.
@@ -317,22 +349,20 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     from app.core.errors import safe_detail
 
     detail = safe_detail(exc, 500)
+    ref = detail.rsplit("ref: ", 1)[-1].rstrip(")")
     # nosemgrep: gerarai-broad-except-pass -- el seguimiento de errores nunca cambia la respuesta 500
     try:
         from app.core.error_reporting import report_exception
 
         report_exception(
             exc,
-            ref=detail.rsplit("ref: ", 1)[-1].rstrip(")"),
+            ref=ref,
             method=request.method,
             path=request.url.path,
         )
     except Exception:  # noqa: BLE001
         pass
-    return JSONResponse(
-        status_code=500,
-        content={"detail": detail},
-    )
+    return await _detail_response(request, 500, detail, public_code="internal_error", request_id=ref)
 
 
 async def db_value_out_of_range_handler(request: Request, exc: Exception) -> JSONResponse:
@@ -346,7 +376,9 @@ async def db_value_out_of_range_handler(request: Request, exc: Exception) -> JSO
     from app.core.errors import MSG_VALUE_OUT_OF_RANGE, is_db_value_out_of_range
 
     if is_db_value_out_of_range(exc):
-        return JSONResponse(status_code=422, content={"detail": MSG_VALUE_OUT_OF_RANGE})
+        return await _detail_response(
+            request, 422, MSG_VALUE_OUT_OF_RANGE, public_code="validation_error",
+        )
     return await unhandled_exception_handler(request, exc)
 
 
@@ -382,16 +414,10 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
             ".".join(str(part) for part in error.get("loc", []) if part != "query")
             for error in errors
         )
-        request_id = uuid.uuid4().hex[:16]
-        return JSONResponse(
-            status_code=422,
-            content={"error": {
-                "code": "validation_error",
-                "message": f"Parámetros no válidos: {fields}." if fields
-                else "Parámetros no válidos.",
-                "request_id": request_id,
-            }},
-            headers={"X-Request-Id": request_id},
+        return await _detail_response(
+            request, 422,
+            f"Parámetros no válidos: {fields}." if fields else "Parámetros no válidos.",
+            public_code="validation_error",
         )
     return JSONResponse(status_code=422, content={"detail": _finite_json(errors)})
 
@@ -401,18 +427,14 @@ async def public_api_http_exception_handler(
 ) -> JSONResponse:
     """404/405 de /api/v1 con el envoltorio estándar; el resto, como siempre."""
     if request.url.path.startswith("/api/v1/") and exc.status_code in (404, 405):
-        request_id = uuid.uuid4().hex[:16]
         code = "not_found" if exc.status_code == 404 else "method_not_allowed"
         message = (
             "Ruta de API no encontrada. La documentación está en /developers."
             if exc.status_code == 404
             else "La API pública v1 es de solo lectura: usa GET."
         )
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={"error": {"code": code, "message": message,
-                               "request_id": request_id}},
-            headers={"X-Request-Id": request_id, **(exc.headers or {})},
+        return await _detail_response(
+            request, exc.status_code, message, public_code=code, headers=exc.headers,
         )
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail},
                         headers=exc.headers)
@@ -439,9 +461,8 @@ async def db_pool_timeout_handler(request: Request, exc: Exception) -> JSONRespo
     logging.getLogger("gerarai.db_pool").warning(
         "db_pool_timeout path=%s", request.url.path
     )
-    return JSONResponse(
-        status_code=503,
-        content={"detail": "Database busy; try again shortly."},
+    return await _detail_response(
+        request, 503, "Database busy; try again shortly.", public_code="engine_unavailable",
         headers={"Retry-After": "2"},
     )
 
@@ -460,7 +481,11 @@ async def upstream_network_error_handler(request: Request, exc: Exception) -> JS
     """
     from app.core.errors import safe_detail
 
-    return JSONResponse(status_code=502, content={"detail": safe_detail(exc, 502)})
+    detail = safe_detail(exc, 502)
+    return await _detail_response(
+        request, 502, detail, public_code="engine_unavailable",
+        request_id=detail.rsplit("ref: ", 1)[-1].rstrip(")"),
+    )
 
 
 def _upstream_network_errors() -> list[type[Exception]]:
@@ -492,9 +517,9 @@ async def job_queue_unavailable_handler(request: Request, exc: Exception) -> JSO
     logging.getLogger("gerarai.job_queue").warning(
         "job_queue_unavailable path=%s cause=%s", request.url.path, type(exc).__name__
     )
-    return JSONResponse(
-        status_code=503,
-        content={"detail": "Background job queue unavailable; nothing was queued. Try again shortly."},
+    return await _detail_response(
+        request, 503, "Background job queue unavailable; nothing was queued. Try again shortly.",
+        public_code="engine_unavailable",
         headers={"Retry-After": "30"},
     )
 

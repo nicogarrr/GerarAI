@@ -221,6 +221,7 @@ def test_openapi_documenta_todas_las_rutas_v1():
     routed = {route.path for route in public_router.routes}
     assert routed == set(doc["paths"])
     for path, operations in doc["paths"].items():
+        assert {"422", "500", "502", "503"} <= set(operations["get"]["responses"])
         if path.endswith("openapi.json"):
             continue
         assert operations["get"].get("x-required-scope") in service.SCOPES or path == "/api/v1/me"
@@ -292,6 +293,86 @@ def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
     assert error["request_id"] == response.headers["x-request-id"]
 
 
+@pytest.mark.parametrize(("fault", "status", "code", "retry"), [
+    ("data", 422, "validation_error", None),
+    ("unexpected", 500, "internal_error", None),
+    ("network", 502, "engine_unavailable", None),
+    ("pool", 503, "engine_unavailable", "2"),
+    ("queue", 503, "engine_unavailable", "30"),
+])
+def test_v1_fallo_en_lectura_conserva_contrato_y_cupo(monkeypatch, fault, status, code, retry):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    import httpx
+    import redis.exceptions
+    from fastapi.testclient import TestClient
+    from sqlalchemy.exc import DataError
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
+
+    import main
+    from app.api.routes import public_api as routes
+    from app.core import error_reporting, rate_limit
+
+    counts = []
+    reported = []
+
+    async def record(bucket):
+        counts.append(bucket)
+        return 2, 15
+
+    def fail(*_args):
+        raise {
+            "data": DataError(None, None, ValueError("detalle interno")),
+            "unexpected": RuntimeError("detalle interno"),
+            "network": httpx.ConnectError("detalle interno"),
+            "pool": PoolTimeout("detalle interno"),
+            "queue": redis.exceptions.ConnectionError("detalle interno"),
+        }[fault]
+
+    key = SimpleNamespace(id=12, scopes=["research:read"], rate_limit_per_minute=37)
+    monkeypatch.setattr(routes, "SessionLocal", nullcontext)
+    monkeypatch.setattr(service, "authenticate", lambda *_args: key)
+    monkeypatch.setattr(service, "companies_payload", fail)
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    monkeypatch.setattr(
+        error_reporting, "report_exception", lambda _exc, **kwargs: reported.append(kwargs["ref"])
+    )
+    client = TestClient(main.app, raise_server_exceptions=False)
+    response = client.get("/api/v1/companies", headers={"X-API-Key": "clave-de-prueba"})
+    assert response.status_code == status
+    assert "detalle interno" not in response.text
+    assert set(response.json()) == {"error"}
+    error = response.json()["error"]
+    assert error["code"] == code and error["message"]
+    assert error["request_id"] == response.headers["x-request-id"]
+    assert response.headers.get("retry-after") == retry
+    assert response.headers["x-ratelimit-limit"] == "37"
+    assert response.headers["x-ratelimit-remaining"] == "35"
+    assert int(response.headers["x-ratelimit-reset"]) > 0
+    assert len(counts) == 2 and counts[0].startswith("ip:") and counts[1] == "key:12"
+    if fault == "unexpected":
+        assert reported == [error["request_id"]]
+
+
+def test_v1_sin_contador_no_inventa_cuota(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import main
+    from app.core import rate_limit
+
+    async def unavailable(_bucket):
+        raise ConnectionError("contador no disponible")
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", unavailable)
+    response = TestClient(main.app).get("/api/v1/openapi.json?format=raw")
+    assert response.status_code == 503
+    error = response.json()["error"]
+    assert error["code"] == "rate_limit_unavailable"
+    assert error["request_id"] == response.headers["x-request-id"]
+    assert "x-ratelimit-remaining" not in response.headers
+
+
 def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
     """422 de query y 404 de ruta desconocida: {error:{code,...}}, no detail."""
     from fastapi.testclient import TestClient
@@ -310,12 +391,14 @@ def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
     assert error["code"] == "validation_error"
     assert error["request_id"] == response.headers["x-request-id"]
     assert "abc" not in error["message"]
+    assert response.headers["x-ratelimit-limit"] == str(service.IP_RATE_LIMIT)
 
     response = client.get("/api/v1/no-existe")
     assert response.status_code == 404
     error = response.json()["error"]
     assert error["code"] == "not_found"
     assert error["request_id"] == response.headers["x-request-id"]
+    assert response.headers["x-ratelimit-remaining"] == str(service.IP_RATE_LIMIT - 1)
 
 
 def test_v1_401_cuenta_ip_y_lleva_cabeceras_rate_limit(monkeypatch):
