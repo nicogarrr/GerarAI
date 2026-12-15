@@ -192,10 +192,22 @@ export type InactiveChannelReason = {
     channel: 'telegram' | 'email' | 'push';
     reason: AlertChannelReason;
     /** Clave i18n del motivo exacto (mismas claves que el formulario). */
-    labelKey: string;
+    labelKey: InactiveChannelLabelKey;
 };
 
-const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<AlertChannelReason, string>>> = {
+export type InactiveChannelLabelKey =
+    | 'alerts.form.channelTelegramServerOff'
+    | 'alerts.form.channelTelegramUnlinked'
+    | 'alerts.form.channelTelegramDisabled'
+    | 'alerts.email.serverOff'
+    | 'alerts.email.noBinding'
+    | 'alerts.form.channelEmailDisabled'
+    | 'alerts.push.serverOff'
+    | 'alerts.form.channelPushNoDevices'
+    | 'alerts.form.channelPushDisabled'
+    | 'alerts.form.channelUnknown';
+
+const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<AlertChannelReason, InactiveChannelLabelKey>>> = {
     telegram: {
         server: 'alerts.form.channelTelegramServerOff',
         unlinked: 'alerts.form.channelTelegramUnlinked',
