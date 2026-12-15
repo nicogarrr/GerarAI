@@ -8,6 +8,8 @@ import { isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, shows
 
 import { isSidebarToggleShortcut, SIDEBAR_COLLAPSED_COOKIE } from '@/lib/ui/sidebar-preference';
 import { useT } from '@/lib/i18n/client';
+import { useExperienceMode } from '@/components/ui/experience-mode';
+import { plainLabelKey } from '@/lib/ui/experience-mode';
 
 /**
  * Navegacion de escritorio. Complementa a `components/MobileNav.tsx`, que usa
@@ -173,6 +175,8 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
     onToggle: () => void;
 }) {
     const t = useT();
+    const mode = useExperienceMode();
+    const label = t(plainLabelKey(item.labelKey, mode));
     const active = isNavItemActive(pathname, item.href, search);
     // Un padre se ilumina cuando la ruta cae en un hijo suyo, para que la
     // rama "Research" siga visible dentro de /research/news.
@@ -184,13 +188,13 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
             <div className="flex items-center gap-2">
                 <IntentLink
                     href={item.href}
-                    aria-label={t(item.labelKey)}
-                    title={collapsed ? t(item.labelKey) : undefined}
+                    aria-label={label}
+                    title={collapsed ? label : undefined}
                     aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${linkClasses(active, collapsed, 'text-sm', branchActive)} min-w-0 flex-1`}
                 >
                     {item.icon && <item.icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
-                    {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
+                    {!collapsed && <span className="truncate">{label}</span>}
                 </IntentLink>
                 {!collapsed && item.children && (
                     <button
@@ -198,7 +202,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                         onClick={onToggle}
                         aria-expanded={open}
                         aria-controls={childrenId}
-                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', { name: t(item.labelKey) })}
+                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', { name: label })}
                         className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300"
                     >
                         <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -213,11 +217,11 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                             <li key={child.href}>
                                 <IntentLink
                                     href={child.href}
-                                    aria-label={t(child.labelKey)}
+                                    aria-label={t(plainLabelKey(child.labelKey, mode))}
                                     aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href, search))}
                                     className={linkClasses(childActive, collapsed, 'text-sm')}
                                 >
-                                    <span className="truncate">{t(child.labelKey)}</span>
+                                    <span className="truncate">{t(plainLabelKey(child.labelKey, mode))}</span>
                                 </IntentLink>
                             </li>
                         );
