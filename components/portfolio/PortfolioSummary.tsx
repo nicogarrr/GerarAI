@@ -107,12 +107,12 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
       <div className="space-y-2">
         {!nothingYet ? (
           <p className="text-sm text-gray-400">
-            {summary.valuedAt ? <span data-testid="portfolio-valued-at">{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })} · </span> : null}
+            {/* Fecha única: el as-of de caja/posiciones vive solo en la
+                tarjeta de valor total (PortfolioAtAGlance), justo encima.
+                Repetir aquí el instante de cálculo mezclaba tres fechas. */}
             <span data-testid="portfolio-scope">{summary.holdings.length === 1
               ? ti('portfolio.summary.scopeOne')
               : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
-            {/* Fechas de caja/posiciones: una sola vez, en la tarjeta de
-                valor total (PortfolioAtAGlance); aquí se repetían. */}
           </p>
         ) : null}
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-400" data-testid="portfolio-cost-line">
@@ -157,12 +157,13 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
         {nothingYet ? emptyNote : (
           <p className="text-sm text-gray-400 mt-1">
             {breakdown.hasDebt
-              ? ti('portfolio.summary.netWorthWithDebt', {
+              ? ti('portfolio.summary.reconciliationWithDebt', {
                   equity: format(breakdown.equityValue),
                   cash: format(breakdown.cashAssets),
                   debt: format(breakdown.marginDebt),
+                  total: format(summary.totalValue),
                 })
-              : ti('portfolio.summary.netWorth', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet) })}
+              : ti('portfolio.summary.reconciliation', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet), total: format(summary.totalValue) })}
           </p>
         )}
         {!nothingYet ? (
