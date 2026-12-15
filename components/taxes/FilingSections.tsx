@@ -648,6 +648,22 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                                     <Chip status={String(category.status ?? 'desconocido')} />
                                 </span>
                             </div>
+                            {/* As-of único por categoría: valoración a 31/12 y
+                                fecha del snapshot que la sostiene (con su
+                                antigüedad). Un «sin datos» sin estas fechas
+                                no decía si falta el cierre o el snapshot. */}
+                            {typeof category.valuation_date === 'string' && (
+                                <p className="mt-0.5 text-xs tabular-nums text-gray-500">
+                                    {t('taxes.modelo720.valuationDate', { date: f.formatUserDate(category.valuation_date) })}
+                                    {' · '}
+                                    {typeof category.snapshot_date === 'string'
+                                        ? t('taxes.modelo720.snapshotDate', { date: f.formatUserDate(category.snapshot_date) })
+                                        : t('taxes.modelo720.noSnapshot')}
+                                    {typeof category.snapshot_lag_days === 'number' && category.snapshot_lag_days > 0
+                                        ? ` (${t('taxes.modelo720.snapshotLag', { days: String(category.snapshot_lag_days) })})`
+                                        : ''}
+                                </p>
+                            )}
                             {Array.isArray(category.reasons) && (category.reasons as string[]).length > 0 && (
                                 <ul className="mt-1 space-y-0.5 text-xs leading-5 text-gray-500">
                                     {(category.reasons as string[]).map((reason) => (
