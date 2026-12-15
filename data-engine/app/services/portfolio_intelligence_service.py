@@ -29,7 +29,7 @@ from app.models import (
 )
 from app.models.entities import EtfHolding
 from app.services.async_bridge import run_from_any_context
-from app.services.benchmark_catalog import BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
+from app.services.benchmark_catalog import COMPONENTS, BenchmarkSpec, blend_daily_returns, parse_benchmark_spec
 from app.services.etf_holdings import MAX_AGE_DAYS as ETF_HOLDINGS_MAX_AGE_DAYS
 from app.services.etf_holdings import SOURCES as ETF_HOLDINGS_SOURCES
 from app.services.portfolio_accounting_attribution import (
@@ -37,7 +37,7 @@ from app.services.portfolio_accounting_attribution import (
     PositionLedger,
     accounting_attribution,
 )
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
 from app.services.portfolio_reconstruction_service import (
@@ -331,25 +331,96 @@ def _benchmark_prices(db: Session, cutoff: date, symbol: str = "SPY") -> list[An
 def _benchmark_returns(
     db: Session, cutoff: date, spec: BenchmarkSpec
 ) -> tuple[dict[date, float] | None, list[str]]:
-    """Retornos diarios de la referencia elegida y componentes sin serie.
+    """Retornos diarios NATIVOS de la referencia (compatibilidad histórica)."""
+    returns, missing, _conversion = _benchmark_returns_and_conversion(
+        db, cutoff, spec, base_currency=None
+    )
+    return returns, missing
 
-    Cada componente sale del master o de Yahoo (``_benchmark_prices``); la
-    mezcla se rebalancea a diario sobre fechas comunes. Si falta un
-    componente se devuelve ``(None, [símbolos])``: nunca se renormaliza la
-    mezcla sin él ni se sustituye por otro índice.
+
+def _benchmark_returns_and_conversion(
+    db: Session, cutoff: date, spec: BenchmarkSpec, *, base_currency: str | None
+) -> tuple[dict[date, float] | None, list[str], dict[str, Any]]:
+    """Retornos de la referencia convertidos a la divisa base, punto a punto.
+
+    La cartera se mide en divisa base; comparar su alfa contra un SPY en
+    USD sin convertir mezclaba rentabilidad y tipo de cambio (auditoría
+    15-dic-2026). Cada precio de cada componente se convierte con el FX
+    en o antes de SU fecha (misma tabla y ventana de frescura que el
+    resto de la cartera) y los retornos salen de precios ya en base, así
+    el movimiento de divisa entra en el retorno de la referencia.
+
+    Si falta FX para cualquier precio, NO se mezcla convertido con
+    nativo: se devuelven los retornos nativos con
+    ``currency_converted=False`` y el alfa/error de seguimiento quedan
+    a null en ``_benchmark_comparison``. Sin ``base_currency`` (lectura
+    histórica) tampoco se afirma conversión.
     """
-    returns_by_symbol: dict[str, dict[date, float]] = {}
+    base = (base_currency or "").strip().upper() or None
+    native_currencies = sorted({COMPONENTS[symbol].currency for symbol in spec.symbols})
+    conversion: dict[str, Any] = {
+        "base_currency": base,
+        "native_currencies": native_currencies,
+        "currency_converted": False,
+        "missing_fx_currencies": [],
+    }
+    prices_by_symbol: dict[str, list[Any]] = {}
     missing: list[str] = []
     for symbol in spec.symbols:
         prices = _benchmark_prices(db, cutoff, symbol)
         returns = PortfolioIntelligenceService._returns(prices) if prices else {}
         if returns:
-            returns_by_symbol[symbol] = returns
+            prices_by_symbol[symbol] = prices
         else:
             missing.append(symbol)
     if missing:
-        return None, missing
-    return blend_daily_returns(spec, returns_by_symbol), []
+        return None, missing, conversion
+    native_returns = {
+        symbol: PortfolioIntelligenceService._returns(prices)
+        for symbol, prices in prices_by_symbol.items()
+    }
+    if base is None:
+        return blend_daily_returns(spec, native_returns), [], conversion
+    if all(currency == base for currency in native_currencies):
+        conversion["currency_converted"] = True
+        return blend_daily_returns(spec, native_returns), [], conversion
+    fx = PortfolioFXService()
+    max_price_date = max(
+        row.date for prices in prices_by_symbol.values() for row in prices if row.date
+    )
+    table = fx.fx_table(
+        db, currencies=set(native_currencies), base_currency=base, as_of_max=max_price_date
+    )
+    converted_returns: dict[str, dict[date, float]] = {}
+    missing_fx: set[str] = set()
+    for symbol, prices in prices_by_symbol.items():
+        currency = COMPONENTS[symbol].currency
+        if currency == base:
+            converted_returns[symbol] = native_returns[symbol]
+            continue
+        pairs: list[tuple[date, Decimal]] = []
+        for row in prices:
+            if not row.adj_close or row.adj_close <= 0:
+                pairs.append((row.date, Decimal("0")))
+                continue
+            rate = PortfolioFXService.rate_from_table(
+                table,
+                quote_currency=currency,
+                base_currency=base,
+                as_of=row.date,
+                max_age_days=MAX_FX_AGE_DAYS,
+            )
+            if rate is None:
+                missing_fx.add(currency)
+                break
+            pairs.append((row.date, Decimal(str(row.adj_close)) * rate))
+        else:
+            converted_returns[symbol] = PortfolioIntelligenceService._returns_from_pairs(pairs)
+    if missing_fx:
+        conversion["missing_fx_currencies"] = sorted(missing_fx)
+        return blend_daily_returns(spec, native_returns), [], conversion
+    conversion["currency_converted"] = True
+    return blend_daily_returns(spec, converted_returns), [], conversion
 
 
 #: La clasificacion de flujo externo vive en la reconstruccion contable
@@ -644,10 +715,18 @@ class PortfolioIntelligenceService:
         )
         xirr, xirr_trace = self._xirr(db, rows)
         correlations, correlation_observations = self._correlations(returns, rows)
-        benchmark_returns, missing_components = _benchmark_returns(db, cutoff, benchmark_spec)
+        benchmark_returns, missing_components, benchmark_conversion = (
+            _benchmark_returns_and_conversion(
+                db, cutoff, benchmark_spec, base_currency=base_currency
+            )
+        )
         beta, beta_trace = self._beta(portfolio_returns, benchmark_spec, benchmark_returns)
         comparison = self._benchmark_comparison(
-            portfolio_returns, benchmark_spec, benchmark_returns, missing_components
+            portfolio_returns,
+            benchmark_spec,
+            benchmark_returns,
+            missing_components,
+            conversion=benchmark_conversion,
         )
         exposures = self._exposures(rows, total_value, base_values)
         attribution = self._attribution(db, rows, weights, price_series, cutoff)
@@ -1662,6 +1741,7 @@ class PortfolioIntelligenceService:
         *,
         db: Session | None = None,
         cutoff: date | None = None,
+        conversion: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Cartera contra la referencia elegida: retornos, alpha, tracking error.
 
@@ -1683,7 +1763,12 @@ class PortfolioIntelligenceService:
         resolved_spec = spec if isinstance(spec, BenchmarkSpec) else parse_benchmark_spec(None)
         resolved_returns = benchmark_returns if isinstance(benchmark_returns, dict) else None
         if resolved_returns is None and missing_components is None and db is not None and cutoff is not None:
-            resolved_returns, missing_components = _benchmark_returns(db, cutoff, resolved_spec)
+            base_currency = PortfolioFXService().base_currency(db)
+            resolved_returns, missing_components, conversion = (
+                _benchmark_returns_and_conversion(
+                    db, cutoff, resolved_spec, base_currency=base_currency
+                )
+            )
         spec, benchmark_returns = resolved_spec, resolved_returns
         base: dict[str, Any] = {
             "symbol": spec.display_symbol,
@@ -1692,6 +1777,13 @@ class PortfolioIntelligenceService:
             "kind": spec.kind,
             "components": spec.components_payload(),
             "missing_components": missing_components or [],
+            # Definición única de la comparativa: divisa base, divisas
+            # nativas y si los retornos de la referencia están convertidos
+            # a la base. Sin conversión no hay alfa comparable.
+            "base_currency": (conversion or {}).get("base_currency"),
+            "native_currencies": (conversion or {}).get("native_currencies", []),
+            "currency_converted": bool((conversion or {}).get("currency_converted")),
+            "missing_fx_currencies": (conversion or {}).get("missing_fx_currencies", []),
             "methodology": (
                 "daily_rebalanced_blend_common_dates"
                 if len(spec.weights) > 1
@@ -1721,10 +1813,17 @@ class PortfolioIntelligenceService:
         port_twr = self._compound(port)
         port_annualized = (1 + port_twr) ** (252 / len(port)) - 1 if annualize and port_twr > -1 else None
         active = [p - b for p, b in zip(port, bench)]
-        tracking_error = pstdev(active) * math.sqrt(252) if len(active) >= 2 else None
+        # Alfa/error de seguimiento SOLO en la misma divisa: convertida a
+        # base o nativa igual a la base. Sin FX, los anualizados se
+        # muestran cada uno en su divisa y la comparativa queda a null,
+        # también para consumidores que no pasan por la UI.
+        comparable = bool((conversion or {}).get("currency_converted"))
+        tracking_error = (
+            pstdev(active) * math.sqrt(252) if comparable and len(active) >= 2 else None
+        )
         alpha = (
             port_annualized - bench_annualized
-            if port_annualized is not None and bench_annualized is not None
+            if comparable and port_annualized is not None and bench_annualized is not None
             else None
         )
         information_ratio = (
