@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 /**
  * El metadataBase raíz fija el dominio absoluto de OG/Twitter/canonical de
- * TODA la app: debe ser el dominio real de producción (gerarai.duckdns.org,
+ * TODA la app: debe ser el dominio real de producción (gerarai.es,
  * front en la VM de Oracle detrás de Caddy), no el antiguo de Vercel.
  */
 vi.mock('next/headers', () => ({
@@ -25,7 +25,7 @@ import { generateMetadata } from '@/app/layout';
 describe('metadata raíz', () => {
     it('metadataBase apunta al dominio de producción real, no al antiguo de Vercel', async () => {
         const md = await generateMetadata();
-        expect(md.metadataBase?.toString()).toBe('https://gerarai.duckdns.org/');
+        expect(md.metadataBase?.toString()).toBe('https://gerarai.es/');
     });
 
     it('el metadata no referencia el dominio vercel.app en ningún campo', async () => {
