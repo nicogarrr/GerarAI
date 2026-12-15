@@ -1,6 +1,7 @@
 'use server';
 
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { HOME_ALERT_AUXILIARY_MS } from '@/lib/home/read-section';
 import { cachedFetch } from '@/lib/cache/memoryTTL';
 import { requestCache } from '@/lib/cache/requestCache';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -671,9 +672,14 @@ interface AlertBacklogSummaryRow {
 }
 
 /** GET /api/alerts/backlog/summary — una lectura, sin estimar desde la página. */
-export async function getAlertBacklogSummary(): Promise<AlertBacklogSummary> {
+export async function getAlertBacklogSummary(scope: 'full' | 'home' = 'full'): Promise<AlertBacklogSummary> {
     await requireAuthenticatedUser();
-    const row = await researchRequest<AlertBacklogSummaryRow>('/api/alerts/backlog/summary');
+    // En Inicio no se debe repetir el escaneo cuando la tarjeta ya ha
+    // agotado su espera. La bandeja completa conserva su presupuesto.
+    const row = await researchRequest<AlertBacklogSummaryRow>('/api/alerts/backlog/summary',
+        scope === 'home'
+            ? { timeoutMs: HOME_ALERT_AUXILIARY_MS, retryOnTimeout: false, retryOnRateLimit: false }
+            : undefined);
     return {
         openFacts: row.open_facts,
         bySeverity: row.by_severity,

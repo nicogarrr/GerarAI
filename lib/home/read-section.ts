@@ -5,6 +5,8 @@ import type { PortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { sectionErrorKey } from '@/lib/section-error';
 
 export const HOME_SECTION_TIMEOUT_MS = 8_000;
+/** Cola y canales son complementos de la tarjeta, no el límite de toda la sección. */
+export const HOME_ALERT_AUXILIARY_MS = 2_000;
 const GENERIC = 'ui.sectionError.generic';
 const TIMEOUT = 'ui.sectionError.timeout';
 const ERROR_KEYS = [GENERIC, TIMEOUT, 'ui.sectionError.network', 'ui.sectionError.session', 'ui.sectionError.server', 'ui.sectionError.rateLimit'] as const;
@@ -71,11 +73,11 @@ const isChannels = (value: unknown) => value === undefined || value === null || 
     && typeof value.hasActiveOutbound === 'boolean' && typeof value.allKnown === 'boolean'
     && typeof value.typeOnlyApp === 'boolean'
     && [value.inApp, value.telegram, value.email, value.push].every(channelInfo));
-const isBacklog = (value: unknown) => value === undefined || value === null || (record(value)
+export const isHomeAlertBacklog = (value: unknown) => value === undefined || value === null || (record(value)
     && count(value.openFacts) && count(value.actionRequired)
     && value.actionRequired <= value.openFacts);
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
-    && isChannels(value.channels) && isBacklog(value.backlog)
+    && isChannels(value.channels) && isHomeAlertBacklog(value.backlog)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
         && optionalText(rule.name) && record(rule.condition))

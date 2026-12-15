@@ -5,12 +5,23 @@ import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/teleg
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
 import { summarizeAlertChannels, type AlertChannelSummary } from '@/lib/alerts/channel-status';
-import type { HomeAlerts } from '@/lib/home/read-section';
+import { HOME_ALERT_AUXILIARY_MS, isHomeAlertBacklog, type HomeAlerts } from '@/lib/home/read-section';
+import { withinBudget } from '@/lib/watchlist/read-budget';
 import { sectionResponse } from '@/lib/home/section-response';
 import { createServerTimer } from '@/lib/home/server-timing';
 
 /** Filas de reglas que pinta la tarjeta del inicio (alerts.slice(0, 3)). */
 const HOME_ALERT_RULES_PREVIEW = 3;
+
+/** Un canal o la cola pueden llegar tarde sin tumbar la lectura principal.
+ * Las esperas arrancan juntas: el presupuesto no se suma por canal. */
+async function optionalRead<T>(promise: Promise<T>): Promise<T | null> {
+    try {
+        return (await withinBudget(promise, HOME_ALERT_AUXILIARY_MS)).value;
+    } catch {
+        return null;
+    }
+}
 
 /**
  * Sección Alertas del inicio: total de reglas activas, las primeras 3 (lo único
@@ -34,15 +45,15 @@ async function getHandler() {
         () => Promise.all([
             getUserAlerts(),
             getRecentTriggeredAlerts(3),
-            getTelegramStatus().catch(() => null),
-            getTelegramSubscriptions().catch(() => null),
-            getEmailAlertStatus().catch(() => null),
-            getPushStatus().catch(() => null),
+            optionalRead(getTelegramStatus()),
+            optionalRead(getTelegramSubscriptions()),
+            optionalRead(getEmailAlertStatus()),
+            optionalRead(getPushStatus()),
             // Conteos de la bandeja (misma proyección deduplicada): la
             // muestra de 3 disparadas no puede leerse como «sin avisos»
             // con miles de hechos abiertos. Si cae, null y la tarjeta
             // conserva su texto de alcance de muestra.
-            getAlertBacklogSummary().catch(() => null),
+            optionalRead(getAlertBacklogSummary('home')),
         ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus, backlogSummary]) => {
             const summary = summarizeAlertChannels(
                 telegramStatus,
@@ -61,7 +72,7 @@ async function getHandler() {
                 total: rules.length,
                 triggered,
                 channels,
-                backlog: backlogSummary ? {
+                backlog: backlogSummary && isHomeAlertBacklog(backlogSummary) ? {
                     openFacts: backlogSummary.openFacts,
                     actionRequired: backlogSummary.actionRequired,
                 } : null,
