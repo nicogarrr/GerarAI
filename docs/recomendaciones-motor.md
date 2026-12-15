@@ -59,7 +59,7 @@ determinista y la explicación sale de plantillas.
 | Tesis publicada vigente | 0–10 | 10 solo si `thesis_status` es `published`. Un borrador o una tesis archivada no puntúa y se cita como «Tesis (estado: borrador) vN», nunca como «publicada» |
 | Consenso de analistas | 0–10 | Curva continua sobre el upside del objetivo medio (0% → 2; +5% → 5; +15% → 8; +30% → 10); un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
 | Screener | 0–10 | Por nº de screens que casa: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
-| Catalizadores próximos | 0–10 | Por nº de catalizadores en 90 días: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
+| Catalizadores próximos | 0–10 | Por nº de catalizadores **futuros fechados y únicos** en 90 días: 1 → 4; 2 → 7; 3 → 9; 4+ → 10. Uno pasado o sin fecha no puntúa, no completa el bloque y se declara en `risks`; las claves inglesas conocidas se leen en castellano y NASDAW se lee NASDAQ |
 | Noticias / análisis | 0–5 | 5 si hay noticia positiva, 2 si hay noticias no negativas; solo noticias negativas (o ninguna) = 0 y se citan como riesgo |
 | Insider | 0–5 | 5 solo si las compras superan a las ventas; compras == ventas = 0 |
 | Institucional 13F | 0–5 | 5 si viene resuelto como compra neta |
@@ -92,6 +92,16 @@ El tope es un techo aplicable, no un recorte: la confianza puede estar por
 debajo sin que el techo «muerda», y el veredicto se capa a `vigilar` siempre
 que el valor justo esté desactualizado o no sea publicable.
 
+**Calidad frente a completitud:** `quality_score` (0–100) normaliza los
+bloques de señal (valoración, analistas, noticias, insider, institucional,
+DCA; máx. 65) y `completeness_score` (0–100) es la cobertura de bloques;
+`score_groups` reparte el total entre señal y presencia/contexto (tesis,
+screener, catalizadores, cartera; máx. 35). Datos completos con señal floja
+y señal fuerte con huecos se leen distinto, y la fila del ranking lo pinta.
+Noticias, screens, alertas, citas y frases del porqué se deduplican por
+texto normalizado; cada cita lleva `as_of`/`period` cuando la fuente los
+declara y, si no, el detalle dice «sin fecha/periodo declarado».
+
 **Puerta única de valoración (antes de puntuar):** solo un valor justo
 `publishable is True` explícito, vigente (no `stale`), plausible (banda
 0,2x–5x) y en divisa comparable genera potencial y puntos de valoración.
@@ -115,7 +125,7 @@ shell por streaming y el esqueleto del ranking vence a los 50 s
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
-- `estudiar`: puntuación ≥ 50, corroboración ≥ 15 puntos fuera del bloque de valoración, confianza ≥ 0,5 y upside ≥ 15% (rec-v3). El 65 anterior suponía los 10 bloques cableados; analistas (10) e institucional (5) no lo están en el adaptador y cartera (5) solo suma si se tiene, así que el techo real de una watchlist era 80 y un caso corroborado típico (50–60) nunca llegaba: 0 para estudiar pese a potenciales altos. La corroboración impide que el potencial solo baste por completitud. Si el valor justo está desactualizado, no es publicable o discrepa de su rango de escenarios, el tope es `vigilar` y la respuesta lleva un aviso.
+- `estudiar`: puntuación ≥ 50, corroboración ≥ 15 puntos fuera del bloque de valoración, confianza ≥ 0,5 y upside ≥ 15% (rec-v3). El 65 anterior suponía los 10 bloques cableados; analistas (10) e institucional (5) no lo están en el adaptador y cartera (5) solo suma si se tiene, así que el techo real de una watchlist era 80 y un caso corroborado típico (50–60) nunca llegaba: 0 para estudiar pese a potenciales altos. La corroboración impide que el potencial solo baste por completitud. Si el valor justo está desactualizado, no es publicable o discrepa de su rango de escenarios, el tope es `vigilar`. Con la puerta completa (publicable, vigente, plausible, sin discrepancia entre modelos, divisa comparable), `study_blockers` lista cada filtro que impide «estudiar» en orden de embudo (incluida la puntuación/corroboración rec-v3 como `score_below_threshold`) y `study_blocker_reason`/`what` dan el primero en llano, con el motivo de no publicable del servicio de valor justo cuando existe: un potencial orientativo alto en otra pantalla no cuenta hasta publicar la valoración, y se dice.
 - `vigilar`: puntuación ≥ 40.
 - `no_prioritaria`: resto.
 - `sin_base`: sin valor justo.

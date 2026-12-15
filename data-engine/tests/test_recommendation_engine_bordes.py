@@ -107,7 +107,7 @@ def _n(direction):
 def test_only_negative_news_does_not_score_and_is_a_risk(direction):
     rec = _score(news=[_n(direction), _n(direction)])
     assert rec.score == BASE
-    assert any("2 noticia(s) de impacto negativo" in r for r in rec.risks)
+    assert any("1 noticia(s) de impacto negativo" in r for r in rec.risks)  # duplicada: cuenta una
 
 
 @pytest.mark.parametrize("direction", ["positive", "positiva", "positivo"])
@@ -212,7 +212,7 @@ def _blocks(n):
     """Entradas con exactamente n bloques presentes (fair_value y price siempre)."""
     extra = {
         3: {"screener_matches": ["s"]},
-        4: {"catalysts": [{"title": "c"}]},
+        4: {"catalysts": [{"title": "c", "date": "2027-01-15"}]},  # sin fecha no completa el bloque
         5: {"news": [_n("neutral")]},
         6: {"dca_level": 3},
         7: {"held": False},
@@ -302,19 +302,22 @@ def test_stale_or_unpublishable_fair_value_caps_at_watch_with_notice(monkeypatch
     capped = _score(**_study_inputs(blocks=10, **flags))
     assert capped.verdict == "vigilar"
     assert capped.score == 95
-    assert "Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad" in capped.what
+    # Motivo llano del primer bloqueo, no un aviso genérico con tres causas.
+    assert "no llega a «estudiar» porque" in capped.what
+    assert capped.study_blockers[0] in ("not_publishable", "stale")
     ok = _score(**_study_inputs(blocks=10))
     assert ok.verdict == "estudiar"
-    assert "Aviso" not in ok.what
+    assert ok.study_blockers == [] and ok.study_blocker_reason is None
 
 
-def test_the_cap_notice_is_in_english_and_never_added_when_already_below_study(monkeypatch):
+def test_the_blocker_reason_is_in_english_and_always_plain(monkeypatch):
     _with_score(monkeypatch, 95)
     rec = _score(**_study_inputs(blocks=10, stale=True), language="en")
-    assert rec.verdict == "vigilar" and "Notice: the fair value is stale, not publishable or outside the plausibility band" in rec.what
+    assert rec.verdict == "vigilar" and "does not reach 'study' because its valuation is stale" in rec.what
     _with_score(monkeypatch, 49)
     rec = _score(**_study_inputs(blocks=10, stale=True))
-    assert rec.verdict == "vigilar" and "Aviso" not in rec.what
+    # Aunque la puntuación ya no diera «estudiar», el primer bloqueo se nombra.
+    assert rec.verdict == "vigilar" and "desactualizada" in rec.what
 
 
 def test_a_real_full_case_with_stale_fair_value_is_watch_not_study():
@@ -323,7 +326,7 @@ def test_a_real_full_case_with_stale_fair_value_is_watch_not_study():
         "price": 100.0, "price_currency": "EUR",
         "thesis_version": 3, "thesis_status": "published",
         "analyst_target_mean": 125.0, "analyst_recommendation": "comprar",
-        "screener_matches": ["a", "b"], "catalysts": [{"title": "r"}, {"title": "s"}],
+        "screener_matches": ["a", "b"], "catalysts": [{"title": "r", "date": "2027-01-15"}, {"title": "s", "date": "2027-02-15"}],
         "news": [_n("positive")], "insider_buys": 3, "insider_sells": 0,
         "institutional_buying": True, "dca_level": 3, "held": False,
     }
@@ -371,6 +374,8 @@ def test_missing_or_very_negative_upside_adds_nothing_to_other_points():
     # -30 % o peor: la curva continua llega a 0 puntos de valoración.
     assert _score(fair_value=_fv(70.0), screener_matches=["s"]).score == 4
     assert _score(fair_value=_fv(50.0), screener_matches=["s"]).score == 4
+    assert _score(fair_value=_fv(80.0), screener_matches=["s"]).score == 5
+    assert _score(fair_value=_fv(84.99), screener_matches=["s"]).score == 6  # curva: -15 % ≈ 2 + screen 4
 
 
 def test_a_tiny_positive_price_still_scores_the_analyst_target():
@@ -424,13 +429,13 @@ def test_stale_publishable_value_scores_no_valuation_either():
 
 def test_source_labels_name_what_is_missing_instead_of_inventing_it():
     rec = _score(fair_value={"value": 100.0}, price_source=None)
-    assert "Valor justo 100.0  (fuente: SIN_DATOS, regla: SIN_DATOS)" in rec.why
-    assert "Precio 100.0 EUR (fuente: SIN_DATOS)" in rec.why
+    assert "Valor justo 100.0  (fuente: SIN_DATOS, regla: SIN_DATOS, sin fecha declarada)" in rec.why
+    assert "Precio 100.0 EUR (fuente: SIN_DATOS, sin fecha de sesión declarada)" in rec.why
     en = _score(fair_value={"value": 100.0}, price_source=None, language="en")
-    assert "Fair value 100.0  (source: NO_DATA, rule: NO_DATA)" in en.why
-    assert "Price 100.0 EUR (source: NO_DATA)" in en.why
+    assert "Fair value 100.0  (source: NO_DATA, rule: NO_DATA, no declared date)" in en.why
+    assert "Price 100.0 EUR (source: NO_DATA, no declared session date)" in en.why
     full = _score(price_source="cache", price_as_of="2026-12-01")
-    assert "Valor justo 100.0 EUR (fuente: tesis, regla: tesis_vigente)" in full.why
+    assert "Valor justo 100.0 EUR (fuente: tesis, regla: tesis_vigente, sin fecha declarada)" in full.why
     assert "Precio 100.0 EUR (fuente: cache, a 2026-12-01)" in full.why
 
 
@@ -456,10 +461,12 @@ def test_screener_and_catalyst_texts_in_both_languages():
 
 
 def test_catalyst_label_falls_back_from_title_to_type_to_a_generic_word():
-    only_type = _score(catalysts=[{"type": "earnings"}])
-    assert "Catalizador próximo: earnings." in only_type.why
+    # Sin fecha no es «próximo»: no se cita como catalizador futuro.
+    only_type = _score(catalysts=[{"type": "earnings", "date": "2027-01-15"}])
+    assert "Catalizador próximo: Resultados (2027-01-15)." in only_type.why
     nothing = _score(catalysts=[{}])
-    assert "Catalizador próximo: catalizador." in nothing.why
+    assert not any("Catalizador próximo" in w for w in nothing.why)
+    assert any("no cuentan como próximos" in r for r in nothing.risks)
     both = _score(catalysts=[{"title": "T", "type": "earnings", "date": "2027-02-01"}])
     assert "Catalizador próximo: T (2027-02-01)." in both.why
 
@@ -478,14 +485,15 @@ def test_news_alert_insider_and_13f_texts_es():
         insider_buys=None, insider_sells=2,
         institutional_note="Dos gestores 13F aumentaron posición.",
     )
-    assert "Noticia: Sube." in rec.why and "Noticia: Solo resumen." in rec.why
-    assert sum(w.startswith("Noticia:") for w in rec.why) == 2  # sin título no se cita
+    assert "Noticia (sin fecha declarada): Sube." in rec.why
+    assert "Noticia (sin fecha declarada): Solo resumen." in rec.why
+    assert sum(w.startswith("Noticia") for w in rec.why) == 2  # sin título no se cita
     n = [s for s in rec.sources if s.kind == "noticia"]
     assert (n[0].label, n[0].url) == ("prensa", "https://x.example/n")
     assert (n[1].label, n[1].url) == ("NewsEvent", None)
     assert "Alerta: Precio bajo el nivel 1." in rec.why
-    assert "Insiders (Form 4): 0 compras, 2 ventas." in rec.why
-    assert "Las ventas de insiders superan a las compras en el periodo consultado." in rec.risks
+    assert "Insiders (Form 4): 0 compras, 2 ventas (sin periodo declarado)." in rec.why
+    assert "Las ventas de insiders superan a las compras (sin periodo declarado)." in rec.risks
     assert "Dos gestores 13F aumentaron posición." in rec.why
 
 
@@ -496,11 +504,11 @@ def test_news_alert_insider_and_13f_texts_en():
         insider_buys=1, insider_sells=None,
         language="en",
     )
-    assert "News: Up." in rec.why and "Alert: Below level 1." in rec.why
-    assert "Insiders (Form 4): 1 buys, 0 sells." in rec.why
+    assert "News (no declared date): Up." in rec.why and "Alert: Below level 1." in rec.why
+    assert "Insiders (Form 4): 1 buys, 0 sells (no declared period)." in rec.why
     assert "There are 1 negative-impact news item(s) in the consulted data." in rec.risks
     sell = _score(insider_buys=0, insider_sells=1, language="en")
-    assert "Insider sells outweigh buys in the queried period." in sell.risks
+    assert "Insider sells outweigh buys (no declared period)." in sell.risks
     rec_en = _score(analyst_recommendation="sell", language="en")
     assert "The analyst recommendation is to sell or reduce." in rec_en.risks
 
@@ -579,15 +587,16 @@ def test_no_specific_risk_says_so_and_english_too():
 def test_stale_and_unpublishable_risks_in_english():
     en = _score(fair_value=_fv(100.0, stale=True, publishable=False), language="en")
     assert "The fair value comes from a stale thesis: it may not reflect current data." in en.risks
-    assert "The fair value is not publishable (indicative): do not read it as a price target." in en.risks
+    assert any(r.startswith("The fair value is not publishable (indicative): do not read it as a price target. Reason:")
+               or "No reason declared" in r for r in en.risks)
 
 
 def test_insider_none_counts_as_zero_in_text_and_risk():
-    assert "Insiders (Form 4): 3 compras, 0 ventas." in _score(insider_buys=3, insider_sells=None).why
-    assert "Insiders (Form 4): 0 compras, 3 ventas." in _score(insider_buys=None, insider_sells=3).why
-    assert "Insiders (Form 4): 3 buys, 0 sells." in _score(insider_buys=3, insider_sells=None, language="en").why
-    assert "Insiders (Form 4): 0 buys, 3 sells." in _score(insider_buys=None, insider_sells=3, language="en").why
-    risk = "Las ventas de insiders superan a las compras en el periodo consultado."
+    assert "Insiders (Form 4): 3 compras, 0 ventas (sin periodo declarado)." in _score(insider_buys=3, insider_sells=None).why
+    assert "Insiders (Form 4): 0 compras, 3 ventas (sin periodo declarado)." in _score(insider_buys=None, insider_sells=3).why
+    assert "Insiders (Form 4): 3 buys, 0 sells (no declared period)." in _score(insider_buys=3, insider_sells=None, language="en").why
+    assert "Insiders (Form 4): 0 buys, 3 sells (no declared period)." in _score(insider_buys=None, insider_sells=3, language="en").why
+    risk = "Las ventas de insiders superan a las compras (sin periodo declarado)."
     assert risk in _score(insider_buys=None, insider_sells=1).risks
     assert risk not in _score(insider_buys=1, insider_sells=None).risks
     assert risk not in _score(insider_buys=None, insider_sells=None, institutional_note="x").risks
@@ -595,30 +604,30 @@ def test_insider_none_counts_as_zero_in_text_and_risk():
 
 
 def test_insider_risk_with_zero_and_missing_counts():
-    risk = "Las ventas de insiders superan a las compras en el periodo consultado."
+    risk = "Las ventas de insiders superan a las compras (sin periodo declarado)."
     assert risk not in _score(insider_buys=0, insider_sells=None).risks
     assert risk not in _score(insider_buys=None, insider_sells=0).risks
     assert risk in _score(insider_buys=0, insider_sells=1).risks
 
 
 def test_what_texts_for_each_verdict_in_both_languages(monkeypatch):
-    # 20 valoración (+15 %) + 4 screener + 4 catalizadores + 2 noticias
-    # neutras = 30: bajo el umbral de vigilar (40). Esperaba 40/vigilar,
-    # resto de la curva anterior a desaturar: test roto en main.
-    assert _score(**_study_inputs(), language="es").what == (
-        "ACME no es prioritaria ahora: puntuación 30/100 y confianza 50%."
-    )
-    assert _score(**_study_inputs(), language="en").what == (
-        "ACME is not a priority now: score 30/100, confidence 50%."
-    )
-    assert _score().what == "ACME no es prioritaria ahora: puntuación 9/100 y confianza 20%."
-    assert _score(language="en").what == "ACME is not a priority now: score 9/100, confidence 20%."
+    # Calidad y completitud separadas y primer bloqueo en llano, sin
+    # «confianza» a secas (era cobertura, no probabilidad).
+    es = _score(**_study_inputs(), language="es")
+    assert es.score == 30 and es.verdict == "no_prioritaria"
+    assert "calidad de señal" in es.what and "completitud 50/100" in es.what
+    assert "no llega a «estudiar» porque su puntuación es 30/100" in es.what
+    en = _score(**_study_inputs(), language="en")
+    assert "signal quality" in en.what and "completeness 50/100" in en.what
+    assert "does not reach 'study' because its score is 30/100" in en.what
+    assert "completitud 20/100" in _score().what
+    assert "completeness 20/100" in _score(language="en").what
     _with_score(monkeypatch, 95)
-    assert _score(**_study_inputs(blocks=10)).what == (
-        "Estudiar ACME en profundidad: potencial del 15.0% frente al valor justo, puntuación 95/100 y confianza 100%."
+    assert _score(**_study_inputs(blocks=10)).what.startswith(
+        "Estudiar ACME en profundidad: potencial del 15.0% frente al valor justo, puntuación 95/100"
     )
-    assert _score(**_study_inputs(blocks=10), language="en").what == (
-        "Study ACME in depth: 15.0% upside vs fair value, score 95/100, confidence 100%."
+    assert _score(**_study_inputs(blocks=10), language="en").what.startswith(
+        "Study ACME in depth: 15.0% upside vs fair value, score 95/100"
     )
 
 

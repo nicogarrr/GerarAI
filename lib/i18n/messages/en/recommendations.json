@@ -89,7 +89,8 @@
     "blockerScore": "It passes the valuation, but its total score is {score}/100 and \u201cstudy\u201d needs 50 with at least 15 points from other blocks (published thesis, catalysts, analysts): it is missing signals corroborating the upside. Next step: keep watching it.",
     "blockerConfidence": "Why it does not reach \u201cstudy\u201d: data coverage is below 50%, so blocks are missing to trust the verdict.",
     "blockerModelDiscrepancy": "Why it does not reach \u201cstudy\u201d: the models disagree, the canonical figure falls outside its own scenario range. Next step: open the company page and check which model rules before prioritising it.",
-    "blockerIncoherent": "This row\u2019s data does not add up, so it is not presented as an opportunity. Next step: open the company page and check it."
+    "blockerIncoherent": "This row\u2019s data does not add up, so it is not presented as an opportunity. Next step: open the company page and check it.",
+    "qualityCompleteness": "Signal quality {quality}/100 · Completeness {completeness}/100 (data present, not a success probability)"
   },
   "scoreBlocks": {
     "analistas": "Analysts",

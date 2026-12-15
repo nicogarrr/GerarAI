@@ -6,6 +6,7 @@ import { formatDate, formatPercent, naFor } from '@/lib/format';
 import { VersionEvidenceJump } from '@/components/research/VersionEvidenceJump';
 import { etiquetaTierFuente } from '@/lib/labels';
 import { auditClaimEvidence, traceEvidence, type TraceField } from '@/lib/research/evidence-audit';
+import { normalizedClaimText } from '@/lib/research/claim-groups';
 
 const MAX_ITEMS = 5;
 
@@ -37,6 +38,31 @@ const RELATIONS = {
   supports: 'research.claimProof.supports',
 } as const;
 
+/**
+ * La misma prueba repetida (misma cita/resumen, documento o URL, periodo y
+ * relación) cuenta una vez: NVDA enseñaba la misma afirmación/evidencia
+ * varias veces y el conteo parecía más respaldo del que hay. Una cita que
+ * apoya y la misma que contradice no se fusionan: la relación manda.
+ */
+export function dedupeEvidence(evidence: ResearchClaimEvidence[]): ResearchClaimEvidence[] {
+  const seen = new Set<string>();
+  const out: ResearchClaimEvidence[] = [];
+  for (const item of evidence) {
+    const key = [
+      item.claim_id,
+      item.evidence_type,
+      normalizedClaimText(item.quote ?? item.summary),
+      item.document_id ?? normalizedClaimText(item.source_url),
+      normalizedClaimText(item.period),
+      normalizedClaimText(item.document_published_at),
+    ].join(':');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
 function priority(item: ResearchClaimEvidence) {
   const rank = Object.keys(RELATIONS).indexOf(item.evidence_type);
   return rank === -1 ? 5 : rank;
@@ -49,7 +75,7 @@ type Group<T extends ClaimRef = ClaimRef> = { key: string; label: string; claims
 /** Review opposing evidence before pagination, without crossing claim or company boundaries. */
 export function reviewVersionGroup<T extends ClaimRef>(group: Group<T>, companyId: number, history: Version[], t: TranslateFn) {
   const claims = group.claims.filter(claim => claim.company_id === companyId).map(claim => ({
-    ...claim, evidence: claim.evidence.filter(item => item.claim_id === claim.id),
+    ...claim, evidence: dedupeEvidence(claim.evidence.filter(item => item.claim_id === claim.id)),
   }));
   const version = history.find(entry => entry.id === claims[0]?.thesis_version_id);
   const label = version ? t('research.claimGroups.version', { version: version.version }) : group.label;
@@ -98,7 +124,7 @@ export function VersionProofHeading({ group, ticker, t }: { group: Review; ticke
 }
 
 function AgainstCount({ evidence, t }: { evidence: ResearchClaimEvidence[]; t: TranslateFn }) {
-  const count = evidence.filter(row => row.evidence_type === 'contradicts').length;
+  const count = dedupeEvidence(evidence).filter(row => row.evidence_type === 'contradicts').length;
   return count ? <span className="ml-2 text-gray-400">{t('research.claimProof.against', { count })}</span> : null;
 }
 
@@ -156,7 +182,8 @@ function TraceMissing({ item, t }: { item: ResearchClaimEvidence; t: TranslateFn
   return <p className="text-xs text-gray-400/80">{t('research.claimProof.traceMissing', { fields })}</p>;
 }
 
-export function ClaimEvidenceList({ evidence, locale, t }: Props) {
+export function ClaimEvidenceList({ evidence: rawEvidence, locale, t }: Props) {
+  const evidence = dedupeEvidence(rawEvidence);
   if (!evidence.length) return null;
   const ordered = [...evidence].sort((a, b) => priority(a) - priority(b));
   const audit = auditClaimEvidence(evidence);

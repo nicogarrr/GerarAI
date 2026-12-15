@@ -86,7 +86,29 @@ veredicto máximo ``vigilar``; un rango muy ancho (>100 % de la cifra),
 avisos del modelo o inputs estimados topan a 0,6. Antes la lectura
 canónica traía ``scenario_range``/``warnings``/``estimated_inputs`` y el
 motor los descartaba: NVDA podía salir «estudiar» con confianza alta
-mientras la ficha declaraba los modelos incoherentes. Sin valor justo no hay recomendación: el veredicto es
+mientras la ficha declaraba los modelos incoherentes.
+
+No es una probabilidad de acierto: es cobertura. Por eso la
+respuesta separa además ``quality_score`` (calidad de la señal: valoración,
+analistas, noticias, insider, institucional y DCA, normalizada a 0–100) de
+``completeness_score`` (completitud: bloques de datos presentes, 0–100) y
+``score_groups`` (señal frente a presencia/contexto dentro del total). Una
+empresa puede tener datos completos y señal floja, o al revés, y se lee.
+
+Catalizadores: solo cuentan los fechados hoy o en el futuro, deduplicados
+por tipo/título normalizado y fecha y ordenados cronológicamente. Un
+catalizador pasado o sin fecha no puntúa, no completa el bloque y se declara
+en ``risks``: presentarlo como «próximo» era historia disfrazada. Noticias,
+screens, alertas, citas y frases del porqué también se deduplican por texto
+normalizado (sin acentos ni mayúsculas; la errata NASDAW se lee NASDAQ).
+
+Cada cita lleva ``as_of`` y/o ``period`` cuando la fuente los declara; si no
+los declara, el detalle lo dice en llano («sin fecha declarada») en vez de
+dejar una cifra flotando sin tiempo. ``study_blockers`` lista, en el orden
+del embudo de la vista, cada filtro que impide «estudiar» y
+``study_blocker_reason`` da el primero en llano (con el motivo de no
+publicable del servicio de valor justo cuando existe): cero «para estudiar»
+con potenciales orientativos altos se explica, no se esconde. Sin valor justo no hay recomendación: el veredicto es
 ``sin_base`` y la puntuación es ``None``. El bloque «tesis publicada» solo
 cuenta si la tesis está publicada (un borrador no es una tesis publicada).
 
@@ -118,6 +140,8 @@ from __future__ import annotations
 
 import logging
 import math
+import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from typing import Any
@@ -196,6 +220,11 @@ class SourceCitation:
     label: str
     detail: str = ""
     url: str | None = None
+    # Fecha/periodo que la fuente declara (ISO o texto de periodo, p. ej.
+    # «2026-Q3»): una cita sin tiempo no se puede contrastar. Ausente =
+    # no declarado, nunca inventado; el detalle lo dice en llano.
+    as_of: str | None = None
+    period: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"kind": self.kind, "label": self.label}
@@ -203,6 +232,10 @@ class SourceCitation:
             out["detail"] = self.detail
         if self.url:
             out["url"] = self.url
+        if self.as_of:
+            out["as_of"] = self.as_of
+        if self.period:
+            out["period"] = self.period
         return out
 
 
@@ -230,6 +263,13 @@ class RecommendationInputs:
     analyst_target_mean: float | None = None
     analyst_recommendation: str | None = None
     analyst_count: int | None = None
+    analyst_as_of: str | None = None
+    # Periodo declarado de los conteos insider (p. ej. «últimos 90 días» o
+    # «2026-Q4»); sin él la cita dice que no hay periodo declarado.
+    insider_period: str | None = None
+    # Fecha de referencia para «catalizador futuro» (ISO). None = hoy.
+    # Inyectable para que el motor siga siendo puro y testeable sin reloj.
+    reference_date: str | None = None
     # Screener: nombres de los screens guardados que casa el ticker.
     screener_matches: list[str] = field(default_factory=list)
     # Catalizadores próximos (catalyst_calendar_service.build_catalysts,
@@ -396,6 +436,14 @@ class Recommendation:
     confidence_blocks_present: list[str] = field(default_factory=list)
     confidence_cap: float | None = None
     confidence_cap_reason: str | None = None
+    # Calidad de la señal y completitud de datos, separadas (0–100): el
+    # total mezclaba «hay datos» con «la señal es buena».
+    quality_score: int | None = None
+    completeness_score: int = 0
+    # Filtros que impiden «estudiar», en orden de embudo, y el primero en
+    # llano. Vacío = llega a estudiar (o sin base, que ya se explica).
+    study_blockers: list[str] = field(default_factory=list)
+    study_blocker_reason: str | None = None
     # Contexto congelable por la foto diaria (no cambia la puntuación):
     # tesis/valoración/precio tal como estaban al emitir la señal.
     engine_version: str = ENGINE_VERSION
@@ -417,6 +465,11 @@ class Recommendation:
             "confidence_blocks_total": len(DATA_BLOCKS),
             "confidence_cap": self.confidence_cap,
             "confidence_cap_reason": self.confidence_cap_reason,
+            "quality_score": self.quality_score,
+            "completeness_score": self.completeness_score,
+            "score_groups": _score_groups(self.score_components),
+            "study_blockers": list(self.study_blockers),
+            "study_blocker_reason": self.study_blocker_reason,
             "engine_version": self.engine_version,
             "upside_pct": self.upside_pct,
             # Mismo V/P en la otra lectura canónica: el margen de
@@ -546,6 +599,179 @@ def _model_coherence(fair: dict[str, Any] | None) -> dict[str, Any]:
     return out
 
 
+# ------------------------------------------- normalización, dedup y fechas
+
+#: Máximos por bloque: suman 100 y el desglose suma la puntuación.
+SCORE_COMPONENT_MAX = {
+    "valoracion": 35, "tesis": 10, "analistas": 10, "screener": 10,
+    "catalizadores": 10, "noticias": 5, "insider": 5, "institucional": 5,
+    "dca": 5, "cartera": 5,
+}
+#: Bloques de señal (calidad): dicen si la oportunidad parece buena.
+QUALITY_COMPONENTS = ("valoracion", "analistas", "noticias", "insider", "institucional", "dca")
+#: Bloques de presencia/contexto: dicen que hay tesis/screens/catalizadores
+#: o que ya está en cartera, no que la señal sea buena por sí sola.
+CONTEXT_COMPONENTS = ("tesis", "screener", "catalizadores", "cartera")
+
+
+def _score_groups(components: dict[str, int]) -> dict[str, dict[str, int]]:
+    """Señal frente a contexto dentro del total, con sus máximos."""
+    def group(names: tuple[str, ...]) -> dict[str, int]:
+        points = sum(max(0, min(SCORE_COMPONENT_MAX[n], int(components.get(n) or 0))) for n in names)
+        maximum = sum(SCORE_COMPONENT_MAX[n] for n in names)
+        return {"points": points, "max": maximum,
+                "score": round(100 * points / maximum) if maximum else 0}
+    return {"calidad": group(QUALITY_COMPONENTS), "contexto": group(CONTEXT_COMPONENTS)}
+
+
+def _fix_known_typos(text: str) -> str:
+    """Erratas de datos conocidas que no deben llegar a la vista."""
+    return re.sub(r"\bNASDAW\b", "NASDAQ", text, flags=re.IGNORECASE)
+
+
+def _norm_text(value: object) -> str:
+    """Clave de dedup: sin acentos, mayúsculas ni puntuación repetida."""
+    text = _fix_known_typos(str(value or ""))
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(ch for ch in text if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
+def _dedupe_texts(texts: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for text in texts:
+        key = _norm_text(text)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(_fix_known_typos(text))
+    return out
+
+
+def _dedupe_citations(cites: list[SourceCitation]) -> list[SourceCitation]:
+    seen: set[tuple[str, str, str, str]] = set()
+    out: list[SourceCitation] = []
+    for cite in cites:
+        key = (cite.kind, _norm_text(cite.label), _norm_text(cite.detail),
+               _norm_text(cite.url or ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(cite)
+    return out
+
+
+def _parse_day(value: object) -> date | None:
+    """Día ISO real (fecha u hora) o None: texto libre no es una fecha."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value or "").strip()[:10]
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _reference_day(inp: RecommendationInputs) -> date:
+    return _parse_day(inp.reference_date) or date.today()
+
+
+#: Claves/títulos de catalizador en inglés que la vista en castellano no
+#: debe enseñar tal cual (datos ASTS con claves inglesas). Solo se traduce
+#: lo conocido; un título libre pasa como viene.
+_CATALYST_LABEL_ES = {
+    "earnings": "Resultados", "earnings_date": "Resultados",
+    "next_earnings": "Próximos resultados", "dividend": "Dividendo",
+    "ex_dividend": "Fecha ex-dividendo", "filing_deadline": "Plazo de informe",
+    "corporate_action": "Acción corporativa", "split": "Split",
+    "reverse_split": "Contrasplit", "conference": "Conferencia",
+    "investor_day": "Día del inversor", "product_launch": "Lanzamiento de producto",
+    "clinical_trial": "Ensayo clínico", "fda_decision": "Decisión de la FDA",
+    "contract": "Contrato", "launch": "Lanzamiento",
+}
+_CATALYST_TITLE_ES = {
+    "earnings": "Resultados", "quarterly earnings": "Resultados trimestrales",
+    "earnings release": "Resultados", "dividend payment": "Pago de dividendo",
+    "ex dividend date": "Fecha ex-dividendo",
+}
+
+
+def _catalyst_label(cat: dict[str, Any], *, english: bool) -> str:
+    raw = str(cat.get("title") or cat.get("name") or cat.get("type") or "catalizador").strip()
+    raw = _fix_known_typos(raw)
+    if english:
+        return raw
+    key = _norm_text(raw).replace(" ", "_")
+    if key in _CATALYST_LABEL_ES:
+        return _CATALYST_LABEL_ES[key]
+    return _CATALYST_TITLE_ES.get(_norm_text(raw), raw)
+
+
+def _upcoming_catalysts(inp: RecommendationInputs) -> tuple[list[dict[str, Any]], int]:
+    """Catalizadores futuros fechados, deduplicados y en orden cronológico.
+
+    Devuelve también cuántos se descartaron por pasados o sin fecha: se
+    declaran, no desaparecen en silencio ni puntúan como «próximos».
+    """
+    today = _reference_day(inp)
+    seen: set[tuple[str, str]] = set()
+    kept: list[tuple[date, int, dict[str, Any]]] = []
+    dropped = 0
+    for index, cat in enumerate(inp.catalysts):
+        if not isinstance(cat, dict):
+            dropped += 1
+            continue
+        day = _parse_day(cat.get("date") or cat.get("event_date") or cat.get("as_of"))
+        if day is None or day < today:
+            dropped += 1
+            continue
+        key = (_norm_text(cat.get("type") or cat.get("title") or cat.get("name")),
+               day.isoformat())
+        # Mismo tipo y fecha con otro id/título es el mismo evento.
+        title_key = (_norm_text(cat.get("title") or cat.get("name") or cat.get("type")),
+                     day.isoformat())
+        if key in seen or title_key in seen:
+            continue
+        seen.add(key)
+        seen.add(title_key)
+        kept.append((day, index, cat))
+    kept.sort(key=lambda item: (item[0], item[1]))
+    return [cat for _day, _i, cat in kept], dropped
+
+
+def _unique_news(inp: RecommendationInputs) -> list[dict[str, Any]]:
+    seen: set[tuple[str, str, str]] = set()
+    out: list[dict[str, Any]] = []
+    for item in inp.news:
+        if not isinstance(item, dict):
+            continue
+        title = str(item.get("title") or item.get("summary") or "").strip()
+        if not title:
+            continue
+        key = (_norm_text(title), _norm_text(item.get("url") or item.get("date") or ""),
+               _norm_text(item.get("impact_direction") or ""))
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+    return out
+
+
+def _unique_names(names: list[str]) -> list[str]:
+    seen: set[str] = set()
+    out: list[str] = []
+    for name in names:
+        text = _fix_known_typos(str(name).strip())
+        key = _norm_text(text)
+        if text and key not in seen:
+            seen.add(key)
+            out.append(text)
+    return out
+
+
 #: Recomendaciones de analistas que no son una señal positiva (es/en).
 NEGATIVE_ANALYST_TERMS = (
     "vender",
@@ -595,19 +821,11 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
         comps["analistas"] = 0
     # Duplicados no puntúan: el mismo screen/catalizador repetido cuatro
     # veces no es cuatro coincidencias.
-    comps["screener"] = _count_points(
-        len({str(m).strip().lower() for m in inp.screener_matches if str(m).strip()})
-    )
-    catalyst_keys = {
-        (
-            str(c.get("id") or c.get("title") or c.get("name") or c.get("date") or "").strip().lower()
-            or repr(sorted((str(k), str(v)) for k, v in c.items()))
-        )
-        if isinstance(c, dict) else str(c).strip().lower()
-        for c in inp.catalysts
-    }
-    comps["catalizadores"] = _count_points(len({k for k in catalyst_keys if k}))
-    directions = [str(n.get("impact_direction", "")).lower() for n in inp.news]
+    comps["screener"] = _count_points(len(_unique_names(inp.screener_matches)))
+    # Solo catalizadores futuros fechados y únicos: uno pasado (ASTS
+    # jul/abr leído en diciembre) no es señal de nada próximo.
+    comps["catalizadores"] = _count_points(len(_upcoming_catalysts(inp)[0]))
+    directions = [str(n.get("impact_direction", "")).lower() for n in _unique_news(inp)]
     if any(d in POSITIVE_IMPACTS for d in directions):
         comps["noticias"] = 5
     elif any(d not in NEGATIVE_IMPACTS for d in directions):
@@ -662,11 +880,11 @@ def _present_blocks(inp: RecommendationInputs) -> set[str]:
         and inp.analyst_target_mean > 0
     ) or inp.analyst_recommendation:
         present.add("analysts")
-    if any(str(m).strip() for m in inp.screener_matches):
+    if _unique_names(inp.screener_matches):
         present.add("screener")
-    if inp.catalysts:
+    if _upcoming_catalysts(inp)[0]:
         present.add("catalysts")
-    if inp.news:
+    if _unique_news(inp):
         present.add("news")
     if (
         inp.insider_buys is not None
@@ -744,14 +962,17 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             "scenario_range": coherence["scenario_range"],
             "model_discrepancy": coherence["discrepancy"],
         }
+        fv_when = str(fair_value.get("as_of") or "")[:10]
         fv_label = (
             f"Valor justo {fair_value['value']} {fair_value.get('currency') or ''} "
-            f"(fuente: {fair_value.get('source') or 'SIN_DATOS'}, regla: {fair_value.get('rule') or 'SIN_DATOS'})"
+            f"(fuente: {fair_value.get('source') or 'SIN_DATOS'}, regla: {fair_value.get('rule') or 'SIN_DATOS'}, "
+            f"{'a ' + fv_when if fv_when else 'sin fecha declarada'})"
             if not english
             else f"Fair value {fair_value['value']} {fair_value.get('currency') or ''} "
-            f"(source: {fair_value.get('source') or 'NO_DATA'}, rule: {fair_value.get('rule') or 'NO_DATA'})"
+            f"(source: {fair_value.get('source') or 'NO_DATA'}, rule: {fair_value.get('rule') or 'NO_DATA'}, "
+            f"{'as of ' + fv_when if fv_when else 'no declared date'})"
         )
-        sources.append(SourceCitation(kind="valor_justo", label="fair_value_service.resolve_fair_values", detail=fv_label))
+        sources.append(SourceCitation(kind="valor_justo", label="fair_value_service.resolve_fair_values", detail=fv_label, as_of=fv_when or None))
         why.append(fv_label)
         if fair_value["stale"]:
             risks.append(
@@ -784,10 +1005,13 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 "evaluable without a dated FX rate and no percentage is published."
             )
         if not inp.fair_value_publishable:
+            reason = _fix_known_typos(str(fair_value.get("reason") or "").strip())
             risks.append(
                 "El valor justo no es publicable (orientativo): no debe leerse como precio objetivo."
+                + (f" Motivo: {reason}" if reason else " Sin motivo declarado por el servicio de valoración.")
                 if not english
                 else "The fair value is not publishable (indicative): do not read it as a price target."
+                + (f" Reason: {reason}" if reason else " No reason declared by the valuation service.")
             )
         if coherence["discrepancy"]:
             rng = coherence["scenario_range"]
@@ -826,12 +1050,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         currency_suffix = f" {inp.price_currency}" if inp.price_currency else ""
         price_label = (
             f"Precio {inp.price}{currency_suffix} (fuente: {inp.price_source or 'SIN_DATOS'}"
-            f"{', a ' + str(inp.price_as_of) if inp.price_as_of else ''})"
+            f"{', a ' + str(inp.price_as_of) if inp.price_as_of else ', sin fecha de sesión declarada'})"
             if not english
             else f"Price {inp.price}{currency_suffix} (source: {inp.price_source or 'NO_DATA'}"
-            f"{', as of ' + str(inp.price_as_of) if inp.price_as_of else ''})"
+            f"{', as of ' + str(inp.price_as_of) if inp.price_as_of else ', no declared session date'})"
         )
-        sources.append(SourceCitation(kind="precio", label="cached_market_data.get_latest_price", detail=price_label))
+        sources.append(SourceCitation(kind="precio", label="cached_market_data.get_latest_price", detail=price_label, as_of=str(inp.price_as_of)[:10] if inp.price_as_of else None))
         why.append(price_label)
 
     upside = inp.upside_pct
@@ -852,7 +1076,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
 
     if inp.thesis_version is not None:
         thesis_label = _thesis_label(inp, english=english)
-        sources.append(SourceCitation(kind="tesis", label="ThesisVersion", detail=thesis_label))
+        sources.append(SourceCitation(kind="tesis", label="ThesisVersion", detail=thesis_label, as_of=str(inp.thesis_as_of)[:10] if inp.thesis_as_of else None))
         why.append(thesis_label)
 
     if inp.analyst_target_mean is not None or inp.analyst_recommendation:
@@ -860,37 +1084,58 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             f"Objetivo medio de analistas: {inp.analyst_target_mean}"
             + (f" ({inp.analyst_count} analistas)" if inp.analyst_count else "")
             + (f", recomendación: {inp.analyst_recommendation}" if inp.analyst_recommendation else "")
+            + (f", a {str(inp.analyst_as_of)[:10]}" if inp.analyst_as_of else ", sin fecha declarada")
             if not english
             else f"Analyst mean target: {inp.analyst_target_mean}"
             + (f" ({inp.analyst_count} analysts)" if inp.analyst_count else "")
             + (f", recommendation: {inp.analyst_recommendation}" if inp.analyst_recommendation else "")
+            + (f", as of {str(inp.analyst_as_of)[:10]}" if inp.analyst_as_of else ", no declared date")
         )
-        sources.append(SourceCitation(kind="analistas", label="analyst_targets_service", detail=detail))
+        sources.append(SourceCitation(kind="analistas", label="analyst_targets_service", detail=detail, as_of=str(inp.analyst_as_of)[:10] if inp.analyst_as_of else None))
         why.append(detail)
 
-    for name in inp.screener_matches:
+    for name in _unique_names(inp.screener_matches):
         sources.append(SourceCitation(kind="screener", label="SavedScreenMatch", detail=f"El ticker casa el screen guardado «{name}»." if not english else f"The ticker matches the saved screen “{name}”."))
         why.append(f"Casa el screen guardado «{name}»." if not english else f"Matches the saved screen “{name}”.")
-    for cat in inp.catalysts:
-        label = str(cat.get("title") or cat.get("type") or "catalizador")
-        when = str(cat.get("date") or "")
+    upcoming, dropped_catalysts = _upcoming_catalysts(inp)
+    for cat in upcoming:
+        label = _catalyst_label(cat, english=english)
+        day = _parse_day(cat.get("date") or cat.get("event_date") or cat.get("as_of"))
+        when = day.isoformat() if day else ""
         detail = f"{label} ({when})" if when else label
-        sources.append(SourceCitation(kind="catalizador", label="catalyst_calendar_service.build_catalysts", detail=detail))
+        sources.append(SourceCitation(kind="catalizador", label="catalyst_calendar_service.build_catalysts", detail=detail, as_of=when or None))
         why.append(f"Catalizador próximo: {detail}." if not english else f"Upcoming catalyst: {detail}.")
-    for item in inp.news:
+    if dropped_catalysts:
+        risks.append(
+            f"{dropped_catalysts} catalizador(es) pasado(s) o sin fecha no cuentan como próximos: "
+            "no puntúan ni completan el bloque de catalizadores."
+            if not english
+            else f"{dropped_catalysts} past or undated catalyst(s) do not count as upcoming: "
+            "they score no points and do not complete the catalysts block."
+        )
+    for item in _unique_news(inp):
         title = str(item.get("title") or item.get("summary") or "")
         if not title:
             continue
+        news_day = _parse_day(item.get("date") or item.get("published_at") or item.get("as_of"))
+        news_when = news_day.isoformat() if news_day else None
         sources.append(
             SourceCitation(
                 kind="noticia",
                 label=str(item.get("source") or "NewsEvent"),
-                detail=title,
+                detail=f"{title} ({news_when})" if news_when else f"{title} (sin fecha declarada)" if not english else f"{title} (no declared date)",
                 url=str(item["url"]) if item.get("url") else None,
+                as_of=news_when,
+                period=str(item["period"]) if item.get("period") else None,
             )
         )
-        why.append(f"Noticia: {title}." if not english else f"News: {title}.")
-    negative_news = [n for n in inp.news if str(n.get("impact_direction", "")).lower() in NEGATIVE_IMPACTS]
+        why.append(
+            f"Noticia ({news_when}): {title}." if news_when and not english
+            else f"News ({news_when}): {title}." if news_when
+            else f"Noticia (sin fecha declarada): {title}." if not english
+            else f"News (no declared date): {title}."
+        )
+    negative_news = [n for n in _unique_news(inp) if str(n.get("impact_direction", "")).lower() in NEGATIVE_IMPACTS]
     if negative_news:
         risks.append(
             f"Hay {len(negative_news)} noticia(s) de impacto negativo en los datos consultados."
@@ -903,23 +1148,25 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             if not english
             else "The analyst recommendation is to sell or reduce."
         )
-    for entry in inp.entry_alerts:
+    for entry in _unique_names(inp.entry_alerts):
         sources.append(SourceCitation(kind="alerta", label="entry_level_alerts / ResearchAlert", detail=entry))
         why.append(f"Alerta: {entry}." if not english else f"Alert: {entry}.")
 
     if inp.insider_buys is not None or inp.insider_sells is not None:
         detail = (
-            f"Insiders (Form 4): {inp.insider_buys or 0} compras, {inp.insider_sells or 0} ventas."
+            f"Insiders (Form 4): {inp.insider_buys or 0} compras, {inp.insider_sells or 0} ventas"
+            f" ({inp.insider_period or 'sin periodo declarado'})."
             if not english
-            else f"Insiders (Form 4): {inp.insider_buys or 0} buys, {inp.insider_sells or 0} sells."
+            else f"Insiders (Form 4): {inp.insider_buys or 0} buys, {inp.insider_sells or 0} sells"
+            f" ({inp.insider_period or 'no declared period'})."
         )
-        sources.append(SourceCitation(kind="insider", label="InsiderTransaction", detail=detail))
+        sources.append(SourceCitation(kind="insider", label="InsiderTransaction", detail=detail, period=inp.insider_period))
         why.append(detail)
         if (inp.insider_sells or 0) > (inp.insider_buys or 0):
             risks.append(
-                "Las ventas de insiders superan a las compras en el periodo consultado."
+                f"Las ventas de insiders superan a las compras ({inp.insider_period or 'sin periodo declarado'})."
                 if not english
-                else "Insider sells outweigh buys in the queried period."
+                else f"Insider sells outweigh buys ({inp.insider_period or 'no declared period'})."
             )
     if inp.institutional_note:
         sources.append(SourceCitation(kind="institucional_13f", label="brain_13f_tools / ManagerHolding", detail=inp.institutional_note))
@@ -1010,6 +1257,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                     kind="expertos",
                     label="expert_team (veredicto persistido)" if not english else "expert_team (stored verdict)",
                     detail=detail,
+                    as_of=when or None,
                 )
             )
         elif ev.get("judge_timed_out"):
@@ -1101,6 +1349,15 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             _apply_cap(0.6, "estimated_inputs")
     components = _score_components(inp)
     present_blocks = [b for b in DATA_BLOCKS if b in present]
+    # Calidad (señal) y completitud (cobertura) por separado: el total y la
+    # «confianza» mezclaban ambas y una fila completa pero floja leía como
+    # buena, o una señal fuerte con huecos como mala sin decir por qué.
+    quality_score = _score_groups(components)["calidad"]["score"]
+    completeness_score = round(100 * len(present) / len(DATA_BLOCKS))
+    why = _dedupe_texts(why)
+    risks = _dedupe_texts(risks)
+    invalidators = _dedupe_texts(invalidators)
+    sources = _dedupe_citations(sources)
 
     # Sin valor justo no hay recomendación: fail-closed.
     if fair_value is None:
@@ -1120,7 +1377,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             fair_value=None,
             price=inp.price,
             what=no_fv,
-            why=[no_fv, *why] if why else [no_fv],
+            why=_dedupe_texts([no_fv, *why]),
             risks=risks,
             invalidators=invalidators,
             sources=sources,
@@ -1132,6 +1389,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             confidence_blocks_present=present_blocks,
             confidence_cap=confidence_cap,
             confidence_cap_reason=confidence_cap_reason,
+            quality_score=None,
+            completeness_score=completeness_score,
+            study_blockers=["no_fair_value"],
+            study_blocker_reason=no_fv,
             thesis_version=inp.thesis_version,
             thesis_status=inp.thesis_status,
             thesis_as_of=inp.thesis_as_of,
@@ -1141,34 +1402,88 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     score = int(sum(components.values()))
     score = max(0, min(100, score))
 
-    # Un valor justo desactualizado, no publicable o fuera de la banda de
-    # plausibilidad nunca permite «estudiar»: el tope es «vigilar», con aviso.
-    fair_value_capped = bool(
-        fair_value["stale"]
-        or not inp.fair_value_publishable
-        or fair_value.get("plausible") is False
-        or coherence["discrepancy"]
-    )
-    capped_from_study = False
-    # Corroboración: puntos que no vienen de la valoración. Sin ella, un
-    # potencial alto solo (35) más presencia suelta llegaba a «estudiar»
-    # por completitud; con ella hacen falta señales de otros bloques.
+    # Puerta única y embudo coherentes: «estudiar» si y solo si ningún
+    # filtro bloquea, en el mismo orden que pinta la vista (publicable →
+    # vigente → plausible → discrepancia entre modelos → divisa →
+    # potencial → puntuación/corroboración → cobertura). Umbrales rec-v3:
+    # puntuación >= STUDY_SCORE_MIN (50) y corroboración >=
+    # STUDY_CORROBORATION_MIN (15 puntos fuera de valoración; sin ella, un
+    # potencial alto solo más presencia suelta llegaba a «estudiar» por
+    # completitud). Antes un valor no publicable o con modelos
+    # discrepantes y puntuación alta se leía «vigilar» genérico y el
+    # potencial orientativo de otra superficie (+88…+197 %) parecía un
+    # fallo del motor; ahora el primer bloqueo va en llano en ``what``.
+    # Detrás de la puerta el upside es None por diseño: el motivo de tope
+    # sale igual aunque la puntuación ya no diera «estudiar».
     corroboration = sum(
         points for block, points in components.items() if block != "valoracion"
     )
-    # Detrás de la puerta el upside es None por diseño: el aviso de tope
-    # debe salir igual si puntuación/confianza habrían dado «estudiar».
-    if (
-        score >= STUDY_SCORE_MIN
-        and corroboration >= STUDY_CORROBORATION_MIN
-        and confidence >= 0.5
-        and ((upside is not None and upside >= 0.15) or fair_value_capped)
-    ):
-        if fair_value_capped:
-            verdict = "vigilar"
-            capped_from_study = True
-        else:
-            verdict = "estudiar"
+    blockers: list[str] = []
+    if not inp.fair_value_publishable:
+        blockers.append("not_publishable")
+    if fair_value["stale"]:
+        blockers.append("stale")
+    if fair_value.get("plausible") is False:
+        blockers.append("not_plausible")
+    if coherence["discrepancy"]:
+        blockers.append("model_discrepancy")
+    if inp.currency_mismatch:
+        blockers.append("currency_mismatch")
+    if not blockers and (upside is None or upside < 0.15):
+        blockers.append("upside_below_15")
+    if score < STUDY_SCORE_MIN or corroboration < STUDY_CORROBORATION_MIN:
+        blockers.append("score_below_threshold")
+    if confidence < 0.5:
+        blockers.append("confidence_below_50")
+
+    fair_reason = _fix_known_typos(str(fair_value.get("reason") or "").strip())
+    if score < STUDY_SCORE_MIN:
+        score_reason = (
+            f"no llega a «estudiar» porque su puntuación es {score}/100 y se piden {STUDY_SCORE_MIN} "
+            f"(calidad de señal {quality_score}/100, completitud {completeness_score}/100)"
+            if not english else
+            f"it does not reach 'study' because its score is {score}/100 and {STUDY_SCORE_MIN} is required "
+            f"(signal quality {quality_score}/100, completeness {completeness_score}/100)"
+        )
+    else:
+        score_reason = (
+            f"no llega a «estudiar» porque su corroboración fuera de la valoración es "
+            f"{corroboration} puntos y se piden {STUDY_CORROBORATION_MIN} "
+            f"(calidad de señal {quality_score}/100, completitud {completeness_score}/100)"
+            if not english else
+            f"it does not reach 'study' because its corroboration outside valuation is "
+            f"{corroboration} points and {STUDY_CORROBORATION_MIN} is required "
+            f"(signal quality {quality_score}/100, completeness {completeness_score}/100)"
+        )
+    blocker_text = {
+        "not_publishable": (
+            "no llega a «estudiar» porque su valoración todavía es orientativa, no publicable"
+            + (f" ({fair_reason})" if fair_reason else "")
+            + "; el potencial que se vea en otra pantalla es orientativo y no cuenta hasta publicarla"
+            if not english else
+            "it does not reach 'study' because its valuation is still indicative, not publishable"
+            + (f" ({fair_reason})" if fair_reason else "")
+            + "; any upside shown elsewhere is indicative and does not count until it is published"
+        ),
+        "stale": ("no llega a «estudiar» porque su valoración está desactualizada"
+                  if not english else "it does not reach 'study' because its valuation is stale"),
+        "not_plausible": ("no llega a «estudiar» porque el valor estimado se aleja demasiado del precio para fiarse"
+                          if not english else "it does not reach 'study' because the estimated value is too far from the price to trust"),
+        "model_discrepancy": ("no llega a «estudiar» porque los modelos discrepan: la cifra canónica cae fuera de su propio rango de escenarios"
+                              if not english else "it does not reach 'study' because the models disagree: the canonical figure falls outside its own scenario range"),
+        "currency_mismatch": ("no llega a «estudiar» porque valor justo y precio están en divisas no comparables"
+                              if not english else "it does not reach 'study' because fair value and price are in non-comparable currencies"),
+        "upside_below_15": (f"no llega a «estudiar» porque el potencial estimado ({_fmt_pct(upside)}) es menor del 15 %"
+                            if not english else f"it does not reach 'study' because the estimated upside ({_fmt_pct(upside)}) is below 15%"),
+        "score_below_threshold": score_reason,
+        "confidence_below_50": (f"no llega a «estudiar» porque solo hay {len(present)} de {len(DATA_BLOCKS)} bloques de datos"
+                                if not english else
+                                f"it does not reach 'study' because only {len(present)} of {len(DATA_BLOCKS)} data blocks are present"),
+    }
+    study_blocker_reason = blocker_text[blockers[0]] if blockers else None
+
+    if not blockers:
+        verdict = "estudiar"
     elif score >= 40:
         verdict = "vigilar"
     else:
@@ -1177,29 +1492,26 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     if verdict == "estudiar":
         what = (
             f"Estudiar {ticker} en profundidad: potencial del {_fmt_pct(upside)} frente al valor justo, "
-            f"puntuación {score}/100 y confianza {confidence:.0%}."
+            f"puntuación {score}/100 (calidad de señal {quality_score}/100, completitud {completeness_score}/100)."
             if not english
-            else f"Study {ticker} in depth: {_fmt_pct(upside)} upside vs fair value, score {score}/100, confidence {confidence:.0%}."
+            else f"Study {ticker} in depth: {_fmt_pct(upside)} upside vs fair value, score {score}/100 "
+            f"(signal quality {quality_score}/100, completeness {completeness_score}/100)."
         )
     elif verdict == "vigilar":
         what = (
-            f"Vigilar {ticker}: puntuación {score}/100 y confianza {confidence:.0%}; "
-            "hay señales, pero no bastan para priorizar su estudio ahora."
+            f"Vigilar {ticker}: puntuación {score}/100 (calidad de señal {quality_score}/100, "
+            f"completitud {completeness_score}/100); {study_blocker_reason}."
             if not english
-            else f"Watch {ticker}: score {score}/100, confidence {confidence:.0%}; there are signals, but not enough to prioritise studying it now."
+            else f"Watch {ticker}: score {score}/100 (signal quality {quality_score}/100, "
+            f"completeness {completeness_score}/100); {study_blocker_reason}."
         )
     else:
         what = (
-            f"{ticker} no es prioritaria ahora: puntuación {score}/100 y confianza {confidence:.0%}."
+            f"{ticker} no es prioritaria ahora: puntuación {score}/100 (calidad de señal "
+            f"{quality_score}/100, completitud {completeness_score}/100); {study_blocker_reason}."
             if not english
-            else f"{ticker} is not a priority now: score {score}/100, confidence {confidence:.0%}."
-        )
-
-    if capped_from_study:
-        what += (
-            " Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad, o discrepa de su propio rango de escenarios, así que el veredicto se limita a vigilar."
-            if not english
-            else " Notice: the fair value is stale, not publishable or outside the plausibility band, or it disagrees with its own scenario range, so the verdict is capped at watch."
+            else f"{ticker} is not a priority now: score {score}/100 (signal quality "
+            f"{quality_score}/100, completeness {completeness_score}/100); {study_blocker_reason}."
         )
 
     return Recommendation(
@@ -1223,6 +1535,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         confidence_blocks_present=present_blocks,
         confidence_cap=confidence_cap,
         confidence_cap_reason=confidence_cap_reason,
+        quality_score=quality_score,
+        completeness_score=completeness_score,
+        study_blockers=blockers,
+        study_blocker_reason=study_blocker_reason,
         thesis_version=inp.thesis_version,
         thesis_status=inp.thesis_status,
         thesis_as_of=inp.thesis_as_of,
@@ -1656,6 +1972,8 @@ def build_inputs(
                 inp.analyst_recommendation = str(analyst["recommendation"])
             if analyst.get("count") is not None:
                 inp.analyst_count = int(analyst["count"])
+            if analyst.get("as_of"):
+                inp.analyst_as_of = str(analyst["as_of"])
         except (TypeError, ValueError):
             logger.warning("recommendations: consenso de analistas inválido para %s", ticker)
 

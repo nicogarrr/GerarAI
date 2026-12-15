@@ -89,7 +89,8 @@
     "blockerScore": "Pasa la valoración, pero su puntuación total es {score}/100 y «estudiar» pide 50 con al menos 15 puntos de otros bloques (tesis publicada, catalizadores, analistas): le faltan señales que corroboren el potencial. Siguiente paso: vigilarla.",
     "blockerConfidence": "Por qué no llega a «estudiar»: la cobertura de datos no llega al 50 %, faltan bloques para fiarse del veredicto.",
     "blockerModelDiscrepancy": "Por qué no llega a «estudiar»: los modelos discrepan, la cifra canónica cae fuera de su propio rango de escenarios. Siguiente paso: abrir la ficha y contrastar qué modelo manda antes de priorizarla.",
-    "blockerIncoherent": "Los datos de esta fila no cuadran entre sí, así que no se presenta como oportunidad. Siguiente paso: abrir la ficha y contrastarla."
+    "blockerIncoherent": "Los datos de esta fila no cuadran entre sí, así que no se presenta como oportunidad. Siguiente paso: abrir la ficha y contrastarla.",
+    "qualityCompleteness": "Calidad de señal {quality}/100 · Completitud {completeness}/100 (datos presentes, no probabilidad de acierto)"
   },
   "scoreBlocks": {
     "analistas": "Analistas",
