@@ -12,6 +12,7 @@ import { Panel } from '@/components/ui/panel';
 import BaseCurrencyForm from '@/components/settings/BaseCurrencyForm';
 import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
+import { InvestorProfileSettings } from '@/components/research/InvestorProfilePanel';
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
 import TextSizeForm from '@/components/settings/TextSizeForm';
@@ -71,6 +72,9 @@ export default async function SettingsProfilePage() {
       </Panel>
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
+      </Panel>
+      <Panel id="perfil-inversor" className="scroll-mt-24" title={t('research.investorProfile.title')} description={t('research.investorProfile.description')}>
+        <InvestorProfileSettings />
       </Panel>
       <Panel title={t('settings.privacyDefaults.title')} description={t('settings.privacyDefaults.description')}>
         <ul className="grid gap-2 text-sm leading-6 text-gray-300">
