@@ -331,6 +331,12 @@ def score_snapshot(
     return {"entry_status": "ok", "horizons": horizons}
 
 
+def _snapshot_key(row: RecommendationSnapshot) -> tuple[str, Any]:
+    """Identidad de una foto: empresa (ticker) y día, como al grabarla."""
+    ticker_key = (row.ticker or "").strip().upper() or f"company:{row.company_id}"
+    return (ticker_key, row.snapshot_date)
+
+
 def _outcome(horizons: list[dict[str, Any]]) -> tuple[str, bool]:
     if any(h.get("status") == "matured" for h in horizons):
         return "measured", True
@@ -455,7 +461,7 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
         "status": "partial" if errors else "ok",
         "today": today.isoformat(),
         # Fotos únicas empresa/día: un duplicado no infla el conteo.
-        "snapshots": len(seen_snapshots),
+        "snapshots": len({_snapshot_key(r) for r in rows}),
         "open": len(open_rows),
         "updated": updated,
         "unchanged": unchanged,
@@ -584,8 +590,7 @@ def recommendation_history(db: Session) -> dict[str, Any]:
         # Una foto por empresa y día también al leer: una fila duplicada
         # (mismo ticker con otro company_id, o reintento) no duplica la
         # muestra; gana la primera señal del día, como al grabar.
-        ticker_key = (row.ticker or "").strip().upper() or f"company:{row.company_id}"
-        snapshot_key = (ticker_key, row.snapshot_date)
+        snapshot_key = _snapshot_key(row)
         if snapshot_key in seen_snapshots:
             continue
         seen_snapshots.add(snapshot_key)
@@ -642,7 +647,8 @@ def recommendation_history(db: Session) -> dict[str, Any]:
     first_day = min((r.snapshot_date for r in rows), default=None)
     return {
         "status": status,
-        "snapshots": len(rows),
+        # Una foto por empresa y día: el duplicado no infla el conteo.
+        "snapshots": len(seen_snapshots),
         "first_snapshot_date": first_day.isoformat() if first_day else None,
         "last_snapshot_date": (
             max(r.snapshot_date for r in rows).isoformat() if rows else None
