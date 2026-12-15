@@ -327,7 +327,10 @@
         "paperClosed": "Closed",
         "paperAvgPnl": "Average PnL",
         "paperWinRate": "Win rate",
-        "paperNoData": "N/D"
+        "paperNoData": "N/D",
+        "marketCounts": "{withData} of {total} coins with Kraken data{without}",
+        "marketCountsWithout": " · {count} with no data",
+        "signalsCounts": "{vigentes} live signals of {total} recorded · Kraken and OKX sources"
     },
     "horizon": {
         "title": "Shortcuts for your horizon",
@@ -423,7 +426,11 @@
             "plan": "Plan",
             "dca": "DCA",
             "taxes": "Taxes"
-        }
+        },
+        "mixedAsOf": "Different dates per indicator: from {earliest} to {latest}. Each row carries its own; this is not a single-day snapshot.",
+        "fxConversion": "At this reference rate: €100 = ${eur100} · $100 = €{usd100}. This is the ECB daily reference; the intraday EUR/USD in the Currencies tab may differ.",
+        "officialMacroCounts": "{indicators} indicators from {sources} official sources",
+        "officialMacroSourceCounts": "{count} indicators"
     },
     "hoy": {
         "metaTitle": "Today",
@@ -449,7 +456,9 @@
         "sesion": "Session of {date} (Madrid time): only indices from that session are included",
         "otraSesion": "{count} indices from another session are left out of the median",
         "sinDatos": "No index has a measurable change yet this session. The reading will appear as soon as the provider publishes quotes with a reference close.",
-        "verMercados": "See all markets"
+        "verMercados": "See all markets",
+        "planosDetalle": "Up {suben} · down {bajan} · unchanged {planos} · measured {medidos}",
+        "fuente": "Source: Yahoo Finance quotes, the same as in Markets."
     },
     "resumenes": {
         "metaTitle": "Session briefings",
@@ -486,7 +495,11 @@
         "iaVuelve": "It returns on {date}.",
         "iaError": "The write-up could not be generated. Please try again later.",
         "iaFuentes": "Sources cited: {count}",
-        "verHoy": "See today's pulse"
+        "verHoy": "See today's pulse",
+        "llano": "In plain terms: {tono}. {suben} of {medidos} indices are up and the session median is {mediana}. The full detail is right below, one tap away.",
+        "verDetalle": "See full detail",
+        "sesion": "Session of {date} (Madrid time)",
+        "otraSesion": "{count} indices from another session are left out"
     },
     "provenance": {
         "label": "Price time and source",
