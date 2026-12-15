@@ -409,8 +409,8 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
     breaker de cuota (abierto hasta el reset/Retry-After del proveedor).
     Tenants con clave propia (BYOK): su consumo es cosa de su proveedor.
 
-    Gemini unico (produccion desde 2026-12-15): solo viaja la pata de
-    Gemini. Pintar OpenCode Go/free como «Desactivado» junto a un subtitulo
+    Modo explicito Gemini unico (LLM_PROVIDER=gemini): solo viaja la pata
+    de Gemini. Pintar OpenCode Go/free como «Desactivado» junto a un subtitulo
     de cadena Go->free->Gemini describia una cadena que ya no responde, y
     el contador de Gemini se separa por modelo porque su tope gratuito
     publicado es por modelo y sobre la clave compartida de la plataforma
