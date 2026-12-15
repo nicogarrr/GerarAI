@@ -389,14 +389,24 @@ async function valuationV1(ctx, list) {
 function valuationRow(ticker, data) {
     if (!data || data.error) return { ticker, estado: data?.error ?? 'sin datos' };
     const t = data.thesis ?? {};
+    const outputs = Object.fromEntries(
+        (data.model_outputs ?? []).map((o) => [o.scenario, o]),
+    );
+    const pick = (...names) => {
+        for (const name of names) {
+            if (outputs[name]?.value_per_share != null) return outputs[name].value_per_share;
+        }
+        return null;
+    };
     return {
         ticker,
         precio: t.current_price ?? null,
-        bajista: t.bear_value ?? null,
-        base: t.base_value ?? null,
-        alcista: t.bull_value ?? null,
+        bajista: t.bear_value ?? pick('bear', 'pesimista', 'downside'),
+        base: t.base_value ?? pick('base', 'central'),
+        alcista: t.bull_value ?? pick('bull', 'optimista', 'upside'),
         esperado: t.expected_value ?? null,
-        margen_seguridad: t.margin_of_safety ?? null,
+        margen_seguridad:
+            t.margin_of_safety ?? outputs.base?.margin_of_safety ?? null,
         moneda: data.currency ?? null,
     };
 }
