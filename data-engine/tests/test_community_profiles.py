@@ -546,3 +546,40 @@ def test_copy_community_library_list_by_id_without_token(api, sessions):
                actor="account-b", alias="norte").status_code == 404
     assert api("/api/community/lists/999999/copy", {},
                actor="account-b", alias="norte").status_code == 404
+
+
+def test_released_alias_parks_without_disclosing_profile_id_or_listing_old_profile(api, sessions):
+    from app.models import CommunityProfile
+
+    _seed(api, sessions)
+    assert _opt_in(api).status_code == 200
+    opened = api("/api/community/profile/me", {"bio": "Cuenta nueva", "profile_public": True},
+                 actor="account-b", alias="luz_3", method="PUT")
+    assert opened.status_code == 200
+    with sessions() as db:
+        old = db.scalar(sa.select(CommunityProfile).where(CommunityProfile.user_id == "account-a"))
+        assert old.username.startswith("~") and old.username != f"~{old.id}"
+    discover = api("/api/community/profiles", actor="account-c", alias="norte").json()
+    assert [profile["username"] for profile in discover["profiles"]] == ["luz_3"]
+    restored = api("/api/community/profile/me", actor="account-a", alias="luz_nueva").json()
+    assert restored["username"] == "luz_nueva" and restored["portfolio_public"] is True
+
+
+def test_failed_alias_claim_does_not_commit_parking_of_previous_profile(api, sessions, monkeypatch):
+    from app.services import community_profiles
+
+    _seed(api, sessions)
+    assert _opt_in(api).status_code == 200
+    original = community_profiles._sync_author_username
+
+    def fail_claim(db, tenant_id, user_id, username, **kwargs):
+        if user_id == "account-b":
+            raise sa.exc.IntegrityError("synthetic constraint", {}, RuntimeError("fixture"))
+        return original(db, tenant_id, user_id, username, **kwargs)
+
+    monkeypatch.setattr(community_profiles, "_sync_author_username", fail_claim)
+    denied = api("/api/community/profile/me", {"bio": "No publicada", "profile_public": True},
+                 actor="account-b", alias="luz_3", method="PUT")
+    assert denied.status_code == 409
+    existing = api("/api/community/profiles/luz_3", actor="account-c", alias="norte")
+    assert existing.status_code == 200 and existing.json()["bio"] == "Calidad a largo plazo"
