@@ -378,3 +378,44 @@ def test_document_ids_file_se_suma_a_los_ids_y_deduplica(tmp_path: Path) -> None
     ids_file.write_text("2\n1\n2\n\n", encoding="utf-8")
     args = type("Args", (), {"document_id": [3], "document_ids_file": str(ids_file)})()
     assert SCRIPT._document_ids(args) == (3, 2, 1)
+
+
+def test_migration_selection_excludes_pending_and_superseded_even_when_pinned():
+    with _db(_engine()) as db:
+        _document(db, document_id=1)
+        _document(db, document_id=2, metadata={"upload": {"is_latest": False}})
+        pending = _document(db, document_id=3)
+        pending.status = "pending"
+        db.commit()
+        selected = select_legacy_documents(db, tenant_id=2, document_ids=(1, 2, 3))
+        assert [doc.id for doc in selected] == [1]
+
+
+def test_verify_migration_does_not_attest_an_empty_corpus():
+    with _db(_engine()) as db:
+        result = verify_migration(db, tenant_id=2, store=_store(), documents=[])
+        assert result["match"] is False
+        assert "no hay documentos" in result["errors"][0]
+
+
+def test_verify_migration_reports_offsetting_source_count_errors():
+    with _db(_engine()) as db:
+        store = _store()
+        first = _document(db, document_id=1, checksum="aa" * 32)
+        second = _document(db, document_id=2, checksum="bb" * 32)
+        for doc in (first, second):
+            _chunks(db, doc, [("Carta con un pasaje suficientemente largo para indexarlo.", None, 1)])
+        summary = migrate_library(db, tenant_id=2, documents=(first, second), store=store,
+                                  embedder=FakeEmbedder(), counter=fake_count, config=CONFIG)
+        assert summary.migrated == 2
+        a, b = db.scalars(select(KnowledgeRagSource).order_by(KnowledgeRagSource.id)).all()
+        a.chunk_count -= 1
+        b.chunk_count += 1
+        a.parent_count -= 1
+        b.parent_count += 1
+        db.commit()
+        result = verify_migration(db, tenant_id=2, store=store, documents=(first, second))
+        assert result["points"] == result["expected_points"]
+        assert result["parents"] == result["expected_parents"]
+        assert result["match"] is False
+        assert len(result["errors"]) == 4

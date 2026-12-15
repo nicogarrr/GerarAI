@@ -332,12 +332,17 @@ partir en shards con `--document-ids-file`; cada documento es idempotente y una
 fuente ya `indexed` se salta. Un fallo por documento se registra y no detiene el
 lote.
 
-Verificacion: `verify_migration` compara cada documento con chunks contra su
-fuente indexada y los contadores declarados (`chunk_count`/`parent_count`)
-contra los puntos reales de Qdrant y las filas de `knowledge_rag_parents`.
-Cualquier descuadre es exit 1.
+La selección solo incluye documentos `ready` cuyo marcador de versión no
+indica que están superados. Por ahora las nuevas subidas quedan en Biblioteca
+legacy/SQL; el corpus v2 de Biblioteca se alimenta por el lote de migración
+revisado. No hacer doble escritura automática hasta conservar el vínculo
+fuente↔documento para retirada, cambio de visibilidad y nueva versión.
 
-Resultados de la corrida de produccion: [pendiente de cerrar].
+La verificación exige un corpus no vacío y coteja padres SQL y puntos Qdrant
+por cada fuente del tenant. Un faltante y un duplicado en fuentes distintas
+no se compensan. Con cualquier descuadre devuelve exit 1. La comprobación
+local con SQLite/Qdrant de test no acredita la corrida de producción ni la
+evaluación de relevancia. Resultados de la corrida de producción: pendientes.
 
 ## Limites declarados
 
