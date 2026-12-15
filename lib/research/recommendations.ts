@@ -74,6 +74,10 @@ export interface RecommendationSource {
   label: string;
   detail?: string;
   url?: string;
+  /** Fecha declarada por la fuente (ISO); ausente = no declarada. */
+  as_of?: string | null;
+  /** Periodo declarado (p. ej. «2026-Q3»); ausente = no declarado. */
+  period?: string | null;
 }
 
 export type RecommendationVerdict = 'estudiar' | 'vigilar' | 'no_prioritaria' | 'sin_base';
@@ -106,6 +110,15 @@ export interface Recommendation {
     | 'stale_fair_value' | 'not_publishable' | 'fair_value_not_plausible'
     | 'model_discrepancy' | 'wide_scenario_range' | 'model_warnings'
     | 'estimated_inputs' | null;
+  /** Calidad de la señal 0-100 (valoración/analistas/noticias/insider/
+   *  institucional/DCA), separada de la completitud de datos. */
+  quality_score?: number | null;
+  /** Completitud 0-100: bloques de datos presentes. No es probabilidad. */
+  completeness_score?: number | null;
+  score_groups?: Record<string, { points: number; max: number; score: number }>;
+  /** Filtros que impiden «estudiar», en orden de embudo. */
+  study_blockers?: string[];
+  study_blocker_reason?: string | null;
   upside_pct: number | null;
   fair_value: {
     value: number | null;
@@ -147,15 +160,29 @@ export interface RecommendationsBatchResponse {
   items: Record<string, Recommendation>;
 }
 
+/** Nota 0-100 declarada y sana, o null: un 9999 cacheado no se pinta. */
+export function saneScore100(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
+    ? Math.round(value)
+    : null;
+}
+
 /** Solo los campos visibles: no enviar al navegador el análisis completo de cada empresa. */
 export function rankingItem(rec: Recommendation) {
   const {
     ticker, verdict, verdict_label, score, score_max, confidence, score_components,
     confidence_blocks_present, confidence_blocks_total, confidence_cap, confidence_cap_reason, upside_pct, what,
+    quality_score, completeness_score, study_blockers, study_blocker_reason,
   } = rec;
   return {
     ticker, verdict, verdict_label, score, score_max, confidence, score_components,
     confidence_blocks_present, confidence_blocks_total, confidence_cap, confidence_cap_reason, upside_pct, what,
+    quality_score: saneScore100(quality_score),
+    completeness_score: saneScore100(completeness_score),
+    study_blockers: Array.isArray(study_blockers)
+      ? study_blockers.filter((b): b is string => typeof b === 'string').slice(0, 8)
+      : [],
+    study_blocker_reason: typeof study_blocker_reason === 'string' ? study_blocker_reason : null,
     missing_data: rec.missing_data.slice(0, 1),
     // La puerta viaja a la vista: sin publishable/stale/plausible el
     // ranking pintaba potencial y 35/35 de valoración junto a «no
@@ -536,6 +563,40 @@ export function decisionScore(rec: RankingItem): number | null {
     earned += Number.isFinite(raw) ? Math.min(max, Math.max(0, raw)) : 0;
   }
   return Math.min(rec.score, earned);
+}
+
+/** Bloques de señal (calidad) frente a presencia/contexto: misma tabla
+ *  que el motor (QUALITY_COMPONENTS). La tesis publicada o estar en
+ *  cartera dicen que hay contexto, no que la señal sea buena. */
+export const QUALITY_COMPONENTS = ['valoracion', 'analistas', 'noticias', 'insider', 'institucional', 'dca'] as const;
+
+/**
+ * Calidad de señal y completitud separadas, también para respuestas
+ * antiguas sin los campos: calidad desde los bloques de señal (con la
+ * valoración tras la puerta) y completitud desde la cobertura. Null si
+ * no hay desglose ni cobertura que contrastar: no se inventa una nota.
+ */
+export function qualityCompleteness(
+  rec: RankingItem,
+): { quality: number | null; completeness: number | null } {
+  let quality = saneScore100(rec.quality_score);
+  if (quality === null && rec.score_components && typeof rec.score_components === 'object') {
+    let points = cappedValuationPoints(rec);
+    let max = SCORE_COMPONENT_MAX.valoracion;
+    for (const block of QUALITY_COMPONENTS) {
+      if (block === 'valoracion') continue;
+      const raw = rec.score_components[block] ?? 0;
+      points += Number.isFinite(raw) ? Math.min(SCORE_COMPONENT_MAX[block], Math.max(0, raw)) : 0;
+      max += SCORE_COMPONENT_MAX[block];
+    }
+    quality = Math.round((100 * points) / max);
+  }
+  let completeness = saneScore100(rec.completeness_score);
+  if (completeness === null) {
+    const coverage = coverageBlocks(rec);
+    completeness = coverage ? Math.round((100 * coverage.present) / coverage.total) : null;
+  }
+  return { quality, completeness };
 }
 
 /**
