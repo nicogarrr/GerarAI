@@ -48,13 +48,15 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                         {review}
                     </button>
                 )}
-                {!priorityOnly || pending < total ? (
-                    <button className={button} type="button" disabled={busy}
-                        title={busy ? t('alerts.triggered.busyReason') : undefined}
-                        aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
-                        {history}
-                    </button>
-                ) : null}
+                {/* En prioridad total = hechos abiertos (el historial exacto
+                    se calcula al pedirlo): el acceso al historial no puede
+                    depender de comparar pending con total, o con 0 abiertas
+                    el historial quedaría inalcanzable. */}
+                <button className={button} type="button" disabled={busy}
+                    title={busy ? t('alerts.triggered.busyReason') : undefined}
+                    aria-pressed={!priorityOnly} onClick={() => priorityOnly && onChange(0, false)}>
+                    {history}
+                </button>
             </div>
             {size > limit ? (
                 <nav className="flex flex-wrap items-center gap-2" aria-label={t('alerts.triggered.title')}>
