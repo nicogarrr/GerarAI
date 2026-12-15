@@ -278,7 +278,6 @@
     "scanned": "{count} PTR en papel escaneado sin leer",
     "coverage": "{filings} PTR de {years}; {scanned} en papel escaneado (se enlazan, sus importes no se leen de forma fiable).",
     "count": "{total} políticos",
-    "more": "Ver más",
     "empty": "Aún no hay declaraciones guardadas. Se descargan del Clerk de la Cámara cada 6 horas.",
     "offline": "La lista de políticos no está disponible ahora mismo; el resto de Insiders sí.",
     "legal": "Fuente: Clerk of the House. La ley (5 U.S.C. §13107) prohíbe usar estas declaraciones con fines comerciales, salvo para difundirlas al público general."
