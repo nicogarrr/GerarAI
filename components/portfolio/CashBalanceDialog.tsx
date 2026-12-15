@@ -20,7 +20,7 @@ import { Label } from '@/components/ui/label';
 import { getPortfolioCashBalances, savePortfolioCash } from '@/lib/actions/portfolio.actions';
 import { todayLocal } from '@/lib/format';
 import { parseLocalizedNumber } from '@/lib/i18n/parse-number';
-import { isCashInRange, isStorableCash } from '@/lib/portfolio/cash-amount';
+import { isCashInRange, isStorableCash, isValidCashDate } from '@/lib/portfolio/cash-amount';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 
 // Divisas habituales con tipo BCE; el backend acepta cualquier ISO 4217.
@@ -53,6 +53,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
     const [error, setError] = useState<string | null>(null);
     // El importe inválido se marca en su campo; el fallo de carga ofrece reintento.
     const [amountInvalid, setAmountInvalid] = useState(false);
+    const [dateInvalid, setDateInvalid] = useState(false);
     const [loadFailed, setLoadFailed] = useState(false);
     const [reloadKey, setReloadKey] = useState(0);
     const amountRef = useRef<HTMLInputElement>(null);
@@ -82,7 +83,10 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                 setAsOf(row?.as_of ?? todayLocal());
             })
             .catch(() => {
-                if (active) { setError(t('portfolio.cashBalance.loadError')); setLoadFailed(true); }
+                // Sin saldo actual leído, «Sumar» partiría de 0 y fijaría el
+                // importe tecleado como total, borrando el efectivo real:
+                // solo queda fijar el total manualmente, como dice el aviso.
+                if (active) { setError(t('portfolio.cashBalance.loadError')); setLoadFailed(true); setMode('set'); }
             })
             .finally(() => {
                 if (active) setLoading(false);
@@ -96,12 +100,23 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
         setOpen(false);
         setError(null);
         setAmountInvalid(false);
+        setDateInvalid(false);
     }
 
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setError(null);
         setAmountInvalid(false);
+        setDateInvalid(false);
+        if (!isValidCashDate(asOf, todayLocal())) {
+            setError(t('portfolio.cashBalance.errorDateFuture'));
+            setDateInvalid(true);
+            return;
+        }
+        if (loadFailed && mode === 'add') {
+            setError(t('portfolio.cashBalance.loadError'));
+            return;
+        }
         const balance = parseLocalizedNumber(amount, locale);
         // Sumar dos importes de 2 decimales en coma flotante deja ruido (0,1 + 0,2 = 0,30000000000000004):
         // el total se redondea a céntimos antes de validarlo y enviarlo, o el backend responde 422.
@@ -169,7 +184,7 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                             className="h-11 w-full rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-100"
                         >
                             <option value="set">{t('portfolio.cashBalance.modeSet')}</option>
-                            <option value="add">{t('portfolio.cashBalance.modeAdd')}</option>
+                            <option value="add" disabled={loadFailed}>{t('portfolio.cashBalance.modeAdd')}</option>
                         </select>
                     </div>
                     {current ? (
@@ -208,7 +223,10 @@ export default function CashBalanceDialog({ baseCurrency }: { baseCurrency: stri
                             id="cash-date"
                             type="date"
                             value={asOf}
-                            onChange={(event) => setAsOf(event.target.value)}
+                            max={todayLocal()}
+                            aria-invalid={dateInvalid || undefined}
+                            aria-describedby={dateInvalid ? 'cash-error' : undefined}
+                            onChange={(event) => { setAsOf(event.target.value); setDateInvalid(false); }}
                             className="border-gray-700 bg-gray-800 text-gray-100"
                             required
                         />
