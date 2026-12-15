@@ -26,9 +26,11 @@ Reglas de rotulado honesto (nada inventado, cada cifra con fuente y fecha):
 """
 from __future__ import annotations
 
+import copy
+import time
 from bisect import bisect_right
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from statistics import mean, median
 from typing import Any
@@ -74,6 +76,13 @@ MIN_COHORTS_FOR_CLAIM = 12
 # la afirmacion a 90 dias (se cuenta aparte, no se excluye en silencio).
 MAX_ENTRY_PRICE_AGE_DAYS = STALE_DAYS
 COMPARISON_CURRENCY = "USD"
+# Caché fechada de la lectura completa: reconstruir 855 selecciones en cada
+# carga (y dos veces si el cliente reintentaba tras el timeout en frío)
+# saturaba el motor. 15 min acota la vejez de precios/FX/SPY, el payload
+# lleva generated_at para que la UI la feche, y la huella de snapshots
+# invalida al instante cuando se congela un mes nuevo.
+TRACK_RECORD_CACHE_TTL_SECONDS = 900.0
+_track_record_cache: dict[tuple, tuple[float, dict[str, Any]]] = {}
 
 
 def _net_est(pct: float | None, round_trip_bps: float) -> float | None:
@@ -559,9 +568,11 @@ def build_track_record(
 ) -> dict[str, Any]:
     """Track record por pick a partir de los snapshots mensuales congelados."""
     today = today or date.today()
+    generated_at = datetime.now(UTC).isoformat()
     snapshots = db.scalars(select(PropickSnapshot).order_by(PropickSnapshot.month)).all()
     if not snapshots:
         return {
+            "generated_at": generated_at,
             "snapshots_count": 0,
             "history_label": "sin snapshots mensuales todavia",
             "history_scope": "all_picks",
@@ -800,6 +811,7 @@ def build_track_record(
 
     rows.sort(key=lambda r: (r["entry_month"], r["ticker"]), reverse=True)
     return {
+        "generated_at": generated_at,
         "snapshots_count": len(snapshots),
         "history_label": f"{len(snapshots)} {'mes' if len(snapshots) == 1 else 'meses'} de historial",
         "history_scope": "all_picks",
@@ -854,3 +866,45 @@ def build_track_record(
         "cost_model": _cost_model(),
         "avisos_pit": list(AVISOS_PIT),
     }
+
+
+
+def _snapshot_fingerprint(db: Session) -> tuple:
+    """Huella barata (1 SELECT de columnas) que invalida la caché al
+    congelarse un snapshot nuevo o cambiar el último."""
+    rows = db.execute(
+        select(PropickSnapshot.month, PropickSnapshot.as_of, PropickSnapshot.passed_count)
+        .order_by(PropickSnapshot.month)
+    ).all()
+    return tuple((month, as_of.isoformat() if as_of else None, passed) for month, as_of, passed in rows)
+
+
+def clear_track_record_cache() -> None:
+    _track_record_cache.clear()
+
+
+def build_track_record_cached(
+    db: Session,
+    *,
+    today: date | None = None,
+    allow_live_spy: bool = True,
+    ttl_seconds: float = TRACK_RECORD_CACHE_TTL_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+) -> dict[str, Any]:
+    """Lectura con caché fechada (generated_at en el payload).
+
+    La clave incluye el día (los precios «actuales» y la vejez dependen de
+    hoy), la huella de snapshots y si se permite SPY en vivo. Se devuelve
+    copia profunda: el caller no puede mutar la entrada cacheada.
+    """
+    today = today or date.today()
+    key = (today.isoformat(), allow_live_spy, _snapshot_fingerprint(db))
+    now = clock()
+    hit = _track_record_cache.get(key)
+    if hit is not None and now - hit[0] < ttl_seconds:
+        return copy.deepcopy(hit[1])
+    payload = build_track_record(db, today=today, allow_live_spy=allow_live_spy)
+    # Solo la entrada vigente: sin crecimiento por días/huellas viejas.
+    _track_record_cache.clear()
+    _track_record_cache[key] = (now, copy.deepcopy(payload))
+    return payload
