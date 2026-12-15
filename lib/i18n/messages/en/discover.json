@@ -12,7 +12,8 @@
     "retry": "Retry",
     "moversEmpty": "No comparable moves in the latest session.",
     "moversAsOf": "Gainers and losers from the {date} session.",
-    "moversStale": "Session before today: this is not today’s move."
+    "moversStale": "Session before today: this is not today’s move.",
+    "moversNoDate": "The source does not declare the session for these movers: they are not known to be today’s."
   },
   "ideas": {
     "title": "Ideas",
