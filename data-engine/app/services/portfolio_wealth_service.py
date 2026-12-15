@@ -35,7 +35,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -767,7 +767,6 @@ class PortfolioWealthService:
 
         # Liquidez disponible: caja por encima de la reserva + ventas netas.
         reserve = net_worth * params.cash_reserve_pct / 100
-        available_cash = max(cash["net_base"] - reserve, ZERO)
         trades, skipped = [], []
         sell_proceeds = ZERO
         total_fees = ZERO
@@ -819,16 +818,18 @@ class PortfolioWealthService:
                 self._trade_out(ticker, "sell", amount, trade_fee, tax, by_ticker[ticker], liquidity)
             )
         total_tax = allocated
-        budget = available_cash + sell_proceeds
+        # Las ventas netas primero cubren cualquier saldo negativo y la
+        # reserva. No truncar el déficit a cero antes de sumar los ingresos.
+        budget = max(cash["net_base"] + sell_proceeds - reserve, ZERO)
         buys = {t: d for t, d in desired.items() if d > 0}
         buy_total = sum(buys.values(), ZERO)
         # Escala compras si la liquidez no llega (con comisiones dentro).
-        scale = Decimal(1)
-        if buy_total > 0 and budget < buy_total:
-            scale = max(budget, ZERO) / buy_total
+        proportional = budget < buy_total
+        buys_scaled = proportional
         buy_spend = ZERO
         for ticker, delta in sorted(buys.items()):
-            amount = delta * scale
+            requested = delta * budget / buy_total if proportional else delta
+            amount = requested.quantize(CENT, rounding=ROUND_DOWN)
             if amount < params.min_trade_base or amount <= 0:
                 skipped.append(
                     {
@@ -839,8 +840,15 @@ class PortfolioWealthService:
                 )
                 continue
             trade_fee = fee(amount)
-            if amount + trade_fee > budget - buy_spend and budget - buy_spend > 0:
-                amount = max(budget - buy_spend - trade_fee, ZERO)
+            remaining = budget - buy_spend
+            # También si ya se consumió el último céntimo. La comisión
+            # variable se calcula sobre la orden reducida, no la original.
+            if amount + trade_fee > remaining:
+                buys_scaled = True
+                factor = Decimal(1) + params.fee_bps / Decimal(10000)
+                amount = (max(remaining - params.fee_fixed_base, ZERO) / factor).quantize(
+                    CENT, rounding=ROUND_DOWN,
+                )
                 if amount < params.min_trade_base or amount <= 0:
                     skipped.append({"ticker": ticker, "reason": "sin_liquidez", "amount_base": _money(amount)})
                     continue
@@ -871,7 +879,7 @@ class PortfolioWealthService:
                     / net_worth
                     * 100
                 ),
-                "buys_scaled_to_liquidity": scale < 1,
+                "buys_scaled_to_liquidity": buys_scaled,
             },
             "note": (
                 "Ventas ordenadas por menor ganancia latente primero. "
