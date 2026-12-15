@@ -82,6 +82,14 @@ test('jerga fuera: ni fork ni ticker como etiqueta visible en es', () => {
   assert.doesNotMatch(research, /Hacer fork|Fork creado|fork\(s\)|Fork de la tesis/);
   const knowledge = source('lib/i18n/messages/es/knowledge.json');
   assert.doesNotMatch(knowledge, /"forkThesis": "Fork"/);
+  const social = JSON.parse(source('lib/i18n/messages/es/ui.json')).thesisSocial;
+  const { forkedBadge, forkThesis } = JSON.parse(knowledge);
+  for (const label of [...Object.values(social), forkedBadge, forkThesis]) {
+    // Solo el texto que se ve, no las claves ni el parámetro {forks}.
+    assert.doesNotMatch(String(label).replace(/\{\w+\}/g, ''), /\bforks?\b/i);
+  }
+  assert.match(social.historyRow, /\{forks\}/);
+  assert.match(forkedBadge, /\{version\}/);
   // La segunda lista no repite el titulo de la primera.
   assert.doesNotMatch(knowledge, /"communityTheses": "Tesis de la comunidad"/);
 });
