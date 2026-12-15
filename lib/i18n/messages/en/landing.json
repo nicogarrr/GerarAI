@@ -285,11 +285,11 @@
       "title": "How ProPicks are generated",
       "step1": {
         "title": "Quality and growth metrics",
-        "text": "Profitability, cash flow, growth and balance-sheet health, computed on the persisted filings. Valuation and momentum score when data exists for the company (CFROI and WACC; price series); when missing, the category enters neutral (50) and is marked n/a on the card."
+        "text": "Profitability, cash flow, growth and balance-sheet health, computed on the persisted filings. This is a quality-and-growth ranking: valuation (earnings/FCF yield) and momentum carry no weight in the funnel ranking, so an expensive quality company can lead it; valuation only breaks exact score ties when both companies have the factor, and momentum is shown as an observational factor. The “CFROI-WACC spread” category measures return on capital minus its cost, not whether the stock is cheap."
       },
       "step2": {
         "title": "Percentile ranking across the universe",
-        "text": "Each component is converted to a percentile over the whole persisted universe and weighted with declared weights; if a component is missing, the weights are renormalised and it is recorded."
+        "text": "Each component is converted to a percentile over the whole persisted universe and weighted with declared weights. One missing-data criterion across every GerarAI score: a component or category without data never counts as a neutral 50 or as 0; it is left out, the weights are renormalised over what has data, and coverage is declared. If score coverage falls below 60% of the applicable weight, the company does not enter the ranking."
       },
       "step3": {
         "title": "Score + verifiable confidence",
@@ -315,11 +315,11 @@
       "qualityStrong": "Sector-branch quality filter:",
       "qualityRest": "ROIC/CFROI is not meaningful for banks and insurers (Greenblatt excludes them from the Magic Formula for the same reason). Financials: 5y ROE > cost of equity, with the declared approximation of using the stored WACC as a proxy for the cost of equity. Everything else: ROIC > WACC and CFROI > WACC.",
       "rankingStrong": "Ranking:",
-      "rankingRest": "each component is converted to a percentile over the universe and weighted: ROIC-WACC spread 25%, CFROI-WACC spread 15%, MOAT V2 20%, 5y ROE 10%, 5y FCF margin 10%, revenue growth (CAGR) 10%, 5y owner earnings 5%, FCF conversion 5%. If a component does not apply or is missing, the weights are renormalised and it is declared.",
+      "rankingRest": "each component is converted to a percentile over the universe and weighted: ROIC-WACC spread 25%, CFROI-WACC spread 15%, MOAT V2 20%, 5y ROE 10%, 5y FCF margin 10%, revenue growth (CAGR) 10%, 5y owner earnings 5%, FCF conversion 5%. If a component does not apply or is missing, the weights are renormalised over those present and each company's score coverage is declared; below 60% of the applicable weight covered, the company does not rank. Declared bias: every weight is quality/growth, with no valuation or momentum, so an expensive company can lead the ranking.",
       "v1Strong": "What v1 does NOT include yet:",
-      "v1Rest": "valuation (FCF yield / earnings yield) and momentum do not enter the v1 funnel yet: price series are only stored for the top-N of each run, not for the whole universe. Every run is stored in full, with the discarded candidates and their reasons, so the history and the entries and exits are auditable.",
+      "v1Rest": "valuation (FCF yield / earnings yield) and momentum do not enter the v1 funnel yet as weighted components: price series are only stored for the top-N of each run, not for the whole universe, and weighting them without point-in-time validation would change the ranking without evidence. Valuation only breaks exact score ties when both companies have the value factor; it never imputes a missing input. Every run is stored in full, with the discarded candidates and their reasons, so the history and the entries and exits are auditable.",
       "factorsStrong": "Observational factors (factors-v0):",
-      "factorsRest": " the 12-1 momentum metric and the quality factor (empirical universe percentile of the quality moat score, version 2), momentum factor (12-1 momentum percentile) and value factor (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) percentiles are computed and returned in funnel statistics for observation ONLY: they do not enter the score or the weights, do not change the ranking, and are pending PIT/OOS validation. Separately, the score's \"value\" category is now labeled \"CFROI-WACC spread\" because that is what it measures: return on capital minus its cost, not multiple-based valuation."
+      "factorsRest": " the 12-1 momentum metric and the quality factor (empirical universe percentile of the quality moat score, version 2), momentum factor (12-1 momentum percentile) and value factor (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) percentiles are computed and returned in funnel statistics for observation: they do not enter the score or the weights and are pending PIT/OOS validation before being weighted. Sole exception: the value factor breaks exact score ties when both companies have it. Separately, the score's “value” category is labelled “CFROI-WACC spread” because that is what it measures: return on capital minus its cost, not multiple-based valuation."
     },
     "moat": {
       "title": "Quality framework (MOAT)",
