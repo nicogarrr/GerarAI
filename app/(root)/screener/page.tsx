@@ -29,6 +29,7 @@ import FollowButton from '@/components/screener/FollowButton';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey } from '@/lib/screener-explore-sort';
+import { summarizeScreenerFreshness } from '@/lib/screener-freshness';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
@@ -54,7 +55,10 @@ const SECTORES = [
   { en: 'Consumer Staples' },
   { en: 'Energy' },
   { en: 'Communication Services' },
+  { en: 'Industrials' },
   { en: 'Materials' },
+  { en: 'Real Estate' },
+  { en: 'Utilities' },
 ];
 
 const sectorEn = (value: string) =>
@@ -154,7 +158,10 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
             {movers.excluded_illiquid
               ? ` ${t('screener.excludedIlliquid', { count: movers.excluded_illiquid })}`
               : ''}
+            {!isLatestSessionClose(movers.session_date) ? ` ${t('screener.sessionStale')}` : ''}
           </p>
+        ) : rows.length > 0 ? (
+          <p className="mt-1 text-sm text-gray-400">{t('screener.sessionUnknown')}</p>
         ) : null}
       </div>
       <VistaTabs vista={vista} />
@@ -249,32 +256,25 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
   const exploreSort = parseExploreSort(params?.orden, params?.dir);
   const sortedRows = sortExploreRows(rows, exploreSort);
-  // Procedencia de la tabla (P2.11): la fecha de precio más reciente de
-  // las filas mostradas; sin fecha en ninguna, se declara que no consta.
-  const latestPriceDate = rows.reduce<string | null>(
-    (latest, row) => (row.priceDate && (!latest || row.priceDate > latest) ? row.priceDate : latest),
-    null,
+  // Procedencia de la tabla (P2.11): la cabecera declara la sesión/fuente
+  // comunes (la moda, no la unanimidad: con unanimidad una sola fila de otra
+  // sesión hacía que TODAS repitieran fecha+fuente). Pero la frescura se
+  // juzga sobre TODAS las filas: antes mandaba la fecha más reciente y una
+  // mayoría vieja con una fila fresca se declaraba sin aviso de dato
+  // antiguo; y las filas en vivo (timestamp, sin priceDate) no contaban
+  // como fechadas ni aportaban fuente a la cabecera.
+  const freshness = summarizeScreenerFreshness(
+    rows.map((row) => ({ ...row, sourceLabel: priceSourceLabel(row.priceSource) })),
   );
-  // Procedencia común = la MODA, no la unanimidad: con unanimidad, una sola
-  // fila de otra sesión/fuente hacía que la cabecera no declarara nada y
-  // TODAS las filas repitieran fecha+fuente+capitalización (~4 empresas por
-  // pantalla). La cabecera declara sesión/fuente/capitalización mayoritarias
-  // (con aviso si hay mezcla) y solo la fila minoritaria declara lo suyo.
+  const tablePriceDate = freshness.modalDate;
+  const tablePriceSource = freshness.modalSource;
+  const oldestPriceDate = freshness.oldestDate;
+  const latestPriceDate = freshness.latestDate;
   const modeOf = (values: Array<string | null | undefined>): string | null => {
     const counts = new Map<string, number>();
     for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
   };
-  const rowSources = new Set(rows.map((row) => priceSourceLabel(row.priceSource)).filter(Boolean));
-  const tablePriceSource = modeOf(rows.map((row) => priceSourceLabel(row.priceSource)));
-  const tablePriceDate = modeOf(rows.map((row) => row.priceDate));
-  // Procedencia una vez, no por fila (auditoría: ~4 empresas/pantalla porque
-  // cada fila repetía fecha+fuente+capitalización). La cabecera declara
-  // sesión/fuente comunes y la fila solo declara lo que DIFIERE de eso:
-  // otra sesión, otra fuente, capitalización de otra fuente/fecha o divisa
-  // ausente cuando las demás la traen. Si todo es uniforme, nada se repite.
-  const priceDates = [...new Set(rows.map((row) => row.priceDate).filter(Boolean) as string[])].sort();
-  const oldestPriceDate = priceDates[0] ?? null;
   const capNoteOf = (row: (typeof rows)[number]) => (row.marketCap != null && row.marketCap > 0 && row.marketCapSource
     ? `${row.marketCapSource}|${row.marketCapAsOf ?? ''}` : null);
   const modalCapNote = modeOf(rows.map(capNoteOf));
@@ -338,7 +338,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <div className="flex min-w-0 items-baseline gap-3">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         {universeSize ? (
-          <span className="text-sm tabular-nums text-gray-400">{t('screener.largeCaps', { count: universeSize })}</span>
+          <span className="text-sm tabular-nums text-gray-400">{t('screener.shownOfUniverse', { shown: rows.length, count: universeSize })}</span>
         ) : null}
       </div>
 
@@ -445,17 +445,24 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   una sesión, el aviso sale igual: umbral mínimo. */}
               <ProvenanceLine
                 asOf={tablePriceDate ?? latestPriceDate}
-                source={tablePriceDate ? tablePriceSource : null}
-                staleAfterMs={isLatestSessionClose(latestPriceDate) ? Number.POSITIVE_INFINITY : 1}
+                source={tablePriceSource}
+                staleAfterMs={freshness.allFresh ? Number.POSITIVE_INFINITY : 1}
                 className="mb-2"
                 explain
               />
-              {priceDates.length > 1 && oldestPriceDate && latestPriceDate ? (
+              {freshness.mixed && oldestPriceDate && latestPriceDate ? (
                 <p className="mb-2 text-sm font-medium text-amber-300" role="status">
                   {t('screener.mixedSessions', {
+                    fresh: freshness.fresh,
+                    total: freshness.total,
                     from: formatMarketDate(oldestPriceDate, undefined, undefined, locale),
                     to: formatMarketDate(latestPriceDate, undefined, undefined, locale),
                   })}
+                  {freshness.undated > 0 ? ` ${t('screener.undatedRows', { count: freshness.undated })}` : ''}
+                </p>
+              ) : freshness.undated > 0 ? (
+                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
+                  {t('screener.undatedRows', { count: freshness.undated })}
                 </p>
               ) : null}
               {uniformCapNote ? (
@@ -464,6 +471,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                     ? t('screener.capProvenance', { source: uniformCapNote[0], date: formatMarketDate(uniformCapNote[1], undefined, undefined, locale) })
                     : uniformCapNote[0]}
                 </p>
+              ) : rows.some((row) => row.marketCap != null && row.marketCap > 0) ? (
+                <p className="mb-2 text-sm text-gray-400">{t('screener.capProvenanceUnknown')}</p>
               ) : null}
               {allCurrencyMissing ? (
                 <p className="mb-2 text-sm text-gray-400">{t('screener.currencyMissing')}</p>
@@ -539,7 +548,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colMarketCap')}</span>
                           <span className="text-base tabular-nums text-gray-200">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, r.marketCapCurrency, locale) : naFor(locale)}
-                            {capNoteOf(r) !== modalCapNote && r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
+                            {modalCapNote && capNoteOf(r) !== modalCapNote && r.marketCap != null && r.marketCap > 0 ? <span className="block font-sans text-sm text-gray-400">{r.marketCapSource ? (r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource) : t('screener.capProvenanceUnknown')}</span> : null}
                           </span>
                         </td>
                         <td data-col="follow" className="mt-1 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-2 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
