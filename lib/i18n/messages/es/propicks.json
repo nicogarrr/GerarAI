@@ -759,5 +759,23 @@
     "trackingWait": "En tu lista",
     "reviewThesis": "Revisar tesis"
   },
-  "helpJourney": "Cómo leer ProPicks"
+  "helpJourney": "Cómo leer ProPicks",
+  "category": {
+    "label": {
+      "value": "Rentabilidad sobre coste del capital",
+      "growth": "Crecimiento",
+      "profitability": "Rentabilidad",
+      "cashFlow": "Flujo de caja",
+      "momentum": "Momentum",
+      "debtLiquidity": "Deuda y liquidez"
+    },
+    "neutralCause": {
+      "value": "faltan la rentabilidad del capital en caja o su coste",
+      "growth": "sin historial suficiente para calcular el crecimiento anualizado de ingresos",
+      "profitability": "sin el marcador de calidad auditado",
+      "cashFlow": "sin el margen de flujo libre de 5 años",
+      "momentum": "sin la serie de precios de 12 meses",
+      "debtLiquidity": "sin deuda neta sobre EBITDA (no aplica a bancos)"
+    }
+  }
 }
