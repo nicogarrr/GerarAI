@@ -547,7 +547,21 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
     holding,
     valuedTotal > 0 ? ((holding.value ?? 0) / valuedTotal) * 100 : undefined,
   ]));
-  const weight = (holding: PortfolioHolding) => f.formatPercent(weights.get(holding), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
+  // Dos bases cuando hay deuda (caja negativa) y todas las posiciones
+  // están valoradas: el peso entre posiciones (bruto, suma 100 %) y el
+  // peso sobre el patrimonio neto (posiciones + caja). Con apalancamiento
+  // una posición puede ser el 61 % de las posiciones y más del 100 % del
+  // neto; enseñar solo la primera base esconde ese riesgo. Sin deuda, o
+  // con posiciones sin valorar (neto no reconciliable), solo la primera.
+  const netEquity = typeof cash === 'number' && cash < 0 && valuedHoldings.length === openHoldings.length
+    ? valuedTotal + cash
+    : null;
+  const weight = (holding: PortfolioHolding) => {
+    const gross = f.formatPercent(weights.get(holding), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
+    if (netEquity === null || netEquity <= 0 || holding.value === null || !weights.has(holding)) return gross;
+    const net = f.formatPercent((holding.value / netEquity) * 100, { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
+    return `${gross} · ${ti('portfolio.holdings.weightNet', { pct: net })}`;
+  };
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
   const signals = useHoldingSignalsState(openHoldings.map((holding) => holding.symbol));
   // Cobertura de valor justo con el denominador declarado (símbolos
