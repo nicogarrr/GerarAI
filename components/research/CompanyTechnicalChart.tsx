@@ -167,6 +167,9 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
         ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#93c5fd', narrowLabel: '', narrowLegend: true }] : []),
     ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
 
+    const rangeChange = visible.length > 1 && visible[0].close ? ((visible.at(-1)!.close - visible[0].close) / visible[0].close) * 100 : null;
+    const rangeLow = visible.length ? Math.min(...visible.map((bar) => bar.low ?? bar.close)) : null;
+    const rangeHigh = visible.length ? Math.max(...visible.map((bar) => bar.high ?? bar.close)) : null;
     const levels = useMemo(() => dailyPivots(bars), [bars]);
     const fib = useMemo(() => fibonacci(visible), [visible]);
     const trend = structure(bars);
@@ -176,7 +179,9 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const last = bars.at(-1);
     const shortTerm = !last || average == null ? t('research.chart.noData') : { above: t('research.chart.aboveSma50'), below: t('research.chart.belowSma50'), at: t('research.chart.atSma50') }[sideKey(last.close, average)];
     const slope = average == null || previousAverage == null ? null : average > previousAverage ? t('research.chart.sma50Rising') : average < previousAverage ? t('research.chart.sma50Falling') : t('research.chart.sma50Flat');
-    const chartLevels = daily.currency === visibleCurrency ? levels : [];
+    // Pivotes diarios solo donde significan algo (rangos cortos) y nunca en
+    // Simple: en 5A/Máx cruzaban todo el historial como ruido.
+    const chartLevels = !isSimple && daily.currency === visibleCurrency && ['1D', '5D', '1M', '6M'].includes(range) ? levels : [];
     const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
     const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: fmt.formatPercent(selectedDayPrice.changePct, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}` : ''}` : null;
     const technicalDetail = (
@@ -208,20 +213,25 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     );
     return (
         <section className="min-w-0 overflow-hidden rounded-xl border border-gray-800 bg-surface-1" data-testid="company-technical-chart" aria-label={t('research.chart.sectionAria')}>
-            <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="grid min-w-0 2xl:grid-cols-[minmax(0,1fr)_320px]">
                 <div className="min-w-0 p-3 sm:p-5">
-                    <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <h2 className="text-sm font-semibold text-gray-200">{t('research.chart.price')}</h2>
-                        <ExperienceLevelLink />
-                        <span className="text-xs text-gray-500">{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}</span>
+                        {lastClose != null ? <span className="text-xl font-semibold tabular-nums text-gray-50">{price(lastClose, visibleCurrency, fmt)}</span> : null}
+                        {rangeChange != null ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${rangeChange >= 0 ? 'bg-emerald-400/10 text-emerald-300' : 'bg-rose-400/10 text-rose-300'}`}>{fmt.formatPercent(rangeChange, { fromRatio: false, digits: 1, signDisplay: 'always' })} · {t(RANGE_KEYS[range])}</span> : null}
+                        {rangeLow != null && rangeHigh != null ? <span className="text-xs tabular-nums text-gray-500">{price(rangeLow, visibleCurrency, fmt)} – {price(rangeHigh, visibleCurrency, fmt)}</span> : null}
+                        <span className="ml-auto flex items-center gap-2 text-xs text-gray-500"><ExperienceLevelLink />{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}</span>
                     </div>
+                    {priceLines.length ? <ul className="mb-2 flex flex-wrap gap-1.5" aria-label={t('research.chart.price')}>
+                        {priceLines.map((line) => <li key={`${line.label}-${line.price}`} className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 px-2 py-1 text-xs text-gray-300"><span aria-hidden="true" className="w-4 border-t-2 border-dashed" style={{ borderColor: line.color }} />{line.label} <span className="font-medium tabular-nums text-gray-100">{price(line.price, visibleCurrency, fmt)}</span>{rangeHigh != null && line.price > rangeHigh ? <span aria-hidden="true">↑</span> : rangeLow != null && line.price < rangeLow ? <span aria-hidden="true">↓</span> : null}</li>)}
+                    </ul> : null}
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                         <div className="inline-flex rounded-lg border border-gray-800 p-1" role="group" aria-label={t('research.chart.chartType')}>
                             {(['line', 'candles'] as const).map((mode) => <button key={mode} type="button" aria-pressed={(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode} disabled={mode === 'candles' && !candlesAvailable} onClick={() => setChartType(mode)} className={`min-h-11 min-w-20 rounded-md px-3 text-xs transition disabled:cursor-not-allowed disabled:opacity-40 ${(chartType === 'candles' && candlesAvailable ? 'candles' : 'line') === mode ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}>{t(mode === 'line' ? 'research.chart.lineMode' : 'research.chart.candlesMode')}</button>)}
                         </div>
                         {!candlesAvailable ? <span className="text-xs text-gray-500">{t('research.chart.candlesUnavailable')}</span> : null}
                     </div>
-                    {needsRemote && requestState === 'loading' ? <div className="grid h-[380px] place-items-center text-xs text-gray-500 sm:h-[480px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[380px] place-items-center text-sm text-gray-500 sm:h-[480px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers ? markers : []} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
+                    {needsRemote && requestState === 'loading' ? <div className="grid h-[340px] place-items-center text-xs text-gray-500 sm:h-[440px] xl:h-[520px]" role="status">{t('research.chart.loadingRange', { range: t(RANGE_KEYS[range]) })}</div> : needsRemote && requestState === 'error' ? <div className="grid h-[340px] place-items-center text-sm text-gray-500 sm:h-[440px] xl:h-[520px]" role="alert">{t('research.chart.rangeError')}</div> : <PriceCanvas candleMode={chartType === 'candles' && candlesAvailable} bars={visible} levels={chartLevels} currency={visibleCurrency} hourly={hourly} spikes={spikes} markers={showMarkers && !isSimple ? markers : []} simple={isSimple} priceLines={priceLines} focusDate={focusDate} onSelectDay={(date) => { if (hourly) return; setFocusDate(date); setSelectedDay(date); }} />}
                     {eventsNotice ? <p className="mb-3 text-xs text-gray-400" role="status" data-testid="chart-events-notice">{eventsNotice}</p> : null}
                     {holdingNotice ? <p className="mb-3 text-xs text-gray-400/90" role="status" data-testid="chart-holding-notice">{holdingNotice}</p> : null}
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -229,8 +239,8 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                             {/* basis-[21%] + flex-1 en móvil: 8 rangos x min-w-11 no caben a 390 px
                                 (380 > 358) y «Máx» quedaba huérfano en su línea; con base ~21% salen
                                 4 por fila en dos filas parejas. Desde sm vuelven a su tamaño natural. */}
-                            {CHART_RANGES.map((value) => <button type="button" key={value} disabled={range === value && requestState !== 'error'} aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(rangeNeedsRemote(value) ? 'loading' : 'ready'); setSinceBuy(false); setSelectedDay(null); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
-                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy(true); setSelectedDay(null); if (range !== 'Máx') { setRequestState('loading'); setRange('Máx'); } }}>{t('research.chart.sinceBuy')}</button> : null}
+                            {CHART_RANGES.map((value) => <button type="button" key={value}  aria-pressed={range === value} className={`min-h-11 min-w-11 flex-1 basis-[21%] rounded-md px-1 text-xs transition sm:basis-auto sm:flex-initial sm:px-3 ${range === value ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { if (range === value) setRetry((count) => count + 1); setRequestState(rangeNeedsRemote(value) ? 'loading' : 'ready'); setSinceBuy(false); setSelectedDay(null); setFocusDate(null); setRange(value); }}>{t(RANGE_KEYS[value])}</button>)}
+                            {eventData?.firstBuyDate ? <button type="button" aria-pressed={sinceBuy} className={`min-h-11 rounded-md px-2 text-xs transition sm:px-3 ${sinceBuy ? 'bg-teal-400/10 font-semibold text-teal-300' : 'text-gray-500 hover:bg-gray-800 hover:text-gray-200'}`} onClick={() => { setSinceBuy((current) => !current); setSelectedDay(null); if (range !== 'Máx') { setRequestState('loading'); setRange('Máx'); } }}>{t('research.chart.sinceBuy')}</button> : null}
                         </div>
                         <a href={TRADINGVIEW_URL} target="_blank" rel="noreferrer" className="inline-flex min-h-11 min-w-11 items-center text-xs text-gray-500 underline">TradingView</a>
                     </div>
@@ -254,7 +264,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                         dayPriceText={dayPriceText}
                     />
                 </div>
-                <MobileCollapse inset title={t('research.chart.reading')}><aside className="min-w-0 border-t border-gray-800 p-4 xl:border-l xl:border-t-0" data-testid="technical-reading">
+                <MobileCollapse inset title={t('research.chart.reading')}><aside className="min-w-0 border-t border-gray-800 p-4 2xl:border-l 2xl:border-t-0" data-testid="technical-reading">
                     <h2 className="hidden text-base font-semibold text-gray-100 md:block">{t('research.chart.reading')}</h2>
                     <div id={`technical-panel-${snapshot.ticker}`} className="mt-3 space-y-4 text-xs text-gray-400">
                         {last ? <p className="text-xs text-gray-500">{t('research.chart.observedUntil', { date: formatMarketDate(last.date) })}</p> : null}
@@ -314,7 +324,7 @@ export function targetPriceLine(target: number, distance: number | null, t: Tran
     };
 }
 
-const FAIR_VALUE_LINE_COLOR = '#2dd4bf';
+const FAIR_VALUE_LINE_COLOR = '#fbbf24';
 
 /**
  * Línea «Valor justo · <procedencia> · ±x %»: la cifra canónica (tesis
@@ -360,7 +370,7 @@ export function pickAxisLabels(prices: readonly number[], reference: number | nu
     return prices.map((_, index) => kept.has(index));
 }
 
-function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null, onSelectDay }: {
+function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = false, spikes = [], markers = [], priceLines = [], focusDate = null, onSelectDay, simple = false }: {
     bars: CompanyChartBar[];
     candleMode?: boolean;
     hourly?: boolean;
@@ -371,6 +381,7 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     priceLines?: CanvasPriceLine[];
     focusDate?: string | null;
     onSelectDay?: (date: string) => void;
+    simple?: boolean;
 }) {
     const t = useT();
     const fmt = useFormat();
@@ -404,6 +415,8 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         return () => observer.disconnect();
     }, []);
     const [ready, setReady] = useState(false);
+    const [hoverBar, setHoverBar] = useState<CompanyChartBar | null>(null);
+    const fitKey = useRef('');
     const [error, setError] = useState(false);
     useEffect(() => {
         let disposed = false;
@@ -422,8 +435,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // «TradingView» propio bajo el gráfico (44×44), no el logo de la
                     // librería; la opción existe en lightweight-charts para esto.
                     layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: '#a1a1aa', fontSize: 12, attributionLogo: false, panes: { separatorColor: '#27272a' } },
-                    grid: { vertLines: { visible: false }, horzLines: { color: '#27272a' } },
-                    rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.12, bottom: 0.08 } },
+                    grid: { vertLines: { color: 'rgba(63,63,70,0.35)' }, horzLines: { color: 'rgba(63,63,70,0.55)' } },
+                    crosshair: { mode: 1, // Magnet: se ciñe al cierre real, no interpola vertLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' }, horzLine: { color: 'rgba(161,161,170,0.55)', labelBackgroundColor: '#3f3f46' } },
+                    rightPriceScale: { borderVisible: false, entireTextOnly: true, scaleMargins: { top: 0.08, bottom: 0.1 } },
                     // minBarSpacing por defecto (0,5 px) ponía techo a lo que fitContent
                     // puede encajar: ~664 barras en 332 px. En 5A/Máx (1.256-11.569
                     // sesiones) el gráfico mostraba en silencio solo los últimos ~2 años
@@ -442,14 +456,18 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                     // Móvil: sin esto el arrastre vertical sobre el lienzo (380 px)
                     // panea el gráfico y atrapa el scroll de la página; el
                     // horizontal sigue paneando y el pinch haciendo zoom.
-                    handleScroll: { vertTouchDrag: false },
+                    handleScroll: { vertTouchDrag: false, mouseWheel: false },
+                    handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
                 });
                 const formatter = (value: number) => price(value, latest.current.currency, latest.current.fmt);
+                // Eje compacto: la moneda va una vez en la cabecera; repetirla
+                // en cada tick ensanchaba el eje y aplastaba el plot en móvil.
+                const axisTick = (value: number) => latest.current.fmt.formatNumber(value, { maximumFractionDigits: Math.abs(value) < 1 ? 4 : Math.abs(value) < 10 ? 2 : Math.abs(value) < 1000 ? 1 : 0 });
                 const priceFormat = {
                     type: 'custom' as const, minMove: 0.01, formatter,
                     tickmarksFormatter: (values: number[]) => {
                         const current = engine.current;
-                        if (!current) return values.map(formatter);
+                        if (!current) return values.map(axisTick);
                         // La serie inactiva no tiene barras. Medimos la activa en píxeles
                         // para respetar el zoom sin quitar precios, líneas ni volumen.
                         const y = (v: number) => current.line.priceToCoordinate(v) ?? current.candles.priceToCoordinate(v);
@@ -463,14 +481,14 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                         return values.map(value => {
                             const at = y(value);
                             const covered = at != null && reserved.some(({ center, gap }) => Math.abs(at - center) < gap);
-                            return covered ? '' : formatter(value);
+                            return covered ? '' : axisTick(value);
                         });
                     },
                 };
-                const line = chart.addSeries(AreaSeries, { lineColor: '#5eead4', topColor: 'rgba(94,234,212,0.12)', bottomColor: 'rgba(94,234,212,0)', lineWidth: 2, priceLineVisible: false, priceFormat });
+                const line = chart.addSeries(AreaSeries, { lineColor: '#60a5fa', topColor: 'rgba(96,165,250,0.22)', bottomColor: 'rgba(96,165,250,0)', lineWidth: 2, priceLineVisible: true, priceLineColor: 'rgba(96,165,250,0.55)', lastValueVisible: true, priceFormat });
                 // Velas japonesas cuando TODAS las barras diarias traen OHLC (preferCandlesticks):
                 // la línea de cierres pasa a velas sin perder marcadores ni líneas de precio.
-                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: false, priceFormat });
+                const candles = chart.addSeries(CandlestickSeries, { upColor: '#2dd4bf', downColor: '#f87171', wickUpColor: '#2dd4bf', wickDownColor: '#f87171', borderVisible: false, priceLineVisible: true, lastValueVisible: true, priceFormat });
                 // Dos paneles con el mismo eje de tiempo: precio (con la línea del objetivo y su %) y volumen.
                 const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: 'volume' }, lastValueVisible: false, priceLineVisible: false }, 1);
                 const panes = chart.panes();
@@ -485,6 +503,11 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
                 chart.subscribeClick((param) => {
                     const day = chartClickDay(param.time);
                     if (day) selectDayRef.current?.(day);
+                });
+                chart.subscribeCrosshairMove((param) => {
+                    const day = chartClickDay(param.time);
+                    const bar = day ? latest.current.bars.find((item) => item.date.slice(0, 10) === day) : undefined;
+                    setHoverBar(bar ?? null);
                 });
                 if (!disposed) setReady(true);
             } catch { if (!disposed && !expired) setError(true); }
@@ -509,16 +532,19 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
             // en la tarjeta de decisión y la tabla de niveles.
             const { minValue, maxValue } = info.priceRange;
             const span = Math.max(maxValue - minValue, Math.abs(maxValue) * 0.01, 1e-9);
-            const near = extra.filter((value) => Number.isFinite(value) && value >= minValue - span * 0.6 && value <= maxValue + span * 0.6);
+            const near = extra.filter((value) => Number.isFinite(value) && value >= minValue - span * 0.25 && value <= maxValue + span * 0.25);
             if (!near.length) return info;
             return { ...info, priceRange: { minValue: Math.min(minValue, ...near), maxValue: Math.max(maxValue, ...near) } };
         } });
         const timeOf = (bar: CompanyChartBar) => (bar.timestamp ? bar.timestamp as UTCTimestamp : bar.date) as Time;
         current.line.setData(candleMode ? [] : bars.map((bar) => ({ time: timeOf(bar), value: bar.close })));
         current.candles.setData(candleMode ? bars.map((bar) => ({ time: timeOf(bar), open: bar.open!, high: bar.high!, low: bar.low!, close: bar.close })) : []);
-        current.volume.setData(bars.flatMap((bar, index) => typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
+        current.volume.setData(simple ? [] : bars.flatMap((bar, index) => typeof bar.volume === 'number' && Number.isFinite(bar.volume) && bar.volume >= 0
             ? [{ time: timeOf(bar), value: bar.volume, color: spikes[index] ? 'rgba(251,113,133,0.85)' : bar.close >= (bars[index - 1]?.close ?? bar.close) ? 'rgba(45,212,191,0.35)' : 'rgba(248,113,113,0.35)' }]
             : []));
+        const panesNow = current.chart.panes();
+        panesNow[0]?.setStretchFactor(simple ? 1 : 4);
+        panesNow[1]?.setStretchFactor(simple ? 0.01 : 1);
         // En movil las etiquetas de precio de R/S taparian las del eje; los niveles exactos van en la tabla de pivotes.
         const wide = window.matchMedia('(min-width: 640px)').matches;
         const known = new Set(bars.map((bar) => bar.date));
@@ -551,16 +577,19 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         // Las líneas viven en la serie ACTIVA (línea o velas); al alternar de
         // modo hay que retirarlas de ambas (la que no las creó no-op).
         for (const level of current.levels) { current.line.removePriceLine(level); current.candles.removePriceLine(level); }
-        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: level.price, title: level.label, color: level.kind === 'support' ? '#2dd4bf' : level.kind === 'resistance' ? '#fb7185' : '#a78bfa', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
+        current.levels = levels.map((level, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: level.price, title: level.label, color: level.kind === 'support' ? '#94a3b8' : level.kind === 'resistance' ? '#fda4af' : '#c4b5fd', lineWidth: 1, lineStyle: 2, axisLabelVisible: wide && labelVisible[index] }));
         for (const dashed of current.dashed) { current.line.removePriceLine(dashed); current.candles.removePriceLine(dashed); }
         current.dashed = priceLines.map((line, index) => priceSeries.createPriceLine({ axisLabelTextColor: AXIS_LABEL_INK, price: line.price, title: narrow && line.narrowLabel !== undefined ? line.narrowLabel : line.label, color: line.color, ...(line.axisLabelColor ? { axisLabelColor: line.axisLabelColor } : {}), lineWidth: 1, lineStyle: current.dashedStyle, axisLabelVisible: narrow ? true : labelVisible[levels.length + index] }));
+        const nextFitKey = `${bars[0]?.date ?? ''}|${bars.at(-1)?.date ?? ''}|${bars.length}`;
+        if (fitKey.current === nextFitKey) return;
+        fitKey.current = nextFitKey;
         current.chart.timeScale().fitContent();
         // El eje X se ciñe al tramo con datos: sin esto la escala podía quedar
         // más ancha que los datos y la línea en una banda central con dos
         // terceras partes vacías (auditoría 8, hallazgo 4). Media barra de
         // aire a cada lado para que el primer y el último punto no toquen el borde.
         if (bars.length > 1) current.chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
-    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow]);
+    }, [ready, bars, levels, hourly, spikes, markers, priceLines, candleMode, narrow, simple]);
     useEffect(() => {
         const current = engine.current;
         if (!ready || !current || !focusDate) return;
@@ -602,8 +631,14 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
         event.preventDefault();
         onSelectDay?.(bars[Math.min(bars.length - 1, Math.max(0, next))].date.slice(0, 10));
     };
+    const readout = hoverBar ?? lastBar;
+    const readoutIndex = readout ? bars.indexOf(readout) : -1;
+    const readoutChange = readout && readoutIndex > 0 && bars[readoutIndex - 1].close ? ((readout.close - bars[readoutIndex - 1].close) / bars[readoutIndex - 1].close) * 100 : null;
     return <div className="relative">
-        <div ref={container} className="h-[380px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[480px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
+        <p className="mb-1 flex h-6 flex-wrap items-center gap-x-2 overflow-hidden text-xs tabular-nums text-gray-400" data-testid="chart-readout">
+            {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}</> : null}
+        </p>
+        <div ref={container} className="h-[340px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[440px] xl:h-[520px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />
         {focusedBar ? <p className="sr-only" role="status">{fmt.formatMarketDate(focusedBar.date)} · {t('research.chart.dayClose', { close: price(focusedBar.close, currency, fmt) })}</p> : null}
         {legend ? <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-gray-300">
             <span aria-hidden="true" className="w-5 border-t border-dashed" style={{ borderColor: legend.color }} />
