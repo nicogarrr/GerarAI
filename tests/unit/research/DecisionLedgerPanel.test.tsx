@@ -88,13 +88,43 @@ describe('libro de decisiones', () => {
     expect(markup).toContain('Expertos');
     expect(markup).toContain('borrador');
     expect(markup).toMatch(/30d: \+10[,.]0\s*%/);
-    expect(markup).toContain('90d: N/D');
+    expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
+    expect(markup).toContain('30 d: 1 verificadas de 1 · 0 pendientes');
+    expect(markup).toContain('365 d: 0 verificadas de 1 · 1 pendientes');
+    expect(markup).toContain('Muestra pendiente de verificar');
+    expect(markup).toContain('05/01/2026');
     // Detalle (tesis, disenso, invalidación, citas) dentro de <details>.
     expect(markup).toContain('<details>');
     expect(markup).toContain('Foso y caja');
     expect(markup).toContain('fiscal en contra');
     expect(markup).toContain('Sin lanzamientos en 2026');
     expect(markup).toContain('https://example.com/10k');
+  });
+
+  it('libro sin entradas pero con recomendaciones pendientes lista la muestra con vencimientos', async () => {
+    const markup = await html({
+      ...data, status: 'pending', entries_total: 0, entries: [],
+      pending_total: 1,
+      pending_sample: [{
+        ticker: 'DEMO', decision_type: 'recommendation', decision_date: '2026-01-05',
+        stance: 'estudiar', registered: false,
+        horizons: [30, 90, 365].map((days) => ({
+          days, status: 'pending',
+          target_date: { 30: '2026-02-04', 90: '2026-04-05', 365: '2027-01-05' }[days as 30 | 90 | 365],
+        })),
+      }],
+      horizon_counts: {
+        '30': { total: 1, verified: 0, pending: 1, unverifiable: 0 },
+        '90': { total: 1, verified: 0, pending: 1, unverifiable: 0 },
+        '365': { total: 1, verified: 0, pending: 1, unverifiable: 0 },
+      },
+    } as DecisionLedger);
+    expect(markup).not.toContain('Todavía no hay decisiones registradas');
+    expect(markup).toContain('DEMO');
+    expect(markup).toContain('30 d: pendiente hasta el 04/02/2026');
+    expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
+    expect(markup).toContain('365 d: pendiente hasta el 05/01/2027');
+    expect(markup).toContain('Estudiar');
   });
 
   it('sin datos declara el vacío; sin respuesta declara el fallo', async () => {
@@ -147,6 +177,6 @@ describe('libro de decisiones', () => {
     const absent = await html({ ...data, entries: [{ ...entry, price_at_decision: undefined }] });
     const zero = await html({ ...data, entries: [{ ...entry, price_at_decision: 0 }] });
     expect(absent).not.toContain('Precio al decidir');
-    expect(zero).toContain('Precio al decidir: 0 USD');
+    expect(zero).toContain('Precio al decidir: 0,00 US$');
   });
 });
