@@ -441,7 +441,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                 ? ti('research.model.reverseOk', { required: pctv(model.reverse_dcf.required_revenue_growth), base: pctv(model.reverse_dcf.base_revenue_growth), margin: model.reverse_dcf.fcf_margin != null ? ti('research.model.reverseMargin', { margin: pctv(model.reverse_dcf.fcf_margin) }) : '' })
                 : ti('research.ficha.reverseDcfUnavailable', { inputs: (model.reverse_dcf.missing_inputs ?? []).map(term).join(', ') || ti('research.ficha.reverseDcfMissingInputs') })}
             </p>
-            {agreementText ? <p className={`mt-2 text-xs leading-5 ${agreement?.state === 'conflict' ? 'text-amber-300' : 'text-gray-400'}`} data-testid="dcf-reverse-agreement">{agreementText}</p> : null}
+            {agreementText ? <p className={`mt-2 text-xs leading-5 ${agreement?.state === 'conflict' ? 'text-gray-200' : 'text-gray-400'}`} data-testid="dcf-reverse-agreement">{agreementText}</p> : null}
             <p className="mt-2 text-xs leading-5 text-gray-500">
               {ti('research.model.reverseHelp')}
             </p>
