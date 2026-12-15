@@ -47,7 +47,7 @@ def _seed(db):
 
 
 def test_flag_apagado_no_refresca(db, monkeypatch):
-    monkeypatch.delenv("SHORTS_WATCHLIST_REFRESH_ENABLED", raising=False)
+    monkeypatch.setenv("SHORTS_WATCHLIST_REFRESH_ENABLED", "false")
     _seed(db)
     assert shorts.refresh_shorts_for_tracked(db)["status"] == "disabled"
     assert "shorts" not in ownership_signals(db, "SAN")
