@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.models.entities import WorkflowRun, WorkflowStepRun
+from app.services.thesis_input_diagnostics import missing_input_diagnostics
 
 logger = logging.getLogger(__name__)
 
@@ -954,6 +955,7 @@ def run_thesis_job(run_id: int) -> None:
             # commitea aqui para no arrastrar su INSERT ni la tx de lectura
             # durante las llamadas de red de enriquecimiento/SEC que siguen.
             db.commit()
+            preparation = None
             # Inputs que faltan (WACC, margen FCF objetivo): calculo y, si no
             # basta, inferencia etiquetada del modelo. Fuera del SAVEPOINT.
             try:
@@ -963,7 +965,7 @@ def run_thesis_job(run_id: int) -> None:
                 _target = _resolve(db, payload["ticker"])
                 if _target is not None:
                     _ensure_price_history(db, _target, payload.get("tenant_id"), payload.get("user_id"))
-                    prepare_missing_inputs(db, _target)
+                    preparation = prepare_missing_inputs(db, _target)
                 db.commit()
             except Exception:  # noqa: BLE001 - nunca rompe la generacion
                 db.rollback()
@@ -1054,6 +1056,9 @@ def run_thesis_job(run_id: int) -> None:
                 "version": thesis.version,
                 "status": thesis.status,
             }
+            diagnostics = missing_input_diagnostics(thesis.status, getattr(thesis, "valuation_basis", None), preparation)
+            if diagnostics:
+                result_payload["input_diagnostics"] = diagnostics
             if (getattr(thesis, "valuation_basis", None) or {}).get("evidence_degraded") is True:
                 result_payload["evidence_degraded"] = True
             if financial_refresh is not None:

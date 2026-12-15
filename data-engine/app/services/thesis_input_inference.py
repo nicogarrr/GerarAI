@@ -179,12 +179,26 @@ def prepare_missing_inputs(db: Session, company: Company) -> dict[str, Any]:
         if InferredInputService().latest_valid(db, company.id, "fcf_margin") is not None:
             out["fcf_margin_target"] = "ya_inferido"
             return out
-        from app.llm.thesis_inference_quota import scope
+        from app.llm.thesis_inference_quota import ThesisInferenceQuotaError, scope
         from app.services.async_bridge import run_from_any_context
-        from app.services.inferred_input_llm_service import infer_input
+        from app.services.inferred_input_llm_service import InferenceRejected, QuotaExceeded, infer_input
 
-        with scope(db.info.get("tenant_id")):
-            row = run_from_any_context(infer_input(db, company.ticker, input_key="fcf_margin"))
+        try:
+            with scope(db.info.get("tenant_id")):
+                row = run_from_any_context(infer_input(db, company.ticker, input_key="fcf_margin"))
+        except InferenceRejected as exc:
+            if exc.reason == "sin_fuentes":
+                out["fcf_margin_target_diagnostic"] = "no_citable_sources"
+            raise
+        except QuotaExceeded:
+            out["fcf_margin_target_diagnostic"] = "internal_attempt_limit"
+            raise
+        except ThesisInferenceQuotaError as exc:
+            if exc.args == ("daily_attempts_exhausted",):
+                out["fcf_margin_target_diagnostic"] = "internal_attempt_limit"
+            elif exc.args == ("attempt_store_unavailable",):
+                out["fcf_margin_target_diagnostic"] = "check_unavailable"
+            raise
         db.commit()
         out["fcf_margin_target"] = {"status": "inferido", "value": float(row.value)}
     except Exception as exc:  # noqa: BLE001 - cuota, presupuesto, sin extractos: N/D honesto
