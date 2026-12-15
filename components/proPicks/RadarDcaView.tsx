@@ -414,9 +414,17 @@ export default function RadarDcaView() {
                     <p className="min-w-0 flex-1 text-sm text-gray-400">
                         {result.coverage.evaluated === 0
                             ? t('propicks.radarDca.emptyNoSweep')
-                            : (level !== null || sector !== '' || outsideTracked || qualityClear)
-                                ? t('propicks.radarDca.emptyFiltered')
-                                : t('propicks.radarDca.emptyUniverse')}
+                            : qualityClear && (result.excluded?.quality ?? 0) > 0
+                                // El filtro por defecto dejo la lista a cero:
+                                // decir cuantos cayeron por calidad/liquidez y
+                                // por precio ajustado dudoso, no un generico.
+                                ? t('propicks.radarDca.emptyQuality', {
+                                    quality: result.excluded?.quality ?? 0,
+                                    implausible: result.excluded?.implausible ?? 0,
+                                })
+                                : (level !== null || sector !== '' || outsideTracked || qualityClear)
+                                    ? t('propicks.radarDca.emptyFiltered')
+                                    : t('propicks.radarDca.emptyUniverse')}
                     </p>
                     {(level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && (
                         <Button
