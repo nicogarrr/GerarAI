@@ -3,6 +3,7 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
 import { AppError } from '@/lib/types/errors';
 import type { CommunityWrite } from '@/lib/actions/thesis-community.actions';
 
@@ -10,8 +11,8 @@ import type { CommunityWrite } from '@/lib/actions/thesis-community.actions';
  * Social de tesis: colecciones, seguir actualizaciones con notificaciones,
  * fork a borrador propio, propuestas de mejora y likes de comentarios.
  * Comentarios, voto «me sirve» y seguir autores viven en
- * thesis-community.actions; las reglas las impone el backend y aqui solo
- * se transporta la llamada y su error legible.
+ * thesis-community.actions; se valida la forma de entrada y el motor
+ * aplica las reglas de negocio.
  */
 
 export type ThesisCollectionItem = {
@@ -102,9 +103,6 @@ async function writeError<T>(error: unknown): Promise<CommunityWrite<T>> {
   return { ok: false, status: null, message: GENERIC_ERROR };
 }
 
-const path = (ticker: string, suffix: string) =>
-  `/api/thesis/${encodeURIComponent(ticker.toUpperCase())}${suffix}`;
-
 async function write<T>(call: () => Promise<T>): Promise<CommunityWrite<T>> {
   await requireAuthenticatedUser();
   try {
@@ -137,13 +135,17 @@ export async function createThesisCollection(
 ): Promise<CommunityWrite<ThesisCollection>> {
   return write(() => researchRequest<ThesisCollection>('/api/thesis/social/collections', {
     method: 'POST',
-    body: jsonBody({ name, description, visibility }),
+    body: jsonBody({
+      name: checkedText(name, 80),
+      description: checkedText(description, 280, true),
+      visibility: checkedChoice(visibility, ['private', 'public']),
+    }),
   }));
 }
 
 export async function deleteThesisCollection(collectionId: number): Promise<CommunityWrite<{ deleted: boolean; id: number }>> {
   return write(() => researchRequest<{ deleted: boolean; id: number }>(
-    `/api/thesis/social/collections/${encodeURIComponent(String(collectionId))}`,
+    `/api/thesis/social/collections/${positiveId(collectionId)}`,
     { method: 'DELETE' },
   ));
 }
@@ -151,13 +153,13 @@ export async function deleteThesisCollection(collectionId: number): Promise<Comm
 export async function addThesisToCollection(ticker: string, collectionId: number): Promise<CommunityWrite<ThesisCollection>> {
   return write(() => researchRequest<ThesisCollection>(path(ticker, '/social/collection-item'), {
     method: 'POST',
-    body: jsonBody({ collection_id: collectionId }),
+    body: jsonBody({ collection_id: positiveId(collectionId) }),
   }));
 }
 
 export async function removeThesisFromCollection(ticker: string, collectionId: number): Promise<CommunityWrite<ThesisCollection>> {
   return write(() => researchRequest<ThesisCollection>(
-    path(ticker, `/social/collection-item/${encodeURIComponent(String(collectionId))}`),
+    path(ticker, `/social/collection-item/${positiveId(collectionId)}`),
     { method: 'DELETE' },
   ));
 }
@@ -190,7 +192,7 @@ export async function createThesisProposal(
 ): Promise<CommunityWrite<ThesisProposal>> {
   return write(() => researchRequest<ThesisProposal>(path(ticker, '/social/proposals'), {
     method: 'POST',
-    body: jsonBody({ title, body }),
+    body: jsonBody({ title: checkedText(title, 120), body: checkedText(body, 2000) }),
   }));
 }
 
@@ -200,8 +202,11 @@ export async function decideThesisProposal(
   note: string,
 ): Promise<CommunityWrite<ThesisProposal>> {
   return write(() => researchRequest<ThesisProposal>(
-    `/api/thesis/proposals/${encodeURIComponent(String(proposalId))}/decision`,
-    { method: 'POST', body: jsonBody({ action, note }) },
+    `/api/thesis/proposals/${positiveId(proposalId)}/decision`,
+    {
+      method: 'POST',
+      body: jsonBody({ action: checkedChoice(action, ['accept', 'reject']), note: checkedText(note, 500, true) }),
+    },
   ));
 }
 
@@ -209,7 +214,7 @@ export async function toggleThesisCommentLike(commentId: number): Promise<Commun
   comment_id: number; liked: boolean; like_count: number;
 }>> {
   return write(() => researchRequest<{ comment_id: number; liked: boolean; like_count: number }>(
-    `/api/thesis/comments/${encodeURIComponent(String(commentId))}/like`,
+    `/api/thesis/comments/${positiveId(commentId)}/like`,
     { method: 'POST' },
   ));
 }

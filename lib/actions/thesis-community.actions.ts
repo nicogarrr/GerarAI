@@ -5,13 +5,14 @@ import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
 import { AppError } from '@/lib/types/errors';
 
 /**
  * Comunidad sobre tesis publicadas: voto «me resulta útil» y comentarios
  * cortos de titulares. Las reglas (solo holders comentan, 280 caracteres,
  * seudónimo, reportes que cuentan solo de titulares) las impone el backend;
- * aquí solo se transporta la llamada y su error legible.
+ * aquí validamos la forma de entrada antes de transportar la llamada.
  *
  * Las lecturas devuelven null cuando el backend no responde o no hay tesis
  * publicada: la página de tesis no cae por la comunidad. Las escrituras
@@ -73,9 +74,6 @@ async function writeError<T>(error: unknown): Promise<CommunityWrite<T>> {
   return { ok: false, status: null, message: GENERIC_ERROR };
 }
 
-const path = (ticker: string, suffix: string) =>
-  `/api/thesis/${encodeURIComponent(ticker.toUpperCase())}${suffix}`;
-
 export async function getThesisVotes(ticker: string): Promise<ThesisVotesSummary | null> {
   try {
     return await researchRequest<ThesisVotesSummary>(path(ticker, '/votes'), { timeoutMs: 8_000 });
@@ -129,7 +127,7 @@ export async function createThesisComment(
   try {
     const data = await researchRequest<ThesisCommentItem>(path(ticker, '/comment'), {
       method: 'POST',
-      body: jsonBody({ body }),
+      body: jsonBody({ body: checkedText(body, 280) }),
     });
     return { ok: true, data };
   } catch (error) {
@@ -145,7 +143,7 @@ export async function editThesisComment(
   try {
     const data = await researchRequest<ThesisCommentItem>(path(ticker, '/comment'), {
       method: 'PATCH',
-      body: jsonBody({ body }),
+      body: jsonBody({ body: checkedText(body, 280) }),
     });
     return { ok: true, data };
   } catch (error) {
@@ -163,7 +161,8 @@ export async function deleteThesisComment(ticker: string): Promise<CommunityWrit
   }
 }
 
-export type ThesisReportReason = 'spam' | 'abuso' | 'datos_falsos' | 'datos_personales' | 'promesa' | 'otro';
+const REPORT_REASONS = ['spam', 'abuso', 'datos_falsos', 'datos_personales', 'promesa', 'otro'] as const;
+export type ThesisReportReason = typeof REPORT_REASONS[number];
 
 /** Cola de moderación: solo la ve el propietario (GLOBAL_ALERT_OWNER_USER_ID);
  * el backend responde 403 al resto y la página lo muestra tal cual. */
@@ -192,8 +191,8 @@ export async function moderateThesisComment(
   await requireAuthenticatedUser();
   try {
     const data = await researchRequest<{ id: number; status: string }>(
-      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/moderate`,
-      { method: 'POST', body: jsonBody({ action }) },
+      `/api/thesis/comments/${positiveId(commentId)}/moderate`,
+      { method: 'POST', body: jsonBody({ action: checkedChoice(action, ['restore', 'remove']) }) },
     );
     return { ok: true, data };
   } catch (error) {
@@ -208,8 +207,8 @@ export async function reportThesisComment(
   await requireAuthenticatedUser();
   try {
     const data = await researchRequest<{ reported: boolean }>(
-      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/report`,
-      { method: 'POST', body: jsonBody({ reason }) },
+      `/api/thesis/comments/${positiveId(commentId)}/report`,
+      { method: 'POST', body: jsonBody({ reason: checkedChoice(reason, REPORT_REASONS) }) },
     );
     return { ok: true, data };
   } catch (error) {
@@ -226,7 +225,7 @@ export async function followCommentAuthor(
   await requireAuthenticatedUser();
   try {
     const data = await researchRequest<{ followed: boolean; author?: string }>(
-      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/follow`,
+      `/api/thesis/comments/${positiveId(commentId)}/follow`,
       { method: 'POST' },
     );
     return { ok: true, data };
@@ -240,7 +239,7 @@ export async function unfollowCommentAuthor(commentId: number): Promise<Communit
   await requireAuthenticatedUser();
   try {
     const data = await researchRequest<{ followed: boolean }>(
-      `/api/thesis/comments/${encodeURIComponent(String(commentId))}/follow`,
+      `/api/thesis/comments/${positiveId(commentId)}/follow`,
       { method: 'DELETE' },
     );
     return { ok: true, data };
