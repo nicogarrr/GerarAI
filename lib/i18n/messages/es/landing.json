@@ -52,27 +52,27 @@
   "product": {
     "kicker": "Todo el ciclo de inversión",
     "title": "De la evidencia a la decisión, sin saltar entre diez webs",
-    "subtitle": "Research, cartera, plan, alertas y descubrimiento comparten la misma fuente y la misma fecha. Lo que no está, se dice.",
+    "subtitle": "Análisis, cartera, plan, alertas y descubrimiento comparten la misma fuente y la misma fecha. Lo que falta se dice claramente.",
     "features": {
       "research": {
-        "title": "Research con fuentes",
+        "title": "Análisis con fuentes",
         "body": "Cada afirmación conserva su documento y su fecha. Las tesis se versionan, se aprueban y se descargan en PDF."
       },
       "portfolio": {
         "title": "Tu cartera de verdad",
-        "body": "Posiciones, FIFO, impuestos, caja por divisa, riesgo, estrés histórico y dividendos en una sola vista."
+        "body": "Tus posiciones, los impuestos de cada venta, el dinero en cada divisa, el riesgo y los dividendos en una sola vista."
       },
       "plan": {
-        "title": "Plan y DCA",
-        "body": "Aportación mensual, asignación objetivo, desviación y reparto por nivel DCA. Sin órdenes automáticas."
+        "title": "Plan de aportación mensual",
+        "body": "Cuánto aportar cada mes (eso es el DCA), en qué repartirlo y cuánto te desvías de tu objetivo. Sin compras automáticas."
       },
       "alerts": {
         "title": "Alertas que entiendes",
-        "body": "Precio, tesis, documentos SEC, insiders, cortos, resultados y macro; en la app o por email."
+        "body": "Avisos de precio, resultados, documentos oficiales y compras o ventas de directivos; en la app o por email."
       },
       "discovery": {
         "title": "Descubrimiento de oportunidades",
-        "body": "Screeners guardados, 13F, insiders, ProPicks, temas y cuellos de botella con datos y límites visibles."
+        "body": "Buscadores de empresas, carteras de grandes fondos e ideas ordenadas, con sus datos y límites a la vista."
       },
       "library": {
         "title": "Biblioteca y Cerebro",
@@ -631,10 +631,10 @@
     "metaDescription": "Ficha de ejemplo con datos públicos de la SEC: cada cifra con su fuente y su fecha, y lo que no se puede mostrar sin cuenta declarado como sin datos.",
     "badge": "Ejemplo con datos públicos",
     "tickerLine": "MSFT · Nasdaq · USD",
-    "officialTag": "OFICIAL",
-    "noDataTag": "SIN_DATOS",
+    "officialTag": "Oficial",
+    "noDataTag": "Sin datos",
     "headerSource": "Fuente: SEC EDGAR · 10-K presentado el {date}",
-    "intro": "Así se ve una ficha de investigación en GerarAI. Este ejemplo usa solo datos públicos de la SEC: cada cifra enlaza a su documento original y declara su fecha.",
+    "intro": "Así se ve una ficha de empresa en GerarAI. Este ejemplo usa solo el informe anual público de Microsoft ante el regulador de EE. UU. (SEC): cada cifra enlaza a su documento original y declara su fecha.",
     "figuresTitle": "Cifras publicadas: ejercicio cerrado el {end}, acciones diluidas y en circulación",
     "figures": {
       "revenue": "Ingresos",
@@ -642,7 +642,7 @@
       "operatingIncome": "Resultado operativo",
       "netIncome": "Beneficio neto",
       "operatingCashFlow": "Efectivo neto de actividades operativas",
-      "capex": "Pagos para adquirir inmovilizado (capex)",
+      "capex": "Inversión en equipos e infraestructura (capex)",
       "assets": "Activos totales"
     },
     "periodDuration": "Ejercicio {start} – {end}",
@@ -650,6 +650,7 @@
     "filedLine": "{form} presentado el {date}",
     "sourceLink": "Ver documento en la SEC",
     "conceptLabel": "Concepto XBRL: {concept}",
+    "conceptDetails": "Detalle técnico de la fuente",
     "sharesTitle": "Acciones en circulación (no diluidas)",
     "sharesNote": "Según la portada del 10-Q presentado el {date} (dato al {asOf}). Dato en acciones: equivale a {millions} millones de acciones.",
     "unavailableTitle": "Lo que este ejemplo no muestra, y por qué",
@@ -659,8 +660,8 @@
         "body": "Esta muestra histórica contiene solo datos publicados en informes de la SEC. No incluye cotizaciones en tiempo real."
       },
       "valuation": {
-        "title": "Valoración DCF",
-        "body": "Esta muestra enseña el FCF y los márgenes calculados desde el 10-K, pero no incluye supuestos (crecimiento, WACC) ni una valoración DCF."
+        "title": "Valoración de la empresa",
+        "body": "Esta muestra enseña el dinero libre y los márgenes calculados desde el informe anual, pero no estima cuánto vale la empresa: eso exigiría supuestos que aquí no se inventan."
       },
       "thesis": {
         "title": "Tesis de inversión",
@@ -677,28 +678,28 @@
     "backToLanding": "Volver a la portada",
     "previewKicker": "Ejemplo navegable",
     "previewTitle": "Explora Microsoft sin registrarte",
-    "previewBody": "Datos públicos de la SEC con fuente y fecha en cada cifra, y lo que falta declarado como sin datos.",
+    "previewBody": "Datos públicos del informe anual de Microsoft, con fuente y fecha en cada cifra. Lo que falta se dice claramente.",
     "previewCta": "Explorar la ficha de ejemplo",
     "previewFiled": "10-K SEC · presentado el {date}",
     "previewNoData": "Esta muestra no incluye cotización en vivo.",
-    "calculatedTag": "CALCULADO",
-    "derivedTitle": "Calculado desde el 10-K: FCF y márgenes",
-    "derivedIntro": "Estas cifras no las publica Microsoft: se calculan en código desde las cifras oficiales del mismo ejercicio, con la fórmula a la vista. Son los insumos (FCF y margen FCF) que alimentaría un DCF.",
-    "freeCashFlow": "Flujo de caja libre (FCF)",
-    "freeCashFlowFormula": "FCF = efectivo operativo ({operatingCashFlow}) − capex ({capex}), ejercicio {start} – {end}.",
+    "calculatedTag": "Calculado",
+    "derivedTitle": "Calculado desde el informe anual: dinero libre y márgenes",
+    "derivedIntro": "Estas cifras no las publica Microsoft: se calculan desde las cifras oficiales del mismo ejercicio, con la cuenta a la vista. El dinero libre es lo que queda tras pagar la operativa y la inversión del año.",
+    "freeCashFlow": "Dinero libre tras invertir (FCF)",
+    "freeCashFlowFormula": "Efectivo operativo ({operatingCashFlow}) menos inversión del año ({capex}), ejercicio {start} – {end}.",
     "marginsTitle": "Márgenes sobre ingresos",
     "marginGross": "Margen bruto / ingresos",
     "marginOperating": "Margen operativo / ingresos",
     "marginNet": "Margen neto / ingresos",
-    "marginFreeCashFlow": "Margen FCF / ingresos",
+    "marginFreeCashFlow": "Dinero libre / ingresos",
     "marginsNote": "Cada margen es la cifra oficial (o el FCF calculado) dividida entre los ingresos del mismo ejercicio.",
-    "freeCashFlowPerDilutedShare": "FCF por acción diluida",
-    "perDilutedShareNote": "FCF del ejercicio dividido entre las acciones diluidas medias ponderadas del 10-K.",
+    "freeCashFlowPerDilutedShare": "Dinero libre por acción",
+    "perDilutedShareNote": "Dinero libre del ejercicio dividido entre el número medio de acciones del informe anual.",
     "dilutedSharesTitle": "Acciones diluidas (media ponderada del ejercicio)",
     "dilutedSharesValue": "{value} millones de acciones",
     "dilutedSharesNote": "Según la cuenta de resultados del 10-K presentado el {date}, ejercicio {start} – {end}. El 10-K las publica en millones; es la cifra que corresponde a un valor por acción.",
     "sharesValue": "{value} acciones",
-    "dcfNote": "Si este FCF entrara en un DCF, el valor terminal crecería el FCF del último año explícito al crecimiento terminal (TV = FCF_n·(1+g)/(WACC−g)), no al crecimiento de los años explícitos."
+    "dcfNote": "Valorar la empresa exigiría además supuestos de crecimiento futuro y de coste del capital. Este ejemplo no los incluye, así que no muestra un precio objetivo."
   },
   "publicCompany": {
     "metaTitle": "{name} ({ticker}): ventaja competitiva y valoración",

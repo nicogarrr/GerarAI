@@ -61,12 +61,12 @@ export default async function LandingResearchPreview() {
                         <p className="text-base font-semibold text-gray-100">
                             {company.name} <span className="font-mono text-sm font-normal text-gray-400">{company.ticker}</span>
                         </p>
-                        <p className="text-xs text-gray-400">{t('landing.demoExample.previewFiled', { date: filed })}</p>
+                        <p className="text-sm text-gray-400">{t('landing.demoExample.previewFiled', { date: filed })}</p>
                     </div>
                     <dl className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {headline.map((figure) => (
                             <div className="rounded-lg border border-gray-800/80 bg-black/20 p-3" key={figure.labelKey}>
-                                <dt className="text-xs font-medium text-gray-400">
+                                <dt className="text-sm font-medium text-gray-400">
                                     {t(PREVIEW_LABEL_KEYS[figure.labelKey])}
                                 </dt>
                                 <dd className="mt-1 text-lg font-semibold tabular-nums text-gray-100">
@@ -75,8 +75,8 @@ export default async function LandingResearchPreview() {
                             </div>
                         ))}
                     </dl>
-                    <p className="mt-3 text-xs leading-5 text-gray-400">
-                        <span className="mr-2 inline-flex items-center rounded-full border border-gray-700 bg-surface-2/80 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                    <p className="mt-3 text-sm leading-6 text-gray-400">
+                        <span className="mr-2 inline-flex items-center rounded-full border border-gray-700 bg-surface-2/80 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-gray-400">
                             {t('landing.demoExample.noDataTag')}
                         </span>
                         {t('landing.demoExample.previewNoData')}

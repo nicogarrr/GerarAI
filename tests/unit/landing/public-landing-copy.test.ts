@@ -57,4 +57,21 @@ describe('copy de acceso de la landing', () => {
         expect(compact.landing).toContain('Create my account');
         expect(compact.landing).toContain('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you.');
     });
+
+    it('principiante: sin códigos crudos ni jerga sin explicar en portada y ejemplo', () => {
+        // Auditoría principiante/móvil/públicas 15-dic-2026: la portada
+        // pintaba «SIN_DATOS» y la ficha de ejemplo repetía el concepto
+        // XBRL crudo en cada tarjeta; las tarjetas de producto soltaban
+        // FIFO/DCA/13F/screeners sin explicarlos.
+        expect(es.demoExample.noDataTag).toBe('Sin datos');
+        expect(en.demoExample.noDataTag).toBe('No data');
+        const features = JSON.stringify(es.product.features);
+        expect(features).not.toMatch(/FIFO|13F|Screeners|insiders/);
+        expect(es.product.features.plan.body).toMatch(/cada mes \(eso es el DCA\)/);
+        expect(es.demoExample.dcfNote).not.toMatch(/WACC|FCF_n/);
+        const ejemplo = readFileSync('app/(public)/ejemplo/page.tsx', 'utf8');
+        expect(ejemplo).toContain('landing.demoExample.conceptDetails');
+        expect(ejemplo).toContain('<details');
+        expect(ejemplo).not.toContain('text-[11px]');
+    });
 });

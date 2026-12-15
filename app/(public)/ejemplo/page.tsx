@@ -119,13 +119,13 @@ export default async function PublicExamplePage() {
                         </Badge>
                         <span
                             className={cn(
-                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                 OFFICIAL_CHIP,
                             )}
                         >
                             {t('landing.demoExample.officialTag')}
                         </span>
-                        <span className="text-xs text-gray-400">
+                        <span className="text-sm text-gray-400">
                             {t('landing.demoExample.headerSource', { date: filed10k })}
                         </span>
                     </div>
@@ -168,7 +168,7 @@ export default async function PublicExamplePage() {
                                         </p>
                                         <span
                                             className={cn(
-                                                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                                 OFFICIAL_CHIP,
                                             )}
                                         >
@@ -178,16 +178,21 @@ export default async function PublicExamplePage() {
                                     <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
                                         {f.formatMoney(figure.value, company.currency, { maximumFractionDigits: 0 }, f.na)}
                                     </p>
-                                    <p className="mt-1 text-xs text-gray-400">{period}</p>
-                                    <p className="mt-1 text-xs text-gray-400">
+                                    <p className="mt-1 text-sm text-gray-400">{period}</p>
+                                    <p className="mt-1 text-sm text-gray-400">
                                         {t('landing.demoExample.filedLine', {
                                             form: figure.form,
                                             date: f.formatUserDate(figure.filed, { dateStyle: 'long' }, f.na),
                                         })}
                                     </p>
-                                    <p className="mt-1 break-all font-mono text-xs text-gray-400">
-                                        {t('landing.demoExample.conceptLabel', { concept: figure.concept })}
-                                    </p>
+                                    <details className="mt-1">
+                                        <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-gray-400 hover:text-gray-200">
+                                            {t('landing.demoExample.conceptDetails')}
+                                        </summary>
+                                        <p className="break-all font-mono text-sm text-gray-400">
+                                            {t('landing.demoExample.conceptLabel', { concept: figure.concept })}
+                                        </p>
+                                    </details>
                                     <a
                                         className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
                                         href={figure.sourceUrl}
@@ -207,7 +212,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                         OFFICIAL_CHIP,
                                     )}
                                 >
@@ -219,16 +224,21 @@ export default async function PublicExamplePage() {
                                     value: f.formatNumber(MSFT_DEMO_DILUTED_SHARES.valueMillions, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na),
                                 })}
                             </p>
-                            <p className="mt-1 text-xs text-gray-400">
+                            <p className="mt-1 text-sm text-gray-400">
                                 {t('landing.demoExample.dilutedSharesNote', {
                                     date: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.filed, { dateStyle: 'long' }, f.na),
                                     start: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.periodStart, { dateStyle: 'medium' }, f.na),
                                     end: f.formatUserDate(MSFT_DEMO_DILUTED_SHARES.periodEnd, { dateStyle: 'medium' }, f.na),
                                 })}
                             </p>
-                            <p className="mt-1 break-all font-mono text-xs text-gray-400">
-                                {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_DILUTED_SHARES.concept })}
-                            </p>
+                            <details className="mt-1">
+                                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-gray-400 hover:text-gray-200">
+                                    {t('landing.demoExample.conceptDetails')}
+                                </summary>
+                                <p className="break-all font-mono text-sm text-gray-400">
+                                    {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_DILUTED_SHARES.concept })}
+                                </p>
+                            </details>
                             <a
                                 className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
                                 href={MSFT_DEMO_DILUTED_SHARES.sourceUrl}
@@ -246,7 +256,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                         OFFICIAL_CHIP,
                                     )}
                                 >
@@ -258,16 +268,21 @@ export default async function PublicExamplePage() {
                                     value: f.formatNumber(MSFT_DEMO_SHARES.value, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na),
                                 })}
                             </p>
-                            <p className="mt-1 text-xs text-gray-400">
+                            <p className="mt-1 text-sm text-gray-400">
                                 {t('landing.demoExample.sharesNote', {
                                     date: f.formatUserDate(MSFT_DEMO_SHARES.filed, { dateStyle: 'long' }, f.na),
                                     asOf: f.formatUserDate(MSFT_DEMO_SHARES.asOf, { dateStyle: 'long' }, f.na),
                                     millions: f.formatNumber(MSFT_DEMO_SHARES.value / 1_000_000, { maximumFractionDigits: 1 }, f.na),
                                 })}
                             </p>
-                            <p className="mt-1 break-all font-mono text-xs text-gray-400">
-                                {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_SHARES.concept })}
-                            </p>
+                            <details className="mt-1">
+                                <summary className="inline-flex min-h-11 cursor-pointer items-center text-sm font-medium text-gray-400 hover:text-gray-200">
+                                    {t('landing.demoExample.conceptDetails')}
+                                </summary>
+                                <p className="break-all font-mono text-sm text-gray-400">
+                                    {t('landing.demoExample.conceptLabel', { concept: MSFT_DEMO_SHARES.concept })}
+                                </p>
+                            </details>
                             <a
                                 className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
                                 href={MSFT_DEMO_SHARES.sourceUrl}
@@ -296,7 +311,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                         CALCULATED_CHIP,
                                     )}
                                 >
@@ -306,7 +321,7 @@ export default async function PublicExamplePage() {
                             <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
                                 {f.formatMoney(derived.freeCashFlow, company.currency, { maximumFractionDigits: 0 }, f.na)}
                             </p>
-                            <p className="mt-1 text-xs leading-5 text-gray-400">
+                            <p className="mt-1 text-sm leading-6 text-gray-400">
                                 {t('landing.demoExample.freeCashFlowFormula', {
                                     operatingCashFlow: f.formatMoney(figureByKey('operatingCashFlow')?.value, company.currency, { maximumFractionDigits: 0 }, f.na),
                                     capex: f.formatMoney(figureByKey('capex')?.value, company.currency, { maximumFractionDigits: 0 }, f.na),
@@ -322,7 +337,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                         CALCULATED_CHIP,
                                     )}
                                 >
@@ -332,7 +347,7 @@ export default async function PublicExamplePage() {
                             <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
                                 {f.formatMoney(derived.freeCashFlowPerDilutedShare, company.currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, f.na)}
                             </p>
-                            <p className="mt-1 text-xs leading-5 text-gray-400">
+                            <p className="mt-1 text-sm leading-6 text-gray-400">
                                 {t('landing.demoExample.perDilutedShareNote')}
                             </p>
                         </li>
@@ -354,10 +369,10 @@ export default async function PublicExamplePage() {
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-3 text-xs leading-5 text-gray-400">
+                    <p className="mt-3 text-sm leading-6 text-gray-400">
                         {t('landing.demoExample.marginsNote')}
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-gray-400">
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
                         {t('landing.demoExample.dcfNote')}
                     </p>
                 </section>
@@ -375,7 +390,7 @@ export default async function PublicExamplePage() {
                             >
                                 <span
                                     className={cn(
-                                        'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
                                         NO_DATA_CHIP,
                                     )}
                                 >
