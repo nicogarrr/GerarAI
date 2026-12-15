@@ -248,6 +248,9 @@ app.add_middleware(
         # middleware le deja pasar hasta 16MB para que sea ella quien
         # responda con su error de validacion, no un 413 generico.
         "/api/knowledge/documents/upload": 16 * 1024 * 1024,
+        # Subida de tesis de comunidad: misma regla (la ruta valida 15MB).
+        "/api/community-theses/upload": 16 * 1024 * 1024,
+        "/api/community-theses/": 16 * 1024 * 1024,
         # Misma regla para la ingesta de fuentes: la ruta valida el fichero
         # decodificado contra MAX_DOCUMENT_BYTES (15MB) y el middleware deja
         # margen de ~1MB para el overhead multipart (boundaries + headers).

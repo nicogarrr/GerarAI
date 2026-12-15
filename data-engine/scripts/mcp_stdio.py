@@ -27,6 +27,23 @@ DEFAULT_URL = "https://gerarai.es/api/mcp"
 TIMEOUT_SECONDS = 30
 
 
+class _SinRedirecciones(urllib.request.HTTPRedirectHandler):
+    """El puente nunca sigue un HTTP 3xx.
+
+    La peticion lleva la clave en ``Authorization`` y seguir una
+    redireccion podria entregarla a otro origen. Una redireccion en este
+    endpoint es configuracion incorrecta, no algo que seguir: devolver
+    None hace que el 3xx llegue como respuesta normal y el puente lo
+    explique, en vez de reenviar credenciales.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER_SEGURO = urllib.request.build_opener(_SinRedirecciones)
+
+
 def _post(url: str, token: str, message: dict, opener=None) -> dict | None:
     request = urllib.request.Request(
         url,
@@ -38,8 +55,13 @@ def _post(url: str, token: str, message: dict, opener=None) -> dict | None:
         },
         method="POST",
     )
-    open_url = opener or urllib.request.urlopen
+    open_url = opener or _OPENER_SEGURO.open
     with open_url(request, timeout=TIMEOUT_SECONDS) as response:
+        if 300 <= response.status < 400:
+            raise urllib.error.HTTPError(
+                request.full_url, response.status, "redireccion no seguida",
+                getattr(response, "headers", None), None,
+            )
         body = response.read()
         if response.status == 202 or not body:
             return None
@@ -66,7 +88,13 @@ def forward(url: str, token: str, message: object, opener=None) -> dict | None:
             429: "limite de peticiones alcanzado; espera un minuto",
             503: "MCP encendido sin clave configurada en el servidor",
         }
-        hint = hints.get(error.code, f"el servidor respondio HTTP {error.code}")
+        if 300 <= error.code < 400:
+            hint = (
+                f"redireccion HTTP {error.code} no seguida para no exponer "
+                "la clave a otro origen (revisa GERARAI_MCP_URL)"
+            )
+        else:
+            hint = hints.get(error.code, f"el servidor respondio HTTP {error.code}")
         return None if message_id is None else _error(message_id, f"GerarAI MCP: {hint}")
     except (urllib.error.URLError, TimeoutError, OSError) as error:
         if message_id is None:

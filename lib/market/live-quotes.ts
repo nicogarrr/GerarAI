@@ -83,6 +83,55 @@ export interface LiveQuote extends LiveQuoteSpec {
     exchangeName: string | null;
     /** Tipo de instrumento que informa Yahoo (p.ej. 'FUTURE'); null si no viene. */
     instrumentType: string | null;
+    /**
+     * Fuente de ESTA cifra. Ausente/'yahoo' = cotización de Yahoo.
+     * 'ecb-reference' = referencia diaria del BCE (solo EUR/USD): la
+     * misma cifra/fecha que el indicador de Mercados y la serie que
+     * usa la conversión de Cartera, nunca el intradía de Yahoo.
+     */
+    source?: 'yahoo' | 'ecb-reference';
+    /** Fecha (YYYY-MM-DD) de la referencia BCE; null en cotizaciones Yahoo. */
+    referenceDate?: string | null;
+}
+
+/** Único cruce con fuente única BCE en todo el panel (ver ecbReferenceQuote). */
+export const ECB_EURUSD_SYMBOL = 'EURUSD=X';
+
+/**
+ * EUR/USD como referencia diaria del BCE, no como intradía de Yahoo:
+ * Mercados (indicador Frankfurter · tipos BCE), la pestaña Divisas y
+ * la conversión de Cartera (serie BCE en fx_rates) leen la misma
+ * referencia; si la referencia no está disponible no hay cifra (null
+ * -> N/D en su fila), nunca se sustituye por Yahoo ni por un ejemplo.
+ * Sin cambio medible: la referencia diaria no trae cierre previo en
+ * esta lectura y change/changePercent quedan null (N/D).
+ */
+export function ecbReferenceQuote(
+    spec: LiveQuoteSpec,
+    reference: { value: number; date: string } | null | undefined,
+): LiveQuote | null {
+    if (spec.symbol !== ECB_EURUSD_SYMBOL || !reference) return null;
+    const { value, date } = reference;
+    if (!Number.isFinite(value) || value <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+    const middayUtc = Date.parse(`${date}T12:00:00Z`);
+    if (!Number.isFinite(middayUtc) || new Date(middayUtc).toISOString().slice(0, 10) !== date) return null;
+    return {
+        ...spec,
+        price: value,
+        change: null,
+        changePercent: null,
+        changeReferenceDate: null,
+        // Mediodía UTC de la fecha de referencia: mismo día civil en
+        // Madrid. La UI pinta solo la fecha y la fuente, sin hora ni
+        // antigüedad: no es una cotización intradía.
+        timestamp: Math.floor(middayUtc / 1000),
+        currency: 'USD',
+        session: 'regular',
+        exchangeName: null,
+        instrumentType: null,
+        source: 'ecb-reference',
+        referenceDate: date,
+    };
 }
 
 /** Meta de la chart API de Yahoo: solo los campos que leemos. */

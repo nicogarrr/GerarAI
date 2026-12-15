@@ -4,7 +4,7 @@ Fulfills: VAL-DOC-002 (document-api-endpoints)
 
 Toda la API REST del motor de datos se expone bajo el prefijo `/api`. Las peticiones privadas requieren autenticación criptográfica HMAC-SHA256 generada por el servidor Next.js. La documentación interactiva Swagger/OpenAPI está disponible en `/docs` y ReDoc en `/redoc`.
 
-> La **API pública v1** para usuarios (claves por usuario, scopes, solo lectura) es un contrato aparte: ver `docs/api-publica.md`, la página `/developers` y `GET /api/v1/openapi.json`. Este documento describe solo la API interna firmada con HMAC.
+> La **API pública v1** para usuarios (claves por usuario, scopes, solo lectura) es un contrato aparte: ver `docs/api-publica.md`, la página `/developers` y `GET /api/v1/openapi.json?format=raw`. Este documento describe solo la API interna firmada con HMAC.
 
 ---
 

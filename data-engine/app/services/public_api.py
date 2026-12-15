@@ -53,6 +53,7 @@ DEFAULT_RATE_LIMIT = 60
 MAX_RATE_LIMIT = 120
 IP_RATE_LIMIT = 300
 OPENAPI_IP_RATE_LIMIT = 60
+WATCHLIST_PAGE_LIMIT = 500
 KEY_PREFIX = "gerar_live_"
 
 
@@ -451,13 +452,18 @@ def portfolio_payload(db: Session, tenant_id: int) -> dict:
     return data
 
 
-def watchlist_payload(db: Session, tenant_id: int) -> dict:
+def watchlist_payload(db: Session, tenant_id: int, *, limit: int = WATCHLIST_PAGE_LIMIT, offset: int = 0) -> dict:
+    # A sentinel gives a next-page signal without a second query or a full count.
+    # Offset is a signed SQL integer; beyond that range report an empty page.
     rows = db.scalars(
         select(WatchItem)
         .where(WatchItem.tenant_id == tenant_id)
-        .order_by(WatchItem.symbol)
-        .limit(500)
-    ).all()
+        .order_by(WatchItem.symbol, WatchItem.id)
+        .limit(limit + 1)
+        .offset(offset)
+    ).all() if offset <= 2**63 - 1 else []
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     return {
         "items": [
             {
@@ -468,7 +474,11 @@ def watchlist_payload(db: Session, tenant_id: int) -> dict:
             }
             for row in rows
         ],
-        "total": len(rows),
+        "total": len(rows),  # v1 compatibility: number returned, not a full count.
+        "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
         "source": "GerarAI",
         "api_path": "/api/v1/watchlist",
     }
@@ -611,6 +621,11 @@ def _path_param(name: str, description: str) -> dict:
 
 def openapi_document() -> dict:
     ticker = [_path_param("ticker", "Ticker de la empresa, p. ej. el de su ficha")]
+    discovery = _op("Este documento OpenAPI (sin clave)", None, [{
+        "name": "format", "in": "query", "schema": {"type": "string"},
+        "description": "Usa raw para importar OpenAPI directamente; sin raw se conserva {data, meta}.",
+    }])
+    discovery["responses"]["200"]["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
     return {
         "openapi": "3.1.0",
         "info": {
@@ -636,7 +651,7 @@ def openapi_document() -> dict:
             "schemas": {"Error": _ERROR_SCHEMA},
         },
         "paths": {
-            "/api/v1/openapi.json": {"get": _op("Este documento OpenAPI (sin clave)", None)},
+            "/api/v1/openapi.json": {"get": discovery},
             "/api/v1/me": {"get": _op("Clave actual: nombre, scopes y límite", None)},
             "/api/v1/companies": {"get": _op(
                 "Buscar empresas del universo GerarAI", "research:read",
@@ -662,7 +677,14 @@ def openapi_document() -> dict:
                 "Cartera del dueño de la clave (posiciones y valor en EUR)",
                 "portfolio:read")},
             "/api/v1/watchlist": {"get": _op(
-                "Watchlist del dueño de la clave", "watchlist:read")},
+                "Watchlist del dueño de la clave, ordenada por símbolo", "watchlist:read",
+                [
+                    {"name": "limit", "in": "query", "schema": {
+                        "type": "integer", "minimum": 1, "maximum": WATCHLIST_PAGE_LIMIT,
+                        "default": WATCHLIST_PAGE_LIMIT}},
+                    {"name": "offset", "in": "query", "schema": {
+                        "type": "integer", "minimum": 0, "default": 0}},
+                ])},
             "/api/v1/screener/screens": {"get": _op(
                 "Screeners guardados del dueño de la clave", "screener:read")},
             "/api/v1/screener/screens/{screen_id}/matches": {"get": _op(

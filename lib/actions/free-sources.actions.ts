@@ -7,9 +7,9 @@ import {
     freeSourcesFor,
     parseFiscalAvgRate,
     parseFiscalDebt,
-    parseFrankfurterEurUsd,
     type FreeIndicator,
 } from '@/lib/free-sources/catalog';
+import { fetchEcbEurUsdReference } from '@/lib/free-sources/ecb-eurusd';
 import { isTradingHorizon } from '@/lib/profile/horizon';
 
 /**
@@ -20,7 +20,6 @@ import { isTradingHorizon } from '@/lib/profile/horizon';
  * referencia diarios del BCE, no cotización en vivo.
  */
 const FISCAL = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od';
-const FRANKFURTER_ECB_EURUSD = 'https://api.frankfurter.dev/v2/providers/ecb/rate/EUR/USD';
 
 async function fetchJson(url: string): Promise<unknown | null> {
     try {
@@ -44,13 +43,11 @@ export async function getFreeIndicators(horizon?: unknown): Promise<{ enabled: b
     const [avgRate, debt, eurUsd] = await Promise.all([
         sources.has('treasury-fiscal') ? fetchJson(`${FISCAL}/avg_interest_rates?filter=security_desc:eq:Total%20Marketable&sort=-record_date&page[size]=1`) : null,
         sources.has('treasury-fiscal') ? fetchJson(`${FISCAL}/debt_to_penny?sort=-record_date&page[size]=1`) : null,
-        sources.has('frankfurter-ecb') ? fetchJson(FRANKFURTER_ECB_EURUSD) : null,
+        // Fuente única EUR/USD (ver lib/free-sources/ecb-eurusd.ts): la
+        // misma lectura que la fila EUR/USD de la pestaña Divisas.
+        sources.has('frankfurter-ecb') ? fetchEcbEurUsdReference() : null,
     ]);
-    // Día de Madrid, no el UTC del servidor: la frescura del EUR/USD BCE
-    // se mide contra el día del usuario (misma ventana de 7 días que la
-    // conversión de cartera en el backend).
-    const madridToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
-    const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), parseFrankfurterEurUsd(eurUsd, madridToday)]
+    const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), eurUsd]
         .filter((item): item is FreeIndicator => item !== null);
     // Por plazo (R34): intradía no recibe fuentes diarias/mensuales.
     return { enabled: true, indicators: freeIndicatorsForHorizon(indicators, selectedHorizon) };
