@@ -125,6 +125,16 @@ export const RESEARCH_TIMEOUTS = {
   // caché. Mismo criterio: 30 s una sola vez, sin reintento. (El
   // backtest ya tenía el suyo; hit-rates comparte ruta y criterio.)
   DCA_SIGNALS_MS: 30_000,
+  // Inversores (lista/ficha/cartera/most-bought/overlap): en caliente
+  // responde en decenas de ms, pero la primera lectura tras un reinicio
+  // del motor tardó 23,2 s en producción (2026-12-15 15:47 UTC, log
+  // «slow request GET /api/investors 200») y sus actions piden fast
+  // (8 s + reintento de 8 s): la página declaraba «motor no disponible»
+  // aunque el backend acababa respondiendo 200, y el reintento apilaba
+  // una segunda lectura sobre el motor en frío (amplificador A11).
+  // Mismo criterio que alertas: 30 s una sola vez, sin reintento
+  // (NO_TIMEOUT_RETRY_PATHS).
+  INVESTORS_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -181,6 +191,9 @@ const NO_TIMEOUT_RETRY_PATHS = [
   // DCA: lista/hit-rates/backtest comparten criterio (ver
   // DCA_SIGNALS_MS); manual-runs es sondeo ligero y queda fuera.
   /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/,
+  // Inversores: presupuesto propio de 30 s (ver INVESTORS_MS); reintentar
+  // tras el timeout duplica la lectura justo en carga fría.
+  /^\/api\/investors(\/|\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -239,6 +252,10 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals(\?|$|\/(?!manual-runs\/))/.test(path)) {
     return RESEARCH_TIMEOUTS.DCA_SIGNALS_MS;
+  }
+  // Inversores: presupuesto propio aunque el caller pida fast (ver INVESTORS_MS).
+  if (method.toUpperCase() === 'GET' && /^\/api\/investors(\/|\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.INVESTORS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||

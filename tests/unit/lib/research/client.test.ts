@@ -81,6 +81,14 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/decision-ledger?limit=50', 'GET')).toBe(RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS);
         expect(researchTimeoutFor('/api/otra', 'POST', { fast: true })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('inversores: presupuesto propio en GET aunque pida fast (frío 23,2 s medido)', () => {
+        expect(researchTimeoutFor('/api/investors', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
+        expect(researchTimeoutFor('/api/investors/buffett', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
+        expect(researchTimeoutFor('/api/investors/buffett/portfolio', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
+        expect(researchTimeoutFor('/api/investors/most-bought', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
+        expect(researchTimeoutFor('/api/investors-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/investors', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+    });
 });
 
 describe('requestSignal', () => {
