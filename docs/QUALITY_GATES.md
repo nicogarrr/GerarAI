@@ -15,7 +15,10 @@ Reglas que valen para todas las filas:
   no es un numero verde.
 - **Sin skips silenciosos.** Un test que se salta porque un servicio no estaba
   es un gate que no existia. Los pasos de CI que dependen de un servicio vivo
-  fallan explicitamente si el test aparece como `skipped`.
+  fallan explicitamente si el test aparece como `skipped`. El `gate` de
+  `ci.yml` también exige `success` para cada job de `needs`: ni `skipped`
+  ni la ausencia de resultados prueban que el conjunto esté en verde.
+  Los workflows separados no forman parte de ese agregado.
 - **Deterministas.** Ninguna puerta depende de la sampling de un LLM. El juez
   es codigo puro; el unico modelo que corre es el embedder local
   (`all-MiniLM-L6-v2`), que es determinista.
@@ -159,7 +162,7 @@ python scripts/run_coverage_gate.py --report
 | [`data-engine/evals/rag/README.md`](../data-engine/evals/rag/README.md) | De donde sale el corpus del golden set, las 5 puertas del RAG, las 6 metricas y el por que de cada umbral, y que se mediria con un LLM real. |
 | `data-engine/evals/llm/README.md`, `data-engine/evals/valuation/README.md`, `data-engine/evals/ingest/README.md` | **PENDIENTE**: todavia no existen. Los tres runners imprimen su cobertura por puerta, por capa/motor y por familia de fuente, que es la parte que estos README documentarian. |
 | [`data-engine/scripts/run_coverage_gate.py`](../data-engine/scripts/run_coverage_gate.py) | El gate, con las 10 situaciones en las que falla cerrado. |
-| [`data-engine/LOCKFILE.md`](../data-engine/LOCKFILE.md) | El lockfile (`uv.lock`) con las versiones exactas del arbol de dependencias y como regenerarlo (#765). Ruff y pyright van ademas pineados en los workflows (`ruff==0.17.4`, `pyright==1.1.414`) y las de runtime por rango en `data-engine/requirements.txt`, cuya paridad con `pyproject.toml` vigila el job `dep-parity`. |
+| [`data-engine/LOCKFILE.md`](../data-engine/LOCKFILE.md) | El lockfile (`uv.lock`) con las versiones exactas del arbol de dependencias y como regenerarlo (#765). Ruff y Pyright se fijan en el extra `dev` de `pyproject.toml`; `backend-lint` instala con `uv sync --frozen`. Las dependencias de ejecución se declaran por rango en `data-engine/requirements.txt`, cuya paridad con `pyproject.toml` vigila el job `dep-parity`. |
 
 ## Evidencia literal de las cifras RAG
 
@@ -254,5 +257,5 @@ momento en que se mide, para que «preparado» no se confunda con «verde».
 | RAG/LLM/ingest/valuation/evidence | umbrales de las tablas de arriba | job `evals` de `ci.yml`, fail-closed | Gateando |
 | Accesibilidad AA | axe: 0 violaciones serias/críticas en 14 pantallas × escritorio/375 px; contraste texto ≥ 4,5:1 (token `gray-500` = `#a1a1aa`, 7,4:1) | `a11y-perf.yml` nocturno + manual, **no bloquea** el gate | Medida, no bloqueante: subirla a bloqueante exige PAT con scope `workflow`; recorrido teclado/lector/zoom 200 % sigue manual |
 | i18n es/en | paridad exacta de claves (`check:i18n`), 0 literales sin traducir; sin jerga interna nueva en textos | `npm run check:i18n` + guard `scripts/i18n-internal-noise-guard.test.mjs` en `test:guards` | Gateando (baseline exacto: solo landing legal) |
-| Guards frontend | bundle completo verde, descubrimiento por glob fail-closed | `npm run test:guards` | A23: 50 rojos; A24 los cerró en worktree (3.642/3.643) y van en PRs #8430–#8437: hasta fusionar y desplegar, **no verde en main** |
+| Guards frontend | bundle completo verde, descubrimiento por glob fail-closed | `npm run test:guards -- --coverage` en el job `frontend` | Las PR #8430–#8437 están integradas. Para considerar verde una revisión hace falta comprobar la ejecución de ese SHA; una fusión no acredita el resultado. |
 | PWA | manifest instalable, iconos/splash reales con tamaño exacto, SW sin caché autenticada, offline honesto es/en | `tests/unit/pwa/*` en la suite unitaria | Gateando en código; instalación/push reales por verificar en dispositivo |

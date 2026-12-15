@@ -267,7 +267,7 @@ jobs:
           enable-cache: true
           cache-dependency-glob: "data-engine/uv.lock"
       # Instalacion congelada desde uv.lock (mismo criterio que coverage.yml y
-      # llm-evals.yml, FIX-3.3/3.4): ruff==0.17.4 y pyright==1.1.414 salen del
+      # llm-evals.yml, FIX-3.3/3.4): las versiones de Ruff y Pyright salen del
       # extra `dev` y pytest/pytest-xdist del extra `test`, todos fijados por
       # el lock. ruff y pyright corren en el job aparte `backend-lint`.
       - run: uv sync --frozen --extra test --extra dev --no-install-project
@@ -914,8 +914,8 @@ jobs:
           retention-days: 7
 
   gate:
-    # Un unico check de referencia para branch protection, en vez de 11 checks
-    # que hay que mantener sincronizados a mano en la configuracion del repo.
+    # Un único check para no mantener a mano la lista de jobs obligatorios
+    # en la configuración de protección de la rama.
     # AVISO: si anades un job a este workflow, anadelo tambien al `needs:` de
     # abajo. GitHub no expone el listado de jobs del run, asi que un job
     # olvidado aqui NO lo ve este gate y puede quedar verde con ese job en rojo.
@@ -949,30 +949,29 @@ jobs:
         id: report
         env:
           RESULTS: ${{ toJSON(needs) }}
+        # Los jobs de needs son obligatorios e incondicionales. Una métrica
+        # opcional no debe aparecer aquí como éxito sin haber sido medida.
+        shell: python
         run: |
-          # `failure` y `cancelled` tumban el gate. `skipped` NO: un job
-          # saltado a proposito (una rama sin cambios, un motor no aplicable)
-          # deberia salir con un aviso, no con el gate en rojo y sin explicacion
-          # de cual de los dos fue.
-          failed=$(echo "$RESULTS" \
-            | jq -r 'to_entries | map(select(.value.result == "failure" or .value.result == "cancelled")) | map("\(.key)=\(.value.result)") | join(", ")')
-          skipped=$(echo "$RESULTS" \
-            | jq -r 'to_entries | map(select(.value.result == "skipped")) | map(.key) | join(", ")')
-          total=$(echo "$RESULTS" | jq -r 'to_entries | length')
-          echo "failed=$failed" >> "$GITHUB_OUTPUT"
-          {
-            echo "| job | resultado |"
-            echo "| --- | --- |"
-            echo "$RESULTS" | jq -r 'to_entries[] | "| \(.key) | \(.value.result) |"'
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -n "$skipped" ]; then
-            echo "::warning::jobs saltados (no cuentan como fallo):$skipped"
-          fi
-          if [ -n "$failed" ]; then
-            echo "::error::jobs no verdes: $failed"
-            exit 1
-          fi
-          echo "$total jobs en verde."
-          if [ -n "$skipped" ]; then
-            echo "Saltados: $skipped"
-          fi
+          import json
+          import os
+          import sys
+
+          needs = json.loads(os.environ["RESULTS"])
+          results = {job: info.get("result") or "unknown" for job, info in needs.items()}
+          failed = ", ".join(
+              f"{job}={result}" for job, result in results.items() if result != "success"
+          ) if results else "needs=empty"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(f"failed={failed}", file=output)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print("| job | resultado |", file=summary)
+              print("| --- | --- |", file=summary)
+              for job, result in results.items():
+                  print(f"| {job} | {result} |", file=summary)
+
+          if failed:
+              print(f"::error::jobs no verdes: {failed}")
+              sys.exit(1)
+          print(f"{len(results)} jobs en verde.")
