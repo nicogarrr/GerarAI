@@ -539,15 +539,8 @@ class RelativeMultiplesEngine(ValuationEngine):
             blockers.append("dcf_relative_divergence")
 
         own = headline["own"]
-        directional = 0.0
-        if own.get("value") and headline["peer_stats"]["median"]:
-            directional = max(
-                -1.0,
-                min(1.0, (headline["peer_stats"]["median"] / own["value"] - 1.0) * 2),
-            )
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=self._evidence_confidence(context, own_fundamentals),
-            directional_signal=directional,
             downside_risk=0.0 if own.get("status") == "ok" else 0.5,
         )
         weighted = probability_weighted_value(
@@ -647,7 +640,7 @@ class RelativeMultiplesEngine(ValuationEngine):
                     "divergence_threshold": DIVERGENCE_THRESHOLD,
                     "sensitivity": sensitivity,
                     "probabilities": probabilities,
-                    "probability_method": "source_confidence_plus_multiple_gap",
+                    "probability_method": "source_confidence_symmetric_tails",
                     "evidence_confidence": self._evidence_confidence(
                         context, own_fundamentals
                     ),
