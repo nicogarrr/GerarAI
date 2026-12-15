@@ -16970,6 +16970,8 @@ export interface components {
             };
             /** Cvar 95 */
             cvar_95: number | null;
+            /** Cvar 99 */
+            cvar_99?: number | null;
             /** Drawdown Series */
             drawdown_series: components["schemas"]["PortfolioDrawdownPointOut"][];
             /** Max Drawdown */
@@ -16980,6 +16982,8 @@ export interface components {
             sortino: number | null;
             /** Var 95 */
             var_95: number | null;
+            /** Var 99 */
+            var_99?: number | null;
             /** Volatility */
             volatility: number | null;
         };

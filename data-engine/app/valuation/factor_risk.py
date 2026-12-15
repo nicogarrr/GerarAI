@@ -16,10 +16,10 @@ Sobre la covarianza anualizada ya estimada (Ledoit-Wolf, ver
   -20 % de las posiciones incluidas. Cada escenario da el impacto en
   rentabilidad de la subcartera incluida y por posicion; no es una
   prediccion ni una probabilidad.
-* VaR parametrico normal (95/99, 1 dia y 1 mes) con su contribucion por
-  posicion. El VaR historico ya vive en portfolio_intelligence; este es el
-  contraste parametrico y se rotula como tal (supone normalidad: subestima
-  colas gruesas).
+* VaR y ES (expected shortfall) parametricos normales (95/99, 1 dia y
+  1 mes) con la contribucion del VaR por posicion. El VaR/ES historico ya
+  vive en portfolio_intelligence; este es el contraste parametrico y se
+  rotula como tal (supone normalidad: subestima colas gruesas).
 
 Signo de los autovectores: se fija para que la suma de cargas sea positiva
 (el factor principal se lee como "mercado": choque negativo = caida).
@@ -35,6 +35,18 @@ from app.valuation.risk_matrix import ANNUALIZATION_FACTOR
 
 # Cuantiles normales estandar (z) para VaR parametrico.
 _Z = {0.95: 1.6448536269514722, 0.99: 2.3263478740408408}
+
+
+def _normal_es_factor(confidence: float) -> float:
+    """ES normal por unidad de sigma: phi(z) / (1 - confianza).
+
+    Media de la cola normal mas alla del VaR (perdida media cuando se
+    supera el VaR), en multiplos de sigma. Siempre > z: el ES 99 es
+    ~2,665 sigma frente a un VaR 99 de ~2,326 sigma.
+    """
+    z = _Z[confidence]
+    phi = math.exp(-z * z / 2.0) / math.sqrt(2.0 * math.pi)
+    return phi / (1.0 - confidence)
 MAX_FACTORS = 5
 
 
@@ -122,7 +134,7 @@ def factor_decomposition(
         "assumptions": [
             "Factores = componentes principales de la covarianza encogida; no son factores economicos nombrados (mercado/tamano/valor).",
             "Escenarios deterministas declarados, sin probabilidad asignada.",
-            "VaR parametrico normal: subestima colas gruesas; contrastar con el VaR historico de Inteligencia.",
+            "VaR/ES parametricos normales: subestiman colas gruesas; contrastar con el VaR/ES historico de Inteligencia.",
         ],
     }
 
@@ -166,11 +178,17 @@ def _stress_scenarios(
         )
         scenarios[-1]["vol_annualized_scenario"] = corr1_vol
         scenarios[-1]["vol_multiplier_vs_current"] = corr1_vol / portfolio_vol
+        # Choque -1 sigma con la vol multiplicada: cada posicion cae en
+        # proporcion a su beta frente a la cartera, (Sigma w)_i / sigma_p,
+        # no todas lo mismo. Antes una posicion defensiva (o una cobertura
+        # con beta negativa) caia igual que la mas volatil en el desglose
+        # por posicion, aunque el impacto de cartera si cuadraba.
+        betas = (cov @ weights) / portfolio_vol
         for multiplier in (1.5, 2.0):
             add(
                 f"vol_x{format(multiplier, 'g').replace('.', '_')}_minus_1sigma",
                 f"Volatilidad x{multiplier:g} y choque -1 sigma (anual)",
-                -(multiplier * portfolio_vol) * np.ones_like(weights),
+                -multiplier * betas,
             )
             scenarios[-1]["vol_annualized_scenario"] = multiplier * portfolio_vol
     for drop in (0.10, 0.20):
@@ -193,10 +211,13 @@ def _parametric_var(
     }
     for label, sessions in (("1d", 1), ("1m", 21)):
         horizon_vol = daily_vol * math.sqrt(sessions)
-        out["horizons"][label] = {
-            f"var_{int(confidence * 100)}": _Z[confidence] * horizon_vol
-            for confidence in (0.95, 0.99)
-        }
+        horizon: dict[str, float] = {}
+        for confidence in (0.95, 0.99):
+            horizon[f"var_{int(confidence * 100)}"] = _Z[confidence] * horizon_vol
+            horizon[f"es_{int(confidence * 100)}"] = (
+                _normal_es_factor(confidence) * horizon_vol
+            )
+        out["horizons"][label] = horizon
     variance = float(weights @ cov @ weights)
     if variance > 0:
         shares = weights * (cov @ weights) / variance

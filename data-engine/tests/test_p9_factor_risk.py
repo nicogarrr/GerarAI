@@ -78,3 +78,35 @@ def test_invalid_inputs_raise():
         factor_decomposition(np.array([1.0]), np.array([[float("nan")]]), ["A"])
     with pytest.raises(ValueError):
         factor_decomposition(np.array([1.0]), np.array([[0.04]]), ["A", "B"])
+
+
+def test_parametric_es_exceeds_var_by_normal_tail_factor():
+    weights = np.array([0.7, 0.3])
+    cov = _cov([0.30, 0.10], [[1, 0.1], [0.1, 1]])
+    var = factor_decomposition(weights, cov, ["A", "B"])["parametric_var"]
+    for horizon in ("1d", "1m"):
+        values = var["horizons"][horizon]
+        # ES normal: phi(z)/(1-alfa) sigma; 95 -> 2,0627 sigma, 99 -> 2,6652.
+        assert values["es_95"] / values["var_95"] == pytest.approx(2.0627128 / 1.6448536, rel=1e-6)
+        assert values["es_99"] / values["var_99"] == pytest.approx(2.6652142 / 2.3263479, rel=1e-6)
+        assert values["es_99"] > values["var_99"] > values["es_95"] > values["var_95"] > 0
+    assert var["horizons"]["1m"]["es_99"] == pytest.approx(
+        var["horizons"]["1d"]["es_99"] * math.sqrt(21)
+    )
+
+
+def test_vol_stress_position_returns_follow_portfolio_beta():
+    weights = np.array([0.6, 0.4])
+    cov = _cov([0.40, 0.10], [[1, 0.0], [0.0, 1]])
+    out = factor_decomposition(weights, cov, ["A", "B"])
+    by_code = {s["code"]: s for s in out["stress_scenarios"]}
+    vol2 = by_code["vol_x2_minus_1sigma"]
+    # Impacto de cartera intacto (-2 sigma), pero la posicion volatil cae
+    # mucho mas que la defensiva: antes ambas caian -2 sigma exactos.
+    assert vol2["portfolio_return"] == pytest.approx(-2 * out["portfolio_vol_annualized"])
+    assert vol2["position_returns"]["A"] < vol2["position_returns"]["B"] < 0
+    weighted = 0.6 * vol2["position_returns"]["A"] + 0.4 * vol2["position_returns"]["B"]
+    assert weighted == pytest.approx(vol2["portfolio_return"], abs=1e-12)
+    # Beta proporcional: r_i = -2 (Sigma w)_i / sigma_p.
+    sigma = out["portfolio_vol_annualized"]
+    assert vol2["position_returns"]["A"] == pytest.approx(-2 * (cov @ weights)[0] / sigma)
