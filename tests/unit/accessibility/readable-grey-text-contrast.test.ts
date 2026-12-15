@@ -113,7 +113,6 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         readable(time, 'la hora de la cotización');
         readable(screen.getByText(ti('markets.live.noTime')), 'la hora desconocida');
         readable(screen.getByRole('status'), 'la cabecera de actualización');
-        readable(screen.getByText(ti('markets.live.footer')), 'el pie del panel');
 
         const label = `${ti('ui.infoTip')}: ${ti('markets.live.tabs.indice')}`;
         const info = screen.getByRole('button', { name: label });
@@ -121,6 +120,7 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         const dialog = await screen.findByRole('dialog', { name: label });
         expect(dialog).toHaveClass('bg-gray-900');
         readable(within(dialog).getByText(ti('markets.live.notes.indice')), 'la nota de la pestaña', 'gray-900');
+        readable(within(dialog).getByText(ti('markets.live.footer')), 'el pie del panel tras la (i)', 'gray-900');
         fireEvent.click(info);
 
         fireEvent.mouseDown(screen.getByRole('tab', { name: ti('markets.live.tabs.accion') }));

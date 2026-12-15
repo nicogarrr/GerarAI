@@ -166,10 +166,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
 
     return (
         <div className="min-w-0 space-y-6">
-            <Panel className="min-w-0 p-4 sm:p-6" title={ti('portfolio.whatIf.openSimulator')}>
-                <p className="text-base leading-relaxed text-gray-200">{ti('portfolio.whatIf.subtitle')}</p>
-                <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
-                <p className="mt-2 text-sm font-medium text-gray-400">{ti('portfolio.whatIf.notPersisted')}</p>
+            <Panel className="min-w-0 p-4 sm:p-6" title={ti('portfolio.whatIf.openSimulator')} description={<><p>{ti('portfolio.whatIf.subtitle')}</p><p>{ti('portfolio.whatIf.disclaimer')}</p><p>{ti('portfolio.whatIf.notPersisted')}</p></>}>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <label className="block text-sm">
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>

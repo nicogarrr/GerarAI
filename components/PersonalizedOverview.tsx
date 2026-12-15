@@ -877,8 +877,7 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
     return (
         <Card>
             <CardContent className="pt-4">
-                <h2 className="text-base font-semibold text-white">{t('home.customize.title')}</h2>
-                <p className="mt-1 text-sm text-gray-400">{t('home.customize.hint')}</p>
+                <h2 className="flex items-center gap-1 text-base font-semibold text-white">{t('home.customize.title')}<InfoTip label={t('home.customize.title')}><p>{t('home.customize.hint')}</p></InfoTip></h2>
 
                 <p className="mt-4 text-sm font-medium text-gray-300" id="home-customize-view-label">{t('home.customize.viewLabel')}</p>
                 <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="home-customize-view-label">
