@@ -187,6 +187,7 @@ def list_radar_opportunities(
     sector: str | None = Query(default=None),
     outside_tracked: bool = Query(default=False),
     quality: str | None = Query(default=None, pattern="^(clear)$"),
+    q: str | None = Query(default=None, max_length=80),
     db: Session = Depends(get_db),
 ) -> dict:
     as_of = date.today()
@@ -287,6 +288,15 @@ def list_radar_opportunities(
     }
 
     sectors = sorted({r["sector"] for r in rows if r["sector"]})
+    if q and q.strip():
+        # Buscador por ticker o nombre sobre las vigentes: sin él, encontrar
+        # una empresa entre ~785 era paginar a ciegas de 20 en 20. Se aplica
+        # antes de calidad/nivel para que total y counts_by_level cuadren
+        # con lo listado; la cobertura sigue siendo global.
+        needle = q.strip().casefold()
+        rows = [r for r in rows
+                if needle in str(r["ticker"] or "").casefold()
+                or needle in str(r["name"] or "").casefold()]
     if sector:
         # Sin distinción de mayúsculas/espacios: un sector tecleado en la
         # URL («technology») dejaba la lista vacía pese a haber candidatos
@@ -301,12 +311,18 @@ def list_radar_opportunities(
     # visible (20 filas); con ``quality=clear`` hace falta para decidir el
     # filtro, y se acota a las filas ya filtradas por sector.
     quality_excluded: int | None = None
+    # Denominador honesto de las excluidas por calidad: filas que llegaron
+    # a ese filtro (tras buscador/sector), no las vigentes globales. Con un
+    # sector activo, «X de las 785 vigentes» no cuadraba con X contado solo
+    # dentro del sector.
+    quality_base: int | None = None
     quality_fallback = False
     if quality == "clear":
         verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
         for row in rows:
             row["quality"] = verdicts.get(row["_company_id"])
         before_quality = len(rows)
+        quality_base = before_quality
         passed_rows = [r for r in rows if (r["quality"] or {}).get("passed")]
         quality_excluded = before_quality - len(passed_rows)
         # Sin repliegue: si el filtro excluye a todas (786 en producción),
@@ -349,7 +365,8 @@ def list_radar_opportunities(
         # Excluidas por los filtros por defecto, contadas para explicarlo
         # en la vista: calidad/liquidez (solo si se pidió el filtro, que la
         # vista activa por defecto) y precio ajustado no plausible.
-        "excluded": {"quality": quality_excluded, "implausible": implausible,
+        "excluded": {"quality": quality_excluded, "quality_base": quality_base,
+                     "implausible": implausible,
                      "penny": penny,
                      "quality_fallback": quality_fallback},
     }

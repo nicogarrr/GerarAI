@@ -505,6 +505,8 @@
     "idleHint": "Press “Find candidates” to query the live radar; pick the region above."
   },
   "radarDca": {
+    "searchPlaceholder": "Search ticker or company…",
+    "searchLabel": "Search DCA opportunities by ticker or company",
     "beginnerSummary": "In plain terms: companies that have fallen a lot and are in a gradual-buying zone (DCA: investing little by little, not all at once). With “Clear quality only” checked, only those passing quality and liquidity are listed; unchecked, you see every current one with a plausible price.",
     "beginnerNextStep": "Next step: tap a company name to open its page before deciding. This is not a buy order.",
     "scanDetail": "Scan detail (coverage and excluded)",
@@ -544,8 +546,8 @@
     "marginFrom": "Margin of safety: {value} (valuation on {date})",
     "suggested": "Suggested this month: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Level distribution with these filters: {summary}. Within each level, confirmed signals and the deepest falls come first.",
-    "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation.",
+    "distribution": "Level distribution with these filters: {summary}. Within each level, confirmed signals come first; an extreme fall (90% or more) does not head the list just for having fallen further.",
+    "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall, capped: falling more than 80% earns no extra places and a fall of 90% or more, even when verified, ranks behind the rest of its level. It is not a buy recommendation.",
     "emptyFiltered": "No opportunities with these filters. The rest of the universe has been scanned: clear a filter to see it.",
     "emptyQuality": "No opportunities with these filters: all {quality} current stocks were left out for quality/liquidity (none passes “Clear quality only” today) and {implausible} for an extreme fall without a verified price (dubious adjusted price), already counted in the coverage above. Clear the quality filter to see the current ones.",
     "emptyNoSweep": "There is no current DCA scan to show yet: no company was evaluated in the latest run.",

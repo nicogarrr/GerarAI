@@ -505,6 +505,8 @@
     "idleHint": "Pulsa «Buscar candidatos» para consultar el radar en vivo; la región se elige arriba."
   },
   "radarDca": {
+    "searchPlaceholder": "Buscar ticker o empresa…",
+    "searchLabel": "Buscar en oportunidades DCA por ticker o empresa",
     "beginnerSummary": "En llano: empresas que han caído mucho y están en zona de compra escalonada (DCA: aportar poco a poco, no todo de golpe). Con «Solo calidad clara» marcado solo se listan las que superan calidad y liquidez; sin marcar ves todas las vigentes con precio plausible.",
     "beginnerNextStep": "Siguiente paso: toca el nombre de una empresa para ver su ficha antes de decidir. Esto no es una orden de compra.",
     "scanDetail": "Detalle del barrido (cobertura y excluidas)",
@@ -544,8 +546,8 @@
     "marginFrom": "Margen de seguridad: {value} (valoración del {date})",
     "suggested": "Sugerido este mes: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Distribución por nivel con estos filtros: {summary}. Dentro de cada nivel, primero las señales confirmadas y las caídas más profundas.",
-    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída. No es una recomendación de compra.",
+    "distribution": "Distribución por nivel con estos filtros: {summary}. Dentro de cada nivel, primero las señales confirmadas; una caída extrema (90 % o más) no encabeza la lista por haber caído más.",
+    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída, con tope: caer más del 80 % no suma puestos y una caída del 90 % o más, aunque esté verificada, va detrás de las demás de su nivel. No es una recomendación de compra.",
     "emptyFiltered": "Sin oportunidades con estos filtros. El resto del universo sí se ha barrido: quita algún filtro para verlo.",
     "emptyQuality": "Sin oportunidades con estos filtros: las {quality} vigentes quedaron fuera por calidad/liquidez (ninguna supera «Solo calidad clara» hoy) y {implausible} por una caída extrema sin precio verificado (precio ajustado dudoso), ya contadas en la cobertura. Quita el filtro de calidad para ver las vigentes.",
     "emptyNoSweep": "Todavía no hay barrido DCA vigente que mostrar: ninguna empresa evaluada en la última corrida.",

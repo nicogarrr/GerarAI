@@ -55,6 +55,11 @@ MAX_PLAUSIBLE_DRAWDOWN = 0.95
 # contra una referencia independiente de la misma sesión. Sin verificar,
 # encabezaba el radar como «oportunidad» con precios dudosos.
 EXTREME_DRAWDOWN_REQUIRES_VERIFIED = 0.90
+# La profundidad ordena dentro del nivel, pero saturada: pasar del 80 % de
+# caída no suma relevancia. Sin tope, una caída verificada del 92 % (valor
+# destruido) encabezaba el radar por el mero hecho de haber caído más que
+# una oportunidad sana del 60 %: el orden premiaba el desplome extremo.
+DEPTH_RANK_CAP = 0.80
 # Suelo penny stock, mismo criterio que los rankings de Movers
 # (docs/features/MOVERS_LIQUIDITY_FILTER.md): cierre < 5 en la divisa del
 # valor. Sin él, al apagar el filtro de calidad encabezaban el radar valores de céntimos con caídas
@@ -231,13 +236,29 @@ def _depth(row: dict) -> float:
     return max(values) if values else 0.0
 
 
+def _rank_depth(row: dict) -> float:
+    """Profundidad para ordenar: saturada en DEPTH_RANK_CAP.
+
+    La caída real se sigue enseñando en la tarjeta; lo que se acota es el
+    premio en el orden por haber caído más allá del 80 %.
+    """
+    return min(_depth(row), DEPTH_RANK_CAP)
+
+
+def _is_extreme(row: dict) -> bool:
+    """Caída extrema verificada (>=90 %): se lista, pero no encabeza."""
+    return _depth(row) >= EXTREME_DRAWDOWN_REQUIRES_VERIFIED
+
+
 def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None = None,
                     outside_tracked: set[str] | None = None) -> dict:
     """Deterministic 20-row pages ordered by relevance, not alphabet.
 
     Relevancia: nivel, señal clara (4X confirmado y verificado), nivel del
-    último mes confirmado, mes en curso confirmado, precio verificado y
-    profundidad de la caída; el ticker solo desempata.
+    último mes confirmado, mes en curso confirmado, precio verificado,
+    no-extrema antes que extrema verificada (>=90 %) y profundidad de la
+    caída saturada al 80 %; el ticker solo desempata. Una caída del 92 %
+    no encabeza el radar por haber caído más.
     """
     # La puerta de precio plausible también aquí: ningún llamante puede
     # encabezar la lista con caídas del 99-100 % ni precios 0,00 saltándose
@@ -256,7 +277,8 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
         -int(r.get('confirmed_level') or 0),
         0 if r.get('status') == 'confirmed' else 1,
         0 if r.get('price_verified') else 1,
-        -_depth(r),
+        1 if _is_extreme(r) else 0,
+        -_rank_depth(r),
         str(r['ticker']),
     ))
     page = max(1, page)

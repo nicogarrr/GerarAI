@@ -123,10 +123,12 @@ function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
     const page = params?.get('dcaPage') ?? '';
     const level = params?.get('dcaLevel') ?? '';
     const sector = params?.get('dcaSector')?.trim() ?? '';
+    const q = params?.get('dcaQ')?.trim() ?? '';
     return {
         page: /^[1-9]\d*$/.test(page) && Number.isSafeInteger(Number(page)) ? Number(page) : 1,
         level: /^[1-4]$/.test(level) ? Number(level) : null,
         sector: sector.length <= 120 ? sector : '',
+        q: q.length <= 80 ? q : '',
         outsideTracked: params?.get('dcaOutside') === '1',
         // Calidad/liquidez por defecto: sin filtro encabezaban el ranking
         // valores caídos 99-100% con precio ajustado dudoso. Solo se apaga
@@ -235,7 +237,10 @@ export default function RadarDcaView() {
     const { formatMarketDate } = useFormat();
     const search = useSearchParams();
     const [filters, setFilters] = useState(() => readFilters(search));
-    const { page, level, sector, outsideTracked, qualityClear } = filters;
+    const { page, level, sector, q, outsideTracked, qualityClear } = filters;
+    // Texto del buscador en local: se aplica con una pequeña espera para no
+    // lanzar una lectura por tecla; la URL guarda lo aplicado (dcaQ).
+    const [searchText, setSearchText] = useState(q);
     // El filtro de calidad viene marcado por defecto (sin dcaQuality en la
     // URL): si ese defecto excluye a TODAS las vigentes, la lista a cero no
     // ayuda a nadie. Se apaga una sola vez y se avisa en llano; si lo marca
@@ -248,7 +253,7 @@ export default function RadarDcaView() {
     const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
     const [retryCycle, setRetryCycle] = useState(0);
-    const queryKey = JSON.stringify([page, level, sector, outsideTracked, qualityClear, retryCycle]);
+    const queryKey = JSON.stringify([page, level, sector, q, outsideTracked, qualityClear, retryCycle]);
     const [settled, setSettled] = useState<{
         key: string;
     } & ({ kind: 'result'; data: RadarDcaResult } | { kind: 'error' } | { kind: 'timeout' }) | null>(null);
@@ -297,6 +302,7 @@ export default function RadarDcaView() {
             dcaPage: next.page === 1 ? null : String(next.page),
             dcaLevel: next.level === null ? null : String(next.level),
             dcaSector: next.sector || null,
+            dcaQ: next.q || null,
             dcaOutside: next.outsideTracked ? '1' : null,
             dcaQuality: next.qualityClear ? null : '0',
         };
@@ -333,7 +339,7 @@ export default function RadarDcaView() {
     useEffect(() => {
         let cancelled = false;
         setSettled(null);
-        withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear }), RADAR_DCA_LOAD_TIMEOUT_MS)
+        withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear, ...(q ? { q } : {}) }), RADAR_DCA_LOAD_TIMEOUT_MS)
             .then((data) => {
                 if (cancelled) return;
                 if (data !== null) {
@@ -341,7 +347,7 @@ export default function RadarDcaView() {
                     const backendFallback = data.excluded?.quality_fallback === true && excludedQuality > 0;
                     const defaultExcludesAll = qualityClear && qualityDefaultRef.current
                         && !qualityFallbackDoneRef.current
-                        && page === 1 && level === null && sector === '' && !outsideTracked
+                        && page === 1 && level === null && sector === '' && q === '' && !outsideTracked
                         && data.total === 0 && data.coverage.ok > 0
                         && excludedQuality >= data.coverage.ok;
                     if (backendFallback || defaultExcludesAll) {
@@ -367,11 +373,28 @@ export default function RadarDcaView() {
             })
             .catch(() => { if (!cancelled) setSettled({ key: queryKey, kind: 'error' }); });
         return () => { cancelled = true; };
-    }, [page, level, sector, outsideTracked, qualityClear, queryKey]);
+    }, [page, level, sector, q, outsideTracked, qualityClear, queryKey]);
+
+    useEffect(() => {
+        const applied = searchText.trim().slice(0, 80);
+        if (applied === q) return;
+        const timer = setTimeout(() => updateFilters({ q: applied }), 400);
+        return () => clearTimeout(timer);
+        // updateFilters lee `filters` del render; q/searchText son el disparador.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [searchText, q]);
 
     return (
         <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="min-w-0 space-y-4 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2">
+                <input
+                    type="search"
+                    value={searchText}
+                    onChange={(e) => setSearchText(e.target.value)}
+                    placeholder={t('propicks.radarDca.searchPlaceholder')}
+                    aria-label={t('propicks.radarDca.searchLabel')}
+                    className="min-h-12 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-800 px-3 text-base text-gray-200 placeholder:text-gray-500 sm:max-w-64 sm:text-sm"
+                />
                 <select
                     aria-label={t('propicks.radarDca.levelAria')}
                     className="min-h-12 rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
@@ -483,7 +506,10 @@ export default function RadarDcaView() {
                                 })
                                 : t('propicks.radarDca.excluded', {
                                     quality: qualityExcluded,
-                                    ok: result.coverage.ok,
+                                    // Denominador del propio filtro (tras
+                                    // buscador/sector), no las vigentes
+                                    // globales: si no, la cuenta no cuadra.
+                                    ok: result.excluded.quality_base ?? result.coverage.ok,
                                     implausible: implausibleCount,
                                     penny: pennyCount,
                                 })}
@@ -544,7 +570,7 @@ export default function RadarDcaView() {
                                     // calidad/liquidez. Con otros filtros
                                     // activos no se promete que quitar solo
                                     // calidad revele el resto.
-                                    ? (level === null && sector === '' && !outsideTracked
+                                    ? (level === null && sector === '' && q === '' && !outsideTracked
                                         ? t('propicks.radarDca.emptyQuality', {
                                             quality: result.excluded?.quality ?? 0,
                                             implausible: result.excluded?.implausible ?? 0,
@@ -553,7 +579,7 @@ export default function RadarDcaView() {
                                             quality: result.excluded?.quality ?? 0,
                                             implausible: result.excluded?.implausible ?? 0,
                                         }))
-                                    : (level !== null || sector !== '' || outsideTracked || qualityClear)
+                                    : (level !== null || sector !== '' || q !== '' || outsideTracked || qualityClear)
                                         ? t('propicks.radarDca.emptyFiltered')
                                         : t('propicks.radarDca.emptyUniverse')}
                     </p>
@@ -565,11 +591,11 @@ export default function RadarDcaView() {
                         >
                             {t('propicks.radarDca.firstPage')}
                         </Button>
-                    ) : (level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
+                    ) : (level !== null || sector !== '' || q !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
                         <Button
                             className="min-h-12 shrink-0"
                             variant="outline"
-                            onClick={() => updateFilters({ level: null, sector: '', outsideTracked: false, qualityClear: false })}
+                            onClick={() => { setSearchText(''); updateFilters({ level: null, sector: '', q: '', outsideTracked: false, qualityClear: false }); }}
                         >
                             {t('propicks.radarDca.clearFilters')}
                         </Button>
