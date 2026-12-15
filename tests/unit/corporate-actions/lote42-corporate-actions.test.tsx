@@ -45,6 +45,8 @@ describe('CorporateActionsView (lote 42)', () => {
             split({ id: 1, historical: true }),
             split({ id: 2, no_position: true }),
         ]} />);
+        // Por defecto «solo mi cartera» oculta la sin posición: se revela.
+        fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
         expect(screen.getAllByText('Histórico, ya reflejado').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Sin posición: nada que ajustar').length).toBeGreaterThan(0);
         expect(screen.queryAllByRole('button', { name: /Aplicar/ }).length).toBe(0);
