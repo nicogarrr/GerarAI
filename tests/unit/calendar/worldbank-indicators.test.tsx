@@ -50,14 +50,16 @@ describe('WorldBankSection', () => {
         const link = screen.getByRole('link', { name: 'Fuente: Banco Mundial (WDI)' });
         expect(link).toHaveAttribute('href', base.fuente_url);
     });
-    it('sin ninguna serie con valor no pinta bloque vacío ni cifra inventada', () => {
+    it('sin ninguna serie con valor declara el vacío en el cuerpo, sin cifra inventada', () => {
         const { container } = view(data(
             wb('wb_precios_usa', { valor: null, periodo: null, estado: 'sin_datos', aviso: 'x' }),
             wb('wb_pib_esp', { valor: null, periodo: null, estado: 'no_disponible', aviso: 'x' }),
             // Payload incoherente (cifra con estado sin_datos): el estado manda.
             wb('wb_comercio_esp', { valor: 9, estado: 'sin_datos', aviso: 'x' }),
         ));
-        expect(container).toBeEmptyDOMElement();
+        expect(container).not.toBeEmptyDOMElement();
+        expect(screen.getByText(/Sin datos del Banco Mundial/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
     });
     it('crecimiento y PIB del mismo país no comparten etiqueta ni unidad', () => {
         // Regresión auditoría 2026-12-15: wb_crecimiento caía en el grupo
@@ -82,8 +84,20 @@ describe('WorldBankSection', () => {
         expect(screen.getByText('wb_pib:1')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });
-    it('backend caído (data null): sin bloque vacío y sin romper la página', () => {
+    it('backend caído (data null): vacío declarado con reintento, sin romper la página', () => {
         const { container } = view(null);
-        expect(container).toBeEmptyDOMElement();
+        expect(container).not.toBeEmptyDOMElement();
+        expect(screen.getByText(/Sin datos del Banco Mundial/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
+    });
+
+    it('series duplicadas bajo la misma etiqueta: una sola fila, la más reciente', () => {
+        view(data(
+            wb('wb_pib_esp', { valor: 1, periodo: '2024' }),
+            wb('wb_pib_esp', { valor: 2, periodo: '2025' }),
+        ));
+        expect(screen.getAllByText('PIB (US$ corrientes) · España')).toHaveLength(1);
+        expect(screen.getByText('wb_pib:2')).toBeInTheDocument();
+        expect(screen.queryByText('wb_pib:1')).toBeNull();
     });
 });
