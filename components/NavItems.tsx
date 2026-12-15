@@ -28,7 +28,19 @@ const NavItems = () => {
         setHubOverride({path: pathname + '?' + search.toString(), hub: openHub === href ? null : href})
 
     return (
-        <ul className="flex min-h-full max-w-full flex-col p-2 text-sm font-medium">
+        <ul className="flex min-h-full max-w-full flex-col gap-1 p-2 text-sm font-medium">
+            {/* Ayuda lo primero y con nombre completo: al pie, tras el scroll
+                de la lista, no la encontraba quien más la necesita. */}
+            <li className="shrink-0 pb-2">
+                <IntentLink
+                    href="/help"
+                    aria-current={pathname === '/help' ? 'page' : undefined}
+                    className={`${classes(pathname === '/help', 'text-base', false, simple)} border border-teal-500/40 bg-teal-400/10 font-semibold text-teal-100`}
+                >
+                    <CircleHelp aria-hidden="true" className="h-6 w-6 shrink-0" />
+                    <span>{t('nav.items.ayudaStart')}</span>
+                </IntentLink>
+            </li>
             {NAV_SECTIONS.map((section) => (
                 <li key={section.titleKey ?? section.items[0]?.href}>
                     {showsNavSectionTitle(section) && (
@@ -51,19 +63,6 @@ const NavItems = () => {
                     </ul>
                 </li>
             ))}
-            {/* Ayuda en la esquina inferior izquierda del cajón, separada
-                de la lista principal: mt-auto la empuja al pie cuando sobra
-                alto y queda tras el scroll cuando la lista crece. */}
-            <li className="mt-auto shrink-0 border-t border-gray-700/50 pt-2">
-                <IntentLink
-                    href="/help"
-                    aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={classes(pathname === '/help', 'text-base', false, simple)}
-                >
-                    <CircleHelp aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} shrink-0`} />
-                    <span className="truncate">{t('nav.items.ayuda')}</span>
-                </IntentLink>
-            </li>
         </ul>
     )
 }
@@ -88,13 +87,13 @@ function ItemLink({item, pathname, search, open, onToggle}: {
 
     return (
         <>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
                 <IntentLink
                     href={item.href}
                     aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${classes(active, 'text-base', branchActive, simple)} min-w-0 flex-1`}
                 >
-                    {item.icon && <item.icon aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} shrink-0`} />}
+                    {item.icon && <item.icon aria-hidden="true" className="h-5 w-5 shrink-0" />}
                     <span className="truncate">{t(item.labelKey)}</span>
                 </IntentLink>
                 {item.children && (
@@ -104,9 +103,9 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                         aria-expanded={open}
                         aria-controls={childrenId}
                         aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: t(item.labelKey)})}
-                        className={`flex ${simple ? 'min-h-12 min-w-12' : 'min-h-11 min-w-11'} shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-800/70 hover:text-teal-300`}
+                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800/70 hover:text-teal-300"
                     >
-                        <ChevronDown aria-hidden="true" className={`${simple ? 'h-5 w-5' : 'h-4 w-4'} transition-transform ${open ? 'rotate-180' : ''}`} />
+                        <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                 )}
             </div>
@@ -135,9 +134,9 @@ function ItemLink({item, pathname, search, open, onToggle}: {
 /** Mismo tratamiento activo que en desktop: barra teal, no solo un fondo. */
 function classes(active: boolean, size = 'text-base', branch = false, simple = false) {
     return [
-        simple
-            ? 'relative flex min-h-12 items-center gap-3 rounded-lg px-3 py-2.5 transition-colors'
-            : 'relative flex min-h-11 items-center gap-2 rounded-lg px-2 py-2 transition-colors',
+        // Suelo táctil 48 px en todos los niveles; Simple conserva algo
+        // más de aire vertical (py-2.5) para acertar con el dedo.
+        `relative flex min-h-12 items-center gap-3 rounded-lg px-3 ${simple ? 'py-2.5' : 'py-2'} transition-colors`,
         size,
         active
             ? 'bg-gray-800/70 text-gray-100 before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-teal-400'
