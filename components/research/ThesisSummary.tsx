@@ -13,11 +13,14 @@ export type ThesisTextVersion = {
   lean_seal?: unknown;
 };
 
-/** Publication alone does not establish that persisted valuation prose is usable.
- * Uses the shared published-only rule, matching the research page. */
-export function canShowThesisText(thesis: ThesisTextVersion, model: { publishable: boolean; status?: string | null } | null | undefined): boolean {
-  // Quema de caja: el resumen ES el veredicto del motor (dato reportado, sin cifras de valoración),
-  // así que no depende de que el modelo sea publicable ni de que la tesis esté publicada.
+type ThesisModel = { publishable: boolean; status?: string | null } | null | undefined;
+
+/**
+ * Cifras de valoración (escenarios, valor esperado, tarjeta de decisión):
+ * solo con la puerta publicable completa. Un borrador nunca las sostiene,
+ * aunque su texto sí se pueda leer (ver canShowThesisText).
+ */
+export function canShowThesisFigures(thesis: ThesisTextVersion, model: ThesisModel): boolean {
   if (isCashBurn(thesis.status)) return true;
   if (thesisIsPublic(thesis.status)) {
     // Una tesis publicada por otro tenant ya pasó la puerta con SU modelo; el
@@ -28,13 +31,33 @@ export function canShowThesisText(thesis: ThesisTextVersion, model: { publishabl
     return modelIsPublishable(model);
   }
   // `final` ya pasó la auditoría de generación. Se muestra con marca de agua
-  // («auditada, pendiente de publicación») para no esconder el análisis; un
-  // modelo explícitamente no publicable sigue reteniéndola.
+  // («auditada, pendiente de publicación»); un modelo explícitamente no
+  // publicable sigue reteniendo sus cifras.
   if (thesis.status === 'final') return model == null || modelIsPublishable(model);
   return false;
 }
 
-export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean; status?: string | null } | null | undefined; locale?: Locale }) {
+/** Borrador legible: útil para revisar, sin publicar nada automáticamente. */
+const READABLE_DRAFT_STATUSES = new Set(['draft', 'review', 'changes_requested', 'insufficient_data']);
+
+export function isReadableDraftThesis(thesis: ThesisTextVersion): boolean {
+  return READABLE_DRAFT_STATUSES.has((thesis.status ?? '').trim().toLowerCase());
+}
+
+/**
+ * Texto de la tesis. La puerta del backend ya retiene el payload archivado
+ * o con entradas inferidas (sustituye el resumen por el aviso de archivo);
+ * esconder también el borrador vigente dejaba tesis como la v75 de ASTS
+ * invisibles e inútiles sin decir qué hacer. El borrador se lee con su
+ * aviso llano delante; sus cifras siguen tras canShowThesisFigures y no
+ * se publica nada solo: publicar exige revisión humana.
+ */
+export function canShowThesisText(thesis: ThesisTextVersion, model: ThesisModel): boolean {
+  if (canShowThesisFigures(thesis, model)) return true;
+  return isReadableDraftThesis(thesis);
+}
+
+export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: ThesisModel; locale?: Locale }) {
   const t = createTranslator(locale);
   const generated = formatGeneratedDate(thesis.created_at, undefined, locale);
   const reason = !thesisIsPublic(thesis.status)
@@ -49,9 +72,16 @@ export function WithheldThesisText({ thesis, model, locale = DEFAULT_LOCALE }: {
   </p>;
 }
 
-export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: { publishable: boolean; status?: string | null } | null | undefined; locale?: Locale }) {
+export function ThesisSummary({ thesis, model, locale = DEFAULT_LOCALE }: { thesis: ThesisTextVersion; model: ThesisModel; locale?: Locale }) {
+  const t = createTranslator(locale);
   if (!canShowThesisText(thesis, model)) return <WithheldThesisText thesis={thesis} model={model} locale={locale} />;
+  const draft = isReadableDraftThesis(thesis) && !canShowThesisFigures(thesis, model);
   return <>
+    {draft ? (
+      <p role="note" className="mt-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm leading-6 text-gray-200">
+        {t('research.thesisWithheld.draftPlain', { version: thesis.version })}
+      </p>
+    ) : null}
     <p className="mt-3 line-clamp-3 text-sm leading-6 text-gray-300 md:line-clamp-none">{cleanThesisText(thesis.executive_summary)}</p>
     <LeanSealBadge thesis={thesis} locale={locale} />
   </>;
