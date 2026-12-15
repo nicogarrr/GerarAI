@@ -1,4 +1,5 @@
 'use client';
+import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
 import { useEffect, useRef, useState } from 'react';
 import { hasEnglishMarks, headlineLanguage, isTranslatable } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
@@ -80,11 +81,12 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
   const clamp = /(?:^|\s)(line-clamp-\d+)(?=\s|$)/.exec(className)?.[1] ?? null;
   const outerClassName = (clamp ? className.replace(clamp, '') : className).replace(/\s{2,}/g, ' ').trim();
   const innerClassName = clamp ? `${clamp} break-words` : 'break-words';
+  const sourceHref = safeSourceUrl(url);
   return <div ref={ref}>
-    <div className={outerClassName}>{url
-      ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-12 break-words py-1 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
+    <div className={outerClassName}>{sourceHref
+      ? <a href={sourceHref} target="_blank" rel="noopener noreferrer" className="block min-h-12 break-words py-1 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
       : <span className={innerClassName}>{text ?? headline}</span>}</div>
     {showOriginalLabel && <p className="mt-1 break-words text-sm leading-6 text-gray-300">{headlineLanguage(headline) === 'en' ? <span className="mr-1 rounded border border-gray-700/60 px-1 py-px text-xs font-semibold uppercase">EN</span> : null}{t('researchShared.translate.originalHeadline')}</p>}
-    {text && <details className="mt-1 break-words text-sm leading-6 text-gray-300"><summary className="relative z-10 flex min-h-12 cursor-pointer items-center py-2 text-base">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
+    {text && <details className="mt-1 break-words text-sm leading-6 text-gray-300"><summary className="relative z-10 flex min-h-12 cursor-pointer items-center py-2 text-base">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{sourceHref ? <a href={sourceHref} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
   </div>;
 }
