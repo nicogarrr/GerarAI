@@ -242,3 +242,50 @@ def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
     error = response.json()["error"]
     assert error["code"] == "rate_limited"
     assert error["request_id"] == response.headers["x-request-id"]
+
+
+def test_v1_validation_y_404_usan_envoltorio_estandar(monkeypatch):
+    """422 de query y 404 de ruta desconocida: {error:{code,...}}, no detail."""
+    from fastapi.testclient import TestClient
+
+    import main
+    from app.core import rate_limit
+
+    async def record(_bucket):
+        return 1, 12
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    client = TestClient(main.app)
+    response = client.get("/api/v1/companies?limit=abc")
+    assert response.status_code == 422
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert error["request_id"] == response.headers["x-request-id"]
+    assert "abc" not in error["message"]
+
+    response = client.get("/api/v1/no-existe")
+    assert response.status_code == 404
+    error = response.json()["error"]
+    assert error["code"] == "not_found"
+    assert error["request_id"] == response.headers["x-request-id"]
+
+
+def test_v1_401_cuenta_ip_y_lleva_cabeceras_rate_limit(monkeypatch):
+    """Sin clave: 401 con X-RateLimit-* y el cubo IP contado antes de auth."""
+    from fastapi.testclient import TestClient
+
+    import main
+    from app.core import rate_limit
+
+    buckets = []
+
+    async def record(bucket):
+        buckets.append(bucket)
+        return 1, 12
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    response = TestClient(main.app).get("/api/v1/me")
+    assert response.status_code == 401
+    assert response.json()["error"]["code"] == "unauthorized"
+    assert response.headers["x-ratelimit-limit"] == str(service.IP_RATE_LIMIT)
+    assert len(buckets) == 1 and buckets[0].startswith("ip:")
