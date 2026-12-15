@@ -1,8 +1,8 @@
 # Despliegue permanente en Oracle Cloud Always Free (backend personal)
 
-Objetivo: que GerarAI este siempre disponible desde PC y movil, a **0 EUR/mes**,
+Objetivo: que GerarAI este siempre disponible desde PC y movil,
 sin depender del portatil. La produccion corre en la VM Oracle de Nicolas.
-Los usuarios abren el frontend Next.js en `https://gerarai.duckdns.org`
+Los usuarios abren el frontend Next.js en `https://gerarai.es`
 (Caddy, en la misma VM). El backend es FastAPI + Postgres + Redis + Qdrant +
 Garage + workers. No hay otro hosting del frontend. La auth sigue
 en MongoDB Atlas M0 (gratis). Lo unico de pago potencial son las APIs
@@ -105,9 +105,9 @@ cabecera de `docker-compose.prod.yml`.
    - En la VCN: Security List > Add Ingress Rules: TCP 80 y 443 desde
      0.0.0.0/0.
    - En la VM (Ubuntu): `sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT && sudo iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT && sudo netfilter-persistent save`
-4. **Dominio gratis para TLS**: los usuarios entran por
-   `https://gerarai.duckdns.org`. En DuckDNS ese nombre apunta a la IP
-   publica de la VM. Caddy lo sirve por defecto
+4. **Dominio propio para TLS**: los usuarios entran por
+   `https://gerarai.es` (registrado en IONOS; apex A a la IP publica
+   de la VM y `www` como alias). Caddy lo sirve por defecto
    (`FRONTEND_DOMAIN`, ver `infra/caddy/Caddyfile`) y saca el certificado solo.
    - Por defecto Caddy publica en `0.0.0.0:80/443`. Si `tailscaled` ya ocupa
      el :443 en la IP tailnet (caso de la VM actual), define
@@ -132,12 +132,12 @@ cabecera de `docker-compose.prod.yml`.
    `docs/frontend-oracle.md`. Sin ellas el frontend no autentica ni firma
    contra el backend. Las claves son:
    `RESEARCH_AUTH_SECRET` (el mismo valor que en la VM),
-   `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://gerarai.duckdns.org`,
+   `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://gerarai.es`,
    `MONGODB_URI` (Atlas M0), `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID`.
    `FMP_BACKEND_URL` NO hace falta definirla en `.env.frontend.production`:
    `docker-compose.frontend.yml` la fuerza a `http://backend:8000` (red
    Docker interna de la VM), que tiene prioridad sobre el env_file.
-   Ojo: front y back responden en hostnames distintos (`gerarai.duckdns.org` y
+   Ojo: front y back responden en hostnames distintos (`gerarai.es` y
    `BACKEND_DOMAIN`) aunque ambos estan en la misma VM. No hay un segundo
    sitio donde poner estas variables.
 8. **Backups**: no programes `scripts/backup.sh` (sale con error). Postgres y
@@ -172,11 +172,11 @@ cabecera de `docker-compose.prod.yml`.
 ## Verificacion tras el despliegue
 
 - `curl -fsS https://<BACKEND_DOMAIN>/health/ready` responde OK (en la VM,
-  no en `gerarai.duckdns.org`: `/health` en el hostname del front redirige a
+  no en `gerarai.es`: `/health` en el hostname del front redirige a
   `/sign-in` porque lo sirve el frontend).
 - `docker compose -f docker-compose.prod.yml --env-file .env.production ps`
   muestra todos los servicios `healthy` (incluido el scheduler).
-- En la app (frontend en la VM, `gerarai.duckdns.org`): /portfolio,
+- En la app (frontend en la VM, `gerarai.es`): /portfolio,
   /research, /knowledge cargan datos en vez
   del panel "motor de analisis desconectado".
 - Una copia manual de Postgres: `./scripts/ops/pg-daily-backup.sh` y comprobar
@@ -188,7 +188,8 @@ cabecera de `docker-compose.prod.yml`.
 
 ## Coste total
 
-0 EUR/mes (Oracle Always Free para backend y frontend + Atlas M0 + DuckDNS
-+ R2 10 GB si se usa para copias fuera de la VM). Se mantienen los
+Oracle Always Free para backend y frontend + Atlas M0 + dominio
+`gerarai.es` en IONOS (1 EUR el primer ano, despues 10 EUR/ano)
++ R2 10 GB si se usa para copias fuera de la VM. Se mantienen los
 costes actuales de APIs externas (datos/LLM), que
 no cambian con este despliegue.
