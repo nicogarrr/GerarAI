@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alert } from '@/lib/actions/alerts.actions';
-import { filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
+import { alertOrigin, alertOriginCounts, filterAlerts, groupAlertEntries, groupRuleCount, groupTypeCounts, isFiredAlert, presentAlertTypes, sortFiredFirst } from '@/lib/alerts/list-view';
 
 const make = (id: string, symbol: string, overrides: Partial<Alert> = {}): Alert => ({
     _id: id, symbol, type: 'price_above', condition: { operator: '>', value: 1 }, isActive: true,
@@ -134,5 +134,33 @@ describe('reglas agrupadas legibles (c7)', () => {
                 { kind: 'news', count: 1 },
             ]);
         }
+    });
+});
+
+describe('origen de la regla (741 reglas: propias frente a automáticas)', () => {
+    const list = [
+        make('mine', 'NVDA', { source: 'user' }),
+        make('thesis', 'ASTS', { source: 'thesis', ruleType: 'thesis_invalidation' }),
+        make('auto', 'MSFT', { source: 'watchlist' }),
+        make('legacy', 'AAPL'),
+        make('legacy-thesis', 'BKNG', { ruleType: 'thesis_invalidation' }),
+    ];
+    it('clasifica por metadata.source y no inventa origen en heredadas', () => {
+        expect(list.map(alertOrigin)).toEqual(['mine', 'automatic', 'automatic', 'unknown', 'automatic']);
+        expect(alertOriginCounts(list)).toEqual({ mine: 1, automatic: 3, unknown: 1 });
+    });
+    it('filtra tuyas y automáticas sin colar las heredadas en ninguna', () => {
+        expect(filterAlerts(list, 'mine', '', never).map((a) => a._id)).toEqual(['mine']);
+        expect(filterAlerts(list, 'automatic', '', never).map((a) => a._id))
+            .toEqual(['thesis', 'auto', 'legacy-thesis']);
+    });
+    it('entre nunca disparadas las propias van antes que las automáticas genéricas', () => {
+        const ordered = sortFiredFirst([
+            make('auto1', 'A', { source: 'thesis' }),
+            make('mine1', 'B', { source: 'user' }),
+            make('legacy1', 'C'),
+            make('auto-fired', 'D', { source: 'thesis', lastTriggered: '2026-11-01T00:00:00Z' }),
+        ]);
+        expect(ordered.map((a) => a._id)).toEqual(['auto-fired', 'mine1', 'legacy1', 'auto1']);
     });
 });
