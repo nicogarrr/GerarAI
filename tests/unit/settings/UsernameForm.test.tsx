@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import UsernameForm from '@/components/settings/UsernameForm';
 
-const { updateUsername } = vi.hoisted(() => ({ updateUsername: vi.fn() }));
+const { updateUsername, refresh } = vi.hoisted(() => ({ updateUsername: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/lib/actions/username.actions', () => ({ updateUsername }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
 
 const show = (initial: string | null = 'viejo_nombre') =>
     render(<LocaleProvider locale="es"><UsernameForm initial={initial} /></LocaleProvider>);
@@ -53,6 +54,9 @@ describe('Ajustes > Nombre de usuario', () => {
         expect(await screen.findByTestId('username-message')).toHaveTextContent('Nombre guardado.');
         expect(screen.getByTestId('username-current')).toHaveTextContent('nuevo_nombre');
         expect(save()).toBeDisabled();
+        // Sin refresh, Comunidad/perfil (render en servidor) seguirían
+        // viendo «sin username» y bloqueando publicar hasta recargar.
+        expect(refresh).toHaveBeenCalledTimes(1);
     });
 
     it('error de la acción (en uso): se muestra su mensaje y se conserva el nombre actual', async () => {
