@@ -283,9 +283,17 @@ def _sync(db: Session, company: Company, thesis: ThesisVersion, *, published: bo
             removed_this_version = True
         service.delete_document(db, document)
     if not published:
+        from app.core.tenancy import session_tenant_id
+        from app.services.knowledge_rag.withdrawal import detach_thesis, purge_vectors
+
+        # Puede existir solo en v2, sin una fila legacy que disparase delete_document.
+        withdrawn = detach_thesis(db, ticker=company.ticker, version=thesis.version)
+        if withdrawn:
+            db.commit()
+            purge_vectors(session_tenant_id(db), withdrawn)
         # Rechazo: retirado si existia; "none" si no habia nada que retirar.
         return {
-            "status": "removed" if removed_this_version else "none",
+            "status": "removed" if removed_this_version or withdrawn else "none",
             "document_id": None,
         }
     if current is not None:

@@ -22,11 +22,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import KnowledgeChunk, KnowledgeDocument
@@ -45,13 +44,13 @@ from app.services.knowledge_rag.domain import (
     ParentChunk,
     Section,
     SourceMetadata,
-    payload_for_child,
     sha256_hex,
     stable_id,
 )
 from app.services.knowledge_rag.embedding import Embedder
 from app.services.knowledge_rag.ingest import (
     index_extracted_source,
+    index_prechunked_source,
     mark_failed,
     register_source_record,
 )
@@ -272,70 +271,14 @@ def index_legacy_chunks_source(
     if not children:
         raise ValueError("legacy document has no text chunks")
 
-    store.ensure_collection()
-    store.delete_source(tenant_id, source_id)
-    by_id = {parent.id: parent for parent in parents}
-    batch_size = max(int(embed_batch), 1)
-    for start in range(0, len(children), batch_size):
-        batch = children[start : start + batch_size]
-        texts = [child.embed_text for child in batch]
-        store.upsert(
-            [child.id for child in batch],
-            embedder.dense_docs(texts, batch_size=batch_size),
-            embedder.sparse_docs(texts),
-            [
-                payload_for_child(
-                    child,
-                    by_id[child.parent_id],
-                    meta,
-                    tenant_id=tenant_id,
-                    source_id=source_id,
-                    source_sha256=source_sha256,
-                    extractor="legacy-chunks-direct",
-                )
-                for child in batch
-            ],
-        )
-
-    source = db.get(KnowledgeRagSource, source_id)
-    if source is None:
-        raise LookupError(f"knowledge source {source_id} disappeared")
-    db.execute(delete(KnowledgeRagParent).where(KnowledgeRagParent.source_id == source_id))
-    for parent in parents:
-        db.add(
-            KnowledgeRagParent(
-                id=parent.id,
-                tenant_id=tenant_id,
-                source_id=source_id,
-                ordinal=parent.ordinal,
-                text=parent.text,
-                text_sha256=parent.text_sha256,
-                section_path=list(parent.section_path),
-                page_start=parent.page_start,
-                page_end=parent.page_end,
-            )
-        )
-    source.status = SOURCE_STATUS_INDEXED
-    source.extractor = "legacy-chunks-direct"
-    source.parent_count = len(parents)
-    source.chunk_count = len(children)
-    source.warnings = [
-        "shortcut: chunks legacy 1:1 (<=2.500 caracteres, ventana e5-large); "
-        "re-trocear a 200/900 si se necesita mas precision",
-    ]
-    source.error = None
-    source.indexed_at = datetime.now(UTC)
-    db.commit()
-    result = {
-        "status": "ok",
-        "source_id": source_id,
-        "parents": len(parents),
-        "chunks": len(children),
-        "max_chunk_tokens": max(child.token_count for child in children),
-        "warnings": list(source.warnings),
-    }
-    db.rollback()
-    return result
+    return index_prechunked_source(
+        db, source_id, tenant_id=tenant_id, source_sha256=source_sha256, meta=meta,
+        parents=parents, children=children, extractor="legacy-chunks-direct",
+        warnings=[
+            "shortcut: chunks legacy 1:1 (<=2.500 caracteres, ventana e5-large); "
+            "re-trocear a 200/900 si se necesita mas precision",
+        ], store=store, embedder=embedder, embed_batch=embed_batch,
+    )
 
 
 def select_legacy_documents(
