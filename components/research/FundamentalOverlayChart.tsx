@@ -59,8 +59,8 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
     };
     const growthFor = (row: OverlaySeries): string | null => {
         const pct = (value: number) => `${value >= 0 ? '+' : ''}${value.toLocaleString(locale === 'en' ? 'en-US' : 'es-ES', { maximumFractionDigits: 1 })}`;
-        if (row.cagr !== null) return t('research.terminalSection.overlay.cagr', { pct: pct(row.cagr), from: row.firstYear, to: row.lastYear });
-        if (row.ppChange !== null) return t('research.terminalSection.overlay.ppChange', { pp: pct(row.ppChange), from: row.firstYear, to: row.lastYear });
+        if (row.cagr !== null) return t('research.terminalSection.overlay.cagr', { pct: pct(row.cagr), from: String(row.firstYear), to: String(row.lastYear) });
+        if (row.ppChange !== null) return t('research.terminalSection.overlay.ppChange', { pp: pct(row.ppChange), from: String(row.firstYear), to: String(row.lastYear) });
         return null;
     };
 
@@ -119,8 +119,8 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         visible.forEach((row, index) => {
             ctx.fillStyle = COLORS[row.id];
             const growth = growthFor(row);
-            // Leyenda en dos filas de tres para que no se salga del lienzo.
-            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, 48 + (index % 3) * 460, 725 + Math.floor(index / 3) * 40);
+            // Leyenda en dos columnas para que no se salga del lienzo.
+            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, 48 + (index % 2) * 680, 715 + Math.floor(index / 2) * 36);
         });
         canvas.toBlob((blob) => {
             if (blob) downloadBlob(`${(ticker ?? 'empresa').toLowerCase()}-fundamentales.png`, blob);
