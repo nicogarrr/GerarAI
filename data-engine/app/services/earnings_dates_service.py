@@ -404,7 +404,13 @@ def _best_same_day(rows: list[EarningsDate]) -> EarningsDate:
 
 
 def followed_calendar(
-    db: Session, desde: date, hasta: date, *, now: datetime | None = None, scope: str = "followed"
+    db: Session,
+    desde: date,
+    hasta: date,
+    *,
+    now: datetime | None = None,
+    scope: str = "followed",
+    reference_day: date | None = None,
 ) -> dict[str, Any]:
     followed = followed_companies(db)
     # Watchlist sin ficha Company: se siguen igual (se leen sus filas de earnings_dates si las hay) y se AVISAN.
@@ -416,8 +422,10 @@ def followed_calendar(
     followed = {**followed, **orphans}
     if scope == "watchlist":
         followed = {t: v for t, v in followed.items() if v["origin"] == "watchlist"}
-    cutoff = (now or datetime.now(UTC)) - STALE_AFTER
-    today = (now or datetime.now(UTC)).date()
+    instant = now or datetime.now(UTC)
+    cutoff = instant - STALE_AFTER
+    # The followed UI uses Madrid; other callers keep their existing time basis.
+    today = reference_day if reference_day is not None else instant.date()
     all_rows = db.scalars(
         select(EarningsDate)
         .where(EarningsDate.ticker.in_(list(followed) or [""]),

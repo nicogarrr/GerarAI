@@ -109,15 +109,18 @@ def test_followed_happy_path_usa_el_servicio(monkeypatch):
 
     calls = {}
 
-    def fake_followed(db, start, end):
+    def fake_followed(db, start, end, *, reference_day):
         calls["args"] = (db, start, end)
+        calls["hoy"] = reference_day
         return {"days": []}
 
     monkeypatch.setattr(earnings_dates_service, "followed_calendar", fake_followed)
+    monkeypatch.setattr(cal, "_madrid_today", lambda: date(2024, 4, 1))
     sentinel = object()
     out = cal.followed_earnings_calendar(date(2024, 3, 1), date(2024, 3, 10), db=sentinel)
     assert out == {"days": []}
     assert calls["args"] == (sentinel, date(2024, 3, 1), date(2024, 3, 10))
+    assert calls["hoy"] == date(2024, 4, 1)
 
 
 def test_followed_materials_solo_eventos_confirmados(monkeypatch):

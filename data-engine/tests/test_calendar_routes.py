@@ -9,7 +9,7 @@ sustituyen por dobles: aqui se fija el comportamiento de la ruta (rangos,
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -41,7 +41,7 @@ from app.api.routes.calendar import (
     ipo_calendar,
     portfolio_upcoming_dates,
 )
-from app.models.entities import Base
+from app.models.entities import Base, Company, EarningsDate
 
 
 @pytest.fixture
@@ -142,19 +142,56 @@ def test_followed_rango_largo_es_400(db):
     assert exc.value.status_code == 400
 
 
+@pytest.mark.parametrize(
+    ('clock', 'madrid_day'),
+    [
+        (datetime(2026, 1, 10, 23, 30, tzinfo=UTC), date(2026, 1, 11)),
+        (datetime(2026, 7, 10, 22, 30, tzinfo=UTC), date(2026, 7, 11)),
+    ],
+)
+def test_followed_uses_the_madrid_day_to_choose_upcoming_over_a_past_estimate(db, monkeypatch, clock, madrid_day):
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock.astimezone(tz) if tz is not None else clock.replace(tzinfo=None)
+
+    company = Company(ticker='FIXTURE', name='Fixture', exchange='NYSE', currency='USD')
+    monkeypatch.setattr(earnings_dates_service, 'datetime', FixedDatetime)
+    monkeypatch.setattr(calendar_route, 'datetime', FixedDatetime)
+    monkeypatch.setattr(
+        earnings_dates_service, 'followed_companies',
+        lambda db: {'FIXTURE': {'company': company, 'origin': 'watchlist'}},
+    )
+    monkeypatch.setattr(earnings_dates_service, 'watch_symbols_without_company', lambda db: {})
+    yesterday = madrid_day - timedelta(days=1)
+    db.add_all([
+        EarningsDate(ticker='FIXTURE', event_date=yesterday, source='yahoo', source_label='Yesterday fixture', confirmed=False, fetched_at=clock),
+        EarningsDate(ticker='FIXTURE', event_date=madrid_day, source='yahoo', source_label='Today fixture', confirmed=True, fetched_at=clock),
+    ])
+    db.commit()
+
+    response = followed_earnings_calendar(desde=yesterday, hasta=madrid_day, db=db)
+    assert [day['date'] for day in response['days']] == [madrid_day.isoformat()]
+    assert response['days'][0]['events'][0]['confirmed'] is True
+    assert response['without_date_in_range'] == []
+
+
 def test_followed_delega_en_el_servicio(db, monkeypatch):
     import app.services.earnings_dates_service as eds
 
     capturado = {}
 
-    def fake_calendar(db_, start, end):
+    def fake_calendar(db_, start, end, *, reference_day):
         capturado["rango"] = (start, end)
+        capturado["hoy"] = reference_day
         return {"days": []}
 
     monkeypatch.setattr(eds, "followed_calendar", fake_calendar)
+    monkeypatch.setattr(calendar_route, "_madrid_today", lambda: date(2026, 4, 15))
     out = followed_earnings_calendar(desde=date(2026, 3, 1), hasta=date(2026, 3, 10), db=db)
     assert out == {"days": []}
     assert capturado["rango"] == (date(2026, 3, 1), date(2026, 3, 10))
+    assert capturado["hoy"] == date(2026, 4, 15)
 
 
 def test_portfolio_upcoming_delega_en_el_servicio(db, monkeypatch):
