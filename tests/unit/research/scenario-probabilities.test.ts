@@ -9,12 +9,11 @@ describe('displayProbabilitiesPercent', () => {
     expect((shown?.bear ?? 0) + (shown?.base ?? 0) + (shown?.bull ?? 0)).toBe(100);
   });
 
-  it('normaliza repartos que no suman 1 y rechaza incompletos', () => {
-    expect(displayProbabilitiesPercent({ bear: 13, base: 64, bull: 24 })).toEqual({
-      bear: 13,
-      base: 63,
-      bull: 24,
-    });
+  it('no renormaliza repartos que no suman 1 y rechaza incompletos', () => {
+    // 13/64/24 en porcentaje y 0,30/0,25/0,15 (suma 0,70) no se
+    // renormalizan a 100 en silencio: son de otro modelo o incompletos.
+    expect(displayProbabilitiesPercent({ bear: 13, base: 64, bull: 24 })).toBeNull();
+    expect(displayProbabilitiesPercent({ bear: 0.3, base: 0.25, bull: 0.15 })).toBeNull();
     expect(displayProbabilitiesPercent({ bear: 0.5, base: null, bull: 0.5 })).toBeNull();
     expect(displayProbabilitiesPercent(null)).toBeNull();
   });
@@ -43,6 +42,18 @@ describe('probabilitiesFootToExpected', () => {
     expect(probabilitiesFootToExpected(
       { bear: 0.23, base: 0.52, bull: 0.25 }, values, 160.54,
     )).toBe(true);
+  });
+
+  it.each([0.97, 1.03])('normaliza el redondeo de una suma %s admitida por el motor', (total) => {
+    const scaled = { bear: 0.23 * total, base: 0.52 * total, bull: 0.25 * total };
+    expect(probabilitiesFootToExpected(scaled, values, 160.54)).toBe(true);
+    expect(displayProbabilitiesPercent(scaled)).toEqual({ bear: 23, base: 52, bull: 25 });
+  });
+
+  it('no normaliza una suma fuera de tolerancia aunque reprodujera el esperado', () => {
+    // Σ p·valor / 0,70 reproduciría el esperado, pero el reparto no es utilizable.
+    const scaled = { bear: 0.23 * 0.7, base: 0.52 * 0.7, bull: 0.25 * 0.7 };
+    expect(probabilitiesFootToExpected(scaled, values, 160.54)).toBe(false);
   });
 
   it('incompletas o sin esperado no cuadran', () => {

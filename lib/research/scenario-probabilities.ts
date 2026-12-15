@@ -13,6 +13,7 @@ export type ScenarioProbabilities = {
 };
 
 const KEYS = ['bear', 'base', 'bull'] as const;
+const PROBABILITY_SUM_TOLERANCE = 0.05; // Igual que valuation/guardrails.py.
 
 export type ScenarioValues = {
   bear?: number | null;
@@ -46,7 +47,9 @@ export function probabilitiesFootToExpected(
     weighted += probability * value;
     total += probability;
   }
-  if (total <= 0) return false;
+  // Solo normaliza el redondeo admitido por el backend. Fuera de la
+  // tolerancia, no se usa un reparto de otro modelo o incompleto.
+  if (Math.abs(total - 1) > PROBABILITY_SUM_TOLERANCE) return false;
   return Math.abs(weighted / total - expected) <= Math.max(Math.abs(expected) * 0.01, 0.05);
 }
 
@@ -55,11 +58,12 @@ export function displayProbabilitiesPercent(
 ): Record<(typeof KEYS)[number], number> | null {
   if (!probabilities) return null;
   const raw = KEYS.map((key) => probabilities[key]);
-  if (raw.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0)) {
+  if (raw.some((value) => typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1)) {
     return null;
   }
   const total = raw.reduce<number>((sum, value) => sum + (value as number), 0);
-  if (total <= 0) return null;
+  // No convierte un reparto incompleto en porcentajes de apariencia válida.
+  if (Math.abs(total - 1) > PROBABILITY_SUM_TOLERANCE) return null;
   const exact = KEYS.map((key, i) => ((raw[i] as number) / total) * 100);
   const shown = exact.map((value) => Math.floor(value));
   const missing = 100 - shown.reduce((sum, value) => sum + value, 0);
