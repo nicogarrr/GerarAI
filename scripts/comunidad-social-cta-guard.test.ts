@@ -2,8 +2,8 @@
  * Guard social (2026-12-15): desde Comunidad se llega a compartir la
  * cartera (el interruptor vivia solo en Ajustes y el vacio de descubrir
  * decia «abrelo» sin enlace), el CTA promete solo simbolos y pesos sin
- * importes, y el autor de un mensaje del foro enlaza a su perfil para
- * poder seguirle desde ahi.
+ * importes, y el foro conserva la firma histórica sin enlazarla
+ * a otra cuenta; los perfiles públicos sí son navegables desde Descubrir.
  *
  * Ejecucion: node --experimental-strip-types --test scripts/comunidad-social-cta-guard.test.ts
  */
@@ -35,8 +35,10 @@ test('el CTA dice simbolos y pesos sin importes en es y en', () => {
   assert.match(en.investorProfile.shareNote, /never amounts or quantities/);
 });
 
-test('autor del foro enlaza a su perfil inversor tactil', () => {
+test('el foro conserva el alias sin atribuirlo a un perfil actual (CT-14)', () => {
   const forum = source('components/research/CompanyForum.tsx');
-  assert.match(forum, /investorProfileHref\(post\.author\)/);
-  assert.match(forum, /min-h-11 items-center hover:text-teal-200/);
+  const profiles = source('components/research/InvestorProfilePanel.tsx');
+  assert.match(forum, /@\{post\.author\}/);
+  assert.doesNotMatch(forum, /investorProfileHref\(post\.author\)/);
+  assert.match(profiles, /href=\{investorProfileHref\(profile\.username\)\}/);
 });
