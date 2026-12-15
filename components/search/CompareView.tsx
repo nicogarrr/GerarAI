@@ -8,6 +8,7 @@ import { changeToneClass } from "@/lib/format";
 import { fetchExtendedQuotes } from "@/lib/market/extended-quotes-fetch";
 import type { ExtendedQuote } from "@/lib/market/extended-quote";
 import { boundedSafetyMargin, safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
+import { fairValueReading } from "@/lib/watchlist/list-overview";
 import { loadRecentStocks } from "@/lib/search/recent-stocks";
 import { requestOpenSearchCommand } from "@/lib/search/search-command-store";
 import SavedViewsBar from "@/components/share/SavedViewsBar";
@@ -158,8 +159,17 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 return quote?.previous_close != null
                     ? formatPrice(quote.previous_close, quote.currency ?? undefined)
                     : noData;
-            case "fairValue":
-                if (!fair || fair.value == null) return noData;
+            case "fairValue": {
+                if (!fair || fair.value == null) return fair?.reason ?? noData;
+                // Cuarentena general: extremo no publicable sin cifra, con motivo.
+                const reading = fairValueReading({
+                    fair_value: fair.value, fair_value_publishable: fair.publishable,
+                    fair_value_source: null, fair_value_label: fair.label,
+                    valuation_side: null, currency: fair.currency,
+                    fair_value_as_of: fair.as_of, fair_value_reason: fair.reason,
+                    fair_value_stale: fair.stale,
+                }, quote?.price ?? null, quote?.currency ?? null);
+                if (reading.quarantined) return <span className="block text-xs text-warn">{reading.reason}</span>;
                 return (
                     <>
                         {formatPrice(fair.value, fair.currency ?? undefined)}
@@ -174,6 +184,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                         ) : null}
                     </>
                 );
+            }
             case "margin": {
                 const margin = fair ? safetyMargin(quote?.price ?? null, quote?.currency ?? null, fair) : null;
                 return margin == null ? noData : (

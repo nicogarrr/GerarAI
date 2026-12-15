@@ -45,7 +45,14 @@ export function FairValueCard({
   if (!reading) return null;
 
   const { formatMarketDate, formatNumber, formatPercent, formatPrice } = createFormatters(locale);
-  const hasValue = typeof reading.value === 'number' && Number.isFinite(reading.value) && reading.value > 0;
+  const rawHasValue = typeof reading.value === 'number' && Number.isFinite(reading.value) && reading.value > 0;
+  // Cuarentena general: extremo no publicable (aviso de banda del motor)
+  // no pinta cifra, rango ni el aviso con el ratio dentro; sí el motivo.
+  const plausibilityRatio = reading.plausibility_warning?.ratio_to_price;
+  const quarantined = rawHasValue && !reading.publishable && Boolean(reading.plausibility_warning)
+    && (typeof plausibilityRatio !== 'number' || !Number.isFinite(plausibilityRatio)
+      || plausibilityRatio < 0.2 * (1 - 1e-9) || plausibilityRatio > 5 * (1 + 1e-9));
+  const hasValue = rawHasValue && !quarantined;
   const valueText = hasValue
     ? reading.currency && isValidCurrencyCode(reading.currency)
       ? formatPrice(reading.value, reading.currency)
@@ -74,7 +81,7 @@ export function FairValueCard({
   // ambos extremos positivos y ordenados no se pinta rango alguno. Sin
   // cifra publicable el rango del backend se muestra igual, etiquetado
   // como estimado: es lo único que hay y no se inventa un punto central.
-  const range = reading.scenario_range
+  const range = !quarantined && reading.scenario_range
     && Number.isFinite(reading.scenario_range.low) && Number.isFinite(reading.scenario_range.high)
     && reading.scenario_range.low > 0 && reading.scenario_range.low < reading.scenario_range.high
     ? reading.scenario_range
@@ -128,7 +135,7 @@ export function FairValueCard({
       id="valor-justo"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}{!hasValue && reading.reason ? <p>{t('research.fairValueCard.whyNoValue', { reason: reading.reason })}</p> : null}{!hasValue && missing.length ? <p>{t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}</p> : null}{!hasValue ? <p>{t('research.fairValueCard.noValueHint')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('research.fairValueCard.title')}<InfoTip label={t('research.fairValueCard.title')}>{hasValue && /valor esperado/i.test(reading.label) ? <p data-testid="fair-value-expected-note">{t('research.fairValueCard.expectedValueNote')}</p> : null}{hasValue ? <p>{solidBasis ? t('research.fairValueCard.basisStrong') : t('research.fairValueCard.basisLimited')}</p> : null}{!hasValue && (reading.reason || quarantined) ? <p>{t('research.fairValueCard.whyNoValue', { reason: reading.reason ?? t('researchShared.canonicalFairValue.quarantineReason') })}</p> : null}{!hasValue && missing.length ? <p>{t('research.fairValueCard.missingInputs', { list: missing.join(', ') })}</p> : null}{!hasValue ? <p>{t('research.fairValueCard.noValueHint')}</p> : null}<p>{t('research.fairValueCard.precedence', { text: precedence })}</p></InfoTip></h2>
         {/* Sin cifra el titular ya lo dice: la insignia «Sin dato» lo repetía. */}
         {hasValue ? <Badge variant={reading.publishable && !reading.stale ? 'default' : 'outline'}>{status}</Badge> : null}
       </div>
@@ -139,6 +146,11 @@ export function FairValueCard({
         <p className="mt-2 text-base font-semibold text-gray-200">{t('research.fairValueCard.noValue')}</p>
       )}
 
+      {quarantined ? (
+        <p className="mt-1 text-sm leading-6 text-gray-300" data-testid="fair-value-quarantine">
+          {t('researchShared.canonicalFairValue.quarantineReason')}
+        </p>
+      ) : null}
       {range ? (
         <p className="mt-1 text-sm tabular-nums text-gray-400" data-testid="fair-value-range">
           {t('research.fairValueCard.range', { low: money(range.low), high: money(range.high) })}
@@ -189,7 +201,7 @@ export function FairValueCard({
           ) : null}
         </p>
       ) : null}
-      {coherence.discrepancy ? (
+      {!quarantined && coherence.discrepancy ? (
         <p className="mt-1 min-w-0 text-sm leading-6 text-gray-400 [overflow-wrap:anywhere]" data-testid="fair-value-discrepancy">{ct.discrepancy}</p>
       ) : null}
 
@@ -199,7 +211,7 @@ export function FairValueCard({
         </p>
       ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
-      {hasValue && reading.plausibility_warning?.message_es ? (
+      {hasValue && !quarantined && reading.plausibility_warning?.message_es ? (
         <p className="mt-1 text-sm leading-6 text-gray-300/90" data-testid="fair-value-plausibility-warning">
           {t('research.fairValueCard.plausibilityWarning', { message: reading.plausibility_warning.message_es })}
         </p>

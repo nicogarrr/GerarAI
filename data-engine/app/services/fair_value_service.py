@@ -29,6 +29,12 @@ justo, 2026-10-30):
   «VJ -94 % motor orient.» salia de un borrador viejo sin caducidad).
   La lectura sale «Sin valor justo» con la razon. Las valoraciones
   ``final`` (publicables) no caducan por esta regla.
+* Cuarentena general de extremos no publicables: un orientativo fuera de
+  la banda de plausibilidad 0,2x-5x (``plausibility_warning`` del motor)
+  no se sirve como cifra en ninguna superficie, ni etiquetado: sale
+  «Sin valor justo» con el motivo de cuarentena y sin rango ni ratio.
+  Dentro de banda el orientativo sigue visible etiquetado; el extremo
+  publicable/revisado sigue visible con su aviso (sin margen).
 """
 
 from __future__ import annotations
@@ -131,6 +137,44 @@ def _positive(raw: object) -> float | None:
     return value if math.isfinite(value) and value > 0 else None
 
 
+def _extreme_nonpublishable(candidate: Candidate) -> bool:
+    """Orientativo fuera de la banda 0,2x-5x: el aviso del motor lo declara.
+
+    Sin ratio en el aviso, el aviso mismo es la declaración de fuera de
+    banda (solo se emite fuera); con ratio dentro de banda es un aviso
+    heredado y no cuarentena nada.
+    """
+    if candidate.publishable or not candidate.plausibility_warning:
+        return False
+    ratio = candidate.plausibility_warning.get("ratio_to_price")
+    if isinstance(ratio, bool) or not isinstance(ratio, (int, float)):
+        return True
+    return not (math.isfinite(ratio) and 0.2 * (1 - 1e-9) <= ratio <= 5 * (1 + 1e-9))
+
+
+def _quarantine_reading(candidate: Candidate) -> dict:
+    """Lectura retenida: sin cifra, sin rango y sin ratio, con el motivo."""
+    english = current_language() == "en"
+    return {
+        "value": None,
+        "scenario_range": None,
+        "source": None,
+        "label": "No fair value" if english else "Sin valor justo",
+        "publishable": False,
+        "as_of": candidate.as_of.isoformat() if candidate.as_of else None,
+        "thesis_version": None,
+        "stale": False,
+        "rule": "motor_orientativo_cuarentena_extremo",
+        "reason": (
+            "Valuation quarantined: a non-publishable figure outside the 0.2x–5x plausibility band versus price; it is not shown until recalculated from traceable data."
+            if english else
+            "Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio; no se muestra hasta recalcularla con datos trazables."
+        ),
+        "missing_inputs": [],
+        "quarantined": True,
+    }
+
+
 def choose(
     thesis: Candidate | None,
     engine: Candidate | None,
@@ -196,6 +240,8 @@ def choose(
     if thesis is not None:
         return _reading("tesis", thesis, stale=True, rule="tesis_antigua")
     if engine is not None and engine_orientative_fresh:
+        if _extreme_nonpublishable(engine):
+            return _quarantine_reading(engine)
         return _reading("motor_orientativo", engine, stale=False, rule="motor_orientativo")
     if engine_block is not None:
         reason = engine_block.reason
@@ -1101,7 +1147,7 @@ def resolve_fair_values(
         client = _redis_client()
         if client is not None:
             for company in companies:
-                raw = client.get(_live_cache_key(db, company) + ":canonical-v2")
+                raw = client.get(_live_cache_key(db, company) + ":canonical-v3")
                 if raw is not None:
                     cached_live[int(company.id)] = _json.loads(raw)
     except Exception:  # noqa: BLE001 - cache best-effort, fail-open
@@ -1194,7 +1240,7 @@ def resolve_fair_value_cached(
     try:
         client = _redis_client()
         if client is not None:
-            key = _live_cache_key(db, company) + ":canonical-v2"
+            key = _live_cache_key(db, company) + ":canonical-v3"
             raw = client.get(key)
             if raw is not None:
                 return _json.loads(raw)

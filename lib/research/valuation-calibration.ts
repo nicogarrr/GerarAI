@@ -39,6 +39,27 @@ export function ratioOutsideBand(ratio: number | null | undefined): boolean {
   return fairValueBand(ratio) === 'extreme';
 }
 
+/**
+ * Cuarentena general (auditoría 15-dic-2026): una cifra EXTREMA (fuera de
+ * 0,2x–5x) y NO publicable no se enseña como número en ninguna superficie,
+ * ni etiquetada «orientativo»: se retiene con este motivo hasta recalcularla
+ * con datos trazables. Dentro de banda el orientativo sigue visible
+ * etiquetado, y el extremo publicable/revisado sigue visible con su aviso
+ * (sin margen ni potencial). Misma regla en backend
+ * (fair_value_service.choose) y en cada raíz del frontend.
+ */
+export const EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES =
+  'Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio; no se muestra hasta recalcularla con datos trazables.';
+export const EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN =
+  'Valuation quarantined: a non-publishable figure outside the 0.2x–5x plausibility band versus price; it is not shown until recalculated from traceable data.';
+
+export function isExtremeNonPublishable(
+  publishable: boolean | null | undefined,
+  ratio: number | null | undefined,
+): boolean {
+  return publishable !== true && ratioOutsideBand(ratio);
+}
+
 export type DcfReverseAgreement = {
   state: 'aligned' | 'in_line' | 'partial' | 'conflict' | 'unknown';
   /** Dirección conjunta cuando hay acuerdo; null si no la hay. */

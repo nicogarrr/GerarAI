@@ -22,6 +22,8 @@ export type CanonicalFairValueInlineProps = {
   asOf?: string | null;
   publishable?: boolean;
   stale?: boolean;
+  /** Extremo no publicable en cuarentena: sin cifra, con motivo visible. */
+  quarantined?: boolean;
   warnings?: unknown;
   provenance?: CanonicalProvenance;
   emptyLabel?: string;
@@ -51,6 +53,7 @@ export function CanonicalFairValueInline({
   asOf = null,
   publishable = false,
   stale = false,
+  quarantined = false,
   warnings,
   provenance,
   emptyLabel,
@@ -64,8 +67,15 @@ export function CanonicalFairValueInline({
   const t = createTranslator(locale);
   const { formatMarketDate, formatNumber, formatPercent, formatPrice } = createFormatters(locale);
 
-  const hasValue = typeof value === 'number' && Number.isFinite(value) && value > 0;
-  const warningItems = fairValueWarnings(warnings);
+  const rawHasValue = typeof value === 'number' && Number.isFinite(value) && value > 0;
+  // Cuarentena general también en la superficie: extremo no publicable
+  // (declarado por el llamador o deducido de un potencial fuera de
+  // [-80 %, +400 %]) no pinta cifra ni avisos con la cifra dentro.
+  const extremeUpside = !publishable && typeof upsidePct === 'number'
+    && Number.isFinite(upsidePct) && plausibleUpsidePct(upsidePct) === null;
+  const isQuarantined = rawHasValue && (quarantined || extremeUpside);
+  const hasValue = rawHasValue && !isQuarantined;
+  const warningItems = isQuarantined ? [] : fairValueWarnings(warnings);
 
   // Un valor justo (tesis o motor, publicable u orientativo) es una
   // estimación con base: INFERIDO, nunca OFICIAL. OFICIAL es fuente
@@ -82,7 +92,9 @@ export function CanonicalFairValueInline({
         ? t('researchShared.canonicalFairValue.provInferred')
         : t('researchShared.canonicalFairValue.provNoData');
 
-  const statusText = !hasValue
+  const statusText = isQuarantined
+    ? t('researchShared.canonicalFairValue.statusQuarantined')
+    : !hasValue
     ? t('researchShared.canonicalFairValue.statusNoData')
     : !publishable
       ? t('researchShared.canonicalFairValue.statusIndicative')
@@ -98,7 +110,7 @@ export function CanonicalFairValueInline({
   // «Publicable» es el caso normal y repetía lo que ya dice la línea de
   // procedencia. Sin cifra no hay insignia ni línea de procedencia: el
   // «Sin datos» se dice una vez, no tres (cifra + insignia + SIN_DATOS).
-  const showBadge = hasValue && (!compact || !publishable || stale);
+  const showBadge = isQuarantined || (hasValue && (!compact || !publishable || stale));
 
   const formattedValue = hasValue
     ? currency && isValidCurrencyCode(currency)
@@ -161,6 +173,12 @@ export function CanonicalFairValueInline({
           </Badge>
         ) : null}
       </div>
+
+      {isQuarantined ? (
+        <p className={cn('leading-snug text-gray-400', emphasis ? 'text-sm' : 'text-xs')} data-testid="canonical-fair-value-quarantine">
+          {t('researchShared.canonicalFairValue.quarantineReason')}
+        </p>
+      ) : null}
 
       {hasValue ? (
       <div

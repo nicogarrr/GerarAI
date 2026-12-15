@@ -50,6 +50,23 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('Orientativo, no publicable');
     });
 
+    it('cuarentena: extremo no publicable sin cifra ni rango, con motivo visible', () => {
+        render(<FairValueCard reading={{
+            ...base,
+            value: 322.04,
+            source: 'motor_orientativo',
+            label: 'Motor de valoración (orientativo) · valor esperado · fuera de banda de plausibilidad',
+            publishable: false,
+            scenario_range: { low: 200, high: 400 },
+            plausibility_warning: { code: 'fair_value_far_from_price', ratio_to_price: 26.84, band: [0.2, 5], message_es: 'El valor es 26,84 veces el precio.' },
+        }} ticker="TEST" />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).not.toHaveTextContent('322,04');
+        expect(card).not.toHaveTextContent('26,84');
+        expect(screen.queryByTestId('fair-value-range')).toBeNull();
+        expect(screen.getByTestId('fair-value-quarantine')).toHaveTextContent(/cuarentena/);
+    });
+
     it('sin cifra publicable explica el motivo y los inputs que faltan', () => {
         render(<FairValueCard reading={{
             ...base,

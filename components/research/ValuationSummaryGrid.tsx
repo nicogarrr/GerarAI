@@ -96,7 +96,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const { formatMarketDate, formatNumber, formatPercent, formatPrice } = useFormat();
   // Hueco discreto, nunca «No evaluable» en grande: el porqué va tras la (i).
   const na = '—';
-  const fair = quote.fairValue
+  const rawFair = quote.fairValue
     ? { ...item.fair_value, value: quote.fairValue.value, publishable: quote.fairValue.publishable, stale: quote.fairValue.stale === true, currency: quote.fairValue.currency, label: quote.fairValue.label, as_of: quote.fairValue.asOf, reason: quote.fairValue.reason }
     : item.fair_value;
   // Misma lectura que la fila de watchlist (fairValueReading): caducado,
@@ -104,16 +104,21 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   // tarjeta pintaba «≤ -100 %» donde la fila enseñaba el múltiplo, y un
   // margen vigente donde la fila/cabecera ya lo daban por caducado.
   const reading = fairValueReading({
-    fair_value: fair.value,
-    fair_value_publishable: fair.publishable,
+    fair_value: rawFair.value,
+    fair_value_publishable: rawFair.publishable,
     fair_value_source: quote.fairValue?.source ?? null,
-    fair_value_label: fair.label,
+    fair_value_label: rawFair.label,
     valuation_side: null,
-    currency: fair.currency,
-    fair_value_as_of: fair.as_of,
-    fair_value_reason: fair.reason,
-    fair_value_stale: fair.stale,
+    currency: rawFair.currency,
+    fair_value_as_of: rawFair.as_of,
+    fair_value_reason: rawFair.reason,
+    fair_value_stale: rawFair.stale,
   }, quote.price, quote.currency);
+  // Cuarentena general: la tarjeta no pinta la cifra extrema no publicable
+  // aunque la lectura de origen la trajera; el motivo de la lectura manda.
+  const fair = reading.quarantined
+    ? { ...rawFair, value: null, publishable: false, reason: reading.reason, warnings: undefined }
+    : rawFair;
   const margin = reading.margin;
   // Misma banda de cordura visible que la fila: la tarjeta enseñaba el
   // margen de un 3x sin el «Revisar» de la tabla, y un «—» pelado en un

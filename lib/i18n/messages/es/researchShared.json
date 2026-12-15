@@ -205,7 +205,9 @@
     "provInferred": "estimado",
     "provNoData": "sin datos",
     "noDate": "Fecha s/d",
-    "warningsCount": "{count} aviso(s)"
+    "warningsCount": "{count} aviso(s)",
+    "statusQuarantined": "En cuarentena",
+    "quarantineReason": "Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio; no se muestra hasta recalcularla con datos trazables."
   },
   "fairValueModelWarnings": "Avisos del modelo de valor razonable",
   "cashBurn": {

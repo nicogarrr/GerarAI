@@ -106,6 +106,14 @@ describe('shared valuation', () => {
     expect(document.body.textContent).toMatch(/orientativo/i);
     expect(document.body.textContent).not.toContain('No evaluable');
   });
+  it('cuarentena: extremo no publicable no pinta cifra en la tarjeta, sí el motivo', () => {
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, value: 2700, publishable: false, label: 'Motor de valoración (orientativo)' } }} quote={quote} />);
+    expect(document.body.textContent).not.toContain('2.700');
+    expect(document.body.textContent).not.toContain('33,75');
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
+    expect(screen.getByText(/cuarentena/)).toBeInTheDocument();
+  });
   it('compares London pence quotes in pounds, never GBp as GBP', () => {
     // Valor justo 15 £; cotización 1.200 GBp = 12 £ -> (15 - 12) / 15 = 20 %.
     const gbp = { ...item.fair_value, value: 15, currency: 'GBP' };

@@ -164,6 +164,17 @@ describe('getFairValueReading: la misma cifra en todas las páginas', () => {
         expect(await getFairValueReading('AAPL')).toBeNull();
     });
 
+    it('cuarentena: extremo no publicable con aviso de banda -> null, sin cifra', async () => {
+        researchRequest.mockResolvedValue({
+            value: 322.04, source: 'motor_orientativo', publishable: false,
+            plausibility_warning: { ratio_to_price: 26.84, band: [0.2, 5], message_es: 'fuera de banda' },
+        });
+        expect(await getFairValueReading('PRM')).toBeNull();
+        // Orientativo dentro de banda sigue visible declarado.
+        researchRequest.mockResolvedValue({ value: 42, source: 'motor_orientativo', publishable: false });
+        expect(await getFairValueReading('DEMO')).toMatchObject({ value: 42, publishable: false });
+    });
+
     it('motor orientativo no publicable se declara publishable=false con etiqueta por defecto', async () => {
         researchRequest.mockResolvedValue({ value: 42, source: 'motor_orientativo' });
         expect(await getFairValueReading('AAPL')).toEqual({
