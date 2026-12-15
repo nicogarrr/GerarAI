@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { MOBILE_TAB_ITEMS, isNavHubActive, isNavItemExact } from '@/lib/constants';
 import { useT } from '@/lib/i18n/client';
 import { useExperienceMode } from '@/components/ui/experience-mode';
+import { plainLabelKey } from '@/lib/ui/experience-mode';
 
 /**
  * Barra inferior del movil: las cinco etapas del recorrido de inversion
@@ -49,7 +50,7 @@ export default function BottomNav() {
                         <li key={item.href} className="min-w-0">
                             <IntentLink
                                 href={item.href}
-                                aria-label={t(item.labelKey)}
+                                aria-label={t(plainLabelKey(item.labelKey, mode))}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
                                 className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-1 px-0.5 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 active:bg-surface-2 ${
                                     active
@@ -61,7 +62,7 @@ export default function BottomNav() {
                                 {/* Sin recorte: la etiqueta corta («Investigar»,
                                     shortLabelKey) cabe entera en la celda; el
                                     nombre completo va en el aria-label. */}
-                                <span className={`max-w-full whitespace-nowrap text-xs ${simple ? 'font-semibold' : 'font-medium'}`}>{t(item.shortLabelKey ?? item.labelKey)}</span>
+                                <span className={`max-w-full whitespace-nowrap text-xs ${simple ? 'font-semibold' : 'font-medium'}`}>{t(item.shortLabelKey ?? (simple && item.href === '/watchlist' ? 'nav.itemsPlain.watchlistShort' : plainLabelKey(item.labelKey, mode)))}</span>
                             </IntentLink>
                         </li>
                     );
