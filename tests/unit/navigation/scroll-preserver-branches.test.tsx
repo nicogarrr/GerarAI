@@ -244,6 +244,30 @@ describe('ScrollPreserver: enlaces que no restauran', () => {
         expect(() => act(() => { document.dispatchEvent(new PointerEvent('pointerdown')); })).not.toThrow();
     });
 
+    it('atrás entre anclas no restaura la memoria vieja al abrir otra ruta', () => {
+        const oldUrl = window.location.href;
+        try {
+            sessionStorage.setItem(SCROLL_MEMORY_KEY, JSON.stringify({ '/watchlist': 950 }));
+            window.history.replaceState(null, '', '/research/NVDA?view=valoracion#detalle');
+            const view = render(<ScrollPreserver />);
+            userScrollsTo(420);
+            // Como en el navegador, location ya apunta a la entrada elegida
+            // al recibir popstate; quitar el hash no cambia los hooks de Next.
+            act(() => {
+                window.history.replaceState(null, '', '/research/NVDA?view=valoracion');
+                window.dispatchEvent(new PopStateEvent('popstate'));
+            });
+            clickLink('/watchlist');
+            act(() => { scrollY = 0; });
+            go('/watchlist', view);
+            flushFrames(5);
+            expect(scrollY).toBe(0);
+            expect(window.scrollTo).not.toHaveBeenCalled();
+        } finally {
+            window.history.replaceState(null, '', oldUrl);
+        }
+    });
+
     it('pointerdown con la restauración en curso la cancela y manda el usuario', () => {
         const view = render(<ScrollPreserver />);
         userScrollsTo(900);
