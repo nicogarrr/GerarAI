@@ -270,7 +270,30 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   );
   const sortedRows = sortExploreRows(rows.map((row, i) => ({ ...row, evidence: freshness.observations[i] })), exploreSort);
   const tablePriceDate = freshness.modalDate;
-  const tablePriceSource = freshness.modalSource;
+  // Only a source present on every displayed row may stand for the table.
+  const tablePriceSource = freshness.modalSourceCount === rows.length ? freshness.modalSource : null;
+  const sourceCounts = new Map<string, number>();
+  for (const row of rows) {
+    const source = priceSourceLabel(row.priceSource);
+    if (source) sourceCounts.set(source, (sourceCounts.get(source) ?? 0) + 1);
+  }
+  const sourceCount = (source: string, count: number) =>
+    `${source} (${fmt.formatNumber(count)}/${fmt.formatNumber(rows.length)})`;
+  const priceSources = [...sourceCounts].map(([source, count]) => sourceCount(source, count));
+  const unknownSources = rows.length - [...sourceCounts.values()].reduce((total, n) => total + n, 0);
+  if (unknownSources > 0) priceSources.push(sourceCount(t('ui.dataState.sourceUnknown'), unknownSources));
+  const sourceSummary = tablePriceSource ?? (sourceCounts.size > 0 ? priceSources.join(' · ') : null);
+  const knownUniverse = universeSize !== null && Number.isSafeInteger(universeSize) && universeSize > 0;
+  // The legacy EN string describes this denominator as sector-specific. Until
+  // it can be revised, show only the count of results in EN, not that denominator.
+  const shown = fmt.formatNumber(rows.length);
+  const coverage = backendDown
+    ? `${t('screener.coverage')}: ${naFor(locale)}`
+    : rows.length === 0 && screenerRefreshing
+      ? `${t('screener.coverage')}: ${t('common.states.loading')}`
+      : knownUniverse && locale === 'es'
+        ? t('screener.shownOfUniverse', { shown, count: fmt.formatNumber(universeSize) })
+        : `${t('screener.resultsTitle')}: ${shown}${knownUniverse ? '' : ` · ${t('screener.coverage')}: ${naFor(locale)}`}`;
   const oldestPriceDate = freshness.oldestDate;
   const latestPriceDate = freshness.latestDate;
   const modeOf = (values: Array<string | null | undefined>): string | null => {
@@ -346,11 +369,17 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   return (
     <main id="content" tabIndex={-1} data-last-good-route={routeEvidence} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
       <ScreenerTabs active="explorar" />
-      <div className="flex min-w-0 items-baseline gap-3">
+      <div className="min-w-0 space-y-1">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
-        {universeSize ? (
-          <span className="text-sm tabular-nums text-gray-400">{t('screener.shownOfUniverse', { shown: rows.length, count: universeSize })}</span>
-        ) : null}
+        <p className="text-sm tabular-nums text-gray-400">{coverage}</p>
+        <div data-testid="screener-quote-provenance">
+          <ProvenanceLine
+            asOf={tablePriceDate ?? latestPriceDate}
+            source={sourceSummary}
+            staleAfterMs={freshness.allFresh ? Number.POSITIVE_INFINITY : 1}
+            explain
+          />
+        </div>
       </div>
 
       {/* Sin caja CTA a «Mis filtros»: duplicaba la pestaña de arriba y la
@@ -460,17 +489,6 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               )
             ) : (
               <>
-              {/* Cierre de sesión: fresco si es la última sesión exigible,
-                  aunque el fin de semana lo haga >24 h (antes: «Dato
-                  antiguo» cada lunes con el cierre del viernes). Si falta
-                  una sesión, el aviso sale igual: umbral mínimo. */}
-              <ProvenanceLine
-                asOf={tablePriceDate ?? latestPriceDate}
-                source={tablePriceSource}
-                staleAfterMs={freshness.allFresh ? Number.POSITIVE_INFINITY : 1}
-                className="mb-2"
-                explain
-              />
               {freshness.mixed && oldestPriceDate && latestPriceDate ? (
                 <p className="mb-2 text-sm font-medium text-amber-300" role="status">
                   {t('screener.mixedSessions', {
