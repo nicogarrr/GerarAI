@@ -46,7 +46,15 @@ export function SenalesSection({ data, ti = esT, fmt }: {
                 {ti('markets.cripto.signalsTitle')}
             </h2>
             {senales.length > 0 ? (
-                <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
+                <>
+                    <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.signalsNote')}</p>
+                    <p className="mt-1 text-sm tabular-nums text-gray-300">
+                        {ti('markets.cripto.signalsCounts', {
+                            vigentes: senales.filter((item) => item.estado === 'vigente' && item.valor !== null).length,
+                            total: senales.length,
+                        })}
+                    </p>
+                </>
             ) : null}
             {data === null || senales.length === 0 ? (
                 <div role="status" className="mt-1 text-sm text-gray-400">
