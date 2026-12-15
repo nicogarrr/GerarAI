@@ -146,11 +146,29 @@ def _interval_seconds(trigger_args: dict) -> float:
     )
 
 
-def _startup_fire_time(trigger_args: dict, now: datetime | None = None) -> datetime | None:
+def _startup_fire_time(
+    trigger_args: dict,
+    now: datetime | None = None,
+    *,
+    last_run_at: datetime | None = None,
+) -> datetime | None:
     seconds = _interval_seconds(trigger_args)
     if seconds <= 0 or seconds > STARTUP_FIRE_MAX_INTERVAL_SECONDS:
         return None
     base = now or datetime.now(UTC)
+    if last_run_at is not None:
+        # Anti-manada de despliegue (medido 2026-12-15: cada reinicio del
+        # scheduler re-disparaba TODOS los jobs de intervalo <=1 h en
+        # 30-300 s, x18 tenants, contra el pool de BD recien arrancado,
+        # aunque hubieran corrido minutos antes). Si el latido dice que
+        # el job corrio dentro de su cadencia, el primer disparo es el
+        # que tocaria sin reinicio (ultima corrida + intervalo, con un
+        # escalonado corto); el adelanto de arranque solo cubre el hueco
+        # real (sin latido o cadencia ya vencida durante la parada).
+        due = last_run_at + timedelta(seconds=seconds)
+        if due > base:
+            spread = min(60.0, seconds / 6)
+            return due + timedelta(seconds=random.uniform(0, spread))
     low, high = STARTUP_FIRE_JITTER_SECONDS
     high = min(high, seconds)
     low = min(low, high / 2)
@@ -290,7 +308,10 @@ def _register(scheduler: BlockingScheduler, func, trigger: str, *, job_id: str, 
             if catchup is not None:
                 trigger_args["next_run_time"] = catchup
     if trigger == "interval" and "next_run_time" not in trigger_args:
-        first = _startup_fire_time(trigger_args)
+        # Latido del job (fail-open: sin latido legible, adelanto clasico).
+        from app.services.scheduler_heartbeat import last_run as _last_run
+
+        first = _startup_fire_time(trigger_args, last_run_at=_last_run(job_id))
         if first is not None:
             trigger_args["next_run_time"] = first
     # Un misfire_grace_time explicito en el registro gana al defecto:
@@ -324,7 +345,13 @@ def cripto_escaner_job() -> dict:
         return {"skipped": "flag_off"}
     from app.workers.dramatiq_app import run_cripto_escaner
 
-    run_cripto_escaner.send()
+    # coalesced_send, no send() directo: el actor tiene politica de
+    # coalescencia y el send() la saltaba, apilando una copia por hora en
+    # la cola alerts si el worker se atasca (la dedup de encolado es la
+    # que frena el crecimiento; el claim solo salta la ejecucion).
+    message = coalesced_send(run_cripto_escaner)
+    if message is None:
+        return {"enqueued": False, "suppressed": True}
     return {"enqueued": True}
 
 

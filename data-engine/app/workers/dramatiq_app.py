@@ -6378,6 +6378,10 @@ def dispatch_insider_alerts(
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success(
+    "dispatch_earnings_reminders", 20 * 3600, ("tenant_id",),
+    stale_after_seconds=None, ok_statuses=("ok", "skipped"),
+)
 def dispatch_earnings_reminders(
     tenant_id: int | None = None,
     user_id: str | None = None,
@@ -6426,6 +6430,10 @@ def dispatch_earnings_reminders(
 
 
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
+@_coalesce_on_success(
+    "dispatch_session_briefings", 12 * 60, ("tenant_id",),
+    stale_after_seconds=None, ok_statuses=("ok", "skipped"),
+)
 def dispatch_session_briefings(
     tenant_id: int | None = None,
     user_id: str | None = None,
