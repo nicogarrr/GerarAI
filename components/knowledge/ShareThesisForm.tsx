@@ -61,7 +61,7 @@ export function ShareThesisForm({
               {t('knowledge.pricePreparedLabel')}
               <Input
                 className="h-11"
-                defaultValue={priceCents ? String(priceCents / 100) : ''}
+                defaultValue={priceCents ? (priceCents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ''}
                 id={`${id}-price`}
                 inputMode="decimal"
                 name="price_eur"
