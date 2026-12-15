@@ -133,6 +133,21 @@ describe('hub de Comunidad', () => {
     expect(comunidad).toContain('noActivityAnywhere && activeAlerts === 0');
   });
 
+  it('sin debate: rampa llana, foros de cartera y listas con username directo', () => {
+    const comunidad = readFileSync(join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8');
+    expect(comunidad).toContain('community-quiet-steps');
+    expect(comunidad).toContain('community-quiet-owned-forum-link');
+    expect(comunidad).toContain('getPortfolioSummary');
+    expect(comunidad).toContain('canPublish={publicUsername !== null}');
+    const lists = readFileSync(join(process.cwd(), 'components/research/SharedListsPanel.tsx'), 'utf8');
+    expect(lists).toContain('shared-lists-username-needed');
+    const estrategia = readFileSync(join(process.cwd(), 'app/(root)/propicks/estrategias/page.tsx'), 'utf8');
+    expect(estrategia).toContain('strategy-ramp');
+    expect(estrategia).toContain('strategy-comparison-mobile');
+    expect(estrategia).not.toContain('overflow-x-auto');
+    expect(estrategia).not.toContain('min-w-[640px]');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');
