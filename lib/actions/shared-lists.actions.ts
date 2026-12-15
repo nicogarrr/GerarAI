@@ -1,19 +1,27 @@
 'use server';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { AppError } from '@/lib/types/errors';
 import type { components } from '@/lib/research/openapi.generated';
 
 export type SharedList = components['schemas']['SharedListOut'];
 export type FinancialGoal = components['schemas']['GoalOut'];
 
-type Result<T> = { ok: true; data: T } | { ok: false };
+type Result<T> = { ok: true; data: T } | { ok: false; message?: string };
 
 async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
   try {
     await requireAuthenticatedUser();
     return { ok: true, data: await task() };
-  } catch {
+  } catch (error) {
+    // El motivo del motor viaja al usuario: compartir sin símbolos,
+    // sin valores en cartera o con 50 listas activas no es un
+    // «no disponible» genérico que no dice qué cambiar.
+    if (error instanceof AppError && error.statusCode < 500) {
+      return { ok: false, message: await backendMessageForRequest(error.message) };
+    }
     return { ok: false };
   }
 }
@@ -24,8 +32,14 @@ export async function createSharedList(input: {
   description: string;
   visibility: 'link' | 'community';
 }) {
+  if (!input.title.trim()) {
+    return { ok: false as const, message: 'Escribe un título para la lista que vas a compartir.' };
+  }
   return run(() => researchRequest<SharedList>('/api/community/lists', {
-    method: 'POST', body: jsonBody(input), retryOnRateLimit: false,
+    // El título viaja recortado: «  Mi lista  » no se guarda con huecos.
+    method: 'POST',
+    body: jsonBody({ ...input, title: input.title.trim(), description: input.description.trim() }),
+    retryOnRateLimit: false,
   }));
 }
 

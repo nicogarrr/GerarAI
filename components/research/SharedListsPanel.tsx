@@ -101,7 +101,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
     });
     setBusy(false);
     if (!result.ok || !result.data.token) {
-      setNotice(t('research.sharedLists.unavailable'));
+      setNotice((!result.ok && result.message) || t('research.sharedLists.unavailable'));
       return;
     }
     setLink(`${window.location.origin}/l/${result.data.token}`);
@@ -114,7 +114,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
   async function revoke(id: number) {
     const result = await revokeSharedList(id);
     if (result.ok) void refresh();
-    else setNotice(t('research.sharedLists.unavailable'));
+    else setNotice(result.message || t('research.sharedLists.unavailable'));
   }
 
   return (
@@ -203,8 +203,14 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
             <button
               type="button" className={ghost}
               onClick={async () => {
-                await navigator.clipboard.writeText(link).catch(() => undefined);
-                setNotice(t('research.sharedLists.copied'));
+                // En móvil el portapapeles falla a menudo: no se
+                // anuncia «copiado» si no se ha copiado nada.
+                try {
+                  await navigator.clipboard.writeText(link);
+                  setNotice(t('research.sharedLists.copied'));
+                } catch {
+                  setNotice(t('researchShared.blockActions.copyFailed'));
+                }
               }}
             >
               {t('research.sharedLists.copyLink')}
@@ -214,7 +220,6 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
             </Link>
           </div>
         )}
-        <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
       </form>
       </details>
       )}
