@@ -493,7 +493,14 @@
     "incomplete": "Incomplete allocation: {count} without value (outside the allocation)",
     "concentration": "{symbol} is {pct} of your portfolio: about {tenths} out of every 10 euros.",
     "positionOne": "position",
-    "positionMany": "positions"
+    "positionMany": "positions",
+    "weightsNoteNet": "Weight across positions · in amber, weight on your net worth",
+    "netWeightTitle": "Weight on your net worth (debt deducted)",
+    "concentrationNet": "{symbol} is {pct} of your positions and {netPct} of your net worth: more than your whole net worth rides on one company.",
+    "netExposure": "Gross exposure: {grossPct} of your net worth · margin debt {debt} ({debtPct} of net).",
+    "netScenario": "If positions fall {shock}, your net worth falls {netChange} to {netAfter}",
+    "netWipeout": "A uniform {shock} fall in positions would wipe out your net worth (a margin call would come first).",
+    "marginUnknown": "Distance to a margin call, buffer and annual margin cost: N/A, your broker does not share its maintenance requirement or interest rate with GerarAI."
   },
   "summary": {
     "valuedAt": "Computed at {time} (not the snapshot date)",
