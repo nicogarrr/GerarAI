@@ -27,6 +27,12 @@ export function buildAuthRateLimit(
         // minuto, y una customRules aqui la REEMPLAZARIA debilitandola. El
         // freno por cuenta vive en lib/auth/sign-in-attempt-limit.ts.
         customRules: {
+            // Alta: cada signup crea una cuenta pending y dispara el correo
+            // de aprobación; sin regla propia heredaba el cupo general
+            // (100/min por IP), suficiente para inundar la bandeja de
+            // aprobación y la colección de pendientes. 5/min deja margen a
+            // reintentos legítimos (un alta real es una sola vez).
+            '/sign-up/email': { window: 60, max: 5 },
             '/request-password-reset': { window: 60, max: 3 },
             '/reset-password': { window: 60, max: 5 },
             '/change-password': { window: 10, max: 3 },
