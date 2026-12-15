@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextualTags, daysUntil, extremeRatioSide, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { contextualTags, daysUntil, extremeRatioSide, fairValueReading, humanFairValueReason, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 
 const rated = (side: 'infravalorada' | 'sobrevalorada', source: 'tesis' | 'motor' = 'motor', label = 'INFERIDO'): ValuationMonitorLike => ({
     fair_value: 120,
@@ -274,5 +274,25 @@ describe('valuationBreakdown extremos y caducados (cabecera = fila = tarjeta)', 
         expect(r.value).toBe(125);
         expect(r.stale).toBe(true);
         expect(r.margin).toBeNull();
+    });
+});
+
+describe('humanFairValueReason (códigos internos nunca en pantalla)', () => {
+    it('traduce códigos conocidos y degrada los desconocidos sin pintar el código', () => {
+        expect(humanFairValueReason('not_publishable')).toBe('la valoración no es publicable todavía');
+        expect(humanFairValueReason('insufficient_data')).toBe('faltan datos para valorar');
+        expect(humanFairValueReason('codigo_raro_123')).toBe('sin valoración disponible');
+    });
+    it('la prosa del backend pasa tal cual y el vacío es null', () => {
+        expect(humanFairValueReason('No hay tesis publicada y no hay valoración del motor.'))
+            .toBe('No hay tesis publicada y no hay valoración del motor.');
+        expect(humanFairValueReason('  ')).toBeNull();
+        expect(humanFairValueReason(null)).toBeNull();
+    });
+    it('fairValueReading y el desglose no propagan el código crudo', () => {
+        const monitor = { fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_label: '', valuation_side: null, fair_value_reason: 'not_publishable' } as ValuationMonitorLike;
+        expect(fairValueReading(monitor, 100, 'USD').reason).toBe('la valoración no es publicable todavía');
+        expect(valuationBreakdown([monitor]).unratedReasons)
+            .toEqual([{ reason: 'la valoración no es publicable todavía', count: 1 }]);
     });
 });
