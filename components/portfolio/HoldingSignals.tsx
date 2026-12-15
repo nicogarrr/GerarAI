@@ -123,7 +123,12 @@ export function FairValueLine({
     // título/aria, no repetido como texto en cada fila.
     if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')} aria-label={ti('portfolio.holdingSignals.noFairValueTitle')}>—</span>;
     const gap = fairValueGapPercent(price, priceCurrency, fair);
-    const plausibility = fair.plausibilityWarning;
+    const quarantined = !fair.publishable && Boolean(fair.plausibilityWarning)
+        && (fair.plausibilityWarning?.ratioToPrice == null
+            || fair.plausibilityWarning.ratioToPrice < 0.2
+            || fair.plausibilityWarning.ratioToPrice > 5);
+    // En cuarentena ni el aviso con el ratio: el motivo ya va en la línea.
+    const plausibility = quarantined ? null : fair.plausibilityWarning;
     const ratio = (value: number) => f.formatNumber(value, { maximumFractionDigits: 2 });
     return (
         <div className="min-w-0">
@@ -135,6 +140,7 @@ export function FairValueLine({
             label={fair.label}
             locale={locale}
             publishable={fair.publishable}
+            quarantined={quarantined}
             source={fair.source}
             stale={fair.stale}
             upsideContextLabel={ti('portfolio.holdingSignals.vsPrice')}
