@@ -41,16 +41,6 @@ export default function AccessibilityForm() {
         options: Array<{ value: string; labelKey: TranslationKey }>;
     }> = [
         {
-            key: 'textSize',
-            legendKey: 'shell.accessibility.textSize',
-            hintKey: 'shell.accessibility.textSizeHint',
-            options: [
-                { value: 'normal', labelKey: 'shell.accessibility.textNormal' },
-                { value: 'large', labelKey: 'shell.accessibility.textLarge' },
-                { value: 'xlarge', labelKey: 'shell.accessibility.textXlarge' },
-            ],
-        },
-        {
             key: 'contrast',
             legendKey: 'shell.accessibility.contrast',
             hintKey: 'shell.accessibility.contrastHint',

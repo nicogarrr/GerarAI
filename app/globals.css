@@ -1004,12 +1004,6 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
  * no lo pida, más tamaño de letra y botones cómodos. data-* en <html>,
  * puesto antes de pintar por el script temprano de app/layout.tsx.
  */
-html[data-text-size="large"] {
-    font-size: 112.5%;
-}
-html[data-text-size="xlarge"] {
-    font-size: 125%;
-}
 html[data-contrast="more"] {
     --color-gray-500: #d4d4d8;
     --color-warn: #d4d4d8;
