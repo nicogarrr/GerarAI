@@ -38,6 +38,11 @@ from app.models import (
     CompanyPost,
     CompanyPostReport,
     CompanyPostVote,
+    CommunityThesisAdoption,
+    CommunityThesisCorrection,
+    CommunityThesisEntitlement,
+    CommunityProfile,
+    CommunityThesisPublication,
     CriptoPaperTrade,
     CustomMetricDefinition,
     DailyBrief,
@@ -63,7 +68,6 @@ from app.models import (
     InvestmentCaseStudy,
     InvestmentPlan,
     InvestmentPrinciple,
-    CommunityProfile,
     KnowledgeCollection,
     KnowledgeDocument,
     KnowledgeGraphEdge,
@@ -97,7 +101,14 @@ from app.models import (
     TenantLLMSettings,
     TenantProviderSettings,
     ThesisChange,
+    ThesisCollection,
+    ThesisCollectionItem,
     ThesisComment,
+    ThesisCommentLike,
+    ThesisFork,
+    ThesisImprovementProposal,
+    ThesisSocialNotification,
+    ThesisSubscription,
     ThesisCommentReport,
     ThesisDiff,
     ThesisEdge,
@@ -159,6 +170,7 @@ SENSITIVE_COLUMNS = {
     # vinculacion: no son datos del titular ni deben viajar en su export.
     "followed_user_id",
     "followed_tenant_id",
+    "target_tenant_id",
     "candidate_chat_id",
 }
 
@@ -193,6 +205,13 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("company_post_votes", CompanyPostVote),
     ("company_forum_sanctions", CompanyForumSanction),
     ("thesis_comments", ThesisComment),
+    ("thesis_collections", ThesisCollection),
+    ("thesis_collection_items", ThesisCollectionItem),
+    ("thesis_comment_likes", ThesisCommentLike),
+    ("thesis_forks", ThesisFork),
+    ("thesis_improvement_proposals", ThesisImprovementProposal),
+    ("thesis_social_notifications", ThesisSocialNotification),
+    ("thesis_subscriptions", ThesisSubscription),
     ("thesis_comment_reports", ThesisCommentReport),
     ("thesis_diffs", ThesisDiff),
     ("thesis_changes", ThesisChange),
@@ -279,6 +298,13 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # Perfil inversor opt-in: viaja con el titular; sin secretos.
     ("community_profiles", CommunityProfile),
     ("financial_goals", FinancialGoal),
+    # Comunidad de tesis (0189): publicaciones, adopciones y derechos del
+    # titular; las correcciones citan fragmentos de su tesis, asi que
+    # tambien viajan. Sin secretos en ninguna de las cuatro tablas.
+    ("community_thesis_publications", CommunityThesisPublication),
+    ("community_thesis_adoptions", CommunityThesisAdoption),
+    ("community_thesis_entitlements", CommunityThesisEntitlement),
+    ("community_thesis_corrections", CommunityThesisCorrection),
 )
 
 # Tablas con tenant_id que NO viajan en el export, con el motivo. El test de
