@@ -5,5 +5,28 @@
   "actions": "Actions",
   "yes": "Yes",
   "no": "No",
-  "moreItems": "+{count} more"
+  "moreItems": "+{count} more",
+  "recordKeys": {
+    "computed_at": "Computed on",
+    "data_as_of": "Data as of",
+    "as_of": "As of",
+    "fetched_at": "Fetched on",
+    "created_at": "Created on",
+    "updated_at": "Updated on",
+    "provenance": "Provenance",
+    "market_cap": "Market cap",
+    "enterprise_value": "Enterprise value",
+    "free_cash_flow": "Free cash flow",
+    "dividend_yield": "Dividend yield",
+    "payout_ratio": "Payout ratio",
+    "revenue": "Revenue",
+    "net_income": "Net income",
+    "total_debt": "Total debt",
+    "cash": "Cash",
+    "shares_outstanding": "Shares outstanding",
+    "price": "Price",
+    "currency": "Currency",
+    "source": "Source",
+    "status": "Status"
+  }
 }
