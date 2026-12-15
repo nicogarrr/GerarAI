@@ -315,7 +315,7 @@ class AlertRuleService:
         # reglas siguientes nunca se evaluaban y la pasada de los 5 minutos
         # repetía el mismo fallo para siempre (ninguna alerta disparaba).
         try:
-            sync_all_thesis_rules(db)
+            sync_all_thesis_rules(db, incremental=True)
         except Exception:
             logger.exception("thesis rule sync failed; evaluating existing rules")
             db.rollback()
