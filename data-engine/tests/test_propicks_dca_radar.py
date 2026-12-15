@@ -256,3 +256,26 @@ def test_stale_candidate_carries_its_last_settled_price_date():
     result = evaluate(series()[:-1])
     assert result['reason'] == 'stale'
     assert result['price_date'] == '2025-11-20'
+
+
+def test_penny_stock_floor_excludes_sub5_and_minor_units():
+    from app.services.propicks_dca_radar import is_penny_stock, page_candidates
+
+    assert is_penny_stock({"close": 4.99, "currency": "USD"})
+    assert is_penny_stock({"close": 0.35, "currency": "EUR"})
+    assert not is_penny_stock({"close": 5.0, "currency": "USD"})
+    assert not is_penny_stock({"close": 25.0, "currency": "USD"})
+    # Subunidad: 450 GBp = 4,50 GBP (penny); 450 GBP no lo es.
+    assert is_penny_stock({"close": 450, "currency": "GBp"})
+    assert not is_penny_stock({"close": 450, "currency": "GBP"})
+    assert not is_penny_stock({"close": 500, "currency": "GBp"})
+    # Sin cierre declarado no se inventa la exclusión.
+    assert not is_penny_stock({})
+    assert not is_penny_stock({"close": None, "currency": "USD"})
+    rows = [
+        {'ticker': 'PENNY', 'level': 4, 'drawdown': 0.9, 'close': 0.8, 'currency': 'USD'},
+        {'ticker': 'OKAY', 'level': 4, 'drawdown': 0.62, 'close': 25.0, 'currency': 'USD'},
+    ]
+    page = page_candidates(rows)
+    assert [r['ticker'] for r in page['items']] == ['OKAY']
+    assert page['total'] == 1

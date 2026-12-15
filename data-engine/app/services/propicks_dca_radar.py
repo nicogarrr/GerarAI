@@ -50,6 +50,34 @@ def is_fresh(day: date, *, as_of: date) -> bool:
 # una oportunidad DCA defendible. No se publica como oportunidad; se cuenta
 # como excluida por precio ajustado no plausible.
 MAX_PLAUSIBLE_DRAWDOWN = 0.95
+# Suelo penny stock, mismo criterio que los rankings de Movers
+# (docs/features/MOVERS_LIQUIDITY_FILTER.md): cierre < 5 en la divisa del
+# valor. Sin él, al apagar el filtro de calidad (o en su repliegue cuando
+# excluye a todas) encabezaban el radar valores de céntimos con caídas
+# del 90 % que no son una oportunidad DCA operable: unos céntimos de
+# ruido mueven el nivel y el spread se come la aportación. En unidades
+# menores de cotización (GBp/ZAc/ILA y variantes) el suelo es 500.
+PENNY_PRICE_FLOOR = 5.0
+_MINOR_UNIT_CODES = {'GBX', 'GBPENCE', 'ZAC', 'ILA', 'ILX'}
+
+
+def is_penny_stock(row: dict) -> bool:
+    """Cierre declarado por debajo del suelo penny (5, o 500 en subunidad).
+
+    Solo juzga lo declarado: sin cierre no se inventa la exclusión (de un
+    cierre corrupto ya se encarga implausible_adjusted_price). La divisa
+    manda la escala: 450 GBp son 4,50 GBP (penny), 450 GBP no.
+    """
+    close = row.get('close')
+    if isinstance(close, bool) or not isinstance(close, (int, float)):
+        return False
+    if not math.isfinite(close) or close <= 0:
+        return False
+    currency = str(row.get('currency') or '').strip()
+    # 'GBp'/'ZAc'/'ILa' son subunidades aunque en mayúsculas parezcan la
+    # divisa principal; el resto se compara sin distinción de caso.
+    minor = currency in ('GBp', 'ZAc', 'ILa') or currency.upper() in _MINOR_UNIT_CODES
+    return close < PENNY_PRICE_FLOOR * (100 if minor else 1)
 
 
 def implausible_adjusted_price(row: dict) -> bool:
@@ -212,6 +240,7 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
     # así que counts_by_level (que sí normaliza) no sumaba el total.
     tracked = None if outside_tracked is None else {str(s).upper() for s in outside_tracked}
     selected = [row for row in candidates if not implausible_adjusted_price(row)
+                and not is_penny_stock(row)
                 and (level is None or row.get('level') == level)
                 and (tracked is None or str(row['ticker']).upper() not in tracked)]
     selected.sort(key=lambda r: (

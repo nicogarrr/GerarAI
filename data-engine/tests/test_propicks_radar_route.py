@@ -105,10 +105,10 @@ def test_pagination_20_per_page_and_counts(client):
     # La empresa 26 caducó en el barrido (invalid/reason=stale): cuenta
     # como caducada, no como inválida.
     assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 0,
-                                        "stale": 1, "implausible": 0,
+                                        "stale": 1, "implausible": 0, "penny": 0,
                                         "latest_scan_date": "2026-10-30",
                                         "latest_price_date": "2026-10-29"}
-    assert page1["excluded"] == {"quality": None, "implausible": 0, "quality_fallback": False}
+    assert page1["excluded"] == {"quality": None, "implausible": 0, "penny": 0, "quality_fallback": False}
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
     assert row["status"] == "forming"
@@ -189,7 +189,7 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 25
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
-                               "stale": 2, "implausible": 0,
+                               "stale": 2, "implausible": 0, "penny": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
 
@@ -214,7 +214,7 @@ def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
     save_snapshot(db_session, 99, payload, now=NOW - timedelta(days=2))
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
     assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
-                               "stale": 2, "implausible": 0,
+                               "stale": 2, "implausible": 0, "penny": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
     assert res["total"] == res["counts_by_level"]["4"] == 3
@@ -241,7 +241,10 @@ def test_incoherent_snapshots_do_not_count_as_opportunities(client, db_session):
         assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
 
 
-def test_subcent_close_and_unpriced_prior_scan(client, db_session):
+def test_subcent_close_is_penny_stock_excluded_and_counted(client, db_session):
+    # Un cierre de 0,0011 es una penny stock: no se lista como oportunidad
+    # DCA ni con calidad apagada; se excluye y se cuenta para que la
+    # cobertura cuadre (ok+invalid+stale+implausible+penny = evaluated).
     prior = _payload(1)
     prior.pop("price_date")
     save_snapshot(db_session, 99, prior, now=NOW - timedelta(days=1))
@@ -249,11 +252,11 @@ def test_subcent_close_and_unpriced_prior_scan(client, db_session):
     payload["current"]["close"] = 0.0011
     save_snapshot(db_session, 99, payload, now=NOW)
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
-    row = next(item for item in res["items"] if item["ticker"] == "NOSNAP")
-    assert row["close"] == 0.0011
-    assert row["change"] == {"status": "not_comparable", "changed": None}
-    assert row["price_date"] == row["signal_date"] == "2026-10-29"
-    assert row["scan_date"] == "2026-10-30"
+    assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
+    assert res["coverage"]["penny"] == 1
+    assert res["excluded"]["penny"] == 1
+    cov = res["coverage"]
+    assert cov["ok"] + cov["invalid"] + cov["stale"] + cov["implausible"] + cov["penny"] == cov["evaluated"]
     assert res["as_of"] == "2026-10-31"
 
 
@@ -312,7 +315,7 @@ def test_quality_clear_filter(client, db_session):
     assert {i["ticker"] for i in clear["items"]} == {"QUAL"}
     assert clear["total"] == 1
     # Las excluidas por calidad/liquidez se cuentan para explicarlo.
-    assert clear["excluded"] == {"quality": 25, "implausible": 0, "quality_fallback": False}
+    assert clear["excluded"] == {"quality": 25, "implausible": 0, "penny": 0, "quality_fallback": False}
 
     assert client.get("/api/propicks/radar/opportunities",
                       params={"quality": "bogus"}).status_code == 422
@@ -328,7 +331,7 @@ def test_quality_clear_no_esconde_todas_las_vigentes(client):
     assert clear["coverage"]["ok"] == 25
     assert clear["total"] == 25
     assert len(clear["items"]) == 20
-    assert clear["excluded"] == {"quality": 25, "implausible": 0,
+    assert clear["excluded"] == {"quality": 25, "implausible": 0, "penny": 0,
                                   "quality_fallback": True}
     assert all(i["quality"]["passed"] is False for i in clear["items"])
 
@@ -406,7 +409,7 @@ def test_caida_extrema_precio_ajustado_dudoso_no_encabeza(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 3
     assert res["coverage"]["implausible"] == 1
-    assert res["excluded"] == {"quality": None, "implausible": 1, "quality_fallback": False}
+    assert res["excluded"] == {"quality": None, "implausible": 1, "penny": 0, "quality_fallback": False}
     clear = client.get("/api/propicks/radar/opportunities",
                        params={"quality": "clear"}).json()
     assert "NOSNAP" not in {i["ticker"] for i in clear["items"]}

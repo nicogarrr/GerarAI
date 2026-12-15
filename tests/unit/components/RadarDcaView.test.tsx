@@ -294,4 +294,23 @@ describe('RadarDcaView', () => {
         await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
         expect(mockGet).toHaveBeenCalledTimes(2);
     });
+
+    it('traduce el sector, cuenta penny stocks y declara el repliegue de calidad', async () => {
+        mockGet.mockResolvedValue({
+            ...RESULT,
+            coverage: { ...RESULT.coverage, penny: 3 },
+            excluded: { quality: 2, implausible: 1, penny: 3, quality_fallback: true },
+        });
+        render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
+        // Sector del backend en inglés: se lee en castellano, nunca crudo.
+        expect(screen.getAllByText('Tecnología').length).toBeGreaterThan(0);
+        expect(screen.queryByText('Technology')).not.toBeInTheDocument();
+        const line = screen.getByTestId('radar-dca-excluded');
+        expect(line).toHaveTextContent(/3 penny stocks/);
+        // En repliegue las de calidad están listadas: no se cuentan excluidas.
+        expect(line).not.toHaveTextContent(/2 por calidad/);
+        expect(screen.getByTestId('radar-dca-quality-fallback'))
+            .toHaveTextContent(/excluía a las 2 vigentes/);
+    });
 });
