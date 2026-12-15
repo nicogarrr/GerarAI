@@ -88,6 +88,7 @@ export type ResearchValuabilityReason =
   | 'cash_burn'
   | 'no_thesis'
   | 'thesis_not_published'
+  | 'thesis_not_publishable'
   | 'no_model'
   | 'model_not_publishable'
   | 'no_valuation'
@@ -95,17 +96,32 @@ export type ResearchValuabilityReason =
 
 export type ResearchNotValuableReason = Exclude<ResearchValuabilityReason, 'valuable'>;
 
+// Borradores que una revisión humana puede publicar tal cual si el resto
+// de la puerta pasa. Cualquier otro estado sin publicar (datos
+// insuficientes, auditoría fallida, archivada, desconocido) no se arregla
+// aprobando: hay que regenerar o completar datos.
+const REVIEWABLE_THESIS_STATUSES = new Set(['draft', 'final', 'approved', 'review', 'changes_requested']);
+
 export function researchValuabilityReason(snapshot: ResearchValuabilitySnapshot): ResearchValuabilityReason {
   const thesis = snapshot.latest_thesis;
   if (isCashBurn(thesis?.status) || isCashBurn(snapshot.valuation_summary?.status)) return 'cash_burn';
   if (!thesis) return 'no_thesis';
-  if (!thesisIsPublic(thesis.status)) return 'thesis_not_published';
+  // El bloqueo real manda sobre «sin publicar»: antes un borrador con el
+  // modelo no publicable se contaba como «tesis sin publicar» (14 de 20),
+  // como si bastara aprobarla, cuando aprobarla no daría valor justo
+  // publicable. «Sin publicar» queda solo para el borrador listo de
+  // revisar: modelo y valoración ya pasan la puerta.
   const model = snapshot.model_summary;
   if (!model) return 'no_model';
   if (!modelIsPublishable(model)) return 'model_not_publishable';
   const valuationStatus = (snapshot.valuation_summary?.status ?? '').trim().toLowerCase();
   if (NO_VALUATION_STATUSES.has(valuationStatus)) return 'no_valuation';
   if (!valuationIsPublishable(valuationStatus)) return 'valuation_not_publishable';
+  if (!thesisIsPublic(thesis.status)) {
+    return REVIEWABLE_THESIS_STATUSES.has((thesis.status ?? '').trim().toLowerCase())
+      ? 'thesis_not_published'
+      : 'thesis_not_publishable';
+  }
   return 'valuable';
 }
 
@@ -115,6 +131,7 @@ export function researchValuabilityReasonLabel(reason: ResearchNotValuableReason
     case 'cash_burn': return ti('research.valuability.cashBurn');
     case 'no_thesis': return ti('research.valuability.noThesis');
     case 'thesis_not_published': return ti('research.valuability.thesisNotPublished');
+    case 'thesis_not_publishable': return ti('research.valuability.thesisNotPublishable');
     case 'no_model': return ti('research.valuability.noModel');
     case 'model_not_publishable': return ti('research.valuability.modelNotPublishable');
     case 'no_valuation': return ti('research.valuability.noValuation');
