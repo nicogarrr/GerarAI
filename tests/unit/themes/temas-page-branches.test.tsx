@@ -191,6 +191,14 @@ describe('/temas: cobertura de ramas', () => {
     expect(html).toContain('Semiconductores');
   });
 
+  it('el pie usa el día de Madrid para un instante UTC cercano a medianoche', async () => {
+    mocks.getMarketThemes.mockResolvedValueOnce(payload([themeOf('semiconductores')], {
+      generated_at: '2026-12-15T23:30:00Z',
+    }));
+    const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
+    expect(doc.body.textContent).toMatch(/calculado el 16 dic 2026[^·]*00:30/u);
+  });
+
   it('pie con fecha nula, intradía, parcial y stale', async () => {
     mocks.getMarketThemes.mockResolvedValueOnce(payload([themeOf('semiconductores')], {
       as_of: null,

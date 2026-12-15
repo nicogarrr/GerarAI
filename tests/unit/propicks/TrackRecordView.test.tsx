@@ -195,6 +195,12 @@ describe('ProPicks track record display',()=>{
   expect(screen.getAllByText(/pasaron de/)).toHaveLength(1);
  });
 
+ it('fecha de cálculo: medianoche se resuelve en Madrid, no en la zona del navegador', async()=>{
+  mocks.load.mockResolvedValue(data([pick()],{generated_at:'2026-12-15T23:30:00Z'}));
+  render(<TrackRecordView/>);
+  expect(await screen.findByTestId('track-record-generated-at')).toHaveTextContent(/Calculado el 16 dic 2026[^;]*00:30/u);
+ });
+
  it('855 filas: pinta una página, N/D sin duplicar y fecha de cálculo visible',async()=>{
   const picks=Array.from({length:855},(_,i)=>pick({ticker:`T${i}`,currency:null,entry_price:10,current_price:11,pct_since_entry:null,pct_since_entry_usd:null,spy_pct_since_entry:null,horizon_date:null}));
   mocks.load.mockResolvedValue(data(picks,{generated_at:'2026-12-15T10:00:00+00:00'}));
