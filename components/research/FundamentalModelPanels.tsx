@@ -146,7 +146,8 @@ const MODEL_STATUS_LABELS: Record<string, TranslationKey> = {
 function translate(map: Record<string, TranslationKey>, value: string | null | undefined, ti: TiFn, fallback?: string): string {
   if (value == null || value === '') return fallback ?? ti('research.model.na');
   const key = map[value];
-  return key ? ti(key) : (fallback ?? value);
+  // Estado nuevo del motor: humanizado, nunca el código en crudo.
+  return key ? ti(key) : (fallback ?? value.replaceAll('_', ' '));
 }
 
 /** Prosa del backend (en inglés): en español se traduce; en inglés se muestra tal cual. */
@@ -406,6 +407,9 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <p className="mt-3 text-sm text-gray-300">
             {weightedMoney !== null
               ? ti('research.model.weightedValue', { value: weightedMoney })
+                + (locale === 'en'
+                  ? ' — model figure; the fair value at the top of the page is the reference.'
+                  : ' — cifra del modelo; el valor justo de la cabecera es la referencia.')
               : ti('research.model.weightedValueIncomplete')}
           </p>
           <ScenarioAssumptions ti={ti} />
