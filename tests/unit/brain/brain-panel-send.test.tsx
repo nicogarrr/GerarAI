@@ -112,6 +112,32 @@ describe('GlobalBrainPanel: envío de preguntas', () => {
         expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
 
+
+    it.each(['close', 'handoff'] as const)('does not dispatch a manual send when preflight resolves after %s', async change => {
+        let release!: (result: { kind: 'known'; status: AiAvailability }) => void;
+        const pending = new Promise<{ kind: 'known'; status: AiAvailability }>(resolve => { release = resolve; });
+        const available = { feature: 'chat', state: 'available', can_start: true, reason: null } as AiAvailability;
+        const refresh = vi.fn().mockReturnValueOnce(pending).mockResolvedValue({ kind: 'known', status: available });
+        avail.current.refreshStatus = refresh;
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const box = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(box, { target: { value: 'Primera pregunta sintética' } });
+        fireEvent.keyDown(box, { key: 'Enter' });
+        expect(refresh).toHaveBeenCalledOnce();
+        if (change === 'close') {
+            // Native close() flips open before its asynchronous close event.
+            (screen.getByRole('dialog') as HTMLDialogElement).close();
+        } else {
+            fireEvent(window, new CustomEvent('gerarai:open-brain', { detail: { question: 'Borrador nuevo', ticker: 'MSFT' } }));
+            expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue('Borrador nuevo');
+        }
+        await act(async () => release({ kind: 'known', status: available }));
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        expect(askResearchAssistantAction).not.toHaveBeenCalled();
+        expect(screen.queryByText('Primera pregunta sintética')).not.toBeInTheDocument();
+    });
+
     it('pulsar Enter en el cuadro envía cuando hay texto', async () => {
         render(<GlobalBrain userId="u1" />);
         await openPanel();
