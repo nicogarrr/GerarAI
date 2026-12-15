@@ -65,6 +65,9 @@ export default async function SavedScreenResultsPage({ params }: { params: Promi
           {formatNumber(result.company_count, { maximumFractionDigits: 0 }, undefined, locale)}{' '}
           {result.company_count === 1 ? t('screener.companies.one') : t('screener.companies.other')}. {t('screener.savedSummaryNote')}
         </p>
+        {screen.universe === 'watchlist' ? (
+          <p className="mt-2"><Badge variant="outline">{t('screener.screens.universeWatchlist')}</Badge></p>
+        ) : null}
       </header>
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? (
         <p className="rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">
