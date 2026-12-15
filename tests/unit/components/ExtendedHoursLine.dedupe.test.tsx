@@ -12,10 +12,15 @@ import ExtendedHoursLine from '@/components/common/ExtendedHoursLine';
 
 const mocked = vi.mocked(fetchExtendedQuotes);
 
+// 21-sep-2026 10:13 ET: post-cierre contra el cierre regular del mismo
+// día (101,10 -> +0,40 %); la base viaja fechada y reconcilia.
 const POST_QUOTE = {
-    symbol: 'ASTS', price: 101.5, currency: 'USD', change_percent: 0.4,
+    symbol: 'ASTS', ticker: 'ASTS', listing_symbol: 'ASTS', price: 101.5, currency: 'USD',
+    change: 0.4, change_percent: 0.4,
     price_session: 'post', session: 'post', source: 'yahoo', status: 'ok',
-    timestamp: 1_790_000_000, regular_close_timestamp: 1_789_990_000,
+    timestamp: 1_790_000_000, trading_date: '2026-09-21',
+    regular_close: 101.1, regular_close_date: '2026-09-21',
+    regular_close_timestamp: 1_789_990_000,
 } as const;
 
 beforeEach(() => {
@@ -69,5 +74,23 @@ describe('ExtendedHoursLine: deduplicación de lecturas por símbolo', () => {
         render(<ExtendedHoursLine symbol="ASTS" currency="USD" />);
         await waitFor(() => expect(screen.getByText(/Post-cierre/)).toBeInTheDocument());
         expect(mocked).toHaveBeenCalledTimes(2);
+    });
+});
+
+
+describe('ExtendedHoursLine: base del % fechada y reconciliada', () => {
+    it('pinta el % con la fecha del cierre base en es-ES', async () => {
+        mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, POST_QUOTE])) as never);
+        render(<ExtendedHoursLine symbol="ASTS" currency="USD" />);
+        await waitFor(() => expect(screen.getByText(/Post-cierre/)).toBeInTheDocument());
+        expect(screen.getByText(/21 sept 2026/)).toBeInTheDocument();
+    });
+
+    it('oculta el % si la base es de otra sesión (premercado contra cierre viejo)', async () => {
+        const staleBase = { ...POST_QUOTE, regular_close_date: '2026-09-18' };
+        mocked.mockImplementation(async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, staleBase])) as never);
+        render(<ExtendedHoursLine symbol="ASTS" currency="USD" />);
+        await waitFor(() => expect(screen.getByText(/Post-cierre/)).toBeInTheDocument());
+        expect(screen.queryByText(/0,40/)).not.toBeInTheDocument();
     });
 });
