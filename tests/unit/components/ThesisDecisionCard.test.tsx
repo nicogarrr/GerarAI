@@ -234,6 +234,13 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         expect(screen.getByTestId('thesis-decision-card')).toHaveTextContent(/precio incompleto/i);
     });
 
+    it('un rating desconocido no se pinta como código crudo en inglés', () => {
+        render(<ThesisDecisionCard thesis={{ ...thesis, rating: 'strong_accumulate' }} model={{ publishable: true }} currency="USD" locale="es" />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent(/strong accumulate/i);
+        expect(card).not.toHaveTextContent(/Valoración de la tesis/i);
+    });
+
     it('un catalizador pasado no se mezcla entre los próximos', () => {
         render(<ThesisDecisionCard thesis={{ ...thesis, catalysts: [
             { label: 'Resultados antiguos', date: '2026-05-14' },
