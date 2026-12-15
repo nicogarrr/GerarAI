@@ -1,7 +1,6 @@
 """Global operations must fail closed before touching shared state."""
-import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
@@ -26,15 +25,20 @@ def test_reset_stats_is_gated_before_mutation(monkeypatch, allowed):
 
 @pytest.mark.parametrize('allowed', [False, True])
 def test_db_metrics_is_gated_before_collecting(monkeypatch, allowed):
-    monkeypatch.setattr(db_metrics, 'get_settings', lambda: SimpleNamespace(cache_global_invalidation_allowed=allowed))
-    collect = AsyncMock(return_value={'metrics': 'ok'})
+    settings = SimpleNamespace(cache_global_invalidation_allowed=allowed, global_alert_owner_user_id='owner')
+    monkeypatch.setattr(db_metrics, 'get_settings', lambda: settings)
+    lookup = Mock(return_value=7)
+    monkeypatch.setattr(db_metrics, 'owner_tenant_id', lookup)
+    collect = Mock(return_value={'metrics': 'ok'})
     monkeypatch.setattr(db_metrics, '_collect_metrics', collect)
-    session = object()
+    session = SimpleNamespace(info={'tenant_id': 7, 'user_id': 'owner'})
     if allowed:
-        assert asyncio.run(db_metrics.db_metrics(session)) == {'metrics': 'ok'}
-        collect.assert_awaited_once_with(session)
+        assert db_metrics.db_metrics(session) == {'metrics': 'ok'}
+        lookup.assert_called_once_with(session, settings)
+        collect.assert_called_once_with(session)
     else:
         with pytest.raises(HTTPException) as exc:
-            asyncio.run(db_metrics.db_metrics(session))
+            db_metrics.db_metrics(session)
         assert exc.value.status_code == 404
-        collect.assert_not_awaited()
+        lookup.assert_not_called()
+        collect.assert_not_called()

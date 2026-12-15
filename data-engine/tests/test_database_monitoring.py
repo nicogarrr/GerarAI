@@ -12,14 +12,17 @@ Expected Behavior:
 from __future__ import annotations
 
 import logging
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app.api.routes import db_metrics
 from app.api.routes.db_metrics import _get_disk_usage, _get_pool_stats
 from app.api.routes.db_metrics import router as metrics_router
 from app.core.database import Base, get_db
@@ -28,7 +31,7 @@ from app.models.entities import Tenant
 
 
 @pytest.fixture
-def env():
+def env(monkeypatch):
     engine = create_engine("sqlite:///:memory:", poolclass=StaticPool, connect_args={"check_same_thread": False})
     Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
@@ -42,8 +45,17 @@ def env():
     def _db():
         with factory() as session:
             session.info["tenant_id"] = tid
+            session.info["user_id"] = "tenant-db-metrics"
             yield session
 
+    monkeypatch.setattr(
+        db_metrics,
+        "get_settings",
+        lambda: SimpleNamespace(
+            cache_global_invalidation_allowed=True,
+            global_alert_owner_user_id="tenant-db-metrics",
+        ),
+    )
     app = FastAPI()
     app.include_router(metrics_router, prefix="/api")
     app.dependency_overrides[get_db] = _db
@@ -97,3 +109,35 @@ def test_db_metrics_endpoint_response(env):
     assert "disk_usage" in data
     assert "table_bloat" in data
     assert data["disk_usage"]["dialect"] == "sqlite"
+
+
+@pytest.mark.parametrize(
+    "owner,user,workspace",
+    [
+        (None, "tenant-db-metrics", "tenant-db-metrics"),
+        ("tenant-db-metrics", "other", "tenant-db-metrics"),
+        ("tenant-db-metrics", "tenant-db-metrics", "other"),
+        ("tenant-db-metrics", None, "tenant-db-metrics"),
+        ("tenant-db-metrics", "tenant-db-metrics", None),
+    ],
+)
+def test_db_metrics_requires_explicit_owner_pair(env, monkeypatch, owner, user, workspace):
+    client, factory, _ = env
+    settings = SimpleNamespace(cache_global_invalidation_allowed=True, global_alert_owner_user_id=owner)
+    monkeypatch.setattr(db_metrics, "get_settings", lambda: settings)
+    collect = Mock(return_value={})
+    monkeypatch.setattr(db_metrics, "_collect_metrics", collect)
+
+    def session():
+        with factory() as db:
+            if workspace:
+                if workspace == "other":
+                    db.add(Tenant(external_id=workspace, name="Otra cuenta", metadata_={}))
+                    db.flush()
+                db.info["tenant_id"] = db.scalar(select(Tenant.id).where(Tenant.external_id == workspace))
+            db.info["user_id"] = user
+            yield db
+
+    client.app.dependency_overrides[get_db] = session
+    assert client.get("/api/admin/db-metrics").status_code == 403
+    collect.assert_not_called()

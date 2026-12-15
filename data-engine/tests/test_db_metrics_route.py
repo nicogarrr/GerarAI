@@ -7,13 +7,14 @@ de ``cache_global_invalidation_allowed``.
 """
 from __future__ import annotations
 
-import asyncio
+import threading
 from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import QueuePool
 
 from app.api.routes import db_metrics as mod
 from app.models.entities import Base
@@ -51,18 +52,32 @@ def _fake_pg_db(responses):
         return responses.pop(0)
 
     bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
-    return SimpleNamespace(bind=bind, execute=execute)
+    return SimpleNamespace(bind=bind, execute=execute, calls=calls)
 
 
 def test_pool_stats_degrada_a_error_cuando_el_pool_falla(monkeypatch, caplog):
-    class BrokenPool:
+    class BrokenPool(QueuePool):
         def size(self):
             raise RuntimeError("pool roto")
 
-    monkeypatch.setattr(mod, "engine", SimpleNamespace(pool=BrokenPool()))
+    monkeypatch.setattr(mod, "engine", SimpleNamespace(pool=BrokenPool(lambda: None)))
     assert mod._get_pool_stats() == {"error": "RuntimeError"}
     assert "Failed to collect pool stats: RuntimeError" in caplog.text
     assert "pool roto" not in caplog.text
+
+
+def test_pool_mide_conexiones_reales_en_frio_y_con_overflow(monkeypatch):
+    engine = create_engine("sqlite://", poolclass=QueuePool, pool_size=1, max_overflow=1)
+    monkeypatch.setattr(mod, "engine", engine)
+    try:
+        cold = mod._get_pool_stats()
+        assert (cold["pool_size"], cold["checked_in"], cold["overflow"]) == (1, 0, 0)
+        with engine.connect(), engine.connect():
+            busy = mod._get_pool_stats()
+            assert (busy["checked_out"], busy["checked_in"], busy["overflow"]) == (2, 0, 1)
+        assert mod._get_pool_stats()["checked_in"] == 1
+    finally:
+        engine.dispose()
 
 
 def test_disk_usage_sqlite_devuelve_paginas(db):
@@ -121,6 +136,8 @@ def test_table_bloat_postgres_lista_tablas():
     assert row["table"] == "public.prices"
     assert row["dead_tuples"] == 5000
     assert row["dead_tuple_percent"] == 33.33
+    # pg_stat_user_tables usa relname/relid, no tablename (pg_tables).
+    assert "relname" in db.calls[0] and "pg_total_relation_size(relid)" in db.calls[0]
 
 
 def test_table_bloat_error_degrada_a_dict(caplog):
@@ -148,7 +165,7 @@ def test_collect_metrics_mapea_excepciones_a_errores(db, monkeypatch):
     monkeypatch.setattr(mod, "_get_pool_stats", boom_pool)
     monkeypatch.setattr(mod, "_get_disk_usage", boom_disk)
     monkeypatch.setattr(mod, "_get_table_bloat", boom_bloat)
-    out = asyncio.run(mod._collect_metrics(db))
+    out = mod._collect_metrics(db)
     assert out == {
         "pool": {"error": "RuntimeError"},
         "disk_usage": {"error": "RuntimeError"},
@@ -163,7 +180,7 @@ def test_ruta_404_con_gate_de_operaciones_cerrado(db, monkeypatch):
         lambda: SimpleNamespace(cache_global_invalidation_allowed=False),
     )
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(mod.db_metrics(db=db))
+        mod.db_metrics(db=db)
     assert exc.value.status_code == 404
 
 
@@ -171,16 +188,21 @@ def test_ruta_devuelve_metricas_con_gate_abierto(db, monkeypatch):
     monkeypatch.setattr(
         mod,
         "get_settings",
-        lambda: SimpleNamespace(cache_global_invalidation_allowed=True),
+        lambda: SimpleNamespace(cache_global_invalidation_allowed=True, global_alert_owner_user_id="owner"),
     )
-    esperado = {"pool": {}, "disk_usage": {}, "table_bloat": {}}
+    db.info.update(tenant_id=1, user_id="owner")
+    monkeypatch.setattr(mod, "owner_tenant_id", lambda db, settings: 1)
+    calls = []
 
-    async def fake_collect(db_):
-        assert db_ is db
-        return esperado
+    def observe(read):
+        def recorded(session):
+            calls.append((session, threading.get_ident()))
+            return read(session)
+        return recorded
 
-    # _collect_metrics reparte el trabajo con asyncio.to_thread: con SQLite
-    # en memoria eso cruza hilos, asi que la agregacion real se ejercita en
-    # los tests de _collect_metrics y aqui solo se fija la delegacion.
-    monkeypatch.setattr(mod, "_collect_metrics", fake_collect)
-    assert asyncio.run(mod.db_metrics(db=db)) is esperado
+    monkeypatch.setattr(mod, "_get_disk_usage", observe(mod._get_disk_usage))
+    monkeypatch.setattr(mod, "_get_table_bloat", observe(mod._get_table_bloat))
+    metrics = mod.db_metrics(db=db)
+    assert calls == [(db, threading.get_ident())] * 2
+    assert metrics["disk_usage"]["page_count"] > 0
+    assert metrics["table_bloat"]["dialect"] == "sqlite"

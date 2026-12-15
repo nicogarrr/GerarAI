@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
 from app.core.config import get_settings
 from app.core.database import engine, get_db
+from app.core.tenancy import session_tenant_id
+from app.services.owner_destination import owner_tenant_id
 
 router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
@@ -33,14 +36,19 @@ def _get_pool_stats() -> dict[str, Any]:
     """
     try:
         pool = engine.pool
+        if not isinstance(pool, QueuePool):
+            return {"error": "Unsupported pool"}
+        # QueuePool starts empty; capacity is not the number of idle
+        # connections, and overflow() is negative while filling base slots.
+        size = pool.size()
         return {
-            "size": pool.size(),
+            "size": size,
             "checked_out": pool.checkedout(),
-            "overflow": pool.overflow(),
-            "checked_in": pool.size() - pool.checkedout(),
+            "overflow": max(0, pool.overflow()),
+            "checked_in": pool.checkedin(),
             "max_overflow": getattr(pool, "_max_overflow", None),
-            "pool_size": getattr(pool, "_pool.maxsize", None) if hasattr(pool, "_pool") else None,
-            "timeout": getattr(pool, "_timeout", None),
+            "pool_size": size,
+            "timeout": pool.timeout(),
         }
     except Exception as exc:  # noqa: BLE001
         return _collection_error("Failed to collect pool stats", exc)
@@ -130,8 +138,8 @@ def _get_table_bloat(db: Session) -> dict[str, Any]:
         bloat_results = db.execute(
             text("""
                 SELECT
-                    schemaname || '.' || tablename as table_name,
-                    pg_total_relation_size(schemaname||'.'||tablename) as total_bytes,
+                    schemaname || '.' || relname as table_name,
+                    pg_total_relation_size(relid) as total_bytes,
                     n_dead_tup,
                     n_live_tup,
                     CASE WHEN n_live_tup > 0
@@ -163,32 +171,23 @@ def _get_table_bloat(db: Session) -> dict[str, Any]:
         return _collection_error("Failed to detect table bloat", exc)
 
 
-async def _collect_metrics(db: Session) -> dict[str, Any]:
-    """Collect all database metrics in parallel."""
-    pool_stats, disk_usage, table_bloat = await asyncio.gather(
-        asyncio.to_thread(_get_pool_stats),
-        asyncio.to_thread(_get_disk_usage, db),
-        asyncio.to_thread(_get_table_bloat, db),
-        return_exceptions=True,
-    )
-    
-    # Handle exceptions from gather
-    if isinstance(pool_stats, Exception):
-        pool_stats = {"error": type(pool_stats).__name__}
-    if isinstance(disk_usage, Exception):
-        disk_usage = {"error": type(disk_usage).__name__}
-    if isinstance(table_bloat, Exception):
-        table_bloat = {"error": type(table_bloat).__name__}
-    
+def _collect_metrics(db: Session) -> dict[str, Any]:
+    """FastAPI dispatches the sync route once. Never share a Session concurrently."""
+    def collect(section: str, read: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return read()
+        except Exception as exc:  # noqa: BLE001 - keep the other sections available
+            return _collection_error(section, exc)
+
     return {
-        "pool": pool_stats,
-        "disk_usage": disk_usage,
-        "table_bloat": table_bloat,
+        "pool": collect("pool", _get_pool_stats),
+        "disk_usage": collect("disk_usage", lambda: _get_disk_usage(db)),
+        "table_bloat": collect("table_bloat", lambda: _get_table_bloat(db)),
     }
 
 
 @router.get("/admin/db-metrics")
-async def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
+def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
     """Get database performance metrics.
 
     Metadatos operativos de TODA la base: solo con el gate de ops abierto
@@ -203,6 +202,18 @@ async def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
     This endpoint requires authentication and is intended for monitoring
     and operational visibility.
     """
-    if not get_settings().cache_global_invalidation_allowed:
+    settings = get_settings()
+    if not settings.cache_global_invalidation_allowed:
         raise HTTPException(status_code=404, detail="Not found")
-    return await _collect_metrics(db)
+    # El flag de operaciones no concede privilegios. No usar aquí el
+    # fallback de destinos de alertas a la primera cuenta registrada.
+    owner = (settings.global_alert_owner_user_id or "").strip()
+    tenant_id = session_tenant_id(db)
+    if (
+        not owner
+        or tenant_id is None
+        or db.info.get("user_id") != owner
+        or owner_tenant_id(db, settings) != tenant_id
+    ):
+        raise HTTPException(status_code=403, detail="Solo el propietario")
+    return _collect_metrics(db)
