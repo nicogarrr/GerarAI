@@ -13,6 +13,7 @@ import { NAV_SECTIONS, flattenNavItems } from '../lib/constants.ts';
 import {
   coverageLabel,
   isHot,
+  m1Window,
   parseThemeOrder,
   sortThemes,
   themeRank,
@@ -75,6 +76,15 @@ describe('lógica de vista de temas', () => {
     assert.equal(themeTone(Number.NaN), 'none');
   });
 
+  it('la ventana 1M solo se pinta con fechas declaradas y coherentes', () => {
+    assert.deepEqual(m1Window({ m1_from: '2026-09-12', m1_to: '2026-10-12' }),
+      { from: '2026-09-12', to: '2026-10-12' });
+    assert.equal(m1Window({}), null);
+    assert.equal(m1Window({ m1_from: null, m1_to: '2026-10-12' }), null);
+    assert.equal(m1Window({ m1_from: '2026-10-12', m1_to: '2026-09-12' }), null);
+    assert.equal(m1Window({ m1_from: 'hace un mes', m1_to: '2026-10-12' }), null);
+  });
+
   it('la cobertura se declara como n/N', () => {
     assert.equal(coverageLabel({ pct: 4, n: 11 }, 12), '11/12 con datos');
   });
@@ -103,6 +113,18 @@ describe('página /temas', () => {
     const esPage = JSON.parse(source('lib/i18n/messages/es/themes.json')).page;
     assert.equal(esPage.intraday, 'Intradía del {date}');
     assert.equal(esPage.close, 'Cierre del {date}');
+  });
+
+  it('el pie declara la ventana 1M con fechas y la metodología la define', () => {
+    assert.ok(page.includes("t('themes.page.m1Window'"));
+    assert.ok(page.includes('m1Window(data)'));
+    assert.ok(page.includes("t('themes.page.method.window')"));
+    const es = JSON.parse(source('lib/i18n/messages/es/themes.json')).page;
+    assert.equal(es.m1Window, '1M: {from} → {to}');
+    assert.ok(es.method.window.includes('no se mezclan sesiones'));
+    // La pregunta al Cerebro declara la cobertura real, no el total de la cesta.
+    assert.ok(!page.includes('n: theme.n_total'));
+    assert.ok(!es.brainMetrics.includes('{n}'));
   });
 
   it('QA 19: sin as_of el pie lo declara, no pinta «del —»', () => {
