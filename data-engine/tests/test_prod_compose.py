@@ -448,11 +448,13 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
             assert env.get(flag) == f"${{{flag}:-false}}", (service, flag)
         assert env.get("GERARAI_BDE_MACRO_ENABLED") == "${GERARAI_BDE_MACRO_ENABLED:-1}"
         assert env.get("GERARAI_INE_MACRO_ENABLED") == "${GERARAI_INE_MACRO_ENABLED:-1}"
+        # El prerregistro, el scheduler y el actor requieren opt-in explícito.
+        assert env.get("CAVAAI_ENABLE_STRATEGY_LAB") == "${CAVAAI_ENABLE_STRATEGY_LAB:-0}", service
         # Alertas nuevas solo in_app y retencion de errores solo en simulacro.
         assert env.get("VALUATION_ALERT_CHANNELS") == "${VALUATION_ALERT_CHANNELS:-in_app}"
         assert env.get("EARNINGS_ALERT_CHANNELS") == "${EARNINGS_ALERT_CHANNELS:-in_app}"
         assert env.get("ERROR_EVENTS_RETENTION_DRY_RUN") == "${ERROR_EVENTS_RETENTION_DRY_RUN:-true}"
-        # Sin token/secreto propio, MCP y Asistenta siguen fail-closed.
+        # MCP admite claves de usuario sin token de operador; no hay secretos por defecto.
         assert env.get("MCP_SOLO_LECTURA_TOKEN") == "${MCP_SOLO_LECTURA_TOKEN:-}"
         assert env.get("ASISTENTA_LECTURA_SECRET") == "${ASISTENTA_LECTURA_SECRET:-}"
 

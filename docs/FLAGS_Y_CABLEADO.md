@@ -89,7 +89,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 
 | Flag | Motivo exacto para no encenderla |
 |---|---|
-| `MCP_SOLO_LECTURA_ENABLED` (+cuenta +cartera) | Exige token propio ≥32 (`MCP_SOLO_LECTURA_TOKEN`); cuenta y cartera exigen además su flag y tenant declarado (`MCP_SOLO_LECTURA_CUENTA_*`, `MCP_SOLO_LECTURA_CARTERA_*`). Sin token responde 503. Ver docs/MCP_SOLO_LECTURA.md. |
+| `MCP_SOLO_LECTURA_ENABLED` | Desactivado responde 404. Activado exige una clave API de Ajustes (401 sin credencial); la cuenta y los permisos salen de la clave, incluida `portfolio:read` para cartera. El token opcional de operador de al menos 32 caracteres solo da acceso al maestro. Ver [MCP de solo lectura](./MCP_SOLO_LECTURA.md). |
 | `ASISTENTA_LECTURA_ENABLED` | Exige secretos espejo en Asistenta y chat vinculado confirmado. |
 | `NEWS_RAG_ENABLED` | Sin corpus ingerido: la colección `news_rag_v1` no existe; encender sin ingesta no responde. |
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |
@@ -103,7 +103,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `PUBLIC_CONTRACTS_TED_ENABLED` | TED no publica fin de contrato fiable ni proveedor en oportunidades; solo lo consume un script. |
 | `GERARAI_SOURCE_CONTRAST_ALERTS` | Persiste alertas de discrepancia: comportamiento nuevo, encender tras medir volumen. |
 | `CAVAAI_ENABLE_DEEP_PRICE_BACKFILL` | Backfill Yahoo de 2 años: riesgo ToS pendiente de decisión. |
-| `CAVAAI_ENABLE_STRATEGY_LAB` | Escritura del laboratorio de estrategias tras flag; lecturas ya abiertas. |
+| `CAVAAI_ENABLE_STRATEGY_LAB` | Compose inyecta `0` por defecto. Activar con `1` permite crear prerregistros y ejecutar el lote semanal (programador y trabajador). Las lecturas y la auditoría manual (`POST /runs`) del usuario autenticado no dependen de la variable. Si faltan series, la auditoría devuelve `datos_pendientes`. |
 | `ERROR_WATCHER_ENABLED`, `ERROR_WATCHER_AUTOFIX_ENABLED` | Avisos por Telegram al propietario y autoarreglo: decisión operativa. Las retenciones ya corren en simulacro (arriba); salir del dry-run sigue siendo decisión del operador. |
 | `NEW_ACCOUNT_QUOTA_ENABLED` + `ALLOW_AUTO_APPROVE` | Autoaprobación de cuentas: decisión de seguridad del dueño, se activan juntas. |
 | `ANALYST_CONSENSUS_OPEN_TO_ALL` | Licencia Finnhub gratuita de uso personal: solo con licencia comercial. |
