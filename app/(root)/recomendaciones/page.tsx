@@ -11,10 +11,14 @@ import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import {
+  RECOMMENDATIONS_HISTORY_DEADLINE_MS,
   RECOMMENDATIONS_PAGE_TIMEOUT_MS,
   RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS,
+  RECOMMENDATIONS_SERVER_DEADLINE_MS,
+  effectiveVerdict,
   rankingItem,
   recommendationFunnel,
+  withRecommendationsDeadline,
 } from '@/lib/research/recommendations';
 
 export const dynamic = 'force-dynamic';
@@ -90,6 +94,31 @@ function RankingSkeleton({ t }: { t: Translator }) {
 }
 
 async function RankingStream({ t }: { t: Translator }) {
+  // Plazo duro del servidor: si el universo o el lote se cuelgan (motor
+  // caído, lecturas paginadas sin fin), el Suspense se sustituye por el
+  // error visible con reintento aunque el temporizador cliente del
+  // esqueleto no llegue a hidratar. Nada de esqueleto infinito hasta
+  // recargar a mano.
+  const outcome = await withRecommendationsDeadline(
+    () => RankingContent({ t }),
+    RECOMMENDATIONS_SERVER_DEADLINE_MS,
+  );
+  if (outcome.status !== 'ok') {
+    if (outcome.status === 'error') console.error('RankingStream error:', outcome.error);
+    return (
+      <div className="mt-4" data-testid="recommendations-unavailable">
+        <DegradedState
+          description={t('recommendations.page.unavailableHint')}
+          retryLabel={t('common.actions.retry')}
+          title={t('recommendations.page.unavailable')}
+        />
+      </div>
+    );
+  }
+  return outcome.value;
+}
+
+async function RankingContent({ t }: { t: Translator }) {
   const ctx = await getTickerContext();
   // La API por lotes admite 60 tickers como máximo: si el universo es mayor
   // se recorta aquí y se dice en pantalla. Es un aviso distinto del de
@@ -107,11 +136,14 @@ async function RankingStream({ t }: { t: Translator }) {
     const inWatchlist = ctx.watchlistTickers.includes(ticker);
     origins[ticker] = inPortfolio && inWatchlist ? 'both' : inPortfolio ? 'portfolio' : 'watchlist';
   }
+  // Conteos con el veredicto coherente (puerta + puntuación decisoria),
+  // no el crudo de una respuesta antigua: resumen, embudo y fila cuentan
+  // lo mismo.
   const counts = {
-    estudiar: items.filter((r) => r.verdict === 'estudiar').length,
-    vigilar: items.filter((r) => r.verdict === 'vigilar').length,
-    no_prioritaria: items.filter((r) => r.verdict === 'no_prioritaria').length,
-    sin_base: items.filter((r) => r.verdict === 'sin_base').length,
+    estudiar: rankedItems.filter((r) => effectiveVerdict(r) === 'estudiar').length,
+    vigilar: rankedItems.filter((r) => effectiveVerdict(r) === 'vigilar').length,
+    no_prioritaria: rankedItems.filter((r) => effectiveVerdict(r) === 'no_prioritaria').length,
+    sin_base: rankedItems.filter((r) => effectiveVerdict(r) === 'sin_base').length,
   };
   const incompleteSources = [
     ...(ctx.availability.portfolio ? [] : [t('recommendations.page.sourcePortfolio')]),
@@ -204,7 +236,12 @@ async function RankingStream({ t }: { t: Translator }) {
 }
 
 async function HistoryPanelStream() {
-  const historyResult = await getRecommendationsHistory();
+  const outcome = await withRecommendationsDeadline(
+    () => getRecommendationsHistory(),
+    RECOMMENDATIONS_HISTORY_DEADLINE_MS,
+  );
+  const historyResult =
+    outcome.status === 'ok' ? outcome.value : { history: null, unavailable: true };
   return (
     <RecommendationsHistoryPanel
       history={historyResult.history}
