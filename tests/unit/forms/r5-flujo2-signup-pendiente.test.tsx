@@ -23,7 +23,7 @@ async function submitValidForm() {
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nico@example.com' } });
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'super-secreta-1' } });
     fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
 }
 
 describe('Alta pendiente de aprobación: estado visible y estable', () => {
@@ -36,9 +36,14 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
 
     it.each([true, false])('muestra un único aviso de espera con alta abierta=%s', (signUpOpen) => {
         render(<SignUpForm signUpOpen={signUpOpen} />);
-        expect(screen.getAllByText(/manual.*por tandas.*sin plazo garantizado|manual.*por tandas.*no hay un plazo garantizado/i)).toHaveLength(1);
+        // La revisión por tandas describe la solicitud con el registro cerrado.
+        // En alta abierta, la aprobación sigue siendo manual y sin plazo.
+        const approval = signUpOpen
+            ? /manual.*no hay un plazo garantizado/i
+            : /manual.*por tandas.*sin plazo garantizado/i;
+        expect(screen.getAllByText(approval)).toHaveLength(1);
         expect(screen.getAllByText(/avisaremos por email|avisamos por email/i)).toHaveLength(1);
-        if (signUpOpen) expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeInTheDocument();
+        if (signUpOpen) expect(screen.getByRole('button', { name: 'Solicitar acceso' })).toBeInTheDocument();
         else expect(screen.getByRole('form', { name: 'Pedir acceso a GerarAI' })).toBeInTheDocument();
     });
 
@@ -103,7 +108,7 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         await submitValidForm();
         await screen.findByRole('alert');
         signUpWithEmail.mockResolvedValueOnce({ success: true, accountStatus: 'pending' });
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await screen.findByRole('heading', { name: 'Solicitud recibida' });
         expect(screen.queryByRole('alert')).toBeNull();
     });
@@ -113,7 +118,7 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         await submitValidForm();
         await screen.findByRole('alert');
         signUpWithEmail.mockReturnValueOnce(new Promise(() => {}));
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await waitFor(() => expect(signUpWithEmail).toHaveBeenCalledTimes(2));
         expect(screen.queryByText('Email ya registrado')).toBeNull();
     });
