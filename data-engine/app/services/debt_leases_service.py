@@ -97,7 +97,16 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
         by_close.setdefault((end.isoformat(), unit, kind), {}).setdefault(fact.metric, _evidence(fact, url))
     company_ccy = (getattr(company, "currency", None) or "").strip().upper()
     default_unit = company_ccy if is_currency_code(company_ccy, allow_subunits=False) else "USD"
-    base = {"ticker": company.ticker, "as_of": today.isoformat(), "unit": default_unit}
+    # as_of es la fecha del CIERRE que sostiene la cifra, no hoy: con
+    # as_of=hoy una deuda de enero se leía como actual en diciembre.
+    # checked_at declara cuándo se hizo la lectura; sin cierre, as_of
+    # es None (no hay dato fechado que afirmar).
+    base = {
+        "ticker": company.ticker,
+        "as_of": None,
+        "checked_at": today.isoformat(),
+        "unit": default_unit,
+    }
     debt_closes = [key for key, m in by_close.items() if "total_debt" in m]
     if not debt_closes:
         return {
@@ -121,6 +130,7 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
     if "cash_and_equivalents" not in parts:
         return {
             **base,
+            "as_of": close,
             "status": "SIN_DATOS",
             "date": close,
             "period_kind": kind,
@@ -135,6 +145,7 @@ def build_debt_leases(db: Session, company: Company, today: date | None = None) 
     lease = parts.get("operating_lease_liabilities")
     return {
         **base,
+        "as_of": close,
         "status": "OFICIAL",
         "date": close,
         "period_kind": kind,
