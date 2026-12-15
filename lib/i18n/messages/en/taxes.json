@@ -100,7 +100,9 @@
     "description": "Indicative summary of the tax year",
     "stateSaved": "saved",
     "stateStale": "out of date: regenerate it to recompute",
-    "stateOnTheFly": "computed on the fly, not saved yet"
+    "stateOnTheFly": "computed on the fly, not saved yet",
+    "plain": "In plain terms: these figures are an estimate to prepare your tax return, not the return itself. If a figure shows N/A, the reason is right below it.",
+    "plainNext": "Next step: check the N/A figures and the report date first; if it is old, tap “Regenerate”."
   },
   "holdings": {
     "title": "Tax positions",
