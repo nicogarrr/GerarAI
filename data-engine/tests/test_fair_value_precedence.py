@@ -365,3 +365,41 @@ def test_indicative_inside_band_and_publishable_extreme_stay_visible():
         plausibility_warning=fvs._plausibility_warning({"plausibility_warning": warning}),
     )
     assert choose(None, stale_warning, today=TODAY)["value"] == 90.0
+
+
+@pytest.mark.parametrize("ratio,publishable", [(100, False), (0.05, False), (5, False), (100, True)])
+@pytest.mark.parametrize("persisted", [False, True])
+def test_engine_band_uses_same_run_price_without_engine_warning(db, monkeypatch, ratio, publishable, persisted):
+    from app.services.valuation_service import ValuationService
+
+    company = _company(db, "BAND")
+    payload = {
+        "model_type": "relative_multiples", "status": "ok" if publishable else "partial",
+        "publishable": publishable, "value_currency": "USD",
+        "value_per_share_basis": "ordinary_share", "current_price": 10.0,
+        "expected_value": ratio * 10, "base_value": ratio * 10,
+    }
+    if persisted:
+        model = ValuationService().persist_output(db, company, payload)
+        model.created_at = datetime(2026, 11, 4, 12)
+        db.commit()
+    else:
+        monkeypatch.setattr(ValuationService, "value_company", lambda self, db, company: payload)
+    result = fvs.resolve_fair_value(db, company, live=not persisted, today=TODAY)
+    if publishable:
+        assert result["value"] == ratio * 10
+        assert result["plausibility_warning"]["ratio_to_price"] == ratio
+    elif ratio in (0.05, 100):
+        assert result["value"] is None
+        assert result["quarantined"] is True
+    else:
+        assert result["value"] == ratio * 10
+        assert result["source"] == "motor_orientativo"
+
+
+def test_engine_band_does_not_compare_ordinary_value_with_adr_price():
+    payload = {
+        "adr_ratio": 8, "expected_value": 1.0, "current_price": 8.0,
+        "listed_share_values": {"expected": 8.0},
+    }
+    assert fvs._engine_plausibility_warning(payload, fvs._engine_value(payload)) is None
