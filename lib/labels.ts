@@ -789,6 +789,13 @@ const cleanSectorPart = (value: unknown): string | null => {
  * Quick win UX 4: se traduce lo conocido (etiquetaSector deja lo
  * desconocido tal cual, nunca inventa) y se colapsa cuando sector e
  * industria traducen lo mismo («Tecnología · Tecnología» -> «Tecnología»). */
+/** ¿Hay sector/industria reales? 'Unknown'/vacío es ausencia, no dato:
+ *  las tarjetas y la cabecera omiten la línea en vez de pintar «sector sin
+ *  dato» (españolas sin clasificación en el master). */
+export function hasSectorIndustry(sector: unknown, industry: unknown): boolean {
+    return cleanSectorPart(sector) !== null || cleanSectorPart(industry) !== null;
+}
+
 export function sectorIndustryLine(sector: unknown, industry: unknown, locale: 'es' | 'en' = 'es'): string {
     const parts = [cleanSectorPart(sector), cleanSectorPart(industry)]
         .filter((p): p is string => p !== null)
