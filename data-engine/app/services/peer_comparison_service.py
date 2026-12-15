@@ -67,6 +67,59 @@ PEER_BUSINESS_FACTORS = ("factor_tags",)
 # y el orden lo decidía el ticker.
 PEER_SIZE_SCORE_LOG10_SPAN = 3.0
 NO_SAME_INDUSTRY_PEERS_REASON = "sin comparables de la misma industria"
+
+# --- Familias de negocio dentro de etiquetas gruesas (UBER, dic-2026) ---
+# FinanceDatabase clasifica a UBER, GRAB y a los ferrocarriles (UNP, CSX...)
+# bajo el grupo «Road & Rail»: la igualdad de esa etiqueta NO es misma
+# industria, es un grupo GICS que mezcla plataformas de movilidad/delivery
+# con operadores ferroviarios de carga. Sin esta puerta salían
+# ferrocarriles como comparables de UBER y GRAB (el par real) quedaba
+# diluido. Regla: familia conocida incompatible excluye aunque coincidan
+# industria/sector/referencia; misma familia ride-hailing/delivery
+# habilita aunque las etiquetas difieran (GRAB puede venir como
+# internet/consumo según la fuente).
+_COARSE_INDUSTRY_LABELS = frozenset({"road & rail", "road and rail", "transportation"})
+_RIDE_DELIVERY_TICKERS = frozenset({
+    "UBER", "LYFT", "GRAB", "DASH", "CART",
+})
+_RAIL_TICKERS = frozenset({
+    "UNP", "CSX", "NSC", "CP", "CNI", "CNR.TO",
+})
+_RIDE_DELIVERY_WORDS = (
+    "ride-hailing", "ride hailing", "ridehailing", "mobility platform",
+    "food delivery", "delivery platform", "gig economy", "rideshare",
+    "ride-share", "passenger ground", "movilidad", "reparto a domicilio",
+)
+_RAIL_WORDS = ("railroad", "railway", "ferrocarril", "rail transport", "freight rail")
+
+
+def _business_family(company: Any) -> str | None:
+    """``ride_delivery`` / ``rail`` si la ficha lo declara; None si no consta.
+
+    Se mira ticker conocido, industria, tipo de empresa y etiquetas de
+    negocio. El nombre no basta («Union Pacific» no dice rail y «Grab»
+    no dice delivery): sin declaración, familia desconocida.
+    """
+    ticker = str(getattr(company, "ticker", "") or "").strip().upper()
+    if ticker in _RIDE_DELIVERY_TICKERS:
+        return "ride_delivery"
+    if ticker in _RAIL_TICKERS:
+        return "rail"
+    haystack = " ".join(
+        str(getattr(company, field, "") or "").casefold()
+        for field in ("industry", "company_type", "valuation_model")
+    ) + " " + " ".join(_business_tags(company)) if hasattr(company, "factor_tags") else ""
+    if any(word in haystack for word in _RAIL_WORDS):
+        return "rail"
+    if any(word in haystack for word in _RIDE_DELIVERY_WORDS):
+        return "ride_delivery"
+    return None
+
+
+def _family_conflict(target: Any, candidate: Any) -> bool:
+    mine, theirs = _business_family(target), _business_family(candidate)
+    return mine is not None and theirs is not None and mine != theirs
+
 MEGACAP_THRESHOLD_USD = Decimal("50000000000")
 MEGACAP_MIN_PEER_RATIO = Decimal("50")
 _PRE_REVENUE_TYPES = frozenset({"pre_revenue", "mining_pre_revenue", "biotech_pre_revenue"})
@@ -178,8 +231,12 @@ def peer_eligibility(
 ) -> str | None:
     """Por qué el candidato puede ser comparable (``industry``,
     ``sector+factor_tags``, ``sector+size_band``...) o None si no puede."""
+    if _family_conflict(target, candidate):
+        return None
+    if _business_family(target) == "ride_delivery" and _business_family(candidate) == "ride_delivery":
+        return "business_family:ride_delivery"
     industry_match = _industry_match(target, candidate)
-    if industry_match is not None:
+    if industry_match is not None and _label(target.industry) not in _COARSE_INDUSTRY_LABELS:
         return industry_match
     foreign = _is_foreign_issuer(target) if target_is_foreign is None else target_is_foreign
     if foreign:
@@ -217,6 +274,8 @@ def _candidate_possible(
     puntuar (por industria, por sector o por el eje de referencia). Solo
     descarta imposibles; la elegibilidad exacta (con market cap y ficha
     completa) y el mismo emisor se deciden después sobre los hidratados."""
+    if _business_family(target) == "ride_delivery" and _business_family(candidate) == "ride_delivery":
+        return True
     if _industry_match(target, candidate) is not None:
         return True
     if not target_is_foreign:
@@ -333,6 +392,7 @@ class PeerComparisonService:
             manual_companies[peer_id]
             for peer_id in manual_ids
             if peer_id in manual_companies
+            and not _family_conflict(company, manual_companies[peer_id])
         ][:limit]
         selected_ids = {peer.id for peer in selected} | {company.id}
 
@@ -388,9 +448,13 @@ class PeerComparisonService:
                 target_is_foreign=target_is_foreign,
             )
             candidate_ref = ref_taxonomy.get(str(candidate.ticker or "").strip().upper())
-            if eligibility is None and target_ref and candidate_ref:
+            if eligibility is None and target_ref and candidate_ref and not _family_conflict(company, candidate):
                 target_ref_industry = _label(target_ref[1])
-                if target_ref_industry is not None and target_ref_industry == _label(candidate_ref[1]):
+                if (
+                    target_ref_industry is not None
+                    and target_ref_industry == _label(candidate_ref[1])
+                    and target_ref_industry not in _COARSE_INDUSTRY_LABELS
+                ):
                     eligibility = "reference_industry"
             if eligibility is None:
                 continue
@@ -517,6 +581,9 @@ class PeerComparisonService:
         same_sector = _known(target.sector) and _known(candidate.sector) and candidate.sector == target.sector
         industry_conflict = _known(target.industry) and _known(candidate.industry) and candidate.industry != target.industry
         sector_conflict = _known(target.sector) and _known(candidate.sector) and candidate.sector != target.sector
+        if _family_conflict(target, candidate):
+            dimensions["excluded"] = 1.0
+            return 0.0, ["excluded: incompatible business family (ride-hailing/delivery vs rail)"], dimensions
         t_ref = target_ref or (None, None)
         c_ref = candidate_ref or (None, None)
         ref_same_industry = _known(t_ref[1]) and _known(c_ref[1]) and t_ref[1] == c_ref[1]
@@ -531,13 +598,21 @@ class PeerComparisonService:
         # enriquecimiento cuando declara la MISMA industria para ambos (rescata
         # pares reales bajo etiquetas groseras) y veta cuando declara conflicto
         # que la etiqueta principal no ve (universo stub con referencia).
-        if (industry_conflict and not same_sector and not ref_same_industry) or (
-            sector_conflict and not same_industry and not ref_same_industry
+        same_ride_family = (
+            _business_family(target) == "ride_delivery"
+            and _business_family(candidate) == "ride_delivery"
+        )
+        if not same_ride_family and (
+            (industry_conflict and not same_sector and not ref_same_industry) or (
+                sector_conflict and not same_industry and not ref_same_industry
+            )
         ):
             dimensions["excluded"] = 1.0
             return 0.0, ["excluded: known industry/sector mismatch"], dimensions
-        if (ref_industry_conflict and not (same_sector or ref_same_sector or same_industry)) or (
-            ref_sector_conflict and not (same_industry or ref_same_industry or same_sector)
+        if not same_ride_family and (
+            (ref_industry_conflict and not (same_sector or ref_same_sector or same_industry)) or (
+                ref_sector_conflict and not (same_industry or ref_same_industry or same_sector)
+            )
         ):
             dimensions["excluded"] = 1.0
             return 0.0, ["excluded: reference industry/sector mismatch"], dimensions
@@ -611,8 +686,12 @@ class PeerComparisonService:
         # tipo conocido o tags compartidos), divisa/plaza/tamaño solos NO
         # forman cohorte: mejor «sin comparables» (muestra insuficiente, N/D)
         # que una cohorte fabricada por orden alfabético.
+        if same_ride_family:
+            score += 0.30
+            dimensions["business_family"] = 1.0
+            rationale.append("same business family (ride-hailing/delivery)")
         if not (
-            same_industry or same_sector or same_company_type
+            same_industry or same_sector or same_company_type or same_ride_family
             or ref_same_industry or ref_same_sector or dimensions.get("factor_tags")
         ):
             dimensions["excluded"] = 1.0

@@ -21,6 +21,7 @@ export function provenanceGroup(label: string | null | undefined, verified = tru
 
 const BASIS_ES: ReadonlyArray<[RegExp, string]> = [
   [/^median of latest annual FCF margins$/i, 'Mediana de los últimos márgenes FCF anuales'],
+  [/^latest annual FCF margin \(monotonic 3-year trend; median would be stale\)$/i, 'Último margen FCF anual (tendencia monótona en 3 ejercicios; la mediana quedaría obsoleta)'],
   [/^annual revenue CAGR across available history$/i, 'CAGR anual de ingresos en el historial disponible'],
   [/^diluted share count CAGR across available history$/i, 'CAGR de las acciones diluidas en el historial disponible'],
   [/^diluted share count CAGR$/i, 'CAGR de las acciones diluidas'],

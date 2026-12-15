@@ -143,6 +143,28 @@ class Assumption:
         return out
 
 
+def _fresh_annual_ratio(values: list[float]) -> tuple[float | None, bool]:
+    """Valor fresco de un ratio anual: mediana de los últimos 3 ejercicios,
+    salvo tendencia monótona en esos 3, donde manda el último.
+
+    La mediana de 5 ejercicios quedaba obsoleta en empresas en rampa de
+    rentabilidad (UBER, dic-2026: margen FCF 9 % de mediana frente a
+    18,8 % corriente; operativo 3 % frente a 10,7 %): promediaba el
+    régimen antiguo (pérdidas) con el nuevo. Con 3 ejercicios en la misma
+    dirección hay cambio de régimen, no ruido de un año, y el último es
+    la mejor base; sin tendencia, la mediana de 3 sigue resistiendo un
+    ejercicio puntual. Devuelve (valor, tendencia_monotona).
+    """
+    window = values[-3:]
+    if not window:
+        return None, False
+    if len(window) == 3 and (
+        window[0] < window[1] < window[2] or window[0] > window[1] > window[2]
+    ):
+        return window[-1], True
+    return median(window), False
+
+
 def _float(value: Any) -> float | None:
     if value is None:
         return None
@@ -1405,11 +1427,15 @@ class LongTermModelService:
         ]
         margin_values = [item["value"] / revenue_by_year[item["year"]]["value"] for item in margin_points]
         margin_ids: list[int] = []
-        for item in margin_points[-5:]:
+        for item in margin_points[-3:]:
             margin_ids.extend(item["fact_ids"] + revenue_by_year[item["year"]]["fact_ids"])
-        fcf_margin = median(margin_values[-5:]) if margin_values else None
+        fcf_margin, fcf_trend = _fresh_annual_ratio(margin_values)
 
-        def ratio_assumption(metric: str, numerator: str, denominator: str) -> Assumption:
+        def ratio_assumption(
+            metric: str, numerator: str, denominator: str, *,
+            require_positive_denominator: bool = False,
+            value_range: tuple[float, float] | None = None,
+        ) -> Assumption:
             points: list[tuple[float, list[int]]] = []
             numerator_series = self._derived_fcf_series(fact_cache, years) if numerator == "free_cash_flow" else self._series(fact_cache, numerator, years)
             denominator_series = self._series(fact_cache, denominator, years)
@@ -1417,20 +1443,35 @@ class LongTermModelService:
             for item in numerator_series:
                 denominator_item = denominator_by_year.get(item["year"])
                 if denominator_item and denominator_item["value"] not in (None, 0):
-                    points.append((item["value"] / denominator_item["value"], item["fact_ids"] + denominator_item["fact_ids"]))
+                    if require_positive_denominator and denominator_item["value"] <= 0:
+                        # Tipo efectivo con pérdida antes de impuestos: el
+                        # cociente cambia de signo y no es un tipo aplicable
+                        # al NOPAT futuro (UBER: mediana 1,9 % por años de
+                        # pérdidas/beneficios fiscales puntuales).
+                        continue
+                    value = item["value"] / denominator_item["value"]
+                    if value_range is not None and not (value_range[0] <= value <= value_range[1]):
+                        continue
+                    points.append((value, item["fact_ids"] + denominator_item["fact_ids"]))
             values = [value for value, _ in points]
-            ids = [fact_id for _, point_ids in points[-5:] for fact_id in point_ids]
-            used = min(5, len(values))
+            ids = [fact_id for _, point_ids in points[-3:] for fact_id in point_ids]
+            used = min(3, len(values))
+            fresh_value, monotonic = _fresh_annual_ratio(values)
             # Gramatica es-ES: «últimas 1 observaciones» y «últimas 0
             # observaciones» llegaban tal cual a la UI (F13).
             if used == 0:
                 basis = f"sin observaciones anuales de {metric}"
+            elif monotonic:
+                basis = (
+                    f"última observación anual de {metric} (tendencia monótona "
+                    "en 3 ejercicios; la mediana quedaría obsoleta)"
+                )
             elif used == 1:
                 basis = f"mediana de la última observación anual de {metric}"
             else:
                 basis = f"mediana de las últimas {used} observaciones anuales de {metric}"
             return Assumption(
-                value=median(values[-5:]) if values else None,
+                value=fresh_value,
                 unit="decimal",
                 source_type="financial_facts" if values else "missing",
                 basis=basis,
@@ -1443,7 +1484,10 @@ class LongTermModelService:
         ebitda_margin = ratio_assumption("ebitda_margin", "ebitda", "revenue")
         net_margin = ratio_assumption("net_margin", "net_income", "revenue")
 
-        tax_rate = ratio_assumption("effective_tax_rate", "income_tax_expense", "income_before_tax")
+        tax_rate = ratio_assumption(
+            "effective_tax_rate", "income_tax_expense", "income_before_tax",
+            require_positive_denominator=True, value_range=(0.0, 0.60),
+        )
         if tax_rate.value is not None:
             raw_tax = tax_rate.value
             clamped_tax = max(0.0, min(raw_tax, 0.60))
@@ -1604,7 +1648,7 @@ class LongTermModelService:
         working_capital = ratio_assumption("working_capital_to_revenue", "working_capital", "revenue")
         assumptions = {
             "revenue_growth": Assumption(growth, "decimal", "financial_facts" if growth is not None else "missing", "annual revenue CAGR across available history", growth_ids, self._confidence(fact_cache, growth_ids)),
-            "fcf_margin": Assumption(fcf_margin, "decimal", "financial_facts" if fcf_margin is not None else "missing", "median of latest annual FCF margins", _unique_ids(ids=margin_ids), self._confidence(fact_cache, margin_ids)),
+            "fcf_margin": Assumption(fcf_margin, "decimal", "financial_facts" if fcf_margin is not None else "missing", ("latest annual FCF margin (monotonic 3-year trend; median would be stale)" if fcf_trend else "median of latest annual FCF margins"), _unique_ids(ids=margin_ids), self._confidence(fact_cache, margin_ids)),
             "gross_margin": gross_margin,
             "operating_margin": operating_margin,
             "ebitda_margin": ebitda_margin,
