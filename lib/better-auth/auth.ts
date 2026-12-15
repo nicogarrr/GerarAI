@@ -71,6 +71,10 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
     ...(database ? { database: withUsernameDuplicateKey(database) } : {}),
     secret: env.BETTER_AUTH_SECRET,
     baseURL: env.BETTER_AUTH_URL || env.VERCEL_URL || 'http://localhost:3000',
+    // Convivencia de dominios (gerarai.es + www + legacy DuckDNS): el
+    // login debe aceptarse desde cualquiera de los hosts de confianza,
+    // no solo desde el canónico de BETTER_AUTH_URL.
+    trustedOrigins: trustedSiteOrigins(),
     emailAndPassword: {
         enabled: true,
         // P0: en producción el signup queda cerrado por defecto para evitar
