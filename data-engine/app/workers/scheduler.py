@@ -591,21 +591,18 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         job_id="rss_refresh",
         minutes=15,
     )
+    # GDELT a goteo (15-dic-2026): el tier gratuito devuelve 429 en casi
+    # toda consulta pese al pacing de 5 s (0 exitos en cache de empresa y
+    # disyuntor abierto de forma permanente en prod). El barrido de
+    # universo (~1.678 consultas/ciclo) era inviable y quemaba la IP; el
+    # universo ya lo cubre el carril RSS de abajo. GDELT queda como
+    # suplemento de seguidas cada 2 h (cache compartida entre tenants).
     _register(
         scheduler,
         partial(enqueue_for_all_tenants, refresh_news, scope="tracked"),
         "interval",
         job_id="news_refresh",
-        minutes=30,
-    )
-    # Universo completo en background, al ritmo que permite GDELT con
-    # pacing (~3 h/tenant): dos velocidades, decisión 2026-09-25.
-    _register(
-        scheduler,
-        partial(enqueue_for_all_tenants, refresh_news, scope="all"),
-        "interval",
-        job_id="news_refresh_universe",
-        hours=6,
+        hours=2,
     )
     # Carril de noticias por ticker sin GDELT (Yahoo Finance RSS + Google News
     # RSS): GDELT devuelve 429 en la mayoria de las consultas y dejaba a ASTS
@@ -630,13 +627,14 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
         hours=6,
     )
     # Carril macro (temas sin ticker: oro/bancos centrales, tipos, etc.);
-    # 13 consultas GDELT por tenant dentro del pacing global.
+    # 13 consultas GDELT con cache por tema entre tenants. Cada 6 h (antes
+    # 1 h): mismo motivo GDELT de arriba, el macro oficial/RSS sigue fresco.
     _register(
         scheduler,
         partial(enqueue_for_all_tenants, refresh_macro_news),
         "interval",
         job_id="macro_news_refresh",
-        hours=1,
+        hours=6,
     )
     # Durabilidad AlertAnalysis: recupera filas perdidas aunque el evento
     # ya no pase el filtro de elegibilidad de evaluate().
