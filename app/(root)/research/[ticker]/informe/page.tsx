@@ -10,6 +10,7 @@ import { getResearchValuationWorkspace } from '@/lib/actions/research.actions';
 import { getValuationSummaries } from '@/lib/actions/valuation-summary.actions';
 import { engineRangeFrom, getAnalystReport, getOwnConsensus, getPublishedThesis, type ReportInputs } from '@/lib/research/analyst-report';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { todayLocal } from '@/lib/format';
 import { getKeyStats } from '@/lib/research/key-stats';
 import { getSotp } from '@/lib/research/sotp';
 import { getThesisV2 } from '@/lib/research/thesis-v2';
@@ -63,7 +64,7 @@ export default async function InformePage({ params }: { params: Promise<{ ticker
       impliedGrowth: impliedGrowthText(valuation?.implied_growth, locale),
     },
     consensus,
-    today: new Date().toISOString().slice(0, 10),
+    today: todayLocal(),
   };
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-3">
