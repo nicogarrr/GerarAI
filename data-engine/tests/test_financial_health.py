@@ -146,5 +146,23 @@ def test_formulas_shown_on_ficha_use_spanish_labels():
     )
     leaks = [f for f in formulas if english.search(f)]
     assert leaks == []
-    assert any("Beneficio bruto(t) / Ventas(t)" in f for f in formulas)
-    assert any("Emisión de acciones ordinarias(t) = 0" in f for f in formulas)
+    # Redacción en llano (ficha ASTS): sin notación (t)/(t-1); cada señal
+    # dice qué suma el punto.
+    assert all("(t)" not in f and "(t-1)" not in f for f in formulas[:-1])
+    assert all(f.startswith("Suma 1 punto") for f in formulas[:-1])
+
+
+def test_early_revenue_context_for_altman_and_piotroski():
+    """ASTS: factura algo (no es pre_revenue) pero ventas << activos.
+    Piotroski/Altman se calculan CON contexto, no como quiebra inminente."""
+    facts = [replace(f, value=6) if f.metric == "revenue" and f.year == 2025 else f for f in sample()]
+    facts = [replace(f, value=4) if f.metric == "revenue" and f.year == 2024 else f for f in facts]
+    out = calc(facts)
+    assert out["context"] == "early_revenue"
+    assert out["altman"]["context"] == "early_revenue"
+    assert "sin ingresos relevantes" in out["notice"]
+    # Empresa madura de la muestra: sin contexto.
+    assert "context" not in calc()
+    # Sin hecho de ventas no se etiqueta (puede ser hueco de ingesta).
+    sin_ventas = calc([f for f in sample() if f.metric != "revenue"])
+    assert "context" not in sin_ventas
