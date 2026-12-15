@@ -78,11 +78,11 @@ export default function TextSizeForm({
   };
 
   const busy = saving || pending;
-  const sampleClass: Record<TextSize, string> = {
-    pequena: 'text-sm',
-    normal: 'text-base',
-    grande: 'text-lg',
-    'muy-grande': 'text-xl',
+  const samples: Record<TextSize, { className: string; label: string }> = {
+    pequena: { className: 'text-sm', label: t('settings.textSize.options.pequena') },
+    normal: { className: 'text-base', label: t('settings.textSize.options.normal') },
+    grande: { className: 'text-lg', label: t('settings.textSize.options.grande') },
+    'muy-grande': { className: 'text-xl', label: t('settings.textSize.options.muy-grande') },
   };
   return (
     <div data-testid="text-size-form" className="min-w-0">
@@ -102,8 +102,8 @@ export default function TextSizeForm({
               ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-teal-400 bg-teal-400/10 px-4 py-3 text-left font-medium text-teal-200 sm:w-auto sm:flex-1'
               : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-4 py-3 text-left text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1'}
           >
-            <span className={`block font-medium ${sampleClass[size]}`}>
-              {t(`settings.textSize.options.${size}`)}
+            <span className={`block font-medium ${samples[size].className}`}>
+              {samples[size].label}
             </span>
           </button>
         ))}
