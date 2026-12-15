@@ -130,6 +130,26 @@ describe('/api/readiness: proxy público de /health/ready', () => {
         expect((await res.json()).status).toBe('degraded');
     });
 
+    it.each(['degraded:quota', 'degraded:quota_unverified'])(
+        'conserva el estado de cuota explícito %s del LLM sin decir que el motor no responde',
+        async (llm) => {
+            fetchMock.mockResolvedValueOnce(upstream(200, { status: 'degraded', checks: { ...CHECKS_OK, llm } }));
+            const res = await GET();
+            expect(res.status).toBe(200);
+            expect(await res.json()).toEqual({ status: 'degraded', checks: { ...CHECKS_OK, llm } });
+        },
+    );
+
+    it('no acepta estados de cuota nuevos ni los aplica a otros componentes', async () => {
+        fetchMock.mockResolvedValueOnce(upstream(200, {
+            status: 'degraded', checks: { ...CHECKS_OK, llm: 'degraded:not_on_allowlist', redis: 'degraded:quota' },
+        }));
+        const res = await GET();
+        expect(await res.json()).toEqual({
+            status: 'degraded', checks: { ...CHECKS_OK, llm: 'error:unknown', redis: 'error:unknown' },
+        });
+    });
+
     it('anti-amplificación A14: peticiones repetidas en 5 s no re-sondean el backend', async () => {
         fetchMock.mockResolvedValueOnce(upstream(200, { status: 'ready', checks: CHECKS_OK }));
         const [a, b] = await Promise.all([GET(), GET()]);
