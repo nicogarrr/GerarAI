@@ -704,3 +704,13 @@ def test_select_canonical_cap_fact_readonly_matches_canonical_rule():
     old_derived = row(900, (TODAY - timedelta(days=120)).isoformat(), reported=False, source="derived")
     assert select_canonical_cap_fact([stale, old_derived], today=TODAY) is stale
     assert select_canonical_cap_fact([], today=TODAY) is None
+
+
+def test_market_cap_uses_latest_price_at_or_before_requested_date(db):
+    from app.services.derived_market_cap_service import _latest_price
+
+    company = _company(db)
+    _price(db, company, 50, TODAY - timedelta(days=1))
+    _price(db, company, 100, TODAY + timedelta(days=1))
+    db.flush()
+    assert _latest_price(db, company, today=TODAY).close == Decimal("50")

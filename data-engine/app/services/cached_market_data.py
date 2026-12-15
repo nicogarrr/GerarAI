@@ -7,6 +7,7 @@ Expected cache hit rate >70% for repeated requests.
 from __future__ import annotations
 
 import logging
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -26,12 +27,12 @@ logger = logging.getLogger(__name__)
 class CachedMarketDataService:
     """Service for cached market data queries."""
     
-    @cached(prefix=f"{MARKET_DATA_PREFIX}:price", ttl=MARKET_DATA_TTL, category="market_data")
+    @cached(prefix=f"{MARKET_DATA_PREFIX}:verified-unit:price", ttl=MARKET_DATA_TTL, category="market_data")
     def get_latest_price(self, db: Session, company_id: int) -> dict[str, Any] | None:
         """Obtiene el precio mas reciente de una compania con cache de 5 minutos."""
         price = db.scalar(
             select(MarketPrice)
-            .where(MarketPrice.company_id == company_id)
+            .where(MarketPrice.company_id == company_id, MarketPrice.date <= date.today())
             .order_by(MarketPrice.date.desc())
             .limit(1)
         )
@@ -42,11 +43,11 @@ class CachedMarketDataService:
             "company_id": price.company_id,
             "price": float(price.close),
             "as_of": price.date.isoformat(),
-            "currency": price.quote_currency or "USD",
+            "currency": price.quote_currency or None,
             "source": price.source,
         }
     
-    @cached(prefix=f"{MARKET_DATA_PREFIX}:prices_batch", ttl=MARKET_DATA_TTL, category="market_data")
+    @cached(prefix=f"{MARKET_DATA_PREFIX}:verified-unit:prices_batch", ttl=MARKET_DATA_TTL, category="market_data")
     def get_prices_batch(self, db: Session, company_ids: tuple[int, ...]) -> dict[int, dict[str, Any]]:
         """Obtiene precios en lote para multiples companias con cache."""
         if not company_ids:
@@ -60,7 +61,7 @@ class CachedMarketDataService:
                 MarketPrice.company_id,
                 func.max(MarketPrice.date).label("max_date")
             )
-            .where(MarketPrice.company_id.in_(company_ids))
+            .where(MarketPrice.company_id.in_(company_ids), MarketPrice.date <= date.today())
             .group_by(MarketPrice.company_id)
             .subquery()
         )
@@ -80,13 +81,13 @@ class CachedMarketDataService:
                 "company_id": price.company_id,
                 "price": float(price.close),
                 "as_of": price.date.isoformat(),
-                "currency": price.quote_currency or "USD",
+                "currency": price.quote_currency or None,
                 "source": price.source,
             }
         
         return result
     
-    @cached(prefix=f"{MARKET_DATA_PREFIX}:quote", ttl=MARKET_DATA_TTL, category="market_data")
+    @cached(prefix=f"{MARKET_DATA_PREFIX}:verified-unit:quote", ttl=MARKET_DATA_TTL, category="market_data")
     def get_quote(self, db: Session, symbol: str) -> dict[str, Any] | None:
         """Obtiene quote de un simbolo con cache."""
         company = db.scalar(select(Company).where(Company.ticker == symbol))
@@ -104,20 +105,19 @@ class CachedMarketDataService:
             **price_data,
         }
     
-    @cached(prefix=f"{MARKET_DATA_PREFIX}:history", ttl=MARKET_DATA_TTL, category="market_data")
+    @cached(prefix=f"{MARKET_DATA_PREFIX}:verified-unit:history", ttl=MARKET_DATA_TTL, category="market_data")
     def get_price_history(
         self, db: Session, company_id: int, days: int = 30
     ) -> list[dict[str, Any]]:
         """Obtiene historia de precios con cache."""
-        from datetime import date, timedelta
-        
-        cutoff = date.today() - timedelta(days=days)
+        today = date.today()
+        cutoff = today - timedelta(days=days)
         
         prices = db.scalars(
             select(MarketPrice)
             .where(
                 MarketPrice.company_id == company_id,
-                MarketPrice.date >= cutoff
+                MarketPrice.date.between(cutoff, today)
             )
             .order_by(MarketPrice.date.desc())
         ).all()
@@ -126,7 +126,7 @@ class CachedMarketDataService:
             {
                 "as_of": price.date.isoformat(),
                 "price": float(price.close),
-                "currency": price.quote_currency or "USD",
+                "currency": price.quote_currency or None,
                 "source": price.source,
             }
             for price in prices

@@ -92,7 +92,7 @@ def _latest_price(db: Session, company: Company, *, today: date) -> MarketPrice 
         .where(
             MarketPrice.company_id == company.id,
             MarketPrice.close > 0,
-            MarketPrice.date >= today - MAX_PRICE_AGE,
+            MarketPrice.date.between(today - MAX_PRICE_AGE, today),
         )
         .order_by(MarketPrice.date.desc())
         .limit(1)
