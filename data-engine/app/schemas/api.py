@@ -508,6 +508,18 @@ class ClaimEvidenceOut(BaseModel):
     confidence: Decimal
     source_tier: str
     created_at: datetime
+    # Trazabilidad real de la pieza (la UI ya los esperaba y nunca llegaban):
+    # título/fecha de publicación del documento, periodo y divisa de la cifra.
+    # None = no consta; nunca se infiere de created_at ni de la cita.
+    document_title: str | None = None
+    document_published_at: datetime | None = None
+    period: str | None = None
+    currency: str | None = None
+    # Núcleo solo con cita exacta + fecha del documento; el resto sale
+    # marcado sin verificar y fuera del núcleo.
+    verification: str = "sin_verificar"
+    core: bool = False
+    missing: list[str] = Field(default_factory=list)
 
 
 class ClaimCreate(BaseModel):

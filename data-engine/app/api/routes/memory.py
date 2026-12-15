@@ -33,6 +33,7 @@ from app.schemas import (
     ThesisSectionCreate,
     ThesisSectionOut,
 )
+from app.services.claim_scope import live_claims
 from app.services.company_resolver import resolve_company
 from app.services.review_alert_service import ReviewAlertService
 from app.services.review_copy import claim_status_label
@@ -119,29 +120,149 @@ def _resolve_company_id(db: Session, ticker: str | None, company_id: int | None)
     return company.id
 
 
+def _evidence_out(
+    db: Session, evidence: ClaimEvidence, documents: dict[int, Document]
+) -> ClaimEvidenceOut:
+    """Evidencia con trazabilidad real y marca de núcleo.
+
+    Núcleo solo con cita exacta + fecha de publicación del documento;
+    cualquier otra pieza sale ``sin_verificar`` y fuera del núcleo, con
+    lo que falta listado. La fecha sale del documento (o de la registrada
+    al generarla, p. ej. el ``filed`` del filing), nunca de ``created_at``.
+    """
+    metadata = evidence.metadata_ if isinstance(evidence.metadata_, dict) else {}
+    document = documents.get(evidence.document_id) if evidence.document_id else None
+    if document is None and evidence.document_id:
+        document = db.get(Document, evidence.document_id)
+        if document is not None:
+            documents[document.id] = document
+    published_at = document.published_at if document else None
+    if published_at is None and metadata.get("document_published_at"):
+        try:
+            published_at = datetime.fromisoformat(str(metadata["document_published_at"]))
+        except ValueError:
+            published_at = None
+    missing: list[str] = []
+    if not (evidence.quote or "").strip():
+        missing.append("cita_exacta")
+    if published_at is None:
+        missing.append("fecha_documento")
+    core = not missing
+    return ClaimEvidenceOut(
+        id=evidence.id,
+        claim_id=evidence.claim_id,
+        document_id=evidence.document_id,
+        document_chunk_id=evidence.document_chunk_id,
+        source_url=evidence.source_url or (document.source_url if document else None),
+        evidence_type=evidence.evidence_type,
+        summary=evidence.summary,
+        quote=evidence.quote,
+        confidence=evidence.confidence,
+        source_tier=evidence.source_tier,
+        created_at=evidence.created_at,
+        document_title=(document.title if document else metadata.get("document_title")),
+        document_published_at=published_at,
+        period=metadata.get("period"),
+        currency=metadata.get("currency"),
+        verification="verificada" if core else "sin_verificar",
+        core=core,
+        missing=missing,
+    )
+
+
+def _claim_out(db: Session, claim: Claim, documents: dict[int, Document]) -> ClaimOut:
+    return ClaimOut(
+        id=claim.id,
+        company_id=claim.company_id,
+        thesis_version_id=claim.thesis_version_id,
+        statement=claim.statement,
+        claim_type=claim.claim_type,
+        status=claim.status,
+        confidence=claim.confidence,
+        materiality_score=claim.materiality_score,
+        source_quality=claim.source_quality,
+        created_by=claim.created_by,
+        last_reviewed_at=claim.last_reviewed_at,
+        evidence=[_evidence_out(db, item, documents) for item in (claim.evidence or [])],
+        created_at=claim.created_at,
+    )
+
+
+def _claims_out(db: Session, claims: list[Claim]) -> list[ClaimOut]:
+    document_ids = {
+        item.document_id
+        for claim in claims
+        for item in (claim.evidence or [])
+        if item.document_id
+    }
+    documents = (
+        {doc.id: doc for doc in db.scalars(select(Document).where(Document.id.in_(document_ids)))}
+        if document_ids
+        else {}
+    )
+    return [_claim_out(db, claim, documents) for claim in claims]
+
+
 @router.get("/claims", response_model=list[ClaimOut])
 def list_claims(
     ticker: str | None = None,
     status: str | None = None,
+    include_superseded: bool = False,
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
-) -> list[Claim]:
+) -> list[ClaimOut]:
     if status:
         _require_enum(status, _CLAIM_STATUSES, "claim status")
-    statement = select(Claim).options(selectinload(Claim.evidence))
     if ticker:
         company = _company_by_ticker(db, ticker)
-        statement = statement.where(Claim.company_id == company.id)
+        if include_superseded or status == "superseded":
+            statement = (
+                select(Claim)
+                .options(selectinload(Claim.evidence))
+                .where(Claim.company_id == company.id)
+            )
+            if status:
+                statement = statement.where(Claim.status == status)
+            claims = list(
+                db.scalars(statement.order_by(desc(Claim.created_at))).all()
+            )
+        else:
+            # Solo las afirmaciones vivas (última versión + manuales sin
+            # tesis): antes salían las de todas las versiones y la ficha
+            # enseñaba 100 afirmaciones = 5 datos x 20 versiones (ASTS).
+            claims = live_claims(db, company)
+            if status:
+                claims = [claim for claim in claims if claim.status == status]
+        # Dedup por texto normalizado: la misma afirmación repetida cuenta
+        # una vez, quedándose con la copia con más evidencia (y más nueva).
+        best: dict[str, Claim] = {}
+        order: list[str] = []
+        for claim in claims:
+            key = re.sub(r"[^a-z0-9]+", " ", claim.statement.lower()).strip()
+            current = best.get(key)
+            if current is None:
+                best[key] = claim
+                order.append(key)
+            elif (len(claim.evidence or []), claim.id) > (
+                len(current.evidence or []),
+                current.id,
+            ):
+                best[key] = claim
+        deduped = [best[key] for key in order]
+        start = (page - 1) * limit
+        return _claims_out(db, deduped[start : start + limit])
+    statement = select(Claim).options(selectinload(Claim.evidence))
     if status:
         statement = statement.where(Claim.status == status)
-    return list(
+    claims = list(
         db.scalars(
             statement.order_by(desc(Claim.created_at))
             .offset((page - 1) * limit)
             .limit(limit)
         ).all()
     )
+    return _claims_out(db, claims)
 
 
 @router.post("/claims", response_model=ClaimOut)
@@ -178,19 +299,19 @@ def create_claim(payload: ClaimCreate, db: Session = Depends(get_db)) -> Claim:
 
 
 @router.get("/claims/{claim_id}", response_model=ClaimOut)
-def get_claim(claim_id: int, db: Session = Depends(get_db)) -> Claim:
+def get_claim(claim_id: int, db: Session = Depends(get_db)) -> ClaimOut:
     claim = db.scalar(
         select(Claim).options(selectinload(Claim.evidence)).where(Claim.id == claim_id)
     )
     if not claim:
         raise HTTPException(status_code=404, detail="Claim not found")
-    return claim
+    return _claims_out(db, [claim])[0]
 
 
 @router.post("/claims/{claim_id}/evidence", response_model=ClaimEvidenceOut)
 def add_claim_evidence(
     claim_id: int, payload: ClaimEvidenceCreate, db: Session = Depends(get_db)
-) -> ClaimEvidence:
+) -> ClaimEvidenceOut:
     claim = db.get(Claim, claim_id)
     if not claim:
         raise HTTPException(status_code=404, detail="Claim not found")
@@ -214,6 +335,14 @@ def add_claim_evidence(
         document.source_url if document else payload.source_url,
     ).key
 
+    # Núcleo solo con cita exacta + fecha de publicación del documento;
+    # sin eso la pieza queda marcada sin verificar y fuera del núcleo.
+    missing: list[str] = []
+    if not (payload.quote or "").strip():
+        missing.append("cita_exacta")
+    if document is None or document.published_at is None:
+        missing.append("fecha_documento")
+    core = not missing
     evidence = ClaimEvidence(
         claim_id=claim.id,
         document_id=payload.document_id,
@@ -224,7 +353,18 @@ def add_claim_evidence(
         quote=payload.quote,
         confidence=payload.confidence,
         source_tier=source_tier,
-        metadata_={"source_tier_assigned_by": "backend"},
+        metadata_={
+            "source_tier_assigned_by": "backend",
+            "verification": "verificada" if core else "sin_verificar",
+            "core": core,
+            "missing": missing,
+            "document_title": document.title if document else None,
+            "document_published_at": (
+                document.published_at.isoformat()
+                if document and document.published_at
+                else None
+            ),
+        },
     )
     relation_status = {
         "contradicts": "contradicted",
@@ -258,17 +398,23 @@ def add_claim_evidence(
             claim_id=claim.id,
             metadata={"manual_evidence": True, "source_tier": source_tier},
         )
-    elif payload.evidence_type == "supports" and claim.status in {
-        "unverified",
-        "uncertain",
-    }:
+    elif (
+        payload.evidence_type == "supports"
+        and core
+        and claim.status in {
+            "unverified",
+            "uncertain",
+        }
+    ):
+        # Solo la evidencia núcleo (cita exacta + fecha) respalda la
+        # afirmación; una pieza sin verificar no la promueve.
         claim.status = "supported"
     claim.last_reviewed_at = datetime.now(UTC)
 
     db.add(evidence)
     db.commit()
     db.refresh(evidence)
-    return evidence
+    return _evidence_out(db, evidence, {})
 
 
 # «Qué ha cambiado» solo muestra cambios con relación fiable con la tesis.

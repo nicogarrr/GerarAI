@@ -1216,30 +1216,65 @@ class ThesisService:
         news_items: list[dict] | None = None,
         include_price: bool = True,
     ) -> str:
-        documents = list(
-            db.execute(
-                select(Document.id, Document.checksum, Document.updated_at)
-                .where(
-                    Document.company_id == company.id,
-                    *tenant_filters(db, Document),
+        # Identidad = contenido, nunca la fila: sin ids ni updated_at.
+        # Re-ingerir el mismo filing/hecho crea filas nuevas o toca
+        # updated_at; con ids en la huella eso solo versionaba la tesis
+        # con el mismo resumen (ASTS v52-v75). Duplicados cuentan una vez.
+        documents = sorted(
+            {
+                checksum
+                or "|".join(
+                    str(part or "")
+                    for part in (
+                        title,
+                        source_type,
+                        source_url,
+                        published_at.isoformat() if published_at else None,
+                    )
                 )
-                .order_by(Document.id)
-            ).all()
+                for checksum, title, source_type, source_url, published_at in db.execute(
+                    select(
+                        Document.checksum,
+                        Document.title,
+                        Document.source_type,
+                        Document.source_url,
+                        Document.published_at,
+                    ).where(
+                        Document.company_id == company.id,
+                        *tenant_filters(db, Document),
+                    )
+                ).all()
+            }
         )
-        facts = list(
-            db.execute(
-                select(
-                    FinancialFact.id,
-                    FinancialFact.metric,
-                    FinancialFact.period,
-                    FinancialFact.value,
+        facts = sorted(
+            {
+                "|".join(
+                    str(part if part is not None else "")
+                    for part in (
+                        metric,
+                        period,
+                        value,
+                        unit,
+                        is_reported,
+                        source_type,
+                        filed,
+                    )
                 )
-                .where(
-                    FinancialFact.company_id == company.id,
-                    *tenant_filters(db, FinancialFact),
-                )
-                .order_by(FinancialFact.id)
-            ).all()
+                for metric, period, value, unit, is_reported, source_type, filed in db.execute(
+                    select(
+                        FinancialFact.metric,
+                        FinancialFact.period,
+                        FinancialFact.value,
+                        FinancialFact.unit,
+                        FinancialFact.is_reported,
+                        FinancialFact.source_type,
+                        FinancialFact.filed,
+                    ).where(
+                        FinancialFact.company_id == company.id,
+                        *tenant_filters(db, FinancialFact),
+                    )
+                ).all()
+            }
         )
         market_price = db.scalar(
             select(MarketPrice)
@@ -1248,8 +1283,8 @@ class ThesisService:
             .limit(1)
         )
         payload = {
-            "documents": [f"{d.id}:{d.checksum or d.updated_at.isoformat()}" for d in documents],
-            "facts": [f"{f.id}:{f.metric}:{f.period}:{f.value}" for f in facts],
+            "documents": documents,
+            "facts": facts,
             "market_price": (
                 (f"{market_price.date.isoformat()}:{market_price.close}" if market_price else None)
                 if include_price
@@ -1281,10 +1316,12 @@ class ThesisService:
             # noticia (id, titular integro, fecha con su procedencia, medio y
             # url): una correccion de atribucion tambien regenera la narrativa.
             "news": sorted(
-                f"{item.get('id')}:{item.get('source_headline') or item.get('title') or ''}"
-                f":{item.get('date') or ''}:{item.get('date_source') or ''}"
-                f":{item.get('source') or ''}:{item.get('url') or ''}"
-                for item in (news_items or [])
+                {
+                    f"{item.get('source_headline') or item.get('title') or ''}"
+                    f":{item.get('date') or ''}:{item.get('date_source') or ''}"
+                    f":{item.get('source') or ''}:{item.get('url') or ''}"
+                    for item in (news_items or [])
+                }
             ),
         }
         raw = json.dumps(payload, sort_keys=True, default=str)
@@ -1847,6 +1884,62 @@ class ThesisService:
             )
         if evidence_degraded:
             valuation_basis["evidence_degraded"] = True
+        rating = self._rating(
+            valuation.get("margin_of_safety"),
+            audit.passed,
+            valuation.get("status"),
+            publishable,
+        )
+        # Puerta de contenido: sin force, una regeneración cuyo contenido
+        # visible es idéntico a la última versión NO crea versión nueva
+        # (ASTS v52-v75 con el mismo resumen y las mismas 5 afirmaciones).
+        # La huella ya es por contenido; esta puerta cubre lo que la huella
+        # no ve (precio que se mueve sin cambiar resumen/valores/rating,
+        # re-ingestas con otra procedencia). El force explícito sí versiona:
+        # es una decisión humana registrada, no ruido automático.
+        if previous is not None and not force_new_version:
+            previous_claims = sorted(
+                set(
+                    db.scalars(
+                        select(Claim.statement).where(
+                            Claim.company_id == company.id,
+                            Claim.thesis_version_id == previous.id,
+                        )
+                    ).all()
+                )
+            )
+            new_claims = sorted(
+                {
+                    str(payload.get("claim") or "").strip()
+                    for payload in claims
+                    if payload.get("material", True)
+                    and str(payload.get("claim") or "").strip()
+                }
+            )
+            same_content = (
+                previous.executive_summary == summary
+                and previous.status == status
+                and previous.rating == rating
+                and previous.bear_value == _dec(valuation.get("bear_value"))
+                and previous.base_value == _dec(valuation.get("base_value"))
+                and previous.bull_value == _dec(valuation.get("bull_value"))
+                and previous.expected_value == _dec(valuation.get("expected_value"))
+                and previous.margin_of_safety == _dec(valuation.get("margin_of_safety"))
+                and (previous.hypothesis or None) == (hypothesis or None)
+                and (previous.catalysts or None) == (catalysts or None)
+                and (previous.invalidation_criteria or None) == (invalidation or None)
+                and (previous.scenario_probabilities or None)
+                == (scenario_probabilities or None)
+                and (previous.narrative_sections or None) == (narrative_sections or None)
+                and previous_claims == new_claims
+            )
+            if same_content:
+                if savepoint is not None and savepoint.is_active:
+                    savepoint.rollback()
+                previous.updated_at = datetime.now(UTC)
+                self._stamp_research_cache(db, company, previous)
+                db.flush()
+                return previous
         _phase("persist_thesis")
         thesis = ThesisVersion(
             company_id=company.id,
@@ -1854,12 +1947,7 @@ class ThesisService:
             status=status,
             thesis_markdown=thesis_markdown,
             executive_summary=summary,
-            rating=self._rating(
-                valuation.get("margin_of_safety"),
-                audit.passed,
-                valuation.get("status"),
-                publishable,
-            ),
+            rating=rating,
             current_price=_dec(valuation.get("current_price")),
             bear_value=_dec(valuation.get("bear_value")),
             base_value=_dec(valuation.get("base_value")),
@@ -1953,14 +2041,40 @@ class ThesisService:
         thesis: ThesisVersion,
         claims: list[dict],
     ) -> None:
+        seen: set[tuple[str, str]] = set()
+        documents: dict[int, Document | None] = {}
         for payload in claims:
             if not payload.get("material", True):
                 continue
             statement = str(payload.get("claim") or "").strip()
             if not statement:
                 continue
+            # Dedup en origen: la misma afirmación (texto + tipo) entra una
+            # vez por versión, aunque dos métricas la redacten igual.
+            dedup_key = (statement, str(payload.get("predicate") or "generated_thesis"))
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
             source_id = payload.get("source_id")
             source_type = str(payload.get("source_type") or "unknown")
+            document = None
+            if source_id:
+                if int(source_id) not in documents:
+                    documents[int(source_id)] = db.get(Document, int(source_id))
+                document = documents[int(source_id)]
+            # Evidencia núcleo solo con cita exacta + fecha del documento.
+            # La automática no tiene cita literal del filing (no se fabrica):
+            # se marca sin verificar y fuera del núcleo, con la fecha real
+            # que sí consta (publicación del documento o filed del hecho).
+            document_date = None
+            if document is not None and document.published_at is not None:
+                document_date = document.published_at.isoformat()
+            elif payload.get("filed"):
+                document_date = str(payload["filed"])
+            evidence_missing = ["cita_exacta"]
+            if not document_date:
+                evidence_missing.append("fecha_documento")
+            evidence_core = not evidence_missing
             claim = Claim(
                 company_id=company.id,
                 thesis_version_id=thesis.id,
@@ -1980,6 +2094,9 @@ class ThesisService:
                     # Cifra, metrica y periodo del claim: permiten avisar luego
                     # de que el hecho vivo cambio (claim_drift), sin tocar la tesis.
                     **claim_drift_metadata(payload),
+                    "evidence_verification": "verificada" if evidence_core else "sin_verificar",
+                    "evidence_core": evidence_core,
+                    "evidence_missing": evidence_missing,
                 },
             )
             conflict = _revenue_series_conflict(db, company.id, payload)
@@ -1991,15 +2108,31 @@ class ThesisService:
             db.add(claim)
             db.flush()
             if source_id:
+                unit = str(payload.get("unit") or "").strip().upper()
                 db.add(
                     ClaimEvidence(
                         claim_id=claim.id,
                         document_id=int(source_id),
+                        source_url=document.source_url if document else None,
                         evidence_type="supports",
                         summary=f"Generado desde la fuente {source_type}.",
+                        # Sin cita literal registrada: quote queda a None y
+                        # la pieza se declara sin verificar fuera del núcleo.
+                        quote=None,
                         confidence=claim.confidence,
                         source_tier=classify_source(source_type).key,
-                        metadata_={"automatic": True, "generator": PROMPT_VERSION},
+                        metadata_={
+                            "automatic": True,
+                            "generator": PROMPT_VERSION,
+                            "verification": "verificada" if evidence_core else "sin_verificar",
+                            "core": evidence_core,
+                            "missing": evidence_missing,
+                            "document_title": document.title if document else None,
+                            "document_published_at": document_date,
+                            "period": payload.get("period"),
+                            "currency": unit if len(unit) == 3 and unit.isalpha() else None,
+                            "accession_number": payload.get("accession_number"),
+                        },
                     )
                 )
 
@@ -2920,6 +3053,10 @@ class ThesisService:
                     if metric in {"revenue", "free_cash_flow", "shares_diluted"}
                     else "medium",
                     "verification_state": "reported" if fact.is_reported else "derived",
+                    # Fecha de publicación del filing y accession: la fecha
+                    # real de la evidencia, no la de ingesta/generación.
+                    "filed": fact.filed.isoformat() if getattr(fact, "filed", None) else None,
+                    "accession_number": getattr(fact, "accession_number", None),
                 }
             )
             if not fact.is_reported:

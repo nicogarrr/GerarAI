@@ -359,6 +359,11 @@ export type ResearchClaimEvidence = {
   document_published_at?: string | null;
   period?: string | null;
   currency?: string | null;
+  // Núcleo solo con cita exacta + fecha del documento; el resto llega
+  // marcado sin verificar y fuera del núcleo, con lo que falta.
+  verification?: string | null;
+  core?: boolean | null;
+  missing?: string[] | null;
 };
 
 type ResearchClaim = {
