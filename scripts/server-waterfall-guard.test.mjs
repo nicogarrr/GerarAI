@@ -38,8 +38,8 @@ function assertWatchlistParallelStreaming(watchlist) {
     const basicsStart = watchlist.indexOf("const basicsPromises = pageItems.map(");
     assert.ok(datedStart < basicsStart && monitorStart < basicsStart && basicsStart < join, 'los tres lanzamientos deben preceder a la espera acotada');
     assert.doesNotMatch(watchlist.slice(second, basicsStart), /await\s/);
-    // Default/symbol order streams monitor decorations. Every explicit metric
-    // sort (including earnings) still joins the same already-started monitor.
+    // IAW-03: only monitor-dependent sorts wait for the monitor. Others
+    // keep their ordering and stream monitor decorations from the same read.
     assert.match(watchlist, /const metricSort = sort !== 'added' && sort !== 'symbol';/);
     assert.match(watchlist, /case 'earnings': return stock\.monitor\?\.next_earnings_date \?\? null;/);
     assert.match(watchlist, /const allBasics = Promise\.all\(basicsPromises\);/);
@@ -47,13 +47,16 @@ function assertWatchlistParallelStreaming(watchlist) {
     // (boundedSlot/withinBudget acotan la espera, no la lectura).
     assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[/);
     assert.match(watchlist, /metricSort \? boundedSlot\(datedChangesPromise\)/);
-    assert.match(watchlist, /metricSort \? boundedSlot\(monitorPromise\)/);
+    assert.match(watchlist, /const monitorSort = \['fairValue', 'ret1m', 'ret1y', 'range52w', 'earnings'\]\.includes\(sort\);/);
+    assert.match(watchlist, /monitorSort \? readMonitorSlot\(monitorPromise\) : Promise\.resolve/);
+    assert.match(watchlist, /async function readMonitorSlot[^\n]*\{[\s\S]*?return await boundedSlot\(promise, WATCHLIST_MONITOR_TIMEOUT_MS \+ 500\)/);
+    assert.match(watchlist, /render\(await readMonitorSlot\(promise\)\)/);
     assert.match(watchlist, /metricSort \? withinBudget\(allBasics, 4000\)/);
     assert.match(watchlist, /<BasicsRowStream promise=\{basicsPromises\[index\]\} render=\{row\}/);
-    assert.match(watchlist, /<MonitorStockStream promise=\{monitorPromise\} render=\{render\}/);
+    assert.match(watchlist, /monitorSort \? render\(monitorData\) : <Suspense fallback=\{fallback\}><MonitorStockStream promise=\{monitorPromise\} render=\{render\}/);
 }
 
-test('watchlist starts shared reads in parallel, streams default order and awaits monitor for metric sorts', () => {
+test('watchlist starts shared reads in parallel, streams independent sorts and awaits monitor for dependent sorts', () => {
     assertWatchlistParallelStreaming(watchlist);
 });
 
@@ -61,7 +64,11 @@ test('waterfall guard rejects monitor and sorting regressions', () => {
     const mutants = [
         watchlist.replace('const datedChangesPromise = fetchDatedChanges(', 'const datedChangesPromise = await fetchDatedChanges('),
         watchlist.replace('const wholeListMonitorPromise = getWatchlistMonitor(', 'const wholeListMonitorPromise = await getWatchlistMonitor('),
-        watchlist.replace('metricSort ? boundedSlot(monitorPromise)', 'true ? boundedSlot(monitorPromise)'),
+        watchlist.replace('monitorSort ? readMonitorSlot(monitorPromise)', 'true ? readMonitorSlot(monitorPromise)'),
+        watchlist.replace('monitorSort ? readMonitorSlot(monitorPromise)', 'metricSort ? readMonitorSlot(monitorPromise)'),
+        watchlist.replace("'range52w', 'earnings'].includes(sort)", "'range52w'].includes(sort)"),
+        watchlist.replace('boundedSlot(promise, WATCHLIST_MONITOR_TIMEOUT_MS + 500)', 'boundedSlot(promise)'),
+        watchlist.replace('render(await readMonitorSlot(promise))', 'render(await boundedSlot(promise))'),
         watchlist.replace('const allBasics = Promise.all(basicsPromises);', 'const allBasics = await Promise.all(basicsPromises);'),
         watchlist.replace('metricSort ? withinBudget(allBasics, 4000)', 'true ? withinBudget(allBasics, 4000)'),
         watchlist.replace('promise={basicsPromises[index]}', 'promise={basicsPromises[0]}'),

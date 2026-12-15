@@ -222,15 +222,16 @@ async function ThesisCoverageStream({ promise, retryHref, t }: {
 }
 
 type MonitorData = Awaited<ReturnType<typeof getWatchlistMonitor>>;
+
+async function readMonitorSlot(promise: Promise<MonitorData>): Promise<MonitorData> {
+    // Match the read budget plus delivery margin. A row's 3-second cutoff
+    // would turn a valid monitor response at 4–7 seconds into a false no-data state.
+    return await boundedSlot(promise, WATCHLIST_MONITOR_TIMEOUT_MS + 500)
+        ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] };
+}
+
 async function MonitorStockStream({ promise, render }: { promise: Promise<MonitorData>; render: (data: MonitorData) => ReactNode }) {
-    // El slot espera lo que la propia lectura del monitor puede tardar
-    // (WATCHLIST_MONITOR_TIMEOUT_MS) más un margen de entrega: cortarlo al
-    // presupuesto de fila (3 s) declaraba «valoración no disponible» y
-    // dejaba el valor justo vacío aunque el backend respondiera bien a
-    // los 4-7 s en frío (retest 15-dic). Pasado ese plazo sí pinta su
-    // parcial «no disponible» en vez de «—»/cargando sin fin.
-    const data = await boundedSlot(promise, WATCHLIST_MONITOR_TIMEOUT_MS + 500);
-    return <>{render(data ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] } as MonitorData)}</>;
+    return <>{render(await readMonitorSlot(promise))}</>;
 }
 
 async function DatedValuationGrid({ stocks, promise, render }: { stocks: WatchlistStock[]; promise: Promise<DatedMap>; render: (stocks: WatchlistStock[]) => ReactNode }) {
@@ -305,6 +306,7 @@ export default async function WatchlistPage({
     // Ordenar por métrica exige cotizar TODA la lista, no solo la página
     // visible: es una acción explícita del usuario y el coste se asume aquí.
     const metricSort = sort !== 'added' && sort !== 'symbol';
+    const monitorSort = ['fairValue', 'ret1m', 'ret1y', 'range52w', 'earnings'].includes(sort);
     // Monitor de la lista entera lanzado ya: sirve al resumen y, en el orden
     // por defecto, a agrupar ANTES del primer pintado las filas sin
     // valoración al final (móvil 14-dic: primeras filas «sin datos» con
@@ -425,14 +427,12 @@ export default async function WatchlistPage({
     // Por alta o símbolo el orden ya se conoce. Con orden por métrica
     // hacen falta todos los datos antes de ordenar y paginar.
     const allBasics = Promise.all(basicsPromises);
-    // Con orden por métrica estas lecturas bloquean el documento: acotadas
-    // al presupuesto de slot (basics a su aborto de 4 s) con parcial
-    // honesto —sin cierre datado, monitor no disponible, basics ausentes y
-    // los N/D al final al ordenar— en vez de esperar al reintento más
-    // largo (~17 s de página en blanco percibida como carga eterna).
+    // Only sorts using the monitor wait for it. Other sorts use the already
+    // ordered rows and stream the monitor's cells without moving those rows.
+    // Prices and company basics retain their own shorter budgets.
     const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
         metricSort ? boundedSlot(datedChangesPromise).then((dated) => dated ?? {}) : Promise.resolve({} as DatedMap),
-        metricSort ? boundedSlot(monitorPromise).then((data) => data ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] } as MonitorData) : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
+        monitorSort ? readMonitorSlot(monitorPromise) : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
         metricSort ? withinBudget(allBasics, 4000).then(result => result.value) : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
@@ -593,7 +593,7 @@ export default async function WatchlistPage({
         const summaryParams = { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear, ranked: rankSummary.ranked, total: watchlistItems.length, covered, unranked };
         return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{unranked > 0 ? t('watchlist.page.fairValue.summaryUnranked', summaryParams) : t('watchlist.page.fairValue.summary', summaryParams)}</p> : rankSummarySlot;
     };
-    const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
+    const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => monitorSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
     // Barra sobre/infravalorados de la lista (patrón de la captura de Nicolás,
     // identidad propia): conteos solo con valor justo PUBLICABLE y su
@@ -688,7 +688,7 @@ export default async function WatchlistPage({
             <div aria-hidden="true" className="mt-3 h-3.5 w-full animate-pulse rounded-full bg-gray-700/70" />
         </section>
     );
-    const overviewStreamEl = metricSort
+    const overviewStreamEl = monitorSort
         ? overviewEl(monitorData)
         : <Suspense fallback={overviewSlot}><MonitorStockStream promise={overviewMonitorPromise} render={overviewEl} /></Suspense>;
 
@@ -1373,7 +1373,10 @@ export default async function WatchlistPage({
                     {metricSort ? (
                         // Solo la página visible, como las filas: antes con
                         // orden por métrica salían tarjetas de toda la lista.
-                        <ValuationSummaryGrid quotes={summaryQuotes(displayStocks, monitorData)} />
+                        monitorEl(
+                            (data) => <ValuationSummaryGrid quotes={summaryQuotes(displayStocks, data)} />,
+                            <p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>,
+                        )
                     ) : (
                         <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
                             <StocksStream promise={entriesStocksPromise} fallback={watchlistStocks} render={(stocks) => monitorEl((data) => (
