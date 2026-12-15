@@ -64,7 +64,7 @@ con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 | `GET /api/v1/portfolio` | `portfolio:read` | Tu cartera: posiciones y valor en EUR (sin totales parciales) |
 | `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
-| `GET /api/v1/screener/screens/{id}/matches?limit=100` | `screener:read` | Coincidencias activas de un screener guardado |
+| `GET /api/v1/screener/screens/{id}/matches?limit=100&offset=0` | `screener:read` | Coincidencias activas por ticker; `total` cuenta todas, `returned` solo esta página. Si `has_more`, continúa con `next_offset` mientras no cambien las coincidencias. |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 

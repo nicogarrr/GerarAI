@@ -124,10 +124,13 @@ async def screener_screens(request: Request):
 
 @public_router.get("/api/v1/screener/screens/{screen_id}/matches")
 async def screener_matches(
-    request: Request, screen_id: int, limit: int = Query(default=100, ge=1, le=500)
+    request: Request,
+    screen_id: int,
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
 ):
     return await _serve(request, "screener:read", lambda db, key:
-                        service.screener_matches_payload(db, key.tenant_id, screen_id, limit))
+                        service.screener_matches_payload(db, key.tenant_id, screen_id, limit, offset=offset))
 
 
 # --- Gestión (sesión firmada; tenant y usuario salen de get_db) -----------
