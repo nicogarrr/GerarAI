@@ -23,5 +23,17 @@
     "test": "node --test \"test/**/*.test.mjs\""
   },
   "type": "module",
-  "version": "0.1.0"
+  "version": "0.2.0",
+  "homepage": "https://gerarai.es/developers",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nicogarrr/GerarAI.git",
+    "directory": "cli"
+  },
+  "bugs": {
+    "url": "https://github.com/nicogarrr/GerarAI/issues"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
