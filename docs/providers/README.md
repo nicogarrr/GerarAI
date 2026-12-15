@@ -126,7 +126,7 @@ ausente no se convierte en cero ni se sustituye por el año anterior.
 
 | Proveedor | Qué da | Cuota/límite | TTL/cadencia | Fallback | Automático | Si cae |
 |---|---|---|---|---|---|---|
-| `llm` | Respuestas del Cerebro y del chat | cuotas OpenCode Go + límites de cada backup; sin cifra en el repo | en vivo; respuestas de fallback nunca se cachean | Groq → Gemini → OpenCode free, con `fallback_trail` | **sí** | 503 si todo falla; la respuesta por respaldo se marca («Respondido por respaldo (Groq) porque OpenCode Go falló: \<motivo\>») |
+| `llm` | Respuestas del Cerebro y del chat | cuotas OpenCode Go + límites de cada backup; sin cifra en el repo | en vivo; respuestas de fallback nunca se cachean | OpenCode Go (`deepseek-v4.1-flash`) → OpenCode free → Gemini (solo plan gratuito confirmado), con `fallback_trail`; Groq/OpenRouter fuera de la cadena de plataforma | **sí** | 503/pausa honesta si todo falla; la respuesta por respaldo se marca («Respondido por respaldo (Gemini) porque OpenCode Go falló: \<motivo\>») |
 
 ## Almacén
 
