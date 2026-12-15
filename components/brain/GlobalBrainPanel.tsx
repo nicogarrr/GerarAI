@@ -832,21 +832,22 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                 setReadingSources(false);
                 window.requestAnimationFrame(() => inputRef.current?.focus());
             }} /> : <>
-            {knowledge && <div className="shrink-0 flex flex-col gap-2 border-b border-slate-700 p-3 text-sm">
+            {/* Los filtros pueden crecer con el tamaño de texto; se desplazan sin tapar el pie. */}
+            {knowledge && <div role="region" aria-label={t('brain.panel.library')} tabIndex={0} className="max-h-[35%] min-h-0 shrink overflow-y-auto overscroll-contain flex flex-col gap-2 border-b border-slate-700 p-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-300">
                 <div className="flex flex-wrap items-center justify-between gap-2"><span>{knowledge.scope === 'letters' ? (knowledge.documentTitle ? t('brain.panel.letterPrefix', { title: knowledge.documentTitle }) : t('brain.panel.letters')) : [t('brain.panel.library'), knowledge.documentTitle].filter(Boolean).join(': ')} · {t('brain.panel.doctrineNote')}</span><button type="button" className="min-h-11 text-indigo-300" onClick={() => onClearKnowledge()}>{t('brain.panel.backToChat')}</button></div>
                 <label>{t('brain.panel.libraryTickerLabel')}<input aria-label={t('brain.panel.libraryTickerLabel')} autoCapitalize="characters" className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 text-base uppercase sm:text-sm" maxLength={32} onChange={e => setLibraryTicker(e.target.value)} placeholder={t('brain.panel.libraryTickerPlaceholder')} value={libraryTicker} /></label>
                 <details><summary className="min-h-11 cursor-pointer py-2">{t('brain.panel.authorAnalysis')}</summary>
                 {!!knowledge.authors?.length && <label>{t('brain.panel.authorLabel')}<select aria-label={t('brain.panel.authorLabel')} value={author} onChange={e => setAuthor(e.target.value)} className="block min-h-11 w-full rounded border border-gray-700/80 bg-surface-2 p-2 text-base sm:text-sm"><option value="">{t('brain.panel.allAuthors')}</option>{knowledge.authors.map(a => <option key={a} value={a}>{a}</option>)}</select></label>}
                 <label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={analysis} onChange={e => setAnalysis(e.target.checked)} />{t('brain.panel.structuredAnalysis')}</label></details>
             </div>}
-            <CardContent className="min-h-0 flex-1 p-0 overflow-hidden relative">
+            <CardContent className={`flex-1 p-0 overflow-hidden relative ${knowledge ? 'min-h-[min(2.5rem,8%)]' : 'min-h-0'}`}>
                 <div
                     ref={scrollRef}
                     role="log"
                     aria-live="polite"
                     aria-relevant="additions text"
                     aria-label={t('brain.panel.messagesAria')}
-                    className="h-full overflow-y-auto p-4 space-y-4"
+                    className={`h-full overflow-y-auto space-y-4 ${knowledge ? 'p-2 sm:p-4' : 'p-4'}`}
                 >
                     {messages.map((m, i) => (
                         <BrainMessageBubble
