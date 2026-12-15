@@ -403,3 +403,48 @@ def test_feed_publico_devuelve_ics_con_cabeceras(monkeypatch):
     assert resp.media_type == "text/calendar; charset=utf-8"
     assert resp.headers["X-Robots-Tag"] == "noindex"
     assert resp.headers["Referrer-Policy"] == "no-referrer"
+
+
+def test_catalysts_deadline_conserva_eventos_locales(db, monkeypatch):
+    """NASDAQ/SEC lentos no retienen la pagina: parcial explicito y lo
+    local (dividendos guardados) se sigue mostrando."""
+    import app.api.routes.calendar as calendar_route
+
+    _fake_catalyst_common(monkeypatch, {"ACME"}, {"ACME"}, set(), set())
+    monkeypatch.setattr(
+        catalyst_service, "upcoming_dividend_records",
+        lambda *_: [{"ticker": "ACME", "pay_date": "2026-03-05", "source": "fmp"}],
+    )
+    monkeypatch.setattr(calendar_route, "CATALYSTS_SOURCES_BUDGET_S", 0.05)
+
+    async def slow(*args, **kwargs):
+        await asyncio.sleep(5)
+        return {"status": "ok", "events": [], "errors": []}
+
+    monkeypatch.setattr(earnings_connector, "fetch_earnings_range", slow)
+    monkeypatch.setattr(earnings_connector, "fetch_dividends_range", slow)
+    monkeypatch.setattr(catalyst_service, "fetch_filing_deadlines", slow)
+    out = asyncio.run(catalysts_calendar(desde=date(2026, 3, 1), hasta=date(2026, 3, 14), db=db))
+    assert out["status"] == "partial"
+    assert out["incomplete_sources"] == ["earnings", "dividends", "filings"]
+    assert [e["type"] for e in out["events"]] == ["dividend_payment"]
+    assert out["desde"] == "2026-03-01" and out["hasta"] == "2026-03-14"
+
+
+def test_catalysts_deadline_alcance_es_hueco_fechado(db, monkeypatch):
+    """BD lenta al leer cartera/watchlist: unavailable con rango, nunca
+    un falso "sin cartera / 0 eventos" ok."""
+    import time
+
+    import app.api.routes.calendar as calendar_route
+
+    monkeypatch.setattr(calendar_route, "CATALYSTS_SCOPE_BUDGET_S", 0.05)
+    monkeypatch.setattr(
+        catalyst_service, "held_tickers",
+        lambda db_: (time.sleep(0.3), ({"ACME"}, {"ACME"}))[1],
+    )
+    out = asyncio.run(catalysts_calendar(desde=date(2026, 3, 1), hasta=date(2026, 3, 14), db=db))
+    assert out["status"] == "unavailable"
+    assert out["events"] == [] and out["count"] == 0
+    assert out["desde"] == "2026-03-01" and out["hasta"] == "2026-03-14"
+    assert out["incomplete_sources"] == ["earnings", "dividends", "filings"]
