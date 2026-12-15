@@ -122,6 +122,17 @@ describe('hub de Comunidad', () => {
     expect(overview).toContain('home-portfolio-compact');
   });
 
+  it('biblioteca sin amarillo y foro sin username directo al ancla de Ajustes', () => {
+    const knowledge = readFileSync(join(process.cwd(), 'app/(root)/knowledge/page.tsx'), 'utf8');
+    expect(knowledge).not.toContain('amber');
+    expect(knowledge).toContain('knowledge-index-pending');
+    const forum = readFileSync(join(process.cwd(), 'components/research/CompanyForum.tsx'), 'utf8');
+    expect(forum).not.toContain('href="/settings/perfil"');
+    expect(forum.match(/\/settings\/perfil#username/g)).toHaveLength(2);
+    const comunidad = readFileSync(join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8');
+    expect(comunidad).toContain('noActivityAnywhere && activeAlerts === 0');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');
