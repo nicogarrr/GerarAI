@@ -35,6 +35,8 @@ export function forecastExcludedReason(
       return t('portfolio.forecast.excludedReason.noComputableIntrinsic');
     case 'no_base_value':
       return t('portfolio.forecast.excludedReason.noBaseValue');
+    case 'outside_plausibility_band':
+      return t('portfolio.forecast.excludedReason.outsidePlausibilityBand');
     case 'valuation_hold': {
       const held = /^Valoración pendiente: ([\s\S]*?)\.?$/.exec(text);
       return held ? t('portfolio.forecast.excludedReason.valuationHold', { reason: valuationHoldReason(held[1], locale) }) : text;
