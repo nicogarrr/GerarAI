@@ -30,7 +30,10 @@ import { ownershipLimitations } from '@/lib/research/ownership-display';
 import MobileCollapse from '@/components/ui/mobile-collapse';
 import { InfoTip } from '@/components/ui/info-tip';
 import CompanyActionsMenu from '@/components/research/CompanyActionsMenu';
-import { BrainAskForm, ChangesFeed, ThesisApproveButton, ThesisAudioPlayer, ThesisExportMenu, ThesisWatchPanel, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
+import { BrainAskForm, ChangesFeed, ThesisApproveButton, ThesisAudioPlayer, ThesisCommunityCard, ThesisExportMenu, ThesisShareButton, ThesisSocialPanel, ThesisWatchPanel, TranscriptPdfButton } from '@/components/research/FichaViewLazy';
+import { getThesisComments, getThesisVotes } from '@/lib/actions/thesis-community.actions';
+import { getThesisSocialState } from '@/lib/actions/thesis-social.actions';
+import { getThesisShareState } from '@/lib/actions/thesis-share.actions';
 import { HistoryBackLink } from '@/components/common/HistoryBackLink';
 import { collapseVersionHistory, thesisVersionsTotal, versionHistoryBadges } from '@/lib/research/version-history';
 import { FairValueHistoryPanel } from '@/components/research/FairValueHistoryPanel';
@@ -1551,6 +1554,18 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     // versiones: ASTS pintaba 100 afirmaciones = 5 datos x 20 versiones.
     const claimsCount = claimGroups.reduce((total, group) => total + group.claims.length, 0);
     const thesisQuote = thesisLiveQuote(await marketPromise.catch(() => null));
+    // CT-01: social de la tesis publicada en la propia ficha. Las tres
+    // lecturas devuelven null si el backend no responde o no hay tesis
+    // publicada, y los paneles no pintan nada en ese caso: la tesis no
+    // cae por la comunidad. El enlace compartido solo lo gestiona el
+    // autor de una tesis publicada propia (no una compartida ajena).
+    const hasPublishedThesis = data.historyDetail.history.some((entry) => entry.status === 'published');
+    const [communityVotes, communityComments, socialState, shareState] = await Promise.all([
+      getThesisVotes(ticker),
+      getThesisComments(ticker),
+      getThesisSocialState(ticker),
+      hasPublishedThesis && !data.thesis?.shared ? getThesisShareState(ticker) : Promise.resolve(null),
+    ]);
     return (
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
         <div className="flex flex-wrap items-center gap-3">
@@ -1597,6 +1612,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             ]}
           />
           <TranscriptPdfButton ticker={ticker} />
+          {hasPublishedThesis && !data.thesis?.shared ? (
+            <ThesisShareButton key={ticker} initialActive={shareState?.active ?? null} ticker={ticker} />
+          ) : null}
           {/* El informe tipo analista tenía contenido real (escenarios, TIR,
               SOTP y conclusión) escondido en el menú «…». Se ofrece en la
               pestaña Tesis, junto a las demás salidas del documento. */}
@@ -1699,6 +1717,8 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           )}
         </Panel>
         </div>
+        <ThesisCommunityCard ticker={ticker} votes={communityVotes} comments={communityComments} />
+        <ThesisSocialPanel ticker={ticker} state={socialState} />
         <ThesisScenariosPanel adrRatio={data.thesis?.valuation_basis?.adr_ratio} currency={company.currency} data={data.scenarios} locale={locale} />
         <details className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-version-history">
           <summary id="thesis-history" className="flex min-h-[44px] scroll-mt-24 cursor-pointer flex-wrap items-center justify-between gap-2 text-base font-semibold tracking-tight text-gray-100 sm:min-h-0">
