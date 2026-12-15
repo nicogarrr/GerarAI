@@ -333,4 +333,14 @@ describe('RadarDcaView', () => {
         expect(screen.getByTestId('radar-dca-quality-fallback'))
             .toHaveTextContent(/excluía a las 2 vigentes/);
     });
+
+    it('buscador por ticker o empresa: aplica dcaQ sin paginar a ciegas', async () => {
+        render(<RadarDcaView />);
+        await screen.findByText('T04');
+        fireEvent.change(screen.getByLabelText(/Buscar en oportunidades DCA/), { target: { value: 'T04' } });
+        await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
+            expect.objectContaining({ q: 'T04', page: 1 }),
+        ));
+        expect(window.location.search).toContain('dcaQ=T04');
+    });
 });
