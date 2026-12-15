@@ -37,6 +37,8 @@ Que calcula, y con que reglas (visibles en ``rules`` del resultado):
 from __future__ import annotations
 
 import calendar
+import re
+import unicodedata
 from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import date, timedelta
@@ -150,8 +152,34 @@ def nature_of(code: str | None, acquired_disposed: str | None, is_derivative: bo
     return nature
 
 
+def normalize_insider_text(value: object) -> str:
+    """Texto visible comparable: sin acentos ni puntuación, minúsculas.
+
+    Es la misma normalización que aplica la UI al nombre/cargo visible
+    (``visibleName`` en InsiderFeed.tsx); sin ella el backend contaba dos
+    veces copias que en pantalla son la misma fila.
+    """
+    decomposed = unicodedata.normalize("NFKD", str(value or ""))
+    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
+    return re.sub(r"[^a-z0-9]+", " ", plain.casefold()).strip()
+
+
+def insider_identity_key(name: object, cik: object) -> str:
+    """Identidad estable de un insider entre copias de la misma operación.
+
+    La clave anterior era «CIK si hay, si no nombre»: una copia reingestada
+    sin ``insider_cik`` (o con el nombre puntuado distinto) no casaba con la
+    original con CIK y la fila exacta se contaba/pintaba dos veces pese al
+    aviso de deduplicación. El nombre visible normalizado es lo que la UI
+    ya usa para reconocer la copia; el CIK solo identifica cuando no hay
+    nombre que comparar.
+    """
+    return normalize_insider_text(name) or str(cik or "").strip().upper() or "?"
+
+
 def _insider_key(tx: InsiderTransaction) -> str:
-    return (getattr(tx, "insider_cik", None) or getattr(tx, "insider", None) or "?").strip().upper()
+    return insider_identity_key(
+        getattr(tx, "insider", None), getattr(tx, "insider_cik", None))
 
 
 def months_before(today: date, months: int) -> date:
