@@ -122,6 +122,7 @@ def test_sin_portfolio_todo_desconocido_con_estructura_completa(db):
     result = Modelo720Service().check_thresholds(db, 2025)
     reason = "Sin portfolio activo: no hay snapshots que evaluar."
     unknown = {"exceeds": None, "status": "desconocido", "total_base": None,
+               "valuation_date": YEAR_END.isoformat(), "snapshot_date": None,
                "snapshot_lag_days": None, "reasons": [reason], "custody": "por_partida"}
     assert result["categories"] == {
         "valores": {**unknown, "positions": [], "missing_isin": []},
@@ -218,6 +219,7 @@ def test_portfolio_sin_base_eur_no_evalua_el_umbral(db, base_currency):
         "oficial a 31/12 no hay conversión fiable y el umbral de 50.000 € no se evalúa."
     )
     unknown = {"exceeds": None, "status": "desconocido", "total_base": None,
+               "valuation_date": YEAR_END.isoformat(), "snapshot_date": None,
                "snapshot_lag_days": None, "reasons": [reason], "custody": "por_partida"}
     assert result["categories"] == {
         "valores": {**unknown, "positions": [], "missing_isin": []},
