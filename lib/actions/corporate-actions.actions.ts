@@ -8,7 +8,9 @@ export type CorporateActionRecord = Record<string, unknown>;
 /** GET /api/corporate-actions — lista de acciones corporativas pendientes/aplicables */
 export async function getCorporateActions(): Promise<CorporateActionRecord[]> {
     await requireAuthenticatedUser();
-    return researchRequest<CorporateActionRecord[]>('/api/corporate-actions');
+    // Tope alto (máximo de la ruta): con 200, los conteos visibles/ocultos/
+    // total se quedaban cortos frente a los eventos reales (auditoría: 201).
+    return researchRequest<CorporateActionRecord[]>('/api/corporate-actions?limit=1000');
 }
 
 /** POST /api/corporate-actions/{action_id}/apply — aplica una acción corporativa a la cartera */
