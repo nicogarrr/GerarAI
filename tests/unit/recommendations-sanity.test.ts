@@ -4,14 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 import {
   cappedValuationPoints,
+  coverageBlocks,
   decisionScore,
   effectiveVerdict,
   rankingItem,
   recommendationFunnel,
+  saneRecommendationHorizonSummary,
   valuationDecisionGrade,
   valuationPointsCap,
   withRecommendationsDeadline,
   type Recommendation,
+  type RecommendationHorizonSummary,
 } from '@/lib/research/recommendations';
 
 const base: Recommendation = {
@@ -143,5 +146,47 @@ describe('extremos r62: fechas, cordura y duplicados', () => {
   it('duplicados por capitalización cuentan una vez en el embudo', () => {
     const funnel = recommendationFunnel([rankingItem(base), rankingItem({ ...base, ticker: 'acme' })]);
     expect(funnel.evaluated).toBe(1);
+  });
+});
+
+describe('extremos r63: cobertura, histórico y veredicto desconocido', () => {
+  it('la cobertura cuenta solo bloques canónicos, sin duplicados ni recorte del total', () => {
+    expect(coverageBlocks({
+      confidence_blocks_present: ['fair_value', 'fair_value', 'inventado', 'price'],
+      confidence_blocks_total: 10,
+    })).toEqual({ present: 2, total: 10 });
+    expect(coverageBlocks({
+      confidence_blocks_present: ['fair_value', 'price', 'thesis', 'news'],
+      confidence_blocks_total: 2,
+    })).toEqual({ present: 4, total: 4 });
+    expect(coverageBlocks({ confidence_blocks_present: undefined })).toBeNull();
+  });
+
+  const horizon = (over: Partial<RecommendationHorizonSummary> = {}): RecommendationHorizonSummary => ({
+    samples: 40, distinct_companies: 8, few_samples: true,
+    median_realized_return: 0.05, excess_samples: 30, excess_distinct_companies: 7,
+    median_excess_return: 0.02, beat_benchmark_rate: 0.6,
+    beat_benchmark_rate_ci95: [0.42, 0.75], negative_rate: 0.4,
+    negative_rate_ci95: [0.26, 0.56], ...over,
+  });
+
+  it('un resumen histórico que cuadra pasa; conteos/tasas imposibles no', () => {
+    expect(saneRecommendationHorizonSummary(horizon(), 10)).toBe(true);
+    expect(saneRecommendationHorizonSummary(horizon({ distinct_companies: 41 }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({ excess_samples: 41 }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({ beat_benchmark_rate: 2.5 }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({ beat_benchmark_rate_ci95: [0.7, 0.8] }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({ median_realized_return: -1.5 }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({ few_samples: false }), 10)).toBe(false);
+    expect(saneRecommendationHorizonSummary(horizon({
+      excess_samples: 0, excess_distinct_companies: 0,
+      median_excess_return: null, beat_benchmark_rate: null, beat_benchmark_rate_ci95: null,
+    }), 10)).toBe(true);
+    expect(saneRecommendationHorizonSummary(horizon({ excess_samples: 0, excess_distinct_companies: 0 }), 10)).toBe(false);
+  });
+
+  it('un veredicto desconocido se lee sin base y suma en los conteos', () => {
+    const row = rankingItem({ ...base, verdict: 'comprar' as Recommendation['verdict'] });
+    expect(effectiveVerdict(row)).toBe('sin_base');
   });
 });
