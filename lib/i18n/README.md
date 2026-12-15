@@ -18,12 +18,22 @@ Every Spanish area must have an English file with identical leaf keys and
 interpolation placeholders; there is no empty-area exemption. The guard also
 rejects English values identical to Spanish-looking source text (proper nouns
 excepted) and a stale generated `en.compact.json` (never edit it by hand).
-Run `node scripts/i18n-compact-en.mjs --check` on a clean checkout to identify
-stale areas without writing files or importing the UI. To regenerate only the
-English table, run `node scripts/i18n-compact-en.mjs` and commit the result
-with the source dictionaries. `npm run prebuild` also rewrites the route map.
-`npm run check:i18n` checks all of this. Runtime fallback to Spanish remains
-only as a safety net, not as a translation state.
+When changing dictionaries, run `node scripts/i18n-compact-en.mjs` and commit
+`messages/en.compact.json` with the authored ES/EN files. If a change affects
+which areas a route loads, run `node scripts/i18n-route-areas.mjs` and include
+any change to `route-areas.generated.ts`. Its dedicated unit test checks the
+committed map. `npm run prebuild` rewrites both generated files.
+
+Before tests or build, run `node scripts/i18n-compact-en.mjs --check` in a
+clean checkout of the exact candidate, after applying it to its target base.
+It reports stale areas without writing files. If the candidate introduced
+stale output, regenerate on that tree, review and commit the generated diff,
+then check the updated candidate. Do not copy generated output from another
+base or use a build to make a stale candidate pass. If the base is already
+stale and the change is unrelated, keep that repair separate.
+
+`npm run check:i18n` also checks dictionary parity and copy rules. Runtime
+fallback to Spanish remains only as a safety net, not a translation state.
 Missing keys or interpolation variables throw in development. Production preserves
 unresolved keys or placeholders so evidence of missing copy is not hidden.
 
