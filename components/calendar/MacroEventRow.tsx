@@ -34,7 +34,7 @@ export function MacroEventRow({ event, dateLabel, ti = esT, locale = 'es' }: { e
                 ) : null}
             </span>
             <a
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-gray-200 sm:min-h-9"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-gray-400 hover:bg-gray-800 hover:text-gray-200"
                 href={event.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
