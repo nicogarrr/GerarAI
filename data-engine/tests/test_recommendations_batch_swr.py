@@ -1,10 +1,11 @@
-"""Lote de recomendaciones SWR fechado.
+"""Lote de recomendaciones SWR fechado + frío no bloqueante.
 
 Producción: el lote tardaba 10,8-47,9 s y la pantalla corta a los 8 s
-sin reintento, así que en frío caía a la copia local o a no disponible.
-El lote se calcula una vez por (tenant, idioma, conjunto): fresco 120 s,
-vencido se sirve fechado (as_of + stale) mientras un hilo refresca, y en
-frío los concurrentes comparten un solo cálculo.
+sin reintento, así que en frío la primera pasada caía a «el motor no
+responde». Ahora ninguna request espera al motor entero: fresco 120 s
+de memoria, vencido se sirve fechado (as_of + stale) mientras un hilo
+refresca, y en frío se responde pending al instante y el hilo publica
+parciales por trozos hasta completar.
 """
 from __future__ import annotations
 
@@ -51,32 +52,51 @@ def _fake_engine(monkeypatch, *, score=1):
     return calls
 
 
-def test_fresh_batch_served_from_memory_same_set_any_order(db, monkeypatch):
-    calls = _fake_engine(monkeypatch)
-    first = routes.recommendations(tickers="AAA,BBB", db=db)
-    second = routes.recommendations(tickers="BBB,AAA", db=db)
-    assert len(calls) == 1
-    assert first["stale"] is False and second["stale"] is False
-    assert first["as_of"] == second["as_of"]
-    assert set(second["items"]) == {"AAA", "BBB"}
-
-
-def test_expired_batch_served_dated_while_background_refreshes(db, monkeypatch):
-    calls = _fake_engine(monkeypatch, score=1)
-    first = routes.recommendations(tickers="AAA,BBB", db=db)
+def _capture_spawn(monkeypatch, db):
+    """Captura el hilo de fondo para ejecutarlo a mano en el test."""
     spawned = []
     monkeypatch.setattr(routes, "_batch_spawn", spawned.append)
     monkeypatch.setattr(routes, "_batch_session", lambda: Session(db.get_bind()))
+    return spawned
+
+
+def _warm(db, monkeypatch, tickers="AAA,BBB", *, score=1):
+    """Primera pasada en frío (pending) + cálculo de fondo completado."""
+    calls = _fake_engine(monkeypatch, score=score)
+    spawned = _capture_spawn(monkeypatch, db)
+    cold = routes.recommendations(tickers=tickers, db=db)
+    assert cold["pending"] is True
+    assert cold["items"] == {}
+    assert len(spawned) == 1
+    spawned[0]()
+    return calls, spawned
+
+
+def test_cold_batch_answers_pending_instantly_then_serves_fresh(db, monkeypatch):
+    calls, _spawned = _warm(db, monkeypatch)
+    fresh = routes.recommendations(tickers="BBB,AAA", db=db)
+    # Mismo conjunto en otro orden: memoria, sin recalcular.
+    assert len(calls) == 1
+    assert fresh["stale"] is False
+    assert fresh["pending"] is False
+    assert set(fresh["items"]) == {"AAA", "BBB"}
+    assert fresh["computed"] == 2 and fresh["total"] == 2
+
+
+def test_expired_batch_served_dated_while_background_refreshes(db, monkeypatch):
+    _warm(db, monkeypatch, score=1)
+    first = routes.recommendations(tickers="AAA,BBB", db=db)
+    spawned = _capture_spawn(monkeypatch, db)
     monkeypatch.setattr(routes, "_BATCH_TTL_S", -1.0)
     _fake_engine(monkeypatch, score=2)
 
     stale = routes.recommendations(tickers="AAA,BBB", db=db)
     # Copia inmediata fechada: ni espera al motor ni se disfraza de fresca.
     assert stale["stale"] is True
+    assert stale["pending"] is False
     assert stale["as_of"] == first["as_of"]
     assert stale["items"]["AAA"]["score"] == 1
     assert len(spawned) == 1
-    assert len(calls) == 1
 
     spawned[0]()
     monkeypatch.setattr(routes, "_BATCH_TTL_S", 120.0)
@@ -87,8 +107,7 @@ def test_expired_batch_served_dated_while_background_refreshes(db, monkeypatch):
 
 
 def test_failed_refresh_keeps_dated_copy_and_backs_off(db, monkeypatch):
-    _fake_engine(monkeypatch)
-    routes.recommendations(tickers="AAA", db=db)
+    _warm(db, monkeypatch, tickers="AAA")
     spawned = []
     monkeypatch.setattr(routes, "_batch_spawn", spawned.append)
 
@@ -106,6 +125,67 @@ def test_failed_refresh_keeps_dated_copy_and_backs_off(db, monkeypatch):
     assert len(spawned) == 1
 
 
+def test_cold_failure_without_copy_declares_unavailable_not_empty(db, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(routes, "_batch_spawn", spawned.append)
+
+    def broken_session():
+        raise RuntimeError("motor caído")
+
+    monkeypatch.setattr(routes, "_batch_session", broken_session)
+    cold = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert cold["pending"] is True
+    spawned[0]()
+    # Tras el fallo y dentro del backoff: unavailable declarado, no un
+    # ranking vacío que se lea como «no sigues empresas».
+    after = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert after["pending"] is False
+    assert after["unavailable"] is True
+    assert after["items"] == {}
+    assert len(spawned) == 1
+
+
+def test_cold_batch_publishes_useful_partial_by_chunks(db, monkeypatch):
+    tickers = [f"T{i:02d}" for i in range(12)]
+    for ticker in tickers:
+        db.add(Company(
+            ticker=ticker, name=ticker, exchange="NYSE", currency="USD",
+            company_type="listed", valuation_model="dcf",
+        ))
+    db.commit()
+    seen_partial = []
+
+    def fake(db_, companies, language=None):
+        if seen_partial == [] and len(companies) == 2:
+            # Segundo trozo en curso: la lectura concurrente ya sirve el
+            # parcial del primero (10) como pending/partial fechado.
+            seen_partial.append(routes.recommendations(
+                tickers=",".join(tickers), db=db,
+            ))
+        return {
+            c.ticker: SimpleNamespace(
+                to_dict=lambda ticker=c.ticker: {"ticker": ticker},
+            )
+            for c in companies
+        }
+
+    monkeypatch.setattr(routes, "recommend_for_companies", fake)
+    spawned = _capture_spawn(monkeypatch, db)
+    cold = routes.recommendations(tickers=",".join(tickers), db=db)
+    assert cold["pending"] is True and cold["items"] == {}
+    spawned[0]()
+    assert len(seen_partial) == 1
+    partial = seen_partial[0]
+    assert partial["pending"] is True
+    assert partial["partial"] is True
+    assert partial["computed"] == 10
+    assert partial["total"] == 12
+    assert set(partial["items"]) == set(tickers[:10])
+    done = routes.recommendations(tickers=",".join(tickers), db=db)
+    assert done["pending"] is False
+    assert set(done["items"]) == set(tickers)
+
+
 def test_without_tenant_never_cached(db, monkeypatch):
     calls = _fake_engine(monkeypatch)
     db.info.pop("tenant_id", None)
@@ -114,7 +194,7 @@ def test_without_tenant_never_cached(db, monkeypatch):
     assert len(calls) == 2
 
 
-def test_concurrent_cold_batch_computes_once(db, monkeypatch, tmp_path):
+def test_concurrent_cold_batch_computes_once_and_never_blocks(db, monkeypatch, tmp_path):
     # Una sola BD compartida entre hilos (SQLite en memoria es por conexión).
     engine = create_engine(
         f"sqlite:///{tmp_path}/rec-batch.db",
@@ -131,7 +211,6 @@ def test_concurrent_cold_batch_computes_once(db, monkeypatch, tmp_path):
         seed.commit()
     calls = []
     gate = threading.Event()
-    original = routes.recommend_for_companies
 
     def slow(db_, companies, language=None):
         calls.append(1)
@@ -142,6 +221,7 @@ def test_concurrent_cold_batch_computes_once(db, monkeypatch, tmp_path):
         }
 
     monkeypatch.setattr(routes, "recommend_for_companies", slow)
+    monkeypatch.setattr(routes, "_batch_session", lambda: Session(engine))
     results = []
 
     def load():
@@ -152,11 +232,18 @@ def test_concurrent_cold_batch_computes_once(db, monkeypatch, tmp_path):
     threads = [threading.Thread(target=load) for _ in range(5)]
     for thread in threads:
         thread.start()
-    threading.Event().wait(0.5)
-    gate.set()
     for thread in threads:
         thread.join(timeout=10)
+    # Ninguna esperó al motor: todas pending al instante, un solo cálculo.
     assert len(results) == 5
-    assert all(set(r["items"]) == {"AAA", "BBB"} for r in results)
+    assert all(r["pending"] is True for r in results)
+    gate.set()
+    with Session(engine) as session:
+        session.info["tenant_id"] = tenant
+        for _ in range(100):
+            done = routes.recommendations(tickers="AAA,BBB", db=session)
+            if not done["pending"]:
+                break
+            threading.Event().wait(0.05)
+    assert set(done["items"]) == {"AAA", "BBB"}
     assert len(calls) == 1
-    assert original is not slow
