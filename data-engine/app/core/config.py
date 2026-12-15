@@ -648,6 +648,11 @@ class Settings(BaseSettings):
     mcp_solo_lectura_token: str | None = Field(default=None, repr=False)
     mcp_solo_lectura_cartera_enabled: bool = False
     mcp_solo_lectura_cartera_tenant_id: int | None = None
+    # Datos de cuenta por MCP (tesis, valoracion, moat, noticias, watchlist,
+    # alertas, DCA, metricas...): tercer permiso, tambien fail-closed.
+    # Env: MCP_SOLO_LECTURA_CUENTA_ENABLED / MCP_SOLO_LECTURA_CUENTA_TENANT_ID.
+    mcp_solo_lectura_cuenta_enabled: bool = False
+    mcp_solo_lectura_cuenta_tenant_id: int | None = None
     mcp_solo_lectura_rate_limit_per_minute: int = Field(default=60, ge=1, le=600)
     mcp_solo_lectura_allowed_origin: str | None = None
     telegram_enabled: bool = False
