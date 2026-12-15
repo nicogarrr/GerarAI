@@ -59,7 +59,8 @@
     "summaryReview": "{n} need review (corporate action or deadline).",
     "summaryReviewOne": "1 needs review (corporate action or deadline).",
     "summaryNoAction": "Nothing needs immediate action.",
-    "summaryNext": "Next: {ticker}, {type}, {date}."
+    "summaryNext": "Next: {ticker}, {type}, {date}.",
+    "countScope": "· {held} in portfolio · {watchlist} on watchlist"
   },
   "earnings": {
     "offlineFeature": "Earnings calendar",
