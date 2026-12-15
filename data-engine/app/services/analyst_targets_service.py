@@ -10,6 +10,7 @@ datos inventados ni rellenados con otras fuentes.
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -18,11 +19,25 @@ from typing import Any, Literal
 
 from pydantic import BaseModel
 
+from app.core.redis_client import redis_client_with_backoff, redis_down
+
 SOURCE = "Yahoo Finance (no oficial), agregado de analistas"
 SOURCE_URL = "https://finance.yahoo.com/quote/{symbol}/analysis/"
 # 1h: movimientos de analistas del día (p.ej. reiteraciones) deben llegar a
 # ficha y listas el mismo día; Yahoo sigue marcando la latencia real de ingesta.
 CACHE_TTL_SECONDS = 3600
+# Dos procesos uvicorn (A23, 2026-12-15): la caché en memoria es por
+# proceso y el consenso calentado por un worker no existía para el otro;
+# la watchlist volvía a esperar a Yahoo en frío (6 s de presupuesto de
+# fila) y la columna se leía «cargando». La respuesta se comparte por
+# Redis con el mismo TTL, fail-open: sin Redis, solo memoria local.
+_redis_state: dict[str, Any] = {"client": None, "down_until": 0.0}
+
+
+def _redis():
+    return redis_client_with_backoff(
+        _redis_state, connect_timeout=0.25, socket_timeout=0.25,
+    )
 FETCH_TIMEOUT_SECONDS = 12.0
 # Presupuesto de la pasada de prensa: corre en paralelo a Yahoo, así que no
 # suma a la latencia salvo que Yahoo termine antes (caso típico: símbolo sin
@@ -373,6 +388,42 @@ class AnalystTargetsService:
         self._raw_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._yahoo_inflight: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task] = {}
 
+    def _shared_read(self, cache_key: str, now: float) -> AnalystTargets | None:
+        client = _redis()
+        if client is None:
+            return None
+        try:
+            raw = client.get(f"analyst_targets:{cache_key}")
+        except Exception:  # noqa: BLE001 - caché compartida fail-open
+            redis_down(_redis_state)
+            return None
+        if not raw:
+            return None
+        try:
+            payload = json.loads(raw)
+            stored_at = float(payload["at"])
+            if now - stored_at >= CACHE_TTL_SECONDS:
+                return None
+            result = AnalystTargets.model_validate(payload["result"])
+        except (KeyError, TypeError, ValueError):
+            return None
+        self._cache[cache_key] = (stored_at, result)
+        return result
+
+    def _store(self, cache_key: str, now: float, result: AnalystTargets) -> None:
+        self._cache[cache_key] = (now, result)
+        client = _redis()
+        if client is None:
+            return
+        try:
+            client.setex(
+                f"analyst_targets:{cache_key}",
+                CACHE_TTL_SECONDS,
+                json.dumps({"at": now, "result": result.model_dump(mode="json")}),
+            )
+        except Exception:  # noqa: BLE001 - caché compartida fail-open
+            redis_down(_redis_state)
+
     async def _yahoo(self, symbol: str, remaining: float) -> dict[str, Any] | None:
         # Las variantes con/sin prensa conservan caches separados, pero las
         # lecturas Yahoo simultáneas del mismo ticker comparten un solo lote
@@ -421,6 +472,9 @@ class AnalystTargetsService:
         hit = self._cache.get(cache_key)
         if hit is not None and now - hit[0] < CACHE_TTL_SECONDS:
             return hit[1]
+        shared = self._shared_read(cache_key, now)
+        if shared is not None:
+            return shared
         fetched_at = int(now)
         # Presupuesto de espera compartido con la ruta (fallback de listado
         # incluido): limita lo que el endpoint ESPERA; el to_thread de Yahoo
@@ -476,7 +530,7 @@ class AnalystTargetsService:
                 note_code="not_equity",
                 instrument_type=(data.get("quote_type") or "").strip().upper() or None,
             )
-            self._cache[cache_key] = (now, result)
+            self._store(cache_key, now, result)
             return result
         consensus_raw = data["consensus"]
         reference = _positive(consensus_raw.get("current"))
@@ -552,7 +606,7 @@ class AnalystTargetsService:
             note=note,
             note_code=note_code,
         )
-        self._cache[cache_key] = (now, result)
+        self._store(cache_key, now, result)
         return result
 
 
