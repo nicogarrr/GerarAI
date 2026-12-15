@@ -85,6 +85,12 @@ describe('G/P con el precio de una venta ejecutada', () => {
         expect(holdingGainKnown(holding({ quoteMissing: true, pnlBasis: null }))).toBe(false);
     });
 
+    it('coste en revisión o suspensión: G/P desconocida aunque traiga coste y ganancia', () => {
+        expect(holdingGainKnown(holding({ costReviewMessage: 'Divisa del coste sin verificar' }))).toBe(false);
+        expect(holdingGainKnown(holding({ valuationHold: { reason: 'split', effectiveDate: null } }))).toBe(false);
+        expect(holdingGainKnown(holding())).toBe(true);
+    });
+
     it('la fila explica que la G/P es estimada y con qué fecha', () => {
         render(<PortfolioHoldings holdings={[holding({ quoteMissing: true, pnlBasis: 'last_sell', markDate: '2024-06-03' })]} userId="u" />);
         expect(screen.getAllByText(/G\/P estimada al último precio de venta/).length).toBeGreaterThan(0);
