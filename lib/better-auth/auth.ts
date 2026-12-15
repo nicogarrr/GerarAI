@@ -8,6 +8,7 @@ import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-
 import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
 import {withUsernameDuplicateKey} from "@/lib/auth/username-duplicate-key";
 import {env} from "@/lib/env";
+import { trustedSiteOrigins } from "@/lib/config/site";
 import {DatabaseError, toAppError} from "@/lib/types/errors";
 import {
     isPasswordResetEmailConfigured,
