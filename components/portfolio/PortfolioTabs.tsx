@@ -12,7 +12,7 @@ import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import PortfolioXray from '@/components/portfolio/PortfolioXray';
 import { InfoTip } from '@/components/ui/info-tip';
-import { downsampleNav, windowNav } from '@/lib/portfolio-nav';
+import { breakNavGaps, downsampleNav, extendNavToValuation, navGaps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
 import AddTransactionButton from '@/components/portfolio/AddTransactionButton';
 import CashBalanceDialog from '@/components/portfolio/CashBalanceDialog';
 import LazyMount from '@/components/ui/lazy-mount';
@@ -138,14 +138,29 @@ const TearsheetStreamPanel = memo(function TearsheetStreamPanel({ result, userId
 const NAV_PERIODS = ['1S', '1M', '3M', '6M', 'YTD', '1A', 'Todo'] as const;
 type NavPeriodData = Record<string, { date: string; value: number }[]>;
 
-function useNavPeriods(history: PortfolioPerformanceHistory | undefined): NavPeriodData {
-    return useMemo(() => Object.fromEntries(
-        NAV_PERIODS.map(period => [
-            period,
-            windowNav(history?.dates ?? [], history?.nav ?? [], period)
-                .filter(point => Number.isFinite(point.value) && Number.isFinite(Date.parse(point.date))),
-        ]),
-    ), [history]);
+function useNavPeriods(history: PortfolioPerformanceHistory | undefined, valuation: NavValuation): NavPeriodData {
+    // La serie se prolonga hasta la valoración del resumen ANTES de cortar
+    // por periodo: las ventanas se anclan a la fecha de valoración (no a la
+    // última foto) y el último punto es la cifra de Inicio/Cartera.
+    const { date, value, complete } = valuation;
+    return useMemo(() => {
+        const extended = extendNavToValuation(history?.dates ?? [], history?.nav ?? [], { date, value, complete });
+        return Object.fromEntries(
+            NAV_PERIODS.map(period => [
+                period,
+                windowNav(extended.dates, extended.nav, period)
+                    .filter(point => Number.isFinite(point.value) && Number.isFinite(Date.parse(point.date))),
+            ]),
+        );
+    }, [history, date, value, complete]);
+}
+
+function navValuationOf(summary: PortfolioSummaryType): NavValuation {
+    return {
+        date: summary.valuedAt?.slice(0, 10) ?? null,
+        value: summary.totalValue,
+        complete: summary.status === 'ok',
+    };
 }
 
 // Reserva exacta de la botonera de periodos: los 7 botones reales, inertes e
@@ -168,10 +183,10 @@ const NavPeriodButtonsFallback = () => {
 // Botonera de periodos del gráfico NAV: espera solo a la lectura de factores.
 // Mientras llega, el fallback reserva la misma franja para que su aparición
 // no desplace el gráfico.
-function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: Props['scores']; chartPeriod: string; setChartPeriod: (period: string) => void }) {
+function NavPeriodButtons({ promise, chartPeriod, setChartPeriod, valuation }: { promise: Props['scores']; chartPeriod: string; setChartPeriod: (period: string) => void; valuation: NavValuation }) {
     const ti = useT();
     const { value: scores } = use(promise);
-    const periodData = useNavPeriods(scores.history);
+    const periodData = useNavPeriods(scores.history, valuation);
     const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
     if (periodData.Todo.length < 2) return null;
     return (
@@ -196,25 +211,29 @@ function NavPeriodButtons({ promise, chartPeriod, setChartPeriod }: { promise: P
 
 // Cuerpo del gráfico NAV + aviso de reconstrucción TWR: la caja h-[200px] se
 // reserva entera en el fallback, así el pintado en dos tiempos no mueve nada.
-function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuedAt }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuedAt?: string | null }) {
+function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valuedAt, valuation }: { promise: Props['scores']; chartPeriod: string; baseCurrency: string; currentValue: number; valuedAt?: string | null; valuation: NavValuation }) {
     const ti = useT();
     const f = useFormat();
     const { value: scores, error: scoresError } = use(promise);
-    const periodData = useNavPeriods(scores.history);
+    const periodData = useNavPeriods(scores.history, valuation);
     const effectivePeriod = periodData[chartPeriod].length >= 2 ? chartPeriod : 'Todo';
     const points = periodData[effectivePeriod];
+    const gaps = navGaps(points);
+    const valuationShown = valuation.complete && valuation.date != null && points.at(-1)?.date === valuation.date && points.at(-1)?.value === valuation.value;
     const spansYears = points[0]?.date.slice(0, 4) !== points.at(-1)?.date.slice(0, 4);
     // Solo se formatea la ventana visible. Las fotos son días de calendario,
     // no instantes; una etiqueta día/mes no identifica dos años distintos.
     // Acotada para pintar (extremos y forma intactos): la serie completa
     // de «Todo» hacía el gráfico móvil lentísimo de renderizar.
-    const chartData = downsampleNav(points).map(({ date, value }) => ({
+    const chartData = breakNavGaps(downsampleNav(points), points).map(({ date, value }) => ({
         date: f.formatMarketDate(date, { day: '2-digit', month: 'short', year: spansYears ? 'numeric' : undefined }),
+        ts: Date.parse(`${date}T00:00:00Z`),
         value,
     }));
+    const realChartPoints = chartData.filter((point) => point.value != null);
     return (<>
         <div className="h-[200px]">
-            {chartData.length < 2 ? (
+            {realChartPoints.length < 2 ? (
                 <div className="flex h-full flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-gray-800 p-4 text-center text-sm text-gray-500">
                     {/* Fallo de lectura ≠ historial insuficiente: si la API
                         no respondió se dice, no se finge que no hay serie. */}
@@ -241,20 +260,28 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valued
             </LazyMount>
             )}
         </div>
-        {chartData.length >= 2 && points.length >= 2 ? (
+        {realChartPoints.length >= 2 && points.length >= 2 ? (
             <p className="mt-2 text-sm text-gray-400" data-testid="nav-chart-cutoff">
-                {ti('portfolio.tabs.chartRange', { start: f.formatMarketDate(points[0].date), end: f.formatMarketDate(points.at(-1)!.date) })}
-                {valuedAt && valuedAt.slice(0, 10) > points.at(-1)!.date
+                {ti(valuationShown ? 'portfolio.tabs.chartRangeValuation' : 'portfolio.tabs.chartRange', { start: f.formatMarketDate(points[0].date), end: f.formatMarketDate(points.at(-1)!.date) })}
+                {!valuationShown && valuedAt && valuedAt.slice(0, 10) > points.at(-1)!.date
                     ? ` ${ti('portfolio.tabs.chartCutoffMismatch', { valuedAt: f.formatMarketDate(valuedAt.slice(0, 10)) })}`
                     : ''}
             </p>
         ) : null}
-        {chartData.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
+        {realChartPoints.length >= 2 && gaps.length ? (
+            <p className="mt-2 text-sm text-gray-400" data-testid="nav-chart-gap">
+                {gaps.map((gap) => ti('portfolio.tabs.chartGap', {
+                    from: f.formatMarketDate(gap.from),
+                    to: f.formatMarketDate(gap.to),
+                })).join(' ')}
+            </p>
+        ) : null}
+        {realChartPoints.length >= 2 && scores.history?.truncated_before && points[0].date === scores.history.start_date ? (
             <p className="mt-2 text-sm text-gray-400">
                 {ti('portfolio.navChart.truncated', { date: f.formatMarketDate(points[0].date) })}
             </p>
         ) : null}
-        {chartData.length >= 2 && scores.history?.rebuild_reset_date ? (
+        {realChartPoints.length >= 2 && scores.history?.rebuild_reset_date ? (
             <p className="mt-2 text-sm text-gray-400" data-testid="twr-rebuild-reset">
                 {ti('portfolio.tabs.rebuildReset', { date: f.formatDate(scores.history.rebuild_reset_date, { day: '2-digit', month: 'short', year: 'numeric' }) })}
             </p>
@@ -477,7 +504,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                             <div className="flex flex-col gap-3 mb-4 sm:flex-row sm:items-center sm:justify-between">
                                 <h2 className="flex items-center gap-1 text-gray-400 text-sm font-medium">{ti('portfolio.tabs.chartTitle')}<InfoTip label={ti('portfolio.tabs.chartTitle')}><p>{ti('portfolio.navChart.help')}</p></InfoTip></h2>
                                 <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<NavPeriodButtonsFallback />} />}>
-                                    <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} />
+                                    <NavPeriodButtons promise={scores} chartPeriod={chartPeriod} setChartPeriod={setChartPeriod} valuation={navValuationOf(summary)} />
                                 </Suspense>
                             </div>
 
@@ -493,7 +520,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                             {/* Gráfico de área + aviso de reconstrucción */}
                             <Suspense fallback={<TimedTabFallback timeoutMs={CHART_TIMEOUT_MS} skeleton={<div className="h-[200px]"><NavChartLoading /></div>} />}>
-                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuedAt={summary.valuedAt} />
+                                <NavChartBody promise={scores} chartPeriod={chartPeriod} baseCurrency={summary.baseCurrency} currentValue={summary.totalValue} valuedAt={summary.valuedAt} valuation={navValuationOf(summary)} />
                             </Suspense>
                         </div>
 

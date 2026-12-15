@@ -63,3 +63,96 @@ export function downsampleNav(points: NavPoint[], maxPoints = 240): NavPoint[] {
     }
     return [...picked.entries()].sort((a, b) => a[0] - b[0]).map(([, point]) => point);
 }
+
+/**
+ * Hueco sin fotos verificadas: más de 4 días entre dos puntos. Un fin de
+ * semana largo (viernes→martes festivo) son 4 días y no es un hueco; 13 días
+ * sin foto (auditoría 5ab72dc7: serie hasta el 02/12 valorando el 15/12) sí.
+ * El hueco se declara y la línea se corta: jamás se interpola en silencio.
+ */
+export const NAV_GAP_DAYS = 4;
+
+export type NavGap = { from: string; to: string; days: number };
+
+const navDayMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
+
+export function navGaps(points: readonly NavPoint[]): NavGap[] {
+    const gaps: NavGap[] = [];
+    for (let i = 1; i < points.length; i += 1) {
+        const days = Math.round((navDayMs(points[i].date) - navDayMs(points[i - 1].date)) / 86_400_000);
+        if (days > NAV_GAP_DAYS) gaps.push({ from: points[i - 1].date, to: points[i].date, days });
+    }
+    return gaps;
+}
+
+export type NavValuation = {
+    /** Día de calendario (YYYY-MM-DD) de la valoración del resumen. */
+    date: string | null | undefined;
+    /** totalValue del resumen: la misma cifra que Inicio/Cartera. */
+    value: number;
+    /** false si la valoración está incompleta (FX/precio ausente): ese total
+     *  no es comparable con las fotos verificadas y no se dibuja. */
+    complete: boolean;
+};
+
+export type ExtendedNav = {
+    dates: string[];
+    nav: (number | null)[];
+    /** El último punto es la valoración actual, no una foto verificada. */
+    valuationPoint: boolean;
+    /** Días entre la última foto verificada y la valoración (0 = mismo día). */
+    gapDays: number;
+};
+
+/**
+ * Prolonga la serie verificada hasta la fecha de valoración con UN punto
+ * real: el total del resumen en su fecha. Sin esto el gráfico terminaba en
+ * la última foto (02/12) valorando a 15/12, su cifra final no era la de
+ * Inicio/Cartera y las ventanas 1M/3M/1A se anclaban a la foto vieja, no a
+ * hoy. No inventa sesiones intermedias: si hay hueco, navGaps lo declara y
+ * breakNavGaps corta la línea. Mismo día que la última foto: la valoración
+ * intradía sustituye ese punto (misma fecha, cifra del resumen).
+ */
+export function extendNavToValuation(
+    dates: readonly string[],
+    nav: readonly (number | null)[],
+    valuation: NavValuation,
+): ExtendedNav {
+    const unchanged: ExtendedNav = { dates: [...dates], nav: [...nav], valuationPoint: false, gapDays: 0 };
+    const { date, value, complete } = valuation;
+    if (!complete || !date || !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+        !Number.isFinite(value) || value <= 0 || !dates.length) return unchanged;
+    const lastDate = dates.at(-1) as string;
+    const gapDays = Math.round((navDayMs(date) - navDayMs(lastDate)) / 86_400_000);
+    if (!Number.isFinite(gapDays) || gapDays < 0) return unchanged;
+    if (gapDays === 0) {
+        return { dates: [...dates], nav: [...nav.slice(0, -1), value], valuationPoint: true, gapDays };
+    }
+    return { dates: [...dates, date], nav: [...nav, value], valuationPoint: true, gapDays };
+}
+
+export type NavChartPoint = { date: string; value: number | null };
+
+/**
+ * Corta la línea en los huecos reales de `source` insertando un punto sin
+ * valor (null) tras el inicio de cada hueco: recharts con connectNulls=false
+ * no puentea el tramo sin fotos. Los huecos se miden en la serie completa,
+ * no en `points` ya acotada por downsampleNav, para no declarar huecos
+ * falsos donde solo se dejaron de pintar fotos intermedias.
+ */
+export function breakNavGaps(points: readonly NavPoint[], source: readonly NavPoint[] = points): NavChartPoint[] {
+    const gaps = navGaps(source);
+    if (!gaps.length) return points.map((point) => ({ ...point }));
+    const out: NavChartPoint[] = [];
+    for (let i = 0; i < points.length; i += 1) {
+        out.push({ ...points[i] });
+        const next = points[i + 1];
+        if (!next) break;
+        const gap = gaps.find((g) => g.from >= points[i].date && g.to <= next.date);
+        if (gap) {
+            const breakDate = new Date(navDayMs(gap.from) + 86_400_000).toISOString().slice(0, 10);
+            out.push({ date: breakDate, value: null });
+        }
+    }
+    return out;
+}

@@ -9,7 +9,10 @@ import { useReducedMotion } from '@/hooks/useReducedMotion';
 
 export type NavPoint = {
     date: string;
-    value: number;
+    /** null = corte por hueco sin fotos: la línea no puentea ese tramo. */
+    value: number | null;
+    /** Instante (ms UTC) del día de calendario; si falta se deriva de date. */
+    ts?: number;
 };
 
 type Props = {
@@ -21,9 +24,10 @@ type Props = {
 // La dirección del saldo no es la rentabilidad ni la ganancia desde la
 // compra: una aportación o retirada también puede mover esta serie.
 function visibleTrend(data: NavPoint[], ti: ReturnType<typeof useT>) {
-    const first = data[0]?.value;
-    const last = data.at(-1)?.value;
-    if (data.length < 2 || first == null || last == null || !Number.isFinite(first) || !Number.isFinite(last)) {
+    const real = data.filter((point) => point.value != null);
+    const first = real[0]?.value;
+    const last = real.at(-1)?.value;
+    if (real.length < 2 || first == null || last == null || !Number.isFinite(first) || !Number.isFinite(last)) {
         return null;
     }
     if (last > first) return { color: '#14b8a6', arrow: '↑', label: ti('portfolio.navChart.higher') };
@@ -40,16 +44,30 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
     const f = useFormat();
     const trend = visibleTrend(data, ti);
     const color = trend?.color ?? '#a1a1aa';
-    const values = data.map((point) => point.value);
-    const minimum = Math.min(...values);
-    const maximum = Math.max(...values);
+    const real = data.filter((point): point is NavPoint & { value: number } => point.value != null && Number.isFinite(point.value));
+    const values = real.map((point) => point.value);
+    const minimum = values.length ? Math.min(...values) : 0;
+    const maximum = values.length ? Math.max(...values) : 0;
+    // Eje temporal numérico: con eje categórico 02/12→15/12 ocupaba lo mismo
+    // que un día y el hueco sin fotos se leía como continuidad diaria.
+    const chartData = data.map((point) => ({
+        ...point,
+        ts: point.ts ?? Date.parse(`${point.date}T00:00:00Z`),
+    }));
+    const spansYears = real.length > 0 &&
+        new Date(chartData.find((point) => point.value != null)?.ts ?? 0).getUTCFullYear() !==
+        new Date(chartData.findLast((point) => point.value != null)?.ts ?? 0).getUTCFullYear();
+    const tickDate = (ts: number) => f.formatMarketDate(
+        new Date(ts).toISOString().slice(0, 10),
+        { day: '2-digit', month: 'short', year: spansYears ? 'numeric' : undefined },
+    );
     const money = (value: number) => f.formatMoney(value, currency);
-    const summary = data.length
+    const summary = real.length
         ? ti('portfolio.navChart.summaryAria', {
-            firstDate: data[0].date,
-            firstValue: f.formatMoney(data[0].value, currency),
-            lastDate: data[data.length - 1].date,
-            lastValue: f.formatMoney(data[data.length - 1].value, currency),
+            firstDate: real[0].date,
+            firstValue: f.formatMoney(real[0].value, currency),
+            lastDate: real[real.length - 1].date,
+            lastValue: f.formatMoney(real[real.length - 1].value, currency),
             minValue: money(minimum),
             maxValue: money(maximum),
         })
@@ -80,7 +98,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
             {/* accessibilityLayer=false: Recharts 3 pinta el SVG focable con role=application; dentro del role=img con resumen seria un stop de Tab sin nombre. El dato va en la tabla sr-only de abajo. */}
             {/* Al ampliar el texto, el máximo puede sobresalir por arriba y
                 los millares por la izquierda durante un cambio de rango. */}
-            <AreaChart data={data} margin={{ top: 14, right: 5, left: 12, bottom: 5 }} accessibilityLayer={false}>
+            <AreaChart data={chartData} margin={{ top: 14, right: 5, left: 12, bottom: 5 }} accessibilityLayer={false}>
                 <defs>
                     <linearGradient id="colorValue" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor={color} stopOpacity={0.3} />
@@ -88,7 +106,11 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                     </linearGradient>
                 </defs>
                 <XAxis
-                    dataKey="date"
+                    dataKey="ts"
+                    type="number"
+                    scale="time"
+                    domain={['dataMin', 'dataMax']}
+                    tickFormatter={tickDate}
                     axisLine={false}
                     tickLine={false}
                     // #a1a1aa = gray-500 de la paleta del repo (globals.css):
@@ -115,6 +137,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                         borderRadius: '8px',
                     }}
                     labelStyle={{ color: '#9ca3af' }}
+                    labelFormatter={(ts) => tickDate(Number(ts))}
                     formatter={(value) => [f.formatMoney(Number(value), currency), ti('portfolio.navChart.valueLabel')]}
                 />
                 <Area
@@ -124,12 +147,23 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#colorValue)"
+                    connectNulls={false}
+                    // Un punto aislado tras un hueco (la valoración actual)
+                    // no dibuja tramo: sin punto sería invisible.
+                    dot={(props: { cx?: number; cy?: number; index?: number }) => {
+                        const index = props.index ?? -1;
+                        const isolated = chartData[index]?.value != null &&
+                            (chartData[index - 1]?.value == null || chartData[index + 1]?.value == null);
+                        return isolated && props.cx != null && props.cy != null
+                            ? <circle key={index} cx={props.cx} cy={props.cy} r={3.5} fill={color} stroke="#111111" strokeWidth={1.5} />
+                            : <g key={index} />;
+                    }}
                     isAnimationActive={!reducedMotion}
                 />
             </AreaChart>
         </ResponsiveContainer>
         </div>}
-        {data.length ? (
+        {real.length ? (
             <div className={showTable ? 'min-h-0 flex-1 overflow-auto' : undefined}
                 role={showTable ? 'region' : undefined} aria-label={showTable ? summary : undefined}
                 tabIndex={showTable ? 0 : undefined}>
@@ -142,7 +176,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                     </tr>
                 </thead>
                 <tbody>
-                    {data.map((point, index) => (
+                    {real.map((point, index) => (
                         <tr key={`${point.date}-${index}`}>
                             <th className="py-1 font-normal" scope="row">{point.date}</th>
                             <td className="py-1 text-right">{money(point.value)}</td>
