@@ -23,7 +23,7 @@ import {
  * deuda neta de una sola fuente, payout con el mismo BPA que el PER.
  */
 describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
-  it('usa BPA diluido TTM oficial con su unidad; no mezcla FY, divisas ni subunidades', () => {
+  it('usa BPA diluido TTM oficial con su unidad; no mezcla FY ni convierte divisas', () => {
     const eps = {
       metric: 'eps_diluted', basis: 'TTM', provenance: 'OFICIAL',
       unit: 'USD/shares', value: '7.91', period_end: '2026-09-30', label: 'BPA diluido',
@@ -46,10 +46,18 @@ describe('canonical-metrics (auditoría 6, hallazgo 5)', () => {
     expect(canonicalPer(quote, { value: 0, currency: 'USD' })).toBeNull();
     expect(canonicalPer(quote, { value: -3, currency: 'USD' })).toBeNull();
     expect(canonicalPer(quote, { value: 7.91, currency: 'EUR' })).toBeNull();
-    expect(canonicalPer({ price: 400, currency: 'GBp' }, { value: 1, currency: 'GBP' })).toBeNull();
+    expect(canonicalPer({ price: 400, currency: 'GBp' }, { value: 1, currency: 'EUR' })).toBeNull();
     expect(canonicalPer(null, extracted)).toBeNull();
     expect(canonicalEpsTtm({ ...ttm, metrics: [{ ...eps, basis: 'FY' }] })).toBeNull();
     expect(canonicalEpsTtm({ ...ttm, metrics: [{ ...eps, unit: 'USD' }] })).toBeNull();
+  });
+
+  it.each(['GBp', 'GBX'])('conserva los hechos al convertir %s a GBP para el PER, sin FX', (currency) => {
+    expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'GBP' })).toBeCloseTo(12.525, 8);
+    expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'USD' })).toBeNull();
+    expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'GBP' }, 'unknown')).toBeNull();
+    expect(canonicalPer({ price: 250.5, currency }, { value: 0.20, currency: 'GBP' }, 2)).toBeCloseTo(6.2625, 8);
+    expect(canonicalPer({ price: 250.5, currency }, { value: 0, currency: 'GBP' })).toBeNull();
   });
 
   it('usa la media anidada, la divisa y el fetched_at de AnalystTargets', () => {
