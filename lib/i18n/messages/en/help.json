@@ -103,7 +103,7 @@
     },
     "item8": {
       "question": "Which markets and hours are covered?",
-      "answer": "US companies (SEC filings) and Spain/EU companies (ESEF), with prices from identified providers. Prices may be delayed depending on the source and its licence: the app shows the time of each price and never presents it as real-time when it is not."
+      "answer": "Company filings cover the US (SEC) and Spain/EU (ESEF). Quote coverage is separate: trading hours depend on the exchange, and availability depends on the security and provider. Pre-market, after-hours, or overnight quotes may appear when the source supplies them. Continuous coverage is not guaranteed, and quotes may be delayed. Check the source, timestamp, and price label on the company page when shown. For trading, check with your broker."
     },
     "item9": {
       "question": "How much does it cost? What plans are there?",
@@ -150,6 +150,8 @@
   "searchLabel": "Search help",
   "searchPlaceholder": "Try portfolio or WACC",
   "searchEmpty": "No results. Try a different word.",
+  "searchResultOne": "1 result",
+  "searchResultMany": "{count} results",
   "searchClear": "Clear search",
   "journeysTitle": "Guided journeys",
   "journeysSubtitle": "Each journey ends on the real screen where it happens, in three steps.",

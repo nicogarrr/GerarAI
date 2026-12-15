@@ -103,7 +103,7 @@
     },
     "item8": {
       "question": "¿Qué mercados y horarios cubre?",
-      "answer": "Compañías de EE. UU. (filings SEC) y de España/UE (ESEF), con precios de proveedores identificados. Los precios pueden llegar con retraso según la fuente y su licencia: la app muestra la hora de cada precio y no lo presenta como tiempo real si no lo es."
+      "answer": "La cobertura de informes de empresa incluye EE. UU. (SEC) y España/UE (ESEF). La cobertura de cotizaciones es distinta: los horarios dependen de la bolsa y la disponibilidad, del valor y del proveedor. Puede haber datos de preapertura, poscierre o sesión nocturna si la fuente los entrega; no se garantiza cobertura continua ni en tiempo real. Comprueba la fuente, la hora y la etiqueta del precio en la ficha, si aparecen. Para operar, consulta a tu bróker."
     },
     "item9": {
       "question": "¿Cuánto cuesta? ¿Qué planes hay?",
@@ -150,6 +150,8 @@
   "searchLabel": "Buscar en la ayuda",
   "searchPlaceholder": "P. ej., cartera o WACC",
   "searchEmpty": "Sin resultados. Prueba con otra palabra.",
+  "searchResultOne": "1 resultado",
+  "searchResultMany": "{count} resultados",
   "searchClear": "Limpiar búsqueda",
   "journeysTitle": "Recorridos guiados",
   "journeysSubtitle": "Cada recorrido termina en la pantalla real donde se hace, en tres pasos.",
