@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     formatQuoteAge, formatQuoteChange, formatQuoteChangePercent, isLiveGroupFresh, localizeInstrumentType,
-    mergeLiveGroupsCache, parseYahooQuote, postReferenceCloseFromBars, quoteAgeSeconds, referenceCloseFromBars,
+    mergeLiveGroupsCache, parseYahooQuote, postReferenceCloseFromBars, quoteAgeSeconds, referenceCloseFromBars, referenceFromBars,
     seedLiveGroupsCache, yahooChartRequest,
     type LiveMarketsResult, type LiveQuote, type LiveQuoteSpec,
 } from '@/lib/market/live-quotes';
@@ -35,6 +35,21 @@ describe('referenceCloseFromBars', () => {
         expect(referenceCloseFromBars(bars, null, NY)).toBeNull();
         expect(referenceCloseFromBars(bars, D2, null)).toBeNull();
         expect(referenceCloseFromBars(bars, D2, 'No/Existe')).toBeNull();
+    });
+    it('precio de una sesión anterior a las barras: null, no mezcla 11-dic con cierre 15-dic', () => {
+        const dec11 = Date.UTC(2026, 11, 11, 21, 0) / 1000;
+        const dec14 = Date.UTC(2026, 11, 14, 21, 0) / 1000;
+        const dec15 = Date.UTC(2026, 11, 15, 21, 0) / 1000;
+        const sessionBars = { timestamps: [dec11, dec14, dec15], closes: [100, 101, 102] };
+        // Cotización fechada el 11-dic con barras hasta el 15-dic.
+        expect(referenceCloseFromBars(sessionBars, dec11 + 3600, NY)).toBeNull();
+        // Premercado del 15-dic: base = cierre del 14-dic, con su fecha.
+        const preDec15 = Date.UTC(2026, 11, 15, 13, 0) / 1000; // 08:00 ET
+        expect(referenceFromBars(sessionBars, preDec15, NY)).toEqual({ close: 101, date: '2026-12-14' });
+    });
+    it('hueco mayor de una semana entre base y cotización: null', () => {
+        const stale = Date.UTC(2026, 10, 20, 14, 0) / 1000;
+        expect(referenceCloseFromBars(bars, stale, NY)).toBeNull();
     });
     it('usa el día del mercado, no el UTC: 23:30 ET del 27 sigue siendo día 27', () => {
         const lateEt = Date.UTC(2026, 9, 28, 3, 30) / 1000; // 27-oct 23:30 ET
@@ -73,6 +88,7 @@ describe('parseYahooQuote', () => {
         expect(q).toMatchObject({ price: 7140, session: 'regular', exchangeName: 'SNP', instrumentType: 'INDEX', currency: 'USD', symbol: '^GSPC' });
         expect(q!.change).toBeCloseTo(140, 6);
         expect(q!.changePercent).toBeCloseTo(2, 6);
+        expect(q!.changeReferenceDate).toBe('2026-10-27');
     });
     it('sin barras: cambio y % son null aunque el meta traiga previousClose engañoso', () => {
         const q = parseYahooQuote(SPEC, { regularMarketPrice: 7140, regularMarketTime: D2, exchangeTimezoneName: NY, ...{ chartPreviousClose: 1 } } as never);
@@ -114,6 +130,9 @@ describe('formato y antigüedad', () => {
         expect(formatQuoteAge(3599)).toBe('hace 1 h');
         expect(formatQuoteAge(3600)).toBe('hace 1 h');
         expect(formatQuoteAge(7140)).toBe('hace 1 h 59 min');
+        expect(formatQuoteAge(4 * 86_400)).toBe('hace 4 días');
+        expect(formatQuoteAge(180 * 86_400)).toBe('hace 180 días');
+        expect(formatQuoteAge(4 * 86_400, 'en')).toBe('4 days ago');
     });
     it('formatQuoteChange y % amplían decimales para no mostrar un falso "0,00"', () => {
         expect(formatQuoteChange(1.5, 2)).toBe('+1,50');

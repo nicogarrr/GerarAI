@@ -275,7 +275,11 @@
     "completeData": "Complete tax data",
     "missingIsin": "No ISIN (needed to declare the security): {tickers}",
     "shortPosition": "short position, it does not count as an asset in the 720",
-    "notGenerated": "There is no Modelo 720 check for this tax year yet. Generate the tax report to compute it."
+    "notGenerated": "There is no Modelo 720 check for this tax year yet. Generate the tax report to compute it.",
+    "valuationDate": "Valuation at {date}",
+    "snapshotDate": "latest snapshot {date}",
+    "snapshotLag": "{days} days before year-end",
+    "noSnapshot": "no year-end snapshot"
   },
   "harvest": {
     "metaTitle": "Tax-loss harvesting",

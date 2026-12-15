@@ -17938,6 +17938,18 @@
             ],
             "title": "Alpha Annualized"
           },
+          "base_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Base Currency"
+          },
           "benchmark_annualized": {
             "anyOf": [
               {
@@ -17971,6 +17983,11 @@
             },
             "title": "Components",
             "type": "array"
+          },
+          "currency_converted": {
+            "default": false,
+            "title": "Currency Converted",
+            "type": "boolean"
           },
           "information_ratio": {
             "anyOf": [
@@ -18008,6 +18025,20 @@
               "type": "string"
             },
             "title": "Missing Components",
+            "type": "array"
+          },
+          "missing_fx_currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Fx Currencies",
+            "type": "array"
+          },
+          "native_currencies": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Native Currencies",
             "type": "array"
           },
           "observations": {

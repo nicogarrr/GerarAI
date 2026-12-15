@@ -347,6 +347,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
     ? ti(BENCHMARK_PRESET_LABEL_KEYS[data.benchmark.benchmark_id ?? ''])
     : (data.benchmark.label || data.benchmark.symbol);
   const benchmarkComponents = data.benchmark.components ?? [];
+  // Conversión declarada por el backend en el contrato OpenAPI
+  // (currency_converted/base_currency/native_currencies).
+  const benchmarkConverted = data.benchmark.currency_converted === true;
   const hasPriceIndexComponent = benchmarkComponents.some((component) => !component.total_return);
   return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
             <header className="flex flex-col gap-4 border-b border-gray-800 pb-5 md:flex-row md:items-end"><div><Button asChild className="mb-4" size="sm" variant="ghost"><Link href="/portfolio"><ArrowLeft aria-hidden="true" className="h-4 w-4" />{ti('portfolio.intelligence.backToPortfolio')}</Link></Button><p className="text-sm font-semibold uppercase text-teal-300">{ti('portfolio.intelligence.kicker')}</p><h1 className="mt-1 flex items-center gap-1 text-3xl font-bold text-gray-100">{ti('portfolio.intelligence.title')}<InfoTip label={ti('portfolio.intelligence.title')}><p>{ti('portfolio.intelligence.subtitlePrefix')}<Link className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/risk">{ti('portfolio.intelligence.subtitleLink')}</Link>.</p></InfoTip></h1></div><ExperienceLevelLink /><form aria-label={ti('portfolio.intelligence.filterFormAria')} className="flex flex-wrap items-end gap-2 md:ml-auto" method="get"><div><label className="mb-1 block text-xs text-gray-400" htmlFor="intelligence-years">{ti('portfolio.intelligence.yearsLabel')}</label><Input id="intelligence-years" className="min-h-11 w-24" max="20" min="1" name="years" defaultValue={years} type="number" inputMode="numeric" /><input name="benchmark" type="hidden" value={benchmarkSpec} /></div><Button type="submit">{ti('portfolio.intelligence.apply')}</Button></form></header>
@@ -514,7 +517,9 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
         {(data.benchmark.missing_components ?? []).length > 0 ? (
           <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkMissingComponents', { list: (data.benchmark.missing_components ?? []).join(', ') })}</p>
         ) : null}
-        {benchmarkCtx.currencyRelation === 'different' && benchmarkCtx.benchmarkCurrencies.length > 1 ? (
+        {benchmarkConverted && benchmarkCtx.currencyRelation === 'different' ? (
+          <p className="text-gray-400">{ti('portfolio.intelligence.benchmarkCurrencyConverted', { currencies: benchmarkCtx.benchmarkCurrencies.join(', '), baseCurrency: benchmarkCtx.baseCurrency ?? na })}</p>
+        ) : benchmarkCtx.currencyRelation === 'different' && benchmarkCtx.benchmarkCurrencies.length > 1 ? (
           <p className="flex items-start gap-2 text-gray-400"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkCurrencyMixed', { currencies: benchmarkCtx.benchmarkCurrencies.join(', '), baseCurrency: benchmarkCtx.baseCurrency ?? na })}</span></p>
         ) : benchmarkCtx.currencyRelation === 'different' ? (
           <p className="flex items-start gap-2 text-gray-400"><AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" /><span>{ti('portfolio.intelligence.benchmarkCurrencyDifferent', { baseCurrency: benchmarkCtx.baseCurrency ?? na, symbol: benchmarkCtx.symbol, benchmarkCurrency: benchmarkCtx.benchmarkCurrency ?? na })}</span></p>
@@ -529,16 +534,16 @@ export default async function PortfolioIntelligencePage({ searchParams }: { sear
           <p className="text-gray-400">{ti(benchmarkCtx.horizonFit === 'short' ? 'portfolio.intelligence.benchmarkProfileShort' : 'portfolio.intelligence.benchmarkProfileLong', { horizon: ti(HORIZON_LABEL_KEYS[benchmarkCtx.horizon]) })}</p>
         )}
       </div>{data.benchmark.status === 'calculated' ? (() => {
-        // Sin convertir divisa no hay comparativa: con relación distinta o
-        // desconocida, alpha/error de seguimiento/ratio se pintan N/D con
-        // el motivo visible. Antes se avisaba arriba y aun así se pintaba
-        // el alpha EUR frente a USD como cifra comparable. Los anualizados
-        // sí se muestran, cada uno etiquetado con SU divisa (no se mezclan).
-        const comparable = benchmarkCtx.currencyRelation === 'same';
+        // Comparativa solo en la misma divisa: nativa igual a la base o
+        // convertida a la base por el backend fecha a fecha. Sin
+        // conversión, alpha/error de seguimiento/ratio se pintan N/D con
+        // el motivo visible y los anualizados se etiquetan cada uno con
+        // SU divisa; convertidos, el de la referencia va en divisa base.
+        const comparable = benchmarkCtx.currencyRelation === 'same' || benchmarkConverted;
         const notComparable = ti('portfolio.intelligence.benchmarkNotComparableShort');
         const cards: Array<[string, string, string | null]> = [
           [`${ti('portfolio.intelligence.benchmarkPortfolioAnnualized')}${benchmarkCtx.baseCurrency ? ` (${benchmarkCtx.baseCurrency})` : ''}`, pct(data.benchmark.portfolio_annualized), null],
-          [`${ti('portfolio.intelligence.benchmarkSymbolAnnualized', { symbol: data.benchmark.symbol })}${benchmarkCtx.benchmarkCurrencies.length > 0 ? ` (${benchmarkCtx.benchmarkCurrencies.join(', ')})` : ''}`, pct(data.benchmark.benchmark_annualized), null],
+          [`${ti('portfolio.intelligence.benchmarkSymbolAnnualized', { symbol: data.benchmark.symbol })}${benchmarkConverted && benchmarkCtx.baseCurrency ? ` (${benchmarkCtx.baseCurrency})` : benchmarkCtx.benchmarkCurrencies.length > 0 ? ` (${benchmarkCtx.benchmarkCurrencies.join(', ')})` : ''}`, pct(data.benchmark.benchmark_annualized), null],
           [ti('portfolio.intelligence.benchmarkAlpha'), comparable ? pct(data.benchmark.alpha_annualized) : na, comparable ? null : notComparable],
           [ti('portfolio.intelligence.benchmarkTrackingError'), comparable ? pct(data.benchmark.tracking_error) : na, comparable ? null : notComparable],
           [ti('portfolio.intelligence.benchmarkInformationRatio'), comparable ? ratio(data.benchmark.information_ratio) : na, comparable ? null : notComparable],

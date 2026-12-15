@@ -186,7 +186,12 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {session ? ` · ${session}` : ''}
                 </div>
             </td>
-            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>{formatPrice(quote, locale)}</td>
+            {/* Sin timestamp del proveedor no hay as-of: un EUR/USD sin
+                fecha (1,0754 de otra temporada) no se pinta como precio
+                actual junto a la conversión fechada de Cartera. */}
+            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={timed && quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>
+                {timed ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
+            </td>
             <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
                 {quote.change === null || quote.changePercent === null ? (
                     na
@@ -194,6 +199,12 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     <>
                         <div>{formatQuoteChange(quote.change, quote.decimals, locale)}</div>
                         <div className="text-xs">({formatQuoteChangePercent(quote.changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
+                        {/* Base del cambio con su fecha de sesión: el % de
+                            premercado se lee contra ESTE cierre, no contra
+                            el precio regular de otra sesión. */}
+                        {quote.changeReferenceDate ? (
+                            <div className="text-xs font-normal text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</div>
+                        ) : null}
                     </>
                 )}
             </td>

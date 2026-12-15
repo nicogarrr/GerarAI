@@ -6,7 +6,7 @@ import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
 import { batchedSymbol } from '@/lib/cache/batch-symbols';
 import { requestCache } from '@/lib/cache/requestCache';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
-import { extendedQuoteLabel, quoteChangeBasis, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { extendedQuoteLabel, quoteChangeBasis, quoteSessionDate, type ExtendedQuote } from '@/lib/market/extended-quote';
 import { useFormat, useLocale } from '@/lib/i18n/client';
 
 /**
@@ -61,13 +61,14 @@ export default function ExtendedHoursLine({
     if (quote.currency && currency && !sameTargetUnit(quote.currency, currency)) return null;
     const shownCurrency = currency ?? quote.currency ?? null;
     const priceText = shownCurrency ? formatPrice(quote.price, shownCurrency) : formatNumber(quote.price);
-    // El % solo si su base reconcilia (precio, cierre de referencia y
-    // fechas de la misma sesión): un % contra un cierre obsoleto de otra
-    // sesión se leía como movimiento de premercado sin serlo.
+    // El % solo se pinta si su base es demostrable y reconcilia con el
+    // cierre regular fechado (quoteChangeBasis): un premercado restado
+    // contra otra sesión no se disfraza de variación de hoy. La fecha de
+    // la base viaja junto al % (es-ES/en-GB según idioma).
+    const basis = quoteChangeBasis(quote);
     const changeText =
-        quoteChangeBasis(quote) !== null
-        && typeof quote.change_percent === 'number' && Number.isFinite(quote.change_percent)
-            ? ` (${formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' })})`
+        basis && typeof quote.change_percent === 'number' && Number.isFinite(quote.change_percent)
+            ? ` (${formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' })} · ${quoteSessionDate(basis.day, locale)})`
             : '';
     return (
         <Tag className="text-sm font-normal text-gray-400">

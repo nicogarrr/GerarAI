@@ -15931,6 +15931,8 @@ export interface components {
         PortfolioBenchmarkOut: {
             /** Alpha Annualized */
             alpha_annualized: number | null;
+            /** Base Currency */
+            base_currency?: string | null;
             /** Benchmark Annualized */
             benchmark_annualized: number | null;
             /**
@@ -15942,6 +15944,11 @@ export interface components {
             benchmark_twr: number | null;
             /** Components */
             components?: components["schemas"]["PortfolioBenchmarkComponentOut"][];
+            /**
+             * Currency Converted
+             * @default false
+             */
+            currency_converted: boolean;
             /** Information Ratio */
             information_ratio: number | null;
             /**
@@ -15962,6 +15969,10 @@ export interface components {
             methodology: string;
             /** Missing Components */
             missing_components?: string[];
+            /** Missing Fx Currencies */
+            missing_fx_currencies?: string[];
+            /** Native Currencies */
+            native_currencies?: string[];
             /** Observations */
             observations: number;
             /** Portfolio Annualized */
