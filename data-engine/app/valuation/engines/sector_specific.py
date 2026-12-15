@@ -316,13 +316,20 @@ def _latest_usable(context: ValuationContext, metric: str) -> FinancialFact | No
     as_of_key = context.as_of.isoformat() if context.as_of is not None else None
 
     def _query() -> FinancialFact | None:
+        # La elegibilidad combina procedencia y revisión, no un predicado
+        # SQL simple. Iteramos por lotes hasta el primer hecho apto, sin
+        # cortar el historial antes del filtro ni cargarlo entero en RAM.
         rows = context.db.scalars(
             select(FinancialFact)
             .where(*conditions)
-            .order_by(FinancialFact.fiscal_year.desc().nullslast(), desc(FinancialFact.created_at))
-            .limit(5)
-        ).all()
-        return next((row for row in rows if usable_fact(row)), None)
+            .order_by(FinancialFact.fiscal_year.desc().nullslast(), desc(FinancialFact.created_at),
+                      FinancialFact.id.desc())
+            .execution_options(yield_per=50)
+        )
+        try:
+            return next((row for row in rows if usable_fact(row)), None)
+        finally:
+            rows.close()
 
     # Cache acotada a la llamada; la clave incluye el corte as_of.
     return cached(context.db, "latest_usable", (context.company.id, metric, as_of_key), _query)

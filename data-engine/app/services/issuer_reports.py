@@ -31,7 +31,7 @@ import re
 from dataclasses import dataclass
 from html import unescape
 from typing import Any
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 
 ANNUAL_RE = re.compile(
     r"annual[\s_-]*report|rapport[\s_-]*annuel|"
@@ -63,6 +63,7 @@ class ReportLink:
     title: str
     date: str  # AAAA-MM-DD o AAAA-MM (web) / AAAA (solo año)
     source: str
+    issuer_page_url: str | None = None
 
 
 def _order_key(url: str, text: str) -> str:
@@ -78,17 +79,64 @@ def _links(page_html: str, base_url: str) -> list[tuple[str, str]]:
     for m in re.finditer(r"<a\b[^>]*href\s*=\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>", page_html or "", re.S | re.I):
         href = unescape(m.group(1)).strip()
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", unescape(m.group(2)))).strip()
-        url = urljoin(base_url, href)
-        if urlparse(url).scheme in {"http", "https"} and urlparse(url).path.lower().endswith(".pdf"):
-            out.append((url, text))
+        try:
+            url = urljoin(base_url, href)
+            if urlparse(url).path.lower().endswith(".pdf"):
+                out.append((url, text))
+        except ValueError:
+            continue
     return out
+
+
+def _issuer_origin(url: str) -> tuple[str, str, int] | None:
+    """Issuer-controlled web origin; another host needs separately verified provenance."""
+    try:
+        parts = urlparse(url)
+        host = parts.hostname
+        if not host or parts.scheme not in {"http", "https"} or parts.username is not None:
+            return None
+        return parts.scheme, host, parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return None
+
+
+def _issuer_page_allowed(configured_url: str, candidate_url: str) -> bool:
+    configured = _issuer_origin(configured_url)
+    actual = _issuer_origin(candidate_url)
+    return configured is not None and (actual == configured or (
+        configured[0] == "http" and configured[2] == 80
+        and actual == ("https", configured[1], 443)
+    ))
+
+
+def issuer_report_url_allowed(issuer_page_url: str, candidate_url: str) -> bool:
+    origin = _issuer_origin(issuer_page_url)
+    actual = _issuer_origin(candidate_url)
+    if origin is None or actual is None:
+        return False
+    if _issuer_page_allowed(issuer_page_url, candidate_url):
+        return True
+    # GCC publishes these reports through a delegated directory on a shared CDN.
+    # Verified on the GCC issuer site under /en/financiera/overview/anuales.
+    if origin != ("https", "ir.gcc.com", 443) or actual != ("https", "cdn.investorcloud.net", 443):
+        return False
+    path = unquote(urlparse(candidate_url).path)
+    return (path.startswith(("/gcc/InformacionFinanciera/InformacionAnual/",
+                             "/gcc/InformacionFinanciera/InformacionTrimestral/"))
+            and not any(char in path for char in ("%", "\\", "\0"))
+            and all(part not in {".", ".."} for part in path.split("/")))
 
 
 def pick_ir_reports(page_html: str, base_url: str) -> list[ReportLink]:
     """Ultimo informe anual y ultimo periodico enlazados como PDF en la pagina de inversores."""
     best: dict[str, tuple[str, str, str]] = {}
-    host = urlparse(base_url).hostname or ""
+    origin = _issuer_origin(base_url)
+    if origin is None:
+        return []
+    host = origin[1]
     for url, text in _links(page_html, base_url):
+        if not issuer_report_url_allowed(base_url, url):
+            continue
         name = f"{urlparse(url).path.rsplit('/', 1)[-1]} {text}"
         if EXCLUDE_RE.search(name) or NON_ENGLISH_RE.search(name.replace(".pdf", " ")):
             continue
@@ -104,7 +152,8 @@ def pick_ir_reports(page_html: str, base_url: str) -> list[ReportLink]:
         if kind not in best or key > best[kind][0]:
             stem = urlparse(url).path.rsplit("/", 1)[-1].rsplit(".", 1)[0].replace("-", " ").replace("_", " ")
             best[kind] = (key, url, text if len(text) >= 8 else stem)
-    return [ReportLink(kind=k, url=v[1], title=v[2], date=v[0], source=f"web de la empresa ({host})")
+    return [ReportLink(kind=k, url=v[1], title=v[2], date=v[0], source=f"web de la empresa ({host})",
+                       issuer_page_url=base_url)
             for k, v in sorted(best.items())]
 
 
@@ -194,8 +243,12 @@ async def discover_reports(company: Any) -> tuple[list[ReportLink], str]:
     if not ir_url:
         return [], "sin_ir_url: la ficha no tiene la web de inversores"
     try:
-        content, _, final_url = await fetch_public_url_async(ir_url, timeout=30)
+        content, _, final_url = await fetch_public_url_async(
+            ir_url, timeout=30, allowed_url=lambda url: _issuer_page_allowed(ir_url, url),
+        )
     except Exception as exc:  # noqa: BLE001 - la web caida no es un error de la tesis
         return [], f"ir_inaccesible: {type(exc).__name__}"
+    if final_url and not _issuer_page_allowed(ir_url, final_url):
+        return [], "ir_redireccion_no_verificada"
     links = pick_ir_reports(content.decode("utf-8", errors="replace"), final_url or ir_url)
     return links, "ok" if links else "ir_sin_informes_pdf"

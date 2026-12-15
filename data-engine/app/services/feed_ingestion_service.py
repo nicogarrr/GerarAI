@@ -421,7 +421,15 @@ class FeedIngestionService:
 
         _release_before_fetch(db)
         try:
-            if is_sec_host:
+            issuer_page_url = (filing_metadata or {}).get("issuer_page_url")
+            if issuer_page_url:
+                from app.services.issuer_reports import issuer_report_url_allowed
+
+                content, content_type, final_url = await fetch_public_url_async(
+                    url, max_bytes=MAX_DOCUMENT_BYTES, timeout=30,
+                    allowed_url=lambda candidate: issuer_report_url_allowed(issuer_page_url, candidate),
+                )
+            elif is_sec_host:
                 content, content_type = await (self._sec_client or SECClient()).filing_document(url)
             else:
                 content, content_type, final_url = await fetch_public_url_async(

@@ -422,10 +422,14 @@ class ThesisEvidenceService:
         from app.workers.dramatiq_app import process_document
 
         kind = "annual_report" if link.kind == "annual" else "interim_report"
+        metadata = {"form": kind, "provider": link.source, "report_date_hint": link.date}
+        issuer_page_url = getattr(link, "issuer_page_url", None)
+        if issuer_page_url:
+            metadata["issuer_page_url"] = issuer_page_url
         process_document.send(
             company.ticker, link.title, link.url, kind, published,
             db.info.get("tenant_id"), db.info.get("user_id"),
-            filing_metadata={"form": kind, "provider": link.source, "report_date_hint": link.date},
+            filing_metadata=metadata,
         )
 
     def _non_sec_reports(self, db: Session, company: Company) -> dict[str, Any]:

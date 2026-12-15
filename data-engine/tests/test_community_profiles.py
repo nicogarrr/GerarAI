@@ -424,3 +424,27 @@ def test_bio_rejects_bare_domains(api, sessions):
              {"bio": "Calidad a largo plazo. Paciencia y PER bajo.",
               "profile_public": True}, method="PUT")
     assert ok.status_code == 200, ok.text
+
+
+def test_rename_updates_live_author_aliases_without_rewriting_anonymous_comments(api, sessions):
+    from app.models import CompanyPost, ThesisComment
+
+    tenant_id = _seed(api, sessions)
+    assert _opt_in(api).status_code == 200
+    with sessions() as db:
+        company = db.scalar(sa.select(Company).where(Company.ticker == "NVDA"))
+        thesis = db.scalar(sa.select(ThesisVersion).where(ThesisVersion.company_id == company.id))
+        db.add_all([
+            CompanyPost(tenant_id=tenant_id, user_id="account-a", company_id=company.id,
+                        author_username="luz_3", body="mine"),
+            CompanyPost(tenant_id=tenant_id, user_id="different-user", company_id=company.id,
+                        author_username="luz_3", body="theirs"),
+            ThesisComment(tenant_id=tenant_id, user_id="account-a", company_id=company.id,
+                          thesis_version_id=thesis.id, author_username=None, body="anonymous"),
+        ])
+        db.commit()
+    assert api("/api/community/profile/me", alias="luz_nueva").status_code == 200
+    with sessions() as db:
+        posts = {p.body: p.author_username for p in db.scalars(sa.select(CompanyPost))}
+        assert posts == {"mine": "luz_nueva", "theirs": "luz_3"}
+        assert db.scalar(sa.select(ThesisComment)).author_username is None

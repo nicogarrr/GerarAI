@@ -108,3 +108,11 @@ def test_sin_cik_la_tesis_encola_los_informes_del_emisor(monkeypatch):
             assert queued[0][1].endswith("FFH_Fairfax-Financial-2025-Annual-Report-144860.pdf")
     finally:
         db.close()
+
+
+def test_ir_reports_do_not_approve_a_newer_offsite_pdf_as_issuer_evidence():
+    html = ('<a href="/Annual-Report-2025.pdf">Annual Report 2025</a>'
+            '<a href="https://unrelated.invalid/Annual-Report-2026.pdf">Annual Report 2026</a>')
+    assert [link.url for link in issuer_reports.pick_ir_reports(html, BASE)] == [
+        'https://www.fairfax.ca/Annual-Report-2025.pdf'
+    ]

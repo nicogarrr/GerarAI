@@ -27,13 +27,20 @@ from sqlalchemy.orm import Session
 from app.models import (
     CommunityProfile,
     Company,
+    CompanyPost,
     SharedList,
     ThesisCollection,
     ThesisComment,
+    ThesisImprovementProposal,
     ThesisInvestorFollow,
     ThesisInvestorFollowEvent,
     ThesisVersion,
     WatchItem,
+)
+from app.models.community_thesis import (
+    CommunityThesisComment,
+    CommunityThesisLike,
+    CommunityThesisPublication,
 )
 from app.services import shared_lists
 from app.services import thesis_comments as community
@@ -82,14 +89,22 @@ def _mine(db: Session, tenant_id: int, user_id: str) -> CommunityProfile | None:
 
 
 def _sync_author_username(db: Session, tenant_id: int, user_id: str,
-                          username: str) -> None:
-    """Listas y colecciones firman con el nombre vigente de su autor."""
-    for model in (SharedList, ThesisCollection):
-        db.execute(
-            update(model)
-            .where(model.tenant_id == tenant_id, model.user_id == user_id)
-            .values(author_username=username)
-            .execution_options(include_all_tenants=True))
+                          username: str, *, previous: str | None = None) -> None:
+    """Actualiza alias visibles, nunca seudónimos anónimos ni citas históricas."""
+    for model in (SharedList, ThesisCollection, CompanyPost, ThesisComment,
+                  ThesisImprovementProposal, CommunityThesisPublication,
+                  CommunityThesisComment, CommunityThesisLike):
+        alias = model.author_username
+        stmt = update(model).where(model.tenant_id == tenant_id, model.user_id == user_id)
+        if previous is not None:
+            stmt = stmt.where(alias == previous)
+        elif model is ThesisCollection:
+            # Compatibilidad: las colecciones pueden recibir el primer alias.
+            stmt = stmt.where(alias.is_distinct_from(username))
+        else:
+            stmt = stmt.where(alias != username)
+        db.execute(stmt.values(author_username=username)
+                   .execution_options(include_all_tenants=True))
 
 
 def _park_stale_username_owner(db: Session, username: str,
@@ -112,7 +127,7 @@ def _park_stale_username_owner(db: Session, username: str,
     if stale is None or (stale.tenant_id, stale.user_id) == (tenant_id, user_id):
         return
     stale.username = f"~{stale.id}"
-    _sync_author_username(db, stale.tenant_id, stale.user_id, stale.username)
+    _sync_author_username(db, stale.tenant_id, stale.user_id, stale.username, previous=username)
     db.commit()
 
 
@@ -131,12 +146,11 @@ def _sync_my_username(db: Session, tenant_id: int,
     _park_stale_username_owner(db, username, tenant_id, user_id)
     row.username = username
     try:
+        _sync_author_username(db, tenant_id, user_id, username)
         db.commit()
     except IntegrityError:
         db.rollback()
         return _mine(db, tenant_id, user_id)
-    _sync_author_username(db, tenant_id, user_id, username)
-    db.commit()
     db.refresh(row)
     return row
 
@@ -202,16 +216,12 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     row.profile_public = bool(profile_public)
     row.portfolio_public = bool(portfolio_public and profile_public)
     try:
+        _sync_author_username(db, tenant_id, user_id, username)
         db.commit()
     except IntegrityError:
         db.rollback()
         raise CommentError(
             409, "Ese nombre de usuario ya tiene un perfil inversor.") from None
-    # El username pudo cambiar en Ajustes desde el último guardado: las
-    # listas y colecciones de comunidad firmaban con el nombre anterior,
-    # que ya no resuelve a este perfil (y podría registrarlo otra cuenta).
-    _sync_author_username(db, tenant_id, user_id, username)
-    db.commit()
     db.refresh(row)
     return _settings(row, username)
 
