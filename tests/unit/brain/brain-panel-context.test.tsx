@@ -2,7 +2,7 @@ vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
     useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
     AiAvailabilityNotice: () => null,
 }));
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname: string | null = '/portfolio';
@@ -67,6 +67,16 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
     it('modo biblioteca sin título: la cabecera dice Biblioteca', async () => {
         await openDoctrine('/knowledge', { scope: 'library' });
         expect(screen.getByText(/Biblioteca · Doctrina/)).toBeVisible();
+    });
+
+    it('keeps the scrollable Library controls keyboard-reachable and separate from the composer', async () => {
+        const dialog = await openDoctrine('/knowledge', { scope: 'library', authors: ['Fixture'] });
+        const controls = within(dialog).getByRole('region', { name: 'Biblioteca' });
+        expect(controls).toHaveAttribute('tabindex', '0');
+        expect(controls).toHaveClass('overflow-y-auto');
+        expect(within(controls).getByText('Autor y análisis')).toBeVisible();
+        expect(within(controls).queryByLabelText('Pregunta al cerebro')).not.toBeInTheDocument();
+        expect(within(dialog).getByLabelText('Pregunta al cerebro')).toBeVisible();
     });
 
     it('una ficha no hereda el modo Biblioteca de un marcador anterior a la navegación', async () => {
