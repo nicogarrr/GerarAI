@@ -28,12 +28,26 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
   if (!data || (data.status !== 'pending' && data.status !== 'ready') || typeof data.horizons !== 'object' || !data.horizons) return null;
   const horizonLabel = (h: string) => (h === '12M' ? t('ui.thesisTrackRecord.months12') : t('ui.thesisTrackRecord.months6'));
   const pct = (value: number | null | undefined, sign = false) =>
-    value === null || value === undefined
+    value === null || value === undefined || !Number.isFinite(value)
       ? fmt.na
       : fmt.formatPercent(value, { fromRatio: true, digits: 0, signDisplay: sign ? 'always' : 'auto' });
-  const firstDate = data.first_maturity_date
+  const firstDateRaw = data.first_maturity_date
     ? fmt.formatMarketDate(data.first_maturity_date, { day: '2-digit', month: '2-digit', year: 'numeric' })
     : null;
+  // Fecha imposible: no «primer resultado el N/D»; se dice sin fecha.
+  const firstDate = firstDateRaw && firstDateRaw !== fmt.na ? firstDateRaw : null;
+  const sane = (stats: HorizonStats | undefined): stats is HorizonStats =>
+    Boolean(stats) &&
+    Number.isInteger(stats!.samples) && stats!.samples > 0 &&
+    Number.isInteger(stats!.hits) && stats!.hits >= 0 && stats!.hits <= stats!.samples &&
+    (stats!.hit_rate === null || (Number.isFinite(stats!.hit_rate) && stats!.hit_rate >= 0 && stats!.hit_rate <= 1)) &&
+    (stats!.touched_rate === null || stats!.touched_rate === undefined ||
+      (Number.isFinite(stats!.touched_rate) && stats!.touched_rate >= 0 && stats!.touched_rate <= 1)) &&
+    (stats!.median_signed_error === null || stats!.median_signed_error === undefined ||
+      Number.isFinite(stats!.median_signed_error));
+  const bestHorizon = data.best_horizon === '6M' || data.best_horizon === '12M' ? data.best_horizon : null;
+  const minSamples = Number.isInteger(data.min_samples_best_horizon) && data.min_samples_best_horizon > 0
+    ? data.min_samples_best_horizon : 0;
   return (
     <section aria-labelledby="track-record-title" className="surface-card mt-6 rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-track-record">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -57,14 +71,14 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
           <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {HORIZONS.map((h) => {
               const stats: HorizonStats | undefined = data.horizons?.[h];
-              const best = data.best_horizon === h;
+              const best = bestHorizon === h;
               return (
                 <div key={h} className={best ? 'min-w-0 rounded-xl border border-teal-500/40 bg-surface-2/50 p-3.5' : 'min-w-0 rounded-xl border border-gray-700/50 bg-surface-2/30 p-3.5'} data-testid={`thesis-track-record-${h}`}>
                   <dt className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-gray-500">
                     <span>{horizonLabel(h)}</span>
                     {best ? <span className="font-medium text-teal-300">{t('ui.thesisTrackRecord.bestBadge')}</span> : null}
                   </dt>
-                  {!stats || stats.samples === 0 ? (
+                  {!sane(stats) ? (
                     <dd className="mt-1 text-sm text-gray-400">{t('ui.thesisTrackRecord.horizonPending')}</dd>
                   ) : (
                     <dd className="mt-1 space-y-0.5 text-sm text-gray-200">
@@ -78,9 +92,9 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
             })}
           </dl>
           <p className="mt-3 text-xs text-gray-400" data-testid="thesis-track-record-best">
-            {data.best_horizon
-              ? t('ui.thesisTrackRecord.best', { horizon: horizonLabel(data.best_horizon) })
-              : t('ui.thesisTrackRecord.bestInsufficient', { min: data.min_samples_best_horizon })}
+            {bestHorizon
+              ? t('ui.thesisTrackRecord.best', { horizon: horizonLabel(bestHorizon) })
+              : t('ui.thesisTrackRecord.bestInsufficient', { min: minSamples })}
           </p>
         </>
       )}
