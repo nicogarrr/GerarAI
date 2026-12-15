@@ -401,3 +401,31 @@ describe('severidad discriminante y agrupación empresa+tipo (c7)', () => {
     expect(result.map((i) => i.id)).toEqual([1, 3]);
   });
 });
+
+describe('displaySeverity: hecho rutinario no encabeza (espejo de alert_triage)', () => {
+  const routine = (eventHeadline: string, severity = 'critical') => ({
+    ...alert(1, severity, 'SAN', 'tracked_news'),
+    title: `Noticia sobre SAN: ${eventHeadline}`,
+    eventHeadline, sourceUrl: 'https://example.com/noticia', eventForm: null,
+    publicSourceHeadline: null, status: 'open',
+  });
+  it.each([
+    'Banco Santander organiza un seminario antifraude para clientes',
+    'Santander hosts an anti-fraud awareness webinar this week',
+    'Santander anuncia el nombramiento de una nueva directora de riesgos',
+    'Santander appoints a new head of retail banking in Spain',
+    'Santander lanza una nueva tarjeta para jóvenes en España',
+    'Santander launches a new app for small business customers',
+  ])('seminario, nombramiento o lanzamiento es media, no crítica/alta: %s', (headline) => {
+    expect(displaySeverity(routine(headline))).toBe('medium');
+    expect(displaySeverity(routine(headline, 'high'))).toBe('medium');
+    expect(countActionableTriggered([routine(headline)])).toBe(0);
+  });
+  it.each([
+    'Santander nombra consejero delegado tras la dimisión del anterior',
+    'Santander retrasa el lanzamiento y retira el producto del mercado',
+    'Santander, investigada por fraude en la venta de productos',
+  ])('el hecho grave en el mismo titular sí puede encabezar: %s', (headline) => {
+    expect(displaySeverity(routine(headline))).toBe('critical');
+  });
+});

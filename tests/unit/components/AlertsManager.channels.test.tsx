@@ -86,7 +86,9 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(fetchDeliveryChannels).toHaveBeenCalledTimes(2);
         await act(async () => { finish({ ...delivery }); });
-        expect(await screen.findByText(/Telegram: te llegará por Telegram/)).toBeVisible();
+        expect(await screen.findByText(/también te avisaremos fuera de la app/)).toBeVisible();
+        fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
+        expect(screen.getByText(/Telegram: te llegará por Telegram/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(createAlertResult).not.toHaveBeenCalled();
     });
@@ -104,7 +106,7 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         const submit = screen.getByRole('button', { name: 'Crear alerta' });
         expect(submit).toBeEnabled();
         await act(async () => finish({ configured: false }));
-        expect(await screen.findByText(/Sin canal activo/)).toBeVisible();
+        expect(await screen.findByText(/Solo la verás en la app/)).toBeVisible();
         expect(submit).toBeEnabled();
     });
 
@@ -164,9 +166,10 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         params.value = '';
         noChannels();
         await openCreateDialog();
-        await waitFor(() => expect(screen.getByText(/Sin canal activo/)).toBeVisible());
-        expect(screen.getByText(/Telegram sin configurar en el servidor/)).toBeVisible();
-        expect(screen.getByText(/El correo no está configurado en el servidor\. No se enviarán avisos por correo\./)).toBeVisible();
+        await waitFor(() => expect(screen.getByText(/Solo la verás en la app/)).toBeVisible());
+        fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
+        expect(screen.getByText(/Telegram aún no está activado/)).toBeVisible();
+        expect(screen.getByText(/El correo aún no está activado\. No se enviarán avisos por correo\./)).toBeVisible();
         expect(screen.getByText(/Se dispara cada vez que se cumple/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Ir a Canales de entrega' })).toBeVisible();
@@ -177,7 +180,7 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         noChannels();
         delivery.emailStatus = { email: 'nico@example.com', smtp: true, preferences: [{ event_type: 'price_alert', enabled: false }] };
         await openCreateDialog();
-        await screen.findByText(/Sin canal activo/);
+        await screen.findByText(/Solo la verás en la app/);
         expect(screen.getAllByRole('button', { name: 'Ir a Canales de entrega' })).toHaveLength(1);
     });
 
@@ -186,11 +189,13 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         telegramOn();
         await openCreateDialog();
         await waitFor(() =>
-            expect(screen.getByText(/Telegram: te llegará por Telegram/)).toBeVisible(),
+            expect(screen.getByText(/también te avisaremos fuera de la app/)).toBeVisible(),
         );
-        expect(screen.getByText(/El correo no está configurado en el servidor\. No se enviarán avisos por correo\./)).toBeVisible();
+        fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
+        expect(screen.getByText(/Telegram: te llegará por Telegram/)).toBeVisible();
+        expect(screen.getByText(/El correo aún no está activado\. No se enviarán avisos por correo\./)).toBeVisible();
         expect(screen.queryByText(/avisos solo llegan en la app/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Sin canal activo/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Solo la verás en la app/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
     });
 
@@ -199,9 +204,11 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         noChannels();
         render(<AlertsManager />);
         await waitFor(() =>
-            expect(screen.getByText(/solo llega en la app/)).toBeVisible(),
+            expect(screen.getByText(/Solo la verás en la app/)).toBeVisible(),
         );
-        expect(screen.queryByText(/Sin canal activo/)).not.toBeInTheDocument();
+        fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
+        expect(screen.getByText(/solo se ve en la app/)).toBeVisible();
+        expect(screen.queryByText(/Solo la verás en la app/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByText(/una vez por cada evento nuevo/)).toBeVisible();
     });

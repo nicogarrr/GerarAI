@@ -41,7 +41,7 @@ export function AlertChannelSummary({
 
     if (!summary && !loadError) {
         return (
-            <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+            <div id={id} className="min-w-0 max-w-full overflow-x-hidden rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
                 <p role="status" className="mt-1 text-sm text-gray-400">{ti('alerts.form.channelsLoading')}</p>
             </div>
@@ -50,7 +50,7 @@ export function AlertChannelSummary({
 
     if (!summary) {
         return (
-            <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+            <div id={id} className="min-w-0 max-w-full overflow-x-hidden rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
                 <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
                 <p className="mt-1 text-sm text-gray-300" role="alert">
                     {ti('alerts.form.channelsUnavailable')}
@@ -62,18 +62,19 @@ export function AlertChannelSummary({
         );
     }
 
-    // Una línea por canal y sin etiqueta duplicada: el texto de estado ya
-    // nombra el canal («Telegram: te llegará…», «El correo no está…»), así
-    // que anteponer «Telegram:» pintaba «Telegram: Telegram: …» en cada fila.
-    const channelRow = (
+    // Un solo bloque compacto, no una fila por canal: el estado de cada
+    // canal va en la misma frase, separada por «·», y se ajusta al ancho
+    // (sin scroll horizontal en móvil). El texto ya nombra el canal, así
+    // que no se antepone ninguna etiqueta duplicada.
+    const channelPart = (
         info: AlertChannelInfo,
         text: string,
         fix?: ReactNode,
     ) => (
-        <li className="flex flex-wrap items-baseline gap-x-2 text-sm">
+        <span className="min-w-0 break-words">
             <span className={info.state === 'on' ? 'text-teal-300' : 'text-gray-400'}>{text}</span>
-            {info.state !== 'on' && fix ? <span>{fix}</span> : null}
-        </li>
+            {info.state !== 'on' && fix ? <> {fix}</> : null}
+        </span>
     );
 
     const telegramText =
@@ -113,7 +114,7 @@ export function AlertChannelSummary({
             variant="outline"
             size="sm"
             onClick={onGoToChannels}
-            className="min-h-[44px] px-3 text-sm sm:min-h-9"
+            className="min-h-11 px-3 text-sm"
         >
             {ti('alerts.form.goToChannels')}
         </Button>
@@ -123,52 +124,64 @@ export function AlertChannelSummary({
         summary.email.reason === 'disabled' || summary.push.reason === 'disabled' || summary.push.reason === 'devices'
     ));
 
+    // Densidad progresiva en la misma pantalla: primero el resumen llano
+    // y el siguiente paso (principiante), y el detalle canal a canal tras
+    // un desplegable con objetivo táctil de 44 px (intermedio/experto).
+    // Sin scroll horizontal: todo se ajusta y parte palabras largas.
+    const plainHeadline = summary.hasActiveOutbound
+        ? ti('alerts.form.channelsPlainActive')
+        : ti('alerts.form.channelsPlainOnlyApp');
+
     return (
-        <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 px-3 py-2.5">
-            <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
-            <ul className="mt-1.5 space-y-1">
-                {channelRow(
-                    summary.inApp,
-                    ti('alerts.form.channelInAppOn'),
-                )}
-                {summary.typeOnlyApp ? (
-                    <li className="text-sm text-gray-400">{ti('alerts.form.channelTypeOnlyApp')}</li>
-                ) : (
-                    <>
-                        {channelRow(
-                            summary.telegram,
-                            telegramText,
-                            summary.telegram.reason === 'unlinked' ? (
-                                <Link
-                                    href="/settings/conexiones"
-                                    className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0"
-                                >
-                                    {ti('alerts.deliveryChannels.telegramConnectLink')}
-                                </Link>
-                            ) : null,
-                        )}
-                        {channelRow(
-                            summary.email,
-                            emailText,
-                        )}
-                        {channelRow(
-                            summary.push,
-                            pushText,
-                        )}
-                    </>
-                )}
-            </ul>
-            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-sm text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
-            <p className="mt-1.5 text-sm text-gray-400">
+        <div id={id} className="min-w-0 max-w-full overflow-x-hidden rounded-lg border border-gray-700/60 bg-surface-2/40 px-3 py-2.5">
+            <p className="break-words text-sm font-medium leading-relaxed text-gray-200" role={warnNoChannel ? 'alert' : undefined}>
+                {plainHeadline}
+            </p>
+            <details className="group">
+                <summary className="flex min-h-11 cursor-pointer list-none items-center break-words text-sm text-teal-300 hover:underline [&::-webkit-details-marker]:hidden">
+                    {ti('alerts.form.channelsDetail')}
+                </summary>
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-1 text-sm leading-relaxed">
+                    <span className="font-medium text-gray-200">{ti('alerts.form.channelsTitle')}:</span>
+                    {channelPart(
+                        summary.inApp,
+                        ti('alerts.form.channelInAppOn'),
+                    )}
+                    {summary.typeOnlyApp ? (
+                        <span className="min-w-0 break-words text-gray-400">· {ti('alerts.form.channelTypeOnlyApp')}</span>
+                    ) : (
+                        <>
+                            <span aria-hidden="true" className="text-gray-600">·</span>
+                            {channelPart(
+                                summary.telegram,
+                                telegramText,
+                                summary.telegram.reason === 'unlinked' ? (
+                                    <Link
+                                        href="/settings/conexiones"
+                                        className="inline-flex min-h-11 items-center break-words text-teal-400 hover:underline"
+                                    >
+                                        {ti('alerts.deliveryChannels.telegramConnectLink')}
+                                    </Link>
+                                ) : null,
+                            )}
+                            <span aria-hidden="true" className="text-gray-600">·</span>
+                            {channelPart(
+                                summary.email,
+                                emailText,
+                            )}
+                            <span aria-hidden="true" className="text-gray-600">·</span>
+                            {channelPart(
+                                summary.push,
+                                pushText,
+                            )}
+                        </>
+                    )}
+                </p>
+            </details>
+            {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-1 break-words text-sm text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
+            <p className="break-words text-sm text-gray-400">
                 {isPriceType ? ti('alerts.form.repeatPrice') : ti('alerts.form.repeatEvent')}
             </p>
-            {warnNoChannel ? (
-                <div className="mt-2 rounded-md border border-gray-600/40 bg-gray-500/10 px-3 py-2" role="alert">
-                    <p className="text-sm text-gray-300">
-                        {summary.allServerOff ? ti('alerts.form.noChannelServer') : ti('alerts.form.noChannel')}
-                    </p>
-                </div>
-            ) : null}
             {showSettings ? <div className="mt-2">{goToChannelsButton}</div> : null}
         </div>
     );

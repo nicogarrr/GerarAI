@@ -774,10 +774,14 @@ def _compute_alert_projection(db, statement, now):
 # escaneo entero en cada carga y el recálculo de la campana no compartía
 # nada con ella. Ahora la proyección canónica «open» se calcula
 # una sola vez por tenant y se sirve de memoria:
-# - Huella de pertenencia (count/max/sum de id sobre el mismo statement,
-#   ~54 ms medidos en prod frente a 11 s): cualquier alta/baja/ack/snooze
+# - Huella de pertenencia (count/max/sum de id y max de
+#   last_triggered_at/created_at sobre el mismo statement, ~54 ms
+#   medidos en prod frente a 11 s): cualquier alta/baja/ack/snooze
 #   cambia la huella y la siguiente lectura recalcula; no hay ventana en la
-#   que la campana cuente un conjunto ya distinto.
+#   que la campana cuente un conjunto ya distinto. El max de disparo
+#   cubre el re-disparo EN LA MISMA FILA (el worker refresca severidad,
+#   mensaje y last_triggered_at sin crear fila: con solo id, el total y
+#   la severidad quedaban atascados en la copia hasta vencer el TTL).
 # - TTL de 120 s solo acota lo que la huella no ve (severidad efectiva por
 #   edad, titular editado en la noticia enlazada).
 # - Singleflight: un hilo recalcula; el resto sirve la copia anterior
@@ -796,9 +800,11 @@ def _projection_fingerprint(db, statement) -> tuple:
     row = db.execute(
         statement.with_only_columns(
             func.count(), func.max(ResearchAlert.id), func.sum(ResearchAlert.id),
+            func.max(ResearchAlert.last_triggered_at),
+            func.max(ResearchAlert.created_at),
         ).order_by(None)
     ).one()
-    return (row[0], row[1], row[2])
+    return (row[0], row[1], row[2], row[3], row[4])
 
 
 def _alert_projection(db, statement, now, *, cache_scope=None):
