@@ -2,17 +2,18 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import ServiceStatus from '@/components/support/ServiceStatus';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 import { getBackendStatusSnapshot } from '@/lib/system/backend-status-probe';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    return publicPageMetadata({
         title: t('help.status.metaTitle'),
         description: t('help.status.metaDescription'),
-        robots: { index: true, follow: true },
-        alternates: { canonical: '/estado' },
-    };
+        path: '/estado',
+        locale,
+    });
 }
 
 export const dynamic = 'force-dynamic';
