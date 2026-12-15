@@ -77,6 +77,8 @@ describe('página de resultados seguidos', () => {
         getFollowedEarnings.mockResolvedValue(calendarWith([], { followed_count: 0 }));
         const { unmount } = render(await FollowedEarningsPage());
         expect(screen.getByText(/Aún no sigues ninguna empresa/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Añadir a la watchlist' })).toHaveAttribute('href', '/watchlist?anadir=1');
+        expect(screen.getByRole('link', { name: 'Añadir inversión' })).toHaveAttribute('href', '/portfolio?anadir=1');
         unmount();
         getFollowedEarnings.mockResolvedValue(calendarWith([]));
         render(await FollowedEarningsPage());
@@ -94,6 +96,20 @@ describe('página de resultados seguidos', () => {
         openInfoTips();
         expect(screen.getByText(/Sin fecha vigente en el calendario: ASTS/)).toBeInTheDocument();
         expect(screen.getByText(/Fecha pendiente de actualizar.*: ZETA/)).toBeInTheDocument();
+    });
+
+    it('vacío con seguidas sin fecha: se declaran en el cuerpo, no solo en la (i)', async () => {
+        getFollowedEarnings.mockResolvedValue(
+            calendarWith([], {
+                without_date_in_range: ['ASTS', 'ZETA'],
+                stale_date_in_range: ['ZETA'],
+            }),
+        );
+        render(await FollowedEarningsPage());
+        // Sin openInfoTips(): en el vacío el aviso tiene que verse en el cuerpo.
+        expect(screen.getByText(/No hay fechas de resultados vigentes/)).toBeVisible();
+        expect(screen.getByText(/Sin fecha vigente en el calendario: ASTS/)).toBeVisible();
+        expect(screen.getByText(/Fecha pendiente de actualizar.*: ZETA/)).toBeVisible();
     });
 
     it('backend caído: pantalla de reintento, no un error en crudo', async () => {
