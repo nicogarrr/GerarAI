@@ -34,6 +34,8 @@ export interface DiscoveryEvidenceView {
   title: string | null;
   url: string | null;
   status: 'verificada' | 'N/D';
+  /** Fecha de la evidencia guardada; null = la fuente no la trae. */
+  date?: string | null;
 }
 
 export interface DiscoveryView {
