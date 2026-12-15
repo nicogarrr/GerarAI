@@ -61,6 +61,8 @@ export interface RadarDcaCoverage {
     stale: number;
     /** Caída >=95%: precio ajustado no plausible, nunca oportunidad. */
     implausible?: number;
+    /** Penny stocks (cierre < 5 en su divisa): excluidas siempre, contadas aparte. */
+    penny?: number;
     /** Fecha del último barrido/cierre evaluado: fecha el hueco si todo caducó. */
     latest_scan_date?: string | null;
     latest_price_date?: string | null;
@@ -70,6 +72,7 @@ export interface RadarDcaExcluded {
     /** Excluidas por calidad/liquidez; null si ese filtro no se aplicó. */
     quality: number | null;
     implausible: number;
+    penny?: number;
     /** El filtro de calidad excluía a todas las vigentes: se listan igual, declarado. */
     quality_fallback?: boolean;
 }
