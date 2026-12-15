@@ -9,7 +9,9 @@
     "title": "Acciones corporativas",
     "countOne": "{n} evento",
     "count": "{n} eventos",
-    "scope": "{mine} en tu cartera · {total} en total"
+    "scope": "{mine} en tu cartera · {total} en total",
+    "scopeHistorical": "{visible} visibles en tu cartera · {historical} históricos ocultos · {total} en total",
+    "countHistorical": "{visible} visibles · {historical} históricos ocultos"
   },
   "backToTicker": "Volver a {ticker}",
   "view": {
