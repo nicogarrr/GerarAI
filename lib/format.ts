@@ -543,20 +543,20 @@ export function formatMacroRate(
 }
 
 /** Meses en inglés que el backend cuela en textos ya formateados. */
-const EN_MONTHS_ES: Record<string, { short: string; long: string }> = {
-  january: { short: 'ene', long: 'enero' }, jan: { short: 'ene', long: 'enero' },
-  february: { short: 'feb', long: 'febrero' }, feb: { short: 'feb', long: 'febrero' },
-  march: { short: 'mar', long: 'marzo' }, mar: { short: 'mar', long: 'marzo' },
-  april: { short: 'abr', long: 'abril' }, apr: { short: 'abr', long: 'abril' },
-  may: { short: 'may', long: 'mayo' },
-  june: { short: 'jun', long: 'junio' }, jun: { short: 'jun', long: 'junio' },
-  july: { short: 'jul', long: 'julio' }, jul: { short: 'jul', long: 'julio' },
-  august: { short: 'ago', long: 'agosto' }, aug: { short: 'ago', long: 'agosto' },
-  september: { short: 'sept', long: 'septiembre' }, sept: { short: 'sept', long: 'septiembre' },
-  sep: { short: 'sept', long: 'septiembre' },
-  october: { short: 'oct', long: 'octubre' }, oct: { short: 'oct', long: 'octubre' },
-  november: { short: 'nov', long: 'noviembre' }, nov: { short: 'nov', long: 'noviembre' },
-  december: { short: 'dic', long: 'diciembre' }, dec: { short: 'dic', long: 'diciembre' },
+const EN_MONTHS_ES: Record<string, { short: string; long: string; month: number }> = {
+  january: { short: 'ene', long: 'enero', month: 1 }, jan: { short: 'ene', long: 'enero', month: 1 },
+  february: { short: 'feb', long: 'febrero', month: 2 }, feb: { short: 'feb', long: 'febrero', month: 2 },
+  march: { short: 'mar', long: 'marzo', month: 3 }, mar: { short: 'mar', long: 'marzo', month: 3 },
+  april: { short: 'abr', long: 'abril', month: 4 }, apr: { short: 'abr', long: 'abril', month: 4 },
+  may: { short: 'may', long: 'mayo', month: 5 },
+  june: { short: 'jun', long: 'junio', month: 6 }, jun: { short: 'jun', long: 'junio', month: 6 },
+  july: { short: 'jul', long: 'julio', month: 7 }, jul: { short: 'jul', long: 'julio', month: 7 },
+  august: { short: 'ago', long: 'agosto', month: 8 }, aug: { short: 'ago', long: 'agosto', month: 8 },
+  september: { short: 'sept', long: 'septiembre', month: 9 }, sept: { short: 'sept', long: 'septiembre', month: 9 },
+  sep: { short: 'sept', long: 'septiembre', month: 9 },
+  october: { short: 'oct', long: 'octubre', month: 10 }, oct: { short: 'oct', long: 'octubre', month: 10 },
+  november: { short: 'nov', long: 'noviembre', month: 11 }, nov: { short: 'nov', long: 'noviembre', month: 11 },
+  december: { short: 'dic', long: 'diciembre', month: 12 }, dec: { short: 'dic', long: 'diciembre', month: 12 },
 };
 const EN_MONTH_RE = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec';
 
@@ -570,7 +570,13 @@ const EN_MONTH_RE = 'January|February|March|April|May|June|July|August|September
  * años agrupados tras un mes («15 dic 2.026» -> «15 dic 2026»), fechas
  * ISO peladas («2026-12-15» -> «15 dic 2026», «2026-12» -> «diciembre
  * de 2026») e instantes ISO con zona («2026-12-15T13:30:00Z») en hora
- * de Madrid.
+ * de Madrid. También la jerga de periodo y de fecha de referencia:
+ * «as of 15 dic 2026» -> «a fecha de 15 dic 2026», «Q3 2026» ->
+ * «3.er trimestre de 2026», «FY2026» -> «ejercicio 2026», el código de
+ * divisa delante («USD 44.85» -> «44,85 USD») y la escala inglesa
+ * («$1.2B» -> «1,2 mil M US$», como formatMoneyCompact). Un día
+ * imposible en inglés («Feb 31, 2026») se deja tal cual, igual que el
+ * ISO imposible: no se inventa otra fecha.
  * No reinterpreta cifras ambiguas: un «1.234» suelto puede ser miles
  * es-ES y se deja tal cual; el punto decimal solo se convierte con
  * divisa/% pegado o con miles en-US delante.
@@ -610,20 +616,52 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
     .replace(new RegExp(`\\b(${EN_MONTH_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi'),
       (match, month: string, day: string, year: string) => {
         const es = EN_MONTHS_ES[month.toLowerCase()];
-        return es && Number(day) >= 1 && Number(day) <= 31 ? `${Number(day)} ${es.short} ${year}` : match;
+        return es && isRealCalendarDay(Number(year), es.month, Number(day))
+          ? `${Number(day)} ${es.short} ${year}`
+          : match;
       })
     // «15 December 2026» -> «15 dic 2026».
     .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${EN_MONTH_RE})\\.?\\s+(\\d{4})\\b`, 'gi'),
       (match, day: string, month: string, year: string) => {
         const es = EN_MONTHS_ES[month.toLowerCase()];
-        return es && Number(day) >= 1 && Number(day) <= 31 ? `${Number(day)} ${es.short} ${year}` : match;
+        return es && isRealCalendarDay(Number(year), es.month, Number(day))
+          ? `${Number(day)} ${es.short} ${year}`
+          : match;
       })
     // «December 2026» -> «diciembre de 2026» (sin día no hay forma corta).
-    .replace(new RegExp(`\\b(${EN_MONTH_RE})\\.?\\s+(\\d{4})\\b`, 'gi'),
+    // Sin día delante: el «15 mar 2026» de arriba no se reconvierte a
+    // «15 marzo de 2026» (mar/may/feb/sep/jun/jul/oct/nov son a la vez
+    // abreviatura es-ES y en-US; dic/ene/abr/ago salían cortos).
+    .replace(new RegExp(`(?<!\\d{1,2}\\s)\\b(${EN_MONTH_RE})\\.?\\s+(\\d{4})\\b`, 'gi'),
       (match, month: string, year: string) => {
         const es = EN_MONTHS_ES[month.toLowerCase()];
         return es ? `${es.long} de ${year}` : match;
       })
+    // Escala inglesa con divisa: «$1.2B» -> «1,2 mil M US$», «€2.5bn» ->
+    // «2,5 mil M €», «1.2B USD» -> «1,2 mil M USD», «$3.4M» -> «3,4 M
+    // US$» y «$1.2 trillion» -> «1,2 billones US$» (billón es-ES = 10^12,
+    // la misma escala que formatCompact). Sin divisa no se toca: una «B»
+    // suelta puede ser otra cosa.
+    .replace(/(US\$|\$|€|£)\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,4}))?\s*(trillion|billion|bn|B|M)\b/g,
+      (_match, symbol: string, whole: string, decimals: string | undefined, scale: string) => {
+        const amount = `${whole.replace(/,/g, '.')}${decimals ? `,${decimals}` : ''}`;
+        const unit = scale === 'M' ? 'M' : scale === 'trillion' ? 'billones' : 'mil M';
+        return `${amount} ${unit} ${symbol === '$' ? 'US$' : symbol}`;
+      })
+    .replace(/\b(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,4}))?\s*(trillion|billion|bn|B|M)\s+(GBP|USD|EUR|CHF|JPY|CAD|AUD)\b/g,
+      (_match, whole: string, decimals: string | undefined, scale: string, currency: string) => {
+        const amount = `${whole.replace(/,/g, '.')}${decimals ? `,${decimals}` : ''}`;
+        const unit = scale === 'M' ? 'M' : scale === 'trillion' ? 'billones' : 'mil M';
+        return `${amount} ${unit} ${currency}`;
+      })
+    // Código de divisa delante: «USD 44.85» -> «44,85 USD», «EUR 1,234.56»
+    // -> «1.234,56 EUR» (también en minúsculas: «usd 44.85»).
+    .replace(/\b(USD|EUR|GBP|CHF|JPY|CAD|AUD)\s+(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,4}))?\b/gi,
+      (match, currency: string, whole: string, decimals: string | undefined) =>
+        // «USD 2026» sin decimales puede ser el año: no se agrupa a «2.026».
+        !decimals && /^(19|20)\d{2}$/.test(whole)
+          ? match
+          : `${whole.replace(/,/g, '.')}${decimals ? `,${decimals}` : ''} ${currency.toUpperCase()}`)
     // Divisa delante: «$44.85» -> «44,85 US$»; «€44.85» -> «44,85 €».
     .replace(/(US\$|\$|€|£)\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{1,4})\b/g,
       (_match, symbol: string, whole: string, decimals: string) =>
@@ -632,7 +670,9 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
     .replace(/\b(\d{1,3}(?:,\d{3})+)\.(\d+)\b/g,
       (_match, whole: string, decimals: string) => `${whole.replace(/,/g, '.')},${decimals}`)
     // Decimal con punto pegado a divisa o %: «44.85 GBP» -> «44,85 GBP».
-    .replace(/\b(\d+)\.(\d{1,4})\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1,$2 $3')
+    .replace(/\b(\d+)\.(\d{1,4})\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/gi,
+      (_match, whole: string, decimals: string, currency: string) =>
+        `${whole},${decimals} ${currency === '%' || currency.length === 1 ? currency : currency.toUpperCase()}`)
     // Miles en-US sin decimal con divisa: «$1,234» -> «1.234 US$» y
     // «1,234 USD» -> «1.234 USD». Van DESPUÉS del decimal con punto: si
     // fueran antes, «1.234 US$» se reinterpretaría como decimal «1,234».
@@ -640,8 +680,9 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
     .replace(/(US\$|\$|€|£)\s*(\d{1,3}(?:,\d{3})+)\b/g,
       (_match, symbol: string, whole: string) =>
         `${whole.replace(/,/g, '.')} ${symbol === '$' ? 'US$' : symbol}`)
-    .replace(/\b(\d{1,3}(?:,\d{3})+)\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£)(?![\w%])/g,
-      (_match, whole: string, currency: string) => `${whole.replace(/,/g, '.')} ${currency}`)
+    .replace(/\b(\d{1,3}(?:,\d{3})+)\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£)(?![\w%])/gi,
+      (_match, whole: string, currency: string) =>
+        `${whole.replace(/,/g, '.')} ${currency.length === 1 ? currency : currency.toUpperCase()}`)
     // Año agrupado tras un mes: «15 dic 2.026» / «diciembre de 2.026».
     // Solo 19xx/20xx: un conteo «2.026» suelto conserva su separador.
     .replace(/\b(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(\.?)((?:\s+de)?\s+)([12])\.(\d{3})\b/gi,
@@ -650,7 +691,7 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
         return year >= 1900 && year <= 2099 ? `${month}${dot}${glue}${year}` : match;
       })
     .replace(/(\d)(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1 $2')
-    .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?\b/g, (match, h: string, m: string, sec: string | undefined, period: string) => {
+    .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?(?![A-Za-z0-9])/g, (match, h: string, m: string, sec: string | undefined, period: string) => {
       const hour = Number(h);
       if (hour < 1 || hour > 12 || Number(m) > 59 || (sec !== undefined && Number(sec) > 59)) return match;
       const h24 = period.toUpperCase() === 'P' ? (hour % 12) + 12 : hour % 12;
@@ -664,7 +705,22 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
     .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (match, a: string, b: string, year: string) =>
       Number(a) <= 12 && Number(b) > 12 && Number(b) <= 31
         ? `${b.padStart(2, '0')}/${a.padStart(2, '0')}/${year}`
-        : match);
+        : match)
+    // Jerga de periodo: «Q3 2026» / «Q3 FY2026» -> «3.er trimestre de
+    // 2026», «H1 2026» -> «1.er semestre de 2026», «FY2026» -> «ejercicio
+    // 2026». Solo con año de 4 cifras detrás: un «Q3» suelto puede ser un
+    // modelo o una clave y no se reescribe.
+    .replace(/\bQ([1-4])\s+(?:FY\s?)?(\d{4})\b/g,
+      (_match, quarter: string, year: string) =>
+        `${quarter}${quarter === '1' || quarter === '3' ? '.er' : '.º'} trimestre de ${year}`)
+    .replace(/\bH([12])\s+(?:FY\s?)?(\d{4})\b/g,
+      (_match, half: string, year: string) =>
+        `${half}${half === '1' ? '.er' : '.º'} semestre de ${year}`)
+    .replace(/\bFY\s?(\d{4})\b/g, 'ejercicio $1')
+    // «as of» delante de una fecha ya en es-ES: «a fecha de 15 dic 2026»
+    // (o del mes largo: «a fecha de diciembre de 2026»).
+    .replace(/\b([Aa])s of(?=\s+(?:\d|(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b))/g,
+      (_match, head: string) => (head === 'A' ? 'A fecha de' : 'a fecha de'));
 }
 
 export type ChangeDirection = 'up' | 'down' | 'neutral';
