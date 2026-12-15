@@ -675,9 +675,17 @@ export function isExtremeUpside(rec: Pick<RankingItem, 'upside_pct'>): boolean {
 }
 
 export type StudyBlocker =
-  | 'not_publishable' | 'stale' | 'not_plausible' | 'model_discrepancy'
-  | 'upside_out_of_band' | 'upside_below_15' | 'score_below_threshold'
-  | 'confidence_below_50' | 'incoherent';
+  | 'no_fair_value' | 'not_publishable' | 'stale' | 'not_plausible'
+  | 'model_discrepancy' | 'currency_mismatch' | 'upside_out_of_band'
+  | 'upside_below_15' | 'score_below_threshold' | 'confidence_below_50'
+  | 'incoherent';
+
+/** Bloqueos que el motor declara en `study_blockers` (recommendation_engine.py). */
+const BACKEND_STUDY_BLOCKERS = new Set<string>([
+  'no_fair_value', 'not_publishable', 'stale', 'not_plausible',
+  'model_discrepancy', 'currency_mismatch', 'upside_below_15',
+  'score_below_threshold', 'confidence_below_50',
+]);
 
 /**
  * Primer filtro, en el orden del embudo, que impide «estudiar». Es el
@@ -687,7 +695,15 @@ export type StudyBlocker =
  */
 export function studyBlocker(rec: RankingItem): StudyBlocker | null {
   if (effectiveVerdict(rec) === 'estudiar') return null;
-  if (!rec.fair_value) return null;
+  // El primer bloqueo declarado por el motor manda: recalcularlo aquí
+  // perdía `no_fair_value` (sin valor justo no había motivo) y convertía
+  // `currency_mismatch` en un genérico «no cuadra». Un valor desconocido
+  // no se pinta crudo: se cae a la recomputación de abajo.
+  const declared = Array.isArray(rec.study_blockers) ? rec.study_blockers[0] : undefined;
+  if (typeof declared === 'string' && BACKEND_STUDY_BLOCKERS.has(declared)) {
+    return declared as StudyBlocker;
+  }
+  if (!rec.fair_value) return 'no_fair_value';
   if (rec.fair_value.publishable !== true || rec.confidence_cap_reason === 'not_publishable') return 'not_publishable';
   if (rec.fair_value.stale !== false) return 'stale';
   if (rec.fair_value.plausible !== true) return 'not_plausible';
