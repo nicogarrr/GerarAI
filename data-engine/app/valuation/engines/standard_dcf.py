@@ -190,7 +190,10 @@ def _normalized_fcf_margin(
         values[i]["value"] > values[i + 1]["value"] for i in range(len(values) - 1)
     )
     trend = "declining" if pairs_declining else "rising" if pairs_rising else "mixed"
-    normalized = values[0]["value"] if trend == "declining" else median
+    # Simétrico en subida: una rampa monótona de rentabilidad (UBER:
+    # margen FCF 9 % → 15,7 % → 18,8 %) es cambio de régimen y la mediana
+    # de 3 queda obsoleta igual que en bajada; manda el último ejercicio.
+    normalized = values[0]["value"] if trend in ("declining", "rising") else median
     normalization = {
         "method": "median_last_n_fiscal_years",
         "n": n,
@@ -198,7 +201,7 @@ def _normalized_fcf_margin(
         "latest_value": values[0]["value"],
         "median_value": median,
         "trend": trend,
-        "trend_guard_applied": trend == "declining",
+        "trend_guard_applied": trend in ("declining", "rising"),
         "normalized_value": normalized,
     }
     return normalized, normalization
