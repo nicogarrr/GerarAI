@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { analystUpsidePct, periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
+import { analystTargetExtremeSide, analystUpsidePct, periodReturnPct, rangeDistances, rangeInPriceUnit } from '@/lib/watchlist/performance';
 
 describe('periodReturnPct', () => {
     it('conserva la rentabilidad calculada por cierres', () => {
@@ -83,6 +83,18 @@ describe('analystUpsidePct', () => {
         expect(analystUpsidePct(100, 0)).toBeNull();
         expect(analystUpsidePct(0, 100)).toBeNull();
     });
+});
+
+describe('analystTargetExtremeSide', () => {
+  it('fuera de 0,2x-5x capa por lado; dentro y en el borde, cifra normal', () => {
+    expect(analystTargetExtremeSide(2700, 100)).toBe('above');
+    expect(analystTargetExtremeSide(8, 100)).toBe('below');
+    expect(analystTargetExtremeSide(500, 100)).toBeNull();
+    expect(analystTargetExtremeSide(20, 100)).toBeNull();
+    expect(analystTargetExtremeSide(110, 100)).toBeNull();
+    expect(analystTargetExtremeSide(null, 100)).toBeNull();
+    expect(analystTargetExtremeSide(110, null)).toBeNull();
+  });
 });
 
 describe('rangeInPriceUnit', () => {
