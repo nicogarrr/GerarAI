@@ -67,6 +67,35 @@
     },
     "indicative": "indicative, not a signal"
   },
+  "firstRun": {
+    "eyebrow": "Start here",
+    "title": "Welcome to GerarAI",
+    "summary": "GerarAI helps you understand companies before investing in them: what they do, how much they earn, what risks they carry and at what price they trade, with sources in plain sight. It does not buy or sell for you: the decision is always yours.",
+    "riskTitle": "Before any figures: risk and diversification",
+    "riskLoss": "Investing can lose you money: a company's price can fall and never recover. Do not invest money you will need in the short term.",
+    "riskDiversify": "Diversifying means spreading across several companies and sectors: if one does badly, the others soften the blow. Putting everything into a single company is the riskiest way to start.",
+    "riskResearch": "What you see here is research to decide better, not a buy recommendation. Check the sources and distrust any promise of guaranteed returns.",
+    "routeTitle": "Your short route: three steps",
+    "steps": {
+      "follow": {
+        "title": "Follow 2 companies you know",
+        "body": "Start with businesses you understand. Following them costs nothing: it just puts them on your list so you can see what changes.",
+        "cta": "Add companies"
+      },
+      "read": {
+        "title": "Read the plain-language summary of one",
+        "body": "Open its profile and read the simple summary first: what it does, how it makes money and what could go wrong. Technical detail waits one tap away.",
+        "cta": "Search company"
+      },
+      "alert": {
+        "title": "Create an alert and let it notify you",
+        "body": "Instead of checking prices every day, ask for a heads-up if something important changes. That way the app works for you, not the other way round.",
+        "cta": "Create alert"
+      }
+    },
+    "skipBody": "Already know GerarAI and prefer to go straight in?",
+    "skipCta": "See the full dashboard"
+  },
   "steps": {
     "title": "First steps",
     "progress": "{done} of 4 steps completed.",
