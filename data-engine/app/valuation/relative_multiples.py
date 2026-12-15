@@ -311,10 +311,25 @@ def derive_multiple(
         numerator = price if spec["denominator_basis"] == "per_share" else price * shares
         value = numerator / denominator
     else:
-        value = enterprise_value(
+        ev = enterprise_value(
             price=price, shares=shares, total_debt=total_debt, cash=cash,
             net_debt=net_debt,
-        ) / denominator
+        )
+        if ev <= 0:
+            # Caja neta mayor que la capitalización: el EV negativo sobre un
+            # EBITDA positivo da un múltiplo negativo que screens como
+            # «baratísimo» y contamina la mediana de pares. Es N/D, igual
+            # que un denominador negativo.
+            return MultipleReading(
+                kind=kind,
+                value=None,
+                status="not_meaningful",
+                reason=(
+                    f"enterprise value is {ev:.4f}: net cash exceeds market "
+                    "cap, so the EV multiple is N/D, not a negative number."
+                ),
+            )
+        value = ev / denominator
     if not math.isfinite(value):
         return MultipleReading(
             kind=kind,
@@ -523,12 +538,12 @@ def implied_value(
             "known_multiple_kind",
             f"{kind!r} is not a known multiple kind.",
         )
-    if peer_multiple is None or not math.isfinite(peer_multiple) or peer_multiple < 0:
+    if peer_multiple is None or not math.isfinite(peer_multiple) or peer_multiple <= 0:
         raise RelativeMultipleError(
-            "non_negative_peer_multiple",
+            "positive_peer_multiple",
             f"peer multiple is {peer_multiple}: it cannot be applied.",
         )
-    if shares <= 0:
+    if not math.isfinite(shares) or shares <= 0:
         raise RelativeMultipleError(
             "positive_shares_diluted",
             f"shares_diluted is {shares}: there is no per-share value.",
@@ -540,7 +555,11 @@ def implied_value(
             f"own_{denominator_metric}",
             f"Applying a peer {kind} needs the company's own {denominator_metric}.",
         )
-    if denominator_metric in _EARNINGS_DENOMINATORS and denominator <= 0:
+    if not math.isfinite(denominator) or denominator <= 0:
+        # Todos los denominadores, no solo los de beneficio: un P/B sobre
+        # patrimonio negativo o un EV/Sales sobre ingresos negativos
+        # devolvían un precio implícito negativo (derive_multiple ya lo
+        # declaraba N/D; implied_value, su inversa, no).
         raise RelativeMultipleError(
             f"own_{denominator_metric}_positive",
             f"own {denominator_metric} is {denominator:.4f}: applying a peer {kind} "
