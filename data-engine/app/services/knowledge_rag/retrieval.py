@@ -126,6 +126,16 @@ def search_knowledge(
 ) -> SearchResult:
     if not query.strip():
         raise ValueError("query is empty")
+    # CBR-05 fail-closed: sin gate efectivo (umbral denso <= 0 y sin umbral
+    # de rerank) no se devuelven citas literales pero irrelevantes con
+    # abstain=false; se abstiene con nota visible.
+    if min_dense_score <= 0.0 and min_rerank_score is None:
+        return SearchResult(
+            query=query,
+            citations=[],
+            context="",
+            notes=["relevance_gate_missing: no dense/rerank threshold configured; answer must abstain"],
+        )
     # Original + variantes (p. ej. traduccion ES->EN), deduplicadas: cada una
     # busca en denso y sparse y los rankings se fusionan (ver _fuse_query_variants).
     queries = [query]
