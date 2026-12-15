@@ -25,11 +25,14 @@ from app.api.routes import health as health_module
 
 @pytest.fixture(autouse=True)
 def _sin_cache_de_readiness():
-    """La ronda de readiness se cachea 5 s: sin reset, un test heredaria
-    el resultado del anterior en vez de sondear con sus mocks."""
+    """La ronda de readiness se cachea 5 s y la sonda de BD de /api/health
+    2 s: sin reset, un test heredaria el resultado del anterior en vez de
+    sondear con sus mocks."""
     main_module._reset_ready_cache_for_tests()
+    health_module._reset_db_probe_cache_for_tests()
     yield
     main_module._reset_ready_cache_for_tests()
+    health_module._reset_db_probe_cache_for_tests()
 
 
 def test_health_db_probe_runs_off_the_event_loop(monkeypatch):
@@ -51,6 +54,53 @@ def test_health_db_probe_runs_off_the_event_loop(monkeypatch):
     assert result["database"] == "ok"
     assert calls == ["db"]
     assert seen["thread"] != loop_thread, "la sonda de BD se ejecutó en el event loop"
+
+
+def test_health_db_probe_is_cached_and_single_flight(monkeypatch):
+    """Una ráfaga de /api/health paga UNA sonda por ventana de TTL, no una
+    por petición (BPS-12: la ruta está exenta de rate limit)."""
+    calls: list[str] = []
+
+    def _probe() -> str:
+        calls.append("db")
+        return "ok"
+
+    monkeypatch.setattr(health_module, "_probe_database", _probe)
+    for _ in range(5):
+        assert health_module._database_status() == "ok"
+    assert calls == ["db"], "cada petición pagaba su propia sonda de BD"
+    # Ventana expirada: se vuelve a sondear (el estado sigue siendo real).
+    ts, value = health_module._db_probe_cache
+    monkeypatch.setattr(
+        health_module, "_db_probe_cache", (ts - health_module._DB_PROBE_TTL_S, value)
+    )
+    assert health_module._database_status() == "ok"
+    assert calls == ["db", "db"]
+
+
+def test_health_db_probe_serves_last_known_while_another_probe_runs(monkeypatch):
+    """Con la sonda en curso (lock tomado) se sirve el último valor conocido
+    en vez de encolar otro checkout; nunca un valor inventado."""
+    calls: list[str] = []
+
+    def _probe() -> str:
+        calls.append("db")
+        return "error:OperationalError"
+
+    monkeypatch.setattr(health_module, "_probe_database", _probe)
+    assert health_module._database_status() == "error:OperationalError"
+    assert calls == ["db"]
+    # Caducado pero con sonda en vuelo: el último estado REAL conocido.
+    ts, value = health_module._db_probe_cache
+    monkeypatch.setattr(
+        health_module, "_db_probe_cache", (ts - health_module._DB_PROBE_TTL_S, value)
+    )
+    health_module._db_probe_lock.acquire()
+    try:
+        assert health_module._database_status() == "error:OperationalError"
+        assert calls == ["db"], "la petición concurrente pagó otra sonda"
+    finally:
+        health_module._db_probe_lock.release()
 
 
 def test_health_does_not_spawn_git_per_request(monkeypatch):
@@ -228,6 +278,9 @@ def test_ready_reports_object_storage_not_minio(monkeypatch):
     monkeypatch.setattr(main_module, "_probe_queues", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_embeddings", lambda _s: "ok")
     monkeypatch.setattr(main_module, "_probe_llm", lambda _s: "ok")
+    # La ronda de readiness incluye scheduler desde su sonda; sin doblarla
+    # el agregado salia degraded aun con todas las demas en ok.
+    monkeypatch.setattr(main_module, "_probe_scheduler", lambda _s: "ok")
 
     _, status, checks = asyncio.run(_gather_ready_full(main_module))
 
@@ -329,7 +382,7 @@ def test_public_health_never_serializes_migration_sql_or_labels(monkeypatch):
     import json
 
     monkeypatch.setattr(health_module, "_probe_database", lambda: "ok")
-    monkeypatch.setattr(health_module, "_scheduler_status", lambda: {})
+    monkeypatch.setattr(health_module, "_scheduler_status", lambda *_args: {})
     monkeypatch.setattr(health_module, "_git_version", lambda: "main-test")
     issues = [
         {"statement": "ALTER TABLE private_table ADD sensitive_column TEXT", "error": "OperationalError"},

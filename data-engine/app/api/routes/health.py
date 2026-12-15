@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import threading
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -245,10 +246,54 @@ def _probe_database() -> str:
         return f"error:{type(exc).__name__}"
 
 
+# Sonda de BD con frescura acotada y single-flight (BPS-12): /api/health
+# está exento de rate limit y la orquestación lo consulta en ráfagas, así que
+# cada petición pagaba un checkout + SELECT 1 contra la BD. Con una frescura
+# de 2 s el estado sigue siendo real para orquestación y un barrido ya no
+# golpea la BD por petición; si otra petición ya está sondeando se sirve el
+# último valor conocido (a lo sumo TTL + duración de una sonda de viejo) en
+# vez de encolar otro checkout. Solo la primera sonda del proceso se espera.
+_DB_PROBE_TTL_S = float(os.environ.get("HEALTH_DB_PROBE_TTL_S", "2"))
+_db_probe_lock = threading.Lock()
+_db_probe_cache: tuple[float, str] | None = None
+
+
+def _reset_db_probe_cache_for_tests() -> None:
+    global _db_probe_cache
+    _db_probe_cache = None
+
+
+def _database_status() -> str:
+    """Estado real de la BD con caché corta: una sonda por ventana de TTL."""
+    global _db_probe_cache
+    cached = _db_probe_cache
+    if cached and time.monotonic() - cached[0] < _DB_PROBE_TTL_S:
+        return cached[1]
+    if _db_probe_lock.acquire(blocking=False):
+        try:
+            cached = _db_probe_cache
+            if cached and time.monotonic() - cached[0] < _DB_PROBE_TTL_S:
+                return cached[1]
+            result = _probe_database()
+            _db_probe_cache = (time.monotonic(), result)
+            return result
+        finally:
+            _db_probe_lock.release()
+    if cached is not None:
+        return cached[1]
+    with _db_probe_lock:  # primera sonda del proceso: esta sí se espera
+        cached = _db_probe_cache
+        if cached and time.monotonic() - cached[0] < _DB_PROBE_TTL_S:
+            return cached[1]
+        result = _probe_database()
+        _db_probe_cache = (time.monotonic(), result)
+        return result
+
+
 @router.get("/health")
 async def health() -> dict:
-    """Readiness: BD (SELECT 1), scheduler y versión."""
-    database = await asyncio.to_thread(_probe_database)
+    """Readiness: BD (SELECT 1 cacheado unos segundos), scheduler y versión."""
+    database = await asyncio.to_thread(_database_status)
     # El conteo de jobs y la versión ya vienen cacheados por proceso; aun
     # asi se resuelven en hilo para no hacer trabajo síncrono en el loop.
     # Frescura/proveedores leen Redis: tambien en hilo.
