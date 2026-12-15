@@ -136,8 +136,8 @@ class DiscoveriesOut(BaseModel):
     offset: int
     has_more: bool
     note: str = (
-        "Candidatos INFERIDOS por un modelo a partir de evidencias almacenadas; son hipótesis, "
-        "no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca del modelo"
+        "Candidatos INFERIDOS a partir de evidencias almacenadas; son hipótesis, "
+        "no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca de la inferencia"
     )
 
 
