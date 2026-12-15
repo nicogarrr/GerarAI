@@ -1,0 +1,98 @@
+'use client';
+
+import Link from 'next/link';
+
+import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import { FIRST_RUN_ROUTE } from '@/lib/home/first-run';
+import { useT } from '@/lib/i18n/client';
+
+/**
+ * Primera entrada: la pantalla que ve quien acaba de ser aprobado y
+ * todavía no ha elegido nivel de detalle. Sustituye al panel completo
+ * (que para un principiante era una pared de tarjetas sin un «empieza
+ * aquí») por una ruta corta en lenguaje llano:
+ *
+ * 1. Qué es esto, en dos frases.
+ * 2. Riesgo y diversificación antes que cualquier cifra: invertir
+ *    puede hacer perder dinero y repartir entre varias empresas
+ *    reduce el daño si una va mal.
+ * 3. Elección de nivel (Simple / Intermedio / Experto) SIN ninguna
+ *    opción preseleccionada: el selector nace con `initial={null}` y
+ *    al elegir, Inicio pasa a ser el panel con esa densidad.
+ * 4. Tres pasos cortos con enlace directo.
+ *
+ * Quien ya conoce la app puede saltar al panel con «Ver el panel
+ * completo» (`/inicio?panel=1`), que no guarda ningún nivel por él.
+ */
+export default function FirstRunGuide() {
+    const t = useT();
+    return (
+        <section aria-labelledby="first-run-title" className="mx-auto w-full max-w-3xl min-w-0">
+            <p className="text-sm font-semibold uppercase tracking-wide text-teal-300">
+                {t('home.firstRun.eyebrow')}
+            </p>
+            <h1 id="first-run-title" className="mt-2 text-3xl font-semibold leading-tight text-gray-50">
+                {t('home.firstRun.title')}
+            </h1>
+            <p className="mt-3 text-base leading-7 text-gray-300">{t('home.firstRun.summary')}</p>
+
+            <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
+                <h2 className="text-base font-semibold leading-7 text-gray-100">
+                    {t('home.firstRun.riskTitle')}
+                </h2>
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-base leading-7 text-gray-300">
+                    <li>{t('home.firstRun.riskLoss')}</li>
+                    <li>{t('home.firstRun.riskDiversify')}</li>
+                    <li>{t('home.firstRun.riskResearch')}</li>
+                </ul>
+            </div>
+
+            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
+                <ExperienceModeForm initial={null} variant="onboarding" />
+            </div>
+
+            <h2 className="mt-8 text-base font-semibold leading-7 text-gray-100">
+                {t('home.firstRun.routeTitle')}
+            </h2>
+            <ol className="mt-3 space-y-2">
+                {FIRST_RUN_ROUTE.map((step, index) => (
+                    <li
+                        key={step.key}
+                        className="flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3"
+                    >
+                        <span
+                            aria-hidden="true"
+                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-teal-400/50 text-sm font-semibold text-teal-200"
+                        >
+                            {index + 1}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                            <p className="text-base font-medium leading-7 text-gray-100">
+                                {t(`home.firstRun.steps.${step.key}.title`)}
+                            </p>
+                            <p className="text-base leading-7 text-gray-400">
+                                {t(`home.firstRun.steps.${step.key}.body`)}
+                            </p>
+                        </div>
+                        <Link
+                            href={step.href}
+                            className="inline-flex min-h-[44px] shrink-0 items-center text-base font-medium text-teal-300 hover:text-teal-200"
+                        >
+                            {t(`home.firstRun.steps.${step.key}.cta`)}
+                        </Link>
+                    </li>
+                ))}
+            </ol>
+
+            <p className="mt-6 text-base leading-7 text-gray-400">
+                {t('home.firstRun.skipBody')}{' '}
+                <Link
+                    href="/inicio?panel=1"
+                    className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                >
+                    {t('home.firstRun.skipCta')}
+                </Link>
+            </p>
+        </section>
+    );
+}
