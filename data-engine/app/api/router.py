@@ -13,8 +13,9 @@ from app.api.routes import (
     claim_freshness,
     companies,
     company_events,
-    community_profiles,
     company_forum,
+    community_profiles,
+    community_theses,
     corporate_actions,
     cripto,
     data_health,
@@ -112,6 +113,7 @@ api_router.include_router(company_events.router, prefix="/companies", tags=["com
 api_router.include_router(company_forum.router, prefix="/discussion", tags=["discussion"])
 api_router.include_router(shared_lists.router, prefix="/community", tags=["community"])
 api_router.include_router(community_profiles.router, prefix="/community", tags=["community"])
+api_router.include_router(community_theses.router, prefix="/community-theses", tags=["community"])
 api_router.include_router(analyst_notes.router, prefix="/companies", tags=["companies"])
 api_router.include_router(analyst_report.router, prefix="/companies", tags=["companies"])
 api_router.include_router(debt_leases.router, prefix="/companies", tags=["companies"])
