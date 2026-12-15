@@ -21,10 +21,10 @@ test('F284: /taxes etiqueta las cinco columnas fiscales visibles en español', (
     }
 });
 
-test('F284: RecordList usa las etiquetas en desktop y móvil, con fallback a la clave cruda', () => {
-    // Cabecera <th> (desktop) y <dt> (cards móviles) usan el mapa; las claves
-    // sin etiqueta siguen mostrándose crudas, nunca se ocultan.
-    assert.equal(recordViews.match(/columnLabels\?\.\[column\] \?\? column/g)?.length, 2);
+test('F284: RecordList usa las etiquetas en desktop y móvil, con fallback legible', () => {
+    // La etiqueta específica manda; sin ella la clave se humaniza, no se oculta.
+    assert.match(recordViews, /<TableHead\b[^>]*>\s*\{columnLabels\?\.\[column\] \?\? humanizeKey\(column, ti\)\}/);
+    assert.match(recordViews, /<dt\b[^>]*>\{columnLabels\?\.\[column\] \?\? humanizeKey\(column, ti\)\}/);
 });
 
 test('F284: la prop es opcional y tipada', () => {

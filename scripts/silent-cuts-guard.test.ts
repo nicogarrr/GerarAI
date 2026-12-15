@@ -41,6 +41,7 @@ describe('cortes de lista declarados', () => {
         // «Página x de y» va en su propio span (huérfanos 390px): el contrato es paginación con total, no la adyacencia literal.
         assert.match(pager, /t\('researchShared\.pageOf', \{ current: page, total: pages \}\)/);
         assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8')).pageOf, 'Página {current} de {total}');
-        assert.match(pager, /· \{total\} \{label\}/);
+        // El total de elementos se formatea en la locale activa, sin decimales.
+        assert.match(pager, /· \$\{fmt\.formatNumber\(total, \{ maximumFractionDigits: 0 \}\)\} \$\{label\}/);
     });
 });

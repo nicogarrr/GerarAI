@@ -79,7 +79,8 @@ describe('integración en el buscador Ctrl+K', () => {
         assert.ok(search.includes('displayStocks[0] ? `stock:${displayStocks[0].symbol}`'));
     });
     it('con comando tecleado no se pinta «Sin resultados» aunque no haya acciones (QA 21-oct: «asts fa»)', () => {
-        assert.ok(/companyCount === 0 && recentStocks\.length === 0 && !exactCommand/.test(search));
+        // La ausencia usa resultados visibles y descarta tanto el comando exacto como parciales.
+        assert.match(search, /displayStocks\.length === 0 && partialCommands\.length === 0 && !exactCommand[^<]*<div role="status"[^>]*>\s*\{isSearchMode \? t\('ui\.search\.noResults'\)/);
     });
 });
 

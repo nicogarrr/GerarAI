@@ -23,9 +23,8 @@ describe('feedback único del panel de debate', () => {
     it('conserva el bloque inline con el mensaje y el botón Reintentar', () => {
         assert.match(source, /setError\(/);
         assert.match(source, /role="alert"/);
-        // El bloque de error lleva el mensaje y su propio botón Reintentar
-        // que invoca la misma acción que generaba el debate.
-        assert.match(source, /t\('research\.thesisDebate\.failed', \{ error \}\)[\s\S]*?onClick=\{run\}[\s\S]*?t\('research\.thesisDebate\.retry'\)/);
+        // La versión vieja pide recargar; un fallo reintentable invoca el debate.
+        assert.match(source, /t\('research\.thesisDebate\.failed', \{ error: error\.text \}\)[\s\S]*?error\.needsReload \? \([\s\S]*?window\.location\.reload\(\)[\s\S]*?t\('shell\.error\.reload'\)[\s\S]*?\) : \([\s\S]*?onClick=\{run\}[\s\S]*?t\('research\.thesisDebate\.retry'\)/);
         const debateEs = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).thesisDebate;
         assert.equal(debateEs.failed, 'El debate falló: {error}');
         assert.equal(debateEs.retry, 'Reintentar');
