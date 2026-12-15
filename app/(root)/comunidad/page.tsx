@@ -9,6 +9,7 @@ import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
+import { PlainSummary } from '@/components/ui/experience-mode';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
@@ -184,6 +185,9 @@ export default async function CommunityHubPage() {
         title={t('nav.items.comunidad')}
         description={t('research.forum.hubDescription')}
       />
+      {/* Efecto visible del nivel: resumen llano en Simple e Intermedio;
+          en Experto no ocupa sitio (la descripción sigue en la (i)). */}
+      <PlainSummary>{t('nav.descriptionsPlain.comunidad')}</PlainSummary>
 
       {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
           Comunidad del lateral (antes solo se llegaba por el menú). */}

@@ -3,6 +3,7 @@ import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { watchlistSummaryQuotes } from '@/lib/watchlist/summary-quotes';
 import { InfoTip } from '@/components/ui/info-tip';
+import { PlainSummary } from '@/components/ui/experience-mode';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
@@ -903,6 +904,12 @@ export default async function WatchlistPage({
                     ) : null}
                     {/* Con watchlist vacia no hay franja posible (se sabe sin el
                         stream): no se reserva nada. */}
+                    {/* Efecto visible del nivel: en Simple e Intermedio, qué
+                        es esta pantalla en lenguaje llano; en Experto no
+                        ocupa sitio. Misma cifra y mismas filas. */}
+                    <div className="mt-3 max-w-3xl">
+                        <PlainSummary>{t('nav.descriptionsPlain.watchlist')}</PlainSummary>
+                    </div>
                     {watchlistStocks.length > 0 && monitorEl(rankSummaryEl, rankSummarySlot)}
                 </div>
                 {/* Alta directa desde la página (QA 2026-10-19: antes solo se
