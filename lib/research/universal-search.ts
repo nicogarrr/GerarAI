@@ -15,6 +15,14 @@
  *   UniversalSearchContractError, nunca un filtrado silencioso.
  * - Las métricas ausentes (source_trust, scores) se propagan como null y la
  *   ficha las pinta como N/D explícito; nunca se inventa un 0.
+ * - Duplicados y deriva semántica (auditoría 2026-12-15, main-0c785c62):
+ *   la misma entidad o el mismo fragmento llegaban repetidos y un acierto
+ *   solo-vectorial sin ningún término de la consulta («Buffett» -> comida
+ *   en Biblioteca) podía encabezar la lista por encima del acierto léxico.
+ *   Aquí se deduplica y se reordena de forma estable: primero la frase o
+ *   los términos en título/ticker, después en el texto, y al final —sin
+ *   borrarlos, pueden ser sinónimos legítimos— los que no contienen
+ *   ningún término. Dentro de cada nivel manda el orden del motor.
  */
 
 export type UniversalSearchScores = {
@@ -128,6 +136,99 @@ function asResultItem(value: unknown): UniversalSearchResult {
   };
 }
 
+const SEARCH_STOPWORDS = new Set([
+  'a', 'al', 'and', 'con', 'de', 'del', 'el', 'en', 'for', 'in', 'la', 'las',
+  'los', 'of', 'para', 'por', 'que', 'the', 'to', 'un', 'una', 'y',
+]);
+
+function normalizeSearchText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function searchTerms(query: string): string[] {
+  return [...new Set(normalizeSearchText(query).split(' '))]
+    .filter((term) => term.length >= 2 && !SEARCH_STOPWORDS.has(term));
+}
+
+function resultScore(result: UniversalSearchResult): number {
+  return result.scores.reranker ?? result.scores.rrf ?? result.scores.lexical
+    ?? Number.NEGATIVE_INFINITY;
+}
+
+/** Una fila por entidad y por fragmento idéntico; gana la de mejor score. */
+function dedupeResults(results: UniversalSearchResult[]): UniversalSearchResult[] {
+  const kept: UniversalSearchResult[] = [];
+  const positionByKey = new Map<string, number>();
+  for (const result of results) {
+    const keys = [`entity:${result.entity_type}:${result.entity_id}`];
+    const text = normalizeSearchText(result.text);
+    if (text) {
+      keys.push(`content:${result.entity_type}:${result.document_id ?? normalizeSearchText(result.title)}:${text}`);
+    }
+    const existing = keys
+      .map((key) => positionByKey.get(key))
+      .find((position) => position !== undefined);
+    if (existing === undefined) {
+      for (const key of keys) positionByKey.set(key, kept.length);
+      kept.push(result);
+    } else if (resultScore(result) > resultScore(kept[existing])) {
+      kept[existing] = result;
+      for (const key of keys) positionByKey.set(key, existing);
+    }
+  }
+  return kept;
+}
+
+/**
+ * Relevancia visible sin inventar ni ocultar: frase/términos en título o
+ * ticker > términos en el texto > sin ningún término (deriva vectorial).
+ * Estable dentro de cada nivel: se respeta el orden que dio el motor.
+ */
+function rankByQueryTerms(
+  results: UniversalSearchResult[],
+  query: string,
+): UniversalSearchResult[] {
+  const terms = searchTerms(query);
+  if (!terms.length || results.length < 2) return results;
+  const phrase = normalizeSearchText(query);
+  const ranked = results.map((result, index) => {
+    const title = normalizeSearchText(result.title);
+    const ticker = normalizeSearchText(result.ticker ?? '');
+    const head = `${title} ${ticker}`.trim();
+    const body = normalizeSearchText(
+      `${result.text} ${result.citation} ${result.collection ?? ''}`,
+    );
+    const headTokens = head ? head.split(' ') : [];
+    const bodyTokens = body ? body.split(' ') : [];
+    const hits = (tokens: string[], term: string) => tokens.some((token) => (
+      token === term
+      || (term.length >= 4 && token.startsWith(term))
+      || (token.length >= 4 && term.startsWith(token))
+    ));
+    const inHead = terms.filter((term) => hits(headTokens, term)).length;
+    const matched = terms.filter(
+      (term) => hits(headTokens, term) || hits(bodyTokens, term),
+    ).length;
+    const tier = phrase.length >= 3 && title.includes(phrase)
+      ? 4
+      : inHead === terms.length
+        ? 3
+        : inHead > 0
+          ? 2
+          : matched > 0
+            ? 1
+            : 0;
+    return { result, index, tier, coverage: matched / terms.length };
+  });
+  ranked.sort((a, b) => b.tier - a.tier || b.coverage - a.coverage || a.index - b.index);
+  return ranked.map((entry) => entry.result);
+}
+
 export function toUniversalSearchResponse(raw: unknown): UniversalSearchResponse {
   if (!isRecord(raw)) {
     throw new UniversalSearchContractError('body is not an object');
@@ -147,7 +248,7 @@ export function toUniversalSearchResponse(raw: unknown): UniversalSearchResponse
   if (wireList === null) {
     throw new UniversalSearchContractError('body without a results list');
   }
-  const results = wireList.map(asResultItem);
+  const results = rankByQueryTerms(dedupeResults(wireList.map(asResultItem)), asString(raw.query));
   const pageInfo = isRecord(raw.page_info) ? raw.page_info : {};
   const total = asFiniteNumber(raw.total) ?? asFiniteNumber(pageInfo.total_items) ?? results.length;
   return {
