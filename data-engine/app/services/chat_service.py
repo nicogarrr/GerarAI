@@ -1595,19 +1595,20 @@ _INSIDER_SYNC_TIMEOUT_S = 22
 def _attach_retrieval_diagnostics(response: ChatResponse, diagnostics: dict) -> None:
     """Declara la busqueda parcial en trace + riesgo tipado (A20)."""
     degraded = list(diagnostics.get("degraded") or [])
-    if not degraded:
+    notes = list(diagnostics.get("notes") or [])
+    if not (degraded or notes or diagnostics.get("abstained")):
         return
     response.llm_trace = {
         **(response.llm_trace or {}),
         "retrieval_degraded": degraded,
-        "retrieval_notes": list(diagnostics.get("notes") or []),
+        "retrieval_notes": notes,
         **(
             {"retrieval_abstained": list(diagnostics["abstained"])}
             if diagnostics.get("abstained")
             else {}
         ),
     }
-    if not any(risk.kind == "retrieval_degraded" for risk in response.risks):
+    if degraded and not any(risk.kind == "retrieval_degraded" for risk in response.risks):
         from app.schemas.api import ChatRisk
 
         # Abstencion verificada (A21): corrio y se abstuvo, no «no corrio».
@@ -1617,7 +1618,7 @@ def _attach_retrieval_diagnostics(response: ChatResponse, diagnostics: dict) -> 
             "apoya solo en fuentes de respaldo sin verificar por hash."
             if all(leg.endswith("_abstained") for leg in degraded)
             else "Busqueda parcial: parte del indice de la biblioteca no "
-            f"corrio ({', '.join(sorted(set(degraded)))}); la respuesta "
+            f"estuvo disponible ({', '.join(sorted(set(degraded)))}); la respuesta "
             "se apoya solo en las fuentes restantes."
         )
         response.risks = [

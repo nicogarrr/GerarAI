@@ -417,3 +417,20 @@ def test_guide_dca_rejects_raw_split_unverified_history(db):
     response = answer(db, AssistantRequest(mode='guide', question='Nivel dca ASTS', ticker='ASTS'))
     assert response['status'] == 'insufficient_data'
     assert 'splits' in response['answer']
+
+
+@pytest.mark.parametrize("search_raises", [False, True])
+def test_assistant_keeps_retrieval_limitations_without_citations(db, monkeypatch, search_raises):
+    from app.services import unified_retrieval
+
+    def search(*args, **kwargs):
+        if search_raises:
+            raise RuntimeError("provider details not for end users")
+        return unified_retrieval.UnifiedResult(degraded=["knowledge_rag_v2_dense_unavailable"])
+
+    setup(db)
+    monkeypatch.setattr(unified_retrieval, "retrieve_unified", search)
+    result = answer(db, AssistantRequest(mode="explore", ticker="ASTS", question="¿Qué dice el filing ITU?"))
+    assert result["status"] == "insufficient_data"
+    assert any("búsqueda documental" in note for note in result["missing_data"])
+    assert "provider details" not in result["answer"]

@@ -541,3 +541,55 @@ def test_presupuesto_pata_v2_respeta_plazo_total_del_chat():
     assert _v2_leg_budget_s(20.0, SYNTHESIS_RESERVE_S) == 0.0
     assert _v2_leg_budget_s(20.0, 3.0) == 0.0
     assert _v2_leg_budget_s(20.0, -5.0) == 0.0
+
+
+@pytest.mark.parametrize("leg", ["dense", "sparse"])
+def test_v2_search_leg_failure_reaches_chat_trace_and_risk(monkeypatch, leg):
+    from app.schemas.api import ChatResponse
+    from app.services import unified_retrieval as unified
+    from app.services.chat_service import _attach_retrieval_diagnostics
+
+    note = f"{leg}_unavailable:TimeoutError"
+    monkeypatch.setattr(unified, "_default_knowledge_search", lambda *a, **kw: ([_v2()], 1, [note]))
+    got = retrieve_unified(
+        "margen de seguridad", tenant_id=1, db=object(), include_lexical=False,
+        legacy_search=lambda *args: [],
+    )
+    assert got.passages[0].verified
+    assert got.dropped_unverified == 1
+    assert got.notes == [note]
+    assert got.degraded == [f"knowledge_rag_v2_{leg}_unavailable"]
+    response = ChatResponse(answer="Respuesta", sources=[])
+    _attach_retrieval_diagnostics(response, {"notes": got.notes, "degraded": got.degraded})
+    assert response.llm_trace["retrieval_notes"] == [note]
+    assert response.llm_trace["retrieval_degraded"] == got.degraded
+    assert [risk.kind for risk in response.risks] == ["retrieval_degraded"]
+
+
+def test_skipped_v2_is_degraded_but_off_by_config_is_not():
+    from app.services.unified_retrieval import _KnowledgeDisabled, _KnowledgeSkipped
+
+    def run(error):
+        def search(*args):
+            raise error("expected v2 state")
+        return retrieve_unified(
+            "margen de seguridad", tenant_id=1, include_lexical=False,
+            knowledge_search=search, legacy_search=lambda *args: [_legacy()],
+        )
+
+    unavailable = run(_KnowledgeSkipped)
+    assert unavailable.degraded == ["knowledge_rag_v2"]
+    assert unavailable.abstained_legs == []
+    assert unavailable.origins == ["legacy_vector"]
+    assert run(_KnowledgeDisabled).degraded == []
+
+
+def test_chat_attaches_informational_retrieval_notes_without_risk():
+    from app.schemas.api import ChatResponse
+    from app.services.chat_service import _attach_retrieval_diagnostics
+
+    response = ChatResponse(answer="Respuesta", sources=[], llm_trace={"keep": True})
+    _attach_retrieval_diagnostics(response, {"notes": ["disabled by configuration"]})
+    assert response.llm_trace["keep"] is True
+    assert response.llm_trace["retrieval_notes"] == ["disabled by configuration"]
+    assert response.risks == []
