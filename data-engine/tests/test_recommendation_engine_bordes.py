@@ -39,7 +39,8 @@ BASE = 9  # valoración con upside 0 (curva continua rec-v2)
     ("fair", "points"),
     [
         (200.0, 35),  # upside +100 %: único máximo
-        (266.0, 32),  # +166 % ya no satura en 35/35 (auditoría 15-dic)
+        (266.0, 0),  # +166 % extremo: no se publica ni puntúa valoración
+        (200.01, 0),  # justo por encima de +100 %: extremo
         (150.0, 30), (130.0, 26), (129.99, 26),  # sin salto al cruzar el 30 %
         (115.0, 20), (114.99, 20),  # 0,15
         (105.0, 13), (104.99, 13),  # 0,05: sin salto de 8 a 18
@@ -664,3 +665,31 @@ def test_band_edges_still_score():
     assert _score(fair_value=_fv(500.0)).score_components["valoracion"] == 25  # +400 %: curva a la baja
     rec = _score(fair_value=_fv(20.0))
     assert rec.fair_value["plausible"] is True
+
+
+def test_extreme_upside_is_not_published_scored_or_study():
+    # +165 % con valor publicable/vigente: ni % exacto, ni puntos, ni
+    # «estudiar», con el motivo en llano y la confianza topada.
+    rec = _score(
+        fair_value=_fv(265.0),
+        thesis_version=3, thesis_status="published",
+        screener_matches=["a", "b", "c", "d"],
+        news=[_n("positive")], insider_buys=2, insider_sells=0,
+        dca_level=3, held=True, portfolio_weight_pct=5.0,
+    )
+    assert rec.upside_pct is None
+    assert rec.score_components["valoracion"] == 0
+    assert rec.verdict != "estudiar"
+    assert rec.study_blockers[0] == "extreme_upside"
+    assert rec.confidence_cap == 0.5
+    assert rec.confidence_cap_reason == "extreme_upside"
+    assert "165" not in rec.what
+    assert not any("165" in w for w in rec.why)
+    assert any("más del +100 %" in r for r in rec.risks)
+    assert rec.to_dict()["margin_of_safety"] is None
+
+
+def test_upside_at_exactly_100_percent_is_still_publishable():
+    rec = _score(fair_value=_fv(200.0))
+    assert rec.upside_pct == 1.0
+    assert rec.score_components["valoracion"] == 35
