@@ -243,6 +243,34 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(triageTriggeredView([pending, verified])).toEqual({ visible: [verified], actionableCount: 1, hiddenCount: 1 });
     expect(triageTriggeredView([pending, verified], true).visible).toEqual([verified, pending]);
   });
+  it.each([
+    'Dow rises 400 points as investors await the opening bell',
+    'Nasdaq closes higher in a quiet session for big technology',
+    'What to know about the market before the opening bell today',
+    'Worker dies in accident at a supplier plant near the city',
+    'Career advice: how to negotiate a salary at work this year',
+    'Review: the new game trailer shown for Xbox this week',
+    'Qué saber de la bolsa antes de la apertura de hoy',
+    'Cierre de la bolsa con subidas moderadas en la sesión',
+  ])('genérica sin hecho material no pinta crítica/alta aunque traiga titular y URL: %s', (eventHeadline) => {
+    const item = news({ eventHeadline, sourceUrl: 'https://example.com/noticia' });
+    expect(displaySeverity(item)).toBe('medium');
+    expect(displaySeverity({ ...item, severity: 'high' })).toBe('medium');
+    expect(countActionableTriggered([{ ...item, status: 'open' }])).toBe(0);
+  });
+  it('hecho material o muerte de directivo no se degrada por genérica', () => {
+    const url = 'https://example.com/noticia';
+    // Genérica de índice + decisión de tipos: manda el hecho (alert_triage).
+    expect(displaySeverity(news({
+      eventHeadline: 'Dow rises after the Fed announces a rate cut today', sourceUrl: url,
+    }))).toBe('critical');
+    expect(displaySeverity(news({
+      eventHeadline: 'Company chief executive dies after a long illness', sourceUrl: url,
+    }))).toBe('critical');
+    expect(displaySeverity(news({
+      eventHeadline: 'NVDA anuncia resultados e ingresos récord del trimestre', sourceUrl: url,
+    }))).toBe('critical');
+  });
   it('crítica genérica de revisión sin titular tampoco encabeza', () => {
     const generic = { ...alert(9, 'critical', 'NVDA', 'thesis_invalidation'), title: 'Revisión necesaria: cambio de tesis', sourceUrl: 'https://example.com/x' };
     expect(displaySeverity(generic)).toBe('medium');

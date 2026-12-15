@@ -84,22 +84,35 @@ export default function DeliveryChannelsPanel() {
     // Sin ningún canal listo el preset se deshabilita con el motivo, en vez
     // de dejar pulsar y responder un genérico «conecta un canal».
     const blockers: string[] = [];
+    let anyChannelReady = false;
     if (channelsData) {
         const { pushStatus, emailStatus } = channelsData;
-        if (!pushStatus) blockers.push(ti('alerts.form.channelsUnavailable'));
-        else if (!pushStatus.enabled || !pushStatus.public_key) blockers.push(ti('alerts.push.serverOff'));
-        else if (pushStatus.devices <= 0) blockers.push(`${ti('alerts.form.channelPushNoDevices')}: ${ti('alerts.push.enable')}`);
-        if (!emailStatus) blockers.push(ti('alerts.form.channelsUnavailable'));
-        else if (!emailStatus.smtp) blockers.push(ti('alerts.email.serverOff'));
-        else if (!emailStatus.email) blockers.push(ti('alerts.email.noBinding'));
-        if (!telegramConfigured) blockers.push(ti('alerts.telegram.notConfigured'));
-        else if (!telegramChatId) blockers.push(ti('alerts.deliveryChannels.telegramNotLinked'));
+        // «Sin comprobar» no es «apagado en el servidor»: un canal que no
+        // se pudo leer dice eso una sola vez (antes push+correo sin dato
+        // repetían el mismo motivo y Telegram desconocido se afirmaba
+        // como no configurado). Listo = canal que entregaría el preset,
+        // contado por canal y no por «menos de tres motivos».
+        const unavailable = ti('alerts.form.channelsUnavailable');
+        const addBlocker = (text: string) => {
+            if (!blockers.includes(text)) blockers.push(text);
+        };
+        if (!pushStatus) addBlocker(unavailable);
+        else if (!pushStatus.enabled || !pushStatus.public_key) addBlocker(ti('alerts.push.serverOff'));
+        else if (pushStatus.devices <= 0) addBlocker(`${ti('alerts.form.channelPushNoDevices')}: ${ti('alerts.push.enable')}`);
+        else anyChannelReady = true;
+        if (!emailStatus) addBlocker(unavailable);
+        else if (!emailStatus.smtp) addBlocker(ti('alerts.email.serverOff'));
+        else if (!emailStatus.email) addBlocker(ti('alerts.email.noBinding'));
+        else anyChannelReady = true;
+        if (telegramConfigured === undefined) addBlocker(unavailable);
+        else if (!telegramConfigured) addBlocker(ti('alerts.telegram.notConfigured'));
+        else if (!telegramChatId) addBlocker(ti('alerts.deliveryChannels.telegramNotLinked'));
+        else anyChannelReady = true;
     }
     // Los tres apagados por el SERVIDOR (decisión única en channel-status):
     // desde la cuenta no hay nada que activar; el siguiente paso es del
     // administrador de la instancia, no del usuario.
     const allServerOff = deliveryChannelsAllServerOff(telegramConfigured, channelsData);
-    const anyChannelReady = channelsData !== null && blockers.length < 3;
     const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
         || (channelsData !== null && !anyChannelReady);
 
