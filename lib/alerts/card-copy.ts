@@ -57,7 +57,7 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
             ? t('alerts.card.trackedNewsFallback', { company })
             : alert.alert_type.includes('news') || alert.alert_type === 'thesis_invalidation'
                 ? t('alerts.card.newsNoHeadline', { company })
-                : alertOwnText(alert, company, t));
+                : alertOwnText(alert, company, t, locale));
     return { heading: `${company} · ${kind}${suffix}`, summary, sourceHeadline: headline, technical: `${alert.title}\n${alert.message}`, dateSuffix };
 }
 
@@ -104,16 +104,33 @@ export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'aler
         || Boolean(alert.sourceUrl?.trim() || alertSourceHeadline(alert));
 }
 
+/** Plantilla del productor en inglés («Review needed…», «New news for
+ *  rule…»): en la interfaz en español no se pinta tal cual, se cae a la
+ *  frase llana en español. El titular de la fuente sí se muestra como
+ *  viene (es la cita, con su enlace), pero el texto de la casa nunca
+ *  queda sin traducir. */
+const ENGLISH_TEMPLATE = /^(?:review needed|review required|material news|news about|new news|claim classified|price (?:above|below|change)|earnings (?:in|on|reminder)|rule matched|thesis (?:invalidation|update)|daily digest|session briefing)\b/i;
+
+function looksEnglishTemplate(text: string): boolean {
+    return ENGLISH_TEMPLATE.test(text.trim())
+        || /\b(?:requires? (?:thesis )?review|no structural thesis|sufficient confidence|observed value|for rule)\b/i.test(text);
+}
+
 /** Texto propio de la alerta (regla, posiciones cortas, cribado) en vez de una frase genérica. */
-function alertOwnText(alert: TriggeredAlertDelivery, company: string, t: TranslateFn): string {
+function alertOwnText(alert: TriggeredAlertDelivery, company: string, t: TranslateFn, locale: Locale): string {
     const message = (alert.message ?? '').replace(/\s+/g, ' ').trim();
     if (/rule matched: observed=/i.test(message)) {
         return t('alerts.card.ruleMatched', { title: alert.title.trim(), company });
     }
-  if (message && message.length <= 280 && !/^[\w.-]+: [A-Z][a-z]+ .*\b(found|classified|requires)\b/.test(message)) {
+  const english = locale === 'es' && looksEnglishTemplate(message);
+  if (message && !english && message.length <= 280 && !/^[\w.-]+: [A-Z][a-z]+ .*\b(found|classified|requires)\b/.test(message)) {
     return message;
   }
-  return t('alerts.card.fallback', { company, title: alert.title.trim() || t('alerts.card.fallbackNoDetail') });
+  const title = alert.title.trim();
+  const plainTitle = locale === 'es' && looksEnglishTemplate(title)
+    ? t('alerts.card.fallbackNoDetail')
+    : title || t('alerts.card.fallbackNoDetail');
+  return t('alerts.card.fallback', { company, title: plainTitle });
 }
 
 /**
