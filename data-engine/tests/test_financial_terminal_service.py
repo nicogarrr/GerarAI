@@ -266,3 +266,103 @@ def test_endpoint_eps_aliases_share_series_and_adjust_only_pre_split_basis(db):
     assert [(row["value"], row["unit"], row["adjusted"]) for row in eps["series"]] == [(2, "USD/share", True), (3, "USD/share", False)]
     assert [(row["value"], row["unit"], row["adjusted"]) for row in shares["series"]] == [(400, "shares", True)]
     assert out["coverage"]["missing"] == []
+
+
+@pytest.mark.parametrize("case", ["valid", "ifrs", "concept_changed", "missing_close", "undated", "vendor", "adjusted", "ambiguous_issuer", "segment"])
+def test_assets_comparison_marker_only_for_a_verified_consolidated_us_gaap_close(db, case):
+    company = _company(db)
+    company.cik = "1234"
+    document = Document(
+        company_id=company.id, title="Synthetic SEC source", source_type="SEC",
+        source_url=f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&ticker={'OTHER' if case == 'ambiguous_issuer' else company.ticker}&type=10-K",
+        metadata_={"provider": "SEC", "segment": "Europe" if case == "segment" else None,
+                   "xbrl_taxonomy": "ifrs-full" if case == "ifrs" else "us-gaap",
+                   "xbrl_concept_by_metric_period": {"total_assets": {
+                       "2023-12-31" if case == "missing_close" else "2024-12-31":
+                           "AssetsCurrent" if case == "concept_changed" else "Assets"}}},
+    )
+    db.add(document)
+    db.flush()
+    db.add(FinancialFact(
+        company_id=company.id, metric="total_assets", unit="USD", value=Decimal("450000"),
+        fiscal_year=2024, fiscal_quarter="FY", period="2024-12-31:FY", source_id=document.id,
+        source_type="FMP" if case == "vendor" else "SEC", is_reported=True, is_adjusted=case == "adjusted",
+        accession_number="0000001234-25-000001", filed=None if case == "undated" else date(2025, 3, 1),
+    ))
+    db.commit()
+    row = FinancialTerminalService().build(db, company, metrics=["total_assets"])["metrics"][0]["series"][0]
+    assert row["value"] == Decimal("450000")
+    assert row.get("comparison_basis") == ("sec-us-gaap-assets" if case == "valid" else None)
+
+
+@pytest.mark.parametrize("case", [
+    "date_and_unit", "same_date_conflicting_unit", "same_date_and_unit_restatement",
+    "undocumented_older_value", "conflicting_same_accession", "same_accession_alias",
+    "display_winner_not_latest_filing", "same_value_duplicate",
+])
+def test_assets_comparison_withholds_marker_before_historical_dedupe(db, case):
+    """Optional Node 22+ hook runs the real TS helper on this exact SQL payload."""
+    import json
+    import os
+    from pathlib import Path
+    import subprocess
+
+    company = _company(db)
+    company.cik = "1234"
+    document = Document(
+        company_id=company.id, title="Synthetic annual SEC source", source_type="SEC",
+        source_url="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&ticker=AAA&type=10-K",
+        metadata_={"provider": "SEC", "xbrl_taxonomy": "us-gaap", "xbrl_concept_by_metric_period": {
+            "total_assets": {**{f"{year}-12-31": "Assets" for year in range(2021, 2025)}, "2023-11-30": "Assets"},
+        }},
+    )
+    db.add(document)
+    db.flush()
+    for year in range(2021, 2025):
+        db.add(FinancialFact(
+            company_id=company.id, metric="total_assets", unit="USD", value=Decimal((year - 2020) * 100),
+            fiscal_year=year, fiscal_quarter="FY", period=f"{year}-12-31:FY", source_id=document.id,
+            source_type="SEC", is_reported=True, accession_number=f"0000001234-{str(year + 1)[-2:]}-000001",
+            filed=date(year + 1, 3, 1), created_at=datetime(2025, 3, 2, tzinfo=UTC),
+        ))
+    restated = case == "same_date_and_unit_restatement"
+    identical = case == "same_value_duplicate"
+    accepted = restated or identical
+    different_basis = case in {"date_and_unit", "same_date_conflicting_unit"}
+    db.add(FinancialFact(
+        company_id=company.id, metric="total_assets", unit="EUR" if different_basis else "USD",
+        value=Decimal("300" if identical else "350"),
+        fiscal_year=2023, fiscal_quarter="FY", period="2023-11-30:FY" if case == "date_and_unit" else "2023-12-31:FY",
+        source_id=None if case == "undocumented_older_value" else document.id, source_type="SEC", is_reported=True,
+        accession_number={
+            "conflicting_same_accession": "0000001234-24-000001",
+            "same_accession_alias": "000000123424000001",
+        }.get(case, "0000001234-25-000002"),
+        filed=date(2025, 3, 3), created_at=datetime(2025, 3, 4 if restated else 1, tzinfo=UTC),
+    ))
+    db.commit()
+    rows = FinancialTerminalService().build(db, company, metrics=["total_assets"])["metrics"][0]["series"]
+    # The existing display winner (the most recent read) and row count are unchanged.
+    assert len(rows) == 4
+    target = next(row for row in rows if row["fiscal_year"] == 2023)
+    assert target["value"] == Decimal("350" if restated else "300")
+    assert target["unit"] == "USD"
+    assert target.get("comparison_basis") == ("sec-us-gaap-assets" if accepted else None)
+    assert sum("comparison_basis" in row for row in rows) == (4 if accepted else 3)
+
+    if node := os.environ.get("GERARAI_TEST_TERMINAL_NODE"):
+        helper = Path(__file__).resolve().parents[2] / "lib/research/terminal-summary.ts"
+        output = subprocess.run(
+            [node, "--experimental-strip-types", "--input-type=module", "-e", """
+                import { readFileSync } from 'node:fs';
+                import { pathToFileURL } from 'node:url';
+                const { precedingThreeAnnualCloses } = await import(pathToFileURL(process.argv[1]));
+                const payload = JSON.parse(readFileSync(0, 'utf8'));
+                process.stdout.write(JSON.stringify(precedingThreeAnnualCloses(payload)));
+            """, str(helper)],
+            input=json.dumps(rows, default=str), text=True, capture_output=True, check=True, timeout=10,
+        )
+        assert json.loads(output.stdout) == (
+            {"unit": "USD", "value": 400, "year": 2024, "from": 2021, "to": 2023,
+             "mean": pytest.approx((100 + 200 + (350 if restated else 300)) / 3)} if accepted else None
+        )

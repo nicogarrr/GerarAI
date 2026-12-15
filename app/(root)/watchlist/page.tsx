@@ -25,6 +25,8 @@ import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton'
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
+import ExportCsvButton from '@/components/ui/ExportCsvButton';
+import { toCsvTable } from '@/lib/export/download-csv';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
 import { contextualTags, extremeRatioSide, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
@@ -228,6 +230,17 @@ export default async function WatchlistPage({
     const fxPromise = ssr.measure('fx', () => getPortfolioFxContext(userId));
     const coveragePromise = ssr.measure('coverage', () => getWatchlistThesisCoverage());
     const [{ items: watchlistItems, unavailable, stale: stateStale }, query] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams]);
+    // Exportación de la lista SEGUIDA completa (todas las filas, no la página
+    // visible): solo lectura sobre el estado ya cargado, sin lecturas nuevas.
+    // Solo la columna symbol, tal cual está guardada y con su cualificador
+    // de mercado si lo tiene (SAN.MC, BRK.B): es el identificador que una
+    // reimportación necesita; la fecha de alta no se exporta (la copia en
+    // caché puede no ser la fecha real y un valor inválido rompería la
+    // página). Escape RFC 4180 y anti fórmula vienen de toCsvTable.
+    const watchlistCsv = toCsvTable(
+        ['symbol'],
+        watchlistItems.map((item) => [item.symbol]),
+    );
     const requestedPage = /^\d+$/.test(query.page ?? '') ? Number(query.page) : 1;
     const totalPages = Math.max(1, Math.ceil(watchlistItems.length / PAGE_SIZE));
     const page = Math.min(totalPages, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
@@ -845,6 +858,22 @@ export default async function WatchlistPage({
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                     <WatchlistRefreshButton />
                     {!listUnavailable ? <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} /> : null}
+                    {!unavailable && !stateStale && watchlistItems.length > 0 ? (
+                        // Solo con lectura fresca y vigente: si la lista se
+                        // sirve desde copia guardada (unavailable/stale +
+                        // aviso), no se ofrece exportar — el CSV no podría
+                        // declarar su vejez y parecería el estado completo
+                        // actual. La etiqueta declara el alcance con claves
+                        // existentes: «Exportar CSV · 12 instrumentos» (el
+                        // total seguido, no la página visible).
+                        <ExportCsvButton
+                            csv={watchlistCsv}
+                            filename="seguimiento.csv"
+                            label={`${t('screener.screens.exportCsv')} · ${watchlistItems.length === 1
+                                ? t('watchlist.page.overview.instrumentsOne')
+                                : t('watchlist.page.overview.instrumentsMany', { count: watchlistItems.length })}`}
+                        />
+                    ) : null}
                 </div>
             </div>
 

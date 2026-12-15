@@ -147,6 +147,7 @@ export type FinancialTerminal = {
       confidence: string | number;
       status: string;
       formula: string | null;
+      comparison_basis?: string;
       source: { type: string; document_id?: number | null; title?: string | null; url?: string | null; source_fact_ids?: number[] };
     }>;
   }>;
