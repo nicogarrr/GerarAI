@@ -8,7 +8,7 @@ const risk = readFileSync('components/risk/RiskDashboardView.tsx', 'utf8');
 test('F306: la cabecera del modelo distingue horizonte de proyección y traduce el estado', () => {
     // El texto vive en el diccionario (i18n): clave en el panel, redacción en es.json.
     const es = JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).model;
-    assert.match(panels, /ti\('research\.model\.horizon', \{ years: model\.horizon_years, status: translate\(MODEL_STATUS_LABELS, model\.status, ti, model\.status\) \}\)/);
+    assert.match(panels, /ti\('research\.model\.horizon', \{ years: model\.horizon_years, status: translate\(MODEL_STATUS_LABELS, model\.status, ti, etiquetaValor\(model\.status, locale\)\) \}\)/);
     assert.equal(es.horizon, '{years} años de proyección · {status}');
     assert.doesNotMatch(panels, /\{model\.horizon_years\} años · \{model\.status\}/);
 });

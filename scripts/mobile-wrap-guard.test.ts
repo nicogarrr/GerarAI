@@ -27,6 +27,12 @@ test('«Página x de y» nunca se parte en dos líneas', () => {
         // Keep the Spanish contract and require the key itself beside nowrap.
         const watchlistCount = path === 'components/watchlist/WatchlistMembership.tsx';
         if (watchlistCount) assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/watchlist.json', 'utf8')).dca.list.page, 'Página {page} de {pages}');
+        // Pager (rediseño medido 18-nov a 320px): el texto ocupa su PROPIA
+        // línea en móvil (order-first w-full) en vez de nowrap.
+        if (path === 'components/research/Pager.tsx') {
+            assert.ok(src.includes('order-first w-full min-w-0 text-center') && src.includes('sm:order-none sm:w-auto'), 'Pager: texto en línea propia en móvil');
+            continue;
+        }
         const i = src.indexOf(watchlistCount ? 'watchlist.dca.list.page' : migrated ? 'researchShared.pageOf' : 'Página');
         assert.ok(i > 0 && (src.slice(Math.max(0, i - 260), i).includes(NOWRAP) || src.slice(i, i + 400).includes(NOWRAP)), `${path}: «Página» sin nowrap`);
     }

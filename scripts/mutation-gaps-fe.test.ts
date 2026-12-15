@@ -150,11 +150,11 @@ test('frescura: el sábado, un cierre del jueves es stale (la referencia es el v
     assert.equal(classifyQuoteKind(t('2026-10-02T20:00:00Z'), now('2026-10-06T12:00:00Z')), 'stale');
 });
 
-test('Yahoo backend: null/sin precio = null, d/dp no finitos = N/D (null), h/l/o no finitos = 0, fuente y tipo fijos', () => {
+test('Yahoo backend: null/sin precio = null, d/dp no finitos = N/D (null), h/l/o no finitos = null (nunca 0 inventado), fuente y tipo fijos', () => {
     assert.equal(mapBackendYahooQuote(null), null);
     assert.equal(mapBackendYahooQuote({ c: 0, pc: 0 }), null);
     assert.deepEqual(mapBackendYahooQuote({ c: 10, d: NaN, dp: Infinity, h: '11', l: 9, o: 9.5, pc: 9.8, cd: '2026-10-02' } as never), {
-        c: 10, d: null, dp: null, h: 0, l: 9, o: 9.5, pc: 9.8,
+        c: 10, d: null, dp: null, h: null, l: 9, o: 9.5, pc: 9.8,
         source: 'Yahoo Finance', t: null, kind: 'close', closeDate: '2026-10-02',
     });
     assert.equal(mapBackendYahooQuote({ pc: 5, cd: '2026-02-30' })?.closeDate, null);

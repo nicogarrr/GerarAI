@@ -92,6 +92,9 @@ test('los componentes de la demo son presentacionales (sin servidor dentro)', ()
     for (const file of readdirSync(COMPONENTS_DIR)) {
         if (!file.endsWith('.tsx')) continue;
         const source = readFileSync(`${COMPONENTS_DIR}/${file}`, 'utf8');
+        // Un componente SERVIDOR (sin 'use client') sí lee de actions: la
+        // regla protege el bundle cliente, no al servidor.
+        if (!source.includes('use client')) continue;
         assert.doesNotMatch(source, /mongoose|manual-demo\.model|lib\/actions\//, `${file} no debe importar servidor`);
     }
 });

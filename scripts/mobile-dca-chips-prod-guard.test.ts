@@ -17,7 +17,8 @@ test('guard: DcaLevelBadge no pinta el separador «·» sin texto detrás', () =
 test('guard: el importe de la fila de pesos envuelve junto al símbolo (PersonalizedOverview)', () => {
   const src = readFileSync('components/PersonalizedOverview.tsx', 'utf8');
   assert.ok(
-    src.includes('flex flex-wrap items-center justify-between gap-x-3 gap-y-1'),
+    // Forma vigente: la fila símbolo+importe envuelve con gap-x-3.
+    src.includes('flex flex-wrap items-center justify-between gap-x-3 leading-5'),
     'falta la fila símbolo+importe que envuelve (el chip vuelve a poder tapar el importe)',
   );
   assert.ok(
