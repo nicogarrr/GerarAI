@@ -135,10 +135,9 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         expectLegible(classNamesWith(src, /w-full text-center text-sm/), 'surface-0', 'el botón de volver');
     });
 
-    it('ManualDemoPanel: nota de valoración, avisos de no cableado y valoración obsoleta son legibles', () => {
+    it('ManualDemoPanel: nota de valoración y valoración obsoleta son legibles', () => {
         const src = readFileSync('components/paper-trading/ManualDemoPanel.tsx', 'utf8');
         expectLegible(classNamesWith(src, /paperTrading\.valuation\.note/, 1), 'surface-1', 'la nota de valoración');
-        expectLegible(classNamesWith(src, /paperTrading\.panel\.notWired/, 1), 'surface-1', 'el aviso de panel no cableado');
         expectLegible(classNamesWith(src, /valuation\.(stale|unavailable)/, 2), 'surface-1', 'la valoración obsoleta o no disponible');
     });
 

@@ -246,10 +246,6 @@
       "trimsOn": "recortes con aviso",
       "trimsOff": "recortes sin aviso",
       "channels": "canales: {list}",
-      "emailMissing": " (correo sin configurar)",
-      "alertsOff": " · avisos desactivados",
-      "evalOffStale": "La evaluación diaria automática está desactivada en el servidor: los niveles no se actualizan solos. Pulsa «Ejecutar pendientes ahora» para recalcularlos.",
-      "evalOffEmpty": "Todavía no hay niveles porque la evaluación diaria automática está desactivada en el servidor. Pulsa «Ejecutar pendientes ahora» para calcularlos con los cierres de hoy.",
       "legend": "1X = aportación base; 2X-4X = múltiplos de tu aportación mensual. Fórmula propia y transparente, no la de DCA Optimizer. Apoyo a la decisión, no asesoramiento financiero.",
       "scope": "watchlist y cartera"
     },

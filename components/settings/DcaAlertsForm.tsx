@@ -67,7 +67,6 @@ export default function DcaAlertsForm({ initial }: { initial: DcaAlertSettings }
         <p className="text-sm text-gray-300">{t('settings.dca.intro')}</p>
         <p className="text-sm text-gray-300">{t('settings.dca.noScheduler')}</p>
         <p className="text-xs text-gray-400">{dcaActiveValuesText(saved, t)} {saved.configured ? '' : t('settings.dca.defaults')}</p>
-        {!saved.alerts_enabled ? <p role="status" className="text-sm text-gray-400">{t('settings.dca.serverOff')}</p> : null}
         {/* Modo DCA por defecto: el backend no
             expone un «modo» aparte de estos dos niveles, así que el control
             visible del modo son estos dos selectores, con su nombre. */}

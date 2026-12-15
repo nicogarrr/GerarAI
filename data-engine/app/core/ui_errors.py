@@ -127,12 +127,12 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Proposal rejected: {reason}",
     },
     "ibkr_account_not_configured": {
-        "es": "Falta configurar la cuenta IBKR esperada.",
-        "en": "The expected IBKR account is not configured.",
+        "es": "No se pudo completar la importación. Inténtalo de nuevo.",
+        "en": "The import could not be completed. Try again.",
     },
     "flex_import_disabled": {
-        "es": "La importación Flex no está habilitada para esta cuenta.",
-        "en": "Flex import is not enabled for this account.",
+        "es": "Esta importación no está disponible para tu cuenta.",
+        "en": "This import is not available for your account.",
     },
     "invalid_ticker": {
         "es": "Ticker no válido",
@@ -143,16 +143,16 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Invalid ticker",
     },
     "encryption_keys_unavailable": {
-        "es": "El cifrado de claves no esta disponible; no se ha guardado nada.",
-        "en": "Key encryption is not available; nothing was saved.",
+        "es": "No se pudo guardar de forma segura; no se ha guardado nada. Inténtalo más tarde.",
+        "en": "It could not be saved securely; nothing was saved. Try again later.",
     },
     "encryption_keys_not_configured": {
-        "es": "El cifrado de claves no esta configurado (LLM_SETTINGS_ENCRYPTION_KEY); no se ha guardado nada.",
-        "en": "Key encryption is not configured (LLM_SETTINGS_ENCRYPTION_KEY); nothing was saved.",
+        "es": "No se pudo guardar de forma segura; no se ha guardado nada. Inténtalo más tarde.",
+        "en": "It could not be saved securely; nothing was saved. Try again later.",
     },
     "encryption_unavailable_token": {
-        "es": "El cifrado no está disponible. No se ha guardado el token.",
-        "en": "Encryption is not available. The token was not saved.",
+        "es": "No se pudo guardar el token de forma segura. Inténtalo más tarde.",
+        "en": "The token could not be saved securely. Try again later.",
     },
     "model_unavailable": {
         "es": "El modelo no está disponible ahora; reintenta más tarde.",
@@ -227,8 +227,8 @@ _MESSAGES: dict[str, dict[str, str]] = {
         "en": "Could not download the history for {key}",
     },
     "flow_topic_not_configured": {
-        "es": "Tema de flujo no configurado",
-        "en": "Flow topic not configured",
+        "es": "Tema no encontrado",
+        "en": "Topic not found",
     },
     "export_failed": {
         "es": "No se pudo generar la exportación. No se ha enviado ningún dato; inténtalo de nuevo.",

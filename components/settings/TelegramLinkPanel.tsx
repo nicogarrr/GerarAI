@@ -335,12 +335,6 @@ export default function TelegramLinkPanel() {
     return (
         <section {...regionProps} className="space-y-4">
             <p className="text-sm text-gray-300">{t('settings.telegram.intro')}</p>
-            {!status.configured ? (
-                <p className="rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
-                    {t('settings.telegram.serverOff')}
-                </p>
-            ) : null}
-
             {phase === 'idle' || phase === 'expired' ? (
                 <div className="space-y-3">
                     {phase === 'expired' ? (
@@ -391,7 +385,6 @@ export default function TelegramLinkPanel() {
                             </a>
                         ) : (
                             <span className="inline-flex min-h-11 flex-col justify-center gap-1">
-                                <span className="text-sm text-gray-400" role="status">{t('settings.telegram.botUnset')}</span>
                                 <button
                                     className="min-h-11 self-start rounded border border-gray-600 px-4 text-sm text-teal-300"
                                     onClick={retryStatus}
@@ -429,9 +422,7 @@ export default function TelegramLinkPanel() {
             {phase === 'confirmed' ? (
                 <div className="space-y-4">
                     <p className="rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-sm text-teal-200" role="status">
-                        {status.configured
-                            ? t('settings.telegram.confirmed')
-                            : t('settings.telegram.confirmedServerOff')}
+                        {t('settings.telegram.confirmed')}
                     </p>
                     {chatId && subscriptions ? (
                         <div className="space-y-3 rounded-lg border border-gray-700/60 bg-surface-2 p-4">

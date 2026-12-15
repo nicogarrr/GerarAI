@@ -252,6 +252,8 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
         </Button>
     );
 
+    if (status && !serverReady && !status.preferences.some((pref) => pref.enabled)) return null;
+
     return (
         <section data-testid="push-notifications" id="alertas-push" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 space-y-3">
             <h2 className="text-lg font-semibold tracking-tight text-gray-100">{ti('alerts.push.title')}</h2>
@@ -267,15 +269,11 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                 <p className="text-sm text-gray-400" data-testid="push-unsupported">
                     {ti('alerts.push.unsupported')}
                 </p>
-            ) : status && !serverReady ? (
-                <p className="text-sm text-gray-400" data-testid="push-server-off">
-                    {ti('alerts.push.serverOff')}
-                </p>
             ) : support === 'denied' ? (
                 <p className="text-sm text-gray-400" data-testid="push-denied">
                     {ti('alerts.push.denied')}
                 </p>
-            ) : !thisDevice ? (
+            ) : !thisDevice && (serverReady || !status) ? (
                 <>
                     <p className="text-sm text-gray-400">
                         {ti('alerts.push.intro')}
@@ -306,8 +304,6 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                                 {ti('alerts.push.retryLoad')}
                             </Button>
                         </div>
-                    ) : !serverReady ? (
-                        <p className="text-sm text-gray-300">{ti('alerts.push.serverOff')}</p>
                     ) : null}
                 </>
             ) : (
@@ -320,6 +316,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                                     type="checkbox"
                                     className="size-4 shrink-0 accent-teal-400"
                                     checked={pref.enabled}
+                                    disabled={!serverReady && !pref.enabled}
                                     onChange={(event) => void toggle(pref.event_type, event.target.checked)}
                                 />
                                 <span>{PUSH_TYPE_LABELS[pref.event_type] ? ti(PUSH_TYPE_LABEL_KEYS[pref.event_type]) : pref.event_type}</span>

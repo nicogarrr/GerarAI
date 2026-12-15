@@ -1267,38 +1267,13 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         window.location.hash = 'canales-entrega';
     };
 
-    // Aviso de canales UNA sola vez: si hay eventos en la bandeja va junto a
-    // ellos (ahí se leen las críticas y ahí importa saber que ningún canal
-    // externo avisa); si no, junto a la lista de reglas. Nunca en los dos.
+    // Canales, una sola vez y sin ruido: con canal externo activo se
+    // nombran; sin él solo quedan los pasos que el usuario sí puede
+    // hacer (vincular Telegram, registrar push, encender el tipo).
+    // «Solo en la app / no activado en el servidor» no se anuncia.
     const inactiveReasons = listChannelSummary ? inactiveChannelReasons(listChannelSummary) : [];
-    const channelsNotice = showingCache ? null : channelScope === 'app_only' ? (
-            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" role="status" data-testid="alerts-channels-once">
-                <span>{ti('alerts.channels.appOnlyRules')}</span>
-            </p>
-        ) : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
-                <span>{ti(listChannelSummary.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</span>
-                {/* Motivo exacto + paso existente por canal, en el aviso
-                    único: vincular Telegram en Ajustes, activar push en
-                    este dispositivo o encender el tipo en el panel. Sin
-                    paso posible (servidor) no se pinta acción fingida. */}
-                {inactiveReasons.map((entry) => (
-                    <span key={entry.channel} className="inline-flex flex-wrap items-center gap-x-2 text-gray-400">
-                        <span>{ti(entry.labelKey)}</span>
-                        {entry.step ? (
-                            <Link href={entry.step.href} className="inline-flex min-h-[44px] items-center text-teal-400 underline underline-offset-2 hover:underline sm:min-h-0">
-                                {ti(entry.step.labelKey)}
-                            </Link>
-                        ) : null}
-                    </span>
-                ))}
-                {inactiveReasons.every((entry) => entry.step === null) ? (
-                    <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                        {ti('alerts.form.goToChannels')}
-                    </Link>
-                ) : null}
-            </p>
-        ) : listChannelSummary && listChannelSummary.hasActiveOutbound ? (
+    const channelsNotice = showingCache ? null
+        : listChannelSummary?.hasActiveOutbound ? (
             <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
                 <span>{ti('alerts.channels.label')}: {[
                     etiquetaCanal('in_app', ti),
@@ -1310,19 +1285,20 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     {ti('alerts.form.goToChannels')}
                 </Link>
             </p>
-        ) : channelsChecked && channelScope === 'external' ? (
-            // Sin dato completo no se afirma «solo en la app» (antes esta
-            // rama lo pintaba durante la carga y con canales sin comprobar,
-            // con dos enlaces y la etiqueta interna de Telegram): una sola
-            // línea honesta y una sola acción, como en Inicio.
-            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" role="status" data-testid="alerts-channels-once">
-                <span>{ti('alerts.form.channelUnknown')}</span>
-                <Link href="#canales-entrega" className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0">
-                    {ti('alerts.form.goToChannels')}
-                </Link>
+        ) : inactiveReasons.length > 0 ? (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-300" data-testid="alerts-channels-once">
+                {inactiveReasons.map((entry) => (
+                    <span key={entry.channel} className="inline-flex flex-wrap items-center gap-x-2 text-gray-400">
+                        <span>{ti(entry.labelKey)}</span>
+                        {entry.step ? (
+                            <Link href={entry.step.href} className="inline-flex min-h-[44px] items-center text-teal-400 underline underline-offset-2 hover:underline sm:min-h-0">
+                                {ti(entry.step.labelKey)}
+                            </Link>
+                        ) : null}
+                    </span>
+                ))}
             </p>
         ) : null;
-
     return (
         <>
         <Card className="p-3 sm:p-6">
@@ -1542,20 +1518,6 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {ti('alerts.retryAll')}
                     </Button>
                 </div>
-            ) : null}
-
-            {/* Canal inactivo, una sola vez y donde se decide: con reglas, el
-                resumen de canales de la lista (alerts-channels-once) ya declara
-                que no hay canal externo activo; repetirlo aqui como banner de
-                Telegram duplicaba el aviso en la misma pantalla. Solo queda en
-                la vista vacia, donde no hay resumen de canales. */}
-            {telegram && alerts.length === 0 ? (
-                <p role="note" className={`mb-4 flex items-center gap-2 rounded-lg border p-3 text-sm ${telegram.configured
-                    ? 'border-gray-700/60 text-gray-300'
-                    : 'border-gray-700/60 bg-gray-800/20 text-gray-300'}`}>
-                    <Send aria-hidden="true" className="size-4 shrink-0" />
-                    {telegram.configured ? ti('alerts.telegram.configured') : ti('alerts.telegram.notConfigured')}
-                </p>
             ) : null}
 
             {!loading && cachedAt ? (

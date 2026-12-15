@@ -27,7 +27,7 @@ export async function GET(
         return new NextResponse('No encontrado', { status: 404 });
     }
     if (!BACKEND_URL) {
-        return NextResponse.json({ error: 'Backend no configurado' }, { status: 503 });
+        return NextResponse.json({ error: 'Servicio no disponible ahora mismo' }, { status: 503 });
     }
     // La IP real la ve este proxy, no el backend: sin reenviarla, el límite
     // por IP del backend (enforce_public_ip_rate_limit, 60/min) agrupa TODO

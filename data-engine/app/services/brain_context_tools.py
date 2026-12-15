@@ -671,8 +671,7 @@ def dca_answer(db: Session, tenant: int, company: Company | None, *, today: date
     levels = read_dca_levels(db, tenant, symbols)
     if levels is None:
         return _response([
-            "Sin nivel DCA: el motor de niveles DCA todavía no está activo en esta instalación, "
-            "así que no tengo ningún nivel guardado que darte. No lo calculo a ojo."
+            "Sin nivel DCA guardado todavía. No lo calculo a ojo."
         ], [], "dca_level")
     if company is not None:
         reading = levels.get(company.ticker.upper())

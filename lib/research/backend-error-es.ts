@@ -42,7 +42,6 @@ export const BACKEND_ERROR_VALIDATION_KEY_LITERALS = [
 // Huecos de tesis (2026-11-14): textos también en el diccionario para no
 // subir el techo de literales de este archivo.
 export const BACKEND_ERROR_THESIS_KEY_LITERALS = [
-  'errors.backendThesis.expertTeamOff',
   'errors.backendThesis.expertThesisRunNotFound',
   'errors.backendThesis.generationFailedRef',
 ] as const;
@@ -83,7 +82,7 @@ const EXACT: Record<string, string> = {
   'tenant context required': 'Tu sesión no está lista. Recarga la página o vuelve a iniciar sesión.',
   'no thesis for ticker': 'Esta empresa aún no tiene tesis.',
   'no published thesis for ticker': 'Esta empresa aún no tiene una tesis publicada.',
-  'knowledge rag is disabled': 'La búsqueda en la biblioteca no está activada.',
+  'knowledge rag is disabled': 'No se pudo completar la operación. Inténtalo de nuevo.',
   'knowledge index unavailable': 'El índice de la biblioteca no está disponible ahora mismo.',
   'ingestion queue is unavailable': 'La cola de procesamiento no está disponible ahora mismo. Reintenta más tarde.',
   'knowledge collection is not empty': 'La colección no está vacía: borra antes sus documentos.',
@@ -102,7 +101,7 @@ const EXACT: Record<string, string> = {
   'fees cannot be negative': 'Las comisiones no pueden ser negativas.',
   'authentication backend unavailable': 'El servicio de autenticación no está disponible ahora mismo. Reintenta en unos segundos.',
   'rate limit backend unavailable': 'El servicio de control de peticiones no está disponible ahora mismo. Reintenta en unos segundos.',
-  'research authentication is not configured': 'El motor de análisis no está configurado todavía. Inténtalo más tarde.',
+  'research authentication is not configured': 'El motor de análisis no responde ahora mismo. Reintenta en unos segundos.',
   'tenant access is not active': 'Tu cuenta no está activa. Cierra sesión y vuelve a entrar; si sigue fallando, contacta con soporte.',
 };
 
@@ -110,7 +109,7 @@ const EXACT: Record<string, string> = {
 for (const [message, key] of VALIDATION_MESSAGES) EXACT[message] = validationTexts[key];
 
 // Huecos de tesis (2026-11-14), también desde el diccionario.
-EXACT['expert team is off'] = thesisTexts.expertTeamOff;
+EXACT['expert team is off'] = GENERIC;
 
 // Código pelado («NOT_FOUND», «SIN_DATOS», «NO_INFO»): el motor a veces
 // devuelve solo el código y sin esto llegaba crudo a la UI.

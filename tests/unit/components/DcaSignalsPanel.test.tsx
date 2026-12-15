@@ -47,7 +47,7 @@ describe('DcaSignalsPanel', () => {
         expect(screen.queryByTestId('dca-signals')).toBeNull();
     });
 
-    it('resume la política direccional y avisa cuando el correo no está configurado', () => {
+    it('resume la política direccional sin anunciar el correo sin configurar', () => {
         render(<DcaSignalsPanel unavailable={false} data={data({
             directional_policy: true, up_min_level: 3, down_max_level: 1,
             channels: ['in_app', 'email'], email_configured: false,
@@ -55,7 +55,7 @@ describe('DcaSignalsPanel', () => {
         const summary = screen.getByText(/Subida: desde 3X/);
         expect(summary).toHaveTextContent('bajada: hasta 1X');
         expect(summary).toHaveTextContent('canales: app, correo');
-        expect(summary).toHaveTextContent('(correo sin configurar)');
+        expect(summary).not.toHaveTextContent('correo sin configurar');
         expect(summary).not.toHaveTextContent('avisos desactivados');
     });
 
@@ -67,20 +67,15 @@ describe('DcaSignalsPanel', () => {
         const summary = screen.getByText(/Aviso mínimo global 2X/);
         expect(summary).toHaveTextContent('canales: app, correo');
         expect(summary).not.toHaveTextContent('correo sin configurar');
-        expect(summary).toHaveTextContent('avisos desactivados');
     });
 
-    it('con la evaluación diaria apagada explica por qué los niveles no se actualizan', () => {
+    it('con la evaluación diaria apagada no anuncia el servidor', () => {
         render(<DcaSignalsPanel unavailable={false} data={data({
             evaluation_enabled: false,
             items: [item({ state: { level: 3 } as DcaSignalItem['state'] })],
         })} />);
-        expect(screen.getByTestId('dca-evaluation-disabled')).toHaveTextContent('los niveles no se actualizan solos');
-    });
-
-    it('con la evaluación apagada y sin niveles todavía lo dice sin prometer datos', () => {
-        render(<DcaSignalsPanel unavailable={false} data={data({ evaluation_enabled: false })} />);
-        expect(screen.getByTestId('dca-evaluation-disabled')).toHaveTextContent('Todavía no hay niveles');
+        expect(screen.queryByTestId('dca-evaluation-disabled')).toBeNull();
+        expect(screen.queryByText(/desactivada en el servidor/)).not.toBeInTheDocument();
     });
 
     it('sin empresas seguidas no muestra el aviso de evaluación aunque esté apagada', () => {

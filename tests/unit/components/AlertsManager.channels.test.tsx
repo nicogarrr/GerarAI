@@ -106,7 +106,7 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         const submit = screen.getByRole('button', { name: 'Crear alerta' });
         expect(submit).toBeEnabled();
         await act(async () => finish({ configured: false }));
-        expect(await screen.findByText(/Solo la verás en la app/)).toBeVisible();
+        expect(await screen.findByText(/La verás en Alertas/)).toBeVisible();
         expect(submit).toBeEnabled();
     });
 
@@ -162,14 +162,14 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         expect(createAlertResult).not.toHaveBeenCalled();
     });
 
-    it('sin canal activo: muestra el estado real, enlaza a canales y permite el alta en la app', async () => {
+    it('sin canal activo: no anuncia canales apagados en el servidor y permite el alta en la app', async () => {
         params.value = '';
         noChannels();
         await openCreateDialog();
-        await waitFor(() => expect(screen.getByText(/Solo la verás en la app/)).toBeVisible());
+        await waitFor(() => expect(screen.getByText(/La verás en Alertas/)).toBeVisible());
         fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
-        expect(screen.getByText(/Telegram aún no está activado/)).toBeVisible();
-        expect(screen.getByText(/El correo aún no está activado\. No se enviarán avisos por correo\./)).toBeVisible();
+        expect(screen.queryByText(/aún no está activado|no están activados/)).not.toBeInTheDocument();
+        expect(screen.getByText(/aún no hay ningún dispositivo conectado/)).toBeVisible();
         expect(screen.getByText(/Se dispara cada vez que se cumple/)).toBeVisible();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByRole('button', { name: 'Ir a Canales de entrega' })).toBeVisible();
@@ -180,7 +180,7 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         noChannels();
         delivery.emailStatus = { email: 'nico@example.com', smtp: true, preferences: [{ event_type: 'price_alert', enabled: false }] };
         await openCreateDialog();
-        await screen.findByText(/Solo la verás en la app/);
+        await screen.findByText(/La verás en Alertas/);
         expect(screen.getAllByRole('button', { name: 'Ir a Canales de entrega' })).toHaveLength(1);
     });
 
@@ -193,22 +193,20 @@ describe('alert form: channel summary without blocking in-app creation', () => {
         );
         fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
         expect(screen.getByText(/Telegram: te llegará por Telegram/)).toBeVisible();
-        expect(screen.getByText(/El correo aún no está activado\. No se enviarán avisos por correo\./)).toBeVisible();
-        expect(screen.queryByText(/avisos solo llegan en la app/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Solo la verás en la app/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/aún no está activado|no están activados/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/La verás en Alertas/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
     });
 
-    it('noticias sin canal: no se bloquea, solo se avisa de que es solo en la app', async () => {
+    it('noticias sin canal: no se bloquea y el titular es neutro', async () => {
         params.value = 'symbol=AAPL&type=news';
         noChannels();
         render(<AlertsManager />);
         await waitFor(() =>
-            expect(screen.getByText(/Solo la verás en la app/)).toBeVisible(),
+            expect(screen.getByText(/La verás en Alertas/)).toBeVisible(),
         );
         fireEvent.click(screen.getByText('Ver el detalle de cada aviso'));
         expect(screen.getByText(/solo se ve en la app/)).toBeVisible();
-        expect(screen.queryByText(/Solo la verás en la app/)).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Crear alerta' })).toBeEnabled();
         expect(screen.getByText(/una vez por cada evento nuevo/)).toBeVisible();
     });

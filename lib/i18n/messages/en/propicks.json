@@ -77,7 +77,6 @@
     "running": "Running the audit…",
     "runDone": "Audit done. Reloading the verdicts…",
     "runMissing": "Data is still missing for the audit: {series}. No verdict was saved.",
-    "runDisabled": "Running new audits is disabled. You can still view any saved verdicts.",
     "runAvailable": "You can run the audit from this page.",
     "runUnknown": "We could not confirm whether the audit can run. No audit has been started.",
     "runError": "The audit could not be run. Try again; if it persists, the engine is not responding."

@@ -730,7 +730,6 @@
     "dcaSplitLink": "Ver reparto de la aportación por nivel DCA →"
   },
   "holdingSignals": {
-    "dcaInactive": "El motor de niveles DCA aún no está activo: sin nivel.",
     "dcaTitle": "Nivel DCA de tu fórmula",
     "dcaTitleDate": " (cierre {date})",
     "dcaTitleForming": "; mes en formación, se confirma al cierre",

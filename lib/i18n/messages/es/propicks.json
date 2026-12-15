@@ -77,7 +77,6 @@
     "running": "Ejecutando auditoría…",
     "runDone": "Auditoría lista. Recargando los veredictos…",
     "runMissing": "Todavía faltan datos para auditar: {series}. No se ha guardado ningún veredicto.",
-    "runDisabled": "La ejecución de nuevas auditorías está desactivada. Si hay veredictos guardados, puedes consultarlos.",
     "runAvailable": "Puedes lanzar la auditoría desde esta página.",
     "runUnknown": "No se ha podido confirmar si se puede ejecutar la auditoría. No se ha iniciado ninguna.",
     "runError": "No se pudo ejecutar la auditoría. Reinténtalo; si persiste, el motor no está respondiendo."

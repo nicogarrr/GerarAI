@@ -83,8 +83,7 @@ export default async function EstrategiasPage() {
             ? t('propicks.audit.emptyAgeToday')
             : t('propicks.audit.emptyAgeDays', { days: f.formatNumber(days) });
     })();
-    const runAvailabilityMessage = runAvailability === false ? t('propicks.audit.runDisabled')
-        : runAvailability === null ? t('propicks.audit.runUnknown') : null;
+    const runAvailabilityMessage = runAvailability === null ? t('propicks.audit.runUnknown') : null;
     const emptyNext = coverage && panel?.to
         ? t('propicks.audit.emptyReadyNext', {
             date: f.formatMarketDate(panel.to),
@@ -115,7 +114,9 @@ export default async function EstrategiasPage() {
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
-            {<p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p>}
+            {runAvailability === false ? null : (
+                <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p>
+            )}
             {/* Una sola siguiente accion, en chip a todo el ancho en
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes

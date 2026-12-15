@@ -419,12 +419,12 @@ def test_beneish_and_ar_stay_sin_datos_until_computed():
     assert flags["beneish_m_score"]["status"] == "sin_datos"
     assert flags["beneish_m_score"]["missing_inputs"] == []
     assert flags["beneish_m_score"]["detail"] == (
-        "Las metricas ya estan ingeridas; el calculo del M-Score aun no esta implementado."
+        "Sin datos suficientes para este chequeo. Los componentes disponibles ya son flags independientes (TATA, LVGI, GMI)."
     )
     assert flags["receivables_inventory_vs_revenue"]["status"] == "sin_datos"
     assert flags["receivables_inventory_vs_revenue"]["missing_inputs"] == []
     assert flags["receivables_inventory_vs_revenue"]["detail"] == (
-        "Receivables e inventario ya ingeridos; el calculo del desacople aun no esta implementado."
+        "Sin datos suficientes para este chequeo."
     )
     assert result["summary"] == {"total": 8, "alertas": 0, "sin_datos": 2, "no_aplica": 0}
     engine.dispose()

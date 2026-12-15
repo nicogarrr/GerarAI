@@ -66,7 +66,6 @@
     "metaTitle": "Deals en efectivo",
     "title": "Deals en efectivo (EE. UU.)",
     "intro": "Empresas que otra compañía quiere comprar pagando en efectivo a un precio fijo por acción, según el documento oficial presentado a la SEC. Si el trato se cierra, recibes ese precio; si se rompe, la acción puede caer.",
-    "disabled": "Esta sección aún no está activada.",
     "empty": "Ahora mismo no hay deals en efectivo verificados en documentos oficiales.",
     "incompleteHidden": "Hay acuerdos detectados sin precio en efectivo verificado en el documento oficial: no se muestran hasta verificarlos.",
     "sortLabel": "Ordenar por",

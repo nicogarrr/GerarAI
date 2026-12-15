@@ -82,8 +82,8 @@ PUBLIC_PROFILES: dict[str, dict[str, Any]] = {
         ],
         "holdings": None,
         "holdings_note": (
-            "Sin datos: la web de Numantia no publica la cartera por posiciones. La CNMV la recoge en los informes "
-            "periódicos de R4 Multigestión (enlace en fuentes) y aún no está incorporada."
+            "Sin cartera por posiciones publicada en su web. La CNMV la recoge en los informes "
+            "periódicos de R4 Multigestión (enlace en fuentes)."
         ),
         "links": [
             {"label": "Web oficial", "url": _WEB},

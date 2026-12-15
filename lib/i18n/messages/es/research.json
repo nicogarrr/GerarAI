@@ -3523,7 +3523,6 @@
     "noTranscript": "Aún no hay ninguna transcripción de este ticker",
     "pdfUnavailable": "PDF no disponible",
     "invalidTicker": "Ticker no valido",
-    "backendDown": "Backend no configurado",
     "footerDisclaimer": "GerarAI — documento informativo, no es asesoramiento financiero"
   },
   "companyNovelties": {
