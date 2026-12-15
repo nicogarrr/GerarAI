@@ -52,12 +52,14 @@ export function AdvancedDetail({
   className?: string;
 }) {
   const mode = useExperienceMode();
-  if (mode !== 'principiante') {
+  // Experto (avanzado): detalle abierto. Principiante e intermedio:
+  // plegado tras un toque grande, sin salir de la misma pantalla.
+  if (mode === 'avanzado') {
     return <div className={className}>{children}</div>;
   }
   return (
     <details className={className}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 break-words py-2 text-base font-medium text-gray-200 [&::-webkit-details-marker]:hidden">
         {title}
       </summary>
       <div className="space-y-2 pb-3">{children}</div>
@@ -74,5 +76,39 @@ export function BeginnerNote({
 }) {
   const mode = useExperienceMode();
   if (mode !== 'principiante') return null;
+  return <p className={className}>{children}</p>;
+}
+
+/**
+ * Resumen en lenguaje llano: principiante e intermedio lo ven sin tocar
+ * nada; experto no repite lo que ya sabe. Misma pantalla, densidad
+ * progresiva: ningún dato se oculta, solo cambia el contexto visible.
+ */
+export function PlainSummary({
+  children,
+  className = 'text-base leading-7 text-gray-300',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const mode = useExperienceMode();
+  if (mode === 'avanzado') return null;
+  return <p className={className}>{children}</p>;
+}
+
+/**
+ * Siguiente paso concreto («pulsa Indexar ahora»): visible para
+ * principiante e intermedio junto a la acción, no enterrado en el
+ * detalle técnico plegado.
+ */
+export function NextStep({
+  children,
+  className = 'text-base leading-7 text-gray-300',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  const mode = useExperienceMode();
+  if (mode === 'avanzado') return null;
   return <p className={className}>{children}</p>;
 }
