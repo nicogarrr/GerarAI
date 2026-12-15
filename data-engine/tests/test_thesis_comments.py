@@ -493,3 +493,31 @@ def test_report_accepts_personal_data_and_promise_reasons(engine):
     cid = tc.create_comment(_s(engine, 1), "PLTR", GOOD)["id"]
     assert tc.report_comment(_s(engine, 2), cid, "datos_personales") == {"reported": True}
     assert tc.report_comment(_s(engine, 3), cid, "promesa") == {"reported": True}
+
+
+def test_delete_is_soft_recomment_revives_and_moderated_stays_blocked(engine):
+    _setup(engine, holders=(1, 2))
+    first = tc.create_comment(_s(engine, 1, username="autor"), "PLTR", GOOD)
+    assert tc.delete_comment(_s(engine, 1, username="autor"), "PLTR") == {"deleted": True}
+    assert tc.delete_comment(_s(engine, 1, username="autor"), "PLTR") == {"deleted": False}
+    assert tc.list_comments(_s(engine, 2), "PLTR")["comments"] == []
+    # Recomentar revive la misma fila: el ancla de seguimiento no se rompe.
+    again = tc.create_comment(_s(engine, 1, username="autor"), "PLTR",
+                              "Segunda opinion tras pensarlo mejor.")
+    assert again["id"] == first["id"]
+    # Oculto por moderacion: ni editar ni borrar+recomentar lo resucita.
+    with Session(engine) as raw:
+        raw.info["tenant_id"] = 1
+        row = raw.get(ThesisComment, first["id"])
+        row.status, row.hidden_reason = "hidden", "reports"
+        raw.commit()
+    with pytest.raises(tc.CommentError) as exc:
+        tc.edit_comment(_s(engine, 1, username="autor"), "PLTR", "Texto nuevo valido.")
+    assert exc.value.status_code == 409
+    with pytest.raises(tc.CommentError) as exc:
+        tc.report_comment(_s(engine, 2), first["id"], "spam")
+    assert exc.value.status_code == 404
+    assert tc.delete_comment(_s(engine, 1, username="autor"), "PLTR") == {"deleted": True}
+    with pytest.raises(tc.CommentError) as exc:
+        tc.create_comment(_s(engine, 1, username="autor"), "PLTR", "Otra opinion valida.")
+    assert exc.value.status_code == 409
