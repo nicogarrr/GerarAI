@@ -554,8 +554,8 @@
     "marginFrom": "Margen de seguridad: {value} (valoración del {date})",
     "suggested": "Sugerido este mes: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Distribución por nivel con estos filtros: {summary}. Dentro de cada nivel, primero las señales confirmadas; una caída extrema (90 % o más) no encabeza la lista por haber caído más.",
-    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída, con tope: caer más del 80 % no suma puestos y una caída del 90 % o más, aunque esté verificada, va detrás de las demás de su nivel. No es una recomendación de compra.",
+    "distribution": "Distribución por nivel con estos filtros: {summary}. Dentro de cada nivel van primero las señales confirmadas; las caídas extremas (80 % o más) van detrás y caer más no premia en el orden.",
+    "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída, con tope: caer más del 60 % no suma puestos y una caída del 80 % o más, aunque esté verificada, va detrás de las demás de su nivel. No es una recomendación de compra.",
     "emptyFiltered": "Sin oportunidades con estos filtros. El resto del universo sí se ha barrido: quita algún filtro para verlo.",
     "emptyQuality": "Sin oportunidades con estos filtros: las {quality} vigentes quedaron fuera por calidad/liquidez (ninguna supera «Solo calidad clara» hoy) y {implausible} por una caída extrema sin precio verificado (precio ajustado dudoso), ya contadas en la cobertura. Quita el filtro de calidad para ver las vigentes.",
     "emptyNoSweep": "Todavía no hay barrido DCA vigente que mostrar: ninguna empresa evaluada en la última corrida.",
@@ -573,7 +573,22 @@
     "firstPage": "Ver primera página",
     "emptyQualityWithFilters": "Sin oportunidades con estos filtros: {quality} valores quedaron fuera por calidad/liquidez y {implausible} por una caída extrema sin precio verificado (precio ajustado dudoso). Además hay otros filtros activos: quítalos o amplíalos para ver el resto del barrido.",
     "lastScan": "último barrido {date}",
-    "excludedPenny": "Y {penny} penny stocks (precio inferior a 5 en su divisa), que no se listan como oportunidad."
+    "excludedPenny": "Y {penny} penny stocks (precio inferior a 5 en su divisa), que no se listan como oportunidad.",
+    "extremeDrawdown": "Caída extrema: no es una aportación ordinaria; entiende el desplome antes de aportar. Sin importe sugerido.",
+    "qualityReasonsTitle": "Motivos de calidad (una empresa puede caer por varios)",
+    "notEvaluated": "{count} del universo aún sin evaluar",
+    "outsideUniverse": "{count} evaluadas ya fuera del universo actual",
+    "qualityReasons": {
+      "sector_model_required": "sector que exige otro modelo (financiero/REIT)",
+      "quality_funnel_not_passed": "no pasa el embudo de calidad",
+      "leverage_missing_or_high": "deuda alta o sin dato de deuda",
+      "fundamentals_stale_or_missing": "fundamentales antiguos o sin dato",
+      "fcf_periods_not_comparable": "flujo de caja de periodos no comparables",
+      "fcf_not_positive_and_growing": "flujo de caja no positivo y creciente",
+      "liquidity_missing_or_low": "liquidez baja o sin dato de volumen",
+      "market_cap_missing_or_low": "capitalización baja o sin dato en USD",
+      "quality_unavailable": "calidad no disponible"
+    }
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
@@ -616,7 +631,18 @@
     "proofIncoherent": "El resumen recibido no cuadra (conteos o tasas imposibles), así que no se publica ninguna cifra de prueba hasta que la lectura sea coherente.",
     "spyNoFx": "SPY — sin FX fechado, no comparable",
     "proofCohort": "{month}: {passed} pasaron de {universe} ({version}); {stale} con precio de entrada de más de 7 días, {nonUsd} no-USD.",
-    "proofTableCount": "Tabla: {shown} selecciones únicas de {total} registradas; la diferencia son duplicados o filas sin ticker en la lectura, contadas una sola vez."
+    "proofTableCount": "Tabla: {shown} selecciones únicas de {total} registradas; la diferencia son duplicados o filas sin ticker en la lectura, contadas una sola vez.",
+    "searchLabel": "Buscar en el histórico",
+    "searchPlaceholder": "Ticker, nombre o mes (2026-01)",
+    "pageInfo": "Página {page} de {pages} · filas {from}–{to} de {filtered} con la búsqueda ({total} en total)",
+    "previous": "Anterior",
+    "next": "Siguiente",
+    "noSearchResults": "Ninguna selección coincide con «{query}». Borra la búsqueda para ver las {total} filas.",
+    "countsReconcile": "Cuentas del histórico: {registered} selecciones registradas = {rows} en la tabla + {duplicates} duplicadas del mismo mes contadas una vez + {withoutTicker} sin ticker.",
+    "currencyUndeclaredCount": "Precios en N/D en {count} filas: la selección congelada no declara divisa ni se puede deducir del listado, así que el importe no tiene unidad verificable.",
+    "noMaturedHistory": "Sin historial vencido todavía: {measured} de {total} selecciones con resultado a {days} días. La selección de hoy aún no tiene una prueba vencida que la respalde.",
+    "noMaturedHistoryNext": "Sin historial vencido todavía: {measured} de {total} selecciones con resultado a {days} días; el primer vencimiento es el {date}. La selección de hoy aún no tiene una prueba vencida que la respalde.",
+    "maturedHistory": "Historial vencido: {measured} de {total} selecciones con resultado a {days} días medido frente a SPY."
   },
   "rebalance": {
     "emptyGroup": "Ningún valor en este grupo.",
