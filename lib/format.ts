@@ -567,8 +567,10 @@ const EN_MONTH_RE = 'January|February|March|April|May|June|July|August|September
  * (segundo componente > 12) a dd/mm/aaaa, meses en inglés
  * («December 15, 2026» -> «15 dic 2026»), importes en-US inequívocos
  * («1,234.56», «44.85 GBP», «$44.85», «15.0%» -> coma decimal es-ES),
- * años agrupados tras un mes («15 dic 2.026» -> «15 dic 2026») e
- * instantes ISO con zona («2026-12-15T13:30:00Z») en hora de Madrid.
+ * años agrupados tras un mes («15 dic 2.026» -> «15 dic 2026»), fechas
+ * ISO peladas («2026-12-15» -> «15 dic 2026», «2026-12» -> «diciembre
+ * de 2026») e instantes ISO con zona («2026-12-15T13:30:00Z») en hora
+ * de Madrid.
  * No reinterpreta cifras ambiguas: un «1.234» suelto puede ser miles
  * es-ES y se deja tal cual; el punto decimal solo se convierte con
  * divisa/% pegado o con miles en-US delante.
@@ -585,6 +587,24 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
         timeZone: USER_TZ, day: 'numeric', month: 'short', year: 'numeric',
         hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
       }).format(date));
+    })
+    // Fecha ISO pelada en texto del backend: día de calendario literal,
+    // nunca «2026-12-15» crudo junto a fechas ya en es-ES. Día imposible
+    // (2026-02-31) se deja tal cual: no se inventa otra fecha.
+    .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (match) => {
+      const literal = dateOnlyLiteral(match);
+      if (!literal) return match;
+      return visibleIntlSpaces(new Intl.DateTimeFormat(FORMAT_LOCALE, {
+        timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
+      }).format(literal));
+    })
+    // Periodo ISO «2026-12» -> «diciembre de 2026» (mes 01-12 válido).
+    .replace(/\b(\d{4})-(0[1-9]|1[0-2])\b(?!-)/g, (match, year: string, month: string) => {
+      const literal = dateOnlyLiteral(`${year}-${month}-01`);
+      if (!literal) return match;
+      return visibleIntlSpaces(new Intl.DateTimeFormat(FORMAT_LOCALE, {
+        timeZone: 'UTC', month: 'long', year: 'numeric',
+      }).format(literal));
     })
     // «December 15, 2026» / «Dec 15, 2026» -> «15 dic 2026».
     .replace(new RegExp(`\\b(${EN_MONTH_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi'),
@@ -613,6 +633,15 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
       (_match, whole: string, decimals: string) => `${whole.replace(/,/g, '.')},${decimals}`)
     // Decimal con punto pegado a divisa o %: «44.85 GBP» -> «44,85 GBP».
     .replace(/\b(\d+)\.(\d{1,4})\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1,$2 $3')
+    // Miles en-US sin decimal con divisa: «$1,234» -> «1.234 US$» y
+    // «1,234 USD» -> «1.234 USD». Van DESPUÉS del decimal con punto: si
+    // fueran antes, «1.234 US$» se reinterpretaría como decimal «1,234».
+    // «$44» sin miles ya es legible y no se reordena.
+    .replace(/(US\$|\$|€|£)\s*(\d{1,3}(?:,\d{3})+)\b/g,
+      (_match, symbol: string, whole: string) =>
+        `${whole.replace(/,/g, '.')} ${symbol === '$' ? 'US$' : symbol}`)
+    .replace(/\b(\d{1,3}(?:,\d{3})+)\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£)(?![\w%])/g,
+      (_match, whole: string, currency: string) => `${whole.replace(/,/g, '.')} ${currency}`)
     // Año agrupado tras un mes: «15 dic 2.026» / «diciembre de 2.026».
     // Solo 19xx/20xx: un conteo «2.026» suelto conserva su separador.
     .replace(/\b(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(\.?)((?:\s+de)?\s+)([12])\.(\d{3})\b/gi,
@@ -621,11 +650,16 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
         return year >= 1900 && year <= 2099 ? `${month}${dot}${glue}${year}` : match;
       })
     .replace(/(\d)(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1 $2')
-    .replace(/\b(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?\b/g, (match, h: string, m: string, period: string) => {
+    .replace(/\b(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?[Mm]\.?\b/g, (match, h: string, m: string, sec: string | undefined, period: string) => {
       const hour = Number(h);
-      if (hour < 1 || hour > 12 || Number(m) > 59) return match;
+      if (hour < 1 || hour > 12 || Number(m) > 59 || (sec !== undefined && Number(sec) > 59)) return match;
       const h24 = period.toUpperCase() === 'P' ? (hour % 12) + 12 : hour % 12;
-      return `${String(h24).padStart(2, '0')}:${m}`;
+      return `${String(h24).padStart(2, '0')}:${m}${sec ? `:${sec}` : ''}`;
+    })
+    // Año agrupado en fecha numérica: «15/12/2.026» -> «15/12/2026».
+    .replace(/\b(\d{1,2}\/\d{1,2}\/)([12])\.(\d{3})\b/g, (match, prefix: string, head: string, tail: string) => {
+      const year = Number(`${head}${tail}`);
+      return year >= 1900 && year <= 2099 ? `${prefix}${year}` : match;
     })
     .replace(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (match, a: string, b: string, year: string) =>
       Number(a) <= 12 && Number(b) > 12 && Number(b) <= 31
@@ -1032,6 +1066,9 @@ export type Formatters = {
   formatMacroRate: (value: NumericInput, options?: { minDigits?: number }, fallback?: string) => string;
   normalizeVisibleFormat: (text: string) => string;
   formatCount: (value: number, singular: string, pluralForm: string) => string;
+  /** Año sin separador de miles («2026», nunca «2.026»). Opcional:
+   * los mocks de Formatters en tests no lo traen todos. */
+  formatYear?: (value: NumericInput, fallback?: string) => string;
   currencySymbol: (currency: string) => string;
   formatDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
   formatDateNumeric: (value: FormatDateInput, fallback?: string) => string;
@@ -1069,6 +1106,7 @@ export function createFormatters(locale: Locale = DEFAULT_LOCALE): Formatters {
     formatMacroRate: (value, options, fallback) => formatMacroRate(value, options, fallback, locale),
     normalizeVisibleFormat: (text) => normalizeVisibleFormat(text, locale),
     formatCount: (value, singular, pluralForm) => formatCountEs(value, singular, pluralForm, locale),
+    formatYear: (value, fallback) => formatYear(value, fallback, locale),
     currencySymbol: (currency) => currencySymbolEs(currency, locale),
     formatDate: (value, options, fallback) => formatDate(value, options, fallback, locale),
     formatDateNumeric: (value, fallback) => formatDateNumeric(value, fallback, locale),
