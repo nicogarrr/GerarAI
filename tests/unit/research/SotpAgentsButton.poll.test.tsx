@@ -11,6 +11,7 @@ const router = { refresh: (...args: unknown[]) => refresh(...args) };
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 
 import SotpAgentsButton from '@/components/research/SotpAgentsButton';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 const lanzarEnMarcha = async () => {
     startSotpAgentsJob.mockResolvedValue({ status: 'running', result: null });
@@ -22,6 +23,43 @@ const lanzarEnMarcha = async () => {
 describe('SotpAgentsButton: vigilancia del trabajo', () => {
     beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
     afterEach(() => { cleanup(); vi.useRealTimers(); startSotpAgentsJob.mockReset(); getLatestSotpAgentsJob.mockReset(); refresh.mockReset(); });
+
+    it.each([
+        ['es', 'En cola', 'Los agentes están trabajando', 'Listo: ya tienes'],
+        ['en', 'Queued', 'The agents are working', 'Done: the new proposal'],
+    ] as const)('distingue cola, ejecución y éxito (%s) sin cambiar el sondeo', async (locale, queued, running, done) => {
+        startSotpAgentsJob.mockResolvedValue({ status: 'queued', result: null });
+        getLatestSotpAgentsJob
+            .mockResolvedValueOnce({ status: 'running', result: null })
+            .mockResolvedValueOnce({ status: 'succeeded', result: { status: 'stored' } });
+        render(<LocaleProvider locale={locale}><SotpAgentsButton ticker="ACME" hasProposal={false} /></LocaleProvider>);
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        expect(screen.getByRole('status')).toHaveTextContent(queued);
+        expect(screen.getByRole('status')).not.toHaveTextContent(running);
+        expect(screen.getByRole('button')).toBeDisabled();
+        expect(refresh).not.toHaveBeenCalled();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(screen.getByRole('status')).toHaveTextContent(running);
+        expect(refresh).not.toHaveBeenCalled();
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(screen.getByRole('status')).toHaveTextContent(done);
+        expect(screen.getByRole('button')).toBeEnabled();
+        expect(refresh).toHaveBeenCalledTimes(1);
+        expect(startSotpAgentsJob).toHaveBeenCalledTimes(1);
+    });
+
+    it('un fallo terminal no se presenta como cola, ejecución o éxito', async () => {
+        startSotpAgentsJob.mockResolvedValue({ status: 'queued', result: null });
+        getLatestSotpAgentsJob.mockResolvedValueOnce({ status: 'failed', result: null });
+        render(<LocaleProvider locale="es"><SotpAgentsButton ticker="ACME" hasProposal={false} /></LocaleProvider>);
+        await act(async () => { fireEvent.click(screen.getByRole('button')); });
+        await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+        expect(screen.getByRole('status')).toHaveTextContent('Los agentes no dejaron propuesta.');
+        expect(screen.getByRole('button')).toBeEnabled();
+        expect(refresh).not.toHaveBeenCalled();
+    });
 
     it('un sondeo fallido no mata la vigilancia: reintenta, limpia el aviso y refresca al terminar', async () => {
         await lanzarEnMarcha();
