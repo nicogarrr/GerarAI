@@ -102,6 +102,14 @@ export default async function ResumenesPage() {
                             {' · '}
                             {t('markets.hoy.bajan')}: <span className="font-medium tabular-nums text-bad">{pulso.bajan}</span>
                             {' · '}
+                            {/* Planos y medidos a la vista (auditoría 9fb0e4cc):
+                                16 + 22 frente a 39 medidos dejaba un índice
+                                sin explicar. Suben + bajan + sin cambio =
+                                medidos, siempre. */}
+                            {t('markets.hoy.planos')}: <span className="font-medium tabular-nums">{pulso.planos}</span>
+                            {' · '}
+                            {t('markets.hoy.medidos')}: <span className="font-medium tabular-nums">{pulso.medidos}</span>
+                            {' · '}
                             {t('markets.hoy.amplitud')}: <span className="tabular-nums">{fmt.formatPercent(pulso.amplitud, { digits: 0 })}</span>
                         </p>
                         {pulso.lideres.length ? (

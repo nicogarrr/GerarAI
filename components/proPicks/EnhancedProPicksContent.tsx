@@ -325,9 +325,22 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         )}
                     </div>
                     {picks.length > 0 ? (
-                        <p className="text-sm text-gray-400">
-                            {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
-                        </p>
+                        <>
+                            <p className="text-sm text-gray-400">
+                                {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
+                            </p>
+                            {/* Corte explicado (auditoría 9fb0e4cc): se pedían
+                                20 y salía «Top 12» sin decir por qué. Por
+                                debajo del límite, las mostradas son TODAS las
+                                que superan los filtros; en el límite, el corte
+                                es la cantidad pedida y puede haber más. */}
+                            <p className="mt-1 text-sm text-gray-400">
+                                {picks.length < appliedFilters.limit
+                                    ? t('propicks.content.cutBelowLimit', { limit: appliedFilters.limit, shown: picks.length, score: appliedFilters.minScore, sector: appliedFilters.sector !== 'all' ? t('propicks.content.sectorSuffix', { sector: sectorLabel(appliedFilters.sector) }) : '' })
+                                    : t('propicks.content.cutAtLimit', { limit: appliedFilters.limit, shown: picks.length })}
+                                {passedCount !== null ? ` ${t('propicks.content.passedBeforeFilters', { count: passedCount })}` : ''}
+                            </p>
+                        </>
                     ) : null}
                 </div>
 

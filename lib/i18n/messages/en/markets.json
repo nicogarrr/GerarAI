@@ -434,6 +434,8 @@
         "mediana": "Session median",
         "suben": "Rising",
         "bajan": "Falling",
+        "planos": "Flat",
+        "medidos": "Measured",
         "lideres": "Largest gains",
         "rezagados": "Largest falls",
         "volatilidad": "Volatility (VIX)",

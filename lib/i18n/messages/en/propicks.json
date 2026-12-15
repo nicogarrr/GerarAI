@@ -278,6 +278,9 @@
     "noSelection": "No selection",
     "processing": "Processing...",
     "appliedSummary": "Selected stocks with a minimum score of {score}, sorted by {sort}",
+    "cutBelowLimit": "You asked for up to {limit} and {shown} are shown: only those pass the applied filters (minimum score {score}{sector}).",
+    "cutAtLimit": "Showing {shown} of up to {limit} requested: the cut is the chosen amount and more may pass the filters.",
+    "passedBeforeFilters": "The funnel left {count} eligible before applying score and sector.",
     "sort": {
       "score": "overall score",
       "momentum": "momentum",

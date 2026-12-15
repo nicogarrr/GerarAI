@@ -434,6 +434,8 @@
         "mediana": "Mediana de la sesión",
         "suben": "Suben",
         "bajan": "Bajan",
+        "planos": "Sin cambio",
+        "medidos": "Medidos",
         "lideres": "Mayores subidas",
         "rezagados": "Mayores bajadas",
         "volatilidad": "Volatilidad (VIX)",

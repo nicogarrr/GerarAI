@@ -41,6 +41,7 @@
     "ask": "Ask the letters",
     "empty": "There are no letters in the library yet.",
     "count": "{count} letters",
+    "countTotal": "{count} letters in total",
     "read": "Read",
     "originalPdf": "Original PDF",
     "noPdf": "No original PDF",

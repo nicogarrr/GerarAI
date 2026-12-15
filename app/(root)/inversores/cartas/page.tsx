@@ -39,6 +39,10 @@ export default async function LettersPage({ searchParams }: PageProps) {
         throw error;
     }
     const groups = groupLetters(documents);
+    // Total tras deduplicar: la suma de autores ES el total anunciado
+    // (auditoría 9fb0e4cc: «Autores · 54 cartas» era solo el autor
+    // seleccionado y la suma de la lista lo superaba).
+    const totalLetters = groups.reduce((sum, group) => sum + group.letters.length, 0);
     const authorName = (name: string) => (name === NO_AUTHOR ? t('investors.letters.noAuthor') : name);
     const selected = groups.find((group) => group.key === autor) ?? groups[0];
     const paged = selected ? paginate(selected.letters, pagina, PAGE_SIZE) : null;
@@ -52,7 +56,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                 </Link>
             </header>
             {groups.length > 0 ? (
-                <LibraryChat authors={groups.filter(group => group.name !== NO_AUTHOR).map(group => group.name)} label={t('investors.letters.ask')} className="self-start" />
+                <LibraryChat authors={groups.filter(group => group.name !== NO_AUTHOR).flatMap(group => group.aliases ?? [group.name])} label={t('investors.letters.ask')} className="self-start" />
             ) : null}
 
 
@@ -68,7 +72,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                         (auditoría 2026-12-15). */}
                     <nav aria-label={t('investors.letters.authors')} className="rounded-lg border border-gray-800 bg-surface-1">
                         <p className="px-4 pt-3 text-sm text-gray-400">
-                            {t('investors.letters.authors')} · {t('investors.letters.count', { count: selected.letters.length })}
+                            {t('investors.letters.authors')} · {t('investors.letters.countTotal', { count: totalLetters })}
                         </p>
                         <ul className="grid gap-1 p-2 sm:grid-cols-2">
                             {groups.map((group) => (
@@ -88,7 +92,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                     </nav>
 
                     <section className="flex flex-col gap-3">
-                        <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)}</h2>
+                        <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)} · {t('investors.letters.count', { count: selected.letters.length })}</h2>
                         <p className="text-xs text-gray-500">{t('investors.letters.orderNote')}</p>
                         <ul className="flex flex-col divide-y divide-gray-900">
                             {paged.items.map((letter) => {
