@@ -272,9 +272,19 @@ for (const key of literals) if (validKeys.has(key)) used.add(key);
 // interpolacion casa UN segmento de clave (sin puntos): un patron ancho
 // esconderia huerfanas reales de areas enteras.
 const templatePatterns = [];
+// Solo plantillas que llegan de verdad a t(): se escanea la fuente SIN
+// comentarios y solo se acepta la plantilla cuando es el argumento de una
+// llamada t(`...`). Antes se aceptaba cualquier backtick con forma de clave
+// en el texto bruto: un comentario con `t(`demo.a.${x}`)` (o una plantilla
+// que nunca se pasa a t()) marcaba la clave como usada y el ratchet dejaba
+// pasar huerfanas reales (fixture sintético del auditor, 2026-12-15).
+const sourceNoComments = (src) => src
+  .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+  .replace(/(^|[^:])\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, " "));
+const T_TEMPLATE_CALL = /\bt\(\s*`([^`]+)`/g;
 for (const file of files) {
-  const source = readSource(file);
-  for (const match of source.matchAll(/`([a-z][a-zA-Z0-9_.-]*\$\{[^}`]*\}[a-zA-Z0-9_.-]*)`/g)) {
+  const source = sourceNoComments(readSource(file));
+  for (const match of source.matchAll(T_TEMPLATE_CALL)) {
     const parts = match[1].split(/\$\{[^}]*\}/);
     if (parts.length < 2 || !parts[0].includes('.')) continue;
     const pattern = new RegExp(
@@ -495,12 +505,10 @@ const HC_SKIP = [
   "lib/help/journeys.ts",
   "lib/i18n/messages/",
   "lib/actions/",
-  // Errores JSON de route handlers en español por diseño: lo exige
-  // route-json-english-error-guard (el usuario puede ver el cuerpo crudo).
-  "app/api/",
-  // Hooks/logs de better-auth sin provider de i18n (mismo patrón que
-  // signup-gate); los mensajes de usuario de auth viven en diccionarios.
-  "lib/better-auth/",
+  // Los route handlers y la infraestructura de auth también tienen techo.
+  // El baseline conserva sus mensajes ya existentes (incluidos errores JSON
+  // en español que exige route-json-english-error-guard); no se excluye un
+  // directorio entero, donde también puede entrar copy visible nueva.
   // Patrones que RECONOCEN texto de error del backend/pantalla para
   // clasificar la última copia buena; no es copy que se pinte.
   "lib/cache/last-good.ts",
