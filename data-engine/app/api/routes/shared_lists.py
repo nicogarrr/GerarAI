@@ -127,6 +127,11 @@ def revoke_list(list_id: RowId, db: Session = Depends(get_db)) -> dict:
     return _run(service.revoke, db, list_id)
 
 
+@router.post("/lists/{list_id}/copy", response_model=CopyResult)
+def copy_community_list(list_id: RowId, db: Session = Depends(get_db)) -> dict:
+    return _run(service.copy_community_list, db, list_id)
+
+
 @router.post("/lists/by-token/{token}/copy", response_model=CopyResult)
 def copy_list(token: str, db: Session = Depends(get_db)) -> dict:
     return _run(service.copy_to_watchlist, db, token)
