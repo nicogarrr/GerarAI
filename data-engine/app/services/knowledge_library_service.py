@@ -1323,6 +1323,7 @@ class KnowledgeLibraryService:
         *,
         shared: bool = False,
         freshness: dict[int, dict[str, Any]] | None = None,
+        viewer_tenant_id: int | None = None,
     ) -> dict:
         """Serializacion de un documento con su frescura (W-G7).
 
@@ -1333,6 +1334,56 @@ class KnowledgeLibraryService:
         """
         fresh = document_freshness(document)
         counts = (freshness or {}).get(document.id, {})
+        if shared and getattr(document, "tenant_id", None) != viewer_tenant_id:
+            # Documento de OTRO tenant: solo metadatos publicos de catalogo.
+            # Antes viajaba metadata_ entera (filename original, parser,
+            # review, subscription, adopted/forked, monetizacion interna),
+            # checksum, collection_id y la coleccion RAG del autor.
+            price = _thesis_price_cents(document)
+            return {
+                "id": document.id,
+                "collection_id": None,
+                "title": document.title,
+                "author": document.author,
+                "document_type": document.document_type,
+                "source_url": document.source_url,
+                "publication_date": document.publication_date,
+                "language": document.language,
+                "status": document.status,
+                "display_status": document_display_status(
+                    document.status,
+                    counts.get("chunk_count"),
+                    counts.get("rag_indexed_chunks"),
+                ),
+                "pending_chunks": pending_chunk_count(
+                    counts.get("chunk_count"), counts.get("rag_indexed_chunks")
+                ),
+                "checksum": None,
+                "ticker": document.ticker,
+                "metadata": {"visibility": document_visibility(document)},
+                "created_at": document.created_at,
+                "ingested_at": fresh["ingested_at"],
+                "chunk_count": counts.get("chunk_count"),
+                "rag_indexed_chunks": counts.get("rag_indexed_chunks"),
+                "rag_collection": None,
+                "stale": fresh["stale"],
+                "stale_reference_date": fresh["stale_reference_date"],
+                "shared": True,
+                "version": upload_meta(document).get("version"),
+                "version_group_id": upload_meta(document).get("version_group_id"),
+                "is_latest": upload_meta(document).get("is_latest", True),
+                "supersedes_document_id": None,
+                "visibility": document_visibility(document),
+                "original_filename": None,
+                "format": upload_meta(document).get("format"),
+                "monetization": (
+                    {"price_cents": price} if price else None
+                ),
+                "adopted_from": None,
+                "forked_from": None,
+                "subscription": None,
+                "review": None,
+            }
         return {
             "id": document.id,
             "collection_id": document.collection_id,
@@ -1536,7 +1587,7 @@ class KnowledgeLibraryService:
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return [
-            KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+            KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness, viewer_tenant_id=session_tenant_id(db))
             for document in page
         ]
 
@@ -1659,7 +1710,7 @@ class KnowledgeLibraryService:
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {
             "items": [
-                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness, viewer_tenant_id=session_tenant_id(db))
                 for document in page
             ],
             "total": len(shared),
@@ -1766,7 +1817,7 @@ class KnowledgeLibraryService:
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {
             "items": [
-                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness)
+                KnowledgeLibraryService.document_dict(document, shared=True, freshness=freshness, viewer_tenant_id=session_tenant_id(db))
                 for document in page
             ],
             "total": len(shared),
@@ -1979,7 +2030,7 @@ class KnowledgeLibraryService:
         items = []
         for row in rows[:limit]:
             item = KnowledgeLibraryService.document_dict(
-                row, shared=True, freshness=freshness)
+                row, shared=True, freshness=freshness, viewer_tenant_id=tenant_id)
             item["mine"] = row.tenant_id == tenant_id
             items.append(item)
         return items
