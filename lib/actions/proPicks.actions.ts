@@ -232,7 +232,8 @@ const SECTOR_ALIASES: Record<string, string[]> = {
   Technology: ['technology', 'software', 'semiconductor', 'internet'],
   Healthcare: ['health', 'biotech', 'pharma', 'medical'],
   'Financial Services': ['financial', 'bank', 'insurance', 'asset management'],
-  'Consumer Discretionary': ['consumer', 'retail', 'apparel', 'hotel', 'restaurant'],
+  'Consumer Discretionary': ['consumer discretionary', 'consumer cyclical', 'specialty retail', 'internet retail', 'apparel', 'apparel manufacturing', 'apparel retail', 'hotel', 'hotels', 'lodging', 'restaurant', 'restaurants'],
+  'Consumer Staples': ['consumer staples', 'consumer defensive'],
   Industrials: ['industrial', 'aerospace', 'defense', 'machinery'],
   Energy: ['energy', 'oil', 'gas', 'petroleum'],
   Utilities: ['utilities', 'electric', 'power'],
@@ -269,8 +270,15 @@ export async function generateEnhancedProPicksWithRun(filters: EnhancedProPicksF
   picks = picks.filter((pick) => pick.score >= minScore);
 
   if (sector !== 'all') {
+    const consumer = sector === 'Consumer Discretionary' || sector === 'Consumer Staples';
     const aliases = SECTOR_ALIASES[sector] ?? [sector.toLowerCase()];
-    picks = picks.filter((pick) => aliases.some((alias) => pick.sector?.toLowerCase().includes(alias)));
+    picks = picks.filter((pick) => {
+      const label = pick.sector?.trim()?.toLowerCase();
+      if (!label) return false;
+      // Un sector de consumo ambiguo no se reclasifica por subcadena.
+      if (consumer) return aliases.some((alias) => label === alias);
+      return aliases.some((alias) => label.includes(alias));
+    });
   }
 
   const scoreFor = (pick: ProPick) => {
