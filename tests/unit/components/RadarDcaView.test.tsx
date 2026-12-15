@@ -54,7 +54,7 @@ describe('RadarDcaView', () => {
         expect(screen.getByText(/Cambio 3X → 4X/)).toBeInTheDocument();
         expect(screen.getByText('Precio sin verificación independiente')).toBeInTheDocument();
         expect(screen.getByText('Calidad clara')).toBeInTheDocument();
-        expect(screen.getByText(/25 vigentes · 26 evaluadas de 27/)).toBeInTheDocument();
+        expect(screen.getByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/)).toBeInTheDocument();
         // Sin etiquetas de fuente por tarjeta (petición de Nico); los datos
         // de fuente siguen en la API, solo se van de la vista.
         expect(screen.queryByText(/Fuente yfinance/)).not.toBeInTheDocument();
@@ -170,12 +170,19 @@ describe('RadarDcaView', () => {
         expect(window.location.search).toContain('dcaQuality=0');
     });
 
-    it('cuenta las excluidas por defecto por calidad y precio ajustado', async () => {
-        mockGet.mockResolvedValue({ ...RESULT, excluded: { quality: 812, implausible: 37 } });
+    it('la cobertura cuadra y las excluidas por calidad son parte de las vigentes', async () => {
+        // Auditoría: 1.000 evaluadas, 785 vigentes y 189 fuera declaradas
+        // no cuadraban porque faltaban las 26 de precio dudoso.
+        mockGet.mockResolvedValue({
+            ...RESULT, total: 85,
+            coverage: { universe: 1000, evaluated: 1000, ok: 785, invalid: 100, stale: 63, implausible: 26, penny: 26 },
+            excluded: { quality: 700, implausible: 26, penny: 26 },
+        });
         render(<RadarDcaView />);
+        expect(await screen.findByText(/785 vigentes \+ 215 fuera = 1000 evaluadas de 1000/)).toBeInTheDocument();
         const line = await screen.findByTestId('radar-dca-excluded');
-        expect(line).toHaveTextContent(/812 por calidad\/liquidez/);
-        expect(line).toHaveTextContent(/37 por caída del 95 % o más/);
+        expect(line).toHaveTextContent(/deja fuera 700 de las 785 vigentes por calidad\/liquidez/);
+        expect(line).toHaveTextContent(/26 por caída extrema sin precio verificado y 26 penny stocks/);
     });
 
     it('error honesto sin oportunidades inventadas cuando la acción falla', async () => {
@@ -189,21 +196,33 @@ describe('RadarDcaView', () => {
         let fail!: (error: Error) => void;
         mockGet.mockResolvedValueOnce(RESULT).mockReturnValueOnce(new Promise((_, reject) => { fail = reject; }));
         render(<RadarDcaView />);
-        await screen.findByText(/25 vigentes · 26 evaluadas de 27/);
+        await screen.findByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/);
         fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
-        expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/)).not.toBeInTheDocument();
         expect(screen.queryByText('T04')).not.toBeInTheDocument();
         await act(async () => fail(new Error('down')));
         expect(await screen.findByRole('alert')).toHaveTextContent(/No se pudo cargar el radar DCA/);
-        expect(screen.queryByText(/25 vigentes · 26 evaluadas de 27/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/25 vigentes \+ 1 fuera = 26 evaluadas de 27/)).not.toBeInTheDocument();
     });
 
-    it('vacío con el filtro de calidad por defecto: lo explica y ofrece quitarlo', async () => {
-        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } });
+    it('si el filtro por defecto excluye a todas, se apaga solo y lo explica en llano', async () => {
+        mockGet
+            .mockResolvedValueOnce({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } })
+            .mockResolvedValue(RESULT);
         render(<RadarDcaView />);
+        await waitFor(() => expect(screen.getByText('T04')).toBeInTheDocument());
+        expect(screen.getByTestId('radar-dca-quality-fallback'))
+            .toHaveTextContent(/ninguna empresa supera hoy «Solo calidad clara» \(ese filtro excluía a las 25 vigentes\)/);
+        expect(screen.getByRole('checkbox', { name: 'Solo calidad clara' })).not.toBeChecked();
+        expect(mockGet).toHaveBeenLastCalledWith(
+            { page: 1, level: null, sector: null, outsideTracked: false, qualityClear: false },
+        );
+        // Si el usuario lo vuelve a marcar, se respeta: vacío explicado,
+        // sin segundo repliegue automático.
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } });
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Solo calidad clara' }));
         await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
-        expect(screen.getByText(/Sin oportunidades con estos filtros: 25 valores quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
-        expect(screen.getByTestId('radar-dca-excluded')).toHaveTextContent(/25 por calidad\/liquidez/);
+        expect(screen.getByText(/las 25 vigentes quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
     });
 
@@ -232,7 +251,7 @@ describe('RadarDcaView', () => {
         mockGet.mockResolvedValue({ ...RESULT, excluded: { quality: null, implausible: 37 } });
         render(<RadarDcaView />);
         const line = await screen.findByTestId('radar-dca-excluded');
-        expect(line).toHaveTextContent(/37 por caída del 95 % o más/);
+        expect(line).toHaveTextContent(/37 por caída extrema sin precio verificado/);
         expect(line).not.toHaveTextContent(/0 por calidad/);
     });
 
@@ -274,9 +293,10 @@ describe('RadarDcaView', () => {
     });
 
     it('vacío por calidad con otro filtro activo: cuenta las excluidas sin prometer que quitar solo calidad baste', async () => {
-        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 2 } });
+        mockGet.mockResolvedValueOnce(RESULT)
+            .mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 2 } });
         render(<RadarDcaView />);
-        await screen.findByTestId('radar-dca-empty');
+        await screen.findByText('T04');
         fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
         const empty = await screen.findByTestId('radar-dca-empty');
         await waitFor(() => expect(empty).toHaveTextContent(/25 valores quedaron fuera por calidad\/liquidez/));
@@ -298,7 +318,7 @@ describe('RadarDcaView', () => {
     it('traduce el sector, cuenta penny stocks y declara el repliegue de calidad', async () => {
         mockGet.mockResolvedValue({
             ...RESULT,
-            coverage: { ...RESULT.coverage, penny: 3 },
+            coverage: { universe: 31, evaluated: 30, ok: 25, invalid: 1, stale: 0, implausible: 1, penny: 3 },
             excluded: { quality: 2, implausible: 1, penny: 3, quality_fallback: true },
         });
         render(<RadarDcaView />);
