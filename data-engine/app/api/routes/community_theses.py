@@ -62,6 +62,11 @@ async def upload(
     )
 
 
+@router.get("/notifications")
+def notifications(limit: int = 50, db: Session = Depends(get_db)) -> dict:
+    return _call(service.notifications, db, limit=limit)
+
+
 @router.get("/{publication_id}")
 def detail(publication_id: int, db: Session = Depends(get_db)) -> dict:
     return _call(service.detail, db, publication_id)
@@ -120,11 +125,6 @@ def corrections_check(publication_id: int, db: Session = Depends(get_db)) -> dic
 
 class CommentCreate(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
-
-
-@router.get("/notifications")
-def notifications(limit: int = 50, db: Session = Depends(get_db)) -> dict:
-    return _call(service.notifications, db, limit=limit)
 
 
 @router.get("/{publication_id}/comments")
