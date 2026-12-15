@@ -192,13 +192,14 @@ describe('FairValueCard', () => {
         expect(margin).not.toHaveTextContent(/precio vivo|live price/i);
     });
 
-    it('cifra de 1 segundo: ≈, rango de escenarios y margen entero frente al precio vivo', () => {
+    it('cifra de 1 segundo: ≈, rango de escenarios y margen a 1 decimal, igual que el resumen', () => {
         render(<FairValueCard liveCurrency="USD" livePrice={128.4} reading={{ ...base, value: 171.22, scenario_range: { low: 120, high: 230 } }} ticker="TEST" />);
         const card = screen.getByTestId('fair-value-card');
         expect(card).toHaveTextContent('≈ 171,22 US$');
         expect(screen.getByTestId('fair-value-range')).toHaveTextContent('Escenarios bajista–alcista: 120,00 US$ – 230,00 US$');
-        // (171,22 − 128,4) / 171,22 = 25,0 % → entero, sin precisión fingida.
-        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen frente a la cotización de la ficha (128,40 US$): +25 %');
+        // (171,22 − 128,4) / 171,22 = 25,0 % a 1 decimal: el mismo redondeo
+        // que el resumen de valoración (antes «+19 %» aquí y «18,6 %» al lado).
+        expect(screen.getByTestId('fair-value-margin')).toHaveTextContent('Margen frente a la cotización de la ficha (128,40 US$): +25,0 %');
         expect(card).not.toHaveTextContent('Base sólida');
         fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(document.body).toHaveTextContent('Base sólida');
