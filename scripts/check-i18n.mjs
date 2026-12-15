@@ -280,8 +280,10 @@ const KNOWN_ORPHANS = {
   // (`settings.experience.options.${mode}`): el escaneo de literales no ve
   // las claves completas, pero se pintan en Ajustes.
   'settings.experience.options.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.options.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   'settings.experience.options.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   'settings.experience.hints.principiante': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
+  'settings.experience.hints.intermedio': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   'settings.experience.hints.avanzado': 'consumida por plantilla en components/settings/ExperienceModeForm.tsx',
   // global-error se monta sin provider: consume errors.globalError.* leyendo
   // el diccionario del area directamente (no puede pasar por t()).
