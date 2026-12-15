@@ -50,5 +50,25 @@
     "description": "GerarAI convierte evidencia, modelos específicos de cada empresa y memoria histórica en tesis fundamentales trazables.",
     "shareDescription": "Evidencia, modelos y memoria histórica convertidos en tesis fundamentales trazables.",
     "keywordFundamental": "análisis fundamental"
+  },
+  "accessibility": {
+    "title": "Lectura y botones",
+    "description": "Tamaño de letra, contraste, movimiento y botones más grandes. Se aplica al momento y se guarda en este aparato.",
+    "textSize": "Tamaño de la letra",
+    "textSizeHint": "Agranda todo el texto de la app.",
+    "textNormal": "Normal",
+    "textLarge": "Grande",
+    "textXlarge": "Muy grande",
+    "contrast": "Contraste",
+    "contrastHint": "«Más contraste» aclara el texto secundario y marca más los bordes.",
+    "auto": "Como el aparato",
+    "contrastMore": "Más contraste",
+    "motion": "Movimiento",
+    "motionHint": "«Reducido» para las animaciones y los desplazamientos suaves.",
+    "motionReduced": "Reducido",
+    "touch": "Tamaño de los botones",
+    "touchHint": "«Cómodo» hace los botones y pestañas más altos y separados, para acertar con el dedo.",
+    "touchNormal": "Normal",
+    "touchComfortable": "Cómodo"
   }
 }

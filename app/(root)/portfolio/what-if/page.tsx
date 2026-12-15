@@ -12,7 +12,6 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
 
 import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
-import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
@@ -43,6 +42,7 @@ export default async function PortfolioWhatIfPage() {
   }
   const holdings = summary.holdings.map((h) => ({
     symbol: h.symbol,
+    name: h.name ?? null,
     quantity: h.quantity,
     currentPrice: h.currentPrice,
     nativeCurrency: h.nativeCurrency,
@@ -58,15 +58,7 @@ export default async function PortfolioWhatIfPage() {
             </Link>
           </Button>
           <h1 className="mt-1 text-3xl font-bold text-gray-100">{ti('portfolio.whatIf.title')}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <JourneyHelpLink journey="whatif" label={ti('portfolio.whatIf.helpJourney')} />
-            <ExperienceLevelLink />
-          </div>
-          <div className="mt-3 max-w-3xl">
-            <PlainSummary nextStep={ti('portfolio.whatIf.plainNext')}>
-              {ti('portfolio.whatIf.subtitle')}
-            </PlainSummary>
-          </div>
+          <JourneyHelpLink journey="whatif" label={ti('portfolio.whatIf.helpJourney')} />
         </div>
       </header>
       <WhatIfSimulator

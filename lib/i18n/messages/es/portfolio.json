@@ -1437,7 +1437,14 @@
       "reconciliation": "Cuadre: las contribuciones suman {sum} y el impacto total es {total}."
     },
     "helpJourney": "Cómo leer un escenario What-If",
-    "plainNext": "Siguiente paso: elige una empresa, escribe cuántas acciones comprarías o venderías y mira cómo quedaría el reparto antes de tocar nada real."
+    "plainNext": "Siguiente paso: elige una empresa, escribe cuántas acciones comprarías o venderías y mira cómo quedaría el reparto antes de tocar nada real.",
+    "youHold": "Tienes {quantity} acciones de {name} ({ticker}). Escribe cuántas quieres probar: no se vende nada de verdad.",
+    "youHoldContribute": "Tienes {quantity} acciones de {name} ({ticker}). Escribe cuántas quieres añadir en la prueba.",
+    "quickSell": "Atajos de venta",
+    "sellPercent": "Vender el {percent} %",
+    "sellAll": "Vender todo",
+    "estimateSell": "Serían unas {quantity} acciones, unos {amount} al precio usado.",
+    "estimateContribute": "Serían unas {quantity} acciones, unos {amount} al precio usado."
   },
   "wealth": {
     "title": "Patrimonio consolidado",

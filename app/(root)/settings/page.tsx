@@ -10,6 +10,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import SettingsLegacyHashRedirect from '@/components/settings/SettingsLegacyHashRedirect';
 import HubRetry from '@/components/settings/HubRetry';
+import AccessibilityForm from '@/components/settings/AccessibilityForm';
 import { withSettingsTimeout } from '@/lib/settings/with-timeout';
 import { AppVersion, hasAppVersion } from '@/components/layout/AppVersion';
 import { dcaActiveValuesText } from '@/lib/settings/dca-active-values';
@@ -130,6 +131,13 @@ export default async function SettingsPage() {
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
           busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
           por Ajustes, no adivinando /security o /help. */}
+      {/* Lectura y botones, visible sin entrar en ninguna subpágina: quien
+          necesita la letra más grande no debe cazarla dentro de Perfil. */}
+      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 sm:p-6">
+        <h2 id="settings-accessibility" className="text-lg font-semibold text-gray-100">{t('shell.accessibility.title')}</h2>
+        <p className="mb-5 mt-2 text-base leading-relaxed text-gray-400">{t('shell.accessibility.description')}</p>
+        <AccessibilityForm />
+      </section>
       <div className="grid gap-5 sm:grid-cols-2">
       <HubCard
         href="/settings/perfil"

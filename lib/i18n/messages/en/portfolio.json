@@ -1437,7 +1437,14 @@
       "reconciliation": "Reconciliation: contributions add up to {sum} and the total impact is {total}."
     },
     "helpJourney": "How to read a What-If scenario",
-    "plainNext": "Next step: pick a company, enter how many shares you would buy or sell, and see how the split would look before touching anything real."
+    "plainNext": "Next step: pick a company, enter how many shares you would buy or sell, and see how the split would look before touching anything real.",
+    "youHold": "You hold {quantity} shares of {name} ({ticker}). Type how many you want to try: nothing is really sold.",
+    "youHoldContribute": "You hold {quantity} shares of {name} ({ticker}). Type how many you want to add in the test.",
+    "quickSell": "Sell shortcuts",
+    "sellPercent": "Sell {percent}%",
+    "sellAll": "Sell all",
+    "estimateSell": "That would be about {quantity} shares, about {amount} at the price used.",
+    "estimateContribute": "That would be about {quantity} shares, about {amount} at the price used."
   },
   "wealth": {
     "title": "Consolidated wealth",
