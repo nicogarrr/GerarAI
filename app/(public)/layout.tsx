@@ -17,6 +17,7 @@ import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
+import { showPublicFooterDisclaimer } from '@/lib/public/public-pages';
 
 /**
  * Shell de las paginas publicas: landing, metodologia y ayuda.
@@ -62,11 +63,12 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     }
 
     const t = await getT();
-    // La landing ya lleva su aviso legal en el hero, antes del CTA: repetirlo
-    // en el pie era el segundo aviso de la misma página. En el resto de
-    // páginas públicas el pie sigue siendo el único sitio donde va.
+    // La landing (hero), /ejemplo y /precios ya llevan su aviso legal junto
+    // al contenido o al CTA: repetirlo en el pie era el segundo aviso de la
+    // misma página. En el resto de páginas públicas el pie sigue siendo el
+    // único sitio donde va.
     const requestedPath = (await headers()).get(REQUESTED_PATH_HEADER) ?? '';
-    const showFooterDisclaimer = requestedPath.split('?')[0] !== '/';
+    const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
     const legalLinks = [
         ...(isPricingPageEnabled()
             ? [{ href: '/precios', label: t('landing.nav.pricing') }]
