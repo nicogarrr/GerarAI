@@ -6,6 +6,7 @@ export interface TrackRecordPick {
   ticker: string;
   name: string;
   currency: string | null;
+  currency_source?: 'snapshot' | 'company' | 'listing_suffix' | 'undeclared';
   entry_month: string;
   entry_price: number | null;
   entry_price_date: string | null;
@@ -40,6 +41,9 @@ export interface TrackRecordSummary90d {
   currency?: string;
   picks_total: number;
   picks_matured_90d: number;
+  picks_pending_90d?: number;
+  first_horizon_date?: string | null;
+  next_horizon_date?: string | null;
   picks_measured_90d: number;
   picks_missing_outcome_90d: number;
   /** Maduros con retorno local pero sin FX fechado: fuera de toda afirmacion vs SPY. */
@@ -74,6 +78,26 @@ export interface TrackRecordCohort {
   completeness?: { price_coverage?: number; funnel_passed_count?: number } | null;
 }
 
+export interface TrackRecordCounts {
+  registered_picks: number;
+  without_ticker: number;
+  duplicates_collapsed: number;
+  table_rows: number;
+  passed_count_total: number;
+  currency_undeclared_rows: number;
+}
+
+export interface TrackRecordSummaryResponse {
+  generated_at?: string | null;
+  snapshots_count: number;
+  horizon_days: number;
+  counts?: TrackRecordCounts | null;
+  summary_90d?: TrackRecordSummary90d;
+  first_horizon_date?: string | null;
+  next_horizon_date?: string | null;
+  has_matured_history: boolean;
+}
+
 export interface TrackRecordResponse {
   /** Cuándo se calculó (caché fechada del backend, TTL 15 min); ausente en backends antiguos. */
   generated_at?: string | null;
@@ -86,6 +110,7 @@ export interface TrackRecordResponse {
   /** Alcance del historial: "all_picks" (todas las selecciones del embudo, no solo las ganadoras); ausente en backends antiguos. */
   history_scope?: 'all_picks';
   picks: TrackRecordPick[];
+  counts?: TrackRecordCounts;
   /** Avisos fijos de medición (NO_MEDIDO PIT, sin retraso de ejecución, brutas, todas las selecciones); ausente en backends antiguos. */
   avisos_pit?: string[];
   cohorts?: TrackRecordCohort[];
@@ -100,6 +125,15 @@ export interface TrackRecordResponse {
     round_trip_bps_non_usd_incl_fx?: number;
     round_trip_bps_benchmark?: number;
   };
+}
+
+export async function getTrackRecordSummary(): Promise<TrackRecordSummaryResponse | { error: string }> {
+  try {
+    return await researchRequest<TrackRecordSummaryResponse>('/api/propicks/track-record/summary');
+  } catch (error) {
+    console.error('getTrackRecordSummary error:', error);
+    return { error: 'No se pudo cargar el resumen del histórico.' };
+  }
 }
 
 /** Selecciones anteriores: track record vivo desde los snapshots mensuales congelados. */
