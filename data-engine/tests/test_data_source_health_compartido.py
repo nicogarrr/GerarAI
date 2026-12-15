@@ -1,0 +1,115 @@
+"""Salud de proveedores compartida entre procesos (Redis).
+
+Regresion 2026-12-15: el registro es memoria de cada proceso, la ingesta
+corre en los workers y el backend HTTP nunca registraba un exito, asi que
+/estado degradaba para siempre con "Proveedores de datos (sin comprobar)"
+(15/16) con los proveedores funcionando. Ahora record_* publica en Redis
+y overall_status lee lo fresco publicado por otros procesos.
+"""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+
+from app.services import data_source_health as dsh
+from app.services.data_source_health import get_data_source_registry
+
+
+class FakeRedis:
+    def __init__(self) -> None:
+        self.hash: dict[str, str] = {}
+
+    def hset(self, key: str, field: str, value: str) -> None:
+        self.hash[field] = value
+
+    def expire(self, key: str, seconds: int) -> None:
+        pass
+
+    def hgetall(self, key: str) -> dict[str, str]:
+        return dict(self.hash)
+
+
+@pytest.fixture()
+def registry(monkeypatch):
+    fake = FakeRedis()
+    monkeypatch.setattr(dsh, "_shared_client", lambda: fake)
+    reg = get_data_source_registry()
+    guardado = {k: (s.last_checked_at, s.state, s.consecutive_failures) for k, s in reg.sources.items()}
+    for source in reg.sources.values():
+        source.last_checked_at = None
+        source.consecutive_failures = 0
+    reg._last_published.clear()
+    yield reg, fake
+    for key, (checked, state, failures) in guardado.items():
+        reg.sources[key].last_checked_at = checked
+        reg.sources[key].state = state
+        reg.sources[key].consecutive_failures = failures
+    reg._last_published.clear()
+
+
+def test_sin_senal_compartida_sigue_unknown(registry):
+    reg, _fake = registry
+    assert reg.overall_status() == "unknown"
+
+
+def test_exitos_de_otros_procesos_dan_healthy_sin_sondeo_local(registry):
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "eurostat"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    assert reg.overall_status() == "healthy"
+    assert reg.summary()["overall_status"] == "healthy"
+
+
+def test_dos_fuentes_sanas_no_bastan(registry):
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    assert reg.overall_status() == "unknown"
+
+
+def test_circuito_abierto_fresco_degrada(registry):
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "eurostat"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    fake.hash["sec_edgar"] = f"failing|open|{now:.0f}"
+    assert reg.overall_status() == "degraded"
+
+
+def test_entrada_vieja_no_prueba_nada(registry):
+    reg, fake = registry
+    viejo = time.time() - reg.SHARED_FRESH_SECONDS - 60
+    for key in ("yahoo_finance", "ecb", "eurostat"):
+        fake.hash[key] = f"healthy|closed|{viejo:.0f}"
+    fake.hash["sec_edgar"] = f"failing|open|{viejo:.0f}"
+    assert reg.overall_status() == "unknown"
+
+
+def test_record_success_publica_y_record_failure_sin_throttle(registry):
+    reg, fake = registry
+    reg.record_success("yahoo_finance", 12.0)
+    assert fake.hash["yahoo_finance"].startswith("healthy|closed|")
+    # Segundo exito inmediato: throttle, no republica.
+    fake.hash.clear()
+    reg.record_success("yahoo_finance", 12.0)
+    assert "yahoo_finance" not in fake.hash
+    # Un fallo publica siempre, aunque el throttle este caliente.
+    reg.record_failure("yahoo_finance", "boom")
+    assert "yahoo_finance" in fake.hash
+
+
+def test_redis_caido_no_rompe_ni_afirma_salud(registry, monkeypatch):
+    reg, _fake = registry
+
+    def explota():
+        raise RuntimeError("redis caido")
+
+    monkeypatch.setattr(dsh, "_shared_client", explota)
+    reg.record_success("ecb", 1.0)  # no lanza
+    for source in reg.sources.values():
+        source.last_checked_at = None
+    assert reg.overall_status() == "unknown"
