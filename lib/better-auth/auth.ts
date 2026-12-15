@@ -4,7 +4,7 @@ import {connectToDatabase} from "@/database/mongoose";
 import {nextCookies} from "better-auth/next-js";
 import {twoFactor, username} from "better-auth/plugins";
 import {normalizeSignInEmail, signInEmailLimited} from "@/lib/auth/sign-in-attempt-limit";
-import {validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
+import {normalizeUsername, validateUsername, USERNAME_MAX, USERNAME_MIN} from "@/lib/auth/username-policy";
 import {usernameUpdateBefore} from "@/lib/auth/username-update-hook";
 import {withUsernameDuplicateKey} from "@/lib/auth/username-duplicate-key";
 import {env} from "@/lib/env";
@@ -138,26 +138,45 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             // estado ANTES de verificar la contraseña: revela existencia de
             // cuentas pendientes, tradeoff aceptado del contrato y cubierto
             // por el rate limit compartido de /api/auth.
-            if (ctx.path === '/sign-in/email') {
-                const email: unknown = (ctx.body as { email?: unknown } | undefined)?.email;
+            //
+            // El mismo gate cubre /sign-in/username: el plugin username
+            // expone ese endpoint en /api/auth aunque la UI solo pida email,
+            // y sin este hook una cuenta pending/rejected con username
+            // elegido en el alta obtenía sesión válida por la puerta de al
+            // lado (el gate central la frenaba en la app, pero la sesión
+            // existía y servía contra los endpoints de better-auth).
+            if (ctx.path === '/sign-in/email' || ctx.path === '/sign-in/username') {
+                const byUsername = ctx.path === '/sign-in/username';
+                const identifier: unknown = byUsername
+                    ? (ctx.body as { username?: unknown } | undefined)?.username
+                    : (ctx.body as { email?: unknown } | undefined)?.email;
                 // Freno por cuenta al credential stuffing: 10 intentos por
-                // email en 15 min, ademas del limite por IP. Va ANTES del
+                // identificador en 15 min, ademas del limite por IP. Va ANTES del
                 // chequeo de estado de cuenta para frenar tambien el oraculo.
                 // Corre INCONDICIONALMENTE en cada /sign-in/email: tambien
                 // los logins exitosos consumen cupo (un usuario que entra y
                 // sale 10 veces en 15 min espera a que la ventana deslizante
                 // libere hueco; tradeoff aceptado, ventana corta).
-                const limitedEmail = normalizeSignInEmail(email);
-                if (limitedEmail && signInEmailLimited(limitedEmail)) {
+                // Clave del freno por identificador normalizado; el prefijo
+                // separa el espacio de usernames del de emails. Alternar
+                // email y username da como mucho el doble de cupo (20/15
+                // min), acotado igualmente por el límite por IP.
+                const normalized = byUsername
+                    ? (typeof identifier === 'string' ? normalizeUsername(identifier) : '')
+                    : (normalizeSignInEmail(identifier) ?? '');
+                const limitKey = normalized
+                    ? (byUsername ? `username:${normalized}` : normalized)
+                    : null;
+                if (limitKey && signInEmailLimited(limitKey)) {
                     throw new APIError(429, { message: 'TOO_MANY_ATTEMPTS', code: 'TOO_MANY_ATTEMPTS' });
                 }
-                const normalized = typeof email === 'string' ? email.trim().toLowerCase() : '';
                 if (!normalized) return;
                 const mongoose = await connectToDatabase();
                 const db = mongoose?.connection?.db;
                 if (!db) return;
+                // El username se guarda normalizado (lib/auth/username-policy).
                 const existing = await db.collection('user').findOne(
-                    { email: normalized },
+                    byUsername ? { username: normalized } : { email: normalized },
                     { projection: { accountStatus: 1 } },
                 );
                 const status = normalizeAccountStatus(existing?.accountStatus);
