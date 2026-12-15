@@ -11,7 +11,11 @@ mediana de los ultimos cierres del universo) y un valor solo cuenta si su ultimo
 es de esa sesion: no se mezclan sesiones ni ventanas de distinta longitud bajo la
 etiqueta 1M. La ventana 1M va del ultimo cierre en o antes de la fecha de hace un mes
 (como mucho 4 dias antes, fin de semana/festivo) al cierre de la sesion, y el payload
-declara ambas fechas (m1_from/m1_to). Un valor sin cierre de la sesion, del año anterior
+declara las fechas REALES de esos cierres base (m1_from = la mas frecuente entre los
+valores que cuentan, con m1_from_earliest/m1_from_latest si los festivos difieren, y
+m1_to = la sesion): nunca la fecha objetivo del calendario, que puede caer en fin de
+semana sin cierre alguno. Sin ningun valor con base 1M no se declara ventana.
+Un valor sin cierre de la sesion, del año anterior
 (YTD) o de hace un mes (1M) no cuenta para esa metrica; un tema solo publica una metrica
 si al menos el 70 % de sus valores la tiene. Nunca se rellena un hueco con un cero. Cada
 valor lleva ademas su razon de estar en la cesta (REASONS), un hecho verificable.
@@ -23,6 +27,7 @@ import math
 import threading
 from bisect import bisect_right
 import time
+from collections import Counter
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, date, datetime, timedelta
@@ -474,16 +479,23 @@ def _bars(candles: dict | None, as_of: date | None = None) -> list[tuple[date, f
     return out
 
 
-def _last_on_or_before(
+def _last_bar_on_or_before(
     bars: list[tuple[date, float]], limit: date, floor: date | None = None
-) -> float | None:
+) -> tuple[date, float] | None:
     index = bisect_right(bars, limit, key=lambda pair: pair[0]) - 1
     if index < 0:
         return None
     chosen = bars[index]
     if floor is not None and chosen[0] < floor:
         return None
-    return chosen[1]
+    return chosen
+
+
+def _last_on_or_before(
+    bars: list[tuple[date, float]], limit: date, floor: date | None = None
+) -> float | None:
+    chosen = _last_bar_on_or_before(bars, limit, floor)
+    return chosen[1] if chosen is not None else None
 
 
 def symbol_returns(candles: dict | None, session: date) -> dict:
@@ -505,7 +517,7 @@ def _returns_from_bars(bars: list[tuple[date, float]], session: date) -> dict:
     # una vez para hallar la sesión de referencia (177 símbolos x ~260 velas
     # se parseaban dos veces en cada refresco).
     bars = bars[: bisect_right(bars, session, key=lambda pair: pair[0])]
-    result: dict = {"last_date": None, "ytd": None, "m1": None}
+    result: dict = {"last_date": None, "ytd": None, "m1": None, "m1_base_date": None}
     if not bars:
         return result
     last_date, last_close = bars[-1]
@@ -518,10 +530,14 @@ def _returns_from_bars(bars: list[tuple[date, float]], session: date) -> dict:
         value = (last_close / base_ytd - 1.0) * 100.0
         result["ytd"] = value if math.isfinite(value) else None
     target = _month_back(session)
-    base_1m = _last_on_or_before(bars, target, target - timedelta(days=BASE_MAX_LAG_DAYS))
-    if base_1m is not None:
-        value = (last_close / base_1m - 1.0) * 100.0
-        result["m1"] = value if math.isfinite(value) else None
+    base_bar = _last_bar_on_or_before(bars, target, target - timedelta(days=BASE_MAX_LAG_DAYS))
+    if base_bar is not None:
+        value = (last_close / base_bar[1] - 1.0) * 100.0
+        if math.isfinite(value):
+            result["m1"] = value
+            # Fecha real del cierre base usado: es la que declara el payload,
+            # no la fecha objetivo (puede ser sabado/festivo, sin cierre).
+            result["m1_base_date"] = base_bar[0]
     return result
 
 
@@ -551,6 +567,8 @@ def compute_themes(
             "status": "sin_datos",
             "as_of": None,
             "m1_from": None,
+            "m1_from_earliest": None,
+            "m1_from_latest": None,
             "m1_to": None,
             "intraday": False,
             "generated_at": (generated_at or datetime.now(UTC)).isoformat(),
@@ -628,16 +646,35 @@ def compute_themes(
 
     published = sum(1 for t in themes if t["ytd"]["pct"] is not None)
     published_1m = sum(1 for t in themes if t["m1"]["pct"] is not None)
+    # Fechas reales de los cierres base 1M de los valores que cuentan (una
+    # vez por simbolo del universo, no por cesta). La declarada es la mas
+    # frecuente; earliest/latest acotan el rango cuando un festivo desplaza
+    # la base de unos valores y no de otros.
+    base_dates = [
+        per_symbol[sym]["m1_base_date"]
+        for sym in universe
+        if per_symbol[sym]["m1"] is not None and per_symbol[sym]["m1_base_date"] is not None
+    ]
+    if base_dates:
+        counts = Counter(base_dates)
+        m1_from = max(counts, key=lambda day: (counts[day], day))
+        m1_from_earliest, m1_from_latest = min(base_dates), max(base_dates)
+    else:
+        m1_from = m1_from_earliest = m1_from_latest = None
     return {
         # Parcial tambien si falta 1M en algun tema: antes un payload sin 1M
         # publicable se declaraba "ok" y la vista 1M parecia completa.
         "status": "ok" if published == len(themes) and published_1m == len(themes)
         and with_data >= 0.9 * len(universe) else "parcial",
         "as_of": session.isoformat(),
-        # Ventana 1M declarada: base = ultimo cierre en o antes de m1_from,
-        # fin = cierre de m1_to (la sesion). La UI pinta ambas fechas.
-        "m1_from": _month_back(session).isoformat(),
-        "m1_to": session.isoformat(),
+        # Ventana 1M declarada con las fechas reales de los cierres usados.
+        # Sin base 1M en ningun valor no hay ventana que declarar (antes se
+        # pintaba la fecha objetivo del calendario aunque el 1M estuviera
+        # vacio o la base real fuera de otro dia).
+        "m1_from": m1_from.isoformat() if m1_from else None,
+        "m1_from_earliest": m1_from_earliest.isoformat() if m1_from_earliest else None,
+        "m1_from_latest": m1_from_latest.isoformat() if m1_from_latest else None,
+        "m1_to": session.isoformat() if m1_from else None,
         "intraday": last_point_is_intraday(session, generated_at or datetime.now(UTC)),
         "generated_at": (generated_at or datetime.now(UTC)).isoformat(),
         "source": "Yahoo Finance",
@@ -726,7 +763,8 @@ class ThemesCache:
     def _pending_payload() -> dict:
         # Aún no ha terminado ninguna descarga: no fabricar fecha ni precios.
         return {
-            "status": "sin_datos", "as_of": None, "m1_from": None, "m1_to": None,
+            "status": "sin_datos", "as_of": None, "m1_from": None,
+            "m1_from_earliest": None, "m1_from_latest": None, "m1_to": None,
             "intraday": False,
             "generated_at": None, "source": "Yahoo Finance", "method": "media simple",
             "symbols_total": len(all_symbols()), "symbols_with_data": 0, "themes": [],
