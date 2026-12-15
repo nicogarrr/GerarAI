@@ -1,0 +1,325 @@
+import { writeFileSync } from 'node:fs';
+import { CliError, sessionCookieFromHeaders } from './client.mjs';
+import { maskSecret, saveConfig, trimSlash } from './config.mjs';
+import { cellText, findRows, printData, renderTable } from './format.mjs';
+
+const enc = encodeURIComponent;
+
+function needTicker(args, usage) {
+    const ticker = args[0]?.trim().toUpperCase();
+    if (!ticker || !/^[A-Z0-9.^=-]{1,32}$/.test(ticker)) {
+        throw new CliError(`Falta un ticker válido. Uso: ${usage}`);
+    }
+    return ticker;
+}
+
+function tickers(args, usage) {
+    const list = [...new Set(args.flatMap((a) => a.split(',')).map((t) => t.trim().toUpperCase()).filter(Boolean))];
+    if (!list.length || list.some((t) => !/^[A-Z0-9.^=-]{1,32}$/.test(t))) {
+        throw new CliError(`Faltan tickers válidos. Uso: ${usage}`);
+    }
+    return list;
+}
+
+function intFlag(flags, name, fallback, { min = 1, max = 500 } = {}) {
+    if (flags[name] === undefined) return fallback;
+    const value = Number(flags[name]);
+    if (!Number.isInteger(value) || value < min || value > max) {
+        throw new CliError(`--${name} debe ser un entero entre ${min} y ${max}.`);
+    }
+    return value;
+}
+
+export const COMMANDS = {
+    async login(ctx, args, flags) {
+        const email = flags.email || args[0] || (await ctx.prompt('Correo: '));
+        if (!email) throw new CliError('Falta el correo. Uso: gerarai login --email tu@correo.es');
+        const password = process.env.GERARAI_PASSWORD || (await ctx.promptSecret('Contraseña: '));
+        if (!password) throw new CliError('Falta la contraseña.');
+        const { headers, text } = await ctx.client.request('/api/auth/sign-in/email', {
+            method: 'POST',
+            body: { email, password },
+        });
+        const cookie = sessionCookieFromHeaders(headers);
+        if (!cookie) {
+            throw new CliError('El servidor no devolvió cookie de sesión.', {
+                hint: 'Si tu cuenta tiene verificación en dos pasos, inicia sesión en la web; el CLI aún no la soporta.',
+            });
+        }
+        const user = safeJson(text)?.user ?? null;
+        const path = saveConfig({ sessionCookie: cookie, email, baseUrl: ctx.config.baseUrl }, ctx.env);
+        if (ctx.json) return printData({ ok: true, email, user: user?.name ?? null, config: path }, ctx);
+        ctx.out(`Sesión iniciada como ${email}. Configuración guardada en ${path} (0600).`);
+    },
+
+    async logout(ctx) {
+        try {
+            await ctx.client.request('/api/auth/sign-out', { method: 'POST', body: {} });
+        } catch {
+            // Cerrar en local aunque el servidor no responda.
+        }
+        saveConfig({ sessionCookie: null }, ctx.env);
+        ctx.out(ctx.json ? JSON.stringify({ ok: true }) : 'Sesión cerrada y cookie borrada de la configuración.');
+    },
+
+    async whoami(ctx) {
+        const session = await ctx.client.getJson('/api/auth/get-session');
+        if (!session?.user) {
+            throw new CliError('No hay sesión activa.', { hint: 'Inicia sesión con «gerarai login».' });
+        }
+        printData(ctx.json ? session : session.user, ctx);
+    },
+
+    async key(ctx, args) {
+        const [action, value] = args;
+        if (action === 'set') {
+            if (!value) throw new CliError('Uso: gerarai key set <clave>');
+            const path = saveConfig({ apiKey: value }, ctx.env);
+            ctx.out(
+                `API key guardada en ${path} (0600): ${maskSecret(value)}\n` +
+                    'Nota: GerarAI aún no emite claves de usuario; la clave se enviará como Bearer/X-API-Key y el servidor actual la ignora. Hoy la autenticación real es «gerarai login».',
+            );
+            return;
+        }
+        if (action === 'clear') {
+            saveConfig({ apiKey: null }, ctx.env);
+            ctx.out('API key borrada de la configuración.');
+            return;
+        }
+        if (action === 'show' || action === undefined) {
+            printData(
+                { apiKey: maskSecret(ctx.config.apiKey), baseUrl: ctx.config.baseUrl, config: ctx.config.path },
+                ctx,
+            );
+            return;
+        }
+        throw new CliError('Uso: gerarai key set <clave> | gerarai key show | gerarai key clear');
+    },
+
+    async config(ctx, args) {
+        const [action, name, value] = args;
+        if (action === 'set' && name === 'base-url' && value) {
+            const baseUrl = trimSlash(value);
+            if (!/^https?:\/\//.test(baseUrl)) throw new CliError('La URL base debe empezar por http:// o https://');
+            saveConfig({ baseUrl }, ctx.env);
+            ctx.out(`URL base: ${baseUrl}`);
+            return;
+        }
+        if (action === 'show' || action === undefined) {
+            printData(
+                {
+                    baseUrl: ctx.config.baseUrl,
+                    email: ctx.config.email,
+                    session: ctx.config.sessionCookie ? maskSecret(ctx.config.sessionCookie) : '(sin sesión)',
+                    apiKey: maskSecret(ctx.config.apiKey),
+                    config: ctx.config.path,
+                },
+                ctx,
+            );
+            return;
+        }
+        throw new CliError('Uso: gerarai config show | gerarai config set base-url <url>');
+    },
+
+    async doctor(ctx) {
+        const checks = [];
+        const probe = async (name, path) => {
+            try {
+                const data = await ctx.client.getJson(path);
+                checks.push({ check: name, estado: 'ok', detalle: summarize(data) });
+                return data;
+            } catch (error) {
+                checks.push({ check: name, estado: 'error', detalle: error.message });
+                return null;
+            }
+        };
+        await probe('salud (/api/health)', '/api/health');
+        await probe('backend (/api/backend-status)', '/api/backend-status');
+        const session = await probe('sesión (/api/auth/get-session)', '/api/auth/get-session');
+        checks.push({
+            check: 'configuración',
+            estado: 'ok',
+            detalle: `${ctx.config.path} · base ${ctx.config.baseUrl} · sesión ${ctx.config.sessionCookie ? 'guardada' : 'ausente'} · apiKey ${ctx.config.apiKey ? 'definida' : 'ausente'}`,
+        });
+        if (ctx.json) printData({ checks, user: session?.user?.email ?? null }, ctx);
+        else {
+            ctx.out(renderTable(checks));
+            if (!session?.user) ctx.out('\nSin sesión: los comandos de datos necesitan «gerarai login».');
+        }
+        if (checks.some((c) => c.estado === 'error')) process.exitCode = 1;
+    },
+
+    async search(ctx, args, flags) {
+        const query = args.join(' ').trim().toLowerCase();
+        const limit = intFlag(flags, 'limit', 25);
+        const [popular, priority] = await Promise.all([
+            ctx.client.getJson('/api/search/popular').catch(() => null),
+            ctx.client.getJson('/api/search/priority').catch(() => null),
+        ]);
+        let rows = [
+            ...asRows(popular).map((r) => ({ fuente: 'popular', ...flattenSymbol(r) })),
+            ...asRows(priority?.portfolio).map((r) => ({ fuente: 'cartera', ...flattenSymbol(r) })),
+            ...asRows(priority?.watchlist).map((r) => ({ fuente: 'watchlist', ...flattenSymbol(r) })),
+        ];
+        if (query) {
+            rows = rows.filter((row) => JSON.stringify(row).toLowerCase().includes(query));
+        }
+        rows = dedupe(rows).slice(0, limit);
+        if (!ctx.json && !rows.length) {
+            ctx.out(
+                '(sin resultados) Nota: aún no hay endpoint público de búsqueda por texto; se filtran populares, cartera y watchlist.',
+            );
+            return;
+        }
+        printData(rows, ctx);
+    },
+
+    async company(ctx, args) {
+        const ticker = needTicker(args, 'gerarai company NVDA');
+        const [quote, valuation] = await Promise.all([
+            ctx.client.getJson(`/api/companies/${enc(ticker)}/extended-quote`).catch((e) => ({ error: e.message })),
+            ctx.client.getJson(`/api/valuation-summaries?symbols=${enc(ticker)}`).catch((e) => ({ error: e.message })),
+        ]);
+        printData({ ticker, quote, valuation: valuation?.[ticker] ?? valuation }, ctx);
+    },
+
+    async valuation(ctx, args) {
+        const list = tickers(args, 'gerarai valuation NVDA MSFT');
+        const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
+        if (ctx.json) return printData(data, ctx);
+        const rows = list.map((ticker) => ({ ticker, ...(data?.[ticker] ?? { estado: 'sin datos' }) }));
+        ctx.out(renderTable(rows));
+    },
+
+    async thesis(ctx, args, flags) {
+        const ticker = needTicker(args, 'gerarai thesis NVDA [--out tesis.md]');
+        const markdown = await ctx.client.getText(`/api/thesis-memo/${enc(ticker)}`);
+        if (flags.out) {
+            writeFileSync(flags.out, markdown);
+            ctx.out(ctx.json ? JSON.stringify({ ok: true, ticker, out: flags.out }) : `Tesis de ${ticker} guardada en ${flags.out} (${markdown.length} caracteres).`);
+            return;
+        }
+        if (ctx.json) return printData({ ticker, markdown }, ctx);
+        ctx.out(markdown);
+    },
+
+    async moat(ctx, args, flags) {
+        const rows = await moatRows(ctx, flags);
+        const ticker = args[0]?.trim().toUpperCase();
+        const filtered = ticker
+            ? rows.filter((row) => JSON.stringify(row).toUpperCase().includes(ticker))
+            : rows;
+        printData(filtered.slice(0, intFlag(flags, 'limit', ticker ? 5 : 25)), ctx);
+    },
+
+    async screener(ctx, _args, flags) {
+        let rows = await moatRows(ctx, flags);
+        if (flags.sort) {
+            const field = flags.sort;
+            rows = [...rows].sort((a, b) => (Number(b[field]) || 0) - (Number(a[field]) || 0));
+        }
+        if (flags['min-score'] !== undefined) {
+            const min = Number(flags['min-score']);
+            if (!Number.isFinite(min)) throw new CliError('--min-score debe ser un número.');
+            rows = rows.filter((row) => scoreOf(row) >= min);
+        }
+        printData(rows.slice(0, intFlag(flags, 'limit', 25)), ctx);
+    },
+
+    async news(ctx, args, flags) {
+        const ticker = needTicker(args, 'gerarai news NVDA [--days 14]');
+        const days = intFlag(flags, 'days', 14, { min: 1, max: 30 });
+        const data = await ctx.client.getJson(`/api/companies/${enc(ticker)}/novedades?days=${days}`);
+        printData(data, ctx);
+    },
+
+    async watchlist(ctx, _args, flags) {
+        const limit = intFlag(flags, 'limit', 25);
+        printData(await ctx.client.getJson(`/api/home/watchlist?limit=${limit}`), ctx);
+    },
+
+    async portfolio(ctx) {
+        printData(await ctx.client.getJson('/api/home/portfolio'), ctx);
+    },
+
+    async alerts(ctx) {
+        printData(await ctx.client.getJson('/api/alerts/overview'), ctx);
+    },
+
+    async compare(ctx, args) {
+        const list = tickers(args, 'gerarai compare NVDA MSFT GOOGL');
+        if (list.length < 2) throw new CliError('Compara al menos dos tickers: gerarai compare NVDA MSFT');
+        const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
+        if (ctx.json) return printData(data, ctx);
+        const metrics = [...new Set(list.flatMap((t) => Object.keys(data?.[t] ?? {})))];
+        if (!metrics.length) {
+            ctx.out('(sin datos de valoración para esos tickers)');
+            return;
+        }
+        const rows = metrics.map((metric) => ({
+            métrica: metric,
+            ...Object.fromEntries(list.map((t) => [t, cellText(data?.[t]?.[metric])])),
+        }));
+        ctx.out(renderTable(rows));
+    },
+};
+
+async function moatRows(ctx, flags) {
+    const params = new URLSearchParams();
+    if (flags.sector) params.set('sector', flags.sector);
+    if (flags['min-confidence'] !== undefined) params.set('min_confidence', flags['min-confidence']);
+    if (flags.csv) {
+        const csv = await ctx.client.getText(`/api/moat/ranking?format=csv&${params}`, 'text/csv');
+        ctx.out(csv);
+        process.exitCode = 0;
+        throw new SilentExit();
+    }
+    const data = await ctx.client.getJson(`/api/moat/ranking${params.size ? `?${params}` : ''}`);
+    return findRows(data) ?? asRows(data);
+}
+
+export class SilentExit extends Error {}
+
+function asRows(value) {
+    if (Array.isArray(value)) return value;
+    return findRows(value) ?? [];
+}
+
+function flattenSymbol(row) {
+    if (typeof row === 'string') return { ticker: row };
+    return row && typeof row === 'object' ? row : { valor: row };
+}
+
+function dedupe(rows) {
+    const seen = new Set();
+    return rows.filter((row) => {
+        const key = `${row.fuente}:${row.ticker ?? row.symbol ?? JSON.stringify(row)}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
+
+function scoreOf(row) {
+    for (const key of ['score', 'moatScore', 'moat_score', 'puntuacion', 'puntuación']) {
+        if (Number.isFinite(Number(row?.[key]))) return Number(row[key]);
+    }
+    return 0;
+}
+
+function summarize(data) {
+    if (!data || typeof data !== 'object') return cellText(data);
+    const parts = ['estado', 'status', 'version', 'build']
+        .filter((k) => data[k] !== undefined)
+        .map((k) => `${k}=${data[k]}`);
+    if (data.user?.email) parts.push(`usuario=${data.user.email}`);
+    return parts.join(' ') || 'respuesta recibida';
+}
+
+function safeJson(text) {
+    try {
+        return JSON.parse(text);
+    } catch {
+        return null;
+    }
+}

@@ -855,6 +855,9 @@ class ChatResponse(BaseModel):
     confidence: float = Field(default=0, ge=0, le=1)
     insufficient_data: bool = False
     llm_trace: dict = Field(default_factory=dict)
+    # Traza de herramientas (estilo ROIC): que se llamo, con que argumentos
+    # resumidos y que salio. Lista corta y legible para el panel del Cerebro.
+    tool_trace: list[dict] = Field(default_factory=list)
     # Eco del contexto de página resuelto en servidor (pastilla "Viendo X").
     context: dict | None = None
 

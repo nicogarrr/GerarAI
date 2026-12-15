@@ -389,6 +389,27 @@ def public_client_ip(request: Request, settings) -> str:
         return peer
 
 
+async def record_public_api_hit(bucket: str) -> tuple[int, int]:
+    """Un hit de la API publica v1 en su cubo (clave o IP) y (cuenta, retry).
+
+    Misma ventana deslizante Redis/local y mismo fail-closed en produccion
+    que el limite principal; el llamante decide el limite y el 429 con el
+    envoltorio de error publico. Sin limite activado no cuenta.
+    """
+    settings = get_settings()
+    if not settings.rate_limit_enabled:
+        return 0, WINDOW_SECONDS
+    digest = hashlib.sha256(f"public-api:{bucket}".encode()).hexdigest()
+    return await _record_hit(
+        f"cavaai:rate:{digest}",
+        window_seconds=WINDOW_SECONDS,
+        use_redis=not settings.is_local_environment,
+        redis_url=settings.redis_url,
+        degrade_to_local=not settings.is_production,
+        log_label="public-api",
+    )
+
+
 async def enforce_public_ip_rate_limit(request: Request) -> None:
     """Limite por IP para rutas publicas sin identidad (feed ICS).
 

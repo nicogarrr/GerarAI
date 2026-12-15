@@ -46,6 +46,7 @@ export const KNOWN_ROUTE_PATTERNS: readonly string[] = [
     '/demo',
     '/discover',
     '/ejemplo',
+    '/empresa/[ticker]',
     '/en',
     '/estado',
     '/export',

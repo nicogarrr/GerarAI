@@ -155,7 +155,12 @@
     "range52wShortSessions": "No se pudo verificar la cobertura de 52 semanas ({sessions} cierres guardados).",
     "thesisCoverageTotal": " · {total} en la watchlist",
     "sessionAge": "hace {days} d",
-    "staleList": "No se pudo actualizar tu lista: estás viendo la última versión leída."
+    "staleList": "No se pudo actualizar tu lista: estás viendo la última versión leída.",
+    "columns": {
+      "title": "Columnas",
+      "hint": "Se guarda en este navegador y en el enlace de la vista.",
+      "reset": "Mostrar todas"
+    }
   },
   "dca": {
     "engine": {

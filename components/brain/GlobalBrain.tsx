@@ -6,6 +6,7 @@ import { useT } from '@/lib/i18n/client';
 import { usePathname } from 'next/navigation';
 import { brainStorageKey, restoreConversation, serializeConversation, type StoredBrainMessage } from '@/lib/brain/conversation';
 import { BRAIN_LIBRARY_CONTEXT_ID, markBrainReady, normalizeBrainOpen, takeBrainOpen, clearBrainOpen, type OpenBrainDetail, knowledgeHandoff, readLibraryContext, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
+import { peekSignupIntent, takeSignupIntent } from '@/lib/auth/signup-intent';
 import type { BrainMessage } from './GlobalBrainPanel';
 import { isHistoryTurn } from '@/lib/brain/history';
 import type { AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
@@ -168,7 +169,16 @@ function UserBrain({ userId }: GlobalBrainProps) {
         queueMicrotask(() => {
             if (!active) return;
             const pending = takeBrainOpen(userId, pathname);
-            if (pending !== undefined && seq === openSeqRef.current) openWithDetail(pending);
+            if (pending !== undefined && seq === openSeqRef.current) { openWithDetail(pending); return; }
+            // Intención previa al registro: al llegar a la ruta pedida
+            // antes del alta, la pregunta queda como borrador (sin
+            // enviarse sola) y la intención se consume una sola vez.
+            const intent = peekSignupIntent();
+            if (intent?.prompt && seq === openSeqRef.current
+                && pathname === intent.next.split(/[?#]/)[0]) {
+                takeSignupIntent();
+                openWithDetail({ question: intent.prompt });
+            }
         });
         return () => { active = false; };
     }, [pathname, userId, openWithDetail]);

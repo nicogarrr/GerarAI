@@ -258,6 +258,7 @@
     "ecbSince": "En vigor desde el {date}",
     "ecbUnavailable": "Sin datos del BCE ahora mismo. No se muestra ninguna cifra.",
     "ecbNoValue": "El BCE no publica valor para esta serie. No se muestra ninguna cifra.",
+    "ecbDfr": "Tipo de la facilidad de depósito",
     "ecbMro": "Tipo de las operaciones principales de financiación",
     "ecbEuribor": "Euribor a 3 meses (media mensual)",
     "ecbYield": "Rendimiento del bono soberano AAA del euro a 10 años",

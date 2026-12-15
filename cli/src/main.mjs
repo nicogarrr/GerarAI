@@ -1,0 +1,141 @@
+import { createInterface } from 'node:readline';
+import { CliError, createClient } from './client.mjs';
+import { COMMANDS, SilentExit } from './commands.mjs';
+import { loadConfig, trimSlash } from './config.mjs';
+
+export const VERSION = '0.1.0';
+
+export const HELP = `gerarai ${VERSION} — CLI de GerarAI (https://gerarai.es)
+
+Uso: gerarai <comando> [argumentos] [--json] [--base-url <url>] [--timeout <s>]
+
+Cuenta y configuración
+  login [--email <correo>]      Inicia sesión (contraseña por terminal oculta)
+  logout                        Cierra sesión y borra la cookie guardada
+  whoami                        Usuario de la sesión activa
+  key set <clave>|show|clear    API key (se envía como Bearer; ver README)
+  config show                   Configuración efectiva (~/.config/gerarai)
+  config set base-url <url>     Cambia la URL base (defecto https://gerarai.es)
+  doctor                        Salud del servidor, backend y sesión
+
+Datos (requieren sesión)
+  search [texto] [--limit N]    Populares + cartera + watchlist, filtrados
+  company <ticker>              Cotización extendida + resumen de valoración
+  valuation <ticker...>         Resúmenes de valoración
+  compare <ticker> <ticker...>  Valoración lado a lado
+  thesis <ticker> [--out f.md]  Memo de tesis publicado (Markdown)
+  moat [ticker] [--sector S] [--min-confidence N] [--limit N] [--csv]
+  screener [--sector S] [--min-confidence N] [--min-score N] [--sort campo] [--limit N]
+  news <ticker> [--days 1-30]   Novedades de la empresa
+  watchlist [--limit N]         Tu watchlist
+  portfolio                     Resumen de tu cartera
+  alerts                        Alertas y canales de entrega
+
+Opciones globales: --json (salida JSON), --help, --version
+Entorno: GERARAI_BASE_URL, GERARAI_API_KEY, GERARAI_SESSION_COOKIE, GERARAI_CONFIG
+Ejemplos:
+  gerarai login --email tu@correo.es
+  gerarai valuation NVDA MSFT --json
+  gerarai compare NVDA MSFT GOOGL
+  gerarai thesis NVDA --out tesis-nvda.md
+  gerarai screener --sector Technology --limit 10`;
+
+/** Separa argumentos posicionales y flags --nombre [valor]. */
+export function parseArgs(argv) {
+    const args = [];
+    const flags = {};
+    for (let i = 0; i < argv.length; i += 1) {
+        const token = argv[i];
+        if (token.startsWith('--')) {
+            const [name, inline] = token.slice(2).split('=', 2);
+            if (inline !== undefined) flags[name] = inline;
+            else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
+            else flags[name] = true;
+        } else {
+            args.push(token);
+        }
+    }
+    return { args, flags };
+}
+
+async function prompt(question) {
+    const rl = createInterface({ input: process.stdin, output: process.stderr });
+    try {
+        return (await new Promise((resolve) => rl.question(question, resolve))).trim();
+    } finally {
+        rl.close();
+    }
+}
+
+/** Contraseña sin eco en terminal; en pipe lee una línea. */
+async function promptSecret(question) {
+    if (!process.stdin.isTTY) return prompt(question);
+    process.stderr.write(question);
+    return new Promise((resolve) => {
+        const stdin = process.stdin;
+        stdin.setRawMode(true);
+        stdin.resume();
+        stdin.setEncoding('utf8');
+        let value = '';
+        const onData = (chunk) => {
+            for (const char of chunk) {
+                if (char === '\r' || char === '\n') {
+                    stdin.setRawMode(false);
+                    stdin.pause();
+                    stdin.removeListener('data', onData);
+                    process.stderr.write('\n');
+                    resolve(value);
+                    return;
+                }
+                if (char === '\u0003') process.exit(130);
+                if (char === '\u007f') value = value.slice(0, -1);
+                else value += char;
+            }
+        };
+        stdin.on('data', onData);
+    });
+}
+
+export async function run(argv, { env = process.env, out = console.log, err = console.error, fetchImpl } = {}) {
+    const { args, flags } = parseArgs(argv);
+    const [command, ...rest] = args;
+    if (!command || flags.help || command === 'help') {
+        out(HELP);
+        return 0;
+    }
+    if (flags.version || command === 'version') {
+        out(VERSION);
+        return 0;
+    }
+    const handler = COMMANDS[command];
+    if (!handler) {
+        err(`Comando desconocido: ${command}\n\n${HELP}`);
+        return 2;
+    }
+    try {
+        const config = loadConfig(env);
+        if (flags['base-url']) config.baseUrl = trimSlash(flags['base-url']);
+        const timeoutMs = flags.timeout ? Number(flags.timeout) * 1000 : 30_000;
+        if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new CliError('--timeout debe ser segundos > 0.');
+        const ctx = {
+            config,
+            env,
+            json: Boolean(flags.json),
+            out,
+            prompt,
+            promptSecret,
+            client: createClient(config, { timeoutMs, ...(fetchImpl ? { fetchImpl } : {}) }),
+        };
+        await handler(ctx, rest, flags);
+        return process.exitCode ?? 0;
+    } catch (error) {
+        if (error instanceof SilentExit) return 0;
+        if (error instanceof CliError) {
+            err(`Error: ${error.message}`);
+            if (error.hint) err(`  → ${error.hint}`);
+            return 1;
+        }
+        err(`Error inesperado: ${error?.message ?? error}`);
+        return 1;
+    }
+}

@@ -699,5 +699,29 @@
     "dilutedSharesNote": "Según la cuenta de resultados del 10-K presentado el {date}, ejercicio {start} – {end}. El 10-K las publica en millones; es la cifra que corresponde a un valor por acción.",
     "sharesValue": "{value} acciones",
     "dcfNote": "Si este FCF entrara en un DCF, el valor terminal crecería el FCF del último año explícito al crecimiento terminal (TV = FCF_n·(1+g)/(WACC−g)), no al crecimiento de los años explícitos."
+  },
+  "publicCompany": {
+    "metaTitle": "{name} ({ticker}): ventaja competitiva y valoración",
+    "metaDescription": "Ficha pública de {name} ({ticker}) en GerarAI: qué analiza la plataforma sobre su ventaja competitiva, la valoración por escenarios, las fuentes y los riesgos, sin cifras sin fuente.",
+    "badge": "Ficha pública",
+    "intro": "Esta es la ficha pública de {name} ({ticker}). Resume qué analiza GerarAI de la compañía y dónde verlo con fuentes; la ficha completa de investigación, con datos y tesis, vive en el espacio de trabajo con cuenta.",
+    "scopeTitle": "Qué no muestra esta página",
+    "scopeBody": "Sin cuenta no publicamos cotización en tiempo real, valoración ni tesis de {ticker}: son datos que exigen fuente, fecha y supuestos a la vista. Antes que una cifra sin respaldo, esta página declara ese límite.",
+    "analysisTitle": "Qué analiza GerarAI",
+    "moatTitle": "Ventaja competitiva (foso)",
+    "moatBody": "Si la compañía puede defender su rentabilidad frente a la competencia: marca, red, costes de cambio, escala o activos difíciles de replicar, contrastados con evidencia y no con una etiqueta.",
+    "valuationTitle": "Valoración por escenarios",
+    "valuationBody": "Valor por acción en escenarios con supuestos explícitos (crecimiento, márgenes y WACC) y sensibilidad, para ver qué tiene que pasar para que el precio tenga sentido.",
+    "sourcesTitle": "Fuentes primarias",
+    "sourcesBody": "Informes oficiales y documentos de la compañía con fecha, enlazados desde cada afirmación: cada cifra se puede rastrear hasta su documento.",
+    "risksTitle": "Riesgos y cuellos de botella",
+    "risksBody": "Qué puede romper la tesis: competencia, regulación, capacidad, financiación o dependencia de clientes, con hitos que se revisan cuando llega información nueva.",
+    "exampleTitle": "Ejemplo con datos públicos",
+    "exampleBody": "El ejemplo público de Microsoft (MSFT) enseña el formato con cifras oficiales de la SEC, cada una con su fuente y su fecha.",
+    "exampleBodyOwn": "El ejemplo público de esta compañía enseña el formato con cifras oficiales de la SEC, cada una con su fuente y su fecha.",
+    "exampleCta": "Ver el ejemplo público",
+    "othersTitle": "Otras fichas públicas",
+    "ctaBody": "Con cuenta, la ficha completa de {ticker} reúne datos, valoración, tesis y fuentes en un solo sitio.",
+    "disclaimer": "Página informativa sobre el análisis de GerarAI. No es una recomendación de inversión."
   }
 }
