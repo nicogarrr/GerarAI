@@ -8,6 +8,9 @@
     "description": "Objetivo a largo plazo, aportaciones registradas y desviación de la cartera frente a la asignación objetivo."
   },
   "emptyGuide": "Configura tu objetivo a largo plazo: aportación mensual, horizonte y asignación por empresa, sector o clase de activo. Con el plan creado, aquí verás las aportaciones y la desviación de tu cartera frente a ese objetivo.",
+  "emptyStep1": "Decide tu aportación mensual y tu horizonte en años.",
+  "emptyStep2": "Reparte el objetivo entre empresas, sectores o clases de activo.",
+  "emptyStep3": "Cada mes verás el reparto sugerido y cuánto se desvía tu cartera del objetivo.",
   "viewPortfolio": "Ver tu cartera",
   "sections": {
     "goalTitle": "Objetivo y asignación",
