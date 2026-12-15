@@ -174,12 +174,12 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     <table className="w-full min-w-[640px] text-left text-sm">
                         <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
                             <tr>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.quantity')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.value')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.weight')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.unrealized')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.sources')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.quantity')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.value')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.weight')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.unrealized')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.sources')}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -238,12 +238,12 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                             <table className="w-full min-w-[640px] text-left text-sm">
                                 <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
                                     <tr>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.amount')}</th>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.fee')}</th>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.tax')}</th>
-                                        <th className="px-3 py-2">{ti('portfolio.wealth.days')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.amount')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.fee')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.tax')}</th>
+                                        <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.days')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -282,10 +282,10 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     <table className="w-full min-w-[560px] text-left text-sm">
                         <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
                             <tr>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.scenario')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.dividends')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.interest')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.total')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.scenario')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.dividends')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.interest')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.total')}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -323,11 +323,11 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     <table className="w-full min-w-[640px] text-left text-sm">
                         <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
                             <tr>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.date')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.alternative')}</th>
-                                <th className="px-3 py-2">{ti('portfolio.wealth.difference')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.date')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.action')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.ticker')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.alternative')}</th>
+                                <th scope="col" className="px-3 py-2">{ti('portfolio.wealth.difference')}</th>
                             </tr>
                         </thead>
                         <tbody>
