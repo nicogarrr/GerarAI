@@ -398,6 +398,8 @@ export interface TriggeredAlertDelivery {
     /** Nombre de la fuente declarado por el backend; null si no consta. */
     sourceName?: string | null;
     publicSourceHeadline?: string | null;
+    /** Dirección del hecho (positive/negative/neutral/mixed); null si no consta. */
+    impactDirection?: string | null;
     /** Resumen diario con datos reales (solo alert_type=daily_digest); null en filas antiguas sin digest_items. */
     digest?: DailyDigestData | null;
     /** Rareza del movimiento del día frente a su histórico (P9); null si no
@@ -423,6 +425,7 @@ type ResearchAlertRow = {
         anomaly?: unknown;
         grouped_count?: unknown;
         severity_original?: unknown;
+        impact_direction?: unknown;
         source_name?: unknown;
         as_of?: unknown;
         digest_date?: unknown;
@@ -479,6 +482,10 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
             ? row.metadata.source_name.trim()
             : null,
         publicSourceHeadline: row.public_source_headline ?? null,
+        impactDirection: typeof row.metadata?.impact_direction === 'string'
+            && row.metadata.impact_direction.trim()
+            ? row.metadata.impact_direction.trim()
+            : null,
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         anomaly: parseAnomaly(row.metadata?.anomaly),
         groupedCount: typeof row.metadata?.grouped_count === 'number' && row.metadata.grouped_count > 0 ? row.metadata.grouped_count : undefined,
