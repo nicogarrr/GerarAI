@@ -81,3 +81,23 @@ def test_cache_refresco_fallido_conserva_el_dato_anterior():
 def test_with_live_intraday_fecha_invalida_devuelve_el_payload_intacto():
     payload = {"as_of": "no-es-fecha", "status": "ok"}
     assert mt.with_live_intraday(payload, datetime(2026, 10, 12, 20, 30, tzinfo=UTC)) == payload
+
+
+def test_compute_themes_parsea_cada_simbolo_una_sola_vez(monkeypatch):
+    # Rendimiento /temas: la sesión de referencia y las rentabilidades
+    # comparten el parseo de velas; antes cada símbolo se parseaba dos veces.
+    llamadas = []
+    original = mt._bars
+
+    def contando(candles, as_of=None):
+        llamadas.append(1)
+        return original(candles, as_of)
+
+    monkeypatch.setattr(mt, "_bars", contando)
+    candles = {
+        sym: {"s": "ok", "t": [1_767_139_200, 1_790_812_800, 1_793_491_200], "c": [100.0, 105.0, 110.0]}
+        for sym in mt.all_symbols()
+    }
+    out = mt.compute_themes(candles, generated_at=datetime(2026, 12, 1, tzinfo=UTC))
+    assert out["symbols_with_data"] == len(candles)
+    assert len(llamadas) == len(candles)
