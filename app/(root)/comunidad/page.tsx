@@ -58,9 +58,12 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('nav.items.comunidad'), robots: { index: false, follow: false } };
 }
 
-export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[] }> }) {
+export default async function CommunityHubPage({ searchParams }: { searchParams: Promise<{ tesis?: string | string[]; leer?: string | string[] }> }) {
   const tesisQuery = (await searchParams).tesis;
   const tesisSearch = (Array.isArray(tesisQuery) ? tesisQuery[0] : tesisQuery)?.slice(0, 120) ?? '';
+  const leerQuery = (await searchParams).leer;
+  const leerId = Number(Array.isArray(leerQuery) ? leerQuery[0] : leerQuery);
+  const selectedThesisId = Number.isInteger(leerId) && leerId > 0 ? leerId : undefined;
   const { id: userId, username } = await requireAuthenticatedUser();
   const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
@@ -195,7 +198,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           Comunidad del lateral (antes solo se llegaba por el menú). */}
       <HubChildren hubHref="/comunidad" compact />
 
-      <CommunityTheses query={tesisSearch} />
+      <CommunityTheses query={tesisSearch} selectedId={selectedThesisId} />
 
       <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
