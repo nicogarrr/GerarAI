@@ -118,7 +118,10 @@ export function FairValueLine({
     if (signals === null) return <span className="text-xs text-gray-500">…</span>;
     if (failed) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.signalsUnavailableTitle')}>{ti('portfolio.holdingSignals.signalsUnavailable')}</span>;
     const fair = signals.fairValues[symbol.toUpperCase()];
-    if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')}>{ti('portfolio.holdingSignals.noFairValue')}</span>;
+    // Sin valor justo: guion discreto en la columna ya etiquetada; el
+    // motivo (sin tesis publicada ni valoración del motor) va en el
+    // título/aria, no repetido como texto en cada fila.
+    if (!fair) return <span className="text-xs text-gray-500" title={ti('portfolio.holdingSignals.noFairValueTitle')} aria-label={ti('portfolio.holdingSignals.noFairValueTitle')}>—</span>;
     const gap = fairValueGapPercent(price, priceCurrency, fair);
     const plausibility = fair.plausibilityWarning;
     const ratio = (value: number) => f.formatNumber(value, { maximumFractionDigits: 2 });

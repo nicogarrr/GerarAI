@@ -551,20 +551,10 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
                         <Stream promise={forecast} render={(result) => result.value ? (
                             <>
-                                {/* Aviso de cobertura en el titular (A12-vivo): en
-                                    producción la previsión solo cubría el 8,9 % de
-                                    la cartera (solo UBER) y el resto no entraba
-                                    en el cálculo, pero la pestaña mostraba
-                                    «Valoración de la cartera actual» con cifras
-                                    grandes como si fuera toda la cartera. Por
-                                    debajo de la mitad, aviso en rojo con el %
-                                    cubierto; el detalle de excluidas ya vive en
-                                    PortfolioForecast. */}
-                                {result.value.portfolio && result.value.portfolio.covered_weight !== null && result.value.portfolio.covered_weight < 50 ? (
-                                    <p className="mb-3 rounded-lg border border-red-900/70 bg-red-950/30 p-3 text-sm text-red-200" role="status">
-                                        {ti('portfolio.tabs.forecastLowCoverage', { pct: f.formatPercent(result.value.portfolio.covered_weight, { digits: 1 }) })}
-                                    </p>
-                                ) : null}
+                                {/* Cobertura declarada una sola vez, en la
+                                    descripción del panel de previsión (con las
+                                    excluidas y su motivo debajo): sin banner
+                                    rojo/amarillo repetido encima. */}
                                 <PortfolioForecast forecast={result.value} ti={ti} f={f} />
                             </>
                         ) : (

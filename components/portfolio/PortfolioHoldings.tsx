@@ -9,6 +9,7 @@ import { useT, useLocale, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import { t } from '@/lib/i18n/t';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { InfoTip } from '@/components/ui/info-tip';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
@@ -627,10 +628,13 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             {ti('portfolio.holdings.pnlNote', { currency: cashCurrency })}
           </p>
           {coverage && coverage.total > 0 ? (
-            <p className="text-sm font-normal text-gray-500" data-testid="fair-value-coverage">
-              {signals.fairValuesFailed
-                ? ti('portfolio.holdings.fairValueCoverageFailed')
-                : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })}
+            <p className="flex items-center gap-1 text-sm font-normal text-gray-500" data-testid="fair-value-coverage">
+              <span>
+                {signals.fairValuesFailed
+                  ? ti('portfolio.holdings.fairValueCoverageFailed')
+                  : ti('portfolio.holdings.fairValueCoverage', { withFair: coverage.withFairValue, total: coverage.total })}
+              </span>
+              <InfoTip label={ti('portfolio.holdings.colFairValue')}><p>{ti('portfolio.holdings.fairValueCoverageHelp')}</p></InfoTip>
             </p>
           ) : null}
         </div>
