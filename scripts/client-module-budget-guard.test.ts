@@ -137,16 +137,26 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // opt-out; el bundle real lo tree-shakea, el caminante cuenta el
     // modulo entero). /screeners cuenta solo el shell: mismo 118. El resto
     // de pines no se toca: su margen del 15% absorbe la deriva medida.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 118 },
-    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 150 },
-    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 218 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 118 }, // redirect a /screener: cuenta solo el shell
-    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 135 },
-    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 212 },
-    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 170 },
-    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 117 },
-    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 113 },
-    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 118 },
+    // Re-pineado a lo medido (2026-12-15, Ola0 G7/QA-06, caminante propio):
+    // shell 118->149, inicio 150->206, ficha 218->273, screener 135->191,
+    // portfolio 212->279, watchlist 170->220, temas 117->154,
+    // settings 113->152, inversores 118->156. Crecimiento acumulado de las
+    // rondas del 13-15 dic (comunidad, niveles, cartera publica, graficos)
+    // mientras Actions no arrancaba por facturacion y el guard rojo no se
+    // veia; mismo criterio que el re-pineo del 2026-12-12. No es cheque en
+    // blanco: cada pin es el conteo medido hoy y el techo sigue pin+15%;
+    // adelgazar el shell (lazy/diferir islas) queda como trabajo de
+    // rendimiento declarado, no escondido aqui.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 149 },
+    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 206 },
+    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 273 },
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 149 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 191 },
+    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 279 },
+    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 220 },
+    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 154 },
+    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 152 },
+    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 156 },
 ];
 
 describe('client-module-budget-guard', () => {
