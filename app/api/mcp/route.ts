@@ -2,6 +2,9 @@ import { NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const RELAY_TIMEOUT_MS = 30_000;
+// Mismo techo que el backend (64 KB): sin el, el relay leia cuerpos sin
+// limite en memoria antes de que el backend pudiera responder 413.
+const MAX_BODY_BYTES = 64 * 1024;
 
 /**
  * Relay del servidor MCP de solo lectura (POST /api/mcp): reenvía la clave
@@ -26,6 +29,28 @@ function methodNotAllowed() {
     );
 }
 
+
+async function readBodyCapped(request: Request): Promise<string | null> {
+    if (!request.body) return '';
+    const reader = request.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BODY_BYTES) {
+            await reader.cancel().catch(() => undefined);
+            return null;
+        }
+        chunks.push(value);
+    }
+    const merged = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { merged.set(chunk, offset); offset += chunk.byteLength; }
+    return new TextDecoder().decode(merged);
+}
+
 export async function POST(request: Request) {
     const headers: Record<string, string> = {
         Accept: 'application/json',
@@ -42,8 +67,21 @@ export async function POST(request: Request) {
         .pop()
         ?.trim();
     if (forwarded) headers['X-Forwarded-For'] = forwarded;
+    const declared = Number(request.headers.get('content-length') ?? 0);
+    if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+        return NextResponse.json(
+            { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Cuerpo demasiado grande' } },
+            { status: 413, headers: { 'Cache-Control': 'no-store' } },
+        );
+    }
     try {
-        const body = await request.text();
+        const body = await readBodyCapped(request);
+        if (body === null) {
+            return NextResponse.json(
+                { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Cuerpo demasiado grande' } },
+                { status: 413, headers: { 'Cache-Control': 'no-store' } },
+            );
+        }
         const upstream = await fetch(`${BACKEND_URL}/api/mcp`, {
             method: 'POST',
             headers,
