@@ -26,6 +26,9 @@ import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
 import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, ONBOARDING_RESHOW_PARAM, serverOnboardingComplete } from '@/lib/home/onboarding-completion';
+// Selector de nivel del onboarding: chunk propio, solo se descarga si
+// «Primeros pasos» tiene que ofrecer la elección (primer uso).
+const ExperienceModeForm = dynamic(() => import('@/components/settings/ExperienceModeForm'), { ssr: false });
 import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
@@ -64,6 +67,10 @@ interface PersonalizedOverviewProps {
     earningsCalendar?: Promise<FollowedEarningsCalendar | null>;
     /** Inicio configurable guardado en la cuenta (spec); null = por defecto. */
     initialLayout?: string | null;
+    /** ¿Ya eligió nivel de detalle (Simple/Intermedio/Experto) en la
+     *  cuenta o en este navegador? Si no, «Primeros pasos» le ofrece
+     *  elegirlo en el primer uso; si sí, no se le vuelve a preguntar. */
+    experienceChosen?: boolean;
     /** Noticias de la cartera: último bloque por defecto, configurable. */
     news?: ReactNode;
 }
@@ -125,6 +132,9 @@ interface OnboardingStepsProps {
     readingsPending?: boolean;
     /** Solo cuando alguna lectura de los pasos falló: reintenta solo esas. */
     onRetryFailedReads?: () => void;
+    /** Sin elección de nivel de detalle: el selector va primero en la
+     *  tarjeta, antes del siguiente paso de la puesta en marcha. */
+    experienceChosen?: boolean;
 }
 
 /**
@@ -147,6 +157,7 @@ function OnboardingSteps({
     visited,
     readingsPending = false,
     onRetryFailedReads,
+    experienceChosen = true,
 }: OnboardingStepsProps) {
     const t = useT();
     const stepClass = 'flex min-h-[44px] items-start gap-3 rounded-lg border border-gray-700/40 bg-surface-2 p-3';
@@ -380,6 +391,11 @@ function OnboardingSteps({
                 // esta tarjeta es lo primero que se lee. Reintenta solo las
                 // lecturas que fallaron, no todo el inicio.
                 <button type="button" onClick={onRetryFailedReads} className="mt-2 inline-flex min-h-11 min-w-11 items-center justify-center text-sm text-teal-300 underline hover:text-teal-200">{t('common.actions.retry')}</button>
+            ) : null}
+            {!experienceChosen ? (
+                <div className="mt-4 min-w-0 rounded-lg border border-gray-700/60 bg-surface-2 p-3">
+                    <ExperienceModeForm initial={null} variant="onboarding" />
+                </div>
             ) : null}
             {next ? (
                 <div className="mt-4 rounded-lg border border-teal-500/30 bg-teal-500/5 p-3">
@@ -937,7 +953,7 @@ export default function PersonalizedOverview(props: PersonalizedOverviewProps) {
     return <PersonalizedOverviewForUser key={props.userId} {...props} />;
 }
 
-function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, news }: PersonalizedOverviewProps) {
+function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earningsCalendar, initialLayout, experienceChosen, news }: PersonalizedOverviewProps) {
     const t = useT();
     // Cifras y fechas con el formato del idioma elegido (antes siempre es-ES).
     const { formatDate, formatUserDateTime, formatMarketDate, formatMoney, formatNumber, formatPercent, formatPrice } = useFormat();
@@ -1358,6 +1374,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             visited={visited}
             readingsPending={portfolioLoading || watchlistLoading || alertsLoading || thesisTickers === undefined}
             onRetryFailedReads={stepsFailedReads ? retryFailedSteps : undefined}
+            experienceChosen={experienceChosen}
         />
     );
 
