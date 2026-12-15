@@ -28,6 +28,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
+from app.core.i18n import current_language_is_english
 from app.models import (
     CommunityProfile,
     Company,
@@ -46,6 +47,7 @@ from app.models import (
 )
 from app.services import thesis_comments as _comments
 from app.services import thesis_votes as _votes
+from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title
 from app.services.thesis_votes import VoteError, votable_thesis
 
 MAX_COLLECTIONS = 20
@@ -80,7 +82,7 @@ def _identity(db: Session) -> tuple[int, str]:
 def _thesis(db: Session, ticker: str) -> ThesisVersion:
     thesis = votable_thesis(db, ticker)
     if thesis is None:
-        raise SocialError(404, "No hay tesis publicada.")
+        raise SocialError(404, message("No hay tesis publicada.", "No thesis has been published."))
     return thesis
 
 
@@ -102,23 +104,32 @@ def _company_id_of_ticker(db: Session, ticker: str) -> int:
         .execution_options(include_all_tenants=True)
     )
     if company is None:
-        raise SocialError(404, "No hay tesis publicada.")
+        raise SocialError(404, message("No hay tesis publicada.", "No thesis has been published."))
     return company.id
 
 
 def _clean_text(value: object, *, max_len: int, label: str, required: bool = True) -> str:
     if not isinstance(value, str):
-        raise SocialError(422, f"{label} debe ser texto.")
+        raise SocialError(422, message(f"{label} debe ser texto.", f"{label} must be text."))
     text = " ".join(value.split())
     if required and not text:
-        raise SocialError(422, f"{label} esta vacio.")
+        raise SocialError(422, message(f"{label} no puede quedar en blanco.", f"{label} cannot be blank."))
     if len(text) > max_len:
-        raise SocialError(422, f"{label}: maximo {max_len} caracteres.")
+        raise SocialError(422, message(
+            f"{label}: máximo {max_len} caracteres.",
+            f"{label}: up to {max_len} characters.",
+        ))
     if _comments._EMAIL_RE.search(text) or _comments._IBAN_RE.search(text) \
             or _comments._PHONE_RE.search(text):
-        raise SocialError(422, "Sin datos personales (correo, telefono o IBAN).")
+        raise SocialError(422, message(
+            "No incluyas datos personales (correo, teléfono o IBAN).",
+            "Do not include personal data (email, phone number or IBAN).",
+        ))
     if _comments._PROMISE_RE.search(text):
-        raise SocialError(422, "Sin promesas de rentabilidad: comparte tu razonamiento.")
+        raise SocialError(422, message(
+            "Comparte tu razonamiento sin prometer rentabilidad.",
+            "Share your reasoning without promising returns.",
+        ))
     return text
 
 
@@ -182,12 +193,17 @@ def list_collections(db: Session) -> dict:
 def create_collection(db: Session, name: object, description: object = "",
                       visibility: object = "private") -> dict:
     tenant_id, user_id = _identity(db)
-    clean_name = _clean_text(name, max_len=80, label="El nombre de la coleccion")
-    clean_desc = _clean_text(description or "", max_len=280, label="La descripcion", required=False)
+    clean_name = _clean_text(name, max_len=80,
+                             label=message("El nombre de la colección", "The collection name"))
+    clean_desc = _clean_text(description or "", max_len=280,
+                             label=message("La descripción", "The description"), required=False)
     if visibility not in ("private", "public"):
-        raise SocialError(422, "Visibilidad no valida.")
+        raise SocialError(422, message("Visibilidad no válida.", "Invalid visibility setting."))
     if len(_own_collections(db, tenant_id, user_id)) >= MAX_COLLECTIONS:
-        raise SocialError(429, f"Maximo {MAX_COLLECTIONS} colecciones.")
+        raise SocialError(429, message(
+            f"Máximo {MAX_COLLECTIONS} colecciones.",
+            f"Up to {MAX_COLLECTIONS} collections.",
+        ))
     row = ThesisCollection(
         user_id=user_id, name=clean_name, description=clean_desc,
         visibility=visibility, author_username=db.info.get("username"),
@@ -197,7 +213,10 @@ def create_collection(db: Session, name: object, description: object = "",
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise SocialError(409, "Ya tienes una coleccion con ese nombre.") from None
+        raise SocialError(409, message(
+            "Ya tienes una colección con ese nombre.",
+            "You already have a collection with that name.",
+        )) from None
     return _collection_out(db, row, mine=True)
 
 
@@ -210,7 +229,7 @@ def _own_collection(db: Session, collection_id: int, tenant_id: int, user_id: st
         ).execution_options(include_all_tenants=True)
     )
     if row is None:
-        raise SocialError(404, "Coleccion no encontrada.")
+        raise SocialError(404, message("Colección no encontrada.", "Collection not found."))
     return row
 
 
@@ -244,7 +263,10 @@ def add_to_collection(db: Session, ticker: str, collection_id: int) -> dict:
             .execution_options(include_all_tenants=True)
         ) or 0
         if count >= MAX_ITEMS_PER_COLLECTION:
-            raise SocialError(429, f"Maximo {MAX_ITEMS_PER_COLLECTION} tesis por coleccion.")
+            raise SocialError(429, message(
+                f"Máximo {MAX_ITEMS_PER_COLLECTION} tesis por colección.",
+                f"Up to {MAX_ITEMS_PER_COLLECTION} theses per collection.",
+            ))
         db.add(ThesisCollectionItem(
             user_id=user_id, collection_id=collection.id, company_id=thesis.company_id,
             thesis_version_id=thesis.id, saved_version=thesis.version,
@@ -293,7 +315,10 @@ def subscribe(db: Session, ticker: str) -> dict:
             ).execution_options(include_all_tenants=True)
         ) or 0
         if count >= MAX_SUBSCRIPTIONS:
-            raise SocialError(429, f"Maximo {MAX_SUBSCRIPTIONS} tesis seguidas.")
+            raise SocialError(429, message(
+                f"Puedes seguir hasta {MAX_SUBSCRIPTIONS} tesis.",
+                f"You can follow up to {MAX_SUBSCRIPTIONS} theses.",
+            ))
         db.add(ThesisSubscription(
             user_id=user_id, company_id=thesis.company_id,
             baseline_thesis_version_id=thesis.id, baseline_version=thesis.version,
@@ -388,7 +413,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
         _notify(
             db, user_id, kind="thesis_update",
             dedup_key=f"thesis_update:{newest.id}",
-            title=f"Nueva version de la tesis de {ticker} (v{newest.version})",
+            title=notice_title("thesis_update", ticker, version=newest.version),
             company_id=sub.company_id, thesis_version_id=newest.id,
         )
         sub.last_notified_thesis_version_id = newest.id
@@ -423,8 +448,8 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
                 _notify(
                     db, user_id, kind="author_thesis",
                     dedup_key=f"author_thesis:{thesis.id}",
-                    title=(f"@{profile.username} publico la tesis de "
-                           f"{ticker} (v{thesis.version})"),
+                    title=notice_title("author_thesis", ticker, author=profile.username,
+                                       version=thesis.version),
                     company_id=thesis.company_id,
                     thesis_version_id=thesis.id,
                 )
@@ -443,7 +468,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
             _notify(
                 db, user_id, kind="author_comment",
                 dedup_key=f"author_comment:{comment.id}",
-                title=f"{comment.author_username or 'Un inversor que sigues'} comento la tesis de {ticker}",
+                title=notice_title("author_comment", ticker, author=comment.author_username),
                 body=comment.body[:500], company_id=comment.company_id,
                 thesis_version_id=comment.thesis_version_id,
             )
@@ -462,8 +487,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
             _notify(
                 db, user_id, kind="author_forum_post",
                 dedup_key=f"author_forum_post:{post.id}",
-                title=(f"@{post.author_username} escribio en el foro "
-                       f"de {ticker}"),
+                title=notice_title("author_forum_post", ticker, author=post.author_username),
                 body=post.body[:500], company_id=post.company_id,
             )
 
@@ -488,8 +512,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
         _notify(
             db, user_id, kind="forum_reply",
             dedup_key=f"forum_reply:{reply.id}",
-            title=(f"@{reply.author_username} respondio a tu mensaje "
-                   f"en el foro de {ticker}"),
+            title=notice_title("forum_reply", ticker, author=reply.author_username),
             body=reply.body[:500], company_id=reply.company_id,
         )
 
@@ -507,7 +530,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
         _notify(
             db, user_id, kind="proposal_received",
             dedup_key=f"proposal_received:{proposal.id}",
-            title=f"Propuesta de mejora para la tesis de {ticker}",
+            title=notice_title("proposal_received", ticker),
             body=proposal.title[:500], company_id=proposal.company_id,
             thesis_version_id=proposal.thesis_version_id,
         )
@@ -524,11 +547,10 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
     ).all()
     for proposal in decided:
         ticker = _ticker_of(db, proposal.company_id)
-        verb = "aceptada" if proposal.status == "accepted" else "rechazada"
         _notify(
             db, user_id, kind="proposal_decided",
             dedup_key=f"proposal_decided:{proposal.id}:{proposal.status}",
-            title=f"Tu propuesta para {ticker} fue {verb}",
+            title=notice_title("proposal_decided", ticker, status=proposal.status),
             body=(proposal.decision_note or proposal.title)[:500],
             company_id=proposal.company_id, thesis_version_id=proposal.thesis_version_id,
         )
@@ -558,8 +580,13 @@ def list_notifications(db: Session) -> dict:
     ) or 0
     notifications = []
     scrubbed = False
+    english = current_language_is_english()
     for row in rows:
         title, body = row.title, row.body
+        ticker = _ticker_of(db, row.company_id) if row.company_id else None
+        # Solo hechos comprobados abajo. Nunca extraer el alias de un texto
+        # antiguo, ni traducir el comentario o la nota del usuario.
+        display = None
         if row.kind in ("thesis_update", "author_thesis"):
             # El resumen vive en el lector, no en una notificación persistida.
             # ON DELETE SET NULL también rompe el vínculo con el autor.
@@ -576,6 +603,8 @@ def list_notifications(db: Session) -> dict:
                 if comment_id.isdigit() else None
             if comment is None or comment.status != "visible":
                 title, body = "Un comentario que seguías ya no está disponible", ""
+            elif ticker:
+                display = notice_title(row.kind, ticker, author=comment.author_username, english=english)
         elif row.kind in ("forum_reply", "author_forum_post") \
                 and ":" in row.dedup_key:
             post_id = row.dedup_key.split(":", 1)[1]
@@ -584,6 +613,8 @@ def list_notifications(db: Session) -> dict:
                 if post_id.isdigit() else None
             if post is None or post.status != "visible":
                 title, body = "Un mensaje del foro ya no está disponible", ""
+            elif ticker:
+                display = notice_title(row.kind, ticker, author=post.author_username, english=english)
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
             version = db.get(ThesisVersion, row.thesis_version_id,
@@ -601,6 +632,11 @@ def list_notifications(db: Session) -> dict:
                 # Un alias más corto no confirma el anterior (@ana ≠ @ana_123).
                 if profile is None or not title.startswith(f"@{profile.username} "):
                     title, body = "Una tesis que seguías ya no está publicada", ""
+                elif ticker:
+                    display = notice_title(row.kind, ticker, author=profile.username,
+                                           version=version.version, english=english)
+            elif ticker:
+                display = notice_title(row.kind, ticker, version=version.version, english=english)
         elif row.kind in ("proposal_received", "proposal_decided") \
                 and ":" in row.dedup_key:
             # La propuesta (o la cuenta que la decidio) puede haber
@@ -615,14 +651,19 @@ def list_notifications(db: Session) -> dict:
                 and proposal.status not in ("accepted", "rejected")
             ):
                 title, body = "Una propuesta ya no está disponible", ""
+            elif ticker:
+                display = notice_title(row.kind, ticker, status=proposal.status, english=english)
         if (title, body) != (row.title, row.body):
             # Purga tambien la copia persistida: enmascarar solo al leer
             # dejaba el texto moderado/borrado en DB, export y backups.
             row.title, row.body = title, body
             scrubbed = True
+        # Un aviso ya retirado no recupera datos aunque vuelva a abrirse el perfil.
+        if title in UNAVAILABLE:
+            display = UNAVAILABLE[title] if english else title
         notifications.append({
-            "id": row.id, "kind": row.kind, "title": title, "body": body,
-            "ticker": _ticker_of(db, row.company_id) if row.company_id else None,
+            "id": row.id, "kind": row.kind, "title": display or title, "body": body,
+            "ticker": ticker,
             "thesis_version_id": row.thesis_version_id,
             "read": row.read_at is not None, "created_at": row.created_at,
         })
@@ -670,16 +711,23 @@ def fork_thesis(db: Session, ticker: str) -> dict:
         ).execution_options(include_all_tenants=True)
     ) or 0
     if today >= MAX_FORKS_PER_DAY:
-        raise SocialError(429, "Demasiados forks hoy.")
+        raise SocialError(429, message(
+            "Has alcanzado el límite diario de copias de tesis.",
+            "You have reached the daily limit for copying theses.",
+        ))
     own_max = db.scalar(
         select(func.max(ThesisVersion.version)).where(
             ThesisVersion.tenant_id == tenant_id,
             ThesisVersion.company_id == source.company_id,
         ).execution_options(include_all_tenants=True)
     ) or 0
-    note = (f"> Fork de la tesis publicada v{source.version} de "
-            f"{_ticker_of(db, source.company_id)}: borrador propio editable, "
-            "sin publicar. Revisa y regenera antes de publicar.\n\n")
+    symbol = _ticker_of(db, source.company_id)
+    note = message(
+        f"> Copia de la tesis publicada v{source.version} de {symbol}. Es tu borrador sin publicar. "
+        "Revísalo y vuelve a generarlo antes de publicar.\n\n",
+        f"> Copy of the published {symbol} thesis (v{source.version}). This is your unpublished draft. "
+        "Review and regenerate it before publishing.\n\n",
+    )
     draft = ThesisVersion(
         company_id=source.company_id, version=int(own_max) + 1, status="draft",
         thesis_markdown=note + (source.thesis_markdown or ""),
@@ -709,7 +757,10 @@ def fork_thesis(db: Session, ticker: str) -> dict:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise SocialError(409, "Ya hiciste fork de esta version.") from None
+        raise SocialError(409, message(
+            "Ya tienes una copia de esta versión.",
+            "You already have a copy of this version.",
+        )) from None
     return {"forked": True, "already": False, "ticker": _ticker_of(db, source.company_id),
             "source_version": source.version, "fork_thesis_version_id": draft.id,
             "fork_version": draft.version, "status": "draft"}
@@ -730,17 +781,24 @@ def create_proposal(db: Session, ticker: str, title: object, body: object,
                     section_key: object = None) -> dict:
     tenant_id, user_id = _identity(db)
     if not db.info.get("username"):
-        raise SocialError(403, "Elige un nombre de usuario para proponer mejoras.")
-    clean_title = _clean_text(title, max_len=120, label="El titulo de la propuesta")
-    clean_body = _clean_text(body, max_len=2000, label="La propuesta")
+        raise SocialError(403, message(
+            "Elige un nombre de usuario para proponer mejoras.",
+            "Choose a username to suggest improvements.",
+        ))
+    clean_title = _clean_text(title, max_len=120,
+                              label=message("El título de la propuesta", "The proposal title"))
+    clean_body = _clean_text(body, max_len=2000, label=message("La propuesta", "The proposal"))
     clean_section = None
     if section_key:
         if not isinstance(section_key, str) or not _SECTION_RE.match(section_key):
-            raise SocialError(422, "Seccion no valida.")
+            raise SocialError(422, message("Sección no válida.", "Invalid section."))
         clean_section = section_key
     thesis = _thesis(db, ticker)
     if thesis.tenant_id is None:
-        raise SocialError(409, "Esta tesis no tiene tenant dueno al que proponer.")
+        raise SocialError(409, message(
+            "Esta tesis no tiene un autor que pueda recibir propuestas.",
+            "This thesis has no author who can receive proposals.",
+        ))
     pending = db.scalar(
         select(ThesisImprovementProposal.id).where(
             ThesisImprovementProposal.tenant_id == tenant_id,
@@ -750,7 +808,10 @@ def create_proposal(db: Session, ticker: str, title: object, body: object,
         ).execution_options(include_all_tenants=True)
     )
     if pending is not None:
-        raise SocialError(409, "Ya tienes una propuesta pendiente en esta version.")
+        raise SocialError(409, message(
+            "Ya tienes una propuesta pendiente en esta versión.",
+            "You already have a pending proposal for this version.",
+        ))
     since = _now() - timedelta(days=1)
     today = db.scalar(
         select(func.count(ThesisImprovementProposal.id)).where(
@@ -760,7 +821,10 @@ def create_proposal(db: Session, ticker: str, title: object, body: object,
         ).execution_options(include_all_tenants=True)
     ) or 0
     if today >= MAX_PROPOSALS_PER_DAY:
-        raise SocialError(429, "Demasiadas propuestas hoy.")
+        raise SocialError(429, message(
+            "Has alcanzado el límite diario de propuestas.",
+            "You have reached the daily proposal limit.",
+        ))
     row = ThesisImprovementProposal(
         user_id=user_id, author_username=db.info.get("username"),
         company_id=thesis.company_id, thesis_version_id=thesis.id,
@@ -775,15 +839,18 @@ def create_proposal(db: Session, ticker: str, title: object, body: object,
 def decide_proposal(db: Session, proposal_id: int, action: object, note: object = "") -> dict:
     tenant_id, _user_id = _identity(db)
     if action not in ("accept", "reject"):
-        raise SocialError(422, "Accion no valida.")
-    clean_note = _clean_text(note or "", max_len=500, label="La nota", required=False)
+        raise SocialError(422, message("Acción no válida.", "Invalid action."))
+    clean_note = _clean_text(note or "", max_len=500, label=message("La nota", "The note"), required=False)
     row = db.get(ThesisImprovementProposal, proposal_id,
                  execution_options={"include_all_tenants": True})
     # Solo el tenant dueno de la tesis decide; para el resto no existe.
     if row is None or row.target_tenant_id != tenant_id:
-        raise SocialError(404, "Propuesta no encontrada.")
+        raise SocialError(404, message("Propuesta no encontrada.", "Proposal not found."))
     if row.status != "pending":
-        raise SocialError(409, "Esta propuesta ya esta decidida.")
+        raise SocialError(409, message(
+            "Esta propuesta ya tiene una decisión.",
+            "A decision has already been made on this proposal.",
+        ))
     row.status = "accepted" if action == "accept" else "rejected"
     row.decision_note = clean_note
     row.decided_at = _now()
@@ -816,9 +883,12 @@ def toggle_comment_like(db: Session, comment_id: int) -> dict:
     comment = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
     mine = comment is not None and comment.tenant_id == tenant_id and comment.user_id == user_id
     if comment is None or comment.status == "removed" or (comment.status == "hidden" and not mine):
-        raise SocialError(404, "Comentario no encontrado.")
+        raise SocialError(404, message("Comentario no encontrado.", "Comment not found."))
     if mine:
-        raise SocialError(422, "No puedes dar like a tu propio comentario.")
+        raise SocialError(422, message(
+            "No puedes marcar «Me gusta» en tu propio comentario.",
+            "You cannot like your own comment.",
+        ))
     existing = db.scalar(
         select(ThesisCommentLike).where(
             ThesisCommentLike.comment_id == comment_id,
