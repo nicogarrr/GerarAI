@@ -508,6 +508,12 @@ export function isNavHubActive(pathname: string, href: string): boolean {
   // encender «Cartera» solo por colgar de su hub en el lateral. Sin pestaña
   // activa es honesto, como en Comunidad o Estrategia.
   if (pathname === '/alerts' || pathname.startsWith('/alerts/')) return false;
+  // Biblioteca (y su Grafo) es destino propio con pestaña en el lateral:
+  // encender «Investigación» en la barra inferior decía estar en otra
+  // pantalla. Sin pestaña activa es honesto, como en Alertas; el lateral
+  // sigue marcando Biblioteca exacta e Investigación como rama.
+  if (pathname === '/knowledge' || pathname.startsWith('/knowledge/')
+    || pathname === '/knowledge-graph' || pathname.startsWith('/knowledge-graph/')) return false;
   if (isNavItemActive(pathname, href)) return true;
   // Solo suprime el hub si la ruta es otra pestaña inferior exacta
   // (/watchlist no enciende «Explorar», su hub de catalogo).

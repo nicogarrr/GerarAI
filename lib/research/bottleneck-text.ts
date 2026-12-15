@@ -12,7 +12,7 @@ const FIXED_EN: Record<string, string> = {
   'Extracción determinista de documentos y titulares almacenados': 'Deterministic extraction from stored documents and headlines',
   'Se requieren al menos dos autores o editores independientes; no implica una recomendación de inversión':
     'At least two independent authors or publishers are required; this is not an investment recommendation',
-  'Candidatos INFERIDOS por un modelo a partir de evidencias almacenadas; son hipótesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca del modelo':
+  'Candidatos INFERIDOS a partir de evidencias almacenadas; son hipótesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca de la inferencia':
     'Candidates INFERRED by a model from stored evidence; they are hypotheses, not facts or recommendations. URLs come from the stored source, never from the model',
   INFERIDO: 'INFERRED',
 };
@@ -40,6 +40,9 @@ function stripModelName(text: string): string {
     .replace(/\b(?:modelo|model)\s*[:=]\s*\S+/gi, 'modelo')
     .replace(/\b(?:gpt|claude|gemini|llama|qwen|deepseek|mistral)[\w.-]*/gi, 'modelo')
     .replace(/del modelo/g, 'inferida')
+    // La nota antigua decía «por un modelo a partir de evidencias»:
+    // sustituir solo «por un modelo» duplicaba «a partir de evidencias».
+    .replace(/por un modelo a partir de evidencias/g, 'a partir de evidencias')
     .replace(/por un modelo/g, 'a partir de las evidencias')
     .replace(/nunca del modelo/g, 'nunca de la inferencia');
 }

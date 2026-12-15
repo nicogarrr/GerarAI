@@ -10,7 +10,7 @@
  */
 
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { DEFAULT_LOCALE, type Locale } from './locale.ts';
+import { DEFAULT_LOCALE, intlLocale, type Locale } from './locale.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { getMessages, isSpanishAreaPending, recoverSpanishArea, type Messages } from './messages/index.ts';
 
@@ -33,7 +33,24 @@ function lookup(dict: Messages, path: string): unknown {
     );
 }
 
-function interpolate(template: string, path: string, vars?: TranslationVars): string {
+// Variables que son identificadores, no cantidades: un año o una versión
+// con separador de miles («2.026», «v1.818») sería un dato distinto.
+const UNGROUPED_VARS = new Set(['year', 'ano', 'version', 'id', 'code', 'codigo', 'zip', 'port', 'puerto']);
+
+function formatVar(locale: Locale, name: string, value: string | number): string {
+  // Conteos enteros con separador de miles del locale («1.151
+  // comprobaciones», «1.818 fragmentos»): la interpolación en crudo
+  // pintaba el número tal cual y cada llamador tenía que acordarse de
+  // formatearlo antes. useGrouping 'always' porque es-ES por defecto no
+  // agrupa las cifras de cuatro dígitos. Los decimales no se tocan: su
+  // precisión la decide el llamador con formatNumber/formatMoney.
+  if (typeof value === 'number' && Number.isInteger(value) && Math.abs(value) >= 1000 && !UNGROUPED_VARS.has(name)) {
+    return new Intl.NumberFormat(intlLocale(locale), { useGrouping: 'always' }).format(value);
+  }
+  return String(value);
+}
+
+function interpolate(locale: Locale, template: string, path: string, vars?: TranslationVars): string {
   // `{var}` y `{{var}}` son el mismo hueco: los diccionarios mezclan ambas
   // escrituras («Ingesta: {9 dic 2026} · {998} fragmentos»
   // en /knowledge, porque `{{date}}` se resolvía como «{9 dic 2026}»).
@@ -48,7 +65,7 @@ function interpolate(template: string, path: string, vars?: TranslationVars): st
       // aria-label, auditoría 15-dic): sin variable se declara ausencia.
       return '—';
     }
-    return String(replacement);
+    return formatVar(locale, name, replacement);
   });
 }
 
@@ -71,7 +88,7 @@ export function translateMessage(locale: Locale, path: string, vars?: Translatio
     }
     return path;
   }
-  return interpolate(value, path, vars);
+  return interpolate(locale, value, path, vars);
 }
 
 /** t() ligada a un locale concreto (la que devuelven getT() y useT()). */

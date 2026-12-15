@@ -623,7 +623,7 @@ export default async function CommunityHubPage() {
         )}
       </details>
 
-      <SharedListsPanel canPublish={publicUsername !== null} />
+      <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 
       {/* Los objetivos financieros viven en Estrategia
           (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}

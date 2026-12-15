@@ -44,12 +44,21 @@ describe('Cuellos de botella en inglés: textos del backend sin castellano', () 
           const en = bottleneckReasoningText(text, 'en');
           expect(en, text).toMatch(/^Model hypothesis, not a fact: /);
           expect(en.replace(who, ''), text).not.toMatch(SPANISH);
-          expect(bottleneckReasoningText(text, 'es')).toBe(text);
+          // En español se retira «del modelo» sin duplicar evidencias.
+          expect(bottleneckReasoningText(text, 'es')).toContain('Hipótesis inferida');
+          expect(bottleneckReasoningText(text, 'es')).not.toContain('del modelo');
         }
       }
     }
     expect(bottleneckReasoningText('Hipótesis del modelo, no un hecho: Una empresa aún sin identificar (N/D) podría resultar afectada por este cuello de botella porque ofrece una alternativa al recurso escaso. Se infiere de las evidencias citadas.', 'en'))
       .toBe('Model hypothesis, not a fact: A company not yet identified (N/A) could be hurt by this bottleneck because it offers an alternative to the scarce resource. Inferred from the cited evidence.');
+  });
+
+  it('la nota antigua no duplica «a partir de evidencias»', () => {
+    const old = 'Candidatos INFERIDOS por un modelo a partir de evidencias almacenadas; son hipótesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca del modelo';
+    const es = bottleneckText(old, 'es');
+    expect(es).not.toContain('a partir de evidencias a partir de evidencias');
+    expect(es).toContain('INFERIDOS a partir de evidencias almacenadas');
   });
 
   it('un texto antiguo o desconocido pasa tal cual', () => {
