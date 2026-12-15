@@ -24,6 +24,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import {
   constituentContribution,
   constituentWeight,
+  m1Window,
   parseThemeOrder,
   sortThemes,
   themeBadge,
@@ -93,12 +94,14 @@ function ThemeCard({
   const first = order === 'ytd' ? theme.ytd : theme.m1;
   const firstLabel = order === 'ytd' ? 'YTD' : '1M';
   const metrics: string[] = [];
-  if (theme.ytd.pct !== null) metrics.push(`YTD ${pct(theme.ytd.pct)}`);
-  if (theme.m1.pct !== null) metrics.push(`1M ${pct(theme.m1.pct)}`);
+  // Cobertura real por métrica: la media es de los valores con dato, no de
+  // toda la cesta; decir «media de {n_total}» con cobertura parcial engaña.
+  if (theme.ytd.pct !== null) metrics.push(`YTD ${pct(theme.ytd.pct)} (${theme.ytd.n}/${theme.n_total})`);
+  if (theme.m1.pct !== null) metrics.push(`1M ${pct(theme.m1.pct)} (${theme.m1.n}/${theme.n_total})`);
   const name = basketName(theme.id, theme.name, t);
   const brainQuestion = t('themes.page.brainQuestion', {
     name,
-    metrics: metrics.length > 0 ? t('themes.page.brainMetrics', { metrics: metrics.join(', '), n: theme.n_total }) : '',
+    metrics: metrics.length > 0 ? t('themes.page.brainMetrics', { metrics: metrics.join(', ') }) : '',
   });
   const rows = [...theme.constituents].sort(
     (x, y) =>
@@ -347,6 +350,7 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
     return <MarketThemesRefreshing />;
   }
 
+  const window1m = m1Window(data);
   const sortedThemes = sortThemes(data.themes, order);
   const { items: themes, page, pages } = paginateThemes(sortedThemes, requestedPage);
 
@@ -400,6 +404,9 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
           {data.as_of
             ? `${t(data.intraday ? 'themes.page.intraday' : 'themes.page.close', { date: fmt.formatMarketDate(data.as_of) })} · ${themeMethodText(data.method, t)}`
             : `${t('themes.page.noDate')} · ${themeMethodText(data.method, t)}`}
+          {window1m
+            ? ` · ${t('themes.page.m1Window', { from: fmt.formatMarketDate(window1m.from), to: fmt.formatMarketDate(window1m.to) })}`
+            : ''}
           {data.status === 'parcial' ? t('themes.page.partial') : ''}
           {data.stale ? t('themes.page.stale') : ''}
         </p>
@@ -409,6 +416,7 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
             <li>{t('themes.page.method.basket')}</li>
             <li>{t('themes.page.method.fixed')}</li>
             <li>{t('themes.page.method.threshold')}</li>
+            <li>{t('themes.page.method.window')}</li>
             <li>{t('themes.page.method.labels')}</li>
             <li>{t('themes.page.method.contributes')}</li>
           </ul>
