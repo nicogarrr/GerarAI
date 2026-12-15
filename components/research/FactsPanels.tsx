@@ -2,7 +2,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PagedList } from '@/components/ui/pagination';
 import { FactSource, factSourceUrl } from '@/components/research/FactSource';
 import { FactCalculatedLabel } from '@/components/research/FactCalculatedLabel';
-import { factDisplayAudit, factStalenessNotice } from '@/lib/research/fact-display-audit';
+import { factBalanceNotice, factCrossAudit, factDisplayAudit, factStalenessNotice } from '@/lib/research/fact-display-audit';
 import { financialPeriod } from '@/lib/research/financial-display';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { formatResearchMetric } from '@/lib/research/metric-value';
@@ -39,8 +39,8 @@ function FactValueLink({ fact, children, locale }: { fact: ResearchFact; childre
   );
 }
 
-export function FactCard({ fact, ticker, staleness, locale = 'es' }: { fact: ResearchFact; ticker: string; staleness: string | null; locale?: Locale }) {
-  const audit = factDisplayAudit(ticker, fact, locale);
+export function FactCard({ fact, ticker, staleness, locale = 'es', audit: auditProp }: { fact: ResearchFact; ticker: string; staleness: string | null; locale?: Locale; audit?: string | null }) {
+  const audit = auditProp !== undefined ? auditProp : factDisplayAudit(ticker, fact, locale);
   return (
     <div className="min-w-0 rounded-lg border border-gray-800 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -76,6 +76,11 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
   }
   const stalenessOf = (fact: ResearchFact) =>
     factStalenessNotice(fact, { isLatestForMetric: latestIdByMetric.get(fact.metric) === fact.id, latestFiscalYear }, locale);
+  // Cruces entre hechos del mismo periodo: BPA fósil (acciones implícitas
+  // lejos del recuento actual) en cuarentena y balance que no cuadra con aviso.
+  const auditOf = (fact: ResearchFact) =>
+    factDisplayAudit(ticker, fact, locale) ?? factCrossAudit(fact, facts, locale);
+  const noticeOf = (fact: ResearchFact) => factBalanceNotice(fact, facts, locale) ?? stalenessOf(fact);
   const hasUnofficial = facts.some((fact) => String(fact.source_type ?? '').toUpperCase() === 'YAHOO_FUNDAMENTALS');
   return (
     <>
@@ -87,7 +92,7 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
       {/* Móvil: cards paginadas (Anterior/Siguiente), sin «ver más» ni corte silencioso */}
       <div className="space-y-3 md:hidden">
         <PagedList
-          items={facts.map((fact) => ({ key: `fact-${fact.id}`, node: <FactCard fact={fact} locale={locale} staleness={stalenessOf(fact)} ticker={ticker} /> }))}
+          items={facts.map((fact) => ({ key: `fact-${fact.id}`, node: <FactCard audit={auditOf(fact)} fact={fact} locale={locale} staleness={noticeOf(fact)} ticker={ticker} /> }))}
           label={t('research.facts.label')}
           pageSize={FACTS_MOBILE_PAGE}
         />
@@ -108,7 +113,7 @@ export function FactTable({ facts, ticker, locale = 'es' }: { facts: ResearchFac
             <tr key={fact.id} className="text-gray-300">
               <th className="border-b border-gray-900 py-2 text-left text-sm font-medium" scope="row">{metricLabel(fact.metric, locale)}<FactSource fact={fact} locale={locale} /></th>
               <td className="border-b border-gray-900 py-2">{financialPeriod(fact.period, locale)}</td>
-              <td className="border-b border-gray-900 py-2 text-right">{factDisplayAudit(ticker, fact, locale) ? <span className="text-gray-400">{naFor(locale)}<span className="mt-1 block text-xs text-gray-400">{factDisplayAudit(ticker, fact, locale)}</span></span> : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} />{stalenessOf(fact) ? <span className="mt-1 block text-xs text-gray-400">{stalenessOf(fact)}</span> : null}</>}</td>
+              <td className="border-b border-gray-900 py-2 text-right">{auditOf(fact) ? <span className="text-gray-400">{naFor(locale)}<span className="mt-1 block text-xs text-gray-400">{auditOf(fact)}</span></span> : <><FactValueLink fact={fact} locale={locale}>{metricValue(fact.value, fact.unit, locale)}</FactValueLink><FactCalculatedLabel fact={fact} locale={locale} />{noticeOf(fact) ? <span className="mt-1 block text-xs text-gray-400">{noticeOf(fact)}</span> : null}</>}</td>
             </tr>
           ))}
         </tbody>
