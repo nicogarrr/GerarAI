@@ -20,6 +20,8 @@
 
 from __future__ import annotations
 
+import logging
+import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -49,6 +51,7 @@ from app.services.knowledge_library_service import KnowledgeLibraryService, norm
 
 _PER_METRIC_NAMES = ("pe_ratio", "per", "price_earnings", "price_to_earnings", "pe_ttm")
 _PRIVATE_NEWS_SOURCES = ("seed", "manual", "test", "dummy", "placeholder")
+logger = logging.getLogger(__name__)
 
 
 class CommunityThesisError(Exception):
@@ -186,6 +189,68 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
     return data
 
 
+def _sync_document_visibility(db: Session, document_id: int, visibility: str) -> None:
+    """La visibilidad de la publicación manda también en Biblioteca.
+
+    Sin esto, una tesis de pago (o privada) cuyo documento quedó
+    ``community`` por una subida anterior se leía gratis por la vía de
+    documentos compartidos, y una pública no aparecía en Biblioteca.
+    """
+    document = db.get(KnowledgeDocument, document_id,
+                      execution_options={"include_all_tenants": True})
+    if document is None:
+        return
+    meta = dict(document.metadata_ or {})
+    if visibility == "public":
+        meta["visibility"] = "community"
+        meta["public"] = True
+        meta["public_license"] = (
+            "Tesis propia compartida por su autor en la comunidad GerarAI")
+    else:
+        meta["visibility"] = "tenant_private"
+        meta.pop("public", None)
+        meta.pop("public_license", None)
+    document.metadata_ = meta
+
+
+def _reindex_copy(db: Session, document_id: int | None) -> None:
+    """Indexa la copia adoptada/forkeada en el RAG del adoptante.
+
+    Copiar fragmentos sin indexar dejaba la tesis fuera de la búsqueda
+    vectorial del Cerebro (la vía de Biblioteca sí indexa al adoptar).
+    Best-effort: un fallo de Qdrant no rompe adoptar; el backfill
+    ``--missing-only`` lo repara.
+    """
+    if not document_id or os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") != "1":
+        return
+    tenant_id = db.info.get("tenant_id")
+    document = db.get(KnowledgeDocument, document_id)
+    if tenant_id is None or document is None:
+        return
+    try:
+        from app.services.rag import RAGIndex
+
+        index = RAGIndex()
+        # Al sincronizar, los fragmentos viejos se sustituyen: fuera sus
+        # puntos antes de indexar los nuevos (payload con texto incluido).
+        index.delete_knowledge_document_points(int(tenant_id), document_id)
+        index.ingest_knowledge_document(db, document)
+    except Exception:  # noqa: BLE001 - indexado best-effort
+        db.rollback()
+        logger.warning("community thesis copy %s not indexed", document_id)
+
+
+def _delete_copy_points(db: Session, tenant_id: int, document_id: int) -> None:
+    if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") != "1":
+        return
+    try:
+        from app.services.rag import RAGIndex
+
+        RAGIndex().delete_knowledge_document_points(tenant_id, document_id)
+    except Exception:  # noqa: BLE001 - borrado best-effort
+        logger.warning("community thesis copy %s points not deleted", document_id)
+
+
 def feed(db: Session, *, limit: int = 50) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     rows = list(db.scalars(
@@ -246,6 +311,14 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         extra_metadata={"community_thesis": True},
     )
     document_id = result["knowledge_document_id"]
+    document = db.get(KnowledgeDocument, document_id,
+                      execution_options={"include_all_tenants": True})
+    if document is not None and document.document_type != "own_thesis":
+        # Mismo fichero ya en tu biblioteca como libro/tesis ajena: no se
+        # republica como propia por la puerta de comunidad.
+        raise CommunityThesisError(
+            409, "Ese documento ya está en tu biblioteca con otro tipo; "
+                 "no se puede publicar como tesis propia.")
     existing = db.scalar(
         select(CommunityThesisPublication).where(
             CommunityThesisPublication.document_id == document_id
@@ -254,6 +327,18 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
     if existing is not None:
         if not _is_owner(existing, tenant_id, user_id):
             raise CommunityThesisError(409, "Ese documento ya está publicado por otra cuenta.")
+        # Re-subir el mismo fichero aplica lo pedido ahora: si eliges
+        # privada no puede seguir pública por la subida anterior.
+        existing.title = title.strip()[:400]
+        existing.ticker = normalized_ticker
+        existing.summary = (summary or "").strip()[:2000]
+        existing.visibility, existing.price_cents = vis, price
+        existing.author_username = username or existing.author_username
+        if vis != "private" and existing.published_at is None:
+            existing.published_at = datetime.now(UTC)
+        _sync_document_visibility(db, document_id, vis)
+        db.commit()
+        db.refresh(existing)
         return _serialize(db, existing, tenant_id, user_id, full=True)
     pub = CommunityThesisPublication(
         user_id=user_id, author_username=username, document_id=document_id,
@@ -263,6 +348,7 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         published_at=datetime.now(UTC) if vis != "private" else None,
     )
     db.add(pub)
+    _sync_document_visibility(db, document_id, vis)
     db.commit()
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
@@ -285,6 +371,7 @@ def update_visibility(db: Session, publication_id: int, *, visibility: str,
         pub.summary = summary.strip()[:2000]
     if vis != "private" and pub.published_at is None:
         pub.published_at = datetime.now(UTC)
+    _sync_document_visibility(db, pub.document_id, vis)
     db.commit()
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
@@ -305,8 +392,21 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
         extra_metadata={"community_thesis": True, "publication_id": pub.id},
     )
     if result["knowledge_document_id"] != pub.document_id:
+        other = db.scalar(
+            select(CommunityThesisPublication).where(
+                CommunityThesisPublication.document_id
+                == result["knowledge_document_id"],
+                CommunityThesisPublication.id != pub.id,
+            ).execution_options(include_all_tenants=True))
+        if other is not None:
+            raise CommunityThesisError(
+                409, "Ese fichero ya es la tesis de otra publicación tuya.")
         pub.document_id = result["knowledge_document_id"]
         pub.version += 1
+        # La ventana de noticias que invalidan arranca en esta versión.
+        if pub.visibility != "private":
+            pub.published_at = datetime.now(UTC)
+        _sync_document_visibility(db, pub.document_id, pub.visibility)
         db.commit()
         db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
@@ -365,6 +465,7 @@ def _copy_into_my_library(db: Session, pub: CommunityThesisPublication,
         adoption.copied_document_id = copy.id
     copy.title, copy.author, copy.ticker = pub.title, pub.author_username, pub.ticker
     copy.metadata_ = {
+        "visibility": "tenant_private",
         "adopted_from_publication_id": pub.id,
         "adopted_version": pub.version,
         "author_username": pub.author_username,
@@ -399,6 +500,7 @@ def _copy_into_my_library(db: Session, pub: CommunityThesisPublication,
     adoption.last_synced_at = datetime.now(UTC)
     db.commit()
     db.refresh(adoption)
+    _reindex_copy(db, adoption.copied_document_id)
     return adoption
 
 
@@ -439,6 +541,7 @@ def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     if adoption is None:
         return {"adopted": False}
     if adoption.copied_document_id:
+        _delete_copy_points(db, tenant_id, adoption.copied_document_id)
         db.execute(delete(KnowledgeChunk).where(
             KnowledgeChunk.knowledge_document_id == adoption.copied_document_id))
         copy = db.get(KnowledgeDocument, adoption.copied_document_id)
@@ -717,7 +820,8 @@ def fork(db: Session, publication_id: int) -> dict[str, Any]:
         title=pub.title, author=username, document_type="own_thesis",
         ticker=pub.ticker, language=source.language, status="ready",
         publication_date=source.publication_date,
-        metadata_={"forked_from_publication_id": pub.id,
+        metadata_={"visibility": "tenant_private",
+                   "forked_from_publication_id": pub.id,
                    "forked_from_author": pub.author_username,
                    "forked_from_version": pub.version},
     )
@@ -744,6 +848,7 @@ def fork(db: Session, publication_id: int) -> dict[str, Any]:
     db.add(forked)
     db.commit()
     db.refresh(forked)
+    _reindex_copy(db, copy.id)
     _notify_author(db, pub, kind="fork", actor=username)
     return _serialize(db, forked, tenant_id, user_id, full=True)
 

@@ -5,6 +5,7 @@ su bandeja. Correo/push solo con opt-in «community_activity» del autor.
 """
 import pytest
 import sqlalchemy as sa
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -168,3 +169,61 @@ def test_correcciones_no_filtran_noticias_de_otro_tenant(db):
     titles = [c["citation"].get("news_title") for c in data["corrections"]]
     assert "Noticia del tenant del autor" in titles
     assert "Noticia privada de otro tenant" not in titles
+
+
+def test_adoptar_indexa_en_el_rag_y_quitar_borra_puntos(db, monkeypatch):
+    calls = []
+
+    class FakeIndex:
+        def delete_knowledge_document_points(self, tenant_id, document_id):
+            calls.append(("delete", tenant_id, document_id))
+            return 1
+
+        def ingest_knowledge_document(self, db_, document):
+            calls.append(("ingest", document.id))
+            return {"chunks_indexed": 1}
+
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_INGEST", "1")
+    monkeypatch.setattr("app.services.rag.RAGIndex", FakeIndex)
+    as_user(db, 2, "reader", "marco")
+    adopted = service.adopt(db, db.info["public_id"])
+    assert adopted["adopted"] is True
+    assert [c[0] for c in calls] == ["delete", "ingest"]
+    from app.models import KnowledgeDocument as _Doc
+    from app.models.community_thesis import CommunityThesisAdoption
+
+    row = db.scalar(select(CommunityThesisAdoption))
+    copy = db.get(_Doc, row.copied_document_id)
+    assert copy.metadata_["visibility"] == "tenant_private"
+    service.unadopt(db, db.info["public_id"])
+    assert calls[-1][0] == "delete"
+
+
+def test_resubir_mismo_fichero_aplica_la_visibilidad_pedida(db):
+    from app.models import KnowledgeDocument as _Doc
+
+    as_user(db, 1, "author", "luz")
+    content = ("Tesis propia sobre un banco sólido con foso durable "
+               "y PER de 8x según mis cuentas.").encode()
+    first = service.publish_upload(
+        db, title="Mi tesis", summary="", ticker="SAN", visibility="public",
+        price_cents=None, language="es", content=content,
+        filename="tesis.txt", content_type="text/plain")
+    assert first["visibility"] == "public"
+    doc = db.scalar(select(_Doc).where(_Doc.title == "Mi tesis"))
+    assert doc.metadata_["visibility"] == "community"
+    # Mismo fichero, ahora privada: no puede seguir pública.
+    second = service.publish_upload(
+        db, title="Mi tesis", summary="", ticker="SAN", visibility="private",
+        price_cents=None, language="es", content=content,
+        filename="tesis.txt", content_type="text/plain")
+    assert second["id"] == first["id"]
+    assert second["visibility"] == "private"
+    db.refresh(doc)
+    assert doc.metadata_["visibility"] == "tenant_private"
+    # Y de pago tampoco se lee gratis por Biblioteca.
+    service.update_visibility(db, first["id"], visibility="paid",
+                              price_cents=900, summary=None)
+    db.refresh(doc)
+    assert doc.metadata_["visibility"] == "tenant_private"
+    assert "public" not in doc.metadata_
