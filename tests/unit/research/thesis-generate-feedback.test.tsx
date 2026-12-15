@@ -116,8 +116,10 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         });
         render(<ThesisGenerateButton ticker="TEST" />);
         fireEvent.click(await screen.findByRole('button', { name: 'Generar tesis' }));
-        expect(await screen.findByRole('status')).toHaveTextContent('Evidencia parcial');
-        expect(screen.getByRole('link', { name: /tesis v9/i })).toBeInTheDocument();
+        const receipt = await screen.findByRole('status');
+        expect(receipt).toHaveTextContent('Evidencia parcial');
+        expect(receipt).toHaveTextContent('Tesis v9 generada');
+        expect(screen.getByRole('link', { name: 'Tesis actual' })).toHaveAttribute('href', '/research/TEST?view=thesis');
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
 
