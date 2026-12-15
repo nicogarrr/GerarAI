@@ -114,11 +114,11 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
   const thesisVersion = data.thesis_version;
   if (!data.enabled && data.items.length === 0) return null;
 
-  // Un código futuro desconocido se humaniza (guiones bajos → espacios):
-  // jamás se pinta snake_case interno como texto.
+  // Un código futuro desconocido se declara «Desconocido» con etiqueta i18n:
+  // jamás se pinta el código interno humanizado (inglés/snake_case) como texto.
   const watchLabel = (keys: Record<string, string>, code: string) => (code in keys
     ? t(keys[code] as Parameters<typeof t>[0])
-    : code.replace(/_/g, ' '));
+    : t('labels.eventTypes.unknown'));
   const kindLabel = (kind: string) => (kind in KIND_KEYS
     ? t(KIND_KEYS[kind as keyof typeof KIND_KEYS])
     : watchLabel(EXTRA_KIND_KEYS, kind));
