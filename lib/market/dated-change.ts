@@ -49,13 +49,26 @@ export async function fetchDatedChanges(symbols: string[]): Promise<Record<strin
       // el cierre datado SÍ se publica con su fecha y la variación queda
       // N/D; tirar la fila entera convertía un precio real en «sin precio».
       if (typeof item.price !== 'number' || !Number.isFinite(item.price) || item.price <= 0) continue;
+      const previousClose = typeof item.previous_close === 'number' && Number.isFinite(item.previous_close) && item.previous_close > 0 ? item.previous_close : null;
+      // Variación que no cuadra con precio/cierre previo (split sin ajustar,
+      // unidad mezclada) o imposible (<-100 %): N/D, el cierre se conserva.
+      const expected = previousClose === null ? null : item.price - previousClose;
+      const change = expected !== null && typeof item.change === 'number' && Number.isFinite(item.change)
+        && Math.abs(item.change - expected) <= Math.max(0.02, Math.abs(expected) * 0.02, (previousClose ?? 0) * 0.001) ? item.change : null;
+      const expectedPct = expected === null || previousClose === null ? null : (expected / previousClose) * 100;
+      const changePercent = expectedPct !== null && typeof item.change_pct === 'number' && Number.isFinite(item.change_pct)
+        && item.change_pct >= -100 && Math.abs(item.change_pct - expectedPct) <= Math.max(0.05, Math.abs(expectedPct) * 0.02) ? item.change_pct : null;
+      // Fecha imposible o futura (+1 día de margen de huso): cierre sin
+      // fecha atribuida; selectDatedClose no lo dejará ganar a uno fechado.
+      const date = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date)
+        && item.date <= new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) ? item.date : null;
       out[symbol.toUpperCase()] = {
         price: item.price,
         currency: item.currency ?? '',
-        change: typeof item.change === 'number' && Number.isFinite(item.change) ? item.change : null,
-        changePercent: typeof item.change_pct === 'number' && Number.isFinite(item.change_pct) ? item.change_pct : null,
-        previousClose: typeof item.previous_close === 'number' && Number.isFinite(item.previous_close) && item.previous_close > 0 ? item.previous_close : null,
-        date: item.date,
+        change,
+        changePercent,
+        previousClose,
+        date,
         source: item.source ?? null,
         registeredAt: item.registered_at ?? null,
       };

@@ -215,16 +215,40 @@ function finiteOrNull(value: unknown): number | null {
     return typeof value === 'number' && Number.isFinite(value) ? value : null;
 }
 
+/**
+ * Variación coherente con precio y cierre previo de la MISMA cotización.
+ * Un dp < -100 % es imposible en largo y un d/dp que no cuadra con c-pc
+ * delata split sin ajustar o unidad mezclada (peniques/libras): la variación
+ * pasa a N/D (null) y el precio, que sí es verificable, se conserva.
+ * Tolerancias de redondeo del proveedor, no de magnitud.
+ */
+function saneChange(c: number | null, pc: number | null, d: number | null, dp: number | null): { d: number | null; dp: number | null } {
+    if (c === null || c <= 0 || pc === null || pc <= 0) return { d: null, dp: null };
+    const expectedD = c - pc;
+    const expectedDp = (expectedD / pc) * 100;
+    return {
+        d: d !== null && Math.abs(d - expectedD) <= Math.max(0.02, Math.abs(expectedD) * 0.02, pc * 0.001) ? d : null,
+        dp: dp !== null && dp >= -100 && Math.abs(dp - expectedDp) <= Math.max(0.05, Math.abs(expectedDp) * 0.02) ? dp : null,
+    };
+}
+
+/** OHLC positivo y con máximo >= mínimo; un extremo incoherente es N/D. */
+function saneOhlc(data: ProviderQuotePayload): { h: number | null; l: number | null; o: number | null } {
+    const positive = (v: unknown) => { const n = finiteOrNull(v); return n !== null && n > 0 ? n : null; };
+    const h = positive(data.h); const l = positive(data.l); const o = positive(data.o);
+    return h !== null && l !== null && h < l ? { h: null, l: null, o } : { h, l, o };
+}
+
 export function sanitizeFinnhubQuote(data: ProviderQuotePayload | null | undefined, nowMs: number = Date.now()): SanitizedQuote | null {
     if (!data || !((data.c ?? 0) > 0 || (data.pc ?? 0) > 0)) return null;
     const t = typeof data.t === 'number' && Number.isFinite(data.t) ? data.t : 0;
     const kind = classifyQuoteKind(t, nowMs);
     if (kind === 'stale') return null;
+    const c = finiteOrNull(data.c); const pc = finiteOrNull(data.pc);
     return {
-        source: 'Finnhub',
-        c: finiteOrNull(data.c), d: finiteOrNull(data.d), dp: finiteOrNull(data.dp),
-        h: finiteOrNull(data.h), l: finiteOrNull(data.l), o: finiteOrNull(data.o),
-        pc: finiteOrNull(data.pc), t, kind,
+        source: 'Finnhub', c, pc, t, kind,
+        ...saneChange(c, pc, finiteOrNull(data.d), finiteOrNull(data.dp)),
+        ...saneOhlc(data),
     };
 }
 
@@ -244,10 +268,14 @@ function validCalendarDate(value: unknown): string | null {
 export function selectDatedClose(
     close: DatedChange | undefined,
     quote: { price: number | null; priceAsOf: string | null; currency: string | null } | null,
+    nowMs: number = Date.now(),
 ): DatedChange | undefined {
     if (!close || !Number.isFinite(close.price) || close.price <= 0) return undefined;
     const day = validCalendarDate(close.date);
     if (!day && close.date != null) return undefined;
+    // Fecha futura (más allá del +1 día de un mercado ya en mañana, p. ej.
+    // Asia): no es un cierre, es un dato roto; nunca gana a un cierre bueno.
+    if (day && day > new Date(nowMs + 86_400_000).toISOString().slice(0, 10)) return undefined;
     if (quote?.price == null) return close;
     const session = validCalendarDate(quote.priceAsOf);
     if (!day || (session && day < session)) return undefined;
@@ -260,17 +288,19 @@ export function selectDatedClose(
 }
 
 /** Yahoo daily close: use only the exact candle's date cd, never retrieval time. */
-export function mapBackendYahooQuote(data: ProviderQuotePayload | null | undefined): SanitizedQuote | null {
+export function mapBackendYahooQuote(data: ProviderQuotePayload | null | undefined, nowMs: number = Date.now()): SanitizedQuote | null {
     if (!data || !((data.c ?? 0) > 0 || (data.pc ?? 0) > 0)) return null;
+    const c = finiteOrNull(data.c); const pc = finiteOrNull(data.pc);
+    const cd = validCalendarDate(data.cd);
     return {
-        c: finiteOrNull(data.c),
+        c, pc,
         // Sin cierre previo real el backend manda null: no se convierte en 0,00 %.
-        d: finiteOrNull(data.d),
-        dp: finiteOrNull(data.dp),
-        h: finiteOrNull(data.h), l: finiteOrNull(data.l),
-        o: finiteOrNull(data.o), pc: finiteOrNull(data.pc),
+        ...saneChange(c, pc, finiteOrNull(data.d), finiteOrNull(data.dp)),
+        ...saneOhlc(data),
         source: 'Yahoo Finance', t: null, kind: 'close',
-        closeDate: validCalendarDate(data.cd),
+        // Una vela fechada en el futuro (+1 día de margen de huso) no se
+        // atribuye: cierre sin fecha, nunca «cierre de mañana».
+        closeDate: cd && cd <= new Date(nowMs + 86_400_000).toISOString().slice(0, 10) ? cd : null,
         // Solo si el backend la declara (contrato estable sin ella).
         ...(typeof data.currency === 'string' && data.currency.trim() ? { currency: data.currency.trim() } : {}),
     };

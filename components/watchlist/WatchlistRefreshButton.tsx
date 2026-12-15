@@ -29,6 +29,10 @@ export default function WatchlistRefreshButton() {
     // Espejo de `pending` legible desde el intervalo: su closure no ve el
     // estado nuevo. También registra cuándo TERMINA una lectura para la hora.
     const pendingRef = useRef(false);
+    // Último refresco lanzado (o el montaje): al volver a la pestaña tras
+    // más de un minuto oculta se refresca al momento, sin esperar al
+    // siguiente tick del intervalo con precios ya viejos en pantalla.
+    const lastRefreshAtRef = useRef(Date.now());
     const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
     useEffect(() => {
@@ -42,6 +46,10 @@ export default function WatchlistRefreshButton() {
 
     const refresh = useCallback(() => {
         if (pendingRef.current) return;
+        // Guarda síncrona: pendingRef no puede esperar al efecto de `pending`
+        // o un doble clic / tick en el mismo frame apila dos lecturas.
+        pendingRef.current = true;
+        lastRefreshAtRef.current = Date.now();
         startTransition(() => router.refresh());
     }, [router]);
 
@@ -49,7 +57,11 @@ export default function WatchlistRefreshButton() {
         const id = window.setInterval(() => {
             if (document.visibilityState === 'visible') refresh();
         }, AUTO_REFRESH_MS);
-        return () => window.clearInterval(id);
+        const onVisible = () => {
+            if (document.visibilityState === 'visible' && Date.now() - lastRefreshAtRef.current >= AUTO_REFRESH_MS) refresh();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => { window.clearInterval(id); document.removeEventListener('visibilitychange', onVisible); };
     }, [refresh]);
 
     const timeText = lastUpdatedAt

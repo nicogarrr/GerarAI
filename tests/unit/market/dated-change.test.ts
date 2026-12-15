@@ -52,4 +52,17 @@ describe('fetchDatedChanges', () => {
         // Sin precio válido no se finge una cotización.
         expect(out.BAD).toBeUndefined();
     });
+
+    it('variación incoherente/imposible y fecha futura: cierre conservado, resto N/D', async () => {
+        researchRequest.mockResolvedValue({
+            items: {
+                SPLIT: { price: 10, currency: 'USD', change: -90, change_pct: -900, previous_close: 100, date: '2999-01-01', source: null, registered_at: null },
+            },
+        });
+        const out = await fetchDatedChanges(['SPLIT']);
+        expect(out.SPLIT?.price).toBe(10);
+        expect(out.SPLIT?.change).toBeNull();
+        expect(out.SPLIT?.changePercent).toBeNull();
+        expect(out.SPLIT?.date).toBeNull();
+    });
 });

@@ -35,6 +35,10 @@ export function rangeDistances(
 ): RangeDistances {
     const empty: RangeDistances = { fromHighPct: null, fromLowPct: null, positionPct: null };
     if (!positive(price) || !positive(low) || !positive(high) || high < low) return empty;
+    // Fuera de la banda 0,2x-5x del rango el precio no es comparable con los
+    // extremos (unidad mezclada peniques/libras, split sin ajustar): N/D
+    // antes que un «-99,1 % desde el máximo» que se lee como dato.
+    if (price < low / 5 || price > high * 5) return empty;
     const positionPct = high === low ? 100 : ((price - low) / (high - low)) * 100;
     return {
         fromHighPct: (price / high - 1) * 100,

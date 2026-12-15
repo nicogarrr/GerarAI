@@ -46,6 +46,14 @@ describe('rangeDistances', () => {
         expect(rangeDistances(75, 100, 50)).toEqual({ fromHighPct: null, fromLowPct: null, positionPct: null });
     });
 
+    it('precio incomparable con el rango (unidad mezclada) es N/D, no -99 %', () => {
+        const empty = { fromHighPct: null, fromLowPct: null, positionPct: null };
+        expect(rangeDistances(1, 50, 100)).toEqual(empty);
+        expect(rangeDistances(600, 50, 100)).toEqual(empty);
+        expect(rangeDistances(10, 50, 100).positionPct).toBe(0);
+        expect(rangeDistances(500, 50, 100).positionPct).toBe(100);
+    });
+
     it('rango plano: la posición es el máximo, las distancias siguen existiendo', () => {
         const out = rangeDistances(100, 100, 100);
         expect(out.positionPct).toBe(100);
