@@ -366,3 +366,24 @@ def test_assets_comparison_withholds_marker_before_historical_dedupe(db, case):
             {"unit": "USD", "value": 400, "year": 2024, "from": 2021, "to": 2023,
              "mean": pytest.approx((100 + 200 + (350 if restated else 300)) / 3)} if accepted else None
         )
+
+
+def test_points_carry_publication_and_computation_dates(db):
+    """Frescura por cifra: el hecho lleva su fecha de publicacion (filed),
+    nunca la de ingesta; la metrica calculada fecha su calculo y no finge
+    una publicacion. Sin filed conocido, published_at es None."""
+    company = _company(db)
+    dated = _fact(db, company, period="FY2025", fiscal_year=2025, value=100,
+                  when=datetime(2026, 6, 1, tzinfo=UTC))
+    dated.filed = date(2026, 2, 12)
+    undated = _fact(db, company, period="FY2024", fiscal_year=2024, value=90)
+    calculated = _calculated(db, company, period="FY2025", fiscal_year=2025, value="0.2")
+    db.commit()
+    result = FinancialTerminalService().build(db, company, metrics=["revenue", "roic"])
+    revenue = {row["period"]: row for row in result["metrics"][0]["series"]}
+    assert revenue["FY2025"]["published_at"] == "2026-02-12"
+    assert revenue["FY2025"]["computed_at"] is None
+    assert revenue["FY2024"]["published_at"] is None
+    roic = result["metrics"][1]["series"][0]
+    assert roic["published_at"] is None
+    assert roic["computed_at"] == calculated.created_at.isoformat()
