@@ -41,6 +41,7 @@
     "fxRates": "Tipos de cambio usados",
     "valuationDatesDiffer": "Fechas de valoración",
     "valuationHold": "Valoración en suspenso",
+    "portfolioScope": "Ámbito del total",
     "grossExposureNet": "Exposición bruta sobre el patrimonio neto",
     "debtPctNet": "Deuda sobre el patrimonio neto",
     "top1WeightNet": "Mayor posición sobre el patrimonio neto",
