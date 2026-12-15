@@ -48,7 +48,7 @@
     "emptyNoFollow2": "Follow a company or record a buy and you will see its earnings and dividends here.",
     "addWatchlist": "Add to watchlist",
     "addInvestment": "Add investment",
-    "emptyRange": "No events in this range. Live earnings and ex-dividends only cover the US (USD); payment dates and ex-dividends from other markets come from your imported dividend history, which only shows what its source has declared.",
+    "emptyRange": "No events for your portfolio or watchlist from {desde} to {hasta}.",
     "typeEarnings": "Earnings",
     "typeDividendEx": "Ex-dividend",
     "typeDividendPayment": "Dividend payment",

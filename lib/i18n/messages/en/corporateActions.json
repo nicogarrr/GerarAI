@@ -58,6 +58,7 @@
   "filter": {
     "onlyMine": "Only my portfolio",
     "hiddenForeign": "{n} events from companies with no position hidden",
-    "emptyMine": "No events from your portfolio. Uncheck “Only my portfolio” to see the rest."
+    "emptyMine": "No events from your portfolio. There are {n} from companies with no position: uncheck “Only my portfolio” to see them.",
+    "hiddenForeignOne": "1 event from a company with no position hidden"
   }
 }

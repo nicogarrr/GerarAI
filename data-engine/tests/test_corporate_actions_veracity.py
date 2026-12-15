@@ -8,8 +8,8 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.api.routes.corporate_actions import list_actions
-from app.models.entities import Base, Company, CorporateAction
+from app.api.routes.corporate_actions import _payload, list_actions
+from app.models.entities import Base, Company, CorporateAction, Position
 from app.services.split_ingestion_service import SplitIngestionService
 
 
@@ -76,3 +76,26 @@ def test_same_split_from_yahoo_then_fmp_one_day_apart_is_not_duplicated(db):
     result = asyncio.run(SplitIngestionService(fmp=_FMP(fmp), yahoo=_YahooDown()).sync_company(db, ticker="MCD"))
     assert result["inserted"] == 0 and result["existing"] == 1
     assert len(db.scalars(select(CorporateAction)).all()) == 1
+
+
+def test_applied_foreign_action_is_still_no_position(db):
+    """«Solo mi cartera» no puede colar una aplicada de empresa ajena."""
+    foreign = _company(db, "AJENA")
+    action = CorporateAction(tenant_id=1, company_id=foreign.id, action_type="split", effective_date=date.today(), ratio=Decimal("2"), applied=True, source="yahoo_finance")
+    db.add(action)
+    db.commit()
+    assert _payload(action, "AJENA", has_holding=False)["no_position"] is True
+    assert _payload(action, "AJENA", has_holding=True)["no_position"] is False
+
+
+def test_closed_position_is_not_a_holding(db):
+    """Cantidad 0 = posición cerrada: no cuenta como cartera."""
+    from app.services.corporate_actions_service import CorporateActionService
+
+    closed = _company(db, "CERRADA")
+    open_ = _company(db, "ABIERTA")
+    for company, qty in ((closed, "0"), (open_, "10")):
+        db.add(Position(company_id=company.id, quantity=Decimal(qty), average_cost=Decimal("100"), market_price=Decimal("100"), market_value=Decimal(qty) * 100, currency="USD", base_currency="USD", cost_basis_native=Decimal(qty) * 100, as_of=date.today()))
+    db.commit()
+    held = CorporateActionService.companies_with_holding(db, {closed.id, open_.id})
+    assert held == {open_.id}

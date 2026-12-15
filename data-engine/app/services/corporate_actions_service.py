@@ -86,6 +86,9 @@ class CorporateActionService:
             db.scalars(
                 select(Position.company_id).where(
                     Position.company_id.in_(company_ids),
+                    # Posición cerrada (cantidad 0) no es cartera; las
+                    # operaciones sí cuentan (el split ajusta el libro).
+                    Position.quantity > 0,
                     *tenant_filters(db, Position),
                 )
             )

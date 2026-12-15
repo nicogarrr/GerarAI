@@ -139,7 +139,7 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                     </div>
                 ) : (
                     <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
-                        {ti('calendar.catalysts.emptyRange')}
+                        {ti('calendar.catalysts.emptyRange', { desde: f.formatMarketDate(calendar.desde), hasta: f.formatMarketDate(calendar.hasta) })}
                     </p>
                 )
             ) : (

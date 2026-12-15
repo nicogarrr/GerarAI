@@ -35,9 +35,17 @@ describe('CorporateActionsView', () => {
         render(<CorporateActionsView initialActions={[mine, foreign]} />);
         expect(screen.getAllByText('MINE').length).toBeGreaterThan(0);
         expect(screen.queryByText('AJENA')).not.toBeInTheDocument();
-        expect(screen.getByText(/1 eventos de empresas sin posición ocultos/)).toBeInTheDocument();
+        expect(screen.getByText(/1 evento de una empresa sin posición oculto/)).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
         expect(screen.getAllByText('AJENA').length).toBeGreaterThan(0);
+        fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
+        expect(screen.queryByText('AJENA')).not.toBeInTheDocument();
+    });
+    it('vacío de cartera con ajenos ocultos: lo dice y cuenta los ocultos', () => {
+        const foreign = { id: 2, ticker: 'AJENA', action_type: 'split', effective_date: '2026-10-01', ratio: 2, no_position: true };
+        render(<CorporateActionsView initialActions={[foreign]} />);
+        expect(screen.getByText(/Sin eventos de tu cartera\. Hay 1 de empresas sin posición/)).toBeInTheDocument();
+        expect(screen.queryByText('AJENA')).not.toBeInTheDocument();
     });
     it('pagina la lista (25 eventos por página)', () => {
         const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticker: `T${i + 1}`, action_type: 'split', effective_date: '2026-10-01', ratio: 2 }));

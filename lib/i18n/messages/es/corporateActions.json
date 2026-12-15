@@ -58,6 +58,7 @@
   "filter": {
     "onlyMine": "Solo mi cartera",
     "hiddenForeign": "{n} eventos de empresas sin posición ocultos",
-    "emptyMine": "Sin eventos de tu cartera. Desmarca «Solo mi cartera» para ver el resto."
+    "emptyMine": "Sin eventos de tu cartera. Hay {n} de empresas sin posición: desmarca «Solo mi cartera» para verlos.",
+    "hiddenForeignOne": "1 evento de una empresa sin posición oculto"
   }
 }

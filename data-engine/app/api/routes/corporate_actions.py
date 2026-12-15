@@ -50,7 +50,9 @@ def _payload(
         "historical": (not action.applied)
         and CorporateActionService.is_historical(action, first_trade_date),
         # Empresa fuera de cartera (sin posicion ni operaciones): nada que ajustar.
-        "no_position": (not action.applied) and not has_holding,
+        # También si ya se aplicó: una aplicada ajena no es «de mi cartera»
+        # y con el filtro por defecto se colaba en la lista y en la cuenta.
+        "no_position": not has_holding,
     }
 
 
@@ -226,7 +228,8 @@ def create_action(payload: CorporateActionInput, db: Session = Depends(get_db)) 
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     company = db.get(Company, action.company_id)
-    return _payload(action, company.ticker if company else None)
+    held = service.companies_with_holding(db, {action.company_id}) if action.company_id else set()
+    return _payload(action, company.ticker if company else None, has_holding=action.company_id in held)
 
 
 @router.post("/{action_id}/apply")
@@ -237,7 +240,8 @@ def apply_action(action_id: int, db: Session = Depends(get_db)) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     company = db.get(Company, action.company_id)
-    return _payload(action, company.ticker if company else None)
+    held = service.companies_with_holding(db, {action.company_id}) if action.company_id else set()
+    return _payload(action, company.ticker if company else None, has_holding=action.company_id in held)
 
 
 @router.delete("/{action_id}", status_code=204)
