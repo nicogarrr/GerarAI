@@ -11,6 +11,7 @@ import {
     filterAlerts,
     groupAlertEntries,
     groupRuleCount,
+    groupTypeCounts,
     isFiredAlert,
     presentAlertTypes,
     sortFiredFirst,
@@ -590,6 +591,7 @@ export function AlertsList(props: Props) {
                                             <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
                                                 {[
                                                     ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
+                                                    groupTypeCounts(entry).map(({ kind, count }) => `${kind === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[kind]} ×${count}`).join(' · '),
                                                     groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
                                                     groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                                 ]
