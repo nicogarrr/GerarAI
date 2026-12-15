@@ -16,6 +16,9 @@ describe('legacyRedirect', () => {
 
     it('conserva las redirecciones exactas anteriores', () => {
         expect(legacyRedirect('/login')).toBe('/sign-in');
+        // /ayuda tecleado en español daba 404; la ayuda vive en /help.
+        expect(legacyRedirect('/ayuda')).toBe('/help');
+        expect(legacyRedirect('/help')).toBeNull();
         expect(legacyRedirect('/stocks')).toBe('/screener');
         expect(legacyRedirect('/methodology')).toBe('/metodologia');
     });
