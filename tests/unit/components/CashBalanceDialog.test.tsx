@@ -144,3 +144,26 @@ describe('CashBalanceDialog: fijar, cargar y sumar desde cero', () => {
         await waitFor(() => expect(savePortfolioCash).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR', balance: 25 })));
     });
 });
+
+describe('CashBalanceDialog: fecha futura y carga fallida', () => {
+    it('fecha futura no llama al servidor y avisa en el campo', async () => {
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        fireEvent.change(await screen.findByLabelText(/saldo total/i), { target: { value: '20' } });
+        fireEvent.change(document.getElementById('cash-date')!, { target: { value: '2999-01-01' } });
+        fireEvent.click(screen.getByRole('button', { name: /guardar saldo/i }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(/no puede ser futura/i);
+        expect(document.getElementById('cash-date')).toHaveAttribute('aria-invalid', 'true');
+        expect(savePortfolioCash).not.toHaveBeenCalled();
+    });
+
+    it('si la carga del saldo falla, «Sumar» queda deshabilitado (no parte de cero)', async () => {
+        getPortfolioCashBalances.mockRejectedValue(new Error('caído'));
+        render(<CashBalanceDialog baseCurrency="EUR" />);
+        fireEvent.click(screen.getByRole('button', { name: /caja/i }));
+        expect(await screen.findByRole('alert')).toBeInTheDocument();
+        const addOption = screen.getByRole('option', { name: /sumar importe/i }) as HTMLOptionElement;
+        expect(addOption.disabled).toBe(true);
+        expect(screen.getByLabelText(/operación/i)).toHaveValue('set');
+    });
+});

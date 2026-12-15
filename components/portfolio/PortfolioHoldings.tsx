@@ -114,7 +114,21 @@ function NativePnlLine({ holding, gainKnown, format, ti, f }: { holding: Portfol
  * muestra con la etiqueta, nunca como hecho. Sin él, la celda es N/D.
  */
 function AvgCostValue({ holding, format, ti }: { holding: PortfolioHolding; format: (value: number | null, currency: string) => string; ti: TFunction }) {
-    if (holding.avgPrice !== null && holding.avgPrice > 0) return <>{format(holding.avgPrice, holding.nativeCurrency)}</>;
+    // Coste en revisión con coste medio presente (p. ej. estado no-ok con
+    // average_cost): se etiqueta sin verificar, como la estimación nativa;
+    // pintarlo pelado lo presentaba como coste verificado junto al aviso
+    // global de revisión y la G/P N/D de la misma fila.
+    if (holding.avgPrice !== null && holding.avgPrice > 0 && !holding.costReviewMessage) return <>{format(holding.avgPrice, holding.nativeCurrency)}</>;
+    if (holding.avgPrice !== null && holding.avgPrice > 0) {
+        return (
+            <>
+                {format(holding.avgPrice, holding.nativeCurrency)}{' '}
+                <span className="text-sm text-gray-400" title={holding.costReviewMessage ?? undefined}>
+                    ({ti('portfolio.holdings.unverifiedShort')})
+                </span>
+            </>
+        );
+    }
     const unverified = holding.avgPriceUnverified ?? null;
     if (unverified !== null && unverified > 0) {
         return (
@@ -207,7 +221,25 @@ export function holdingGainKnown(h: PortfolioHolding): boolean {
   // la G/P se muestra como estimación, no como N/D. Una compra sola sigue
   // siendo desconocida (daría un 0 falso).
   const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
-  return !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
+  // Coste en revisión o valoración en suspensión: G/P N/D aunque el backend
+  // traiga coste/ganancia (average_cost presente con estado no-ok). Inicio
+  // (holdingDisplayMode) y los totales ya la excluían; la fila la pintaba
+  // en verde/rojo como verificada, cifra distinta en la misma cartera.
+  return !h.costReviewMessage && !h.valuationHold && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
+}
+
+/** Fecha de la caja junto a la de posiciones: sin fecha de caja se declara
+ *  («caja sin fecha», como el precio sin fecha) y la de posiciones no queda
+ *  escondida tras ella. Antes, caja sin fecha no pintaba línea alguna y el
+ *  total mezclaba efectivo de fecha desconocida con posiciones fechadas. */
+function CashAsOfLine({ cashAsOf, positionsAsOf, ti, f, className }: { cashAsOf?: string | null; positionsAsOf?: string | null; ti: TFunction; f: ReturnType<typeof useFormat>; className: string }) {
+  const cashPart = cashAsOf
+    ? ti('portfolio.holdings.cashAsOf', { date: f.formatDate(cashAsOf) })
+    : ti('portfolio.holdings.cashUndated');
+  const positionsPart = positionsAsOf && positionsAsOf !== cashAsOf
+    ? ` · ${ti('portfolio.holdings.positionsAsOf', { date: f.formatDate(positionsAsOf) })}`
+    : '';
+  return <span className={className}>{cashPart}{positionsPart}</span>;
 }
 
 type HoldingItemProps = {
@@ -742,9 +774,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-lg font-bold text-gray-300">{ti('portfolio.holdings.cash')}</span>
                   </div>
-                  {cashAsOf ? (
-                    <p className="mt-1 text-sm text-gray-500">{ti('portfolio.holdings.cashAsOf', { date: f.formatDate(cashAsOf) })}{positionsAsOf && positionsAsOf !== cashAsOf ? ` · ${ti('portfolio.holdings.positionsAsOf', { date: f.formatDate(positionsAsOf) })}` : ''}</p>
-                  ) : null}
+                  <p className="mt-1"><CashAsOfLine cashAsOf={cashAsOf} positionsAsOf={positionsAsOf} ti={ti} f={f} className="text-sm text-gray-500" /></p>
                   <dl className="mt-3 space-y-1.5 text-sm">
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd className="font-semibold text-gray-100">{format(cash, cashCurrency)}</dd></div>
                     <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colWeight')}</dt><dd className="text-gray-500">{ABSENCE_TOKEN}</dd></div>
@@ -816,9 +846,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   <TableRow className="border-gray-700 border-dashed hover:bg-gray-800/50">
                     <TableCell>
                       <span className="font-bold text-gray-300">{ti('portfolio.holdings.cash')}</span>
-                      {cashAsOf ? (
-                        <span className="block text-sm font-normal text-gray-500">{ti('portfolio.holdings.cashAsOf', { date: f.formatDate(cashAsOf) })}{positionsAsOf && positionsAsOf !== cashAsOf ? ` · ${ti('portfolio.holdings.positionsAsOf', { date: f.formatDate(positionsAsOf) })}` : ''}</span>
-                      ) : null}
+                      <CashAsOfLine cashAsOf={cashAsOf} positionsAsOf={positionsAsOf} ti={ti} f={f} className="block text-sm font-normal text-gray-500" />
                     </TableCell>
                     <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>
                     {hideAverage ? null : <TableCell className="text-right text-gray-500">{ABSENCE_TOKEN}</TableCell>}

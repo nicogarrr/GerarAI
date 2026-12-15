@@ -66,8 +66,9 @@
     "colFairValue": "Valor justo",
         "fairValueCoverage": "Valor justo publicado en {withFair} de {total} posiciones (símbolos únicos, sin caja)",
         "fairValueCoverageFailed": "Valor justo: no se pudo cargar la cobertura",
-        "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. La fracción cuenta solo valores publicables dentro de la banda de plausibilidad (0,2x-5x el precio); un valor orientativo o extremo se enseña etiquetado en su fila, pero no suma como publicado ni entra en el potencial ni en la previsión por escenarios.",
+        "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. La fracción cuenta solo valores publicables dentro de la banda de plausibilidad (0,2x-5x el precio); un valor orientativo, extremo o de una tesis antigua se enseña etiquetado en su fila, pero no suma como publicado ni entra en el potencial ni en la previsión por escenarios.",
         "cashAsOf": "Caja a {date}",
+        "cashUndated": "caja sin fecha",
         "positionsAsOf": "posiciones a {date}",
     "colAnalyst": "Obj. analistas",
     "colDcaFair": "DCA · Valor justo",
@@ -220,6 +221,7 @@
     "saving": "Guardando...",
     "saved": "Saldo de caja guardado: {amount}",
     "errorAmount": "Escribe un saldo válido con coma o punto decimal.",
+    "errorDateFuture": "La fecha del saldo no puede ser futura.",
     "loadError": "No se pudo leer el saldo actual; puedes fijar el total manualmente.",
     "saveError": "No se pudo guardar el saldo. Revisa la sesión e inténtalo de nuevo.",
     "hint": "Las ventas manuales ya suman su neto automáticamente. Usa «Sumar» para un dividendo, una aportación o una corrección."

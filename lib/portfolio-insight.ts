@@ -19,6 +19,9 @@ export interface PortfolioInsightHolding {
     readonly fxMissing?: boolean;
     /** Sin cotización real: la plusvalía es desconocida (A3). */
     readonly quoteMissing?: boolean;
+    /** `last_sell`: sin cotización, la venta ejecutada es marca observable y
+     *  su G/P estimada es la que pinta la fila (holdingGainKnown) e Inicio. */
+    readonly pnlBasis?: 'last_sell' | null;
     /** Coste IBKR pendiente de revisión: no es base de coste fiable. */
     readonly costReviewMessage?: string | null;
     /** Cantidad: 0 = fila cerrada, no es posición (fuera del cálculo y del parcial). */
@@ -60,7 +63,7 @@ export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | 
             h.cost !== null && Number.isFinite(h.cost) && h.cost > 0
             && h.gain !== null && Number.isFinite(h.gain)
             && h.gainPercent !== null && Number.isFinite(h.gainPercent)
-            && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage && !h.valuationHold,
+            && !h.fxMissing && (!h.quoteMissing || h.pnlBasis === 'last_sell') && !h.costReviewMessage && !h.valuationHold,
     );
     if (conCoste.length === 0) return { kind: 'no-cost-basis' };
     const topMover = conCoste.reduce((a, b) => (Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a));

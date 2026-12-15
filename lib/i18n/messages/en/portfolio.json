@@ -66,8 +66,9 @@
     "colFairValue": "Fair value",
         "fairValueCoverage": "Published fair value for {withFair} of {total} positions (unique symbols, excluding cash)",
         "fairValueCoverageFailed": "Fair value: coverage could not be loaded",
-        "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. The fraction counts only publishable values inside the plausibility band (0.2x-5x the price); an indicative or extreme value is shown labelled in its row, but does not count as published and enters neither the upside nor the scenario forecast.",
+        "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. The fraction counts only publishable values inside the plausibility band (0.2x-5x the price); an indicative, extreme or stale-thesis value is shown labelled in its row, but does not count as published and enters neither the upside nor the scenario forecast.",
         "cashAsOf": "Cash as of {date}",
+        "cashUndated": "cash undated",
         "positionsAsOf": "positions as of {date}",
     "colAnalyst": "Analyst target",
     "colDcaFair": "DCA · Fair value",
@@ -220,6 +221,7 @@
     "saving": "Saving...",
     "saved": "Cash balance saved: {amount}",
     "errorAmount": "Enter a valid balance with a decimal comma or point.",
+    "errorDateFuture": "The balance date cannot be in the future.",
     "loadError": "Could not read the current balance; you can still set the total manually.",
     "saveError": "Could not save the balance. Check your session and try again.",
     "hint": "Manual sales already add their net proceeds automatically. Use “Add” for a dividend, a contribution or a correction."

@@ -19,3 +19,12 @@ export function hasAtMostTwoDecimals(value: number): boolean {
 export function isStorableCash(value: number): boolean {
     return isCashInRange(value) && hasAtMostTwoDecimals(value);
 }
+
+/** Fecha del saldo de caja válida: ISO real y no futura (el backend la
+ *  rechaza con 422 «as_of cannot be in the future»; el diálogo avisa antes
+ *  en el idioma del usuario en vez de enseñar ese resumen técnico). */
+export function isValidCashDate(asOf: string, today: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return false;
+    const date = new Date(`${asOf}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === asOf && asOf <= today;
+}

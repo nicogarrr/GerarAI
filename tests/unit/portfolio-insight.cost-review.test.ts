@@ -30,3 +30,11 @@ describe('portfolioGainDisplay: una sola regla Inicio/Cartera (A21)', () => {
         ] })).toEqual({ displayable: true, partial: false });
     });
 });
+
+describe('G/P estimada desde venta ejecutada (last_sell)', () => {
+    it('sin cotización pero con venta, entra como en la fila e Inicio; sin venta, no', () => {
+        const estimada = { symbol: 'VENDIDA', cost: 1000, gain: 200, gainPercent: 20, quoteMissing: true, pnlBasis: 'last_sell' as const };
+        expect(portfolioGainDisplay({ holdings: [estimada] })).toEqual({ displayable: true, partial: false });
+        expect(portfolioGainDisplay({ holdings: [{ ...estimada, pnlBasis: null }] })).toEqual({ displayable: false, partial: false });
+    });
+});

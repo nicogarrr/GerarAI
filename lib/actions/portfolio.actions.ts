@@ -429,9 +429,15 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
     // ganancia 500 → +25 % en vez de +50 %) y descuadraba Cartera con /inicio.
     const valued = holdings.filter(
         (holding): holding is PortfolioHolding & { cost: number; gain: number } =>
-            !holding.fxMissing && !holding.quoteMissing && holding.cost !== null && holding.cost > 0
+            // Sin cotización pero con venta ejecutada (last_sell) la G/P
+            // estimada es la de la fila e Inicio: excluirla aquí dejaba el
+            // resumen en N/D (totalGain null) con la fila pintando su G/P.
+            !holding.fxMissing && (!holding.quoteMissing || holding.pnlBasis === 'last_sell') && holding.cost !== null && holding.cost > 0
             && holding.gain !== null && !holding.costReviewMessage,
     );
+    // Excluidas = posiciones ABIERTAS fuera del cálculo; una fila cerrada
+    // (cantidad 0) no es posición y no infla el «excluidas N» del resumen.
+    const openHoldings = holdings.filter((holding) => holding.quantity !== 0);
     const totalCost = valued.length > 0 ? valued.reduce((sum, holding) => sum + holding.cost, 0) : null;
     const totalGain = valued.length > 0 ? valued.reduce((sum, holding) => sum + holding.gain, 0) : null;
     return {
@@ -439,7 +445,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         totalCost,
         totalGain,
         totalGainPercent: totalCost !== null && totalCost > 0 && totalGain !== null ? (totalGain / totalCost) * 100 : null,
-        totalsExcluded: holdings.length - valued.length,
+        totalsExcluded: openHoldings.length - valued.filter((holding) => holding.quantity !== 0).length,
         // Sin valor conocido al final: null no ordena como si valiera 0.
         holdings: holdings.sort((a, b) =>
             a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : b.value - a.value),
