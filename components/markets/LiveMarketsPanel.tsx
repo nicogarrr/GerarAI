@@ -5,7 +5,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
-import { changeToneClass } from '@/lib/format';
+import { changeToneClass, visibleIntlSpaces } from '@/lib/format';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
     formatQuoteAge,
@@ -72,7 +72,8 @@ function validTime(ms: number): boolean {
 }
 
 function formatPrice(quote: LiveQuote, locale: Locale): string {
-    return priceFormatter(quote.unit, quote.decimals, locale).format(quote.price) + quoteUnitSuffix(quote.unit);
+    // Espacio normal importe-divisa: el NBSP de Intl se leía «44,85GBP».
+    return visibleIntlSpaces(priceFormatter(quote.unit, quote.decimals, locale).format(quote.price)) + quoteUnitSuffix(quote.unit);
 }
 
 function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | null {
@@ -182,7 +183,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 ) : (
                     <>
                         <div>{formatQuoteChange(quote.change, quote.decimals, locale)}</div>
-                        <div className="text-xs">({formatQuoteChangePercent(quote.changePercent, locale)}%)</div>
+                        <div className="text-xs">({formatQuoteChangePercent(quote.changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
                     </>
                 )}
             </td>
