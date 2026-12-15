@@ -13,7 +13,7 @@ export function OecdIndicatorRow({ item, ti = esT, valueLabel }: {
     return (
         <li className="flex flex-col gap-1 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="flex-1 text-sm font-medium text-gray-100">{item.territorio ?? item.nombre}</span>
+                <span className="flex-1 text-sm font-medium text-gray-100">{ti('calendar.macro.oecdTitle')} · {item.territorio ?? item.nombre}</span>
                 {hasValue ? (
                     <span className="text-lg font-semibold text-gray-100">{valueLabel}</span>
                 ) : (
@@ -39,6 +39,7 @@ export function OecdSection({ data, ti = esT, formatValue }: {
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
+    if (visible.length === 0) return null;
     return (
         <section aria-labelledby="oecd-title">
             <CalendarSectionHeading
