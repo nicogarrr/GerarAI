@@ -91,6 +91,7 @@ EXPOSE 8000
 # sin shell y se le entrega la propiedad de /app; los volumenes ya los
 # monta docker-compose, que puede fijar el ownership con `user:`.
 RUN groupadd --system cavaai && useradd --system --gid cavaai --no-create-home cavaai \
+    && chmod +x /app/docker-entrypoint.sh \
     && chown -R cavaai:cavaai /app /opt/hf
 # /data es el punto de montaje de duckdb_data en produccion. Un volumen named
 # nuevo se inicializa copiando contenido Y propietario de esta ruta desde la
@@ -99,44 +100,33 @@ RUN groupadd --system cavaai && useradd --system --gid cavaai --no-create-home c
 RUN mkdir -p /data && chown cavaai:cavaai /data
 USER cavaai
 
-# Las migraciones son idempotentes (alembic upgrade head es seguro al
-# arrancar; con una sola replica no hay carreras).
+# El arranque vive en docker-entrypoint.sh (dentro de la imagen), NO en el
+# CMD: el deploy por swap de la VM (replicate.py, fuera del repo) recrea
+# cada contenedor con `docker create <imagen-nueva> <Cmd-del-viejo>`, asi
+# que el CMD de la imagen nunca se aplica y cualquier cambio de CMD queda
+# congelado fuera de produccion. Probado el 15-dic-2026 tras desplegar
+# main-275893d9: la imagen llevaba --workers "${UVICORN_WORKERS:-2}" y
+# --timeout-graceful-shutdown 8 (#9182) pero el contenedor vivo seguia con
+# el Cmd heredado sin ninguno de los dos (1 proceso uvicorn, 1 nucleo).
+# El Entrypoint si viene de la imagen nueva (el vivo es null y el clonador
+# no lo sobrescribe en ese caso); el Cmd clonado llega como argumentos y
+# el script lo despacha: backend (sin args, "backend" o el Cmd heredado
+# `sh -c "... uvicorn ..."`, que se descarta) o exec tal cual para los
+# workers dramatiq y el scheduler, que comparten esta imagen.
 #
-# `sh -c` no hace exec del ultimo comando: sh queda como PID 1 y uvicorn como
-# hijo, de modo que `docker stop` envia SIGTERM a sh, que no lo reenvia, y a los
-# 10 s llega SIGKILL: sin teardown del lifespan, sin scheduler.shutdown() y con
-# las peticiones en vuelo cortadas. El `exec` delega la senal.
-
-# --proxy-headers + --forwarded-allow-ips: todo el trafico externo entra por
-# Caddy (misma red docker), asi que la IP del socket siempre es la de Caddy.
-# Sin confiar en X-Forwarded-For el rate limiter (app/core/rate_limit.py)
-# agrupa a TODOS los clientes del mismo tenant en un solo bucket
-# (tenant:user@<ip-de-caddy>) y unas pocas pestanas abiertas agotan los
-# 300 req/min: tormenta de 429 con el backend sano (F53/F54/F55/F203).
-# --timeout-graceful-shutdown 8: al parar (swap), uvicorn drena las
-# peticiones en vuelo como mucho 8 s y sale con 0 antes del SIGKILL de
-# docker stop a los 10 s; sin esto una peticion larga cortaba el teardown
-# del lifespan a mitad.
-# Se confia solo en proxies del rango de redes docker (172.16.0.0/12);
-# configurable con FORWARDED_ALLOW_IPS.
+# ENTRYPOINT de UN solo elemento a proposito: el clonador de la VM solo
+# copia Entrypoint[0] al recrear, asi que ["sh", "/app/docker-entrypoint.sh"]
+# se truncaria a "sh" en el segundo swap y ningun contenedor arrancaria.
+# El script lleva shebang y +x en la imagen (chmod en el RUN de arriba).
 #
-# --workers 2 (knob UVICORN_WORKERS, 15-dic-2026): forense VM en directo
-# (main-e07e90b6) midio el backend en 100-102 % CPU sostenido con UN solo
-# proceso uvicorn (40 hilos, GIL = 1 nucleo util) pese a limite cpus 2.00,
-# host 4 OCPU con idle 33-57 % y throttling cgroup despreciable (42 ms):
-# el techo era el proceso, no la VM ni el limite. Con 1 proceso, cada
-# endpoint sincrono CPU-bound serializa al resto y readiness degrada
-# (pool_pressure / colas con TimeoutError). 2 procesos usan el limite
-# 2.00 ya presupuestado; alembic corre una vez antes del exec, sin
-# carreras. Pool BD por proceso: ver docker-compose.prod.yml (10+5 x2 =
-# 30, mismo total). Memoria: +768M en compose para la segunda base
-# (~754 MiB medidos A21); la guarda de memoria libre de #8161 sigue
-# acotando la carga de modelos RAG. Revertir sin rebuild: UVICORN_WORKERS=1.
-#
-# --timeout-keep-alive 75: el default de uvicorn son 5 s. El front (fetch de
-# Node 22/undici) cierra sus sockets ociosos a los 4 s por defecto, un margen de
-# 1 s: si el servidor Next va cargado y su temporizador se retrasa, reutiliza un
-# socket que uvicorn ya cerro (ECONNRESET). Con 75 s el servidor nunca cierra
-# antes que el cliente. Mitigacion de una carrera conocida, NO probada como
-# causa de ningun incidente concreto.
-CMD ["sh", "-c", "python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers \"${UVICORN_WORKERS:-2}\" --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-172.16.0.0/12}\""]
+# En el script: alembic upgrade head una vez antes del exec (idempotente,
+# una sola replica, sin carreras entre los workers de uvicorn) y
+# `exec uvicorn ... --workers "${UVICORN_WORKERS:-2}" --timeout-keep-alive 75
+# --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips
+# "${FORWARDED_ALLOW_IPS:-172.16.0.0/12}"`. El porque de cada flag (GIL/1
+# nucleo al 100-102 % con limite cpus 2.00, keep-alive frente a undici,
+# drenado <10 s de docker stop, X-Forwarded-For tras Caddy, memoria con el
+# limite vivo de 4,5 GiB que clona el swap) esta comentado en el script.
+# Revertir a 1 proceso sin rebuild: UVICORN_WORKERS=1.
+ENTRYPOINT ["/app/docker-entrypoint.sh"]
+CMD ["backend"]
