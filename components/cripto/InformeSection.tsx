@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { CriptoInformeResult } from '@/lib/actions/cripto.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 
@@ -16,11 +17,18 @@ export function InformeSection({ data, ti = esT }: { data: CriptoInformeResult |
                 <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.paperNote')}</p>
             ) : null}
             {data === null || data.status === 'restricted' ? (
-                <p role="status" className="mt-1 text-sm text-gray-400">
-                    {data !== null && data.status === 'restricted'
-                        ? ti('markets.cripto.paperRestricted')
-                        : ti('markets.cripto.paperEmpty')}
-                </p>
+                <div role="status" className="mt-1 text-sm text-gray-400">
+                    <p>
+                        {data !== null && data.status === 'restricted'
+                            ? ti('markets.cripto.paperRestricted')
+                            : ti('markets.cripto.paperUnavailable')}
+                    </p>
+                    {data === null ? (
+                        <Link href="/cripto" className="mt-2 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                            {ti('common.actions.retry')}
+                        </Link>
+                    ) : null}
+                </div>
             ) : (
                 <>
                 {data.aviso ? (
