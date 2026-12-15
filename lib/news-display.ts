@@ -87,6 +87,11 @@ export type NewsDedupeEvent = {
      *  esto salía tres veces en la ficha. */
     ticker?: string | null;
     source?: string | null;
+    /** Fecha del hecho (ISO) y cobertura ya agrupada por el servidor:
+     *  permiten agrupar reescrituras del mismo hecho sin perder fuentes. */
+    date?: string | null;
+    coverage_count?: number | null;
+    coverage?: Array<{ source?: string | null; url?: string | null; title?: string | null }> | null;
 };
 
 function headlineKey(value: string | null | undefined): string {
@@ -133,16 +138,88 @@ export function newsDedupeKeys(event: NewsDedupeEvent): string[] {
     return keys;
 }
 
-/** Quita noticias repetidas por identidad (ver newsDedupeKeys), conservando
- *  la primera aparición: el orden de entrada decide cuál sobrevive (la ficha
- *  la ordena por materialidad antes de deduplicar). Los originales absorbidos
- *  no se borran: solo se dejan de pintar en esta lista. */
+const HEADLINE_STOPWORDS = new Set([
+    'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'with', 'as', 'at', 'by',
+    'el', 'la', 'los', 'las', 'un', 'una', 'de', 'del', 'al', 'y', 'o', 'en', 'con', 'por',
+    'para', 'que', 'se', 'su', 'es', 'tras', 'ante', 'segun', 'mas', 'sobre', 'entre',
+]);
+
+function headlineTokens(event: NewsDedupeEvent): Set<string> {
+    const text = headlineKey(event.original_headline ?? event.title);
+    const ticker = headlineKey(event.ticker);
+    return new Set(text.split(' ').filter(
+        (token) => token.length > 2 && token !== ticker && !HEADLINE_STOPWORDS.has(token),
+    ));
+}
+
+/** Misma historia reescrita por otro medio (duplicado BN sin agrupar,
+ *  auditoría 2026-12-15): mismo ticker base (BN/BN.TO), dentro de 48 h y
+ *  solape fuerte de tokens del titular. Sin ticker o sin fecha no se
+ *  agrupa por similitud: solo manda la identidad exacta. */
+function sameStoryRewrite(a: NewsDedupeEvent, b: NewsDedupeEvent): boolean {
+    const base = (ticker: string | null | undefined) => (ticker ?? '').trim().toUpperCase()
+        .replace(/\.(MC|L|DE|PA|AS|MI|SW|VI|BR|LS|IR|HE|OL|ST|CO|TO|AX|HK|T|KS|SA|MX|BA|SN)$/, '');
+    const tickerA = base(a.ticker);
+    if (!tickerA || tickerA !== base(b.ticker)) return false;
+    const atA = Date.parse(a.date ?? '');
+    const atB = Date.parse(b.date ?? '');
+    if (!Number.isFinite(atA) || !Number.isFinite(atB)) return false;
+    if (Math.abs(atA - atB) > 48 * 60 * 60 * 1000) return false;
+    const tokensA = headlineTokens(a);
+    const tokensB = headlineTokens(b);
+    if (tokensA.size < 4 || tokensB.size < 4) return false;
+    const shared = [...tokensA].filter((token) => tokensB.has(token)).length;
+    if (shared < 3) return false;
+    const jaccard = shared / (tokensA.size + tokensB.size - shared);
+    const containment = shared / Math.min(tokensA.size, tokensB.size);
+    return jaccard >= 0.55 || containment >= 0.8;
+}
+
+/** Orden cronológico estricto del flujo (auditoría 2026-12-15: salía
+ *  14, 29, 37, 51, 39 min porque la materialidad reordenaba dentro de
+ *  la hora). Fecha descendente; sin fecha parseable, al final en su
+ *  orden de llegada; empate, orden de llegada. No muta la entrada. */
+export function sortNewsChronological<T extends { date?: string | null }>(events: T[]): T[] {
+    return events
+        .map((event, index) => ({ event, index, at: Date.parse(event.date ?? '') }))
+        .sort((a, b) => {
+            const aOk = Number.isFinite(a.at);
+            const bOk = Number.isFinite(b.at);
+            if (aOk && bOk && a.at !== b.at) return b.at - a.at;
+            if (aOk !== bOk) return aOk ? -1 : 1;
+            return a.index - b.index;
+        })
+        .map(({ event }) => event);
+}
+
+/** Quita noticias repetidas por identidad (ver newsDedupeKeys) y agrupa
+ *  reescrituras del mismo hecho (sameStoryRewrite), conservando la
+ *  primera aparición: el orden de entrada decide cuál sobrevive (el
+ *  flujo entra cronológico, la ficha por materialidad). La copia
+ *  absorbida suma a coverage_count/coverage cuando el representante ya
+ *  trae ese contrato («N fuentes»), nunca se pierde en silencio. Los
+ *  originales no se borran: solo se dejan de pintar en esta lista. */
 export function dedupeNewsEvents<T extends NewsDedupeEvent>(events: T[]): T[] {
     const seen = new Set<string>();
     const out: T[] = [];
     for (const event of events) {
         const keys = newsDedupeKeys(event);
-        if (keys.some((key) => seen.has(key))) continue;
+        const representative = keys.some((key) => seen.has(key))
+            ? out.find((kept) => newsDedupeKeys(kept).some((key) => keys.includes(key)))
+            : out.find((kept) => sameStoryRewrite(kept, event));
+        if (representative) {
+            keys.forEach((key) => seen.add(key));
+            if ('coverage_count' in representative || 'coverage' in representative) {
+                const absorbed = Math.max(1, event.coverage_count ?? 1);
+                representative.coverage_count = Math.max(1, representative.coverage_count ?? 1) + absorbed;
+                representative.coverage = [
+                    ...(representative.coverage ?? []),
+                    ...(event.coverage ?? []),
+                    { source: event.source ?? null, url: event.url ?? null, title: event.original_headline ?? event.title ?? null },
+                ];
+            }
+            continue;
+        }
         keys.forEach((key) => seen.add(key));
         out.push(event);
     }
