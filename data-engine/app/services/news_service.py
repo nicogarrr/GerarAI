@@ -959,6 +959,10 @@ class NewsService:
         macro_theme: str | None = None,
         detect_company: bool = True,
         llm_deadline: float | None = None,
+        # RM-01: la ingesta de conectores internos (RSS/GDELT/SEC) es
+        # publica entre tenants; la que entra por la API de un usuario
+        # normal es contenido suyo y nace privada (is_public=False).
+        is_public: bool = True,
     ) -> NewsIngestResponse:
         created_events: list[ManualNewsResponse] = []
         skipped_duplicates = 0
@@ -1131,6 +1135,7 @@ class NewsService:
                                 detect_company=detect_company,
                                 feed_ticker_trusted=feed_ticker_trusted,
                                 citation_text=citation_text,
+                                is_public=is_public,
                             )
                         )
                     except IntegrityError as exc:
