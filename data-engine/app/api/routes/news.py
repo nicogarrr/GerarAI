@@ -141,8 +141,6 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     ingesta. Las filas no se borran; dejan de servirse como noticia suya.
     """
     metadata = event.metadata_ or {}
-    if company is None:
-        return False
     if not metadata.get("headline_from_source", True):
         return False
     if metadata.get("connector") in ("sec", "ir"):
@@ -174,6 +172,10 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     # suceso de cartera encabezando «Para ti»; auditoría 2026-12-15).
     if nonfinancial_noise_reason(headline=headline, summary=event.summary):
         return True
+    # Sin empresa también fuera de «Todas»/macro: el ruido lifestyle/
+    # suceso/reseña y el clickbait no necesitan ticker para sobrar.
+    if company is None:
+        return False
     source_date = event.date if metadata.get("date_source") == "source" else None
     if not spcx_matches_listing(company, headline, source_date):
         return True
@@ -188,6 +190,19 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
         company.ticker, company.name,
         headline=headline, summary=event.summary,
         aliases=_verified_aliases(company),
+    )
+
+
+def _effective_materiality(event: NewsEvent) -> float | None:
+    """Materialidad servida con el tier/trust persistidos en ingesta:
+    una fuente social/desconocida no pinta alta/crítica (ver
+    news_relevance.effective_materiality)."""
+    persisted = (event.metadata_ or {}).get("assessment") or {}
+    return effective_materiality(
+        event.materiality_score, headline=original_headline(event),
+        summary=event.summary, source=event.source,
+        source_tier=persisted.get("source_tier"),
+        source_trust_score=persisted.get("source_trust_score"),
     )
 
 
@@ -445,11 +460,9 @@ def news_events(
                 # se declara archivo, nunca frescura.
                 archive_fallback = True
 
-    # «Para ti» (tickers) y ficha (ticker): orden temporal estricto
-    # (auditoría 2026-12-15: no ordenaba por hora). La materialidad se
-    # etiqueta en la fila —clickbait/ruido capeado a 2, genérica de
-    # mercado por debajo de crítico— pero no reordena el feed. El
-    # barrido/paginación ya es por fecha; la clave lo deja explícito.
+    # «Para ti» (tickers) y ficha (ticker): hora en cubos de una hora y,
+    # dentro de la hora, materialidad efectiva (capeada por ruido y
+    # calidad de fuente). Lo de ayer nunca supera a lo de hoy por score.
     if ticker or tickers:
         def _rank(item):
             if isinstance(item[0], str) and item[0] == "cluster":
@@ -458,13 +471,7 @@ def news_events(
                 ev = story_groups[item[1]].event
             else:
                 ev = item[0]
-            return news_display_rank_key(
-                effective_materiality(
-                    ev.materiality_score, headline=original_headline(ev),
-                    summary=ev.summary, source=ev.source,
-                ),
-                ev.date, ev.id,
-            )
+            return news_display_rank_key(_effective_materiality(ev), ev.date, ev.id)
         rows = sorted(rows, key=_rank, reverse=True)
 
     events = []
@@ -512,10 +519,7 @@ def news_events(
                 "source": event.source,
                 "url": event.url,
                 "event_type": "legal_solicitation" if solicitation else event.event_type,
-                "materiality_score": 1 if solicitation else effective_materiality(
-                    event.materiality_score, headline=original_headline(event),
-                    summary=event.summary, source=event.source,
-                ),
+                "materiality_score": 1 if solicitation else _effective_materiality(event),
                 "impact_direction": event.impact_direction,
                 "requires_update": False if solicitation else event.requires_update,
                 "date_source": (event.metadata_ or {}).get("date_source"),
