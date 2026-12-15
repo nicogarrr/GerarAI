@@ -770,37 +770,34 @@ class AlertRuleService:
                 # propia compra/venta (auditoría A3), no un precio de mercado.
                 # Con él, «avísame si baja de 13» saltaba nada más comprar a 12,50.
                 return None, {"kind": kind, "status": "missing", "position_id": position.id}
-            position_price = (
-                self._price_in_threshold_unit(
-                    db, rule, Decimal(position.market_price), unit=position.currency, on=position.as_of
-                )
-                if position and position.market_price is not None
-                else None
+            if position is None or position.market_price is None:
+                return None, {"kind": kind, "status": "missing"}
+            raw_price = Decimal(position.market_price)
+            if not raw_price.is_finite() or raw_price <= 0:
+                return None, {"kind": kind, "status": "missing", "position_id": position.id}
+            position_price = self._price_in_threshold_unit(
+                db, rule, raw_price, unit=position.currency, on=position.as_of
             )
-            if position and position.market_price is not None and position_price is None:
+            if position_price is None:
                 return None, {"kind": kind, "status": "mixed_units", "position_id": position.id}
             return (
-                (
-                    position_price,
-                    {
-                        "kind": kind,
-                        "position_id": position.id,
-                        "date": position.as_of.isoformat(),
-                        "age_days": (date.today() - position.as_of).days,
-                        "status": (
-                            "stale"
-                            if close_is_stale(
-                                position.as_of,
-                                self._listing(db, rule)[0],
-                                get_settings().market_price_max_age_days,
-                                ticker=self._listing(db, rule)[1],
-                            )
-                            else "fresh"
-                        ),
-                    },
-                )
-                if position and position.market_price is not None
-                else (None, {"kind": kind, "status": "missing"})
+                position_price,
+                {
+                    "kind": kind,
+                    "position_id": position.id,
+                    "date": position.as_of.isoformat(),
+                    "age_days": (date.today() - position.as_of).days,
+                    "status": (
+                        "stale"
+                        if close_is_stale(
+                            position.as_of,
+                            self._listing(db, rule)[0],
+                            get_settings().market_price_max_age_days,
+                            ticker=self._listing(db, rule)[1],
+                        )
+                        else "fresh"
+                    ),
+                },
             )
         if kind == "price_change_percent":
             prices = _latest_prices()

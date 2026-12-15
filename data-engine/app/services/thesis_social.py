@@ -356,27 +356,39 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
         ).execution_options(include_all_tenants=True)
     ).all()
     for sub in subs:
+        # El ID de la versión vista al suscribirse fija de quién es la tesis.
+        # Si desaparece el ancla, no sustituirla por la de otro tenant.
+        baseline = db.get(ThesisVersion, sub.baseline_thesis_version_id,
+                          execution_options={"include_all_tenants": True}) \
+            if sub.baseline_thesis_version_id is not None else None
+        if baseline is None or baseline.company_id != sub.company_id:
+            continue
+        last = db.get(ThesisVersion, sub.last_notified_thesis_version_id,
+                      execution_options={"include_all_tenants": True}) \
+            if sub.last_notified_thesis_version_id is not None else None
+        watermark = baseline.version
+        if last is not None and last.tenant_id == baseline.tenant_id \
+                and last.company_id == sub.company_id:
+            watermark = max(watermark, last.version)
         newest = db.scalar(
             select(ThesisVersion)
             .where(ThesisVersion.company_id == sub.company_id,
+                   ThesisVersion.tenant_id == baseline.tenant_id,
                    ThesisVersion.status == "published",
-                   ThesisVersion.created_at >= since)
+                   ThesisVersion.version > watermark,
+                   ThesisVersion.created_at >= since,
+                   ThesisVersion.created_at > _aware(sub.created_at))
             .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
             .limit(1)
             .execution_options(include_all_tenants=True)
         )
-        if newest is None or newest.id == sub.last_notified_thesis_version_id:
-            continue
-        if newest.id == sub.baseline_thesis_version_id:
-            continue
-        if _aware(newest.created_at) <= _aware(sub.created_at):
+        if newest is None:
             continue
         ticker = _ticker_of(db, sub.company_id)
         _notify(
             db, user_id, kind="thesis_update",
             dedup_key=f"thesis_update:{newest.id}",
             title=f"Nueva version de la tesis de {ticker} (v{newest.version})",
-            body=(newest.executive_summary or "")[:500],
             company_id=sub.company_id, thesis_version_id=newest.id,
         )
         sub.last_notified_thesis_version_id = newest.id
@@ -548,6 +560,11 @@ def list_notifications(db: Session) -> dict:
     scrubbed = False
     for row in rows:
         title, body = row.title, row.body
+        if row.kind == "thesis_update":
+            # El resumen vive en el lector, no en una notificación persistida.
+            body = ""
+            if row.thesis_version_id is None:
+                title = "Una tesis que seguías ya no está publicada"
         # Moderacion/privacidad: el aviso materializado copia el texto del
         # comentario o el resumen de la version. Si despues se oculta,
         # retira o despublica, la bandeja no puede seguir ensenandolo.

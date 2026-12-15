@@ -1025,3 +1025,27 @@ def test_ddm_declares_dividend_units_for_the_fx_gate():
         context2 = DividendDiscountEngine().build_context(db, company2, 30.0)
         units2 = DividendDiscountEngine().currency_input_units(context2)
         assert units2 == ["EUR"]  # el ultimo dividends_paid (EUR), no el USD viejo
+
+
+@pytest.mark.parametrize("omit_eps", [False, True])
+def test_ddm_derives_payout_in_per_share_units(db, omit_eps):
+    omitted = {"payout_ratio"} | ({"eps"} if omit_eps else set())
+    company = _company(db, "DDMPAYOUT")
+    _facts(db, company, {key: value for key, value in DDM_FACTS.items() if key not in omitted})
+    model = DividendDiscountEngine()
+    result = model.value(model.build_context(db, company, 30.0))
+    assert result["trace"]["assumptions"]["payout_ratio"] == pytest.approx(0.60)
+    assert result["publishable"] is False
+    assert "payout_ratio_source" in result["publication_blockers"]
+
+
+def test_ddm_omits_payout_instead_of_mixing_fiscal_periods(db):
+    company = _company(db, "DDMUNALIGNED")
+    _facts(db, company, {k: v for k, v in DDM_FACTS.items()
+                         if k not in {"eps", "net_income", "payout_ratio"}}, fiscal_year=2025)
+    _facts(db, company, {"eps": 3.0, "net_income": 300}, period="FY2024", fiscal_year=2024)
+    model = DividendDiscountEngine()
+    result = model.value(model.build_context(db, company, 30.0))
+    assert result["trace"]["assumptions"]["payout_ratio"] is None
+    assert result["trace"]["assumptions"]["payout_source"] == "unavailable"
+    assert result["publishable"] is False

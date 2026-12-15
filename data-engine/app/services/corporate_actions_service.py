@@ -220,7 +220,8 @@ class CorporateActionService:
         return action
 
     def delete_action(self, db: Session, action_id: int) -> bool:
-        action = db.get(CorporateAction, action_id)
+        # Use the current row even if the identity map already cached it.
+        action = db.get(CorporateAction, action_id, populate_existing=True, with_for_update=True)
         if action is None:
             return False
         if action.applied:
@@ -236,7 +237,8 @@ class CorporateActionService:
         self, db: Session, action_id: int, *, post_split_price: Decimal | None = None,
         post_split_price_as_of=None,
     ) -> CorporateAction:
-        action = db.get(CorporateAction, action_id)
+        # Use the current row even if the identity map already cached it.
+        action = db.get(CorporateAction, action_id, populate_existing=True, with_for_update=True)
         if action is None:
             raise ValueError("Corporate action not found")
         if action.applied:

@@ -193,3 +193,22 @@ def test_resumen_desglose_suma_el_total_abierto_sin_reconocidas():
     assert summary["action_required"] == (
         summary["by_severity"]["critical"] + summary["by_severity"]["high"]
     )
+
+
+def test_expired_snooze_is_visible_but_not_a_bulk_archive_candidate():
+    rows = triage([
+        _old(1, 45, status="snoozed", snoozed_until=NOW - timedelta(hours=1)),
+        _old(2, 45, status="acknowledged"),
+    ], NOW)
+    summary = backlog_summary(rows, NOW)
+    assert summary["open_facts"] == 1
+    assert summary["acknowledged_facts"] == 1
+    assert summary["archive_candidates"] == 1
+    assert {row.id for row in rows if is_archive_candidate(row, NOW)} == {2}
+
+
+def test_old_event_does_not_pre_age_a_new_alert_for_archive():
+    row = _row(1, "Old announcement in a new alert", severity="info",
+               event_date=NOW - timedelta(days=60), triggered_at=None)
+    row.effective_severity = "info"
+    assert not is_archive_candidate(row, NOW)

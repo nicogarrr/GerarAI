@@ -313,3 +313,31 @@ def test_forum_reply_and_followed_author_post_notify(engine):
     out = ts.list_notifications(_s(engine, 2, username="ana"))
     assert out["notifications"][0]["body"] == ""
     assert "marco" not in out["notifications"][0]["title"]
+
+
+def test_subscription_tracks_baseline_lineage_without_copying_summary(engine):
+    from app.models.entities import ThesisSocialNotification
+
+    _publish(engine, tenant=1, version=1)
+    db = _s(engine, 2)
+    ts.subscribe(db, "PLTR")
+    _publish(engine, tenant=3, version=25, summary="Unrelated thesis summary")
+    assert ts.list_notifications(db)["notifications"] == []
+    expected = _publish(engine, tenant=1, version=2, summary="Full thesis text")
+    out = ts.list_notifications(db)["notifications"]
+    assert [(item["thesis_version_id"], item["body"]) for item in out] == [(expected, "")]
+    assert db.query(ThesisSocialNotification).one().body == ""
+
+
+def test_legacy_thesis_update_without_version_does_not_keep_text(engine):
+    from app.models.entities import ThesisSocialNotification
+
+    db = _s(engine, 2)
+    row = ThesisSocialNotification(user_id="u", kind="thesis_update", dedup_key="old-thesis",
+                                  title="Aviso anterior", body="Texto de tesis anterior")
+    db.add(row)
+    db.commit()
+    out = ts.list_notifications(db)["notifications"]
+    assert len(out) == 1
+    assert out[0]["body"] == ""
+    assert row.body == ""

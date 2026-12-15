@@ -112,7 +112,7 @@ def test_si_ya_hay_tipo_no_se_descarga(db):
     assert calls == []
 
 
-def test_si_el_bce_falla_no_rompe_la_compra_y_no_reintenta_en_bucle(db):
+def test_si_el_bce_falla_la_compra_y_la_reconstruccion_siguen_sin_tipo(db):
     calls = []
 
     def boom(db, currencies, start, end):
@@ -122,8 +122,9 @@ def test_si_el_bce_falla_no_rompe_la_compra_y_no_reintenta_en_bucle(db):
     service = PortfolioLedgerService(fx_backfill=boom)
     position = _buy(service, db, date(2026, 3, 2))
     assert position.cost_basis_base is None  # degrada a «no disponible», sin 500
-    service.rebuild_position(db, position.company_id)
-    assert calls == [1]
+    rebuilt = service.rebuild_position(db, position.company_id)
+    assert rebuilt.cost_basis_base is None
+    assert calls == [1, 1]
 
 
 def test_base_no_eur_no_llama_al_bce(db):
@@ -132,3 +133,62 @@ def test_base_no_eur_no_llama_al_bce(db):
     calls = []
     _buy(PortfolioLedgerService(fx_backfill=_ecb_backfill(calls)), db, date(2026, 3, 2))
     assert calls == []
+
+
+def test_failed_backfill_can_retry_without_process_restart(db):
+    day = date(2026, 3, 2)
+    calls = []
+    good = _ecb_backfill(calls)
+
+    def backfill(session, currencies, start, end):
+        if not calls:
+            calls.append("transient failure")
+            raise TimeoutError
+        return good(session, currencies, start, end)
+
+    service = PortfolioLedgerService(fx_backfill=backfill)
+    args = dict(currencies={"USD"}, base_currency="EUR", since=day)
+    assert service.ensure_historical_fx(db, **args) is None
+    assert service.ensure_historical_fx(db, **args)["written"] == {"USD": 2}
+    assert service.ensure_historical_fx(db, **args) is None
+    assert len(calls) == 2
+
+
+def test_backfill_cooldown_does_not_cover_other_tenants_or_end_dates(db):
+    first, last = date(2026, 2, 27), date(2026, 3, 2)
+    calls = []
+
+    def backfill(session, _currencies, _start, end):
+        calls.append((session.info["tenant_id"], end))
+        return {"written": {}, "not_published": ["USD"]}
+
+    service = PortfolioLedgerService(fx_backfill=backfill)
+    args = dict(currencies={"USD"}, base_currency="EUR", since=first)
+    with Session(db.get_bind(), info={"tenant_id": 1}) as a, Session(
+        db.get_bind(), info={"tenant_id": 2},
+    ) as b:
+        service.ensure_historical_fx(a, **args, through=first)
+        service.ensure_historical_fx(a, **args, through=first)
+        service.ensure_historical_fx(b, **args, through=first)
+        service.ensure_historical_fx(a, **args, through=last)
+    assert calls == [(1, first), (2, first), (1, last)]
+
+
+def test_backfill_rechecks_completed_empty_response_after_cooldown(db, monkeypatch):
+    now = [100.0]
+    import time
+    monkeypatch.setattr(time, "monotonic", lambda: now[0])
+    calls = []
+
+    def backfill(_session, _currencies, _start, end):
+        calls.append(end)
+        return {"written": {}, "not_published": ["USD"]}
+
+    service = PortfolioLedgerService(fx_backfill=backfill)
+    day = date(2026, 3, 2)
+    args = dict(currencies={"USD"}, base_currency="EUR", since=day)
+    service.ensure_historical_fx(db, **args)
+    service.ensure_historical_fx(db, **args)
+    now[0] += 24 * 60 * 60
+    service.ensure_historical_fx(db, **args)
+    assert calls == [day, day]
