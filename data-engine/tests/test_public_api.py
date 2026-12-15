@@ -193,3 +193,52 @@ def test_error_estandar_y_envoltorio():
     assert response.headers["retry-after"] == "12"
     ok = service.ok_response({"a": 1}, "req123")
     assert json.loads(ok.body) == {"data": {"a": 1}, "meta": {"request_id": "req123"}}
+
+
+@pytest.mark.parametrize("query, raw", [("", False), ("?format=other", False), ("?format=raw", True)])
+def test_openapi_http_formats_keep_compatibility_and_limits(monkeypatch, query, raw):
+    from fastapi.testclient import TestClient
+
+    import main
+    from app.core import rate_limit
+
+    buckets = []
+
+    async def record(bucket):
+        buckets.append(bucket)
+        return 1, 12
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    response = TestClient(main.app).get(f"/api/v1/openapi.json{query}")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("application/json")
+    assert response.headers["x-ratelimit-limit"] == str(service.OPENAPI_IP_RATE_LIMIT)
+    assert response.headers["x-ratelimit-remaining"] == str(service.OPENAPI_IP_RATE_LIMIT - 1)
+    assert len(buckets) == 1 and buckets[0].startswith("ip:")
+    body = response.json()
+    if raw:
+        assert body["openapi"] == "3.1.0"
+        assert body["paths"] and "data" not in body and "meta" not in body
+        assert body == service.openapi_document()
+    else:
+        assert body == {"data": service.openapi_document(),
+                        "meta": {"request_id": response.headers["x-request-id"]}}
+    assert response.headers["x-request-id"]
+
+
+def test_raw_openapi_http_is_rate_limited_with_standard_error(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    import main
+    from app.core import rate_limit
+
+    async def record(_bucket):
+        return service.OPENAPI_IP_RATE_LIMIT + 1, 12
+
+    monkeypatch.setattr(rate_limit, "record_public_api_hit", record)
+    response = TestClient(main.app).get("/api/v1/openapi.json?format=raw")
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "12"
+    error = response.json()["error"]
+    assert error["code"] == "rate_limited"
+    assert error["request_id"] == response.headers["x-request-id"]

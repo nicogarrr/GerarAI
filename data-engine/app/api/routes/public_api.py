@@ -14,6 +14,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -32,9 +33,6 @@ async def _serve(request: Request, scope: str | None, payload) -> object:
     request_id = service.new_request_id()
     try:
         with SessionLocal() as db:
-            if scope is None and request.url.path.endswith("/openapi.json"):
-                headers = await service.enforce_limits(request, None)
-                return service.ok_response(service.openapi_document(), request_id, headers)
             key = service.authenticate(db, service.presented_key(request))
             headers = await service.enforce_limits(request, key)
             if scope is not None:
@@ -46,8 +44,17 @@ async def _serve(request: Request, scope: str | None, payload) -> object:
 
 
 @public_router.get("/api/v1/openapi.json")
-async def openapi_json(request: Request):
-    return await _serve(request, None, lambda db, key: service.openapi_document())
+async def openapi_json(request: Request, response_format: str = Query(default="", alias="format")):
+    """Serve an importable contract without breaking existing envelope readers."""
+    request_id = service.new_request_id()
+    try:
+        headers = await service.enforce_limits(request, None)
+        document = service.openapi_document()
+        if response_format == "raw":
+            return JSONResponse(content=document, headers={"X-Request-Id": request_id, **headers})
+        return service.ok_response(document, request_id, headers)
+    except PublicApiError as exc:
+        return service.error_response(exc, request_id)
 
 
 @public_router.get("/api/v1/me")
