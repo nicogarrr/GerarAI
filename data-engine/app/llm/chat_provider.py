@@ -388,7 +388,7 @@ class SequentialFallbackProvider(LLMProvider):
     carrera como la del chat duplicaría las llamadas. El primario tiene UN
     reintento solo ante error transitorio (timeout o respuesta vacía); si
     vuelve a fallar, o ante cualquier otro error de proveedor (caída, cuota,
-    respuesta ilegible), se prueba la cadena gratuita verificada Groq ->
+    respuesta ilegible), se prueba la cadena gratuita verificada OpenCode free ->
     Gemini con el modelo pineado. `ProviderRequestError` (fallo nuestro, una
     petición mal construida) se propaga sin probar más miembros.
     """
@@ -416,14 +416,19 @@ class SequentialFallbackProvider(LLMProvider):
                 return await self.primary.complete(request)
             except _FALL_THROUGH as exc:
                 last = exc
+        router = getattr(self.primary, "model_router", None)
+        primary_model = router.resolve(request) if router is not None else request.model
+        trail = [_failure_label(self.primary, primary_model, last)]
         for provider, models in ((self.backup, self.backup_models), (self.backup2, self.backup2_models)):
             if provider is None:
                 continue
             for model in models:
                 try:
-                    return await provider.complete(replace(request, model=model))
+                    response = await provider.complete(replace(request, model=model))
+                    return _with_trail(response, trail)
                 except _FALL_THROUGH as exc:
                     last = exc
+                    trail.append(_failure_label(provider, model, exc))
                     logger.warning("background LLM: %s falló (%s); siguiente proveedor", provider.name, type(exc).__name__)
         raise last
 

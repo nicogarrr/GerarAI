@@ -37,7 +37,7 @@ def _config(**kwargs):
         opencode_free_chat_fallback_enabled=False,
         gemini_chat_fallback_enabled=False,
     )
-    return Settings(_env_file=None, **{**config, **kwargs})
+    return Settings(**{"_env_file": None, **config, **kwargs})
 
 
 def _reply(model=GO_MODEL, content="La diversificación reparte el riesgo entre distintos activos."):
@@ -84,7 +84,7 @@ def test_go_limit_is_per_credential_across_cerebro_thesis_and_debate(first, stat
     asyncio.run(probe())
 
 
-def test_go_weekly_limit_does_not_block_free_backup_or_blame_it():
+def test_thesis_and_chat_share_a_go_limit_not_their_gemini_answers():
     requests = []
 
     def respond(req):
@@ -99,15 +99,16 @@ def test_go_weekly_limit_does_not_block_free_backup_or_blame_it():
         )
         async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
             thesis = create_thesis_narrative_provider(cfg, client=client)
-            thesis.retry_rate_limited = False
-            with pytest.raises(ProviderHTTPError):
-                await thesis.complete(LLMRequest([Message("user", "tesis")], task="deep_thesis"))
-            state = availability("chat", cfg)
-            assert state["can_start"] and state["state"] == "degraded" and state["provider"] == "gemini"
+            narrative = await thesis.complete(LLMRequest([Message("user", "tesis")], task="deep_thesis"))
+            assert narrative.provider == "gemini" and narrative.model == "gemini-3.5-flash-lite"
+            assert narrative.fallback_trail == (f"opencode-go:{GO_MODEL}:ProviderHTTPError429",)
+            for feature in ("thesis", "chat"):
+                state = availability(feature, cfg)
+                assert state["can_start"] and state["state"] == "degraded" and state["provider"] == "gemini"
             chat = create_chat_llm_provider(cfg, client=client)
             result = await chat.complete(LLMRequest([Message("user", "prueba")], task="chat"))
             assert result.provider == "gemini" and result.fallback_trail[0].endswith("ProviderHTTPError429")
-            assert requests == [GO_MODEL, "gemini-3.5-flash-lite"]
+            assert requests == [GO_MODEL, "gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]
 
     asyncio.run(probe())
 
@@ -226,5 +227,52 @@ def test_chat_uses_go_again_after_its_reset_not_an_additional_ninety_seconds(mon
             monkeypatch.setitem(base._interactive_quota_breaker, key, time.monotonic() - 1)
             assert (await chat.complete(request)).model == GO_MODEL
             assert attempted[-1] == GO_MODEL
+
+    asyncio.run(probe())
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        create_background_llm_provider,
+        create_thesis_narrative_provider,
+        create_free_interactive_provider,
+        create_chat_llm_provider,
+    ],
+)
+def test_platform_backup_names_every_failed_provider_in_order_without_message_or_credentials(factory):
+    attempts = []
+    free = "deepseek-v4.1-flash-free"
+    gemini = "gemini-3.5-flash-lite"
+
+    def respond(req):
+        model = json.loads(req.content)["model"]
+        attempts.append(model)
+        if model == GO_MODEL:
+            return httpx.Response(429, json={"error": "weekly quota exhausted: private-example"})
+        if model == free:
+            return httpx.Response(403, json={"error": "not eligible: private-example"})
+        assert model == gemini
+        return _reply(gemini)
+
+    async def probe():
+        cfg = _config(
+            opencode_free_chat_fallback_enabled=True,
+            gemini_chat_fallback_enabled=True,
+            gemini_api_key="test-gemini",
+            gemini_free_plan_confirmed=True,
+        )
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            chain = factory(cfg, client=client)
+            request = LLMRequest([Message("user", "consulta privada de prueba")], task="chat")
+            result = await chain.complete(request)
+            assert result.provider == "gemini" and result.model == gemini
+            assert attempts == [GO_MODEL, free, gemini]
+            primary = "opencode-go-subscription" if factory is create_chat_llm_provider else "opencode-go"
+            assert result.fallback_trail == (
+                f"{primary}:{GO_MODEL}:ProviderHTTPError429",
+                f"opencode-free:{free}:ProviderHTTPError403",
+            )
+            assert "private-example" not in repr(result.fallback_trail)
 
     asyncio.run(probe())

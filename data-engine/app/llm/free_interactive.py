@@ -17,7 +17,13 @@ import httpx
 
 from app.core.config import Settings, get_settings
 from app.llm.cascade import _FALL_THROUGH, CascadeProvider
-from app.llm.chat_provider import GEMINI_MODELS, _gemini_backup, _opencode_free_backup
+from app.llm.chat_provider import (
+    GEMINI_MODELS,
+    _failure_label,
+    _gemini_backup,
+    _opencode_free_backup,
+    _with_trail,
+)
 from app.llm.contracts import LLMRequest
 from app.llm.errors import LLMError, ProviderHTTPError, ProviderResponseError, ProviderTransportError
 from app.llm.factory import _opencode_go, _pin_to_model, create_llm_provider
@@ -41,16 +47,18 @@ class FreeLLMUnavailable(LLMError):
 class FreeInteractiveProvider(CascadeProvider):
     async def _run(self, request: LLMRequest):
         failures = []
+        trail: list[str] = []
         for member in self.members:
             try:
                 response = await member.complete(request)
                 if response.degraded:
                     raise ProviderResponseError("truncated or degraded debate response")
-                return response
+                return _with_trail(response, trail)
             except _FALL_THROUGH as exc:
                 failures.append(exc)
-                logger.warning("Free debate member %s failed: %s",
-                               member.model_router.resolve(request), type(exc).__name__)
+                model = member.model_router.resolve(request)
+                trail.append(_failure_label(member, model, exc))
+                logger.warning("Free debate member %s failed: %s", model, type(exc).__name__)
         raise FreeLLMUnavailable(quota=all(
             isinstance(exc, ProviderHTTPError) and exc.status_code == 429
             for exc in failures
