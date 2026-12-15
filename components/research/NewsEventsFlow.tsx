@@ -121,7 +121,7 @@ function MaterialityIndicator({ score, t }: { score: number; t: TranslateFn }) {
       <span aria-hidden="true" className="h-1.5 w-10 overflow-hidden rounded-full bg-gray-800">
         <span className={`block h-full ${color}`} style={{ width: `${clamped * 10}%` }} />
       </span>
-      <span className={`font-semibold ${text}`}>{score}</span>
+      <span className={`font-semibold ${text}`}>{score}<span className="font-normal text-gray-500">/10</span></span>
     </span>
   );
 }
@@ -354,12 +354,12 @@ export async function NewsEventsFlow({
           <AlertTriangle aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.flow.title')}</h2>
         </div>
+        {/* En la ficha el paginador va solo al final y sin conteo: arriba
+            duplicaba título, paginación y «N eventos» antes del primer
+            titular (ruido/longitud). Fuera de la ficha se conserva. */}
+        {inFicha ? null : (<>
         <NewsPager t={t} label={t('research.flow.paginationAria')} lane={lane} page={page} hasMore={hasMore} ticker={ticker} inFicha={inFicha} />
-        {inFicha ? (
-          <p className="mb-4 mt-3 text-sm text-gray-500">
-            {events.length === 1 ? t('research.flow.eventsOnPage.one', { count: events.length, page }) : t('research.flow.eventsOnPage.other', { count: events.length, page })}
-          </p>
-        ) : (
+        {(
         <nav aria-label={t('research.flow.laneFilterAria')} className="mb-4 mt-3 flex flex-wrap items-center gap-2">
           {CARRILES.map((option) => {
             const active = lane === option.key;
@@ -382,7 +382,7 @@ export async function NewsEventsFlow({
             {events.length === 1 ? t('research.flow.eventsOnPage.one', { count: events.length, page }) : t('research.flow.eventsOnPage.other', { count: events.length, page })}
           </span>
         </nav>
-        )}
+        )}</>) }
         {macroArchive ? (
           <p className="mb-4 rounded-lg border border-gray-700/60 bg-gray-800/40 p-3 text-sm text-gray-300">
             {t('research.flow.macroArchive', { date: macroArchiveDate ?? '' })}
