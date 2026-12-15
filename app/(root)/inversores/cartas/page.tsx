@@ -4,7 +4,7 @@ import Link from 'next/link';
 import BackendOffline from '@/components/system/BackendOffline';
 import { getKnowledgeLetters } from '@/lib/actions/research-tools.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 
 import { IngestLettersButton } from '../_components/IngestLettersButton';
@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PAGE_SIZE = 12;
-const LINK = 'text-sm text-teal-300 hover:underline';
+const LINK = 'inline-flex min-h-11 items-center text-sm text-teal-300 hover:underline';
 
 type PageProps = {
     searchParams: Promise<{ autor?: string; pagina?: string }>;
@@ -29,6 +29,8 @@ type PageProps = {
 export default async function LettersPage({ searchParams }: PageProps) {
     const { autor, pagina } = await searchParams;
     const t = await getT();
+    const { formatNumber } = await getFormat();
+    const count = (value: number) => formatNumber(value, { maximumFractionDigits: 0 });
     let documents: Awaited<ReturnType<typeof getKnowledgeLetters>>;
     try {
         documents = await getKnowledgeLetters();
@@ -72,7 +74,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                         (auditoría 2026-12-15). */}
                     <nav aria-label={t('investors.letters.authors')} className="rounded-lg border border-gray-800 bg-surface-1">
                         <p className="px-4 pt-3 text-sm text-gray-400">
-                            {t('investors.letters.authors')} · {t('investors.letters.countTotal', { count: totalLetters })}
+                            {t('investors.letters.authors')} · {t('investors.letters.countTotal', { count: count(totalLetters) })}
                         </p>
                         <ul className="grid gap-1 p-2 sm:grid-cols-2">
                             {groups.map((group) => (
@@ -84,7 +86,7 @@ export default async function LettersPage({ searchParams }: PageProps) {
                                         scroll={false}
                                     >
                                         <span>{authorName(group.name)}</span>
-                                        <span className="text-xs text-gray-500">{group.letters.length}</span>
+                                        <span className="text-xs text-gray-500">{count(group.letters.length)}</span>
                                     </Link>
                                 </li>
                             ))}
@@ -92,18 +94,18 @@ export default async function LettersPage({ searchParams }: PageProps) {
                     </nav>
 
                     <section className="flex flex-col gap-3">
-                        <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)} · {t('investors.letters.count', { count: selected.letters.length })}</h2>
+                        <h2 className="text-xl font-semibold text-gray-100">{authorName(selected.name)} · {t('investors.letters.count', { count: count(selected.letters.length) })}</h2>
                         <p className="text-xs text-gray-500">{t('investors.letters.orderNote')}</p>
                         <ul className="flex flex-col divide-y divide-gray-900">
                             {paged.items.map((letter) => {
                                 const year = titleYear(letter.title);
                                 return (
                                     <li className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3" key={letter.id}>
-                                        <Link className="min-w-0 text-sm text-gray-200 hover:text-teal-200 hover:underline" href={`/inversores/cartas/${letter.id}`}>{letter.title}</Link>
+                                        {/* Un solo enlace por carta: el título ya abre el
+                                            lector; «Leer» al lado era el mismo destino
+                                            duplicado para ratón, teclado y lector de pantalla. */}
+                                        <Link className="inline-flex min-h-11 min-w-0 items-center text-sm text-gray-200 hover:text-teal-200 hover:underline" href={`/inversores/cartas/${letter.id}`}>{letter.title}</Link>
                                         <span className="flex items-center gap-4">
-                                            <Link className={LINK} href={`/inversores/cartas/${letter.id}`}>
-                                                {t('investors.letters.read')}
-                                            </Link>
                                             {letter.source_url ? (
                                                 <a className={LINK} href={letter.source_url} rel="noreferrer" target="_blank">
                                                     {t('investors.letters.originalPdf')}
