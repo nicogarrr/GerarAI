@@ -37,7 +37,7 @@ def _row(db, *, form="PS-ES", holder="Fondo Ejemplo", pct=6.25, date="2026-12-01
 
 
 def test_flag_apagado_declara_disabled(db, monkeypatch):
-    monkeypatch.delenv("CNMV_PS_SURFACE_ENABLED", raising=False)
+    monkeypatch.setenv("CNMV_PS_SURFACE_ENABLED", "false")
     _row(db)
     assert cnmv_ps_positions(db, "SAN")["status"] == "disabled"
     # Y la superficie de tesis no cambia: sin clave cnmv_ps.
