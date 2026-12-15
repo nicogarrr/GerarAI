@@ -6,6 +6,7 @@ import type { ServiceComponents } from '@/lib/system/backend-status-probe';
 
 const ALL_OK: ServiceComponents = {
     web: 'ok',
+    auth: 'ok',
     engine: 'ok',
     database: 'ok',
     schema: 'ok',
@@ -39,19 +40,19 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         ));
         render(<ServiceStatus initialStatus="degraded" initialComponents={components} />);
         expect(screen.getByText('Funcionando con limitaciones')).toBeInTheDocument();
-        expect(screen.getByText(/Con limitaciones: Proveedores de datos \(degradado\) e Inteligencia artificial \(degradado\)\. El resto \(13 de 15\) está operativo\./)).toBeInTheDocument();
+        expect(screen.getByText(/Con limitaciones: Proveedores de datos \(degradado\) e Inteligencia artificial \(degradado\)\. El resto \(14 de 16\) está operativo\./)).toBeInTheDocument();
         expect(screen.getByText('Necesita atención')).toBeInTheDocument();
         expect(screen.getByText(/Afecta a: precios y fundamentales de Inicio, Cartera, ficha y Watchlist/)).toBeInTheDocument();
         expect(screen.getByText(/Afecta a: Cerebro, tesis con IA y resúmenes de noticias/)).toBeInTheDocument();
         expect(screen.getByText(/no distingue la causa \(cuota, límites del proveedor u otro fallo\)/)).toBeInTheDocument();
         expect(screen.queryByText(/cuota del proveedor agotada/)).not.toBeInTheDocument();
         // El resto operativo es UNA línea, no 13 filas repetidas.
-        expect(screen.getByText(/^Operativo \(13 de 15\): Página web, Motor de datos/)).toBeInTheDocument();
+        expect(screen.getByText(/^Operativo \(14 de 16\): Página web, Inicio de sesión, Motor de datos/)).toBeInTheDocument();
         expect(screen.getAllByText('Degradado')).toHaveLength(2);
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
-    it('todo operativo: una línea compacta, sin lista de 15 filas', async () => {
+    it('todo operativo: una línea compacta, sin lista de 16 filas', async () => {
         vi.stubGlobal('fetch', vi.fn(async () =>
             Response.json({ status: 'ok', components: ALL_OK }),
         ));
@@ -59,7 +60,7 @@ describe('ServiceStatus: estado por componente en /estado', () => {
             <ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />,
         );
         expect(screen.getByText(/Operativo: todos los componentes/)).toBeInTheDocument();
-        expect(screen.getByText(/^Operativo \(15 de 15\):/)).toBeInTheDocument();
+        expect(screen.getByText(/^Operativo \(16 de 16\):/)).toBeInTheDocument();
         expect(container.querySelectorAll('li')).toHaveLength(0);
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
@@ -111,6 +112,21 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         const saved = /Registro guardado entre despliegues/;
         expect(screen.getByText(persistent ? saved : memory)).toBeInTheDocument();
         expect(screen.queryByText(persistent ? memory : saved)).not.toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    // Login degradado con agregado ok (sonda anterior/inconsistente): el
+    // titular no dice «Operativo» y nombra el inicio de sesión.
+    it('inicio de sesión degradado: titular con limitaciones, nunca Operativo', async () => {
+        const components = { ...ALL_OK, auth: 'degraded' as const };
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components }),
+        ));
+        render(<ServiceStatus initialStatus="ok" initialComponents={components} />);
+        expect(screen.getByText('Funcionando con limitaciones')).toBeInTheDocument();
+        expect(screen.queryByText(/Operativo: todos/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Con limitaciones: Inicio de sesión \(degradado\)/)).toBeInTheDocument();
+        expect(screen.getByText(/Afecta a: entrar en tu cuenta/)).toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 

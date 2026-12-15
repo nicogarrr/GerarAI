@@ -1,3 +1,4 @@
+import { authComponentStatus } from '@/lib/system/auth-status';
 import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
@@ -23,8 +24,11 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  *
  * Contrato público (sin sesión y sin datos internos: solo estados):
  * - `status`: ok | degraded | down (down = HTTP 503 para monitores).
- * - `components`: web, engine, database, schema, scheduler, redis, search, storage, pool,
+ * - `components`: web, auth, engine, database, schema, scheduler, redis, search, storage, pool,
  *   queues, news, notifications, providers, embeddings, llm -> ok | degraded | down | unknown.
+ *   `auth` (inicio de sesión) se comprueba por configuración válida sin
+ *   credenciales (lib/system/auth-status): sin él, /estado decía «web
+ *   operativa» con el login roto por orígenes de confianza.
  *   `unknown` es honesto: si el motor no responde no se afirma que
  *   Redis esté caído ni que esté sano, no se sabe. Noticias, notificaciones
  *   y proveedores salen de /api/health (latidos del planificador y frenos
@@ -45,6 +49,7 @@ export type ComponentStatus = 'ok' | 'degraded' | 'down' | 'unknown';
 
 export const SERVICE_COMPONENTS = [
   'web',
+  'auth',
   'engine',
   'database',
   'schema',
@@ -153,6 +158,9 @@ function baseComponents(engine: ComponentStatus): ServiceComponents {
   return {
     // La web es este frontend: si la sonda se está ejecutando, responde.
     web: 'ok',
+    // El acceso se conoce desde el frontend (configuración de orígenes y
+    // secreto) aunque el motor no responda: no se finge ni ok ni caído.
+    auth: authComponentStatus(),
     engine,
     database: 'unknown',
     schema: 'unknown',
@@ -464,7 +472,14 @@ function parseServiceStatus(body: Record<string, unknown>): ServiceStatus {
       };
     }
   }
-  return { status, components, freshness };
+  // Titular honesto aunque el cuerpo venga de una sonda anterior o
+  // inconsistente: «ok» con algún componente no-ok (login o IA
+  // degradados) se lee degradado, nunca operativo.
+  const honestStatus: BackendStatus =
+    status === 'ok' && SERVICE_COMPONENTS.some((component) => components[component] !== 'ok')
+      ? 'degraded'
+      : status;
+  return { status: honestStatus, components, freshness };
 }
 
 /**

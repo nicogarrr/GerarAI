@@ -18,6 +18,7 @@ type Status = 'loading' | BackendStatus | 'unknown';
 
 const COMPONENT_ORDER: readonly ServiceComponent[] = [
     'web',
+    'auth',
     'engine',
     'database',
     'schema',
@@ -42,6 +43,7 @@ function componentLabel(
 ): string {
     return {
         web: t('help.status.components.web'),
+        auth: t('help.status.components.auth'),
         engine: t('help.status.components.engine'),
         database: t('help.status.components.database'),
         schema: t('help.status.components.schema'),
@@ -68,6 +70,7 @@ function componentAffected(
 ): string {
     return {
         web: t('help.status.affected.web'),
+        auth: t('help.status.affected.auth'),
         engine: t('help.status.affected.engine'),
         database: t('help.status.affected.database'),
         schema: t('help.status.affected.schema'),
@@ -214,13 +217,20 @@ export default function ServiceStatus({
         return () => { cancelled = true; };
     }, []);
 
+    // Titular honesto: si algún componente consta no-ok (inicio de sesión
+    // o IA degradados, o sin comprobar porque la sonda es anterior), el
+    // titular no dice «Operativo» aunque el agregado llegue en ok.
+    const effectiveStatus: Status =
+        status === 'ok' && components && COMPONENT_ORDER.some((component) => components[component] !== 'ok')
+            ? 'degraded'
+            : status;
     const label = {
         loading: t('help.status.loading'),
         ok: t('help.status.ok'),
         degraded: t('help.status.degraded'),
         down: t('help.status.down'),
         unknown: t('help.status.unknown'),
-    }[status];
+    }[effectiveStatus];
 
     // Presentación honesta y compacta (capturas 2026-12-15): con
     // proveedores e IA degradados y el resto operativo, la página decía
@@ -256,14 +266,14 @@ export default function ServiceStatus({
     // degradado/caído/degradado por parpadeos de la sonda; el porcentaje
     // sigue contando cada comprobación, incluidas las caídas breves.
     const latestTransition = initialHistory?.transitions[0] ?? null;
-    const currentSince = latestTransition?.status === status ? latestTransition : null;
+    const currentSince = latestTransition?.status === effectiveStatus ? latestTransition : null;
     const splitChecks = initialHistory?.splitChecks ?? 0;
 
     return (
         <div>
             <p role="status" className="flex items-center gap-3 text-base font-medium text-gray-100">
-                <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotClass(status)}`} />
-                {status === 'degraded' && !components ? t('help.status.degradedUnknown') : label}
+                <span aria-hidden="true" className={`inline-block h-3 w-3 shrink-0 rounded-full ${dotClass(effectiveStatus)}`} />
+                {effectiveStatus === 'degraded' && !components ? t('help.status.degradedUnknown') : label}
             </p>
             {components && affected.length > 0 ? (
                 <p className="mt-2 text-sm leading-6 text-gray-300">

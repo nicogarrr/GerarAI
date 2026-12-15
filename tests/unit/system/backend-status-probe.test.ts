@@ -71,6 +71,7 @@ describe('sonda de estado publico', () => {
         const { status, body } = await getBackendStatusProbe();
         expect(status).toBe(200);
         expect(body.status).toBe('ok');
+        expect((body.components as Record<string, string>).auth).toBe('ok');
         expect(body.freshness).toEqual({
             scheduler: { lastRunAt: FRESH },
             news: { lastRunAt: FRESH },
@@ -93,6 +94,25 @@ describe('sonda de estado publico', () => {
         const { body } = await getBackendStatusProbe();
         expect(body.status).toBe('degraded');
         expect((body.components as Record<string, string>).scheduler).toBe('degraded');
+    });
+
+    it('login con configuración no confiable degrada el agregado (auth)', async () => {
+        // Producción sin www en orígenes de confianza: todo lo demás ok,
+        // pero /estado no puede decir operativo con el acceso roto.
+        vi.stubEnv('NODE_ENV', 'production');
+        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.es');
+        vi.stubEnv('BETTER_AUTH_URL', 'https://gerarai.es');
+        vi.stubEnv('SITE_TRUSTED_HOSTS', '');
+        vi.stubEnv('BETTER_AUTH_SECRET', 'x'.repeat(40));
+        try {
+            mockBackend(health(), readiness());
+            const { body } = await getBackendStatusProbe();
+            expect(body.status).toBe('degraded');
+            expect(body.reason).toBe('auth');
+            expect((body.components as Record<string, string>).auth).toBe('degraded');
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 
     it('cuota IA agotada degrada la IA aunque la config sea perfecta', async () => {

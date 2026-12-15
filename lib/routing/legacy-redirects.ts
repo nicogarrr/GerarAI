@@ -33,6 +33,10 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     // Alias de acceso que la gente teclea: sin esto caían en el gating de
     // sesión (/sign-in?next=%2Flogin) y tras entrar aterrizaban en un 404.
     '/login': '/sign-in',
+    // La ayuda vive en /help (nombre histórico); en español la gente teclea
+    // /ayuda y recibía 404 (auditoría experto 2026-12-15). Sin enlaces
+    // internos a /ayuda: es alias tecleado/compartido, como /login.
+    '/ayuda': '/help',
     '/register': '/sign-up',
     '/signup': '/sign-up',
     // El laboratorio de estrategias vive en /propicks/estrategias; el

@@ -273,6 +273,7 @@
     "componentsTitle": "Estado por componente",
     "components": {
       "web": "Página web",
+      "auth": "Inicio de sesión",
       "engine": "Motor de datos",
       "database": "Base de datos",
       "schema": "Esquema de datos",
@@ -314,6 +315,7 @@
     "affectedUnknown": "Sin comprobar; si fallara, afectaría a: {screens}.",
     "affected": {
       "web": "todas las páginas",
+      "auth": "entrar en tu cuenta",
       "engine": "Inicio, Cartera, ficha de empresa, Noticias y Watchlist",
       "database": "Cartera, tesis guardadas, ajustes y datos de tu cuenta",
       "schema": "Cartera, tesis guardadas y datos de tu cuenta",
