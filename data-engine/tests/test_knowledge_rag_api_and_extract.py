@@ -7,6 +7,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -27,13 +28,14 @@ def db():
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     session = Session(engine)
-    session.info["tenant_id"] = 1
+    session.info.update(tenant_id=1, user_id="fixture-operator")
     yield session
     session.close()
 
 
 def _client(db, monkeypatch, tmp_path: Path, enabled: bool = True):
     settings = Settings(_env_file=None, knowledge_rag_enabled=enabled, knowledge_rag_inbox_dir=tmp_path,
+                        knowledge_rag_ingest_operator_token=SecretStr("a" * 32),
                         knowledge_rag_min_free_gb=0.0)
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr("app.services.knowledge_rag.runtime.get_settings", lambda: settings)
@@ -44,7 +46,7 @@ def _client(db, monkeypatch, tmp_path: Path, enabled: bool = True):
         yield db
 
     app.dependency_overrides[get_db] = _override
-    return TestClient(app)
+    return TestClient(app, headers={"X-Knowledge-Ingest-Token": "a" * 32})
 
 
 PAYLOAD = {
@@ -73,16 +75,21 @@ def test_create_source_validates_path_and_dedupes(db, monkeypatch, tmp_path) -> 
     client = _client(db, monkeypatch, tmp_path)
     assert client.post("/api/knowledge-rag/sources", json={**PAYLOAD, "path": "../x.txt"}).status_code == 400
     assert client.post("/api/knowledge-rag/sources", json=PAYLOAD).status_code == 400  # no existe
-    (tmp_path / "carta.txt").write_text("Texto de la carta sobre margen de seguridad.")
+    staging = tmp_path / "operator" / "tenant-1"
+    staging.mkdir(parents=True)
+    (staging / "carta.txt").write_text("Texto de la carta sobre margen de seguridad.")
     first = client.post("/api/knowledge-rag/sources", json=PAYLOAD)
     assert first.status_code == 200 and first.json()["deduplicated"] is False and sent == [first.json()["id"]]
+    assert first.json()["rights"] == "private_use"
     second = client.post("/api/knowledge-rag/sources", json=PAYLOAD)
     assert second.json()["deduplicated"] is True and len(sent) == 1
     assert client.get(f"/api/knowledge-rag/sources/{first.json()['id']}").json()["status"] == "queued"
 
 
 def test_dated_source_without_as_of_is_rejected(db, monkeypatch, tmp_path) -> None:
-    (tmp_path / "f.txt").write_text("Revenue 1.")
+    staging = tmp_path / "operator" / "tenant-1"
+    staging.mkdir(parents=True)
+    (staging / "f.txt").write_text("Revenue 1.")
     client = _client(db, monkeypatch, tmp_path)
     res = client.post("/api/knowledge-rag/sources", json={**PAYLOAD, "path": "f.txt", "doc_type": "filing"})
     assert res.status_code == 400 and "as_of" in res.json()["detail"]
@@ -221,3 +228,15 @@ def test_effective_gates_active_with_reranker() -> None:
     gates = _effective_gates(s)
     assert gates["dense_gate_active"] is True
     assert gates["rerank_gate_active"] is True
+
+
+def test_operator_only_reads_its_staging(db, monkeypatch, tmp_path) -> None:
+    own = tmp_path / "operator" / "tenant-1"
+    own.mkdir(parents=True)
+    other = tmp_path / "operator" / "tenant-2"
+    other.mkdir()
+    fixture = other / "fixture.txt"
+    fixture.write_text("Contenido sintético.")
+    (own / "fixture.txt").symlink_to(fixture)
+    client = _client(db, monkeypatch, tmp_path)
+    assert client.post("/api/knowledge-rag/sources", json={**PAYLOAD, "path": "fixture.txt"}).status_code == 400

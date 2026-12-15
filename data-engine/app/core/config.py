@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Annotated, Self
 from urllib.parse import urlsplit
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Los unicos APP_ENV que authorizes a saltarse las garantias de produccion.
@@ -372,6 +372,8 @@ class Settings(BaseSettings):
     # Directorio (montado) del que el actor puede leer ficheros. La API NUNCA
     # acepta rutas absolutas ni sube bytes: solo nombres relativos a este dir.
     knowledge_rag_inbox_dir: Path = Path("./storage/knowledge_inbox")
+    # Alta HTTP de ficheros reservada a operacion. Vacio: fallo cerrado.
+    knowledge_rag_ingest_operator_token: SecretStr = SecretStr("")
     knowledge_rag_max_file_mb: int = Field(default=60, ge=1, le=500)
     # Guarda de disco: el VM va justo. Ingesta rechazada si queda menos libre.
     knowledge_rag_min_free_gb: float = Field(default=3.0, ge=0.0, le=1000.0)

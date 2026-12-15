@@ -21,10 +21,12 @@ Mutantes nombrados muertos (aplicados y verificados en rojo):
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import select
 
 import main
@@ -111,3 +113,31 @@ def test_source_ajena_por_id_es_404(world):
     assert call("a", "GET", f"/api/knowledge-rag/sources/{sources['a']}").status_code == 200
     res_b = call("b", "GET", f"/api/knowledge-rag/sources/{sources['a']}")
     assert res_b.status_code == 404, res_b.text
+
+
+@pytest.mark.parametrize("operator_token", ["", "b" * 32])
+def test_signed_tenants_cannot_register_server_files(world, monkeypatch, tmp_path, operator_token):
+    call, _, _ = world
+    settings = SimpleNamespace(
+        knowledge_rag_ingest_operator_token=SecretStr(operator_token),
+        knowledge_rag_inbox_dir=tmp_path,
+        knowledge_rag_max_file_mb=1,
+    )
+    monkeypatch.setattr(rag_routes.runtime, "require_enabled", lambda: settings)
+
+    def no_disk_access(*args, **kwargs):
+        pytest.fail("An ordinary tenant request must not reach inbox resolution")
+
+    monkeypatch.setattr(rag_routes, "resolve_inbox_path", no_disk_access)
+    payload = {
+        "path": "fixture.txt",
+        "title": "Fixture",
+        "source_uri": "https://example.invalid/fixture",
+        "language": "es",
+        "doc_type": "book",
+    }
+    for who in ("a", "b"):
+        before = call(who, "GET", "/api/knowledge-rag/sources").json()
+        denied = call(who, "POST", "/api/knowledge-rag/sources", json_body=payload)
+        assert denied.status_code == 403
+        assert call(who, "GET", "/api/knowledge-rag/sources").json() == before

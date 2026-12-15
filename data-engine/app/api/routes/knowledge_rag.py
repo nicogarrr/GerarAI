@@ -9,11 +9,13 @@ que el actor lee tras comprobar disco.
 
 from __future__ import annotations
 
+import hmac
 import logging
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -119,23 +121,30 @@ def get_source(source_id: int, db: Session = Depends(get_db)) -> dict:
     return _source(row)
 
 
-# Prefijos del inbox que escriben las exportaciones internas (tesis,
-# ProPicks, Strategy Lab). Un cliente no puede nombrarlos: son rutas
-# adivinables de otros tenants y leerlas/publicarlas seria fuga cross-tenant
-# (CBR-01). La ingesta manual vive fuera de estos prefijos.
-_RESERVED_INBOX_PREFIXES = ("theses/", "propicks/", "strategy-lab/")
-
-
 @router.post("/sources")
-def create_source(payload: SourceCreate, db: Session = Depends(get_db)) -> dict:
+def create_source(payload: SourceCreate, request: Request, db: Session = Depends(get_db)) -> dict:
     settings = _enabled()
-    normalized = payload.path.replace("\\", "/").lstrip("./")
-    if normalized.startswith(_RESERVED_INBOX_PREFIXES):
-        raise HTTPException(status_code=403, detail="Reserved inbox path")
+    operator_token = settings.knowledge_rag_ingest_operator_token.get_secret_value()
+    supplied_token = request.headers.get("X-Knowledge-Ingest-Token", "")
+    tenant_id = db.info.get("tenant_id")
+    user_id = db.info.get("user_id")
+    if (
+        len(operator_token) < 32
+        or not hmac.compare_digest(operator_token.encode(), supplied_token.encode())
+        or type(tenant_id) is not int
+        or tenant_id <= 0
+        or not isinstance(user_id, str)
+        or not user_id.strip()
+    ):
+        raise HTTPException(status_code=403, detail="Alta de fuentes reservada a operación")
     try:
-        path = resolve_inbox_path(
-            settings.knowledge_rag_inbox_dir, payload.path, settings.knowledge_rag_max_file_mb
-        )
+        inbox = settings.knowledge_rag_inbox_dir.resolve()
+        # Nunca se admiten rutas del inbox de exportaciones internas ni otros tenants.
+        staging = inbox / "operator" / f"tenant-{tenant_id}"
+        if staging.resolve() != staging or ".." in Path(payload.path).parts:
+            raise InboxPathError("invalid operator staging path")
+        path = resolve_inbox_path(staging, payload.path, settings.knowledge_rag_max_file_mb)
+        relative_path = path.relative_to(inbox).as_posix()
         check_disk(settings.knowledge_rag_inbox_dir, settings.knowledge_rag_min_free_gb)
         meta = SourceMetadata(
             title=payload.title.strip(),
@@ -151,7 +160,7 @@ def create_source(payload: SourceCreate, db: Session = Depends(get_db)) -> dict:
             as_of=payload.as_of,
         )
         result = register_source(
-            db, path=path, relative_path=payload.path, meta=meta, tenant_id=db.info.get("tenant_id")
+            db, path=path, relative_path=relative_path, meta=meta, tenant_id=tenant_id
         )
     except (InboxPathError, SourceMetadataError) as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -159,10 +168,13 @@ def create_source(payload: SourceCreate, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=507, detail=str(exc)) from exc
     source = result.source
     if not result.created:
-        if source.status != "failed" and not _processing_abandoned(source):
+        if (
+            source.rights != "private_use"
+            or source.filename != relative_path
+            or (source.status != "failed" and not _processing_abandoned(source))
+        ):
             return {**_source(source), "deduplicated": True, "requeued": False}
         # Reintento explicito y seguro: mismos bytes de una fuente fallida.
-        source.filename = payload.path
         source.status = "queued"
         source.error = None
         db.commit()

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from qdrant_client import QdrantClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
@@ -171,19 +172,23 @@ def _job_env(tmp_path: Path):
 
 def test_permanent_job_failure_persists_failed_and_explicit_retry_works(tmp_path, monkeypatch) -> None:
     engine, inbox, settings = _job_env(tmp_path)
-    (inbox / "c.txt").write_text(TEXT)
+    settings.knowledge_rag_ingest_operator_token = SecretStr("a" * 32)
+    staged_file = inbox / "operator" / "tenant-1" / "c.txt"
+    staged_file.parent.mkdir(parents=True)
+    staged_file.write_text(TEXT)
     store = KnowledgeStore(QdrantClient(":memory:"), "kj")
     with Session(engine) as db:
         db.info["tenant_id"] = 1
-        reg = register_source(db, path=inbox / "c.txt", relative_path="c.txt", meta=_meta(), tenant_id=1)
+        meta = SourceMetadata("Carta", "https://e.org/c.pdf", "es", DocType.LETTER, "private_use")
+        reg = register_source(db, path=staged_file, relative_path="operator/tenant-1/c.txt", meta=meta, tenant_id=1)
         sid = reg.source.id
-        (inbox / "c.txt").unlink()  # el fichero desaparece antes del actor
+        staged_file.unlink()  # el fichero desaparece antes del actor
         out = run_ingest_job(db, sid, settings, store=store)
         assert out["status"] == "error" and "InboxPathError" in out["error"]
         row = db.get(KnowledgeRagSource, sid)
         assert row.status == "failed" and "InboxPathError" in (row.error or "")
     # reponer + POST de los mismos bytes: dedupe de una fuente failed => re-encola
-    (inbox / "c.txt").write_text(TEXT)
+    staged_file.write_text(TEXT)
     sent: list[int] = []
     import app.workers.knowledge_rag_actors as actors
 
@@ -195,13 +200,14 @@ def test_permanent_job_failure_persists_failed_and_explicit_retry_works(tmp_path
 
     def _db():
         with Session(engine) as d:
-            d.info["tenant_id"] = 1
+            d.info.update(tenant_id=1, user_id="fixture-operator")
             yield d
 
     app.dependency_overrides[get_db] = _db
     body = {"path": "c.txt", "title": "Carta", "source_uri": "https://e.org/c.pdf", "language": "es",
             "doc_type": "letter", "rights": "public_domain"}
-    res = TestClient(app).post("/api/knowledge-rag/sources", json=body)
+    client = TestClient(app, headers={"X-Knowledge-Ingest-Token": "a" * 32})
+    res = client.post("/api/knowledge-rag/sources", json=body)
     assert res.status_code == 200 and res.json()["requeued"] is True and sent == [sid]
     assert res.json()["status"] == "queued" and res.json()["error"] is None
     with Session(engine) as db:
@@ -210,7 +216,7 @@ def test_permanent_job_failure_persists_failed_and_explicit_retry_works(tmp_path
                              extractor=lambda _p: _doc(), counter=fake_count, config=CFG)
         assert out["status"] == "ok" and db.get(KnowledgeRagSource, sid).status == "indexed"
     # queued/indexed no se re-encolan
-    again = TestClient(app).post("/api/knowledge-rag/sources", json=body)
+    again = client.post("/api/knowledge-rag/sources", json=body)
     assert again.json()["requeued"] is False and sent == [sid]
 
 

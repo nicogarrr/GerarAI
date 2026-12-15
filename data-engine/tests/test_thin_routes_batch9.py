@@ -190,10 +190,11 @@ def test_get_source_inexistente_es_404(monkeypatch):
     assert exc.value.status_code == 404
 
 
-def test_create_source_disco_lleno_es_507(monkeypatch):
-    settings = Mock()
+def test_create_source_disco_lleno_es_507(monkeypatch, tmp_path):
+    settings = Mock(knowledge_rag_inbox_dir=tmp_path)
+    settings.knowledge_rag_ingest_operator_token.get_secret_value.return_value = "a" * 32
     monkeypatch.setattr(rag_route, "_enabled", lambda: settings)
-    monkeypatch.setattr(rag_route, "resolve_inbox_path", lambda *a: "inbox/x.pdf")
+    monkeypatch.setattr(rag_route, "resolve_inbox_path", lambda *a: tmp_path / "operator" / "tenant-1" / "x.pdf")
 
     def sin_disco(*a):
         raise rag_route.InsufficientDisk("disco lleno")
@@ -202,8 +203,11 @@ def test_create_source_disco_lleno_es_507(monkeypatch):
     payload = rag_route.SourceCreate(
         path="x.pdf", title="t", source_uri="u", language="es", doc_type="memo"
     )
+    db = _db()
+    db.info = {"tenant_id": 1, "user_id": "fixture-operator"}
+    request = SimpleNamespace(headers={"X-Knowledge-Ingest-Token": "a" * 32})
     with pytest.raises(HTTPException) as exc:
-        rag_route.create_source(payload, db=_db())
+        rag_route.create_source(payload, request=request, db=db)
     assert exc.value.status_code == 507
 
 
