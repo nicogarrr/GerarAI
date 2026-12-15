@@ -15,17 +15,22 @@ export type ThesisShareState = {
 
 export type ThesisShareCreate =
   | { ok: true; path: string }
-  | { ok: false; message: string };
+  | { ok: false; message: string; uncertain?: boolean };
 
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
-async function safeMessage(error: unknown): Promise<string> {
-  if (error instanceof AppError && error.statusCode < 500 && error.code !== 'EXTERNAL_API_ERROR') {
-    // El motor responde en inglés («No published thesis for ticker»): se traduce en la frontera de la UI.
-    const detail = error.message;
-    return detail ? await backendMessageForRequest(detail) : GENERIC_ERROR;
+const uncertain = { ok: false, message: GENERIC_ERROR, uncertain: true } as const;
+
+async function writeFailure(error: unknown): Promise<ThesisShareCreate> {
+  if (
+    error instanceof AppError && error.statusCode >= 400 && error.statusCode < 500
+    && error.statusCode !== 408 && error.code !== 'EXTERNAL_API_ERROR'
+  ) {
+    // Un rechazo de negocio sí confirma que no se ha completado la operación.
+    const message = error.message ? await backendMessageForRequest(error.message) : GENERIC_ERROR;
+    return { ok: false, message };
   }
-  return GENERIC_ERROR;
+  return uncertain;
 }
 
 const path = (ticker: string, suffix = '') =>
@@ -48,9 +53,10 @@ export async function createThesisShareLink(ticker: string): Promise<ThesisShare
     // CT-01: el boton vive en la ficha; la ruta historica redirige a ella.
     revalidatePath(`/research/${normalized}`);
     revalidatePath(`/research/${normalized}/tesis`);
+    if (typeof data?.path !== 'string' || !/^\/t\/gts_[A-Za-z0-9_-]{1,76}$/.test(data.path)) return uncertain;
     return { ok: true, path: data.path };
   } catch (error) {
-    return { ok: false, message: await safeMessage(error) };
+    return writeFailure(error);
   }
 }
 
@@ -58,12 +64,13 @@ export async function revokeThesisShareLinks(ticker: string): Promise<ThesisShar
   await requireAuthenticatedUser();
   const normalized = ticker.toUpperCase();
   try {
-    await researchRequest<{ revoked: number }>(path(normalized), { method: 'DELETE' });
+    const data = await researchRequest<{ revoked: number }>(path(normalized), { method: 'DELETE' });
     // CT-01: el boton vive en la ficha; la ruta historica redirige a ella.
     revalidatePath(`/research/${normalized}`);
     revalidatePath(`/research/${normalized}/tesis`);
+    if (!Number.isSafeInteger(data?.revoked) || data.revoked < 0) return uncertain;
     return { ok: true, path: '' };
   } catch (error) {
-    return { ok: false, message: await safeMessage(error) };
+    return writeFailure(error);
   }
 }
