@@ -91,11 +91,14 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         ctx.font = '24px system-ui, sans-serif';
         ctx.fillStyle = '#9ca3af';
         ctx.fillText(t('research.terminalSection.overlay.baseNote'), 48, 102);
-        if (lastPriceDate && visible.some((row) => row.id === 'price')) {
+        const exportPriceDate = visible.some((row) => row.id === 'price') ? lastPriceDate : undefined;
+        if (exportPriceDate) {
             ctx.fillText(t('research.terminalSection.overlay.priceNote'), 48, 132);
-            ctx.fillText(t('research.terminalSection.overlay.priceLatest', { date: formatMarketDate(lastPriceDate) }), 48, 162);
+            ctx.fillText(t('research.terminalSection.overlay.priceLatest', { date: formatMarketDate(exportPriceDate) }), 48, 162);
         }
-        const plot = { left: 90, right: 1392, top: 190, bottom: 645 };
+        const reasonY = exportPriceDate ? 192 : 132;
+        ctx.fillText(t('research.terminalSection.overlay.peUnavailable'), 48, reasonY, canvas.width - 96);
+        const plot = { left: 90, right: 1392, top: reasonY + 30, bottom: 645 };
         const px = (year: number) => plot.left + ((year - minYear) / Math.max(1, maxYear - minYear)) * (plot.right - plot.left);
         const py = (value: number) => plot.top + (1 - (value - minValue) / (maxValue - minValue)) * (plot.bottom - plot.top);
         ctx.strokeStyle = '#374151';

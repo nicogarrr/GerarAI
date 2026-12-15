@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import FundamentalOverlayChart from '@/components/research/FundamentalOverlayChart';
@@ -48,6 +48,28 @@ describe('fiscal close provenance for the chart', () => {
         expect(points).toContain(`Precio ${formatMarketDate('2025-10-30')}: 120`);
         expect(points).not.toContain(`Precio ${formatMarketDate('2026-07-10')}: 160`);
         expect(chart).not.toHaveTextContent('2026');
+    });
+
+    it('includes the reason P/E is unavailable in the exported PNG, after price provenance and above the plot', async () => {
+        render(<FundamentalOverlayChart ticker="SYNTH" metrics={[revenue, eps]} locale="es" />);
+        await screen.findByRole('button', { name: /^Precio/ });
+        const fillText = vi.fn<(text: string, x: number, y: number, maxWidth?: number) => void>();
+        const moveTo = vi.fn<(x: number, y: number) => void>();
+        const canvas = { fillText, moveTo, fillRect: vi.fn(), beginPath: vi.fn(), lineTo: vi.fn(), stroke: vi.fn() };
+        const contextSpy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvas as unknown as CanvasRenderingContext2D);
+        const blobSpy = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(() => {});
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Exportar PNG' }));
+            const reason = fillText.mock.calls.find(([text]) => text.includes('PER de ejercicio no disponible'));
+            const date = fillText.mock.calls.find(([text]) => text.startsWith('Última fecha observada:'));
+            expect(reason?.[0]).toBe(screen.getByText(/PER de ejercicio no disponible/).textContent);
+            expect(date?.[2]).toBeLessThan(reason?.[2] ?? 0);
+            expect(reason?.[2]).toBeLessThan(Math.min(...moveTo.mock.calls.map(([, y]) => y)));
+            expect(reason?.[3]).toBe(1344);
+        } finally {
+            contextSpy.mockRestore();
+            blobSpy.mockRestore();
+        }
     });
 
     it('preserves a single observed price series and describes the missing P/E in English', async () => {
