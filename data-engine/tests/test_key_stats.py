@@ -214,3 +214,57 @@ def test_key_stats_market_cap_is_the_canonical_backend_fact(monkeypatch):
     assert body["market_cap"] == 123_000_000_000
     assert body["market_cap_source"] == "FMP_profile"
     assert body["market_cap_as_of"] == date.today().isoformat()
+
+
+def test_key_stats_shares_cover_all_classes_and_diluted_labelled(monkeypatch):
+    """ASTS: la ficha enseñaba acciones de Yahoo (una clase) junto a una
+    capitalización sobre todas las clases (+25,3 % sin explicar). El
+    recuento es la portada oficial (todas las clases), la media diluida
+    va aparte con su fecha y la capitalización declara su base."""
+    from decimal import Decimal
+
+    from app.models import FinancialFact
+
+    _seed("KSCLASS")
+    db = SessionLocal()
+    try:
+        company = db.query(Company).filter(Company.ticker == "KSCLASS").first()
+        db.query(FinancialFact).filter(
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_(("market_cap", "shares_outstanding", "shares_diluted")),
+        ).delete()
+        today = date.today()
+        db.add_all([
+            FinancialFact(company_id=company.id, metric="market_cap",
+                          value=Decimal("38900000000"), unit="USD",
+                          period=today.isoformat(), source_type="FMP_profile",
+                          is_reported=True),
+            # Portada SEC sin desglose: 389 M (todas las clases).
+            FinancialFact(company_id=company.id, metric="shares_outstanding",
+                          value=Decimal("389000000"), unit="shares",
+                          period=f"{today.isoformat()}:DEI", source_type="SEC",
+                          is_reported=True),
+            FinancialFact(company_id=company.id, metric="shares_diluted",
+                          value=Decimal("310000000"), unit="shares",
+                          period="2025-12-31:FY", source_type="SEC",
+                          is_reported=True),
+        ])
+        db.commit()
+    finally:
+        db.close()
+
+    def fake_info(symbol: str) -> dict:
+        # Yahoo: una sola clase, 310 M.
+        return {"currency": "USD", "marketCap": 31000000000,
+                "sharesOutstanding": 310000000}
+
+    monkeypatch.setattr(ks, "_fetch_yahoo_info", fake_info)
+    ks.key_stats_service.clear()
+    body = TestClient(main.app).get("/api/companies/ksclass/key-stats").json()
+    assert body["shares_outstanding"] == 389000000
+    assert body["shares_outstanding_basis"] == "cover"
+    assert body["shares_outstanding_as_of"] == date.today().isoformat()
+    assert body["shares_diluted"] == 310000000
+    assert body["shares_diluted_as_of"] == "2025-12-31"
+    assert body["market_cap"] == 38900000000
+    assert body["market_cap_basis"] == "vendor_reported"

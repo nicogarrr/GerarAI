@@ -275,12 +275,21 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     // las listas, con fuente y fecha del hecho; Yahoo solo de respaldo
     // declarado (caché ≤6 h) cuando la base no tiene hecho.
     const capSource = keyStats.market_cap_source ?? null;
-    const capNote = capSource && !capSource.startsWith('Yahoo')
-      ? t('research.glance.marketCapCanonicalNote', {
-          source: capSource,
-          date: keyStats.market_cap_as_of ? formatMarketDate(keyStats.market_cap_as_of) : '—',
-        })
-      : yahooNote;
+    // Base de acciones a la vista (ASTS: capitalización +25,3 % sobre
+    // precio x acciones de Yahoo sin decir qué recuento usaba). Derivada:
+    // el recuento que entró en el producto. De proveedor: su base no
+    // consta y se dice, nunca se rotula diluida por la diferencia.
+    const capDate = keyStats.market_cap_as_of ? formatMarketDate(keyStats.market_cap_as_of) : '—';
+    const capBasis = keyStats.market_cap_basis ?? null;
+    const capNote = capBasis?.startsWith('reported_shares_outstanding')
+      ? t('research.glance.marketCapBasisOutstanding', { date: capDate })
+      : capBasis?.startsWith('derived_net_income_over_eps')
+        ? t('research.glance.marketCapBasisDilutedAvg', { date: capDate })
+        : capBasis === 'vendor_reported' && capSource
+          ? t('research.glance.marketCapBasisVendor', { source: capSource, date: capDate })
+          : capSource && !capSource.startsWith('Yahoo')
+            ? t('research.glance.marketCapCanonicalNote', { source: capSource, date: capDate })
+            : yahooNote;
     rows.push(
       <Row
         key="marketcap"
@@ -390,13 +399,43 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     );
   }
   if (keyStats?.shares_outstanding != null) {
+    // Recuento oficial de portada (todas las clases) cuando existe; Yahoo
+    // solo de respaldo rotulado. Antes era siempre Yahoo (una clase en
+    // ASTS) junto a una capitalización sobre todas: no cuadraba y el
+    // texto decía que era el recuento de la capitalización.
+    const sharesBasis = keyStats.shares_outstanding_basis ?? null;
+    const sharesNote = sharesBasis === 'cover' || sharesBasis === 'class_sum'
+      ? keyStats.shares_outstanding_as_of
+        ? t('research.glance.sharesCoverNote', { date: formatMarketDate(keyStats.shares_outstanding_as_of) })
+        : undefined
+      : yahooNote;
     rows.push(
       <Row
         key="shares"
-        label={t('research.glance.sharesLabel')}
+        label={sharesBasis === 'class_sum' ? t('research.glance.sharesAllClassesLabel') : t('research.glance.sharesLabel')}
         explain={t('research.glance.sharesExplain')}
-        note={yahooNote}
+        note={sharesNote}
         value={formatCompact(keyStats.shares_outstanding, { maximumFractionDigits: 1 })}
+      />,
+    );
+  }
+  if (keyStats?.shares_diluted != null) {
+    // Media diluida del ejercicio, rotulada aparte con su diferencia
+    // frente al recuento de hoy: mezclarlas era el +25,3 % sin explicar.
+    const dilutedPct = keyStats.shares_outstanding != null && keyStats.shares_outstanding > 0
+      ? (keyStats.shares_diluted - keyStats.shares_outstanding) / keyStats.shares_outstanding
+      : null;
+    rows.push(
+      <Row
+        key="shares-diluted"
+        label={t('research.glance.sharesDilutedLabel')}
+        explain={dilutedPct !== null
+          ? t('research.glance.sharesDilutedExplain', { pct: formatPercent(dilutedPct, { digits: 1, signDisplay: 'always' }) })
+          : undefined}
+        note={keyStats.shares_diluted_as_of
+          ? t('research.glance.sharesDilutedNote', { date: formatMarketDate(keyStats.shares_diluted_as_of) })
+          : undefined}
+        value={formatCompact(keyStats.shares_diluted, { maximumFractionDigits: 1 })}
       />,
     );
   }

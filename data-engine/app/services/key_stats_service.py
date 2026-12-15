@@ -77,6 +77,11 @@ class KeyStats(BaseModel):
     # solo de respaldo declarado cuando la base no tiene hecho.
     market_cap_source: str | None = None
     market_cap_as_of: str | None = None
+    # Base de acciones de esa capitalización: 'reported_shares_outstanding'
+    # (derivada precio x acciones en circulación), 'derived_net_income_over_eps
+    # FY…' (media diluida derivada, ESEF), 'vendor_reported' (proveedor, base
+    # no declarada en el hecho) o 'yahoo_reported' (respaldo Yahoo).
+    market_cap_basis: str | None = None
     provider_pe_ratio: float | None = None
     # Ratios del PROVEEDOR (Yahoo, no oficial), prefijo provider_ (A18):
     # sin él un consumidor de la API (Cerebro) los leía como canónicos —
@@ -91,6 +96,18 @@ class KeyStats(BaseModel):
     volume: float | None = None
     avg_volume: float | None = None
     shares_outstanding: float | None = None
+    # Procedencia del recuento en circulación: 'cover' | 'class_sum' (portada
+    # oficial del último informe, todas las clases: la misma regla que la
+    # valoración y el Informe) o 'yahoo' (respaldo no oficial, puede ser una
+    # sola clase). Sin esto, ASTS enseñaba las acciones de Yahoo (una clase)
+    # junto a una capitalización sobre todas las clases: +25,3 % sin explicar.
+    shares_outstanding_basis: str | None = None
+    shares_outstanding_as_of: str | None = None
+    # Media diluida del último ejercicio reportado (opciones/convertibles
+    # incluidos): otra cifra, otra fecha; se rotula aparte, nunca se mezcla
+    # con el recuento en circulación de hoy.
+    shares_diluted: float | None = None
+    shares_diluted_as_of: str | None = None
     # Base ADR del listado (A19): ordinarias por ADR cuando el precio
     # cotiza por ADR y los hechos (BPA) son por ordinaria. La ficha lo
     # necesita para que su PER/payout canónicos dividan por el ratio como
@@ -263,6 +280,47 @@ def _own_data(db: Session, ticker: str, today: date) -> dict[str, Any]:
             cap_currency, cap_divisor = normalize_currency(str(cap["currency"]) if cap["currency"] else None)
             if cap_divisor == 1 and (out["currency"] is None or cap_currency == out["currency"]):
                 out["market_cap"] = cap
+        # Acciones oficiales: portada del último informe sumando TODAS las
+        # clases (latest_cover, regla acciones-vigentes-v1) y media diluida
+        # del último ejercicio. Yahoo solo respalda el recuento si no hay
+        # portada válida, y entonces va rotulado como Yahoo.
+        from sqlalchemy.orm import selectinload
+
+        from app.models import FinancialFact
+        from app.services.analyst_report import latest_cover
+        from app.services.split_adjustment import fact_split_factor
+        from app.services.ttm_service import _period_end
+
+        share_facts = list(db.scalars(
+            select(FinancialFact)
+            .where(FinancialFact.company_id == company.id,
+                   FinancialFact.metric.in_(("shares_outstanding", "shares_diluted")))
+            .options(selectinload(FinancialFact.source))
+        ).all())
+        split_events = split_events_by_company(db, [company.id]).get(company.id, [])
+        cover = latest_cover(share_facts, split_events, cutoff=today)
+        if cover is not None and cover.get("value"):
+            out["shares_outstanding"] = {
+                "value": float(cover["value"]),
+                "basis": cover.get("basis") or "cover",
+                "as_of": cover["period_end"].isoformat()
+                if hasattr(cover.get("period_end"), "isoformat")
+                else cover.get("period_end"),
+            }
+        diluted_rows = [
+            (end, fact) for fact in share_facts
+            if fact.metric == "shares_diluted" and fact.value is not None
+            and float(fact.value) > 0 and fact.is_reported
+            and (end := _period_end(fact)) is not None and end <= today
+        ]
+        if diluted_rows:
+            end, fact = max(diluted_rows, key=lambda row: row[0])
+            factor = fact_split_factor(
+                split_events, period=fact.period, filed=fact.filed, cutoff=today)
+            out["shares_diluted"] = {
+                "value": float(Decimal(fact.value) * factor),
+                "as_of": end.isoformat(),
+            }
     symbol = (company.ticker if company is not None else ticker).strip().upper()
     nxt = db.scalars(
         select(EarningsDate)
@@ -375,9 +433,20 @@ class KeyStatsService:
             stats.market_cap = own_cap["value"]
             stats.market_cap_source = own_cap["source"]
             stats.market_cap_as_of = own_cap["as_of"]
+            stats.market_cap_basis = own_cap.get("basis")
         elif yahoo and same_currency and yahoo.get("market_cap") is not None:
             stats.market_cap = yahoo.get("market_cap")
             stats.market_cap_source = YAHOO_SOURCE
+            stats.market_cap_basis = "yahoo_reported"
+        own_shares = own.get("shares_outstanding")
+        if own_shares is not None:
+            stats.shares_outstanding = own_shares["value"]
+            stats.shares_outstanding_basis = own_shares["basis"]
+            stats.shares_outstanding_as_of = own_shares["as_of"]
+        own_diluted = own.get("shares_diluted")
+        if own_diluted is not None:
+            stats.shares_diluted = own_diluted["value"]
+            stats.shares_diluted_as_of = own_diluted["as_of"]
         if yahoo:
             # market_cap NO se pisa aqui: ya lo puso el bloque own_cap/elif
             # canonico de arriba (union #8137 + #8146, ronda 9).
@@ -389,7 +458,13 @@ class KeyStatsService:
             stats.provider_payout_ratio = yahoo.get("provider_payout_ratio")
             stats.volume = yahoo.get("volume") if same_currency else None
             stats.avg_volume = yahoo.get("avg_volume") if same_currency else None
-            stats.shares_outstanding = yahoo.get("shares_outstanding") if same_currency else None
+            # Yahoo solo respalda el recuento sin portada oficial válida:
+            # pisarla con el dato de una clase rompía la cuadre con la
+            # capitalización (ASTS +25,3 %).
+            if stats.shares_outstanding is None and same_currency:
+                stats.shares_outstanding = yahoo.get("shares_outstanding")
+                if stats.shares_outstanding is not None:
+                    stats.shares_outstanding_basis = "yahoo"
         if stats.currency is None and yahoo:
             stats.currency = yahoo.get("currency")
         if yahoo is None:

@@ -91,6 +91,29 @@ def calculate_health(facts: list[HealthFact], *, sector: str | None, company_typ
         return out
     current_end = next(iter(ends))
     out["period_end"] = current_end.isoformat()
+    # Contexto preingresos (ASTS y similares: aún sin ventas relevantes,
+    # pero no clasificada pre_revenue porque ya factura algo). Piotroski y
+    # Altman nacieron para empresas maduras: castigan pérdidas, reservas
+    # negativas y margen/rotación sin ventas aunque haya caja de sobra.
+    # Sin este contexto, un Z muy negativo se lee como quiebra inminente.
+    # Umbral declarado: ventas reportadas del año < 5 % de los activos.
+    # Sin hecho de ventas no se etiqueta: puede ser un hueco de ingesta,
+    # no una empresa preingresos.
+    revenue_fact = by_key.get(("revenue", year))
+    assets_fact = by_key.get(("total_assets", year))
+    if (
+        revenue_fact is not None and assets_fact is not None
+        and assets_fact.value > 0
+        and revenue_fact.value < 0.05 * assets_fact.value
+    ):
+        out["context"] = "early_revenue"
+        out["altman"]["context"] = "early_revenue"
+        out["notice"] = (
+            f"{out['notice']} Empresa aún sin ingresos relevantes: estas "
+            "notas castigan las pérdidas y las reservas negativas propias "
+            "de esta etapa aunque tenga caja; míralas junto a su caja, su "
+            "deuda y su financiación, no como una probabilidad de quiebra."
+        )
     used: list[HealthFact] = []
 
     def v(metric: str, offset: int = 0) -> float:
@@ -118,16 +141,19 @@ def calculate_health(facts: list[HealthFact], *, sector: str | None, company_typ
         return ratio(v("long_term_debt", offset),
                      (v("total_assets", offset) + v("total_assets", offset + 1)) / 2)
 
+    # Redacción en llano (ficha ASTS): cada señal dice qué mira y qué suma
+    # el punto, sin notación (t)/(t-1) ni siglas. La fórmula exacta sigue
+    # en la evidencia enlazada y en el método Piotroski.
     specs = [
-        ("roa", "Beneficio sobre activos positivo", "Beneficio neto(t) / Activos(t-1) > 0", lambda: roa() > 0),
-        ("cfo", "Flujo operativo positivo", "Flujo operativo(t) / Activos(t-1) > 0", lambda: ratio(v("operating_cash_flow"), v("total_assets", 1)) > 0),
-        ("delta_roa", "Rentabilidad sobre activos mejora", "ROA(t) > ROA(t-1)  (ROA = Beneficio neto / Activos del año anterior)", lambda: roa() > roa(1)),
-        ("accrual", "Caja operativa superior al beneficio", "Flujo operativo(t) / Activos(t-1) > ROA(t)", lambda: ratio(v("operating_cash_flow"), v("total_assets", 1)) > roa()),
-        ("leverage", "Apalancamiento a largo plazo baja", "Deuda a largo plazo(t) / Activos medios(t) < Deuda a largo plazo(t-1) / Activos medios(t-1)", lambda: leverage() < leverage(1)),
-        ("liquidity", "Liquidez corriente mejora", "Activo corriente(t) / Pasivo corriente(t) > Activo corriente(t-1) / Pasivo corriente(t-1)", lambda: ratio(v("current_assets"), v("current_liabilities")) > ratio(v("current_assets", 1), v("current_liabilities", 1))),
-        ("issuance", "Sin emisión de capital común", "Emisión de acciones ordinarias(t) = 0 (dato explícito)", lambda: v("common_stock_issued") == 0),
-        ("margin", "Margen bruto mejora", "Beneficio bruto(t) / Ventas(t) > Beneficio bruto(t-1) / Ventas(t-1)", lambda: ratio(v("gross_profit"), v("revenue")) > ratio(v("gross_profit", 1), v("revenue", 1))),
-        ("turnover", "Rotación de activos mejora", "Ventas(t) / Activos(t-1) > Ventas(t-1) / Activos(t-2)", lambda: ratio(v("revenue"), v("total_assets", 1)) > ratio(v("revenue", 1), v("total_assets", 2))),
+        ("roa", "Gana dinero con lo que tiene", "Suma 1 punto si el beneficio neto del año es positivo para el tamaño de sus activos", lambda: roa() > 0),
+        ("cfo", "Su actividad genera caja", "Suma 1 punto si el flujo de caja operativo del año es positivo", lambda: ratio(v("operating_cash_flow"), v("total_assets", 1)) > 0),
+        ("delta_roa", "Gana más que el año anterior", "Suma 1 punto si el beneficio sobre activos mejora frente al año anterior", lambda: roa() > roa(1)),
+        ("accrual", "La caja respalda el beneficio", "Suma 1 punto si entra más caja operativa que beneficio declarado (beneficio de calidad, no solo contable)", lambda: ratio(v("operating_cash_flow"), v("total_assets", 1)) > roa()),
+        ("leverage", "Debe menos a largo plazo", "Suma 1 punto si la deuda a largo plazo pesa menos sobre sus activos que el año anterior", lambda: leverage() < leverage(1)),
+        ("liquidity", "Puede pagar lo inmediato con más holgura", "Suma 1 punto si lo que tiene a corto plazo cubre mejor lo que debe a corto plazo que el año anterior", lambda: ratio(v("current_assets"), v("current_liabilities")) > ratio(v("current_assets", 1), v("current_liabilities", 1))),
+        ("issuance", "No ha emitido acciones nuevas", "Suma 1 punto si no emitió acciones ordinarias en el año (dato explícito del informe; emitir diluye al accionista)", lambda: v("common_stock_issued") == 0),
+        ("margin", "Su margen bruto mejora", "Suma 1 punto si de cada euro vendido le queda más beneficio bruto que el año anterior", lambda: ratio(v("gross_profit"), v("revenue")) > ratio(v("gross_profit", 1), v("revenue", 1))),
+        ("turnover", "Vende más con lo que tiene", "Suma 1 punto si las ventas por cada euro de activos mejoran frente al año anterior", lambda: ratio(v("revenue"), v("total_assets", 1)) > ratio(v("revenue", 1), v("total_assets", 2))),
     ]
     signals = out["piotroski"]["signals"]
     for key, label, formula, evaluate in specs:

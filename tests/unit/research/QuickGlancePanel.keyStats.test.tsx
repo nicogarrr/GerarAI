@@ -139,6 +139,29 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText(/FMP_profile · 11 dic 2026/)).toBeVisible();
     });
 
+    it('ASTS: acciones todas las clases, diluidas aparte y base de la capitalización', async () => {
+        render(await QuickGlancePanel({
+            ...base,
+            keyStats: stats({
+                market_cap: 38_900_000_000, market_cap_source: 'FMP_profile',
+                market_cap_as_of: '2026-12-11', market_cap_basis: 'vendor_reported',
+                shares_outstanding: 389_000_000, shares_outstanding_basis: 'class_sum',
+                shares_outstanding_as_of: '2026-08-06',
+                shares_diluted: 310_000_000, shares_diluted_as_of: '2025-12-31',
+            }),
+        }));
+        expect(screen.getByText('Acciones en circulación (todas las clases)')).toBeVisible();
+        expect(screen.getByText(/Portada del último informe · 6 ago 2026/)).toBeVisible();
+        expect(screen.getByText('Acciones diluidas (media)')).toBeVisible();
+        expect(screen.getByText(/Media del ejercicio cerrado 31 dic 2025/)).toBeVisible();
+        // La diferencia diluida/en circulación se dice con signo, no se
+        // deja como un descuadre del +25,3 % sin explicar.
+        expect(screen.getByText(/Frente a las en circulación: -20,3\s*%/)).toBeVisible();
+        expect(screen.getByText(/base de acciones del proveedor/)).toBeVisible();
+        // El recuento oficial no se rotula Yahoo.
+        expect(screen.getByText('Acciones en circulación (todas las clases)').closest('li')?.textContent).not.toMatch(/Yahoo/);
+    });
+
     it('el rango de Yahoo se rotula como tal, sin inventar fechas de extremos (A13 H-4)', async () => {
         render(await QuickGlancePanel({
             ...base,

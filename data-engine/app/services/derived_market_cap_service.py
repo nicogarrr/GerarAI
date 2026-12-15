@@ -455,10 +455,27 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
     )
     period = str(cap_row.period or "")
     as_of = period[:10] if len(period) >= 10 and period[4] == "-" and period[7] == "-" else None
+    # Base de acciones declarada (ficha ASTS: capitalización un 25,3 % por
+    # encima de precio x acciones en circulación de Yahoo, sin decir por
+    # qué). Derivada: las acciones que entraron en el producto, con su
+    # base. De proveedor: su base no consta en el hecho y no se inventa;
+    # la ficha lo rotula como base del proveedor, nunca como diluida.
+    basis = "vendor_reported"
+    shares = None
+    if derived:
+        found = _shares_outstanding(
+            db, company,
+            cutoff=date.fromisoformat(as_of) if as_of else None,
+        )
+        if found is not None:
+            shares = float(found[0])
+            basis = found[1]
     return {
         "value": float(cap_row.value),
         "source": source,
         "as_of": as_of,
         "derived": derived,
         "currency": cap_row.unit,
+        "basis": basis,
+        "shares": shares,
     }

@@ -214,7 +214,7 @@ describe('shared valuation', () => {
     copy.health.piotroski.evaluated = 7;
     copy.health.piotroski.partial = true;
     render(<ValuationSummaryCard item={copy} quote={quote} />);
-    expect(screen.getByText('6 puntos de 7 criterios evaluados (9 en total)')).toBeInTheDocument();
+    expect(screen.getByText('6/9 · 7/9 criterios evaluados')).toBeInTheDocument();
     expect(document.body.textContent).not.toContain('No evaluable');
     expect(screen.queryByText(/queda fuera de todo escenario/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
@@ -245,6 +245,22 @@ describe('shared valuation', () => {
     render(<ValuationSummaryGrid quotes={[quote]} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument());
     expect(screen.queryByText(/Sin empresas/)).not.toBeInTheDocument();
+  });
+  it('Piotroski en llano y Altman con zona y contexto preingresos (ASTS)', () => {
+    const copy = structuredClone(item);
+    copy.health.context = 'early_revenue';
+    copy.health.piotroski.score = 2;
+    copy.health.piotroski.evaluated = 9;
+    copy.health.altman.score = 0.1;
+    copy.health.altman.context = 'early_revenue';
+    render(<ValuationSummaryCard item={copy} quote={quote} />);
+    expect(screen.getByText('2/9')).toBeInTheDocument();
+    expect(screen.getByText(/Nueve comprobaciones de salud contable/)).toBeInTheDocument();
+    expect(screen.getByTestId('health-early-revenue-context')).toHaveTextContent(/sin ingresos relevantes/);
+    expect(screen.getByTestId('altman-early-revenue-context')).toHaveTextContent(/no como una probabilidad de quiebra/);
+    expect(screen.getByText(/zona de riesgo según las referencias del autor/)).toBeInTheDocument();
+    // El punto de cada señal se lee en texto, no como un 1/0 pelado.
+    expect(screen.getByText(/Rentabilidad positiva: 1 punto/)).toBeInTheDocument();
   });
   it('names missing inputs and evidence in Spanish, not backend keys', () => {
     const copy = structuredClone(item);

@@ -7,15 +7,15 @@ import { healthMissingLabel, valuationSummaryText, piotroskiSignalText, type Val
 
 // Textos tal cual los mandan financial_health.py, fair_value_service.py y valuation_summary.py.
 const SIGNALS: Array<[string, string, string]> = [
-  ['roa', 'Beneficio sobre activos positivo', 'Beneficio neto(t) / Activos(t-1) > 0'],
-  ['cfo', 'Flujo operativo positivo', 'Flujo operativo(t) / Activos(t-1) > 0'],
-  ['delta_roa', 'Rentabilidad sobre activos mejora', 'ROA(t) > ROA(t-1)  (ROA = Beneficio neto / Activos del año anterior)'],
-  ['accrual', 'Caja operativa superior al beneficio', 'Flujo operativo(t) / Activos(t-1) > ROA(t)'],
-  ['leverage', 'Apalancamiento a largo plazo baja', 'Deuda a largo plazo(t) / Activos medios(t) < Deuda a largo plazo(t-1) / Activos medios(t-1)'],
-  ['liquidity', 'Liquidez corriente mejora', 'Activo corriente(t) / Pasivo corriente(t) > Activo corriente(t-1) / Pasivo corriente(t-1)'],
-  ['issuance', 'Sin emisión de capital común', 'Emisión de acciones ordinarias(t) = 0 (dato explícito)'],
-  ['margin', 'Margen bruto mejora', 'Beneficio bruto(t) / Ventas(t) > Beneficio bruto(t-1) / Ventas(t-1)'],
-  ['turnover', 'Rotación de activos mejora', 'Ventas(t) / Activos(t-1) > Ventas(t-1) / Activos(t-2)'],
+  ['roa', 'Gana dinero con lo que tiene', 'Suma 1 punto si el beneficio neto del año es positivo para el tamaño de sus activos'],
+  ['cfo', 'Su actividad genera caja', 'Suma 1 punto si el flujo de caja operativo del año es positivo'],
+  ['delta_roa', 'Gana más que el año anterior', 'Suma 1 punto si el beneficio sobre activos mejora frente al año anterior'],
+  ['accrual', 'La caja respalda el beneficio', 'Suma 1 punto si entra más caja operativa que beneficio declarado (beneficio de calidad, no solo contable)'],
+  ['leverage', 'Debe menos a largo plazo', 'Suma 1 punto si la deuda a largo plazo pesa menos sobre sus activos que el año anterior'],
+  ['liquidity', 'Puede pagar lo inmediato con más holgura', 'Suma 1 punto si lo que tiene a corto plazo cubre mejor lo que debe a corto plazo que el año anterior'],
+  ['issuance', 'No ha emitido acciones nuevas', 'Suma 1 punto si no emitió acciones ordinarias en el año (dato explícito del informe; emitir diluye al accionista)'],
+  ['margin', 'Su margen bruto mejora', 'Suma 1 punto si de cada euro vendido le queda más beneficio bruto que el año anterior'],
+  ['turnover', 'Vende más con lo que tiene', 'Suma 1 punto si las ventas por cada euro de activos mejoran frente al año anterior'],
 ];
 const FIXED = [
   'Sector sin clasificar',
@@ -75,7 +75,7 @@ describe('valuation summary in English', () => {
   it('the card shows no Spanish backend text in English mode', () => {
     render(<LocaleProvider locale="en"><ValuationSummaryCard item={item} quote={{ symbol: 'DEMO', price: 80, currency: 'USD' }} /></LocaleProvider>);
     expect(screen.getByText(/Published thesis v3 \(old\)/)).toBeInTheDocument();
-    expect(screen.getByText(/Return on assets is positive/)).toBeInTheDocument();
-    expect(screen.queryByText(/Beneficio|Flujo operativo|Margen bruto|Faltan puntos|Indicadores contables|Modelo fundamental|Tesis publicada|denominador|divisas|ejercicio/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Makes money from what it owns/)).toBeInTheDocument();
+    expect(screen.queryByText(/Gana dinero|Su actividad|margen bruto|Faltan puntos|Indicadores contables|Modelo fundamental|Tesis publicada|denominador|divisas|ejercicio/)).not.toBeInTheDocument();
   });
 });
