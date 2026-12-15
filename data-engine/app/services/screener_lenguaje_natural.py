@@ -273,13 +273,23 @@ _SCREENING_INTENT_RE = re.compile(
 )
 
 
+_OTHER_DOMAIN_RE = re.compile(
+    r"\b(?:noticias|tesis|cartera|alertas?|dividendos?|resultados|insiders?|"
+    r"moat|foso|valoracion|catalizadores|watchlist|dca)\b"
+)
+_EXPLICIT_SCREEN_RE = re.compile(r"\b(?:screener|screening|filtra(?:r|me)?)\b")
+
+
 def looks_like_screening(text: str) -> bool:
     """Intencion de screening + al menos un filtro entendido.
 
     Sin ambas cosas el Cerebro no secuestra la pregunta: «¿como va el sector
-    bancario?» sigue su ruta normal.
+    bancario?» sigue su ruta normal. Y si la pregunta es de otro dominio
+    («dame noticias de bancos») tampoco, salvo screening explicito.
     """
     normalized = _normalize(text)
+    if _OTHER_DOMAIN_RE.search(normalized) and not _EXPLICIT_SCREEN_RE.search(normalized):
+        return False
     return bool(_SCREENING_INTENT_RE.search(normalized)) and parse_natural_screen(text).has_filters
 
 
