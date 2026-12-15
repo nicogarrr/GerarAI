@@ -53,7 +53,7 @@ describe('ownership-signals', () => {
     const lines = insiderLines(insiderOk);
     assert.equal(lines.length, 3);
     assert.match(lines[1], /1 con plan 10b5-1/);
-    assert.match(lines[2], /última operación 2026-10-01/);
+    assert.match(lines[2], /última operación 1 oct 2026/);
     assert.deepEqual(insiderLines({ status: 'sin_datos', detail: 'Sin Form 4.' }), ['Sin Form 4.']);
   });
 
@@ -61,7 +61,7 @@ describe('ownership-signals', () => {
     assert.equal(holdersTone(holdersOk), 'positivo');
     assert.equal(holdersTone({ ...holdersOk, changes: { new: 0, increased: 0, decreased: 1, closed: 1 } }), 'negativo');
     const lines = holdersLines(holdersOk);
-    assert.match(lines[0], /^2 de 5 gestores revisados lo declaran \(13F de 2026-09-30\)/);
+    assert.match(lines[0], /^2 de 5 gestores revisados lo declaran \(13F de 30 sept 2026\)/);
     assert.match(lines[1], /1 nuevas, 1 aumentan, 0 reducen, 1 salen/);
     assert.equal(lines[2], 'Salen: Pershing Square.');
     assert.equal(holderChangeLabel('new'), 'nueva posición');
