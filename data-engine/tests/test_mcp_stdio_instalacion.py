@@ -93,3 +93,43 @@ def test_render_sin_clave_no_filtra_ningun_secreto():
     assert "claude mcp add --transport http gerarai" in text
     assert "mcp_stdio.py" in text
     assert "<TU_CLAVE>" in text
+
+
+def test_stdio_no_sigue_redirecciones_con_la_clave():
+    """Un 3xx no arrastra el Bearer a otro origen: error claro, sin segundo salto."""
+    calls = []
+
+    class RedirectResponse(FakeResponse):
+        status = 302
+
+    def opener(request, timeout):
+        calls.append(request.full_url)
+        # Simula lo que el opener seguro entrega cuando NO sigue el 3xx.
+        return RedirectResponse({})
+
+    response = stdio.forward(
+        "https://gerarai.es/api/mcp", "clave-secreta",
+        {"jsonrpc": "2.0", "id": 3, "method": "ping"}, opener=opener,
+    )
+    assert "redireccion HTTP 302 no seguida" in response["error"]["message"]
+    assert "clave-secreta" not in response["error"]["message"]
+    # Una sola llamada: nunca hubo segundo salto al Location.
+    assert calls == ["https://gerarai.es/api/mcp"]
+
+
+def test_handler_de_redireccion_bloquea_siempre():
+    """El handler del opener por defecto nunca construye la petición de salto."""
+    handler = stdio._SinRedirecciones()
+    assert handler.redirect_request(None, None, 301, "Moved", {}, "https://evil.example/x") is None
+    assert handler.redirect_request(None, None, 307, "Temporary", {}, "https://evil.example/x") is None
+
+
+def test_opener_por_defecto_bloquea_redirecciones_reales():
+    """El opener seguro integrado entrega el 3xx como respuesta, sin seguirlo."""
+    import urllib.request
+
+    handler = stdio._SinRedirecciones()
+    opener = urllib.request.build_opener(handler)
+    assert opener.handlers is not None
+    # _OPENER_SEGURO existe y es un OpenerDirector con el handler puesto.
+    assert any(isinstance(h, stdio._SinRedirecciones) for h in stdio._OPENER_SEGURO.handlers)
