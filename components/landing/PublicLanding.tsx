@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target } from 'lucide-react';
+import { ArrowRight, BellRing, Brain, Briefcase, Compass, Eye, FileSearch, Library, SlidersHorizontal, Target, Terminal, Users, Wallet, type LucideIcon } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
 import LandingResearchPreview from '@/components/landing/LandingResearchPreview';
@@ -62,6 +62,14 @@ export default async function PublicLanding() {
         { icon: Compass, title: t('landing.product.features.discovery.title'), body: t('landing.product.features.discovery.body') },
         { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
     ];
+    const newFeatures: Array<{ icon: LucideIcon; title: string; body: string; href?: string; cta?: string }> = [
+        { icon: Users, title: t('landing.whatsNew.features.community.title'), body: t('landing.whatsNew.features.community.body') },
+        { icon: Wallet, title: t('landing.whatsNew.features.publicPortfolio.title'), body: t('landing.whatsNew.features.publicPortfolio.body') },
+        { icon: SlidersHorizontal, title: t('landing.whatsNew.features.levels.title'), body: t('landing.whatsNew.features.levels.body') },
+        { icon: Brain, title: t('landing.whatsNew.features.brain.title'), body: t('landing.whatsNew.features.brain.body') },
+        { icon: Terminal, title: t('landing.whatsNew.features.developers.title'), body: t('landing.whatsNew.features.developers.body'), href: '/developers', cta: t('landing.whatsNew.features.developers.cta') },
+        { icon: Eye, title: t('landing.whatsNew.features.demo.title'), body: t('landing.whatsNew.features.demo.body'), href: '/demo', cta: t('landing.whatsNew.features.demo.cta') },
+    ];
     const journeySteps = [
         { title: t('landing.journey.steps.s1.title'), body: t('landing.journey.steps.s1.body') },
         { title: t('landing.journey.steps.s2.title'), body: t('landing.journey.steps.s2.body') },
@@ -92,6 +100,7 @@ export default async function PublicLanding() {
                         <Link href="/sign-up">{ctaLabel}</Link>
                     </LandingGlassButton>
                     <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
+                    <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/demo">{t('landing.hero.ctaDemo')}</Link>
                 </div>
                 <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
@@ -123,6 +132,32 @@ export default async function PublicLanding() {
                                 </span>
                                 <h3 className="mt-4 text-lg font-semibold text-gray-100">{title}</h3>
                                 <p className="mt-2 text-base leading-7 text-gray-400">{body}</p>
+                            </LandingGlassCard>
+                        ))}
+                    </div>
+                </div>
+            </section>
+
+            <section id="landing-whats-new" className="scroll-mt-24 py-16 sm:py-24">
+                <div className="container">
+                    <p className="text-base font-semibold text-teal-300">{t('landing.whatsNew.kicker')}</p>
+                    <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
+                        {t('landing.whatsNew.title')}
+                    </h2>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.whatsNew.subtitle')}</p>
+                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {newFeatures.map(({ icon: Icon, title, body, href, cta }) => (
+                            <LandingGlassCard className="rounded-2xl border-gray-800 bg-black/20 p-6" key={title} material="tinted">
+                                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
+                                    <Icon aria-hidden="true" className="h-5 w-5" />
+                                </span>
+                                <h3 className="mt-4 text-lg font-semibold text-gray-100">{title}</h3>
+                                <p className="mt-2 text-base leading-7 text-gray-400">{body}</p>
+                                {href && cta ? (
+                                    <Link className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={href}>
+                                        {cta} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                                    </Link>
+                                ) : null}
                             </LandingGlassCard>
                         ))}
                     </div>
@@ -174,7 +209,7 @@ export default async function PublicLanding() {
                     </div>
                 </div>
                 {/* Acceso dentro de la misma sección: la landing se queda en
-                    cuatro secciones (hero, producto, recorrido, transparencia). */}
+                    cinco secciones (hero, producto, novedades, recorrido, transparencia). */}
                 <div className="container mt-16 rounded-3xl border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
                     <p className="text-base font-semibold text-teal-300">{t('landing.product.access.kicker')}</p>
                     <h3 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h3>
