@@ -346,7 +346,8 @@
     "telegramReading": "Consultando estado…",
     "telegramSaveNotRetried": "Volver a consultar no reintenta el guardado que falló.",
     "statusError": "Error de carga",
-    "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer."
+    "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer.",
+    "presetNextStep": "Para activar un canal en un paso: {blockers}"
   },
   "view": {
     "total": "{total} reglas",
