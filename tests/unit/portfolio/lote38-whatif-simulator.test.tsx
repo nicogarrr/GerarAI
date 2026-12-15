@@ -9,7 +9,7 @@ import WhatIfSimulator from '@/components/portfolio/WhatIfSimulator';
 const simulate = vi.mocked(simulatePortfolioWhatIf);
 
 const HOLDINGS = [
-    { symbol: 'AAPL', quantity: 10, currentPrice: 190, nativeCurrency: 'USD' },
+    { symbol: 'AAPL', name: 'Apple', quantity: 10, currentPrice: 190, nativeCurrency: 'USD' },
     { symbol: 'SAN', quantity: 200, currentPrice: 4, nativeCurrency: 'EUR' },
 ];
 
@@ -45,7 +45,7 @@ function renderSimulator() {
     render(<WhatIfSimulator holdings={HOLDINGS} />);
     const qty = screen.getAllByRole('textbox')[0];
     const price = screen.getAllByRole('textbox')[1];
-    const button = screen.getByRole('button');
+    const button = screen.getByRole('button', { name: /Simular/ });
     return { qty, price, button };
 }
 
@@ -218,3 +218,13 @@ it('explica la diferencia frente al total canónico de Inicio con sus fechas', a
         expect(base).toHaveTextContent(/Fecha más antigua de cada foto: caja .* · posiciones /);
         expect(base).toHaveTextContent(/la foto cambió entre cargar la página y simular/);
     });
+
+it('no propone vender toda la posición: cantidad vacía, nombre junto al ticker y atajos %', () => {
+    const { qty } = renderSimulator();
+    // Antes venía precargada la posición entera («vender 279 acciones»).
+    expect(qty).toHaveValue('');
+    expect(screen.getByText(/Tienes 10 acciones de Apple \(AAPL\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Vender el 50 %' }));
+    expect(qty).toHaveValue('5');
+    expect(screen.getByText(/Serían unas 5 acciones/)).toBeTruthy();
+});
