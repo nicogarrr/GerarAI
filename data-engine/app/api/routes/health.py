@@ -28,7 +28,7 @@ from sqlalchemy import text
 from app.core.config import get_settings
 from app.core.database import schema_migration_issues
 from app.services.connectors.alpha_vantage import get_alpha_vantage_client
-from app.services.data_source_health import get_data_source_registry
+from app.services.data_source_health import SUPPLEMENTARY_SOURCES, get_data_source_registry
 
 router = APIRouter(tags=["health"])
 
@@ -143,7 +143,10 @@ def _freshness_status(*, now: datetime | None = None) -> dict:
 # TODO ``providers`` degradado de forma permanente con las noticias frescas.
 # El freno sigue visible en el detalle autenticado; solo no tumba el
 # agregado. SEC/Yahoo/Google si degradan: son carriles primarios.
-_SUPPLEMENTARY_BRAKE_PROVIDERS = frozenset({"gdelt"})
+# La misma lista excluye la fuente del registro de salud (local y
+# compartido por Redis) en data_source_health: excluir solo el freno
+# dejaba el otro camino degradando por GDELT.
+_SUPPLEMENTARY_BRAKE_PROVIDERS = SUPPLEMENTARY_SOURCES
 
 
 def _degrading_brakes() -> list:

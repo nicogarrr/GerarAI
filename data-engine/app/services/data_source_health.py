@@ -28,6 +28,16 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# Fuentes suplementarias: su fallo NO degrada el agregado ``providers``
+# (siguen visibles en el detalle autenticado de /api/data-sources).
+# GDELT devuelve 429 en casi toda consulta del tier gratuito pese al
+# pacing, su disyuntor vive abierto y tiene fallback automatico
+# (Yahoo/Google RSS por ticker); el componente ``news`` ya degrada si la
+# ingesta real se queda stale. #9424 excluyo su FRENO del agregado en
+# health.py, pero el registro (local y compartido por Redis) seguia
+# degradando por la misma fuente: una sola definicion para ambos caminos.
+SUPPLEMENTARY_SOURCES = frozenset({"gdelt"})
+
 
 class CircuitState(StrEnum):
     CLOSED = "closed"  # Operativo normal
@@ -384,7 +394,10 @@ class DataSourceHealthRegistry:
             "gdelt": DataSourceStatus(
                 name="GDELT Project",
                 is_primary=False,
-                fallback_source=None,
+                # Suplementaria (SUPPLEMENTARY_SOURCES): el carril RSS
+                # Yahoo/Google cubre las noticias por ticker sin GDELT.
+                fallback_source="rss",
+                fallback_automatic=True,
             ),
             "fomc_calendar": DataSourceStatus(
                 name="Federal Reserve (calendario FOMC)",
@@ -542,7 +555,12 @@ class DataSourceHealthRegistry:
             return None
         moment = time.time() if now is None else now
         healthy = 0
-        for value in raw.values():
+        for key, value in raw.items():
+            if isinstance(key, bytes):
+                key = key.decode("utf-8", "replace")
+            # Suplementaria: ni degrada ni cuenta como prueba de salud.
+            if str(key) in SUPPLEMENTARY_SOURCES:
+                continue
             if isinstance(value, bytes):
                 value = value.decode("utf-8", "replace")
             parts = str(value).split("|")
@@ -566,7 +584,14 @@ class DataSourceHealthRegistry:
 
     def overall_status(self) -> str:
         """Solo el estado agregado, sin serializar fuentes (carril anonimo)."""
-        states = list(self.sources.values())
+        # Las suplementarias quedan fuera del agregado en los dos sentidos:
+        # su circuito abierto no degrada y su exito en solitario no afirma
+        # que los proveedores esten sanos.
+        states = [
+            status
+            for key, status in self.sources.items()
+            if key not in SUPPLEMENTARY_SOURCES
+        ]
         if any(s.state == CircuitState.OPEN for s in states) or any(
             s.state == CircuitState.HALF_OPEN for s in states
         ):
