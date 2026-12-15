@@ -63,6 +63,11 @@ def _watchlist_items(db: Session) -> list[dict]:
             for row in rows[:MAX_ITEMS]]
 
 
+class MixedValuationBases(CommentError):
+    def __init__(self) -> None:
+        super().__init__(422, "No se pueden calcular pesos conjuntos: las posiciones están valoradas en distintas divisas base.")
+
+
 def _model_items(db: Session, tenant_id: int | None = None,
                  *, raise_on_empty: bool = True) -> list[dict]:
     """Pesos por posición sobre la exposición bruta en posiciones.
@@ -78,9 +83,9 @@ def _model_items(db: Session, tenant_id: int | None = None,
     Sin valor fiable no hay peso: ``position_base_value`` excluye la
     valoración suspendida y el nativo en otra divisa sin tipo de cambio
     (antes se sumaba tal cual, mezclando unidades). Si las posiciones
-    valoradas están en bases distintas solo entra la base con mayor
-    exposición bruta: sumar euros con dólares sin convertir sería inventar
-    el peso. Si no queda ninguna, crear la cartera modelo es un 422
+    valoradas están en bases distintas, los pesos conjuntos no están
+    disponibles: no se suman ni comparan las magnitudes de distintas
+    divisas. Si no queda ninguna, crear la cartera modelo es un 422
     honesto, no pesos a partes iguales. Con ``tenant_id`` lee la cartera
     de otro tenant (cartera pública opt-in: el llamador ya comprobó el
     interruptor) cruzando el guard con filtro explícito por ese tenant;
@@ -99,12 +104,14 @@ def _model_items(db: Session, tenant_id: int | None = None,
     by_base: dict[str, dict[str, tuple[str | None, Decimal]]] = {}
     gross_by_base: dict[str, Decimal] = {}
     for ticker, name, position in db.execute(stmt).all():
+        if not position.base_currency:
+            continue
         amount = position_base_value(position)
         if amount is None or amount == 0:
             continue
         # Unidad principal (GBp -> GBP dividiendo): agrupar por el código
         # tal cual mezclaría peniques con libras a x100.
-        major, divisor = normalize_currency(position.base_currency or "EUR")
+        major, divisor = normalize_currency(position.base_currency)
         if major is None:
             continue
         base, amount = major, amount / divisor
@@ -119,7 +126,9 @@ def _model_items(db: Session, tenant_id: int | None = None,
             return []
         raise CommentError(
             422, "Tu cartera no tiene valores de mercado para calcular pesos.")
-    base = max(gross_by_base, key=lambda key: gross_by_base[key])
+    if len(by_base) > 1:
+        raise MixedValuationBases()
+    base = next(iter(by_base))
     values = by_base[base]
     gross = gross_by_base[base]
     if gross == 0:

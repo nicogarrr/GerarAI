@@ -76,6 +76,8 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
   const [fieldErrors, setFieldErrors] = useState<TransactionFormErrors>({});
   const formRef = useRef<HTMLFormElement>(null);
+  const attemptRef = useRef<{ submission: string; key: string } | null>(null);
+  const submittingRef = useRef(false);
   // Rechazo del ledger (p. ej. vender más de lo que tienes): se queda a la vista, un toast desaparece antes de poder corregir.
   const [submitError, setSubmitError] = useState<string | null>(null);
   const submitErrorRef = useRef<HTMLParagraphElement>(null);
@@ -111,9 +113,21 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     const errors = validateTransactionForm(formData, new Date(), { ti, locale });
     setFieldErrors(errors);
     if (hasTransactionErrors(errors)) return;
+    const quantity = parseLocalizedNumber(formData.quantity, locale) ?? 0;
+    const price = parseLocalizedNumber(formData.price, locale) ?? 0;
+    const fees = parseLocalizedNumber(formData.fees, locale) ?? 0;
+    const submission = JSON.stringify([
+      formData.symbol, formData.type, formData.currency, formData.date, formData.notes,
+      quantity, price, fees,
+    ]);
+    const key = attemptRef.current?.submission === submission
+      ? attemptRef.current.key : crypto.randomUUID();
+    attemptRef.current = { submission, key };
+    submittingRef.current = true;
     setSubmitError(null);
     setLoading(true);
 
@@ -122,12 +136,13 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
         userId,
         formData.symbol,
         formData.type,
-        parseLocalizedNumber(formData.quantity, locale) ?? 0,
-        parseLocalizedNumber(formData.price, locale) ?? 0,
+        quantity,
+        price,
         new Date(formData.date),
         formData.notes || undefined,
         formData.currency,
-        parseLocalizedNumber(formData.fees, locale) ?? 0,
+        fees,
+        key,
       );
       // Rechazo conocido del ledger (vender más de lo que tienes, divisa distinta):
       // el formulario sigue abierto con lo escrito y el motivo en español.
@@ -135,6 +150,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
         setSubmitError(result.error ?? ti('portfolio.addTransaction.toastError'));
         return;
       }
+      attemptRef.current = null;
       onClose();
       setFormData({
         symbol: '',
@@ -156,6 +172,7 @@ export default function AddTransactionDialog({ userId, onClose, initialSymbol, i
       if (isNextRedirectError(error)) throw error;
       showErrorToast(error);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };

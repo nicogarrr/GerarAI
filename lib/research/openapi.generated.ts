@@ -126,11 +126,10 @@ export interface paths {
          * Alert Backlog Summary
          * @description «Qué cambió y si requiere acción», en una sola lectura.
          *
-         *     Hechos abiertos deduplicados por severidad efectiva (misma
-         *     proyección cacheada que la campana), cuántos exigen acción hoy,
-         *     cuántos son archivados seguros en bloque y el desglose de reglas
-         *     por origen (propias frente a automáticas). Sin canal externo: el
-         *     resumen es en la app; ningún canal se inventa aquí.
+         *     Hechos abiertos y reconocidos deduplicados por severidad efectiva,
+         *     cuántos exigen acción hoy, cuántos son archivables seguros en bloque
+         *     y el desglose de reglas por origen (propias frente a automáticas).
+         *     Sin canal externo: el resumen es en la app; ningún canal se inventa.
          */
         get: operations["alert_backlog_summary_api_alerts_backlog_summary_get"];
         put?: never;
@@ -16750,6 +16749,47 @@ export interface components {
             /** Ticker */
             ticker: string | null;
         };
+        /** ManualTransactionInput */
+        ManualTransactionInput: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "buy" | "sell" | "dividend" | "interest" | "fee" | "cash_misc";
+            /**
+             * Credit Cash
+             * @default false
+             */
+            credit_cash: boolean;
+            /**
+             * Currency
+             * @default USD
+             */
+            currency: string;
+            /**
+             * Fees
+             * @default 0
+             */
+            fees: number | string;
+            /**
+             * Idempotency Key
+             * @description Reuse only when retrying the same manual submission.
+             */
+            idempotency_key?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /** Price */
+            price: number | string;
+            /** Quantity */
+            quantity: number | string;
+            /** Ticker */
+            ticker: string;
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+        };
         /** ManualTranscriptImportRequest */
         ManualTranscriptImportRequest: {
             /**
@@ -19338,6 +19378,8 @@ export interface components {
             items: components["schemas"]["PortfolioItem"][];
             /** Note */
             note: string;
+            /** Weights Unavailable Reason */
+            weights_unavailable_reason?: "mixed_valuation_bases" | null;
         };
         /** PublicProfileLetterOut */
         PublicProfileLetterOut: {
@@ -39457,7 +39499,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PortfolioTransactionInput"];
+                "application/json": components["schemas"]["ManualTransactionInput"];
             };
         };
         responses: {
@@ -41254,7 +41296,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PortfolioTransactionInput"];
+                "application/json": components["schemas"]["ManualTransactionInput"];
             };
         };
         responses: {

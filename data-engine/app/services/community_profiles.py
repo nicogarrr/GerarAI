@@ -313,14 +313,19 @@ def get_profile(db: Session, username: str) -> dict:
     followers, following_count = _follow_counts(db, row.tenant_id, row.user_id)
     portfolio = None
     if row.portfolio_public:
-        portfolio = {
-            "items": shared_lists._model_items(
-                db, row.tenant_id, raise_on_empty=False),
-            "note": "Pesos en vivo sobre la exposición bruta en posiciones "
-                    "(largos en positivo, cortos en negativo; el efectivo y "
-                    "la deuda de margen quedan fuera). Solo símbolos y "
-                    "pesos: sin importes ni cantidades.",
-        }
+        try:
+            portfolio = {
+                "items": shared_lists._model_items(db, row.tenant_id, raise_on_empty=False),
+                "note": "Pesos en vivo sobre la exposición bruta en posiciones "
+                        "(largos en positivo, cortos en negativo; el efectivo y "
+                        "la deuda de margen quedan fuera). Solo símbolos y "
+                        "pesos: sin importes ni cantidades.",
+            }
+        except shared_lists.MixedValuationBases as exc:
+            portfolio = {
+                "items": [], "note": str(exc),
+                "weights_unavailable_reason": "mixed_valuation_bases",
+            }
     return {
         "username": row.username,
         "bio": row.bio,

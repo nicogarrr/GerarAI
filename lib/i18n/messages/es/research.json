@@ -3723,6 +3723,7 @@
     "followingCount": "Sigue a {count}",
     "portfolioTitle": "Cartera pública",
     "portfolioNote": "Pesos en vivo sobre la exposición bruta en posiciones: largos en positivo, cortos en negativo, y el efectivo y la deuda de margen quedan fuera, así que no suman el patrimonio neto. Solo símbolos y pesos: sin importes ni cantidades. Investigación, no asesoramiento financiero.",
+    "portfolioMixedBases": "Pesos no disponibles: las posiciones están valoradas en distintas divisas base.",
     "portfolioEmpty": "Sin posiciones con valor de mercado ahora mismo.",
     "portfolioPrivate": "Este inversor no comparte su cartera.",
     "copy": "Copiar cartera a mi watchlist",

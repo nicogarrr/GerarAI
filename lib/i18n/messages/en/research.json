@@ -3723,6 +3723,7 @@
     "followingCount": "Follows {count}",
     "portfolioTitle": "Public portfolio",
     "portfolioNote": "Live weights over gross position exposure: longs positive, shorts negative, and cash and margin debt are left out, so they do not add up to net worth. Symbols and weights only: no amounts or quantities. Research, not financial advice.",
+    "portfolioMixedBases": "Weights unavailable: positions are valued in different base currencies.",
     "portfolioEmpty": "No positions with market value right now.",
     "portfolioPrivate": "This investor does not share their portfolio.",
     "copy": "Copy portfolio to my watchlist",

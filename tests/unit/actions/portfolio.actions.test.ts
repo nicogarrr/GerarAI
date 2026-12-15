@@ -112,6 +112,13 @@ describe('addTransaction / updateTransaction', () => {
         }
     });
 
+    it('transmite la clave de reintento sin regenerarla', async () => {
+        researchRequest.mockResolvedValue({});
+        const key = 'a0c97bb1-b4c9-45d8-a575-cd7d3b9777c2';
+        await addTransaction('tenant-one', 'aapl', 'buy', 1, 150, new Date('2026-10-27T12:00:00Z'), undefined, 'EUR', 0, key);
+        expect(JSON.parse(researchRequest.mock.calls[0][1].body).idempotency_key).toBe(key);
+    });
+
     it('una venta manual acredita la caja, una compra no', async () => {
         researchRequest.mockResolvedValue({});
         await addTransaction('tenant-one', 'aapl', 'sell', 2, 150, new Date('2026-10-27T12:00:00Z'), undefined, 'eur', 1);

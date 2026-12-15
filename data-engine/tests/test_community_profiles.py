@@ -490,3 +490,27 @@ def test_discover_and_following_batch_relationships(api, sessions):
         ("public_b", 2, True), ("public_c", 1, True),
     ]
     assert len(relations) == 2
+
+
+def test_mixed_valuation_bases_do_not_publish_comparable_weights(api, sessions):
+    tenant_id = _seed(api, sessions)
+    _opt_in(api)
+    with sessions() as db:
+        portfolio = db.scalar(sa.select(Portfolio))
+        stock = db.scalar(sa.select(Company).where(Company.ticker == "MSFT"))
+        db.add(Position(tenant_id=tenant_id, portfolio_id=portfolio.id,
+                        company_id=stock.id, quantity=Decimal("1"),
+                        base_currency="JPY", market_value_base=Decimal("800000")))
+        db.commit()
+    profile = api("/api/community/profiles/luz_3", actor="account-b", alias="norte")
+    assert profile.status_code == 200, profile.text
+    portfolio = profile.json()["portfolio"]
+    assert portfolio["items"] == []
+    assert portfolio["weights_unavailable_reason"] == "mixed_valuation_bases"
+    assert "800000" not in profile.text and "JPY" not in profile.text
+    copy = api("/api/community/profiles/luz_3/copy-portfolio", {},
+               actor="account-b", alias="norte")
+    assert copy.status_code == 422
+    model = api("/api/community/lists", {"kind": "model", "title": "Mi cartera"})
+    assert model.status_code == 422
+    assert "divisas base" in model.json()["detail"]

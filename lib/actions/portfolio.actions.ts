@@ -217,6 +217,7 @@ export async function addTransaction(
     notes?: string,
     currency = 'USD',
     fees = 0,
+    idempotencyKey?: string,
 ): Promise<{ success: boolean; error?: string }> {
     const canonicalUserId = await resolveUserId(userId);
     if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(price) || price < 0) {
@@ -243,6 +244,7 @@ export async function addTransaction(
                 notes: notes || null,
                 currency: transactionCurrencyCode(currency),
                 fees,
+                idempotency_key: idempotencyKey,
             }),
         });
     } catch (error) {

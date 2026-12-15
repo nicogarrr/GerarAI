@@ -17440,6 +17440,120 @@
         "title": "ManualNewsResponse",
         "type": "object"
       },
+      "ManualTransactionInput": {
+        "properties": {
+          "action": {
+            "enum": [
+              "buy",
+              "sell",
+              "dividend",
+              "interest",
+              "fee",
+              "cash_misc"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "credit_cash": {
+            "default": false,
+            "title": "Credit Cash",
+            "type": "boolean"
+          },
+          "currency": {
+            "default": "USD",
+            "maxLength": 10,
+            "minLength": 3,
+            "title": "Currency",
+            "type": "string"
+          },
+          "fees": {
+            "anyOf": [
+              {
+                "maximum": 1e+16,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "default": "0",
+            "title": "Fees"
+          },
+          "idempotency_key": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reuse only when retrying the same manual submission.",
+            "title": "Idempotency Key"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "price": {
+            "anyOf": [
+              {
+                "maximum": 100000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "maximum": 100000000000000.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "ticker": {
+            "maxLength": 20,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9]+(?:[.\\-][A-Za-z0-9]+)*$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "trade_date": {
+            "format": "date",
+            "title": "Trade Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "action",
+          "quantity",
+          "price",
+          "trade_date"
+        ],
+        "title": "ManualTransactionInput",
+        "type": "object"
+      },
       "ManualTranscriptImportRequest": {
         "properties": {
           "period": {
@@ -25385,6 +25499,18 @@
           "note": {
             "title": "Note",
             "type": "string"
+          },
+          "weights_unavailable_reason": {
+            "anyOf": [
+              {
+                "const": "mixed_valuation_bases",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weights Unavailable Reason"
           }
         },
         "required": [
@@ -37844,7 +37970,7 @@
     },
     "/api/alerts/backlog/summary": {
       "get": {
-        "description": "\u00abQu\u00e9 cambi\u00f3 y si requiere acci\u00f3n\u00bb, en una sola lectura.\n\nHechos abiertos deduplicados por severidad efectiva (misma\nproyecci\u00f3n cacheada que la campana), cu\u00e1ntos exigen acci\u00f3n hoy,\ncu\u00e1ntos son archivados seguros en bloque y el desglose de reglas\npor origen (propias frente a autom\u00e1ticas). Sin canal externo: el\nresumen es en la app; ning\u00fan canal se inventa aqu\u00ed.",
+        "description": "\u00abQu\u00e9 cambi\u00f3 y si requiere acci\u00f3n\u00bb, en una sola lectura.\n\nHechos abiertos y reconocidos deduplicados por severidad efectiva,\ncu\u00e1ntos exigen acci\u00f3n hoy, cu\u00e1ntos son archivables seguros en bloque\ny el desglose de reglas por origen (propias frente a autom\u00e1ticas).\nSin canal externo: el resumen es en la app; ning\u00fan canal se inventa.",
         "operationId": "alert_backlog_summary_api_alerts_backlog_summary_get",
         "parameters": [
           {
@@ -122549,7 +122675,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PortfolioTransactionInput"
+                "$ref": "#/components/schemas/ManualTransactionInput"
               }
             }
           },
@@ -132107,7 +132233,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PortfolioTransactionInput"
+                "$ref": "#/components/schemas/ManualTransactionInput"
               }
             }
           },

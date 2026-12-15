@@ -76,7 +76,7 @@ export default async function InvestorProfilePage({
         <InvestorProfileActions
           username={profile.username}
           initialFollowing={profile.following}
-          canCopy={profile.portfolio_public}
+          canCopy={Boolean(profile.portfolio?.items.length)}
         />
       )}
 
@@ -90,7 +90,9 @@ export default async function InvestorProfilePage({
           </p>
         ) : profile.portfolio.items.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
-            {t('research.investorProfile.portfolioEmpty')}
+            {profile.portfolio.weights_unavailable_reason === 'mixed_valuation_bases'
+              ? t('research.investorProfile.portfolioMixedBases')
+              : t('research.investorProfile.portfolioEmpty')}
           </p>
         ) : (
           <>
