@@ -110,9 +110,19 @@ def get_source(source_id: int, db: Session = Depends(get_db)) -> dict:
     return _source(row)
 
 
+# Prefijos del inbox que escriben las exportaciones internas (tesis,
+# ProPicks, Strategy Lab). Un cliente no puede nombrarlos: son rutas
+# adivinables de otros tenants y leerlas/publicarlas seria fuga cross-tenant
+# (CBR-01). La ingesta manual vive fuera de estos prefijos.
+_RESERVED_INBOX_PREFIXES = ("theses/", "propicks/", "strategy-lab/")
+
+
 @router.post("/sources")
 def create_source(payload: SourceCreate, db: Session = Depends(get_db)) -> dict:
     settings = _enabled()
+    normalized = payload.path.replace("\\", "/").lstrip("./")
+    if normalized.startswith(_RESERVED_INBOX_PREFIXES):
+        raise HTTPException(status_code=403, detail="Reserved inbox path")
     try:
         path = resolve_inbox_path(
             settings.knowledge_rag_inbox_dir, payload.path, settings.knowledge_rag_max_file_mb
@@ -123,7 +133,10 @@ def create_source(payload: SourceCreate, db: Session = Depends(get_db)) -> dict:
             source_uri=payload.source_uri.strip(),
             language=payload.language,
             doc_type=payload.doc_type,
-            rights=payload.rights,
+            # CBR-01: los derechos los deriva el servidor, nunca el cliente.
+            # Aceptar public_domain/open_license del payload marcaba
+            # public_shared=True y publicaba el fichero a todos los tenants.
+            rights="private_use",
             author=(payload.author or "").strip() or None,
             published_date=payload.published_date,
             as_of=payload.as_of,
