@@ -146,7 +146,7 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
               <p className={`text-sm ${notification.read ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
                 {notification.ticker ? (
                   <Link
-                    href={`/research/${encodeURIComponent(notification.ticker)}/tesis`}
+                    href={`/research/${encodeURIComponent(notification.ticker)}/${notification.kind === 'forum_reply' || notification.kind === 'author_forum_post' ? 'foro' : 'tesis'}`}
                     prefetch={false}
                     className="inline-flex min-h-11 items-center hover:text-teal-200 [overflow-wrap:anywhere]"
                   >

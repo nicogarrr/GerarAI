@@ -284,3 +284,32 @@ def test_following_and_unfollow_author_without_profile(engine):
     # Idempotente y sin oraculo para nombres inexistentes.
     assert cp.unfollow(follower, "autor") == {"followed": False}
     assert cp.unfollow(follower, "nadie_asi") == {"followed": False}
+
+
+def test_forum_reply_and_followed_author_post_notify(engine):
+    from app.models.entities import CompanyPost
+    from app.services import company_forum as forum
+
+    mine = forum.publish(_s(engine, 2, username="ana"), "PLTR",
+                         "El margen aguanta si crece el segmento comercial.", None)
+    reply = forum.publish(_s(engine, 3, username="marco"), "PLTR",
+                          "De acuerdo, pero vigila la concentracion de clientes.",
+                          reply_to=mine["id"])
+    out = ts.list_notifications(_s(engine, 2, username="ana"))
+    assert [n["kind"] for n in out["notifications"]] == ["forum_reply"]
+    assert out["notifications"][0]["ticker"] == "PLTR"
+    assert "@marco" in out["notifications"][0]["title"]
+    # Mi propia respuesta no me avisa y releer no duplica.
+    forum.publish(_s(engine, 2, username="ana"), "PLTR",
+                  "Gracias, lo reviso en el proximo trimestral.",
+                  reply_to=mine["id"])
+    assert ts.list_notifications(_s(engine, 2, username="ana"))["unread"] == 1
+    # Si la respuesta se retira, la bandeja deja de ensenar su texto.
+    with Session(engine) as mod:
+        mod.info["tenant_id"] = 3
+        row = mod.get(CompanyPost, reply["id"])
+        row.status, row.body = "removed", ""
+        mod.commit()
+    out = ts.list_notifications(_s(engine, 2, username="ana"))
+    assert out["notifications"][0]["body"] == ""
+    assert "marco" not in out["notifications"][0]["title"]

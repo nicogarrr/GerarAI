@@ -26,11 +26,12 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models import (
     CommunityProfile,
     Company,
+    CompanyPost,
     ThesisCollection,
     ThesisCollectionItem,
     ThesisComment,
@@ -434,6 +435,51 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
                 body=comment.body[:500], company_id=comment.company_id,
                 thesis_version_id=comment.thesis_version_id,
             )
+        forum_posts = db.scalars(
+            select(CompanyPost)
+            .where(CompanyPost.tenant_id == follow.followed_tenant_id,
+                   CompanyPost.user_id == follow.followed_user_id,
+                   CompanyPost.status == "visible",
+                   CompanyPost.created_at >= max(since, _aware(follow.created_at)))
+            .order_by(CompanyPost.created_at.desc())
+            .limit(10)
+            .execution_options(include_all_tenants=True)
+        ).all()
+        for post in forum_posts:
+            ticker = _ticker_of(db, post.company_id)
+            _notify(
+                db, user_id, kind="author_forum_post",
+                dedup_key=f"author_forum_post:{post.id}",
+                title=(f"@{post.author_username} escribio en el foro "
+                       f"de {ticker}"),
+                body=post.body[:500], company_id=post.company_id,
+            )
+
+    # Respuestas a mis mensajes del foro: sin esto, responder a alguien
+    # era hablarle a una pared (nadie se enteraba).
+    parent = aliased(CompanyPost)
+    replies = db.scalars(
+        select(CompanyPost)
+        .join(parent, CompanyPost.reply_to_id == parent.id)
+        .where(parent.tenant_id == tenant_id,
+               parent.user_id == user_id,
+               CompanyPost.status == "visible",
+               CompanyPost.created_at >= since,
+               ~((CompanyPost.tenant_id == tenant_id)
+                 & (CompanyPost.user_id == user_id)))
+        .order_by(CompanyPost.created_at.desc())
+        .limit(20)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    for reply in replies:
+        ticker = _ticker_of(db, reply.company_id)
+        _notify(
+            db, user_id, kind="forum_reply",
+            dedup_key=f"forum_reply:{reply.id}",
+            title=(f"@{reply.author_username} respondio a tu mensaje "
+                   f"en el foro de {ticker}"),
+            body=reply.body[:500], company_id=reply.company_id,
+        )
 
     incoming = db.scalars(
         select(ThesisImprovementProposal)
@@ -511,6 +557,14 @@ def list_notifications(db: Session) -> dict:
                 if comment_id.isdigit() else None
             if comment is None or comment.status != "visible":
                 title, body = "Un comentario que seguías ya no está disponible", ""
+        elif row.kind in ("forum_reply", "author_forum_post") \
+                and ":" in row.dedup_key:
+            post_id = row.dedup_key.split(":", 1)[1]
+            post = db.get(CompanyPost, int(post_id),
+                          execution_options={"include_all_tenants": True}) \
+                if post_id.isdigit() else None
+            if post is None or post.status != "visible":
+                title, body = "Un mensaje del foro ya no está disponible", ""
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
             version = db.get(ThesisVersion, row.thesis_version_id,
