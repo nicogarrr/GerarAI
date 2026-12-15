@@ -16,6 +16,7 @@ import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { ALERT_INBOX_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
+import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
 import { inactiveChannelReasons, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
@@ -1569,6 +1570,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                         {ti('common.actions.retry')}
                     </Button>
                 </div>
+            ) : null}
+            {showInbox && !showingCache ? (
+                <AlertBacklogPanel onChanged={() => void loadAlerts(true)} />
             ) : null}
             {showInbox ? (
                 <div className="mb-6" id="disparadas" aria-busy={pageBusy}>
