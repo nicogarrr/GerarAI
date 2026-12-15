@@ -46,9 +46,19 @@ async function CalendarCount({ calendarPromise }: { calendarPromise: Promise<Cat
     const ti = await getT();
     const f = await getFormat();
     return (
-        <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
             <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
+            {/* Alcance junto al conteo: «1 evento» en 30 días parecía un
+                calendario roto; es 1 evento de N empresas seguidas. */}
             {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })} {calendar.count === 1 ? ti('calendar.catalysts.countSingular') : ti('calendar.catalysts.countPlural')}
+            {(calendar.held_count ?? 0) + (calendar.watchlist_count ?? 0) > 0 ? (
+                <span className="text-gray-500">
+                    {ti('calendar.catalysts.countScope', {
+                        held: f.formatNumber(calendar.held_count ?? 0, { maximumFractionDigits: 0 }),
+                        watchlist: f.formatNumber(calendar.watchlist_count ?? 0, { maximumFractionDigits: 0 }),
+                    })}
+                </span>
+            ) : null}
         </div>
     );
 }
