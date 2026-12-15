@@ -144,6 +144,23 @@ def _assert_no_lookahead_guard(valuation: dict, *, as_of: date | None = None) ->
         "opaque_periods": opaque_periods,
         **({"filings_checked": filings_checked} if filings_checked else {}),
     }
+    if opaque_periods:
+        # Periodos no declarados/no interpretables: no pasan en silencio.
+        # Quedan como aviso visible en la valoración (no solo en la traza)
+        # porque el guard no pudo demostrar que no sean lookahead.
+        warning = (
+            "Point-in-time: "
+            f"{len(opaque_periods)} periodo(s) sin fecha declarada interpretable "
+            f"({'; '.join(opaque_periods)}); no se pudo demostrar que fueran "
+            f"conocibles a {cutoff.isoformat()}."
+        )
+        trace["point_in_time"]["opaque_periods_warning"] = warning
+        warnings = valuation.get("warnings")
+        if isinstance(warnings, list):
+            if warning not in warnings:
+                warnings.append(warning)
+        elif warnings is None:
+            valuation["warnings"] = [warning]
 
 
 @dataclass(frozen=True)
