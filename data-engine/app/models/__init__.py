@@ -15,13 +15,13 @@ from app.models.entities import (
     ChatTelemetryEvent,
     Claim,
     ClaimEvidence,
+    CommunityProfile,
     Company,
     CompanyForumSanction,
     CompanyKPI,
     CompanyPost,
     CompanyPostReport,
     CompanyPostVote,
-    CommunityProfile,
     ConnectorState,
     CorporateAction,
     CustomMetricDefinition,
@@ -119,21 +119,21 @@ from app.models.entities import (
     ThesisChange,
     ThesisCollection,
     ThesisCollectionItem,
-    ThesisCommentLike,
-    ThesisFork,
-    ThesisImprovementProposal,
-    ThesisSocialNotification,
-    ThesisSubscription,
     ThesisComment,
+    ThesisCommentLike,
     ThesisCommentReport,
     ThesisDiff,
     ThesisEdge,
+    ThesisFork,
+    ThesisImprovementProposal,
     ThesisInvestorFollow,
     ThesisInvestorFollowEvent,
     ThesisNode,
     ThesisOfficialFactSnapshot,
     ThesisSection,
     ThesisShareLink,
+    ThesisSocialNotification,
+    ThesisSubscription,
     ThesisVersion,
     ThesisVote,
     ThesisWatchEvent,
@@ -437,16 +437,26 @@ __all__.append("MarketGap")
 from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as StrategyLabHoldoutEntry  # noqa: E402
 
 __all__.append("StrategyLabHoldoutEntry")
-from app.models.strategy_lab_preregistration import StrategyLabPreregistration as StrategyLabPreregistration  # noqa: E402
 from app.models.api_key import ApiKey as ApiKey  # noqa: E402
+from app.models.strategy_lab_preregistration import StrategyLabPreregistration as StrategyLabPreregistration  # noqa: E402
 
 __all__.append("ApiKey")
 
 from app.models.community_thesis import (  # noqa: E402
     CommunityThesisAdoption as CommunityThesisAdoption,
+)
+from app.models.community_thesis import (
     CommunityThesisComment as CommunityThesisComment,
-    CommunityThesisLike as CommunityThesisLike,
+)
+from app.models.community_thesis import (
     CommunityThesisCorrection as CommunityThesisCorrection,
+)
+from app.models.community_thesis import (
     CommunityThesisEntitlement as CommunityThesisEntitlement,
+)
+from app.models.community_thesis import (
+    CommunityThesisLike as CommunityThesisLike,
+)
+from app.models.community_thesis import (
     CommunityThesisPublication as CommunityThesisPublication,
 )
