@@ -39,8 +39,25 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     const { id } = await params;
     const dealId = Number(id);
     if (!Number.isInteger(dealId) || dealId <= 0) notFound();
-    const [t, f, deal] = await Promise.all([getT(), getFormat(), getPublicDeal(dealId)]);
-    if (!deal) notFound();
+    const [t, f, result] = await Promise.all([getT(), getFormat(), getPublicDeal(dealId)]);
+    if (result.status === 'not_found') notFound();
+    if (result.status === 'unavailable') {
+        return (
+            <main className="mx-auto w-full max-w-3xl">
+                <Link href="/deals" className="inline-flex min-h-11 items-center text-sm text-gray-300 underline focus-visible:outline-2">
+                    {t('discover.deals.back')}
+                </Link>
+                <h1 className="mt-3 text-2xl font-semibold text-gray-100">{t('discover.deals.title')}</h1>
+                <p role="status" className="mt-3 text-sm text-gray-300">
+                    {t('ui.system.unavailable', { feature: t('discover.deals.metaTitle') })}
+                </p>
+                <a href={`/deals/${dealId}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-2 focus-visible:outline-2 hover:text-teal-200">
+                    {t('common.actions.retry')}
+                </a>
+            </main>
+        );
+    }
+    const { deal } = result;
     const pct = (value: number) => f.formatPercent(value, { fromRatio: false, digits: 2 });
     const conditionLine = (condition: DealCondition) =>
         condition.kind === 'financiacion' && condition.status === 'no_aplica'

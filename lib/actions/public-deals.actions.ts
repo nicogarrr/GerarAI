@@ -99,11 +99,21 @@ export async function getPublicDeals(): Promise<PublicDealsResult> {
     }
 }
 
-export async function getPublicDeal(id: number): Promise<PublicDeal | null> {
+type PublicDealResult =
+    | { status: 'ok'; deal: PublicDeal }
+    | { status: 'not_found' }
+    | { status: 'unavailable' };
+
+export async function getPublicDeal(id: number): Promise<PublicDealResult> {
     await requireAuthenticatedUser();
     try {
-        return await researchRequest<PublicDeal>(`/api/public-deals/${id}`);
-    } catch {
-        return null;
+        const deal = await researchRequest<PublicDeal | null>(`/api/public-deals/${id}`);
+        return deal ? { status: 'ok', deal } : { status: 'unavailable' };
+    } catch (error) {
+        if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 404
+            && (error.message === 'public_deals_disabled' || error.message === 'deal_not_found')) {
+            return { status: 'not_found' };
+        }
+        return { status: 'unavailable' };
     }
 }
