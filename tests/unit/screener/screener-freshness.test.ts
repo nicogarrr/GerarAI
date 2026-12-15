@@ -65,6 +65,15 @@ describe('summarizeScreenerFreshness', () => {
     expect(summary.mixed).toBe(true);
   });
 
+  it('no convierte una fecha de calendario imposible ni una cotización futura del mismo día en frescura', () => {
+    const summary = summarizeScreenerFreshness([
+      { priceDate: '2026-11-31' },
+      { priceAsOf: NOW / 1000 + 60, priceTimestampKind: 'quote' },
+    ], NOW);
+    expect(summary).toMatchObject({ undated: 2, dated: 0, fresh: 0, modalDate: null, allFresh: false });
+    expect(effectivePriceDate({ priceAsOf: NOW / 1000, priceTimestampKind: 'quote' }, NOW)).toBe('2026-12-14');
+  });
+
   it('vela diaria sin priceDate no se fecha por su apertura', () => {
     expect(effectivePriceDate(
       { priceDate: null, priceAsOf: Date.UTC(2026, 11, 11, 14, 30) / 1000, priceTimestampKind: 'daily_candle_open' },

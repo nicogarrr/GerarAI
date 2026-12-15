@@ -258,7 +258,6 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // Orden por columna (A21 escritorio): sin ?orden= manda el backend; con
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
   const exploreSort = parseExploreSort(params?.orden, params?.dir);
-  const sortedRows = sortExploreRows(rows, exploreSort);
   // Procedencia de la tabla (P2.11): la cabecera declara la sesión/fuente
   // comunes (la moda, no la unanimidad: con unanimidad una sola fila de otra
   // sesión hacía que TODAS repitieran fecha+fuente). Pero la frescura se
@@ -269,6 +268,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   const freshness = summarizeScreenerFreshness(
     rows.map((row) => ({ ...row, sourceLabel: priceSourceLabel(row.priceSource) })),
   );
+  const sortedRows = sortExploreRows(rows.map((row, i) => ({ ...row, evidence: freshness.observations[i] })), exploreSort);
   const tablePriceDate = freshness.modalDate;
   const tablePriceSource = freshness.modalSource;
   const oldestPriceDate = freshness.oldestDate;
@@ -552,13 +552,13 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <div className="text-right">
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
-                            {r.priceDate && r.priceDate !== tablePriceDate ? (
-                              <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) })}</div>
-                            ) : !r.priceDate ? (
-                              <div className="text-sm text-gray-400">{quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
+                            {r.evidence.date && r.evidence.date !== tablePriceDate ? (
+                              <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
+                            ) : !r.evidence.date ? (
+                              <div className="text-sm text-gray-400">{quoteObserved(r.evidence.timestamp, r.priceTimestampKind, locale)}</div>
                             ) : null}
                             {priceSourceLabel(r.priceSource) !== tablePriceSource ? (
-                              <div><PriceProvenanceLine align="end" provenance={{ source: r.priceSource, date: r.priceDate, timestamp: r.priceDate ? null : r.priceAsOf, registeredAt: r.priceRegisteredAt }} /></div>
+                              <div><PriceProvenanceLine align="end" provenance={{ source: r.priceSource, date: r.evidence.date, timestamp: r.evidence.date ? null : r.evidence.timestamp, registeredAt: r.evidence.date ? r.priceRegisteredAt : null }} /></div>
                             ) : null}
                           </div>
                         </td>
