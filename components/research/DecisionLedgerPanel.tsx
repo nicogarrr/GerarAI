@@ -18,16 +18,35 @@ const HORIZONS = [30, 90, 365] as const;
 type Evaluation = {
   horizon_days?: number;
   status?: string;
+  target_date?: string;
   realized_return?: number | null;
   excess_return?: number | null;
   benchmark_status?: string;
+};
+
+type PendingSample = {
+  ticker: string;
+  decision_type: string;
+  decision_date: string;
+  stance: string;
+  registered?: boolean;
+  horizons: { days: number; target_date: string; status?: string }[];
+};
+
+type HorizonCounts = { total: number; verified: number; pending: number; unverifiable: number };
+
+/** Campos nuevos del libro; opcionales hasta regenerar el OpenAPI del frontend. */
+export type DecisionLedgerData = DecisionLedger & {
+  pending_total?: number;
+  pending_sample?: PendingSample[];
+  horizon_counts?: Record<string, HorizonCounts>;
 };
 
 function evaluationOf(entry: DecisionLedgerEntry, days: number): Evaluation | undefined {
   return (entry.evaluations as Evaluation[]).find((ev) => ev.horizon_days === days);
 }
 
-export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | null }) {
+export async function DecisionLedgerPanel({ data }: { data: DecisionLedgerData | null }) {
   const t = await getT();
   const fmt = await getFormat();
   const pct = (value: number | null | undefined, sign = false) =>
@@ -43,7 +62,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
       case 'expert':
         return t('research.decisionLedger.type.expert');
       default:
-        return kind;
+        return t('research.decisionLedger.other');
     }
   };
   const stanceLabel = (stance: string) => {
@@ -62,13 +81,21 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
       case 'sin_base':
         return t('research.decisionLedger.stance.sin_base');
       case 'positive':
+      case 'bullish':
+      case 'buy':
+      case 'accumulate':
         return t('research.decisionLedger.stance.positive');
       case 'negative':
+      case 'bearish':
+      case 'sell':
+      case 'avoid':
+      case 'reduce':
         return t('research.decisionLedger.stance.negative');
       case 'neutral':
+      case 'hold':
         return t('research.decisionLedger.stance.neutral');
       default:
-        return stance;
+        return t('research.decisionLedger.other');
     }
   };
   const biasLabel = (bias: string) => {
@@ -84,9 +111,86 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
       case 'benchmark_currency':
         return t('research.decisionLedger.bias.benchmark_currency');
       default:
-        return bias;
+        return t('research.decisionLedger.other');
     }
   };
+
+  const targetDate = (decisionDate: string, days: number) => {
+    const base = new Date(`${decisionDate}T00:00:00Z`);
+    if (Number.isNaN(base.getTime())) return decisionDate;
+    base.setUTCDate(base.getUTCDate() + days);
+    return base.toISOString().slice(0, 10);
+  };
+  const pendingSample: PendingSample[] =
+    data?.pending_sample ??
+    (data?.entries ?? [])
+      .map((entry) => ({
+        ticker: entry.ticker,
+        decision_type: entry.decision_type,
+        decision_date: entry.decision_date,
+        stance: entry.stance,
+        registered: true,
+        horizons: HORIZONS.filter(
+          (days) => evaluationOf(entry, days)?.status !== 'matured'
+            && !['no_price', 'unit_mismatch', 'no_entry_price'].includes(evaluationOf(entry, days)?.status ?? ''),
+        ).map((days) => ({
+          days,
+          target_date: evaluationOf(entry, days)?.target_date ?? targetDate(entry.decision_date, days),
+          status: 'pending',
+        })),
+      }))
+      .filter((item) => item.horizons.length > 0);
+  const pendingTotal = data?.pending_total ?? pendingSample.length;
+  const horizonCounts = (days: number): HorizonCounts => {
+    const fromApi = data?.horizon_counts?.[String(days)];
+    if (fromApi) return fromApi;
+    // Sin conteos del backend: total = verificadas + pendientes + no
+    // verificables sobre lo mostrado; el denominador nunca es solo lo maduro.
+    const counts: HorizonCounts = { total: 0, verified: 0, pending: 0, unverifiable: 0 };
+    for (const entry of data?.entries ?? []) {
+      counts.total += 1;
+      const status = evaluationOf(entry, days)?.status;
+      if (status === 'matured') counts.verified += 1;
+      else if (status && status !== 'pending') counts.unverifiable += 1;
+      else counts.pending += 1;
+    }
+    return counts;
+  };
+  const pendingSection = pendingSample.length > 0 ? (
+    <div className="mt-3" data-testid="decision-ledger-pending-sample">
+      <h3 className="text-xs font-semibold text-gray-200">
+        {t('research.decisionLedger.pendingSampleTitle')}
+      </h3>
+      <p className="mt-1 text-xs leading-5 text-gray-400">
+        {t('research.decisionLedger.pendingSampleBody', { count: pendingTotal })}
+      </p>
+      <ul className="mt-2 divide-y divide-gray-700/40">
+        {pendingSample.map((item, index) => (
+          <li key={`${item.ticker}-${item.decision_date}-${index}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
+            <Link
+              className="inline-flex min-h-11 min-w-11 items-center font-mono font-semibold text-teal-300 transition-colors hover:text-teal-200"
+              href={`/research/${encodeURIComponent(item.ticker)}`}
+            >
+              {item.ticker}
+            </Link>
+            <span className="text-xs tabular-nums text-gray-400">
+              {fmt.formatDateNumeric(item.decision_date)} · {typeLabel(item.decision_type)} · {stanceLabel(item.stance)}
+            </span>
+            <span className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-gray-300">
+              {item.horizons.map((horizon) => (
+                <span key={horizon.days}>
+                  {t('research.decisionLedger.horizonPending', {
+                    days: horizon.days,
+                    date: fmt.formatDateNumeric(horizon.target_date),
+                  })}
+                </span>
+              ))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ) : null;
 
   return (
     <section
@@ -116,8 +220,10 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
         <p role="status" className="mt-3 text-sm text-gray-300">
           {t('research.decisionLedger.unavailable')}
         </p>
-      ) : data.entries_total === 0 ? (
+      ) : data.entries_total === 0 && pendingSample.length === 0 ? (
         <p className="mt-3 text-sm text-gray-400">{t('research.decisionLedger.empty')}</p>
+      ) : data.entries_total === 0 ? (
+        pendingSection
       ) : (
         <>
           <div className="mt-3 space-y-1 border-y border-gray-800 py-2 text-xs tabular-nums text-gray-300">
@@ -128,18 +234,24 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
             </ul>
             <ul className="flex flex-wrap gap-x-3 gap-y-1 text-gray-400">
               {HORIZONS.map((days) => {
-                const samples = TYPES.reduce(
-                  (sum, kind) => sum + (data.summary[kind]?.[String(days)]?.samples ?? 0),
-                  0,
+                const counts = horizonCounts(days);
+                return (
+                  <li key={days}>
+                    {t('research.decisionLedger.verifiedCounts', {
+                      days,
+                      verified: counts.verified,
+                      total: counts.total,
+                      pending: counts.pending,
+                    })}
+                  </li>
                 );
-                return <li key={days}>{t('research.decisionLedger.matured', { days, samples })}</li>;
               })}
             </ul>
           </div>
           {data.status === 'pending' && data.first_maturity_date ? (
             <p className="mt-3 text-sm text-gray-300">
               {t('research.decisionLedger.pending', {
-                date: fmt.formatDate(data.first_maturity_date),
+                date: fmt.formatDateNumeric(data.first_maturity_date),
               })}
             </p>
           ) : null}
@@ -156,7 +268,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                       {entry.ticker}
                     </Link>
                     <span className="text-xs text-gray-400">
-                      {fmt.formatDate(entry.decision_date)} · {typeLabel(entry.decision_type)}
+                      {fmt.formatDateNumeric(entry.decision_date)} · {typeLabel(entry.decision_type)}
                       {entry.source_status === 'draft' ? ` · ${t('research.decisionLedger.draft')}` : ''}
                     </span>
                   </span>
@@ -174,8 +286,13 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                       const ev = evaluationOf(entry, days);
                       const matured = ev?.status === 'matured';
                       const value = matured
-                        ? `${days}d: ${pct(ev?.excess_return, true)}`
-                        : `${days}d: ${fmt.na}`;
+                        ? `${days} d: ${pct(ev?.excess_return, true)}`
+                        : ev?.status && ev.status !== 'pending'
+                          ? t('research.decisionLedger.horizonUnverifiable', { days })
+                          : t('research.decisionLedger.horizonPending', {
+                              days,
+                              date: fmt.formatDateNumeric(ev?.target_date ?? targetDate(entry.decision_date, days)),
+                            });
                       return (
                         <span key={days} className="text-gray-200">
                           {value}
@@ -187,18 +304,19 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                 <details>
                   <summary className="min-h-11 cursor-pointer py-3 text-xs font-medium text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-300">
                     {t('research.decisionLedger.detail')}
-                    <span className="sr-only">: {entry.ticker}, {fmt.formatDate(entry.decision_date)}, {typeLabel(entry.decision_type)}</span>
+                    <span className="sr-only">: {entry.ticker}, {fmt.formatDateNumeric(entry.decision_date)}, {typeLabel(entry.decision_type)}</span>
                   </summary>
                   <div className="space-y-2 pb-2 text-sm leading-6 text-gray-300">
                     {entry.price_at_decision != null ? (
                       <p className="tabular-nums">
                         {t('research.decisionLedger.price', {
-                          price: fmt.formatNumber(entry.price_at_decision, { maximumFractionDigits: 2 }),
-                          currency: entry.price_currency ?? '',
+                          price: entry.price_currency
+                            ? fmt.formatMoney(entry.price_at_decision, entry.price_currency)
+                            : fmt.formatNumber(entry.price_at_decision, { maximumFractionDigits: 2 }),
                           benchmark: entry.benchmark_ticker,
                           benchmarkPrice:
                             entry.benchmark_price_at_decision != null
-                              ? fmt.formatNumber(entry.benchmark_price_at_decision, { maximumFractionDigits: 2 })
+                              ? fmt.formatMoney(entry.benchmark_price_at_decision, 'USD')
                               : fmt.na,
                         })}
                       </p>
@@ -239,7 +357,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
                                   <a
                                     className="inline-flex min-h-11 min-w-11 max-w-full items-center text-teal-300 underline underline-offset-2 hover:text-teal-200"
                                     href={url}
-                                    aria-label={`${label}, ${entry.ticker}, ${fmt.formatDate(entry.decision_date)}, ${t('research.decisionLedger.citations')} ${index + 1}`}
+                                    aria-label={`${label}, ${entry.ticker}, ${fmt.formatDateNumeric(entry.decision_date)}, ${t('research.decisionLedger.citations')} ${index + 1}`}
                                     rel="noopener noreferrer"
                                     target="_blank"
                                   >
@@ -275,6 +393,7 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedger | nul
               </li>
             ))}
           </ul>
+          {pendingSection}
         </>
       )}
     </section>

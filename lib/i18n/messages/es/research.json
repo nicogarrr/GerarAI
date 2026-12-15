@@ -415,9 +415,15 @@
     "dissent": "Disenso",
     "invalidation": "Se invalida si",
     "citations": "Citas",
-    "price": "Precio al decidir: {price} {currency} · {benchmark}: {benchmarkPrice}",
+    "price": "Precio al decidir: {price} · {benchmark}: {benchmarkPrice}",
     "excessHint": "Exceso frente a {benchmark}",
-    "outcome": "{days} días: retorno {realized}, exceso frente a {benchmark} {excess}"
+    "outcome": "{days} días: retorno {realized}, exceso frente a {benchmark} {excess}",
+    "other": "Otra",
+    "pendingSampleTitle": "Muestra pendiente de verificar",
+    "pendingSampleBody": "{count} decisiones aún no cumplen 30, 90 o 365 días: están en seguimiento y no cuentan como acierto ni como fallo.",
+    "verifiedCounts": "{days} d: {verified} verificadas de {total} · {pending} pendientes",
+    "horizonPending": "{days} d: pendiente hasta el {date}",
+    "horizonUnverifiable": "{days} d: no verificable"
   },
   "thesisDecision": {
     "priceAtThesis": "Precio al {date}",
