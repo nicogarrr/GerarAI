@@ -56,7 +56,7 @@ describe('Foro por empresa', () => {
     expect(screen.getByRole('article').textContent).toContain('@norte');
     expect(screen.getByText(/Aún no tienes nombre de usuario/)).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Elegir mi nombre de usuario' });
-    expect(link.getAttribute('href')).toBe('/settings/perfil');
+    expect(link.getAttribute('href')).toBe('/settings/perfil#username');
     // Sin formulario de alias dentro del foro: solo el cuadro del comentario.
     expect(screen.queryByRole('textbox', { name: 'Nombre de usuario' })).toBeNull();
     edit(reply.body);

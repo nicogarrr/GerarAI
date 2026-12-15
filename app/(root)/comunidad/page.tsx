@@ -471,7 +471,11 @@ export default async function CommunityHubPage() {
         </section>
       )}
 
-      {activeAlerts === 0 && followedWithoutAlert === 0 ? (
+      {/* Sin actividad en ningun sitio, la fila de alertas a cero era el
+          tercer vacio seguido (tranquila + seguidas + alertas): se omite
+          y Alertas sigue a un toque desde el lateral. Con actividad o con
+          alertas, la seccion se muestra como siempre. */}
+      {noActivityAnywhere && activeAlerts === 0 && followedWithoutAlert === 0 ? null : activeAlerts === 0 && followedWithoutAlert === 0 ? (
         <section
           aria-labelledby="community-alerts-title"
           className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2"
