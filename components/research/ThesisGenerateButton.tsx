@@ -280,12 +280,20 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
             ) : null}
             {startedHere && job?.status === 'succeeded' ? (
                 <p role="status" className="text-sm text-teal-300">
-                    {t('research.thesisGenerate.generated', { version: job.result?.version ?? '?' })}
-                    {job.result?.status && Object.hasOwn(THESIS_STATUS_LABELS, job.result.status) ? ` (${t(THESIS_STATUS_LABELS[job.result.status as keyof typeof THESIS_STATUS_LABELS])})` : ''}.
-                    {' '}
-                    {job.result?.evidence_degraded === true ? (
-                        <span className="text-gray-300">{t('research.memo.evidenceDegraded')}{' '}</span>
+                    <span className="block">
+                        {t('research.thesisGenerate.generated', { version: job.result?.version ?? '?' })}
+                        {job.result?.status && Object.hasOwn(THESIS_STATUS_LABELS, job.result.status) ? ` (${t(THESIS_STATUS_LABELS[job.result.status as keyof typeof THESIS_STATUS_LABELS])})` : ''}.
+                        {' '}
+                        {job.result?.evidence_degraded === true ? (
+                            <span className="text-gray-300">{t('research.memo.evidenceDegraded')}{' '}</span>
+                        ) : null}
+                    </span>
+                    {fcfReasonLabel ? (
+                        <span className="mt-1 block text-gray-300">
+                            Margen FCF normalizado: N/D. {fcfReasonLabel}
+                        </span>
                     ) : null}
+                    {/* La ficha abre la tesis actual; no es un enlace a la versión del recibo. */}
                     <Link
                         href={`/research/${encodeURIComponent(ticker)}?view=thesis`}
                         onClick={(event) => {
@@ -299,15 +307,10 @@ export default function ThesisGenerateButton({ ticker, label, emptyCopy }: { tic
                                 scrollToIdWhenReady('tesis-actual');
                             }
                         }}
-                        className="font-medium underline decoration-teal-700 underline-offset-4 hover:text-teal-200"
+                        className="inline-flex min-h-11 items-center font-medium underline decoration-teal-700 underline-offset-4 hover:text-teal-200"
                     >
-                        {t('research.thesisGenerate.view', { version: job.result?.version ?? '?' })}
+                        {t('research.fichaCurrentThesis')}
                     </Link>
-                    {fcfReasonLabel ? (
-                        <span className="mt-1 block text-gray-300">
-                            Margen FCF normalizado: N/D. {fcfReasonLabel}
-                        </span>
-                    ) : null}
                 </p>
             ) : null}
             {/* Con la IA bloqueada, el fallo antiguo no se pinta en rojo ni

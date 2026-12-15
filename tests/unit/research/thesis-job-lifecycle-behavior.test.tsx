@@ -78,7 +78,7 @@ describe('thesis job lifecycle without any model call', () => {
         m.canStart = !denied; m.available.mockResolvedValue(false); await mount(); await act(async () => { fireEvent.click(screen.getByRole('button')); }); expect(m.start).not.toHaveBeenCalled(); expect(m.available).toHaveBeenCalledTimes(denied ? 0 : 1);
     });
     it('offers a deliberate anchored refresh only after this session succeeds', async () => {
-        m.poll.mockResolvedValue(job('succeeded', { result: { version: 9, status: 'draft_failed_audit' } })); await mount({ emptyCopy: 'No thesis yet' }); await act(async () => { fireEvent.click(screen.getByRole('button')); }); expect(screen.queryByText('No thesis yet')).not.toBeInTheDocument(); expect(screen.queryByRole('button')).not.toBeInTheDocument(); const link = screen.getByRole('link', { name: 'View thesis v9' }); expect(link).toHaveAttribute('href', '/research/A%2FB?view=thesis'); expect(m.refresh).not.toHaveBeenCalled(); fireEvent.click(link); expect(m.refresh).toHaveBeenCalledOnce(); expect(m.scroll).toHaveBeenCalledWith('tesis-actual'); expect(screen.getByText(/9.*audit/i)).toBeInTheDocument();
+        m.poll.mockResolvedValue(job('succeeded', { result: { version: 9, status: 'draft_failed_audit' } })); await mount({ emptyCopy: 'No thesis yet' }); await act(async () => { fireEvent.click(screen.getByRole('button')); }); expect(screen.queryByText('No thesis yet')).not.toBeInTheDocument(); expect(screen.queryByRole('button')).not.toBeInTheDocument(); const link = screen.getByRole('link', { name: 'Current thesis' }); expect(link).toHaveAttribute('href', '/research/A%2FB?view=thesis'); expect(m.refresh).not.toHaveBeenCalled(); fireEvent.click(link); expect(m.refresh).toHaveBeenCalledOnce(); expect(m.scroll).toHaveBeenCalledWith('tesis-actual'); expect(screen.getByText(/9.*audit/i)).toBeInTheDocument(); expect(screen.getByRole('status')).toHaveTextContent(/(?:v9|version 9)/i); expect(screen.queryByRole('link', { name: /view thesis v9/i })).not.toBeInTheDocument();
     });
     it.each([
         ['no_citable_sources', 'No se encontraron fuentes que se pudieran citar.'],
@@ -95,7 +95,7 @@ describe('thesis job lifecycle without any model call', () => {
         expect(status).toHaveTextContent(message);
         expect(status).not.toHaveTextContent(code);
         expect(status).not.toHaveTextContent(/publicada|proveedor|OpenCode/i);
-        expect(screen.getByRole('link', { name: 'Ver tesis v9' })).toHaveAttribute('href', '/research/FIXTURE?view=thesis');
+        expect(screen.getByRole('link', { name: 'Tesis actual' })).toHaveAttribute('href', '/research/FIXTURE?view=thesis');
         expect(m.start).toHaveBeenCalledTimes(1);
         expect(m.refresh).not.toHaveBeenCalled();
     });
@@ -114,7 +114,7 @@ describe('thesis job lifecycle without any model call', () => {
         await act(async () => {});
         await act(async () => { fireEvent.click(screen.getByRole('button')); });
         expect(screen.getByRole('status')).not.toHaveTextContent(/Margen FCF|fixture private text|no_citable_sources/);
-        expect(screen.getByRole('link', { name: /(?:Ver|View) tesis?|View thesis/i })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: /^(Tesis actual|Current thesis)$/ })).toBeInTheDocument();
     });
 
     it('keeps a same-ticker focus recovery generic when the ID differs from the start acknowledgement', async () => {
@@ -126,7 +126,7 @@ describe('thesis job lifecycle without any model call', () => {
         expect(screen.getByRole('status')).toHaveTextContent('No se encontraron fuentes que se pudieran citar.');
         m.latest.mockResolvedValue(job('succeeded', { id: 72, ticker: 'FIXTURE', result: { thesis_version_id: 80, version: 10, status: 'insufficient_data', input_diagnostics: { normalized_fcf_or_fcf_margin: 'check_unavailable' } } }));
         await act(async () => { window.dispatchEvent(new Event('focus')); });
-        expect(screen.getByRole('link', { name: 'Ver tesis v10' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Tesis actual' })).toBeInTheDocument();
         expect(screen.getByRole('status')).not.toHaveTextContent(/Margen FCF|No se pudo comprobar|No se encontraron fuentes/);
         expect(m.start).toHaveBeenCalledTimes(1);
         expect(m.poll).toHaveBeenCalledExactlyOnceWith(71);
@@ -142,7 +142,7 @@ describe('thesis job lifecycle without any model call', () => {
         await act(async () => {});
         await act(async () => { fireEvent.click(screen.getByRole('button')); });
         if (mode === 'missing') await act(async () => { window.dispatchEvent(new Event('focus')); });
-        expect(screen.getByRole('link', { name: 'Ver tesis v10' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Tesis actual' })).toBeInTheDocument();
         expect(screen.getByRole('status')).not.toHaveTextContent('Margen FCF');
         expect(m.start).toHaveBeenCalledOnce();
         expect(m.poll).not.toHaveBeenCalled();
@@ -150,7 +150,7 @@ describe('thesis job lifecycle without any model call', () => {
     });
 
     it('does not announce an old successful job as a freshly generated thesis', async () => {
-        m.latest.mockResolvedValue(job('succeeded', { result: { version: 8 } })); await mount(); expect(screen.queryByRole('link', { name: /View thesis/i })).not.toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Add evidence' })).toHaveAttribute('href', '/knowledge?tab=subir'); expect(screen.getByRole('button')).toBeEnabled(); expect(m.poll).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled(); expect(m.scroll).not.toHaveBeenCalled();
+        m.latest.mockResolvedValue(job('succeeded', { result: { version: 8 } })); await mount(); expect(screen.queryByRole('link', { name: 'Current thesis' })).not.toBeInTheDocument(); expect(screen.getByRole('link', { name: 'Add evidence' })).toHaveAttribute('href', '/knowledge?tab=subir'); expect(screen.getByRole('button')).toBeEnabled(); expect(m.poll).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled(); expect(m.scroll).not.toHaveBeenCalled();
     });
     it('reports failure and stops polling without refreshing or silently restarting', async () => {
         m.latest.mockResolvedValue(job('queued')); m.poll.mockResolvedValue(job('failed', { error_class: 'provider_unavailable' })); await mount(); expect(screen.getByRole('alert')).toHaveTextContent('Generation failed. The configured AI route is unavailable.'); expect(screen.queryByText(/provider_unavailable/)).not.toBeInTheDocument(); await advance(10000); expect(m.poll).toHaveBeenCalledOnce(); expect(m.start).not.toHaveBeenCalled(); expect(m.refresh).not.toHaveBeenCalled();
@@ -161,7 +161,7 @@ describe('thesis job lifecycle without any model call', () => {
         await mount();
         await act(async () => { fireEvent.click(screen.getByRole('button')); });
         expect(m.start).toHaveBeenCalledOnce();
-        expect(screen.queryByRole('link', { name: /View thesis/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Current thesis' })).not.toBeInTheDocument();
         expect(m.refresh).not.toHaveBeenCalled();
         expect(m.scroll).not.toHaveBeenCalled();
     });
@@ -171,9 +171,9 @@ describe('thesis job lifecycle without any model call', () => {
         m.start.mockImplementation(() => new Promise(r => { resolve = r; }));
         await mount();
         await act(async () => { fireEvent.click(screen.getByRole('button')); });
-        expect(screen.queryByRole('link', { name: /View thesis/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Current thesis' })).not.toBeInTheDocument();
         await act(async () => { resolve(job('succeeded', { id: 72, result: { version: 9 } })); });
-        expect(screen.getByRole('link', { name: 'View thesis v9' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Current thesis' })).toBeInTheDocument();
     });
     it('announces a genuinely new job recovered after an uncertain submission', async () => {
         m.latest.mockResolvedValueOnce(job('succeeded', { result: { version: 8 } }))
@@ -183,7 +183,7 @@ describe('thesis job lifecycle without any model call', () => {
         await mount();
         await act(async () => { fireEvent.click(screen.getByRole('button')); });
         expect(m.start).toHaveBeenCalledOnce();
-        expect(screen.getByRole('link', { name: 'View thesis v9' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Current thesis' })).toBeInTheDocument();
         expect(m.refresh).not.toHaveBeenCalled();
     });
     it('recovers a start whose response was lost rather than submitting another job', async () => {
