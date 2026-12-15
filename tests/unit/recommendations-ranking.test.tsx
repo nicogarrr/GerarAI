@@ -78,17 +78,17 @@ beforeEach(() => {
 });
 
 describe('etiqueta combinada de cobertura (UX-5)', () => {
-  it('en español: «7 de 10 bloques de datos · Tope 0,6: el valor justo está desactualizado»', async () => {
+  it('en español: «7 de 10 bloques de datos · Tope 60 %: el valor justo está desactualizado»', async () => {
     await renderRow();
     const text = squash(screen.getByTestId('recommendation-ACME').textContent ?? '');
-    expect(text).toContain('7 de 10 bloques de datos · Tope 0,6: el valor justo está desactualizado');
+    expect(text).toContain('7 de 10 bloques de datos · Tope 60 %: el valor justo está desactualizado');
   });
 
-  it('en inglés: «7 of 10 data blocks · Cap 0.6: the fair value is stale» (punto decimal)', async () => {
+  it('en inglés: «7 of 10 data blocks · Cap 60%: the fair value is stale»', async () => {
     h.locale = 'en';
     await renderRow();
     const text = squash(screen.getByTestId('recommendation-ACME').textContent ?? '');
-    expect(text).toContain('7 of 10 data blocks · Cap 0.6: the fair value is stale');
+    expect(text).toContain('7 of 10 data blocks · Cap 60%: the fair value is stale');
     expect(text).not.toContain('0,6');
   });
 });
@@ -247,7 +247,7 @@ describe('extremos r62: fechas precio/tesis y bloques acotados', () => {
     expect(text).toContain('tesis a 2026-12-09');
     expect(text).not.toContain('9999');
   });
-  it('un bloque con 999 puntos se acota a su máximo en la leyenda', () => {
+  it('un bloque con 999 puntos se acota a su máximo y los bloques a cero salen de la leyenda', () => {
     const row = rankingItem({
       ...freshFixture, ticker: 'BLOC',
       score_components: { ...freshFixture.score_components, tesis: 999, analistas: -4 },
@@ -255,7 +255,46 @@ describe('extremos r62: fechas precio/tesis y bloques acotados', () => {
     render(<RecommendationsRanking items={[row]} origins={{}} />);
     const text = squash(screen.getByTestId('recommendation-BLOC').textContent ?? '');
     expect(text).toContain('Tesis 10/10');
-    expect(text).toContain('Analistas 0/10');
+    expect(text).not.toContain('Analistas 0/10');
+    expect(text).not.toContain('Institucional 0/5');
     expect(text).not.toContain('999');
+  });
+});
+
+describe('extremos r63: cobertura, duplicados y veredicto desconocido', () => {
+  it('bloques inventados o repetidos no inflan la cobertura y el origen casa por capitalización', () => {
+    const row = rankingItem({
+      ...freshFixture, ticker: 'acme',
+      confidence_blocks_present: ['fair_value', 'fair_value', 'inventado', 'price'],
+      confidence_blocks_total: 10,
+    });
+    render(<RecommendationsRanking items={[row]} origins={{ ACME: 'portfolio' }} />);
+    const text = squash(screen.getByTestId('recommendation-ACME').textContent ?? '');
+    expect(text).toContain('2 de 10 bloques de datos');
+    expect(text).toContain('En cartera');
+    expect(screen.getByRole('link', { name: 'ACME' })).toHaveAttribute('href', '/research/ACME');
+  });
+
+  it('un veredicto desconocido se pinta sin base, no con su etiqueta cruda', () => {
+    const row = rankingItem({
+      ...freshFixture, ticker: 'UNKN2',
+      verdict: 'comprar' as Recommendation['verdict'], verdict_label: 'Comprar ya',
+    });
+    render(<RecommendationsRanking items={[row]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-UNKN2').textContent ?? '');
+    expect(text).toContain('Sin base');
+    expect(text).not.toContain('Comprar ya');
+  });
+
+  it('el hueco principal repetido en el texto no se pinta dos veces', () => {
+    const row = rankingItem({
+      ...freshFixture, ticker: 'DUPL', what: 'Falta insider / 13F',
+      missing_data: ['SIN_DATOS: Falta insider / 13F'],
+    });
+    render(<RecommendationsRanking items={[row]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-DUPL').textContent ?? '');
+    expect(text.match(/Falta insider/g)).toHaveLength(1);
+    expect(text).not.toContain('Hueco principal');
+    expect(text).not.toContain('Cobertura completa');
   });
 });
