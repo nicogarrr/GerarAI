@@ -2,7 +2,8 @@
 from datetime import date
 from types import SimpleNamespace
 
-from fastapi import FastAPI
+import pytest
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.api.routes import mcp_readonly as routes
@@ -286,3 +287,83 @@ def test_clave_por_x_api_key_y_errores_claros(db, monkeypatch):
     desconocida = tool(c, "consultar_empresa", {"ticker": "ZZZZ"}).json()
     assert "no encontrada" in desconocida["error"]["message"]
     assert "consultar_empresas" in desconocida["error"]["message"]
+
+
+def _raw_request(client_host, xff, body=b'{"jsonrpc":"2.0","id":1,"method":"ping"}'):
+    from starlette.requests import Request
+
+    headers = [(b"authorization", f"Bearer {TOKEN}".encode())]
+    if xff is not None:
+        headers.append((b"x-forwarded-for", xff.encode()))
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if not sent:
+            sent = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        return {"type": "http.disconnect"}
+
+    scope = {
+        "type": "http", "method": "POST", "path": "/api/mcp",
+        "headers": headers, "client": (client_host, 1234), "query_string": b"",
+    }
+    return Request(scope, receive)
+
+
+def _settings_namespace(db, monkeypatch, **overrides):
+    settings = SimpleNamespace(
+        mcp_solo_lectura_enabled=True,
+        mcp_solo_lectura_token=TOKEN,
+        mcp_solo_lectura_cartera_enabled=False,
+        mcp_solo_lectura_cartera_tenant_id=None,
+        mcp_solo_lectura_cuenta_enabled=False,
+        mcp_solo_lectura_cuenta_tenant_id=None,
+        mcp_solo_lectura_rate_limit_per_minute=1,
+        mcp_solo_lectura_allowed_origin=None,
+        forwarded_allow_ips="172.16.0.0/12",
+    )
+    for key, value in overrides.items():
+        setattr(settings, key, value)
+
+    class Context:
+        def __enter__(self):
+            return db
+
+        def __exit__(self, *args):
+            pass
+
+    monkeypatch.setattr(routes, "SessionLocal", Context)
+    monkeypatch.setattr(routes, "get_settings", lambda: settings)
+    routes._rate_hits.clear()
+
+
+def test_limite_separa_por_ip_real_tras_proxy_de_confianza(db, monkeypatch):
+    """Detrás del relay (proxy allowlist) cada IP de XFF tiene su propio cubo."""
+    import asyncio
+
+    seed(db)
+    _settings_namespace(db, monkeypatch)
+    first = asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.9")))
+    assert first.status_code == 200
+    # Otra IP real detrás del mismo relay: cubo aparte, no comparte el del primero.
+    second = asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.10")))
+    assert second.status_code == 200
+    # La primera IP ya gastó su cubo de 1 petición por minuto.
+    with pytest.raises(HTTPException) as blocked:
+        asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.9")))
+    assert blocked.value.status_code == 429
+
+
+def test_limite_ignora_xff_falsificada_de_peer_fuera_de_allowlist(db, monkeypatch):
+    """Un peer directo no puede rotar su cubo cambiando X-Forwarded-For."""
+    import asyncio
+
+    seed(db)
+    _settings_namespace(db, monkeypatch)
+    first = asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.9")))
+    assert first.status_code == 200
+    # Misma IP de peer, XFF distinta: NO abre un cubo nuevo.
+    with pytest.raises(HTTPException) as blocked:
+        asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.77")))
+    assert blocked.value.status_code == 429

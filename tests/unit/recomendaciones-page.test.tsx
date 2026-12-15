@@ -13,6 +13,10 @@ const h = vi.hoisted(() => ({
   watchlistTickers: [] as string[],
   items: {} as Record<string, unknown>,
   unavailable: false,
+  pending: false,
+  partial: false,
+  stale: false,
+  asOf: null as string | null,
   contextThrows: false,
   availability: { portfolio: true, watchlist: true },
 }));
@@ -45,6 +49,12 @@ vi.mock('@/lib/actions/recommendations.actions', () => ({
     items: h.items,
     missing: tickers.filter((ticker) => !(ticker in h.items)),
     unavailable: h.unavailable,
+    pending: h.pending,
+    partial: h.partial,
+    stale: h.stale,
+    asOf: h.asOf,
+    computed: Object.keys(h.items).length,
+    total: tickers.length,
   }),
   getRecommendationsHistory: async () => ({ history: null, unavailable: true }),
 }));
@@ -65,6 +75,10 @@ beforeEach(() => {
   h.watchlistTickers = [];
   h.items = {};
   h.unavailable = false;
+  h.pending = false;
+  h.partial = false;
+  h.stale = false;
+  h.asOf = null;
   h.contextThrows = false;
   h.availability = { portfolio: true, watchlist: true };
 });
@@ -214,5 +228,48 @@ describe('extremos r62: duplicados y extras no inflan conteos', () => {
       '1 en cartera · 2 en watchlist · 2 únicas · 2 consultadas · 1 con recomendación · 1 sin empresa en el motor',
     );
     expect(screen.getByText(/Sin recomendación para MSFT/)).toBeInTheDocument();
+  });
+});
+
+describe('frío no bloqueante: pending y parcial útil', () => {
+  const rec = (ticker: string) => ({
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 65, score_max: 100,
+    confidence: 0.8,
+    score_components: { valoracion: 0, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 5 },
+    confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'], confidence_blocks_total: 10,
+    confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
+    fair_value: null, price: 100, what: 'x', why: [], risks: [], invalidators: [],
+    sources: [], missing_data: [], disabled_sources: [], disclaimer: 'x', language: 'es',
+  });
+
+  it('primera pasada en frío: «preparando», nunca «el motor no responde»', async () => {
+    h.portfolioTickers = ['AAA', 'BBB'];
+    h.pending = true;
+    h.items = {};
+    render(await RecomendacionesPage());
+    const box = await screen.findByTestId('recommendations-preparing');
+    expect(squash(box.textContent ?? '')).toContain('Preparando tus recomendaciones');
+    expect(screen.queryByTestId('recommendations-unavailable')).toBeNull();
+  });
+
+  it('parcial útil: ranking con avance declarado mientras completa', async () => {
+    h.portfolioTickers = ['AAA', 'BBB', 'CCC'];
+    h.pending = true;
+    h.partial = true;
+    h.items = { AAA: rec('AAA') };
+    render(await RecomendacionesPage());
+    const box = await screen.findByTestId('recommendations-partial');
+    expect(squash(box.textContent ?? '')).toContain('Avance parcial: 1 de 3 empresas puntuadas');
+    expect(screen.getByTestId('ranking-stub')).toBeTruthy();
+  });
+
+  it('copia completa fechada declara su fecha mientras refresca', async () => {
+    h.portfolioTickers = ['AAA'];
+    h.stale = true;
+    h.asOf = '2026-12-14T10:00:00+00:00';
+    h.items = { AAA: rec('AAA') };
+    render(await RecomendacionesPage());
+    const box = await screen.findByTestId('recommendations-stale-batch');
+    expect(squash(box.textContent ?? '')).toContain('Ranking calculado el 2026-12-14');
   });
 });

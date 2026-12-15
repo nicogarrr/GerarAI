@@ -30,25 +30,31 @@ from app.services.recommendation_history_service import recommendation_history
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-# --- Lote cacheado SWR fechado -------------------------------------------
+# --- Lote cacheado SWR fechado + frío no bloqueante ----------------------
 # El lote (cartera+watchlist, hasta 60) tardaba 10,8-47,9 s en producción
-# y la pantalla corta a los 8 s sin reintento: en frío casi siempre caía
-# a la copia local fechada o al aviso de no disponible. Ahora el lote se
-# calcula una vez por (tenant, idioma, conjunto de tickers):
-# - Fresco 120 s: se sirve de memoria.
-# - Vencido con copia: se sirve AL INSTANTE fechada (as_of + stale=True)
-#   y un único hilo de fondo refresca con sesión propia; ninguna request
-#   en caliente espera al motor entero.
-# - Frío sin copia: singleflight bloqueante; los concurrentes del mismo
-#   lote comparten cálculo y sueltan su conexión del pool mientras
-#   esperan (rollback en un GET), sin presión sobre el pool.
-# - Fallo de refresco: se conserva la copia fechada y se reintenta tras
-#   30 s; nunca se inventa un ranking vacío.
+# y la pantalla corta a los 8 s sin reintento: en frío la primera pasada
+# casi siempre caía a «el motor no responde» aunque el cálculo siguiera
+# detrás. Ahora ninguna request espera al motor entero:
+# - Fresco completo (120 s): se sirve de memoria.
+# - Vencido con copia completa: se sirve AL INSTANTE fechada (as_of +
+#   stale=True) y un único hilo de fondo refresca con sesión propia.
+# - Frío sin copia: se arranca el cálculo en fondo y se responde AL
+#   INSTANTE con pending=True (items vacío); el hilo publica parciales
+#   por trozos (primero 10, luego de 25 en 25, en el orden pedido:
+#   cartera antes que watchlist) y las siguientes lecturas sirven el
+#   parcial útil fechado con pending/partial hasta completar. La vista
+#   reintenta sola unos segundos y pinta el parcial en cuanto existe.
+# - Fallo de cálculo/refresco: se conserva lo que hubiera (copia fechada
+#   o parcial) y se reintenta tras 30 s; sin nada que servir se declara
+#   unavailable=True, nunca un ranking vacío disfrazado de «sin datos».
 # Sin tenant no se cachea (dev/tests sin identidad mezclarían alcances:
-# la recomendación depende de cartera/DCA del tenant).
+# la recomendación depende de cartera/DCA del tenant); ese camino sigue
+# síncrono porque no hay identidad a la que atar el fondo.
 _BATCH_TTL_S = 120.0
 _BATCH_RETRY_S = 30.0
-# Entrada: (computed_at_ts, items)
+_BATCH_FIRST_CHUNK = 10
+_BATCH_CHUNK = 25
+# Entrada: (computed_at_ts, items, complete)
 _batch_cache: dict = {}
 _batch_inflight: dict = {}
 _batch_retry_after: dict = {}
@@ -56,7 +62,7 @@ _batch_guard = threading.Lock()
 
 
 def _batch_session():
-    """Sesión propia para el refresco de fondo (costura para tests)."""
+    """Sesión propia para el cálculo de fondo (costura para tests)."""
     return SessionLocal()
 
 
@@ -76,30 +82,55 @@ def _compute_batch(db, wanted, language) -> dict:
     }
 
 
-def _store_batch(key, items) -> float:
+def _chunks(wanted: list) -> list:
+    """Trozos del lote: el primero corto para un parcial útil rápido."""
+    if len(wanted) <= _BATCH_FIRST_CHUNK:
+        return [wanted] if wanted else []
+    out = [wanted[:_BATCH_FIRST_CHUNK]]
+    rest = wanted[_BATCH_FIRST_CHUNK:]
+    out.extend(rest[i:i + _BATCH_CHUNK] for i in range(0, len(rest), _BATCH_CHUNK))
+    return out
+
+
+def _store_batch(key, items, *, complete: bool = True) -> float:
     computed_at = time.time()
     with _batch_guard:
         if len(_batch_cache) > 32 and key not in _batch_cache:
             _batch_cache.clear()
             _batch_retry_after.clear()
-        _batch_cache[key] = (computed_at, items)
-        _batch_retry_after.pop(key, None)
+        _batch_cache[key] = (computed_at, items, complete)
+        if complete:
+            _batch_retry_after.pop(key, None)
     return computed_at
 
 
-def _refresh_batch_background(key, tenant_id, wanted, language, event) -> None:
+def _compute_batch_background(key, tenant_id, wanted, language, event, *, publish_partial: bool) -> None:
+    """Calcula el lote en fondo publicando parciales si se le pide.
+
+    ``publish_partial`` solo en frío (o reanudando un parcial): refrescar
+    una copia completa vencida no la sustituye por un parcial peor, la
+    copia fechada sigue sirviéndose hasta que el refresco completa.
+    Lo ya calculado de un parcial anterior no se repite.
+    """
     started = time.monotonic()
     try:
+        with _batch_guard:
+            entry = _batch_cache.get(key)
+        items = dict(entry[1]) if publish_partial and entry is not None and not entry[2] else {}
+        remaining = [ticker for ticker in wanted if ticker not in items]
         with _batch_session() as session:
             session.info["tenant_id"] = tenant_id
-            items = _compute_batch(session, wanted, language)
-        _store_batch(key, items)
+            for chunk in _chunks(remaining):
+                items.update(_compute_batch(session, chunk, language))
+                if publish_partial and len(items) < len(wanted):
+                    _store_batch(key, dict(items), complete=False)
+        _store_batch(key, items, complete=True)
         logger.info(
-            "recommendations batch refreshed in %.2fs (%d tickers)",
+            "recommendations batch computed in %.2fs (%d tickers)",
             time.monotonic() - started, len(wanted),
         )
     except BaseException:
-        logger.warning("recommendations batch refresh failed; serving dated copy", exc_info=True)
+        logger.warning("recommendations batch compute failed; serving dated copy", exc_info=True)
         with _batch_guard:
             _batch_retry_after[key] = time.monotonic() + _BATCH_RETRY_S
     finally:
@@ -109,79 +140,79 @@ def _refresh_batch_background(key, tenant_id, wanted, language, event) -> None:
         event.set()
 
 
-def _batch_response(items, computed_at_ts, *, stale: bool) -> dict:
+def _batch_response(items, computed_at_ts, wanted, *, stale: bool, pending: bool = False,
+                    unavailable: bool = False) -> dict:
     return {
         "items": items,
         "as_of": datetime.fromtimestamp(computed_at_ts, tz=UTC).isoformat(),
         "stale": stale,
+        # pending: hay un cálculo en fondo; partial: items es un avance
+        # útil pero incompleto. computed/total sitúan el avance sin que
+        # la vista tenga que adivinarlo contando ausentes.
+        "pending": pending,
+        "partial": pending and len(items) > 0,
+        "computed": len(items),
+        "total": len(wanted),
+        "unavailable": unavailable,
     }
+
+
+def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool) -> bool:
+    """Arranca el cálculo de fondo si no hay uno; False si no se pudo."""
+    with _batch_guard:
+        if key in _batch_inflight:
+            return True
+        if time.monotonic() < _batch_retry_after.get(key, 0.0):
+            return False
+        event = threading.Event()
+        _batch_inflight[key] = event
+    try:
+        _batch_spawn(lambda: _compute_batch_background(
+            key, tenant_id, wanted, language, event,
+            publish_partial=publish_partial,
+        ))
+    except BaseException:
+        logger.warning("recommendations batch spawn failed", exc_info=True)
+        with _batch_guard:
+            if _batch_inflight.get(key) is event:
+                _batch_inflight.pop(key, None)
+            _batch_retry_after[key] = time.monotonic() + _BATCH_RETRY_S
+        event.set()
+        return False
+    return True
 
 
 def _recommendations_batch(db, wanted, language) -> dict:
     tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
     if tenant_id is None:
         items = _compute_batch(db, wanted, language)
-        return _batch_response(items, time.time(), stale=False)
-    # El orden pedido no cambia el lote: la clave es el conjunto.
+        return _batch_response(items, time.time(), wanted, stale=False)
+    # El orden pedido no cambia el lote: la clave es el conjunto. El
+    # orden sí manda en qué trozo parcial llega primero (cartera antes).
     key = (db.get_bind(), tenant_id, language, tuple(sorted(wanted)))
-    while True:
-        pending_refresh = None
-        with _batch_guard:
-            entry = _batch_cache.get(key)
-            if entry is not None and entry[0] + _BATCH_TTL_S > time.time():
-                return _batch_response(entry[1], entry[0], stale=False)
-            event = _batch_inflight.get(key)
-            if entry is not None:
-                if event is None and time.monotonic() >= _batch_retry_after.get(key, 0.0):
-                    event = threading.Event()
-                    _batch_inflight[key] = event
-                    pending_refresh = event
-                stale_entry = entry
-        if pending_refresh is not None:
-            try:
-                _batch_spawn(lambda: _refresh_batch_background(
-                    key, tenant_id, wanted, language, pending_refresh,
-                ))
-            except BaseException:
-                logger.warning("recommendations batch refresh spawn failed", exc_info=True)
-                with _batch_guard:
-                    if _batch_inflight.get(key) is pending_refresh:
-                        _batch_inflight.pop(key, None)
-                    _batch_retry_after[key] = time.monotonic() + _BATCH_RETRY_S
-                pending_refresh.set()
-        if entry is not None:
-            return _batch_response(stale_entry[1], stale_entry[0], stale=True)
-        with _batch_guard:
-            entry = _batch_cache.get(key)
-            if entry is not None:
-                continue
-            event = _batch_inflight.get(key)
-            if event is None:
-                event = threading.Event()
-                _batch_inflight[key] = event
-                leader = True
-            else:
-                leader = False
-        if not leader:
-            # Esperar sin retener conexión del pool.
-            db.rollback()
-            event.wait()
-            continue
-        try:
-            items = _compute_batch(db, wanted, language)
-        except BaseException:
-            with _batch_guard:
-                if _batch_inflight.get(key) is event:
-                    _batch_inflight.pop(key, None)
-                _batch_retry_after[key] = time.monotonic() + _BATCH_RETRY_S
-            event.set()
-            raise
-        computed_at = _store_batch(key, items)
-        with _batch_guard:
-            if _batch_inflight.get(key) is event:
-                _batch_inflight.pop(key, None)
-        event.set()
-        return _batch_response(items, computed_at, stale=False)
+    with _batch_guard:
+        entry = _batch_cache.get(key)
+        inflight = key in _batch_inflight
+    if entry is not None and entry[2] and entry[0] + _BATCH_TTL_S > time.time():
+        return _batch_response(entry[1], entry[0], wanted, stale=False)
+    if entry is not None and entry[2]:
+        # Copia completa vencida: fechada al instante + refresco en fondo.
+        _spawn_batch(key, tenant_id, wanted, language, publish_partial=False)
+        return _batch_response(entry[1], entry[0], wanted, stale=True)
+    # Frío o parcial: nunca bloquear la primera pasada. Si no hay cálculo
+    # en marcha se arranca (o se reanuda el parcial) y se responde ya.
+    started = inflight or _spawn_batch(
+        key, tenant_id, wanted, language, publish_partial=True,
+    )
+    if entry is not None:
+        return _batch_response(
+            entry[1], entry[0], wanted, stale=True, pending=started,
+            unavailable=not started,
+        )
+    return _batch_response(
+        {}, time.time(), wanted, stale=True, pending=started,
+        unavailable=not started,
+    )
 
 
 class RecommendationHorizonSummary(BaseModel):
@@ -242,7 +273,9 @@ def recommendations(
 
     El lote comparte las lecturas comunes (cartera, catalizadores, DCA,
     valor justo y RAG en ``search_many``): en serie por ticker el universo
-    real tardaba 10,8-47,9 s en producción (2026-12-13).
+    real tardaba 10,8-47,9 s en producción (2026-12-13). En frío no
+    bloquea: responde ``pending`` al instante, calcula en fondo por
+    trozos y sirve parciales fechados hasta completar (ver arriba).
     """
     wanted = list(dict.fromkeys(t.strip().upper() for t in tickers.split(",") if t.strip()))[:60]
     return _recommendations_batch(db, wanted, current_language())

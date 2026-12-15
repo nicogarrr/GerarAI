@@ -5,6 +5,8 @@ import { thesisCodeLabel } from '@/lib/research/thesis-code-label';
 describe('thesisCodeLabel', () => {
     it('traduce identificadores conocidos', () => {
         expect(thesisCodeLabel('insufficient_data')).toBe('datos insuficientes');
+        expect(thesisCodeLabel('not_publishable')).toBe('valoración no publicable aún');
+        expect(thesisCodeLabel('valuation_not_publishable')).toBe('valoración no publicable aún');
         expect(thesisCodeLabel('unassigned')).toBe('sin asignar');
         expect(thesisCodeLabel('n/a')).toBe('no disponible');
     });

@@ -198,6 +198,8 @@ export function RecommendationsRanking({
                       ? t('recommendations.row.capModelWarnings')
                       : rec.confidence_cap_reason === 'estimated_inputs'
                         ? t('recommendations.row.capEstimatedInputs')
+                        : rec.confidence_cap_reason === 'extreme_upside'
+                          ? t('recommendations.row.capExtreme')
                         : rec.confidence_cap_reason
                           ? t('recommendations.row.capUnknown')
                           : null;
@@ -207,6 +209,8 @@ export function RecommendationsRanking({
           ? t('recommendations.row.blockerNoFairValue')
           : blocker === 'currency_mismatch'
             ? t('recommendations.row.blockerCurrencyMismatch')
+            : blocker === 'extreme_upside'
+              ? t('recommendations.row.blockerExtreme')
             : blocker === 'not_publishable'
               ? t('recommendations.row.blockerNotPublishable')
               : blocker === 'stale'
@@ -301,11 +305,6 @@ export function RecommendationsRanking({
                       })}
                     </span>
                   ) : null}
-                  {isExtremeUpside(rec) ? (
-                    <span className="ml-1 rounded-full bg-gray-800 px-2 py-0.5 text-xs font-medium text-gray-400 ring-1 ring-inset ring-gray-700/60">
-                      {t('recommendations.row.extremeIndicative')}
-                    </span>
-                  ) : null}
                 </span>
               ) : null}
             </div>
@@ -382,11 +381,13 @@ export function RecommendationsRanking({
                     <span key={block} className="min-w-0 [overflow-wrap:anywhere]">
                       {blockLabels[block]}{' '}
                       {notPublishable && block === 'valoracion'
-                        ? rec.fair_value?.publishable === true && rec.fair_value.stale === true
-                          ? t('recommendations.row.valuationStale')
-                          : rec.fair_value?.publishable === true && rec.fair_value.stale === false
-                            ? t('recommendations.row.valuationNotPlausible')
-                            : t('recommendations.row.valuationNotPublishable')
+                        ? isExtremeUpside(rec) || rec.confidence_cap_reason === 'extreme_upside'
+                          ? t('recommendations.row.valuationExtreme')
+                          : rec.fair_value?.publishable === true && rec.fair_value.stale === true
+                            ? t('recommendations.row.valuationStale')
+                            : rec.fair_value?.publishable === true && rec.fair_value.stale === false
+                              ? t('recommendations.row.valuationNotPlausible')
+                              : t('recommendations.row.valuationNotPublishable')
                         : `${blockPoints(rec, block)}/${SCORE_BLOCK_MAX[block]}`}
                     </span>
                   ))}

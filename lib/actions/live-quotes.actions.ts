@@ -3,7 +3,9 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { cachedFetch } from '@/lib/cache/memoryTTL';
 import {
+    ECB_EURUSD_SYMBOL,
     LIVE_QUOTE_GROUPS,
+    ecbReferenceQuote,
     hasLiveQuotes,
     parseYahooQuote,
     yahooChartRequest,
@@ -13,6 +15,8 @@ import {
     type LiveQuoteSpec,
     type YahooChartMeta,
 } from '@/lib/market/live-quotes';
+import { freeSourcesEnabled } from '@/lib/free-sources/catalog';
+import { fetchEcbEurUsdReference } from '@/lib/free-sources/ecb-eurusd';
 
 const PER_SYMBOL_TIMEOUT_MS = 8_000;
 const CONCURRENCY = 6;
@@ -39,6 +43,19 @@ async function fetchOne(spec: LiveQuoteSpec): Promise<LiveQuote | null> {
     }
 }
 
+/**
+ * EUR/USD no se pide a Yahoo: es la referencia diaria del BCE, la
+ * misma cifra/fecha/fuente que el indicador de Mercados y la serie
+ * que usa la conversión de Cartera. Si la fuente BCE está apagada
+ * (FREE_SOURCES_ENABLED=0) o no responde, la fila queda N/D: nunca
+ * se sustituye por el intradía de Yahoo, que era la segunda cifra
+ * contradictoria en la misma pantalla.
+ */
+async function fetchEcbEurUsd(spec: LiveQuoteSpec): Promise<LiveQuote | null> {
+    if (!freeSourcesEnabled(process.env)) return null;
+    return ecbReferenceQuote(spec, await fetchEcbEurUsdReference());
+}
+
 async function fetchGroup(group: { key: LiveQuoteKind; specs: LiveQuoteSpec[] }): Promise<LiveMarketsResult> {
     const specs = group.specs;
     const results = new Map<string, LiveQuote | null>();
@@ -48,7 +65,7 @@ async function fetchGroup(group: { key: LiveQuoteKind; specs: LiveQuoteSpec[] })
     const worker = async () => {
         while (next < specs.length) {
             const spec = specs[next++];
-            results.set(spec.symbol, await fetchOne(spec));
+            results.set(spec.symbol, await (spec.symbol === ECB_EURUSD_SYMBOL ? fetchEcbEurUsd(spec) : fetchOne(spec)));
         }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, specs.length) }, worker));
@@ -81,7 +98,7 @@ export async function getLiveMarketGroup(kind: LiveQuoteKind): Promise<LiveMarke
     // en segundo plano. Si Yahoo cae, la foto anterior se conserva hasta
     // 10 min en vez de dejar el panel vacío. Los grupos no visitados no
     // crean entrada ni gastan una sola petición.
-    return cachedFetch(`live-markets:v3:${group.key}`, () => fetchGroup(group), CACHE_TTL_SECONDS, {
+    return cachedFetch(`live-markets:v4:${group.key}`, () => fetchGroup(group), CACHE_TTL_SECONDS, {
         staleSeconds: 600,
         refreshAheadRatio: 0.8,
     });

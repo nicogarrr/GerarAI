@@ -13,7 +13,7 @@ vi.mock('@/lib/market/live-quotes', async (importOriginal) => ({
     ...await importOriginal<typeof import('@/lib/market/live-quotes')>(),
     LIVE_QUOTE_GROUPS: [
         { key: 'indices', specs: [{ symbol: '^GSPC' }, { symbol: '^IBEX' }] },
-        { key: 'divisas', specs: [{ symbol: 'EURUSD=X' }] },
+        { key: 'divisas', specs: [{ symbol: 'EURUSD=X' }, { symbol: 'EURGBP=X' }] },
     ],
     parseYahooQuote,
     yahooChartRequest: (symbol: string) => ({ url: `http://yahoo/${encodeURIComponent(symbol)}`, init: {} }),
@@ -64,10 +64,41 @@ describe('getLiveMarketGroup', () => {
         parseYahooQuote.mockReturnValue({ price: 6000 });
         await getLiveMarketGroup('indices' as never);
         await getLiveMarketGroup('divisas' as never);
-        expect(cacheArgs[0][0]).toBe('live-markets:v3:indices');
-        expect(cacheArgs[1][0]).toBe('live-markets:v3:divisas');
+        expect(cacheArgs[0][0]).toBe('live-markets:v4:indices');
+        expect(cacheArgs[1][0]).toBe('live-markets:v4:divisas');
         expect(cacheArgs[0][2]).toBe(55);
         expect(cacheArgs[0][3]).toEqual({ staleSeconds: 600, refreshAheadRatio: 0.8 });
+    });
+
+    it('EUR/USD en Divisas es la referencia BCE (Frankfurter), nunca el intradía de Yahoo', async () => {
+        const today = new Date().toISOString().slice(0, 10);
+        fetchMock.mockImplementation(async (url: string) => {
+            if (String(url).includes('api.frankfurter.dev')) {
+                return { ok: true, json: async () => ({ date: today, base: 'EUR', quote: 'USD', rate: 1.0733 }) } as Response;
+            }
+            return { ok: true, json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: 0.85 } }] } }) } as Response;
+        });
+        parseYahooQuote.mockReturnValue({ symbol: 'EURGBP=X', price: 0.85 });
+        const result = await getLiveMarketGroup('divisas' as never);
+        expect(result.groups[0].quotes[0]).toMatchObject({
+            symbol: 'EURUSD=X', price: 1.0733, source: 'ecb-reference', referenceDate: today,
+            change: null, changePercent: null,
+        });
+        const urls = fetchMock.mock.calls.map(([url]) => String(url));
+        expect(urls.some((url) => url.includes('api.frankfurter.dev/v2/providers/ecb/rate/EUR/USD'))).toBe(true);
+        expect(urls.some((url) => url.includes('yahoo') && url.includes('EURUSD'))).toBe(false);
+    });
+
+    it('sin referencia BCE, EUR/USD queda N/D y no se sustituye por Yahoo', async () => {
+        fetchMock.mockImplementation(async (url: string) => {
+            if (String(url).includes('api.frankfurter.dev')) return { ok: false } as Response;
+            return { ok: true, json: async () => ({ chart: { result: [{ meta: { regularMarketPrice: 0.85 } }] } }) } as Response;
+        });
+        parseYahooQuote.mockReturnValue({ symbol: 'EURGBP=X', price: 0.85 });
+        const result = await getLiveMarketGroup('divisas' as never);
+        expect(result.groups[0].quotes[0]).toBeNull();
+        expect(result.groups[0].quotes[1]).toMatchObject({ symbol: 'EURGBP=X' });
+        expect(fetchMock.mock.calls.some(([url]) => String(url).includes('yahoo') && String(url).includes('EURUSD'))).toBe(false);
     });
 
     it('un grupo fuera del catálogo se rechaza sin tocar Yahoo', async () => {

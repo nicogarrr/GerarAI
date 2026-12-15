@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { CliError, createClient, httpError, sessionCookieFromHeaders, unwrapSection } from '../src/client.mjs';
-import { configPath, loadConfig, maskSecret, saveConfig } from '../src/config.mjs';
+import { configPath, loadConfig, maskSecret, normalizeBaseUrl, saveConfig } from '../src/config.mjs';
 import { cellText, findRows, renderKeyValues, renderTable } from '../src/format.mjs';
 import { parseArgs, run } from '../src/main.mjs';
 
@@ -16,7 +16,7 @@ function tempEnv() {
 test('config: ruta XDG, guardado 0600, env manda sobre fichero', () => {
     assert.equal(configPath({ XDG_CONFIG_HOME: '/x' }), '/x/gerarai/config.json');
     const env = tempEnv();
-    saveConfig({ apiKey: 'secreta1234', email: 'a@b.es' }, env);
+    saveConfig({ apiKey: 'secreta1234', apiKeyOrigin: 'https://gerarai.es', email: 'a@b.es' }, env);
     assert.equal(statSync(env.GERARAI_CONFIG).mode & 0o777, 0o600);
     const config = loadConfig(env);
     assert.equal(config.apiKey, 'secreta1234');
@@ -46,7 +46,8 @@ test('format: tabla, clave-valor y filas', () => {
 test('unwrapSection y errores HTTP con pista', () => {
     assert.deepEqual(unwrapSection({ data: [1], error: null }), [1]);
     assert.throws(() => unwrapSection({ data: null, error: 'boom' }, '/x'), CliError);
-    assert.match(httpError(401, '{"error":"No autenticado"}', '/x').hint, /gerarai key show/);
+    assert.match(httpError(401, '{"error":"No autenticado"}', '/x').hint, /gerarai login/);
+    assert.match(httpError(401, '{"error":{"code":"unauthorized"}}', '/api/v1/me').hint, /gerarai key show/);
     assert.match(
         httpError(403, '{"error":{"code":"forbidden_scope","message":"Falta el scope screener:read"}}', '/api/v1/screener/screens').message,
         /Falta el scope screener:read/,
@@ -56,7 +57,7 @@ test('unwrapSection y errores HTTP con pista', () => {
     assert.match(httpError(500, 'fallo', '/x').hint, /doctor/);
 });
 
-test('client: cabeceras de sesión y API key, JSON y 401', async () => {
+test('client: separa las credenciales por ruta, JSON y 401', async () => {
     const seen = [];
     const fetchImpl = async (url, init) => {
         seen.push({ url, init });
@@ -69,11 +70,33 @@ test('client: cabeceras de sesión y API key, JSON y 401', async () => {
         { baseUrl: 'https://gerarai.es', sessionCookie: 's=1', apiKey: 'k123' },
         { fetchImpl },
     );
-    assert.deepEqual(await client.getJson('/api/health'), { ok: true });
-    assert.equal(seen[0].init.headers.Cookie, 's=1');
+    assert.deepEqual(await client.getJson('/api/v1/me'), { ok: true });
+    assert.equal(seen[0].init.headers.Cookie, undefined);
     assert.equal(seen[0].init.headers.Authorization, 'Bearer k123');
-    assert.equal(seen[0].init.headers['X-API-Key'], 'k123');
+    assert.equal(seen[0].init.headers['X-API-Key'], undefined);
     await assert.rejects(() => client.getJson('/api/home/portfolio'), /No autenticado/);
+    assert.equal(seen[1].init.headers.Cookie, 's=1');
+    assert.equal(seen[1].init.headers.Authorization, undefined);
+});
+
+test('client: una redirección da un error sin procesar Location ni el cuerpo', async () => {
+    const seen = [];
+    const fetchImpl = async (url, init) => {
+        seen.push({ url, redirect: init.redirect });
+        const response = new Response('cuerpo de prueba omitido', {
+            status: 302, headers: { Location: 'https://fixture.invalid/final' },
+        });
+        response.text = () => { throw new Error('no debe leer el cuerpo'); };
+        return response;
+    };
+    const client = createClient({ baseUrl: 'https://gerarai.es', apiKey: 'sintetica' }, { fetchImpl });
+    await assert.rejects(() => client.getJson('/api/v1/me'), (error) => {
+        assert.equal(error.status, 302);
+        assert.match(error.message, /no seguida/);
+        assert.doesNotMatch(`${error.message} ${error.hint}`, /sintetica|fixture|omitido/);
+        return true;
+    });
+    assert.deepEqual(seen, [{ url: 'https://gerarai.es/api/v1/me', redirect: 'manual' }]);
 });
 
 test('sessionCookieFromHeaders junta pares nombre=valor', () => {
@@ -178,4 +201,112 @@ test('run: con API key, screens/screen/valuation/whoami usan la API v1', async (
         1,
     );
     assert.match(errs.join('\n'), /API pública/);
+});
+
+
+test('config: origen base canónico y credenciales guardadas ligadas a su origen', async () => {
+    const env = tempEnv();
+    saveConfig({
+        baseUrl: 'https://gerarai.es', apiKey: 'clave-local', apiKeyOrigin: 'https://gerarai.es',
+        sessionCookie: 'sid=cookie-local', sessionOrigin: 'https://gerarai.es',
+    }, env);
+    assert.equal(normalizeBaseUrl('HTTPS://GERARAI.ES:443/'), 'https://gerarai.es');
+    for (const invalid of ['http://fixture.invalid', 'https://fixture.invalid/ruta', 'https://fixture.invalid/?x=1', 'https://nombre:secreto@fixture.invalid', 'https://fixture.invalid/#frag']) {
+        assert.throws(() => normalizeBaseUrl(invalid), (error) => /origen HTTPS/.test(error.message) && !error.message.includes('secreto'));
+    }
+    assert.equal(loadConfig(env, 'https://fixture.invalid').apiKey, null);
+    assert.equal(loadConfig(env, 'https://fixture.invalid').sessionCookie, null);
+    assert.equal(loadConfig({ ...env, GERARAI_API_KEY: 'clave-explicita' }, 'https://fixture.invalid').apiKey, 'clave-explicita');
+    assert.equal(await run(['config', 'set', 'base-url', 'https://fixture.invalid'], { env, out: () => {} }), 0);
+    assert.equal(loadConfig(env).apiKey, null);
+    assert.equal(loadConfig(env).sessionCookie, null);
+    assert.equal(loadConfig(env, 'https://gerarai.es').apiKey, 'clave-local');
+    assert.equal(loadConfig(env, 'https://gerarai.es').sessionCookie, 'sid=cookie-local');
+});
+
+test('client: exige rutas API canónicas antes de preparar credenciales', async () => {
+    let calls = 0;
+    const fetchImpl = async () => { calls += 1; throw new Error('prohibido'); };
+    const client = createClient({ baseUrl: 'https://gerarai.es', apiKey: 'sintetica' }, { fetchImpl });
+    for (const route of ['/health', '/api/', '/api/v1/../health', '/api/%76%31/me', '/api/v1/me#frag']) {
+        await assert.rejects(() => client.getJson(route), /Ruta de API no válida/);
+    }
+    assert.equal(calls, 0);
+});
+
+test('client: omite contenido no JSON, detalles de transporte y secretos reflejados', async () => {
+    const config = { baseUrl: 'https://gerarai.es', apiKey: 'clave-sintetica', sessionCookie: 'sid=dato:sintetico' };
+    const forbidden = /clave-sintetica|dato(?::|%3A)sintetico|password-sintetico|cuerpo-sintetico/;
+    const redacted = (message) => (error) => message.test(error.message) && !forbidden.test(`${error.message} ${error.hint}`);
+    const withFetch = (fetchImpl) => createClient(config, { fetchImpl });
+    const errorClient = withFetch(async () => Response.json({ error: { message: 'Aviso clave-sintetica dato%3Asintetico password-sintetico' } }, { status: 400 }));
+    await assert.rejects(() => errorClient.request('/api/auth/sign-in/email', { method: 'POST', body: { password: 'password-sintetico' } }), redacted(/Aviso/));
+    const jsonClient = withFetch(async () => Response.json({ data: null, error: 'Aviso clave-sintetica dato:sintetico' }));
+    await assert.rejects(() => jsonClient.getJson('/api/home/watchlist'), redacted(/error de sección/));
+    const plainClient = withFetch(async () => new Response('cuerpo-sintetico clave-sintetica'));
+    await assert.rejects(() => plainClient.getJson('/api/v1/me'), redacted(/no es JSON/));
+    const transportClient = withFetch(async () => { throw new Error('clave-sintetica dato:sintetico'); });
+    await assert.rejects(() => transportClient.getJson('/api/v1/me'), redacted(/No se pudo conectar/));
+});
+
+test('doctor: examina ambas credenciales y no confunde una clave rechazada con ausencia', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'clave-local', GERARAI_SESSION_COOKIE: 'sid=cookie-local' };
+    const seen = [];
+    const lines = [];
+    const fetchImpl = async (url) => {
+        const path = new URL(url).pathname;
+        seen.push(path);
+        if (path === '/api/v1/me') return Response.json({ error: { message: 'Clave rechazada' } }, { status: 401 });
+        if (path === '/api/auth/get-session') return Response.json({ user: { email: 'prueba@example.invalid' } });
+        return Response.json({ status: 'ok' });
+    };
+    const code = await run(['doctor'], { env, out: (line) => lines.push(line), fetchImpl });
+    process.exitCode = undefined;
+    assert.equal(code, 1);
+    assert.deepEqual(seen, ['/api/health', '/api/backend-status', '/api/auth/get-session', '/api/v1/me']);
+    assert.match(lines.join('\n'), /401/);
+    assert.doesNotMatch(lines.join('\n'), /Sin sesión ni API key/);
+});
+
+
+test('config: repara base antigua inválida sin red ni reasignar credenciales antiguas', async () => {
+    const env = tempEnv();
+    saveConfig({ baseUrl: 'https://fixture.invalid/api', apiKey: 'clave-antigua', sessionCookie: 'sid=cookie-antigua' }, env);
+    assert.throws(() => loadConfig(env), /origen HTTPS/);
+    assert.equal(loadConfig(env, 'https://gerarai.es').apiKey, null);
+    assert.equal(loadConfig(env, 'https://gerarai.es').sessionCookie, null);
+    const hits = [];
+    const lines = [];
+    const fetchImpl = async (url, init) => {
+        hits.push({ url, headers: init.headers });
+        return Response.json({ status: 'ok' });
+    };
+    assert.equal(await run(['config', 'set', 'base-url', 'https://gerarai.es/'], { env, fetchImpl, out: (line) => lines.push(line) }), 0);
+    assert.equal(hits.length, 0);
+    assert.match(lines.join('\n'), /credenciales antiguas sin origen/);
+    assert.doesNotMatch(lines.join('\n'), /clave-antigua|cookie-antigua/);
+    const file = JSON.parse(readFileSync(env.GERARAI_CONFIG, 'utf8'));
+    assert.equal(file.baseUrl, 'https://gerarai.es');
+    assert.equal(file.apiKeyOrigin, undefined);
+    assert.equal(file.sessionOrigin, undefined);
+    assert.equal(loadConfig(env).apiKey, null);
+    assert.equal(loadConfig(env).sessionCookie, null);
+    assert.equal(await run(['doctor'], { env, fetchImpl, out: () => {} }), 0);
+    assert.equal(hits.length, 2);
+    assert.ok(hits.every(({ headers }) => !headers.Authorization && !headers.Cookie));
+});
+
+test('config: override válido respeta orígenes registrados y la clave nueva no revive la cookie antigua', async () => {
+    const env = tempEnv();
+    saveConfig({ baseUrl: 'http://fixture.invalid', apiKey: 'clave-ligada', apiKeyOrigin: 'https://gerarai.es', sessionCookie: 'sid=antigua', sessionOrigin: 'dato inválido' }, env);
+    assert.equal(loadConfig(env, 'https://gerarai.es').apiKey, 'clave-ligada');
+    assert.equal(loadConfig(env, 'https://fixture.invalid').apiKey, null);
+    assert.equal(loadConfig(env, 'https://gerarai.es').sessionCookie, null);
+    let calls = 0;
+    const fetchImpl = async () => { calls += 1; throw new Error('sin red'); };
+    assert.equal(await run(['key', 'set', 'clave-nueva', '--base-url', 'https://fixture.invalid'], { env, fetchImpl, out: () => {} }), 0);
+    assert.equal(calls, 0);
+    assert.equal(loadConfig(env, 'https://fixture.invalid').apiKey, 'clave-nueva');
+    assert.equal(loadConfig(env, 'https://gerarai.es').apiKey, null);
+    assert.equal(loadConfig(env, 'https://fixture.invalid').sessionCookie, null);
 });

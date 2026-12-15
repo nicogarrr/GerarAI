@@ -27,6 +27,14 @@ export interface RecommendationsRankingResult {
   missing: string[];
   /** true si el motor no respondió: nunca se inventa un ranking vacío como «no tienes nada». */
   unavailable: boolean;
+  /** Frío: el motor calcula en fondo; items puede ser un parcial útil. */
+  pending: boolean;
+  partial: boolean;
+  /** Copia fechada del motor en refresco (as_of manda, no «ahora»). */
+  stale: boolean;
+  asOf: string | null;
+  computed: number;
+  total: number;
 }
 
 /**
@@ -37,7 +45,13 @@ export interface RecommendationsRankingResult {
  */
 export async function getRecommendations(tickers: string[]): Promise<RecommendationsRankingResult> {
   const wanted = [...new Set(tickers.map((t) => t.trim().toUpperCase()).filter(Boolean))].slice(0, 60);
-  if (wanted.length === 0) return { items: {}, missing: [], unavailable: false };
+  if (wanted.length === 0) {
+    return {
+      items: {}, missing: [], unavailable: false,
+      pending: false, partial: false, stale: false, asOf: null,
+      computed: 0, total: 0,
+    };
+  }
   try {
     await requireAuthenticatedUser();
     const data = await researchRequest<RecommendationsBatchResponse>(
@@ -55,11 +69,36 @@ export async function getRecommendations(tickers: string[]): Promise<Recommendat
       if (!ticker || !wantedSet.has(ticker) || ticker in items) continue;
       items[ticker] = { ...rec, ticker };
     }
-    return { items, missing: wanted.filter((t) => !(t in items)), unavailable: false };
+    return {
+      items,
+      missing: wanted.filter((t) => !(t in items)),
+      unavailable: data?.unavailable === true,
+      pending: data?.pending === true,
+      partial: data?.partial === true,
+      stale: data?.stale === true,
+      asOf: typeof data?.as_of === 'string' ? data.as_of : null,
+      computed: typeof data?.computed === 'number' ? data.computed : Object.keys(items).length,
+      total: typeof data?.total === 'number' ? data.total : wanted.length,
+    };
   } catch (error) {
     console.error('getRecommendations error:', error);
-    return { items: {}, missing: wanted, unavailable: true };
+    return {
+      items: {}, missing: wanted, unavailable: true,
+      pending: false, partial: false, stale: false, asOf: null,
+      computed: 0, total: wanted.length,
+    };
   }
+}
+
+/**
+ * Precalienta el lote del universo (cartera + watchlist) sin bloquear:
+ * en frío el motor responde `pending` al instante y calcula en fondo
+ * por trozos, así que al abrir /recomendaciones el ranking ya está
+ * caliente o con un parcial útil. Se llama desde Inicio tras responder
+ * (after()), nunca en el camino de pintado.
+ */
+export async function warmRecommendations(tickers: string[]): Promise<void> {
+  await getRecommendations(tickers).catch(() => undefined);
 }
 
 export interface RecommendationsHistoryResult {

@@ -77,7 +77,7 @@ export function cleanThesisText(text: string | null | undefined): string {
     return sourceParts(text).map(part => {
         if (part.startsWith('http') || part.startsWith('```')) return part;
         return missingTokens(repairMojibake(part))
-        .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity)\b/g, thesisCodeLabel)
+        .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band)\b/g, thesisCodeLabel)
         .replace(/(?<![\w/.@-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-])/g, (token) => {
             const known = frameworkTerm(token) ?? metricLabel(token);
             return known.replaceAll('_', ' ');
@@ -112,7 +112,7 @@ export function cleanThesisMarkdown(text: string): string {
     return sourceParts(withoutDuplicateNarrative).map(part => {
         if (part.startsWith('http') || part.startsWith('```')) return part;
         return missingTokens(localizeMemoNumbers(part))
-            .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity)\b/g, thesisCodeLabel)
+            .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band)\b/g, thesisCodeLabel)
             .replace(/Análisis narrativo INFERIDO/g, 'Análisis narrativo')
             .replace(/median of latest annual FCF margins/g, 'Mediana de los últimos márgenes FCF anuales')
             .replace(/annual revenue CAGR across available history/g, 'CAGR anual de ingresos del historial disponible')

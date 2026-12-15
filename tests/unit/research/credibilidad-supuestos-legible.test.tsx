@@ -37,7 +37,7 @@ describe('credibilidad de la directiva legible', () => {
 describe('supuestos del modelo legibles', () => {
     it('traduce las driver_key conocidas y deja las desconocidas legibles sin inventar', () => {
         expect(driverLabel('revenue_growth', 'es')).toBe('crecimiento de ingresos');
-        expect(driverLabel('wacc', 'es')).toBe('WACC');
+        expect(driverLabel('wacc', 'es')).toBe('Coste del capital (WACC)');
         expect(driverLabel('fleet_utilization', 'es')).toBe('fleet utilization');
         expect(driverLabel('revenue_growth', 'en')).toBe('revenue growth');
     });

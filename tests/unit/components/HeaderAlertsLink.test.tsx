@@ -20,7 +20,8 @@ it('solo abrevia la insignia; tras un fallo no mantiene una cifra como actual y 
         .mockResolvedValueOnce(response());
     vi.stubGlobal('fetch', read);
     render(<HeaderAlertsLink label="Alertas" />);
-    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^999\+$/);
+    // Solo la crítica lleva número; las 1.000 altas no inflan la campana.
+    expect(await screen.findByTestId('alerts-badge')).toHaveTextContent(/^1$/);
     const bell = screen.getByRole('link', { name: 'Alertas: 1.001 eventos por revisar (crítica o alta) de 1.301 eventos abiertos en la bandeja. No son reglas activas.' });
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(bell).toHaveAccessibleName('Alertas'));
@@ -55,7 +56,7 @@ it('la lectura lenta de Inicio no pisa la bandeja al navegar', async () => {
     expect(read.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     act(() => publishInboxCount({ ...count, open: 302, high: 1 }));
     await act(async () => { finish(response()); await slow; });
-    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
+    expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^1$/);
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas: 2 eventos por revisar (crítica o alta) de 302 eventos abiertos en la bandeja. No son reglas activas.');
     expect(read).toHaveBeenCalledTimes(1);
 });

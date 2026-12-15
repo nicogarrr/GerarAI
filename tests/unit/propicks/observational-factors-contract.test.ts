@@ -50,9 +50,9 @@ describe('contrato factors-v0-observational (front)', () => {
         expect(validateScoreFormula(conFactores)).toEqual([]);
     });
 
-    it('la categoría value se etiqueta como spread CFROI-WACC, sin «Valor» ni «Valuation»', () => {
-        expect(CATEGORY_LABEL_ES.value).toBe('Spread CFROI-WACC');
-        expect(CATEGORY_LABEL_EN.value).toBe('CFROI-WACC spread');
+    it('la categoría value se etiqueta en llano, sin «Valor» ni jerga CFROI/WACC', () => {
+        expect(CATEGORY_LABEL_ES.value).toBe('Rentabilidad sobre coste del capital');
+        expect(CATEGORY_LABEL_EN.value).toBe('Return over cost of capital');
         expect(CATEGORY_LABEL_ES.value).not.toMatch(/valor/i);
         expect(CATEGORY_LABEL_EN.value).not.toMatch(/valuation/i);
     });
@@ -60,7 +60,7 @@ describe('contrato factors-v0-observational (front)', () => {
     it('la estrategia value se renombra sin tocar pesos ni minScore', () => {
         const value = PROPICKS_STRATEGIES.find((s) => s.id === 'value');
         expect(value).toBeDefined();
-        expect(value!.name).toBe('Calidad-valor (spread CFROI-WACC)');
+        expect(value!.name).toBe('Calidad-valor (rentabilidad sobre coste del capital)');
         expect(value!.categoryWeights).toEqual({
             value: 0.35,
             growth: 0.05,

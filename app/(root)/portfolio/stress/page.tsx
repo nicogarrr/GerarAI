@@ -43,7 +43,7 @@ export default async function HistoricalStressPage({ searchParams }: { searchPar
                     <ExperienceLevelLink className="self-start" />
                 </div>
                 <form aria-label={ti('portfolio.stressPage.filterFormAria')} method="get" className="mt-4 flex flex-wrap items-end gap-3 [&>*]:min-w-0">
-                    <label className="min-w-0 flex-1 basis-40 text-sm text-gray-400 sm:flex-none">{ti('portfolio.stressPage.companyLabel')}<TickerSearchInput className="mt-1 block min-h-11 w-full max-w-full rounded sm:w-40" border border-gray-700 bg-surface-1 px-3 py-2 text-gray-100" name="ticker" maxLength={20} defaultValue={ticker} placeholder="AAPL" /></label>
+                    <label className="min-w-0 flex-1 basis-40 text-sm text-gray-400 sm:flex-none">{ti('portfolio.stressPage.companyLabel')}<TickerSearchInput className="mt-1 block min-h-11 w-full max-w-full rounded border border-gray-700 bg-surface-1 px-3 py-2 text-gray-100 sm:w-40" name="ticker" maxLength={20} defaultValue={ticker} placeholder="AAPL" /></label>
                     <button className="min-h-11 min-w-11 rounded bg-teal-800 px-4 py-2 text-sm text-white" type="submit">{ti('portfolio.stressPage.analyze')}</button>
                     <Link className="inline-flex min-h-11 min-w-11 items-center px-2 py-2 text-sm text-teal-300" href="/portfolio/stress">{ti('portfolio.stressPage.myPortfolio')}</Link>
                 </form>

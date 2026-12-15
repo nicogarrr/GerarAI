@@ -2313,6 +2313,7 @@
     "view": "Ver tesis v{version}",
     "failed": "La generación falló.",
     "addEvidence": "Aportar evidencia",
+    "uploadOwnThesis": "Subir mi tesis (PDF, DOCX, EPUB…)",
     "evidenceHint": "Sin documentos de apoyo, la tesis puede salir con datos insuficientes. Subir documentos mejora la trazabilidad.",
     "failedCause": {
       "unavailable": "La vía de IA configurada no está disponible. El servidor no indicó si era un problema de cuota o del proveedor.",
@@ -3399,7 +3400,7 @@
     "ebit_margin": "margen EBIT",
     "fcf": "flujo de caja libre",
     "fcf_margin": "margen FCF",
-    "wacc": "WACC",
+    "wacc": "coste del capital (WACC)",
     "tax_rate": "tipo impositivo",
     "capex": "inversión en activos (capex)",
     "terminal_growth": "crecimiento terminal",
