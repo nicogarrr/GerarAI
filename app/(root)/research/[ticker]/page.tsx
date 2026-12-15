@@ -1208,10 +1208,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       return <BackendOffline feature={t('research.fichaMarketDataFeature', { ticker })} retryHref={`/research/${ticker}`} />;
     }
     let moatScore: Awaited<ReturnType<typeof getMoatQualityScore>> = null;
+    // Fallo de carga ≠ «sin evaluación»: antes el catch dejaba moatScore a
+    // null y el panel decía que no hay evaluación generada, aunque la nota
+    // existiera y solo hubiera fallado la consulta (motor en frío). El
+    // error se declara como error, con reintento, sin inventar la nota.
+    let moatLoadError = false;
     try {
       moatScore = await (moatPromise ?? getMoatQualityScore(ticker));
     } catch {
       moatScore = null;
+      moatLoadError = true;
     }
     // El resumen NO vuelve a pintar el memo de la tesis: ese documento (con su
     // debate interactivo, historial y afirmaciones) vive en la sección
@@ -1465,6 +1471,20 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         >
           {moatScore ? (
             <MoatPanel company={company} metric={moatScore} ti={t} fmt={createFormatters(locale)} />
+          ) : moatLoadError ? (
+            <EmptyState
+              action={(
+                // Ancla nativa, no <Link>: reintentar a la misma URL con el
+                // App Router es un no-op (mismo criterio que BackendOffline).
+                <a
+                  className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-teal-800 px-3 py-2 text-xs font-medium text-teal-300 transition hover:border-teal-600 hover:text-teal-200 sm:min-h-0"
+                  href={`/research/${encodeURIComponent(ticker)}`}
+                >
+                  {t('common.actions.retry')}
+                </a>
+              )}
+              title={t('research.fichaQualityLoadError')}
+            />
           ) : (
             <EmptyState
               action={<EmptyLink href="#foso">{t('research.fichaViewMoatEval')}</EmptyLink>}
