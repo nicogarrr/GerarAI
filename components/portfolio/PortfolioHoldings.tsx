@@ -3,7 +3,6 @@
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { nativePnlIfContradicts } from '@/lib/portfolio-native-pnl';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { formatNumber } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { useT, useLocale, useFormat } from '@/lib/i18n/client';
@@ -469,21 +468,35 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   const cashCurrency = baseCurrency ?? holdings[0]?.baseCurrency ?? 'EUR';
   const showCash = typeof cash === 'number' && cash !== 0;
 
-  // Same valued-position subset and denominator as Resumen's allocation.
-  // El coste ausente (conciliación IBKR) no excluye del peso: se pesa el
-  // valor de mercado; valuation_hold sí excluye (valor suspendido).
-  const weights = new Map(buildAllocationSlices(currentHoldings.filter(
-    (holding) => !holding.valueMissing && !holding.valuationHold,
-  )).map((slice) => [slice.symbol, slice.percentage]));
-  const weight = (symbol: string) => f.formatPercent(weights.get(symbol), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
+  // «Posiciones actuales» son las ABIERTAS: una fila con cantidad 0 (BABA
+  // vendida del todo que IBKR/import deja en la tabla, con valor rancio)
+  // no es una posición: fuera de la tabla, del peso y de la cobertura de
+  // valor justo (que ya excluía cantidad <= 0). Un corto (cantidad < 0)
+  // sí es posición abierta y se queda.
+  const openHoldings = currentHoldings.filter((holding) => holding.quantity !== 0);
+  // Mismo subconjunto valorado y denominador que la distribución del
+  // Resumen. El coste ausente (conciliación IBKR) no excluye del peso: se
+  // pesa el valor de mercado; valuation_hold sí excluye (valor suspendido).
+  // El peso es POR FILA, no por símbolo: la misma empresa puede venir en
+  // varias carteras (BN en dos cuentas) y un Map por símbolo pisaba el
+  // peso de una fila con el de la otra (ambas pintaban el último).
+  const valuedHoldings = openHoldings.filter(
+    (holding) => !holding.valueMissing && !holding.valuationHold && holding.value !== null,
+  );
+  const valuedTotal = valuedHoldings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
+  const weights = new Map(valuedHoldings.map((holding) => [
+    holding,
+    valuedTotal > 0 ? ((holding.value ?? 0) / valuedTotal) * 100 : 0,
+  ]));
+  const weight = (holding: PortfolioHolding) => f.formatPercent(weights.get(holding), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
-  const signals = useHoldingSignalsState(currentHoldings.map((holding) => holding.symbol));
+  const signals = useHoldingSignalsState(openHoldings.map((holding) => holding.symbol));
   // Cobertura de valor justo con el denominador declarado (símbolos
   // únicos sin caja, ver fairValueCoverage): «1 de 7» sin decir qué son
   // los 7 no cuadraba con el «3 de 4» de Inicio. Mientras carga no se
   // pinta fracción alguna; si la lectura falló se dice, no se pinta 0.
-  const coverage = signals.signals ? fairValueCoverage(currentHoldings, signals.signals.fairValues) : null;
-  const sortedHoldings = sortHoldings(currentHoldings, sort, locale);
+  const coverage = signals.signals ? fairValueCoverage(openHoldings, signals.signals.fairValues) : null;
+  const sortedHoldings = sortHoldings(openHoldings, sort, locale);
 
   // Aviso de coste global: el mismo mensaje en cada fila
   // inflaba la tabla a ~120 px por fila. Cada mensaje distinto se muestra
@@ -491,7 +504,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // El texto es el del backend (cost_reconciliation.message), sin reescribir.
   const reviewGroups = (() => {
     const counts = new Map<string, number>();
-    for (const holding of currentHoldings) {
+    for (const holding of openHoldings) {
       if (holding.costReviewMessage) counts.set(holding.costReviewMessage, (counts.get(holding.costReviewMessage) ?? 0) + 1);
     }
     return [...counts.entries()].map(([message, count]) => ({ message, count }));
@@ -505,7 +518,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // no polvo. Si todas fueran diminutas no se agrupa nada.
   const SMALL_WEIGHT_PCT = 0.1;
   const isSmallPosition = (holding: PortfolioHolding): boolean => {
-    const pct = weights.get(holding.symbol);
+    const pct = weights.get(holding);
     return pct !== undefined && pct < SMALL_WEIGHT_PCT && holding.value !== null && holding.value > 0;
   };
   const smallHoldings = sortedHoldings.filter(isSmallPosition);
@@ -520,8 +533,8 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // Columnas mayoritariamente vacías (coste sin conciliar en casi toda la
   // cartera, G/P desconocida): una columna de guiones es ruido; se oculta
   // entera y el dato sigue en la ficha de cada posición.
-  const hideAverage = majorityMissing(currentHoldings.map((h) => (h.avgPrice ?? h.avgPriceUnverified ?? null)));
-  const hideGain = majorityMissing(currentHoldings.map((h) => (holdingGainKnown(h) ? h.gain : null)));
+  const hideAverage = majorityMissing(openHoldings.map((h) => (h.avgPrice ?? h.avgPriceUnverified ?? null)));
+  const hideGain = majorityMissing(openHoldings.map((h) => (holdingGainKnown(h) ? h.gain : null)));
   const columnCount = 9 - (hideAverage ? 1 : 0) - (hideGain ? 1 : 0);
 
   // Sync props if they change (e.g. from server revalidation): ajuste
@@ -546,13 +559,13 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   };
 
   const handleRefresh = async () => {
-    if (currentHoldings.length === 0) {
+    if (openHoldings.length === 0) {
       toast.info(ti('portfolio.holdings.emptyRefresh'));
       return;
     }
     setRefreshing(true);
     try {
-      const result = await refreshPortfolioHoldings(currentHoldings);
+      const result = await refreshPortfolioHoldings(openHoldings);
       if (!result.ok) {
         // La acción NO ha escrito ningún precio (p. ej. sin FINNHUB_API_KEY):
         // un toast verde sería falso. Se distingue "sin cotización" de
@@ -626,7 +639,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           variant="outline"
           size="sm"
           onClick={handleRefresh}
-          disabled={refreshing || currentHoldings.length === 0}
+          disabled={refreshing || openHoldings.length === 0}
           aria-busy={refreshing}
           className="h-11 border-gray-600 text-gray-300 hover:bg-gray-700 hover:text-white"
         >
@@ -645,7 +658,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             ))}
           </div>
         ) : null}
-        {currentHoldings.length === 0 && !showCash ? (
+        {openHoldings.length === 0 && !showCash ? (
           <div className="text-center py-8">
             <p className="text-gray-400">{ti('portfolio.holdings.empty')}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
@@ -656,7 +669,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           </div>
         ) : (
           <>
-            {currentHoldings.length > 1 ? (
+            {openHoldings.length > 1 ? (
               <label className="mb-3 flex items-center justify-end gap-2 text-sm text-gray-400">
                 {ti('portfolio.holdings.sortLabel')}
                 <select
@@ -672,11 +685,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             ) : null}
             {/* Móvil: cards sin scroll horizontal */}
             <div className="space-y-3 xl:hidden">
-              {mainHoldings.map((holding) => (
+              {mainHoldings.map((holding, index) => (
                   <HoldingCard
-                    key={holding.symbol}
+                    key={`${holding.symbol}-${index}`}
                     holding={holding}
-                    weightLabel={weight(holding.symbol)}
+                    weightLabel={weight(holding)}
                     signals={signals}
                     deleting={deleting === holding.symbol}
                     setConfirmSymbol={setConfirmSymbol}
@@ -695,11 +708,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                   {smallToggleLabel}
                 </button>
               ) : null}
-              {groupSmall && showSmall ? smallHoldings.map((holding) => (
+              {groupSmall && showSmall ? smallHoldings.map((holding, index) => (
                   <HoldingCard
-                    key={holding.symbol}
+                    key={`${holding.symbol}-${index}`}
                     holding={holding}
-                    weightLabel={weight(holding.symbol)}
+                    weightLabel={weight(holding)}
                     signals={signals}
                     deleting={deleting === holding.symbol}
                     setConfirmSymbol={setConfirmSymbol}
@@ -743,11 +756,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {mainHoldings.map((holding) => (
+                {mainHoldings.map((holding, index) => (
                     <HoldingRow
-                      key={holding.symbol}
+                      key={`${holding.symbol}-${index}`}
                       holding={holding}
-                      weightLabel={weight(holding.symbol)}
+                      weightLabel={weight(holding)}
                       signals={signals}
                       deleting={deleting === holding.symbol}
                       setConfirmSymbol={setConfirmSymbol}
@@ -770,11 +783,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
                     </TableCell>
                   </TableRow>
                 ) : null}
-                {groupSmall && showSmall ? smallHoldings.map((holding) => (
+                {groupSmall && showSmall ? smallHoldings.map((holding, index) => (
                     <HoldingRow
-                      key={holding.symbol}
+                      key={`${holding.symbol}-${index}`}
                       holding={holding}
-                      weightLabel={weight(holding.symbol)}
+                      weightLabel={weight(holding)}
                       signals={signals}
                       deleting={deleting === holding.symbol}
                       setConfirmSymbol={setConfirmSymbol}
