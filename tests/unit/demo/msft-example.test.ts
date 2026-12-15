@@ -5,6 +5,8 @@ import {
     MSFT_DEMO_10Q_FILED,
     MSFT_DEMO_10Q_URL,
     MSFT_DEMO_COMPANY,
+    MSFT_DEMO_DERIVED,
+    MSFT_DEMO_DILUTED_SHARES,
     MSFT_DEMO_FIGURES,
     MSFT_DEMO_FILING_INDEX_URL,
     MSFT_DEMO_SHARES,
@@ -19,7 +21,7 @@ import {
 describe('ejemplo público de research (MSFT, SEC EDGAR)', () => {
     it('cada cifra lleva concepto XBRL, valor positivo, fechas ISO y filing 10-K', () => {
         const iso = /^\d{4}-\d{2}-\d{2}$/;
-        expect(MSFT_DEMO_FIGURES.length).toBeGreaterThanOrEqual(6);
+        expect(MSFT_DEMO_FIGURES.length).toBeGreaterThanOrEqual(7);
         for (const figure of MSFT_DEMO_FIGURES) {
             expect(figure.concept, figure.labelKey).toMatch(/^[A-Za-z]+$/);
             expect(figure.value, figure.labelKey).toBeGreaterThan(0);
@@ -66,5 +68,30 @@ describe('ejemplo público de research (MSFT, SEC EDGAR)', () => {
         expect(MSFT_DEMO_COMPANY.currency).toBe('USD');
         expect(MSFT_DEMO_COMPANY.cik).toBe('789019');
         expect(MSFT_DEMO_COMPANY.ticker).toBe('MSFT');
+    });
+
+    it('FCF y márgenes se calculan desde las cifras oficiales del mismo 10-K', () => {
+        const byKey = (labelKey: string) => MSFT_DEMO_FIGURES.find((f) => f.labelKey === labelKey)!.value;
+        // FCF = efectivo operativo − capex: 182.935 − 115.948 = 66.987 M$.
+        expect(MSFT_DEMO_DERIVED.freeCashFlow).toBe(byKey('operatingCashFlow') - byKey('capex'));
+        expect(MSFT_DEMO_DERIVED.freeCashFlow).toBe(66_987_000_000);
+        expect(MSFT_DEMO_DERIVED.margins.gross).toBeCloseTo(byKey('grossProfit') / byKey('revenue'), 12);
+        expect(MSFT_DEMO_DERIVED.margins.operating).toBeCloseTo(0.4678, 3);
+        expect(MSFT_DEMO_DERIVED.margins.net).toBeCloseTo(0.4031, 3);
+        expect(MSFT_DEMO_DERIVED.margins.freeCashFlow).toBeCloseTo(0.2019, 3);
+        expect(MSFT_DEMO_DERIVED.periodEnd).toBe(MSFT_DEMO_FIGURES[0].periodEnd);
+        expect(MSFT_DEMO_DERIVED.sourceUrl).toMatch(/^https:\/\/(www\.)?sec\.gov\//);
+    });
+
+    it('las acciones diluidas van en millones y no se confunden con las en circulación', () => {
+        expect(MSFT_DEMO_DILUTED_SHARES.concept).toBe('WeightedAverageNumberOfDilutedSharesOutstanding');
+        expect(MSFT_DEMO_DILUTED_SHARES.valueMillions).toBe(7_453);
+        expect(MSFT_DEMO_DILUTED_SHARES.unit).toBe('millionsOfShares');
+        expect(MSFT_DEMO_DILUTED_SHARES.form).toBe('10-K');
+        expect(MSFT_DEMO_DILUTED_SHARES.periodStart < MSFT_DEMO_DILUTED_SHARES.periodEnd).toBe(true);
+        // En circulación: unidad acciones (no millones) y concepto distinto.
+        expect(MSFT_DEMO_SHARES.unit).toBe('shares');
+        expect(MSFT_DEMO_SHARES.concept).not.toBe(MSFT_DEMO_DILUTED_SHARES.concept);
+        expect(MSFT_DEMO_DERIVED.freeCashFlowPerDilutedShare).toBeCloseTo(8.99, 2);
     });
 });
