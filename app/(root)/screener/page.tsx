@@ -37,6 +37,7 @@ import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import SavedViewsBar from '@/components/share/SavedViewsBar';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
+import { PlainSummary } from '@/components/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -151,6 +152,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
       <SavedViewsBar scope="screener" />
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
+        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
         {movers.session_date ? (
           <p className="mt-1 text-sm text-gray-400">
             {t('screener.sessionLine', { date: formatMarketDate(movers.session_date, undefined, undefined, locale) })}
@@ -217,6 +219,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
         </div>
+        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
         <VistaTabs vista={vista} />
         <MarketRegimeVista />
       </main>
@@ -387,6 +390,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       <SavedViewsBar scope="screener" />
       <div className="min-w-0 space-y-1">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
+        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
         <p className="text-sm tabular-nums text-gray-400">{coverage}</p>
         <div data-testid="screener-quote-provenance">
           <ProvenanceLine
