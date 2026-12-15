@@ -178,7 +178,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
             {!signUpOpen ? <>
                 <AccessRequestForm />
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
-            </> : (
+            </> : (<>
             <SocialSignInButtons providers={oauthProviders} callbackURL="/inicio" />
             <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
@@ -294,7 +294,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
 
                 <FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" />
             </form>
-            )}
+            </>)}
         </>
     )
 }
