@@ -47,6 +47,11 @@ class SearchFilters:
 def build_filter(tenant_id: int | None, filters: SearchFilters):
     from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue, Range
 
+    if tenant_id is None:
+        if not (filters.public_only or filters.include_public):
+            raise ValueError("tenant_id required unless the search opts into public sources")
+    elif type(tenant_id) is not int or tenant_id <= 0:
+        raise ValueError("tenant_id must be a positive integer")
     if filters.include_public and filters.public_only:
         raise ValueError("include_public and public_only are mutually exclusive")
     must: Any = []
