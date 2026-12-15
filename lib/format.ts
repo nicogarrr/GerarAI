@@ -542,17 +542,84 @@ export function formatMacroRate(
   return formatPercent(parsed, { fromRatio: false, digits }, fallback, locale);
 }
 
+/** Meses en inglés que el backend cuela en textos ya formateados. */
+const EN_MONTHS_ES: Record<string, { short: string; long: string }> = {
+  january: { short: 'ene', long: 'enero' }, jan: { short: 'ene', long: 'enero' },
+  february: { short: 'feb', long: 'febrero' }, feb: { short: 'feb', long: 'febrero' },
+  march: { short: 'mar', long: 'marzo' }, mar: { short: 'mar', long: 'marzo' },
+  april: { short: 'abr', long: 'abril' }, apr: { short: 'abr', long: 'abril' },
+  may: { short: 'may', long: 'mayo' },
+  june: { short: 'jun', long: 'junio' }, jun: { short: 'jun', long: 'junio' },
+  july: { short: 'jul', long: 'julio' }, jul: { short: 'jul', long: 'julio' },
+  august: { short: 'ago', long: 'agosto' }, aug: { short: 'ago', long: 'agosto' },
+  september: { short: 'sept', long: 'septiembre' }, sept: { short: 'sept', long: 'septiembre' },
+  sep: { short: 'sept', long: 'septiembre' },
+  october: { short: 'oct', long: 'octubre' }, oct: { short: 'oct', long: 'octubre' },
+  november: { short: 'nov', long: 'noviembre' }, nov: { short: 'nov', long: 'noviembre' },
+  december: { short: 'dic', long: 'diciembre' }, dec: { short: 'dic', long: 'diciembre' },
+};
+const EN_MONTH_RE = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec';
+
 /**
  * Texto ya formateado por el backend, normalizado al pintarlo en es-ES:
  * importe y divisa con espacio («44,85 GBP», no «44,85GBP»), porcentaje
- * con espacio, hora AM/PM a 24 h y fecha mm/dd/aaaa inequívoca
- * (segundo componente > 12) a dd/mm/aaaa. No reinterpreta cifras ni
- * fechas ambiguas: solo separa y reordena lo que ya viene escrito.
+ * con espacio, hora AM/PM a 24 h, fecha mm/dd/aaaa inequívoca
+ * (segundo componente > 12) a dd/mm/aaaa, meses en inglés
+ * («December 15, 2026» -> «15 dic 2026»), importes en-US inequívocos
+ * («1,234.56», «44.85 GBP», «$44.85», «15.0%» -> coma decimal es-ES),
+ * años agrupados tras un mes («15 dic 2.026» -> «15 dic 2026») e
+ * instantes ISO con zona («2026-12-15T13:30:00Z») en hora de Madrid.
+ * No reinterpreta cifras ambiguas: un «1.234» suelto puede ser miles
+ * es-ES y se deja tal cual; el punto decimal solo se convierte con
+ * divisa/% pegado o con miles en-US delante.
  */
 export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LOCALE): string {
   const spaced = visibleIntlSpaces(text);
   if (locale === 'en') return spaced;
   return spaced
+    // Instante ISO con zona: se pinta en Europe/Madrid, nunca en UTC crudo.
+    .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})\b/g, (match) => {
+      const date = new Date(match.replace(' ', 'T'));
+      if (Number.isNaN(date.getTime())) return match;
+      return visibleIntlSpaces(new Intl.DateTimeFormat(FORMAT_LOCALE, {
+        timeZone: USER_TZ, day: 'numeric', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+      }).format(date));
+    })
+    // «December 15, 2026» / «Dec 15, 2026» -> «15 dic 2026».
+    .replace(new RegExp(`\\b(${EN_MONTH_RE})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{4})\\b`, 'gi'),
+      (match, month: string, day: string, year: string) => {
+        const es = EN_MONTHS_ES[month.toLowerCase()];
+        return es && Number(day) >= 1 && Number(day) <= 31 ? `${Number(day)} ${es.short} ${year}` : match;
+      })
+    // «15 December 2026» -> «15 dic 2026».
+    .replace(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(${EN_MONTH_RE})\\.?\\s+(\\d{4})\\b`, 'gi'),
+      (match, day: string, month: string, year: string) => {
+        const es = EN_MONTHS_ES[month.toLowerCase()];
+        return es && Number(day) >= 1 && Number(day) <= 31 ? `${Number(day)} ${es.short} ${year}` : match;
+      })
+    // «December 2026» -> «diciembre de 2026» (sin día no hay forma corta).
+    .replace(new RegExp(`\\b(${EN_MONTH_RE})\\.?\\s+(\\d{4})\\b`, 'gi'),
+      (match, month: string, year: string) => {
+        const es = EN_MONTHS_ES[month.toLowerCase()];
+        return es ? `${es.long} de ${year}` : match;
+      })
+    // Divisa delante: «$44.85» -> «44,85 US$»; «€44.85» -> «44,85 €».
+    .replace(/(US\$|\$|€|£)\s*(\d{1,3}(?:,\d{3})+|\d+)\.(\d{1,4})\b/g,
+      (_match, symbol: string, whole: string, decimals: string) =>
+        `${whole.replace(/,/g, '.')},${decimals} ${symbol === '$' ? 'US$' : symbol}`)
+    // Miles en-US con decimal: «1,234,567.89» -> «1.234.567,89» (inequívoco).
+    .replace(/\b(\d{1,3}(?:,\d{3})+)\.(\d+)\b/g,
+      (_match, whole: string, decimals: string) => `${whole.replace(/,/g, '.')},${decimals}`)
+    // Decimal con punto pegado a divisa o %: «44.85 GBP» -> «44,85 GBP».
+    .replace(/\b(\d+)\.(\d{1,4})\s*(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1,$2 $3')
+    // Año agrupado tras un mes: «15 dic 2.026» / «diciembre de 2.026».
+    // Solo 19xx/20xx: un conteo «2.026» suelto conserva su separador.
+    .replace(/\b(ene|feb|mar|abr|may|jun|jul|ago|sept?|oct|nov|dic|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)(\.?)((?:\s+de)?\s+)([12])\.(\d{3})\b/gi,
+      (match, month: string, dot: string, glue: string, head: string, tail: string) => {
+        const year = Number(`${head}${tail}`);
+        return year >= 1900 && year <= 2099 ? `${month}${dot}${glue}${year}` : match;
+      })
     .replace(/(\d)(GBP|USD|EUR|CHF|JPY|CAD|AUD|US\$|€|£|%)(?![\w%])/g, '$1 $2')
     .replace(/\b(\d{1,2}):(\d{2})\s*([AaPp])\.?[Mm]\.?\b/g, (match, h: string, m: string, period: string) => {
       const hour = Number(h);
@@ -598,6 +665,21 @@ export function formatCountEs(value: number, singular: string, pluralForm: strin
   // La concordancia sigue a la cifra que se pinta (0,6 se pinta «1»): «1 día», nunca «1 días».
   const shown = Number.isFinite(value) ? Math.abs(Math.round(value)) : value;
   return `${formatNumber(value, { maximumFractionDigits: 0 }, undefined, locale)} ${shown === 1 ? singular : pluralForm}`;
+}
+
+/**
+ * Año visible sin separador de miles: «2026», nunca «2.026». formatNumber
+ * agrupa siempre (también 4 cifras), así que un año que pasa por él se
+ * leía como una cantidad; los años van por aquí.
+ */
+export function formatYear(
+  value: NumericInput,
+  fallback?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const parsed = toFinite(value);
+  if (parsed === null || !Number.isInteger(parsed)) return fallback ?? naFor(locale);
+  return String(parsed);
 }
 
 /**
