@@ -2632,7 +2632,8 @@
     "undated": "Texto archivado de v{version}, sin fecha de generación verificada: resumen y cifras retenidos porque {reason}. No se presentan como análisis actual; el original se conserva guardado.",
     "reasonNotPublic": "la tesis no está publicada",
     "reasonNotPublishable": "el modelo no es publicable",
-    "reasonUnverified": "no se pudo verificar que el modelo sea publicable"
+    "reasonUnverified": "no se pudo verificar que el modelo sea publicable",
+    "draftPlain": "En llano: la tesis v{version} es un borrador sin publicar. Puedes leerla para orientarte, pero todavía no hay valor justo publicable y no se publicará sola. Siguiente paso: revísala y apruébala solo si la valoración pasa la puerta; si no, habrá que regenerarla cuando el Cerebro vuelva a estar disponible."
   },
   "leanSeal": {
     "title": "Aritmética y lógica verificadas, supuestos a la vista",
@@ -2670,7 +2671,8 @@
     "notValuable": "No valorable / falta evidencia",
     "review": "Revisar tesis y supuestos",
     "noThesis": "Sin tesis publicada",
-    "thesisNotPublished": "Tesis sin publicar",
+    "thesisNotPublished": "Borrador listo: revísalo para publicar",
+    "thesisNotPublishable": "Borrador no publicable: hay que regenerarla",
     "noModel": "Sin modelo",
     "modelNotPublishable": "Modelo no publicable",
     "noValuation": "Sin valoración",
