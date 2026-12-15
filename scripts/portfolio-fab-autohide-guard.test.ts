@@ -17,5 +17,7 @@ test('scroll and underlying page content cannot hide the mobile Cerebro entry', 
   assert.ok(headerBrain.includes("from '@/lib/brain/open-brain'"));
   assert.ok(headerBrain.includes("onClick={() => openBrain()}"));
   assert.ok(!headerBrain.includes('dispatchEvent'), 'no perder aperturas antes de montar el listener');
-  assert.ok(layout.includes('pb-[calc(4.5rem+env(safe-area-inset-bottom))]'));
+  // El hueco del contenido bajo la barra se centraliza en la variable CSS
+  // --bottom-nav-clearance (layout + barra comparten la misma fuente).
+  assert.ok(layout.includes('pb-[var(--bottom-nav-clearance)]'));
 });

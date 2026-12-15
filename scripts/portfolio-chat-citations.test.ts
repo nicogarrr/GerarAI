@@ -29,7 +29,7 @@ test('brain action and UI pass citations through', async () => {
     const action = readFileSync(new URL('../lib/actions/brain.actions.ts', import.meta.url), 'utf8');
     const ui = readFileSync(new URL('../components/brain/GlobalBrain.tsx', import.meta.url), 'utf8') + readFileSync(new URL('../components/brain/GlobalBrainPanel.tsx', import.meta.url), 'utf8');
     assert.match(action, /citations: toPortfolioChatCitations\(response.sources\)/);
-    assert.match(ui, /citations: result.citations/);
+    assert.match(ui, /citations: sanitizePortfolioChatCitations\(result\.citations\)/);
     assert.match(ui, /sourceRefs=\{sourceIndex.byMessage\[i\]\}/);
     assert.match(ui, /<BrainSources citations=\{sourceIndex.entries\} entryIds=\{sourceIndex.ids\}/);
     assert.match(ui, /href=\{`#\$\{source.id\}`\}/);

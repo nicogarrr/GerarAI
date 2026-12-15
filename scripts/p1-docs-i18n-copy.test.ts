@@ -10,7 +10,12 @@ import { readFileSync, readdirSync } from 'node:fs';
 
 const SNAKE = /\b[a-z]{2,}(?:_[a-z0-9]{2,})+\b/;
 // Único snake_case legítimo en copy: el ejemplo de nombre de usuario.
-const SNAKE_ALLOW = new Set(['auth.signUp.usernamePlaceholder']);
+const SNAKE_ALLOW = new Set([
+    'auth.signUp.usernamePlaceholder',
+    // Los códigos de error son contrato público de la API en /developers
+    // (unauthorized, forbidden_scope, ...): se documentan literales.
+    'settings.developers.endpointsText',
+]);
 
 function leaves(node: unknown, prefix = '', out: [string, string][] = []): [string, string][] {
     if (typeof node === 'string') out.push([prefix, node]);

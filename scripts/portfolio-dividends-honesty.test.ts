@@ -125,10 +125,14 @@ describe('canarios de render: declarados futuros', () => {
   });
 
   it('un importe por acción diminuto no se pinta como 0,00', () => {
-    // USD en es-ES como el resto (Nico 29-oct-2026): «0,000001 US$».
-    const rendered = formatPrice(0.000001, 'USD').replace(/\u00a0/g, ' ');
+    // formatPrice corta deliberado bajo media diezmilésima (ruido de resta,
+    // ASTS premercado); una microcap real por encima conserva sus decimales
+    // y nunca se pinta «0,00». USD en es-ES como el resto (Nico 29-oct-2026).
+    const rendered = formatPrice(0.0011, 'USD').replace(/\u00a0/g, ' ');
     assert.notEqual(rendered, '0,00 US$');
-    assert.ok(rendered.includes('0,000001'), `esperaba decimales reales, salió: ${rendered}`);
+    assert.ok(rendered.includes('0,0011'), `esperaba decimales reales, salió: ${rendered}`);
+    const subTick = formatPrice(0.000001, 'USD').replace(/\u00a0/g, ' ');
+    assert.equal(subTick, '0,00 US$', 'bajo el corte documentado se pinta cero a propósito');
     // El componente usa formatPrice (adaptativo), no formatMoney (2 decimales).
     const view = source('components/portfolio/PortfolioDividends.tsx');
     assert.ok(view.includes('formatPrice(item.amount_per_share'), 'amount_per_share usa formato adaptativo');

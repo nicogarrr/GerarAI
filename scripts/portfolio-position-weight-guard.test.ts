@@ -15,7 +15,9 @@ test('position weights use the same valued subset and helper as Resumen', () => 
  // i18n: la etiqueta vive en messages/<locale>/portfolio.json (clave colWeight, usada en dt y TableHead).
  assert.equal((src.match(/portfolio\.holdings\.colWeight/g) ?? []).length >= 3,true,'colWeight en dt móvil, detalle y TableHead');
  const dict=JSON.parse(readFileSync('lib/i18n/messages/es/portfolio.json','utf8'));
- assert.equal(dict.holdings.colWeight,'Peso');
+ // «Peso (posiciones)»: el peso es sobre las posiciones abiertas, no sobre
+ // toda la cartera (caja incluida); el rótulo lo dice explícito.
+ assert.equal(dict.holdings.colWeight,'Peso (posiciones)');
  // 4 superficies (movil, escritorio y sus detalles) leen el mismo helper.
  assert.equal((src.match(/weight\(holding\)/g) ?? []).length,4);
  const slices=buildAllocationSlices([{symbol:'GOOGL',value:249,gain:0,gainPercent:0},{symbol:'AAPL',value:201,gain:0,gainPercent:0},{symbol:'V',value:550,gain:0,gainPercent:0}]);
