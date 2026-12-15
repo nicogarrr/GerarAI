@@ -81,14 +81,18 @@ void test('la nota de alcance declara las candidatas probadas y las no evaluable
 
 void test('el componente prueba con tope declarado y usa los textos del helper', () => {
     // La tarjeta vive en un chunk y la sonda en el hook del inicio (#7758).
-    const source = `${readFileSync(COMPONENT, 'utf8')}\n${readFileSync('components/home/HomeOpportunitiesSection.tsx', 'utf8')}\n${readFileSync('lib/home/use-home-sections.ts', 'utf8')}\n${readFileSync('lib/actions/home-overview.actions.ts', 'utf8')}`;
-    assert.match(source, /candidateLimit: DCF_CANDIDATE_LIMIT[\s\S]*\.slice\(0, params\.candidateLimit\)/, 'el tope de candidatas es la constante declarada');
+    const source = `${readFileSync(COMPONENT, 'utf8')}\n${readFileSync('components/home/HomeOpportunitiesSection.tsx', 'utf8')}\n${readFileSync('lib/home/use-home-sections.ts', 'utf8')}\n${readFileSync('lib/actions/home-overview.actions.ts', 'utf8')}\n${readFileSync('lib/overview/dcf-candidates.ts', 'utf8')}`;
+    // Forma vigente: la selección (con el tope) vive en selectDcfCandidates.
+    assert.match(source, /selectDcfCandidates\(screener, params\.candidateLimit\)/, 'el tope de candidatas es la constante declarada');
     assert.match(source, /upside > DCF_MIN_UPSIDE_PCT/, 'el umbral es la constante declarada');
     assert.match(source, /summarizeDcfProbe\(results\)/, 'el alcance se calcula de la sonda real');
     assert.match(source, /\{dcfScopeNote\(\s*t,/, 'el encabezado declara el alcance real');
     assert.ok(!source.includes('{dcfEmptyNote('), 'sin candidatas la tarjeta no se pinta: no hay estado vacío');
-    assert.ok(!source.includes('Ninguna empresa del universo'), 'desaparece la conclusión categórica sobre el universo');
-    assert.ok(!source.includes('Todo el universo del screener'), 'desaparece el alcance de universo en el encabezado');
+    // Las frases retiradas solo pueden vivir en comentarios que documentan la
+    // retirada (p. ej. la cabecera de dcf-candidates.ts): se ignoran comentarios.
+    const sourceCode = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
+    assert.ok(!sourceCode.includes('Ninguna empresa del universo'), 'desaparece la conclusión categórica sobre el universo');
+    assert.ok(!sourceCode.includes('Todo el universo del screener'), 'desaparece el alcance de universo en el encabezado');
 });
 
 void test('un DCF fallido no cuenta como «sin potencial»', () => {
@@ -101,7 +105,9 @@ void test('las candidatas con fundamentales persistidos se prueban primero', () 
     // QA inicio DCF: sin fundamentales persistidos el DCF no es calculable y
     // la tarjeta quedaba «0 de 6 calculables». La sonda prioriza las filas del
     // screener con has_fundamentals y el contador declara las no evaluables.
-    const source = readFileSync('lib/actions/home-overview.actions.ts', 'utf8');
-    assert.match(source, /screener\.filter\(\(row\) => row\.has_fundamentals\)/, 'se separan las candidatas con fundamentales');
-    assert.match(source, /\[\.\.\.withFundamentals, \.\.\.withoutFundamentals\]\.slice\(0, params\.candidateLimit\)/, 'las con fundamentales entran antes en la sonda');
+    const source = readFileSync('lib/overview/dcf-candidates.ts', 'utf8');
+    // Forma vigente: la priorización vive en el helper (spread de dos filters).
+    assert.match(source, /\.\.\.rows\.filter\(\(row\) => row\.has_fundamentals\)/, 'se separan las candidatas con fundamentales');
+    assert.match(source, /\.\.\.rows\.filter\(\(row\) => !row\.has_fundamentals\)/, 'las sin fundamentales van después');
+    assert.match(source, /picked\.length >= limit/, 'el tope se aplica al escoger');
 });

@@ -34,7 +34,12 @@ test('cartas: nunca mezcla un autor distinto ni documentos sin preparar', () => 
     const source = read('app/(root)/inversores/cartas/investor-letters.ts');
     const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
     const exports: Record<string, (slug: string, docs: typeof base[]) => { id: number }[]> = {};
-    vm.runInNewContext(compiled, { exports, require: () => ({ authorKey: (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-') }) });
+    // Forma vigente: investor-letters importa tres helpers reales de ./letters.
+    vm.runInNewContext(compiled, { exports, require: () => ({
+        authorKey: (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+        dedupeLetters: (docs: typeof base[]) => docs,
+        titleYear: () => null,
+    }) });
     assert.equal(JSON.stringify(exports.investorLetters('buffett', docs).map((doc) => doc.id)), '[1]');
     assert.equal(JSON.stringify(exports.investorLetters('munger', docs).map((doc) => doc.id)), '[2]');
     assert.equal(JSON.stringify(exports.investorLetters('desconocido', docs)), '[]');
@@ -44,7 +49,8 @@ test('Aprender enlaza solo Conceptos; lectores viejos siguen accesibles', () => 
     const page = read('app/(root)/inversores/aprender/page.tsx');
     assert.doesNotMatch(page, /href: '\/inversores\/cartas'/);
     assert.doesNotMatch(page, /href: '\/inversores\/(videos|canales)'/);
-    assert.match(page, /href: '\/inversores\/conceptos'/);
+    // Forma vigente: enlace JSX directo.
+    assert.match(page, /href="\/inversores\/conceptos"/);
     assert.match(read('app/(root)/inversores/cartas/[id]/page.tsx'), /investorLetters\(inversor, \[letter\]\)/);
 });
 

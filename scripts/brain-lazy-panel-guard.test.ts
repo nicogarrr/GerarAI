@@ -22,9 +22,12 @@ describe('cerebro: panel diferido fuera del bundle inicial', () => {
     });
 
     it('el gatillo precarga el chunk antes del click y los handoffs también', () => {
-        assert.match(shell, /onPointerDown=\{\(\) => void loadBrainPanel\(\)\}/);
-        assert.match(shell, /onFocus=\{\(\) => void loadBrainPanel\(\)\}/);
-        assert.match(shell, /const openWithDetail = useCallback[\s\S]{0,400}void loadBrainPanel\(\);/);
+        // Forma vigente: la precarga en pointerdown vive en el botón de cabecera.
+        const headerButton = readFileSync('components/brain/HeaderBrainButton.tsx', 'utf8');
+        assert.match(headerButton, /onPointerDown=\{\(\) => \{ void import\('\.\/GlobalBrainPanel'\); \}\}/);
+        assert.match(headerButton, /onFocus=\{\(\) => \{ void import\('\.\/GlobalBrainPanel'\); \}\}/);
+        // El cuerpo creció (contexto por origen); el handoff sigue precargando.
+        assert.match(shell, /const openWithDetail = useCallback[\s\S]{0,1000}void loadBrainPanel\(\);/);
     });
 
     it('la conversación sobrevive a cerrar el panel (estado en el shell)', () => {
@@ -47,7 +50,8 @@ describe('cerebro: panel diferido fuera del bundle inicial', () => {
         assert.match(shell, /aria-label=\{t\('brain\.loading'\)\}/);
         const dict = JSON.parse(readFileSync('lib/i18n/messages/es/brain.json', 'utf8'));
         assert.equal(dict.loading, 'Cargando el cerebro');
-        assert.match(shell, /fixed z-50/);
+        // Forma vigente: z-40 con ancho consciente del tour y safe-area.
+        assert.match(shell, /fixed z-40/);
     });
 
     it('el panel conserva el cierre y el foco modal', () => {

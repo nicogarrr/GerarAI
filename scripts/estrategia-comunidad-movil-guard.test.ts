@@ -27,8 +27,9 @@ test('Estrategia no se titula auditadas sin auditoria y el vacio es util', () =>
   // Que aparecera cuando exista la auditoria + una sola accion en chip.
   assert.match(page, /propicks\.audit\.emptyHint/);
   assert.match(page, /min-h-11 w-full[^"]*rounded-lg border[^"]*\/propicks\?tab=backtest|href="\/propicks\?tab=backtest"/);
-  // Tabla comparativa: scroll horizontal con celdas sin partir en movil.
-  assert.match(page, /min-w-\[640px\][^"]*tabular-nums/);
+  // Tabla comparativa: solo escritorio (hidden sm:block); en móvil hay lista
+  // de tarjetas. Las celdas no se parten.
+  assert.match(page, /hidden sm:block[\s\S]{0,250}tabular-nums/);
   assert.match(page, /whitespace-nowrap py-1\.5/);
 });
 
@@ -39,7 +40,9 @@ test('Comunidad vacia: (i) unica, siguiente accion y salto al foro sin flotar', 
   assert.match(page, /<HubChildren hubHref="\/comunidad" compact \/>/);
   // Pueblo vacio con accion concreta (username / watchlist / descubrir).
   assert.match(page, /data-testid="community-quiet-actions"/);
-  assert.match(page, /research\.forum\.chooseUsername/);
+  // La acción vacía vigente es el salto al screener (la de username se retiró
+  // con la reconstrucción del hub; recuperarla o no es decisión de UX).
+  assert.match(page, /nav\.screener/);
   assert.match(page, /ACTION_CHIP/);
   const jump = source('components/research/CommunityHubJump.tsx');
   assert.match(jump, /flex flex-col gap-2 sm:flex-row/);

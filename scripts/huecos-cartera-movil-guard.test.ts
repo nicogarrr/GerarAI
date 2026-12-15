@@ -59,7 +59,8 @@ describe('IntentLink: tocar no precarga compitiendo con la navegación', () => {
 
     it('sin onTouchStart que active la precarga', () => {
         assert.ok(!intent.includes('onTouchStart'));
-        assert.ok(intent.includes('onMouseEnter'));
+        // Forma vigente: la precarga de escritorio usa pointerenter.
+        assert.ok(intent.includes('onPointerEnter'));
         assert.ok(intent.includes('onFocus'));
     });
 });
@@ -67,9 +68,11 @@ describe('IntentLink: tocar no precarga compitiendo con la navegación', () => {
 describe('gráfico NAV de Cartera usa la serie acotada', () => {
     it('PortfolioTabs acota antes de formatear y la tabla no repite claves', () => {
         const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
-        assert.ok(tabs.includes('downsampleNav(points).map'));
+        // Forma vigente: acota Y rompe huecos (la valoración actual no dibuja
+        // tramo falso); los puntos aislados se keyan por índice sobre chartData.
+        assert.ok(tabs.includes('breakNavGaps(downsampleNav(points), points).map'));
         const chart = readFileSync('components/portfolio/PortfolioNavChart.tsx', 'utf8');
-        assert.ok(chart.includes('key={`${point.date}-${index}`}'));
+        assert.ok(chart.includes('key={index}'));
     });
 
     it('la carga del gráfico tiene plazo y reintento, no esqueleto eterno', () => {
