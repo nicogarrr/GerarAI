@@ -38,8 +38,6 @@ import {
     getEightKDigest,
     getEurostatIndicators,
     getMacroEvents,
-    type EightKDigest,
-    type MacroEventsResult,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
@@ -103,6 +101,22 @@ function Indicator({ build }: { build: () => Promise<ReactNode> }) {
     );
 }
 
+function unavailableAsNull(error: unknown): null {
+    if (isBackendUnavailableError(error)) return null;
+    throw error;
+}
+
+function SectionOffline({ title, href, ti }: { title: string; href: string; ti: TFunction }) {
+    return (
+        <div role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+            <p>{ti('ui.system.unavailable', { feature: title })}</p>
+            <a href={href} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                {ti('common.actions.retry')}
+            </a>
+        </div>
+    );
+}
+
 export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const ti = await getT();
     const f = await getFormat();
@@ -111,7 +125,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const k8Page = pageNumber(params.k8);
     // Inicia primero las lecturas críticas. Las demás avanzan en paralelo,
     // pero cada una desbloquea solo su sección, incluso si falla.
-    const primaryRead = Promise.all([getMacroEvents(macroPage), getEightKDigest(k8Page)]);
+    const retryHref = macroPage === 1 && k8Page === 1
+        ? '/macro-calendar'
+        : `/macro-calendar?${new URLSearchParams({ macro: String(macroPage), k8: String(k8Page) })}`;
+    const primaryRead = Promise.all([
+        getMacroEvents(macroPage).catch(unavailableAsNull),
+        getEightKDigest(k8Page).catch(unavailableAsNull),
+    ]);
     const eurostatRead = getEurostatIndicators().catch(() => null);
     const ecbRead = getEcbIndicators().catch(() => null);
     const cotRead = getCotIndicators().catch(() => null);
@@ -127,37 +147,34 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
     const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
 
-    let macro: MacroEventsResult;
-    let digest: EightKDigest;
-    try {
-        [macro, digest] = await primaryRead;
-    } catch (error) {
-        if (isBackendUnavailableError(error)) {
-            return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref="/macro-calendar" />;
-        }
-        throw error;
+    const [macro, digest] = await primaryRead;
+    if (!macro && !digest) {
+        return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref={retryHref} />;
     }
-    const down = macro.sources.filter((s) => s.status === 'unavailable');
+    const sources = macro?.sources ?? [];
+    const down = sources.filter((s) => s.status === 'unavailable');
     // Copia guardada vencida: parcial, pero su aviso es la fecha de
     // lectura, no «no cubre todo el rango» (eso es otra cobertura).
-    const staleSources = macro.sources.filter((s) => s.stale);
-    const short = macro.sources.filter((s) => s.status === 'partial' && !s.stale);
+    const staleSources = sources.filter((s) => s.stale);
+    const short = sources.filter((s) => s.status === 'partial' && !s.stale);
     // Próximos de verdad y sin duplicar: fuera eventos anteriores al inicio
     // del rango declarado por el backend y repetidos. La identidad es
     // fecha + título normalizado (dedupeMacroEvents): la misma publicación
     // servida por dos fuentes con otra clase, sin hora o con el título en
     // otra grafía ya no se pinta dos veces, y se queda la copia completa.
-    const macroRaw = (Array.isArray(macro.events) ? macro.events : [])
-        .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from);
+    const from = macro?.from;
+    const macroRaw = (Array.isArray(macro?.events) ? macro.events : [])
+        .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || event.date >= (from ?? ''));
     const macroEvents = dedupeMacroEvents(macroRaw)
         // Sin hora, al final de su día: antes '' ordenaba primero y un
         // evento sin hora tapaba la publicación de las 08:30.
         .sort((a, b) => `${a.date}|${a.time_et ?? '99:99'}`.localeCompare(`${b.date}|${b.time_et ?? '99:99'}`));
     const macroGrouped = macroRaw.length - macroEvents.length;
     // El mismo 8-K servido dos veces (id o URL SEC repetidos) tampoco.
-    const digestItems = dedupeEightKEntries(Array.isArray(digest.items) ? digest.items : []);
-    const digestGrouped = (Array.isArray(digest.items) ? digest.items.length : 0) - digestItems.length;
-    const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0 || staleSources.length > 0;
+    const digestRaw = Array.isArray(digest?.items) ? digest.items : [];
+    const digestItems = dedupeEightKEntries(digestRaw);
+    const digestGrouped = digestRaw.length - digestItems.length;
+    const macroDegraded = macro?.status === 'unavailable' || macro?.status === 'partial' || down.length > 0 || short.length > 0 || staleSources.length > 0;
     const excerptCoverage = eightKExcerptCoverage(digestItems);
 
     return (
@@ -188,7 +205,9 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         </>
                     ) : null}
                 </CalendarSectionHeading>
-                {macroEvents.length === 0 ? (
+                {!macro ? (
+                    <SectionOffline title={ti('calendar.macro.macroTitle')} href={retryHref} ti={ti} />
+                ) : macroEvents.length === 0 ? (
                     // Nunca en blanco ni «sin eventos» inventado: con cobertura
                     // degradada el vacío se declara en el cuerpo, con el motivo
                     // (qué fuentes faltan) y reintento; solo con cobertura sana
@@ -217,7 +236,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     </ul>
                     </>
                 )}
-                <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} />
+                {macro ? <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} /> : null}
             </section>
 
             <section aria-labelledby="k8-title">
@@ -233,7 +252,9 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         </p>
                     ) : null}
                 </CalendarSectionHeading>
-                {digestItems.length === 0 ? (
+                {!digest ? (
+                    <SectionOffline title={ti('calendar.macro.k8Title')} href={retryHref} ti={ti} />
+                ) : digestItems.length === 0 ? (
                     <CalendarEmptyState
                         message={eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}
                         retryLabel={ti('common.actions.retry')}
@@ -279,7 +300,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     </ul>
                     </>
                 )}
-                <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} />
+                {digest ? <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} /> : null}
             </section>
 
             <Indicator build={async () => <EurostatSection
