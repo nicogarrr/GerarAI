@@ -32,6 +32,7 @@ import {
     getManagementCredibility, createManagementPromise, importManagementCallClaims,
     reconcileManagementCredibility, updateManagementExplanation, getPortfolioIntelligence,
     getKnowledgeGraph, syncKnowledgeGraph, getKnowledgeNeighborhood,
+    setKnowledgeDocumentVisibility,
 } from '@/lib/actions/research-tools.actions';
 
 const okJson = (payload: unknown = {}) => ({ ok: true, status: 200, headers: new Headers(), json: async () => payload } as Response);
@@ -430,5 +431,25 @@ describe('ids en la ruta del backend (server action con argumentos del cliente)'
         await expect(updateManagementExplanation('AAPL', '../../../portfolio/holdings/1' as unknown as number, f)).rejects.toThrow();
         await expect(updateManagementExplanation('AAPL', -1, f)).rejects.toThrow();
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('CT-02: precio de Biblioteca en formato es-ES', () => {
+    it('«1.000» son mil euros (100000 centimos), no uno', async () => {
+        await setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '1.000', share_confirm: '1',
+        }));
+        expect(lastBody()).toEqual({ visibility: 'community', price_cents: 100_000 });
+    });
+
+    it('«9,5» y «1.000,50» se parsean como en Comunidad', async () => {
+        await setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '9,5', share_confirm: '1',
+        }));
+        expect(lastBody().price_cents).toBe(950);
+        // 1.000,50 supera el maximo de 1.000 €: error claro, no NaN ni gratis.
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '1.000,50', share_confirm: '1',
+        }))).rejects.toMatchObject({ field: 'price_eur' });
     });
 });
