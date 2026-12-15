@@ -19,6 +19,7 @@ import { sumCashByCurrency } from '@/lib/portfolio-cash';
 import { partitionSettledRefreshes } from '@/lib/portfolio/refresh-settled';
 import { importRejection, type ImportRejection } from '@/lib/portfolio/import-rejection';
 import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
 import { unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
 import { requestLocale } from '@/lib/research/backend-error-locale';
@@ -405,6 +406,8 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         const cost = position.cost_basis_base ?? null;
         const value = position.market_value_base ?? null;
         const gain = position.unrealized_pnl_base ?? null;
+        const quoteUnit = chartPriceUnit(position.native_currency);
+        const baseUnit = chartPriceUnit(position.base_currency);
         return {
             symbol: position.ticker,
             name: position.name ?? null,
@@ -420,9 +423,10 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             gainPercent: cost !== null && cost > 0 && gain !== null ? (gain / cost) * 100 : null,
             nativeCurrency: position.native_currency,
             baseCurrency: position.base_currency,
-            // fxMissing = no hay valor/rentabilidad base válidos. En suspensión de valoración también
-            // (la UI muestra el motivo real vía valuationHold, no «conversión»).
-            fxMissing: held || position.market_value_base === null || position.cost_basis_base === null,
+            // Sin valor nativo no hay conversión que intentar. Un coste
+            // desconocido no invalida un valor ya expresado en la base.
+            fxMissing: !held && value === null && position.market_value_native != null
+                && quoteUnit !== null && baseUnit !== null && quoteUnit.currency !== baseUnit.currency,
             quoteMissing: position.quote_missing === true,
             pnlBasis: position.pnl_basis ?? null,
             markDate: position.mark_date ?? null,
@@ -440,7 +444,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             costUnverifiedTradesQuantity: (position.cost_unverified as { trades_quantity?: number | null } | null | undefined)?.trades_quantity ?? null,
             priceEffect: position.pnl_price_effect_base ?? null,
             fxEffect: position.pnl_fx_effect_base ?? null,
-            valueMissing: position.market_value_base === null,
+            valueMissing: held || value === null,
             firstBuyDate: position.first_buy_date ?? null,
             asOf: position.as_of ?? null,
             priceSource: position.price_source ?? null,
@@ -460,7 +464,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
             // por última venta (last_sell) vive solo en la fila, con su
             // etiqueta de estimación. Sumarla aquí la presentaba como
             // ganancia verificada de la cartera en carteras mixtas (IAW-06).
-            !holding.fxMissing && !holding.quoteMissing && holding.cost !== null && holding.cost > 0
+            !holding.valueMissing && !holding.quoteMissing && holding.cost !== null && holding.cost > 0
             && holding.gain !== null && !holding.costReviewMessage,
     );
     // Excluidas = posiciones ABIERTAS fuera del cálculo; una fila cerrada

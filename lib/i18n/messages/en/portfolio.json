@@ -87,7 +87,7 @@
     "fiscalNoHistory": "No purchase history recorded",
     "fiscalNa": "Tax: {na}",
     "cash": "Cash",
-    "valueNoConversion": "Conversion or cost unavailable",
+    "valueNoConversion": "Currency conversion unavailable",
     "tableRegion": "Portfolio positions",
     "tableCaption": "Open positions: symbol, quantity, average price, current price, value, weight and gain or loss. Deleting a position is in each symbol's menu.",
     "options": "Details",

@@ -36,6 +36,19 @@ function holding(over: Record<string, unknown> = {}) {
 const desktop = () => within(screen.getByRole('table'));
 
 describe('PortfolioHoldings estados y numeros', () => {
+    it('muestra el valor en base sin coste y reserva el aviso de FX para un valor ausente', () => {
+        const { container } = render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'SINCOSTE', avgPrice: null, cost: null, gain: null, gainPercent: null, fxMissing: true }),
+            holding({ symbol: 'SINFX', nativeCurrency: 'USD', value: null, valueMissing: true, fxMissing: true }),
+        ]} userId="u" />);
+        const rows = [...container.querySelectorAll('tr')];
+        const known = rows.find((row) => row.textContent?.includes('SINCOSTE'));
+        const unknown = rows.find((row) => row.textContent?.includes('SINFX'));
+        expect(known?.textContent).toMatch(/1[.\s]?200,00/);
+        expect(known?.textContent).not.toMatch(/Conversión/);
+        expect(unknown?.textContent).toContain('Conversión de divisa no disponible');
+    });
+
     it('IBKR en revisión: un solo aviso global, promedio N/D y valor conservado', () => {
         render(<PortfolioHoldings holdings={[holding({ avgPrice: 0, cost: 0, gain: 0, fxMissing: true, costReviewMessage: 'Coste pendiente de revisión: IBKR' })]} userId="u" />);
         // El aviso ya no se repite en cada fila (~120 px por fila con el

@@ -87,7 +87,7 @@
     "fiscalNoHistory": "Sin historial de compra registrado",
     "fiscalNa": "Fiscal: {na}",
     "cash": "Caja",
-    "valueNoConversion": "Conversión o coste no disponible",
+    "valueNoConversion": "Conversión de divisa no disponible",
     "tableRegion": "Posiciones de la cartera",
     "tableCaption": "Posiciones abiertas: símbolo, cantidad, precio medio, precio actual, valor, peso y ganancia o pérdida. Eliminar una posición está en el menú de cada símbolo.",
     "options": "Detalle",
