@@ -13,7 +13,10 @@ test('ProPicks mobile tablist: una fila con scroll e indicio, sin cortar palabra
     for (const token of ['min-w-0', 'whitespace-nowrap', 'snap-start']) assert.ok(list.includes(token), token);
     assert.ok(!list.includes('flex-wrap'), 'sin wrap: una sola fila');
     const tabs = readFileSync('components/ui/tabs.tsx', 'utf8');
-    assert.ok(tabs.includes('overflow-x-auto') && tabs.includes('scroll-affordance-x'), 'scroll con indicio en el primitivo');
+    assert.ok(tabs.includes('overflow-x-auto') && tabs.includes('scroll-affordance-x'), 'scroll con indicio en el primitivo (pantallas anchas)');
+    // En móvil la tira envuelve sin scroll horizontal (globals.css).
+    const css = readFileSync('app/globals.css', 'utf8');
+    assert.ok(css.includes('[data-slot="tabs-list"]') && css.includes('flex-wrap: wrap'), 'móvil: pestañas envueltas, todas visibles');
     assert.ok(source.includes("['paper', 'propicks.tabs.paper']"), 'paper es subvista de Backtest');
     assert.ok(ES_PROPICKS_JSON.includes('"paper": "Resultados simulados de la IA"'));
 });
