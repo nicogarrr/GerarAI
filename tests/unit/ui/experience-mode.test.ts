@@ -29,13 +29,13 @@ describe('parseExperienceMode', () => {
     expect(parseExperienceModeChoice('experto')).toBe('avanzado');
   });
 
-  it('sin elección o con valor corrupto cae al modo histórico, sin perder detalle', () => {
-    expect(DEFAULT_EXPERIENCE_MODE).toBe('avanzado');
-    expect(parseExperienceMode(null)).toBe('avanzado');
-    expect(parseExperienceMode(undefined)).toBe('avanzado');
-    expect(parseExperienceMode('')).toBe('avanzado');
-    expect(parseExperienceMode('PRINCIPIANTE')).toBe('avanzado');
-    expect(parseExperienceMode('beginner')).toBe('avanzado');
+  it('sin elección o con valor corrupto cae a Simple, el defecto marcado', () => {
+    expect(DEFAULT_EXPERIENCE_MODE).toBe('principiante');
+    expect(parseExperienceMode(null)).toBe('principiante');
+    expect(parseExperienceMode(undefined)).toBe('principiante');
+    expect(parseExperienceMode('')).toBe('principiante');
+    expect(parseExperienceMode('PRINCIPIANTE')).toBe('principiante');
+    expect(parseExperienceMode('beginner')).toBe('principiante');
   });
 
   it('isExperienceMode solo acepta los tres valores guardados exactos', () => {
@@ -64,7 +64,7 @@ describe('elección guardada y precedencia cuenta > cookie', () => {
     expect(resolveExperienceMode('experto', 'principiante')).toBe('avanzado');
     expect(resolveExperienceMode(null, 'intermedio')).toBe('intermedio');
     expect(resolveExperienceMode('corrupto', 'simple')).toBe('principiante');
-    expect(resolveExperienceMode(null, null)).toBe('avanzado');
+    expect(resolveExperienceMode(null, null)).toBe('principiante');
     expect(hasExperienceModeChoice('intermedio', null)).toBe(true);
     expect(hasExperienceModeChoice(null, 'avanzado')).toBe(true);
   });
