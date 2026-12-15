@@ -213,7 +213,7 @@ def _ingested_store(tmp_path):
     return db, store
 
 
-def test_library_search_survives_dense_leg_failure(tmp_path):
+def test_library_search_abstains_without_dense_scores_when_dense_gate_is_active(tmp_path):
     from app.services.knowledge_rag.ingest import parent_resolver
     from app.services.knowledge_rag.retrieval import search_knowledge
     from tests.knowledge_rag_helpers import FakeEmbedder
@@ -231,7 +231,7 @@ def test_library_search_survives_dense_leg_failure(tmp_path):
         embedder=DenseDown(),
         resolve_parents=parent_resolver(db),
     )
-    assert result.citations, "BM25 sano debe responder aunque el denso caiga"
+    assert not result.citations, "BM25 solo no supera un umbral denso activo"
     assert "dense_unavailable:EmbeddingBusy" in result.notes
     db.close()
 

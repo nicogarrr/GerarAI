@@ -236,6 +236,7 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
     # el cgroup la respuesta es 503 y traducir antes quemaba una llamada
     # LLM (cuota) por cada /query en espanol para acabar en el mismo 503.
     try:
+        min_dense_score, min_rerank_score, rerank_gate_note = runtime.require_relevance_thresholds(settings)
         runtime.ensure_search_capacity(settings)
     except runtime.KnowledgeSearchUnavailable as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
@@ -250,30 +251,6 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
             query_variants.append(variant)
         if note:
             translation_notes.append(note)
-
-    # Guarda (misma regla que run_knowledge_eval.py: "Un umbral de rerank
-    # requiere un modelo"): un umbral de rerank sin modelo de reranker
-    # rechazaria TODOS los candidatos, porque sin modelo make_postprocessors
-    # no anade el reranker y ningun nodo recibe rerank_score
-    # (meets_rerank_threshold(None, x) es False). En produccion el compose
-    # fija KNOWLEDGE_RAG_MIN_RERANK_SCORE=-0.0 con
-    # KNOWLEDGE_RAG_RERANKER_MODEL vacio: sin esta guarda, encender el RAG
-    # abstendria siempre. Se salta el gate y se avisa; el umbral solo aplica
-    # cuando hay reranker.
-    min_rerank_score = getattr(settings, "knowledge_rag_min_rerank_score", None)
-    rerank_gate_note: str | None = None
-    if min_rerank_score is not None and not settings.knowledge_rag_reranker_model:
-        _logger.warning(
-            "knowledge_rag_min_rerank_score=%s configurado sin reranker "
-            "(knowledge_rag_reranker_model vacio): se omite el gate de rerank; "
-            "configura un modelo o quita el umbral",
-            min_rerank_score,
-        )
-        rerank_gate_note = (
-            "rerank threshold skipped: no reranker model configured "
-            f"(knowledge_rag_min_rerank_score={min_rerank_score})"
-        )
-        min_rerank_score = None
 
     def run():
         try:
@@ -301,9 +278,7 @@ async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
                 dense_weight=settings.rag_dense_weight,
                 sparse_weight=settings.rag_sparse_weight,
                 query_variants=query_variants,
-                min_dense_score=float(
-                    getattr(settings, "knowledge_rag_min_dense_score", 0.12)
-                ),
+                min_dense_score=min_dense_score,
                 min_rerank_score=min_rerank_score,
             )
 
@@ -348,15 +323,14 @@ def _effective_gates(s) -> dict:
     El valor configurado no dice si el gate está en vigor: el corte denso
     solo aplica si ``min_dense_score > 0`` (``retrieval.py``) y el gate de
     rerank solo si hay modelo de reranker (guarda #7935 en ``/query``).
-    En prod el compose fija ``MIN_DENSE_SCORE=-0.12`` y
-    ``MIN_RERANK_SCORE=-0.0`` sin reranker: ambos gates inactivos, aunque
-    ``/status`` antes los mostraba como si aplicaran.
+    La política es la misma que en /query y la frontera unificada.
     """
     min_dense = float(getattr(s, "knowledge_rag_min_dense_score", 0.12))
     min_rerank = getattr(s, "knowledge_rag_min_rerank_score", None)
-    reranker = s.knowledge_rag_reranker_model or None
-    dense_active = min_dense > 0.0
-    rerank_active = min_rerank is not None and reranker is not None
+    reranker = (s.knowledge_rag_reranker_model or "").strip() or None
+    dense, rerank, _ = runtime.relevance_thresholds(s)
+    dense_active = dense is not None
+    rerank_active = rerank is not None
     return {
         "min_dense_score": min_dense,
         "min_rerank_score": min_rerank,
@@ -365,7 +339,7 @@ def _effective_gates(s) -> dict:
         "dense_gate_reason": (
             "dense cutoff applies: min_dense_score > 0"
             if dense_active
-            else "dense cutoff inactive: min_dense_score <= 0 applies no cutoff"
+            else "dense cutoff inactive: requires a finite positive min_dense_score"
         ),
         "rerank_gate_active": rerank_active,
         "rerank_gate_reason": (
@@ -374,7 +348,7 @@ def _effective_gates(s) -> dict:
             else (
                 "rerank gate inactive: no reranker model configured"
                 if reranker is None
-                else "rerank gate inactive: no min_rerank_score configured"
+                else "rerank gate inactive: requires a finite min_rerank_score"
             )
         ),
     }

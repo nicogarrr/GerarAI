@@ -411,11 +411,17 @@ def _default_knowledge_search(
     from app.core.config import get_settings
     from app.services.knowledge_rag import runtime
     from app.services.knowledge_rag.ingest import parent_resolver
-    from app.services.knowledge_rag.retrieval import DEFAULT_MIN_DENSE_SCORE, search_knowledge
+    from app.services.knowledge_rag.retrieval import search_knowledge
 
     settings = get_settings()
     if not settings.knowledge_rag_enabled:
         raise _KnowledgeDisabled("knowledge RAG apagado por kill-switch (KNOWLEDGE_RAG_ENABLED=false)")
+    try:
+        min_dense_score, min_rerank_score, rerank_gate_note = runtime.require_relevance_thresholds(settings)
+    except runtime.KnowledgeRelevanceUnavailable as exc:
+        raise _KnowledgeDegraded(str(exc)) from exc
+    if rerank_gate_note is not None:
+        logger.warning("knowledge-rag: %s", rerank_gate_note)
     # Fail-fast sin tocar el embedder: sin indice o con la coleccion vacia no
     # hay nada que recuperar y cargar e5-large (~2 GB) para devolver vacio es
     # un coste absurdo en tests y en despliegues sin corpus. La ingesta crea
@@ -463,18 +469,6 @@ def _default_knowledge_search(
     for variant in _translate_query(question, settings, cap_s=translation_cap):
         if variant.casefold() not in {v.casefold() for v in query_variants}:
             query_variants.append(variant)
-    min_dense_score = float(
-        getattr(settings, "knowledge_rag_min_dense_score", DEFAULT_MIN_DENSE_SCORE)
-    )
-    # Misma guarda que POST /query (#7887): un umbral de rerank sin modelo
-    # de reranker rechazaria TODOS los candidatos de la pata v2 del cerebro
-    # (sin modelo no hay rerank_score en ningun nodo). La ruta la cubre su
-    # propia guarda; esta pata llega a search_knowledge por camino directo,
-    # asi que aplica la misma regla aqui, en el unico sitio compartido.
-    min_rerank_score, rerank_gate_note = runtime.effective_min_rerank_score(settings)
-    if rerank_gate_note is not None:
-        logger.warning("knowledge-rag: %s", rerank_gate_note)
-
     def _run_with_session(session: Any):
         session.info["tenant_id"] = tenant_id
         resolver = (
