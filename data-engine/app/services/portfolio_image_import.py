@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, Position, Tenant, Transaction, WatchItem, WorkflowRun
 from app.services.extended_quote_service import extended_quote_service
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.core.local_date import local_today
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_ledger_service import PortfolioLedgerService
 from app.services.price_units import price_in_currency
 from app.valuation.currency import normalize_currency
@@ -159,7 +160,10 @@ async def review_rows(
     fx = PortfolioFXService()
     base = fx.base_currency(db)
     for item in reviewed:
-        rate = fx.rate(db, quote_currency=item["currency"], base_currency=base, as_of=date.today())
+        rate = fx.rate(
+            db, quote_currency=item["currency"], base_currency=base, as_of=local_today(),
+            max_age_days=MAX_FX_AGE_DAYS,
+        )
         item["value_base"] = str(Decimal(item["value_native"]) * rate) if rate and item["value_native"] else None
     total = sum(Decimal(item["value_base"]) for item in reviewed if item["value_base"])
     complete = all(item["value_base"] is not None for item in reviewed)
@@ -250,7 +254,7 @@ def confirm_review(db: Session, review_id: int, confirmed: bool) -> dict:
         balance.balance = Decimal(cash_row.amount)
         balance.settled_cash = Decimal(cash_row.amount)
         balance.source = "screenshot_confirmed"
-        balance.as_of = date.today()
+        balance.as_of = local_today()
         cash_imported += 1
     run.status = "succeeded"
     run.finished_at = datetime.now(UTC)
