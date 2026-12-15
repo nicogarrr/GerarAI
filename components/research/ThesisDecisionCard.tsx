@@ -90,7 +90,10 @@ export function ThesisDecisionCard({
     value != null && Number.isFinite(value) && value > 0 && isValidCurrencyCode(unit) ? fmt.formatMoney(value, unit) : fmt.na
   );
   const verifiedBasis = (basis: unknown) => basis === 'ordinary_share' || basis === 'adr';
-  const canonical = canonicalFairValue?.publishable && typeof canonicalFairValue.value === 'number'
+  // Canónico publicable pero antiguo no compite como valor actual: se
+  // cae al esperado de la tesis con su fecha (misma puerta stale que
+  // safetyMargin en el resto de la ficha).
+  const canonical = canonicalFairValue?.publishable && !canonicalFairValue.stale && typeof canonicalFairValue.value === 'number'
     && Number.isFinite(canonicalFairValue.value) && canonicalFairValue.value > 0 ? canonicalFairValue : null;
   const snapshot = thesis.decision_valuation;
   const expectedCurrency = canonical ? canonical.currency : snapshot?.currency;
@@ -132,20 +135,25 @@ export function ThesisDecisionCard({
   // valor esperado es el canónico) contradice la propia tarjeta. El margen
   // acompaña a ESE precio y a su fecha, nunca a un precio ausente.
   const price = live ? money(live.price, live.currency) : thesisPrice;
-  const margin = live ? liveMargin : thesisMargin;
+  // Margen N/D arriba y calculado en la nota de abajo era la
+  // contradicción MSFT: si el par vivo no es comparable (divisa/base),
+  // la celda muestra el margen fechado de la tesis con su rótulo, no
+  // un N/D que la propia tarjeta desmiente.
+  const marginIsThesisDated = !(live && liveMargin !== fmt.na);
+  const margin = live && liveMargin !== fmt.na ? liveMargin : thesisMargin;
   const priceLabel = live?.label ?? (snapshotDate
     ? t('research.thesisDecision.priceAtThesis', { date: snapshotDate })
     : t('research.thesisDecision.priceThesis'));
-  const marginLabel = live || !snapshotDate
-    ? t('research.thesisDecision.margin')
-    : t('research.thesisDecision.marginAtThesis', { date: snapshotDate });
-  const thesisSnapshotNote = live && snapshotDate && thesisPrice !== fmt.na
+  const marginLabel = marginIsThesisDated && snapshotDate
+    ? t('research.thesisDecision.marginAtThesis', { date: snapshotDate })
+    : t('research.thesisDecision.margin');
+  const thesisSnapshotNote = live && liveMargin !== fmt.na && snapshotDate && thesisPrice !== fmt.na
     ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMargin })
     : null;
   // «Precio incompleto» es un rating persistido al generar la tesis: si
   // hoy hay cotización verificada en la propia tarjeta, repetirlo dice
   // que falta un precio que está justo debajo. Se omite el badge.
-  const rating = thesis.rating === 'incomplete_price' && (live || thesisPrice !== fmt.na || canonical) ? null
+  const rating = thesis.rating === 'incomplete_price' && (live || thesisPrice !== fmt.na) ? null
     : thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
     : thesis.rating?.replaceAll('_', ' ') ?? null;
