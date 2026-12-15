@@ -10,7 +10,6 @@ import DeliveryChannelsPanel from '@/components/alerts/DeliveryChannelsPanel';
 import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
@@ -47,7 +46,6 @@ export default async function AlertsPage() {
                 <CalendarDays aria-hidden="true" className="size-4 shrink-0 text-teal-300" />
                 {ti('alerts.header.resultsLink')}
             </Link>
-            <JourneyHelpLink journey="alertas" label={ti('alerts.helpJourney')} />
         </div>
     );
 

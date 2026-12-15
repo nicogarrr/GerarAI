@@ -6,7 +6,6 @@ import { STRATEGY_CATALOG } from '@/components/proPicks/monthlyRebalance';
 import ProPicksTabs from '@/components/proPicks/ProPicksTabs';
 import ProPicksLoadError from '@/components/proPicks/ProPicksLoadError';
 import { InfoTip } from '@/components/ui/info-tip';
-import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
 import { AppError } from '@/lib/types/errors';
 import { isProPicksTab } from '@/lib/propicks/tabs';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -122,7 +121,6 @@ export default async function ProPicksPage({ searchParams }: PageProps) {
                     )}
                 </div>
                 <Link className="mt-1 inline-flex min-h-11 items-center text-sm text-blue-400 underline" href="/propicks/estrategias">{t('propicks.audit.title')}</Link>
-                <span className="ml-4"><JourneyHelpLink journey="propicks" label={t('propicks.helpJourney')} /></span>
             </div>
         );
     };
