@@ -25,6 +25,50 @@ export const RECOMMENDATIONS_TIMEOUT_SECONDS = RECOMMENDATIONS_TIMEOUT_MS / 1000
  */
 export const RECOMMENDATIONS_PAGE_TIMEOUT_MS = 50_000;
 export const RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS = RECOMMENDATIONS_PAGE_TIMEOUT_MS / 1000;
+
+/**
+ * Plazo del servidor para el ranking: vence ANTES que el esqueleto cliente
+ * (50 s) y sustituye el Suspense por el error visible con reintento aunque
+ * la hidratación del cliente esté atascada (el temporizador de
+ * TimedFallback necesita JS; este no). Cubre el peor caso legítimo
+ * (universo en frío ~17 s + lote 30 s) y corta lecturas del universo que
+ * se alargan página a página sin límite propio. La lectura subyacente no
+ * se cancela en el motor, pero el lote no se reintenta solo: solo el
+ * reintento manual del usuario relanza, ya con el error a la vista.
+ */
+export const RECOMMENDATIONS_SERVER_DEADLINE_MS = 48_000;
+
+/** Plazo del panel histórico: su Suspense no tiene esqueleto (fallback
+ *  nulo), así que sin plazo una lectura colgada era invisible para siempre. */
+export const RECOMMENDATIONS_HISTORY_DEADLINE_MS = 25_000;
+
+export type DeadlineOutcome<T> =
+  | { status: 'ok'; value: T }
+  | { status: 'timeout' }
+  | { status: 'error'; error: unknown };
+
+/** Ejecuta `work` con plazo duro: nunca rechaza y nunca espera de más. */
+export async function withRecommendationsDeadline<T>(
+  work: () => Promise<T>,
+  timeoutMs: number,
+): Promise<DeadlineOutcome<T>> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<DeadlineOutcome<T>>((resolve) => {
+    timer = setTimeout(() => resolve({ status: 'timeout' }), timeoutMs);
+  });
+  const attempt: Promise<DeadlineOutcome<T>> = Promise.resolve()
+    .then(work)
+    .then(
+      (value) => ({ status: 'ok' as const, value }),
+      (error: unknown) => ({ status: 'error' as const, error }),
+    );
+  try {
+    return await Promise.race([attempt, deadline]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 export interface RecommendationSource {
   kind: string;
   label: string;
@@ -74,6 +118,11 @@ export interface Recommendation {
     plausible?: boolean | null;
   } | null;
   price: number | null;
+  /** Fecha de sesión del precio si la API la declara (hoy el motor la
+   *  guarda pero no la serializa: ausente = no declarada, nunca inventada). */
+  price_as_of?: string | null;
+  /** Fecha de la tesis si la API la declara. */
+  thesis_as_of?: string | null;
   what: string;
   why: string[];
   risks: string[];
@@ -109,8 +158,13 @@ export function rankingItem(rec: Recommendation) {
           publishable: rec.fair_value.publishable,
           stale: rec.fair_value.stale,
           plausible: rec.fair_value.plausible ?? null,
+          // Fecha de sesión/valoración declarada: sin ella el potencial
+          // no se puede situar en el tiempo y la fila lo dice.
+          as_of: rec.fair_value.as_of ?? null,
         }
       : null,
+    price_as_of: rec.price_as_of ?? null,
+    thesis_as_of: rec.thesis_as_of ?? null,
   };
 }
 
@@ -152,28 +206,93 @@ export interface RecommendationHistory {
 }
 
 /**
+ * Banda de cordura del potencial (valor justo 0,2x-5x el precio): fuera de
+ * ella el porcentaje no es señal, es error del modelo, y no se publica.
+ */
+export const VALUATION_UPSIDE_BAND = { min: -0.8, max: 4 } as const;
+
+/**
+ * Curva de cordura upside -> puntos máximos de valoración, la misma del
+ * motor: el máximo (35) exige ~+100 % y un potencial extremo puntúa menos
+ * (+166 % -> 32, +187 % -> 31, +400 % -> 25), porque a esa distancia lo
+ * probable es error del modelo. Sin esta cota, una respuesta antigua o
+ * cacheada con 35/35 junto a +166/+187 % mandaba en el top.
+ */
+const VALUATION_POINT_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.8, 0], [-0.3, 0], [-0.15, 2], [-0.05, 6], [0, 9], [0.05, 13],
+  [0.15, 20], [0.3, 26], [0.5, 30], [0.75, 33], [1, 35], [1.66, 32],
+  [2.5, 29], [4, 25],
+];
+
+export function valuationPointsCap(upside: number | null | undefined): number {
+  if (upside === null || upside === undefined || !Number.isFinite(upside)) return 0;
+  if (upside < VALUATION_UPSIDE_BAND.min || upside > VALUATION_UPSIDE_BAND.max) return 0;
+  for (let i = 1; i < VALUATION_POINT_ANCHORS.length; i += 1) {
+    const [x1, y1] = VALUATION_POINT_ANCHORS[i];
+    if (upside <= x1) {
+      const [x0, y0] = VALUATION_POINT_ANCHORS[i - 1];
+      return Math.round(y0 + ((y1 - y0) * (upside - x0)) / (x1 - x0));
+    }
+  }
+  return VALUATION_POINT_ANCHORS[VALUATION_POINT_ANCHORS.length - 1][1];
+}
+
+/**
  * Puerta única de valoración (la misma del motor y del margen de la ficha):
- * solo un valor justo publicable explícito, vigente y plausible genera
+ * solo un valor justo publicable EXPLÍCITO, vigente EXPLÍCITO y plausible
+ * EXPLÍCITO, con potencial finito dentro de la banda de cordura, genera
  * potencial y puntos de valoración. Fail-closed ante respuestas antiguas o
- * cacheadas sin el campo: sin puerta no hay margen/potencial ni 35/35.
+ * cacheadas: plausible ausente/nulo, stale ausente o potencial ausente
+ * cierran la puerta (antes plausible nulo la dejaba abierta y un 35/35 con
+ * +166 % se pintaba junto a «no publicable» en otra superficie).
  */
 export function valuationDecisionGrade(
-  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value'>,
+  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value' | 'upside_pct'>,
 ): boolean {
   return (
-    rec.confidence_cap_reason !== 'not_publishable' &&
+    (rec.confidence_cap_reason === null || rec.confidence_cap_reason === undefined) &&
     rec.fair_value?.publishable === true &&
-    rec.fair_value.stale !== true &&
-    rec.fair_value.plausible !== false
+    rec.fair_value.stale === false &&
+    rec.fair_value.plausible === true &&
+    rec.upside_pct !== null &&
+    Number.isFinite(rec.upside_pct) &&
+    rec.upside_pct >= VALUATION_UPSIDE_BAND.min &&
+    rec.upside_pct <= VALUATION_UPSIDE_BAND.max
   );
 }
 
+/** Puntos de valoración que de verdad cuentan: 0 tras la puerta cerrada y
+ *  acotados por la curva de cordura si el potencial es extremo. */
+export function cappedValuationPoints(rec: RankingItem): number {
+  if (!valuationDecisionGrade(rec)) return 0;
+  return Math.min(rec.score_components?.valoracion ?? 0, valuationPointsCap(rec.upside_pct));
+}
+
 /** Puntuación decisoria: sin los puntos de valoración tras la puerta
- *  cerrada (el motor ya no los suma; esto corrige respuestas antiguas). */
+ *  cerrada ni el exceso sobre la curva de cordura (el motor ya puntúa así;
+ *  esto corrige respuestas antiguas/cacheadas incoherentes). */
 export function decisionScore(rec: RankingItem): number | null {
   if (rec.score === null) return null;
-  if (valuationDecisionGrade(rec)) return rec.score;
-  return Math.max(0, rec.score - (rec.score_components?.valoracion ?? 0));
+  const excess = (rec.score_components?.valoracion ?? 0) - cappedValuationPoints(rec);
+  return Math.max(0, rec.score - Math.max(0, excess));
+}
+
+/**
+ * Veredicto coherente con la puerta y la puntuación decisoria: un
+ * «estudiar» de una respuesta antigua sin valor publicable/vigente/
+ * plausible, o que tras acotar la valoración cae bajo los umbrales del
+ * motor (puntuación >= 65, confianza >= 0,5, potencial >= 15 %), se lee
+ * como «vigilar» en conteos, embudo y fila. Investigación, no asesoramiento.
+ */
+export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
+  if (rec.verdict !== 'estudiar') return rec.verdict;
+  const holds =
+    valuationDecisionGrade(rec) &&
+    (decisionScore(rec) ?? -1) >= 65 &&
+    rec.confidence >= 0.5 &&
+    rec.upside_pct !== null &&
+    rec.upside_pct >= 0.15;
+  return holds ? 'estudiar' : 'vigilar';
 }
 
 export interface RecommendationFunnel {
@@ -195,8 +314,8 @@ export interface RecommendationFunnel {
  */
 export function recommendationFunnel(items: RankingItem[]): RecommendationFunnel {
   const publishable = items.filter((r) => r.fair_value?.publishable === true && r.confidence_cap_reason !== 'not_publishable');
-  const fresh = publishable.filter((r) => r.fair_value?.stale !== true);
-  const plausible = fresh.filter((r) => r.fair_value?.plausible !== false);
+  const fresh = publishable.filter((r) => r.fair_value?.stale === false);
+  const plausible = fresh.filter((r) => r.fair_value?.plausible === true);
   const upside = plausible.filter((r) => r.upside_pct !== null && r.upside_pct >= 0.15);
   const score = upside.filter((r) => (decisionScore(r) ?? -1) >= 65);
   const confidence = score.filter((r) => r.confidence >= 0.5);
@@ -208,6 +327,6 @@ export function recommendationFunnel(items: RankingItem[]): RecommendationFunnel
     upside: upside.length,
     score: score.length,
     confidence: confidence.length,
-    study: items.filter((r) => r.verdict === 'estudiar').length,
+    study: items.filter((r) => effectiveVerdict(r) === 'estudiar').length,
   };
 }
