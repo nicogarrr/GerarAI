@@ -13,8 +13,10 @@ from app.services.alertas_combinadas import (
 )
 
 
-def test_flag_apagado_por_defecto(monkeypatch):
+def test_flag_encendido_por_defecto(monkeypatch):
     monkeypatch.delenv("ALERTAS_COMBINADAS_ENABLED", raising=False)
+    assert enabled() is True
+    monkeypatch.setenv("ALERTAS_COMBINADAS_ENABLED", "false")
     assert enabled() is False
 
 

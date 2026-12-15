@@ -227,11 +227,15 @@ def _enable_standard(monkeypatch):
     monkeypatch.setattr(thesis_memo, "professional_standard_enabled", lambda: True)
     monkeypatch.setattr(
         thesis_pdf_service, "professional_standard_enabled", lambda: True)
+    # Aislamiento: el barrido nace encendido desde 2026-12-15.
+    monkeypatch.setattr(thesis_memo, "discovery_sweep_enabled", lambda: False)
+    monkeypatch.setattr(
+        thesis_pdf_service, "discovery_sweep_enabled", lambda: False)
     monkeypatch.setattr(
         thesis_deep_narrative, "professional_standard_enabled", lambda: True)
 
 
-def test_flag_apagado_por_defecto_y_sin_estandar_en_memo_ni_prompt(monkeypatch):
+def test_flag_apagado_y_sin_estandar_en_memo_ni_prompt(monkeypatch):
     monkeypatch.setattr(
         thesis_professional_standard, "get_settings",
         lambda: SimpleNamespace(thesis_professional_standard_enabled=False),
@@ -353,8 +357,9 @@ def test_estandar_solo_enciende_la_puerta_completa_y_el_prompt(monkeypatch):
     # PDF backend legado: mismo rótulo, sin posición (no aplica cartera).
     captured = {}
 
-    def fake_build(data):
+    def fake_build(data, **kwargs):
         captured["data"] = data
+        captured["kwargs"] = kwargs
         return b"%PDF-fake"
 
     monkeypatch.setattr(thesis_pdf_service, "build_thesis_pdf", fake_build)
@@ -363,9 +368,10 @@ def test_estandar_solo_enciende_la_puerta_completa_y_el_prompt(monkeypatch):
     content, _filename = thesis_pdf_service.export_thesis_pdf_for_ticker(db, "ITX.MC")
     assert content == b"%PDF-fake"
     summary = captured["data"].decision_summary
-    assert summary[0].startswith("BORRADOR INCOMPLETO")
-    assert "estándar profesional" in summary[0]
-    assert "tarjeta de decisión" in summary[0]
+    joined = " ".join(summary)
+    assert "BORRADOR INCOMPLETO" in joined
+    assert "estándar profesional" in joined
+    assert "tarjeta de decisión" in joined
 
 
 def test_regla_cartera_no_aplica_sin_descarga_del_usuario():

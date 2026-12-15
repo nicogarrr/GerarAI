@@ -47,7 +47,7 @@ logger = logging.getLogger(__name__)
 _OPERATORS = frozenset({">", "<", ">=", "<=", "==", "!="})
 
 _NUMERIC_RULE_TYPES = frozenset({"price_above", "price_below", "price_change"})
-# Reglas compuestas tras ALERTAS_COMBINADAS_ENABLED (apagado por defecto):
+# Reglas compuestas tras ALERTAS_COMBINADAS_ENABLED (encendido por defecto):
 # la condición completa viaja en condition["spec"] (sin migración).
 _COMPOUND_RULE_TYPES = frozenset({"ma_cross", "combined"})
 _PRICE_KINDS = frozenset({"market_price", "price_change_percent"})

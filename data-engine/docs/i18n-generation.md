@@ -1,7 +1,8 @@
 # i18n de generacion (carril B)
 
-Flag: `I18N_GENERATION_ENABLED` (defecto `false`). Con el flag apagado TODO es
-espanol byte a byte como antes; ningun cliente nota cambio.
+Flag: `I18N_GENERATION_ENABLED` (defecto `true` desde 2026-12-15). Sin
+cabecera ni preferencia guardada todo sigue en espanol; con el flag apagado
+(`=false`) TODO es espanol byte a byte como antes.
 
 ## Resolucion del idioma
 

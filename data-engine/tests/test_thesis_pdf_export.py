@@ -347,10 +347,12 @@ def test_thesis_pdf_citations_use_real_source_urls(env):
 
     res = client.get("/api/thesis/SAN.MC/pdf")
     assert res.status_code == 200
-    page1, page2 = _page_text(res.content)
-    full = page1 + page2
+    # Con las puertas de calidad/legibilidad encendidas por defecto
+    # (2026-12-15) las fuentes pueden caer mas alla de la pagina 2.
+    reader = PdfReader(io.BytesIO(res.content))
+    full = "".join(page.extract_text() or "" for page in reader.pages)
     assert "https://www.cnmv.es/doc/santander-iis-2025.pdf" in full
-    assert "FUENTES OFICIALES" in page1
+    assert "FUENTES OFICIALES" in " ".join(full.split())
 
 
 def test_portfolio_pdf_usd_positions_not_labelled_eur(env):

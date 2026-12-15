@@ -1,6 +1,6 @@
 """Retencion de error_events y sus cubos (coste 0, sin red).
 
-APAGADO por defecto (``error_events_retention_enabled``) y, al encenderlo, en
+ENCENDIDO por defecto (``error_events_retention_enabled``, 2026-12-15) pero en
 simulacro (``error_events_retention_dry_run`` True): cuenta lo que borraria y no
 borra nada hasta que el operador lo ponga en False.
 

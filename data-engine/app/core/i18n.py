@@ -1,15 +1,19 @@
 """Idioma de generación por petición (chat, tesis, narrativas, errores visibles).
 
-Regla de oro: con el flag ``I18N_GENERATION_ENABLED`` apagado (defecto) TODO se
+Regla de oro: con el flag ``I18N_GENERATION_ENABLED`` apagado TODO se
 genera en español, byte a byte como antes del i18n: mismos prompts, mismos
-validadores y mismos ``detail=`` de HTTPException. El flag solo abre la puerta
-a que UNA cabecera firmada fije el idioma de la petición.
+validadores y mismos ``detail=`` de HTTPException. Encendido por defecto
+desde 2026-12-15: sin cabecera ni preferencia guardada se sigue en español.
 
 Origen de la preferencia: el puente frontend -> data-engine reenvía la cookie
-``gerarai_locale`` como cabecera ``X-GerarAI-Language`` (es/en) dentro del
-mismo canal firmado HMAC que ya autentica tenant y usuario. Sin cabecera, o
-con un valor que no es es/en, la petición genera en español. No hay tercer
-idioma: ``SUPPORTED_LANGUAGES`` es cerrado a propósito.
+``gerarai_locale`` como cabecera ``X-GerarAI-Language`` (es/en) en la misma
+petición cuyo principal (tenant/usuario) va firmado HMAC. OJO verificado
+2026-12-15: la cabecera en sí NO entra en el payload HMAC (a diferencia de
+email/username, que llevan firma propia); el riesgo queda acotado porque el
+conjunto es cerrado (es/en, otro valor cae a es), la ruta exige principal
+autenticado y solo cambia el idioma de generación del propio tenant. Sin
+cabecera, o con un valor que no es es/en, la petición genera en español. No
+hay tercer idioma: ``SUPPORTED_LANGUAGES`` es cerrado a propósito.
 
 La preferencia vive en dos sitios a la vez, porque la generación corre en
 hilos y puentes donde el contextvar no siempre llega:

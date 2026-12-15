@@ -238,9 +238,9 @@ export type CompoundCondition =
     | { kind: 'combined'; logic: 'all' | 'any'; conditions: CompoundCondition[] };
 
 /**
- * Alta de alerta por cruce de medias o combinada. Solo se ofrece con
- * ALERTAS_COMBINADAS_ENABLED activado en el servidor; el backend responde 404
- * con el flag apagado y valida la condición completa (periodos, rangos y
+ * Alta de alerta por cruce de medias o combinada (encendida por defecto
+ * en el servidor); el backend responde 404 con el flag apagado y valida
+ * la condición completa (periodos, rangos y
  * número de subcondiciones) antes de guardarla.
  */
 export async function createCompoundAlertResult(input: {

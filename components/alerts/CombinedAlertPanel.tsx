@@ -3,9 +3,9 @@
 /**
  * Alta de alertas por cruce de medias y combinadas.
  *
- * Solo se monta con ALERTAS_COMBINADAS_ENABLED activado en el servidor (la
- * página de Alertas decide; con el flag apagado este panel no existe en
- * pantalla y el backend rechaza el alta). La explicación del mecanismo va
+ * Se monta siempre en Alertas (sin puerta env en la UI desde 2026-12-15;
+ * el motor nace encendido y, si se apaga en el servidor, el backend
+ * rechaza el alta). La explicación del mecanismo va
  * tras la viñeta (i) del título, como el resto de paneles.
  */
 

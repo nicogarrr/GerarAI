@@ -13,7 +13,7 @@ Reglas de veracidad:
   redistribución en ``None`` (no consta), no en ``True``.
 - La exportación es fail-closed: un campo cuyo origen es de uso personal,
   no comercial, de plan sin verificar o desconocido no se exporta cuando
-  la guarda está activa (flag ``DATA_LINEAGE_V2``, apagado por defecto
+  la guarda está activa (flag ``DATA_LINEAGE_V2``, encendido por defecto desde 2026-12-15
   porque bloquear campos cambia el contenido de la exportación anual;
   la superficie de lectura del linaje es visible sin flag).
 - El nivel de precio distingue cotización de mercado, precio derivado de

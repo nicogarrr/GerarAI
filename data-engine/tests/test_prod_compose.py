@@ -142,7 +142,7 @@ def test_scheduler_receives_retention_and_storage_configuration():
     Qdrant y RETENTION_* arrancaba degradado y no purgaba nada."""
     compose = _load_compose()
     env = _service_env(compose, "scheduler")
-    assert env.get("RETENTION_JOB_ENABLED") == "${RETENTION_JOB_ENABLED:-false}"
+    assert env.get("RETENTION_JOB_ENABLED") == "${RETENTION_JOB_ENABLED:-true}"  # dry-run por defecto
     assert env.get("RETENTION_DRY_RUN") == "${RETENTION_DRY_RUN:-true}"
     assert env.get("RETENTION_BATCH_LIMIT") == "${RETENTION_BATCH_LIMIT:-500}"
     assert env.get("FINANCIAL_DOCUMENT_RETENTION_DAYS") == (
@@ -412,26 +412,27 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         "DATA_LINEAGE_V2",
         "CURVA_PAPER_ENABLED",
         "OBJETIVOS_FIRE_ENABLED",
-    )
-    apagadas = (
+        # Encendidas por defecto en codigo y compose (2026-12-15).
         "VALUATION_ALERTS_ENABLED",
         "EARNINGS_ALERTS_ENABLED",
         "CNMV_OIR_INGESTION_ENABLED",
+        "I18N_GENERATION_ENABLED",
+        "ERROR_EVENTS_RETENTION_ENABLED",
+        "CRIPTO_ESCANER_ACTIVO",
+    )
+    apagadas = (
         "NEWS_RAG_ENABLED",
         "RAG_HYBRID_ENABLED",
         "RESEARCH_PRECOMPUTE_ENABLED",
-        "I18N_GENERATION_ENABLED",
         "THESIS_LEAN_SEAL_ENABLED",
         "THESIS_LEAN_GATE_ENABLED",
         "PUBLIC_DEALS_ENABLED",
         "PUBLIC_MARKET_DATA_ENABLED",
         "ERROR_WATCHER_ENABLED",
         "ERROR_WATCHER_AUTOFIX_ENABLED",
-        "ERROR_EVENTS_RETENTION_ENABLED",
         "NEW_ACCOUNT_QUOTA_ENABLED",
         "ANALYST_CONSENSUS_OPEN_TO_ALL",
         "CRIPTO_MARKET_OPEN_TO_ALL",
-        "CRIPTO_ESCANER_ACTIVO",
         "IBKR_DEDICATED_SYNC_ENABLED",
         "MCP_SOLO_LECTURA_ENABLED",
         "MCP_SOLO_LECTURA_CARTERA_ENABLED",
@@ -445,6 +446,10 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
             assert env.get(flag) == f"${{{flag}:-false}}", (service, flag)
         assert env.get("GERARAI_BDE_MACRO_ENABLED") == "${GERARAI_BDE_MACRO_ENABLED:-1}"
         assert env.get("GERARAI_INE_MACRO_ENABLED") == "${GERARAI_INE_MACRO_ENABLED:-1}"
+        # Alertas nuevas solo in_app y retencion de errores solo en simulacro.
+        assert env.get("VALUATION_ALERT_CHANNELS") == "${VALUATION_ALERT_CHANNELS:-in_app}"
+        assert env.get("EARNINGS_ALERT_CHANNELS") == "${EARNINGS_ALERT_CHANNELS:-in_app}"
+        assert env.get("ERROR_EVENTS_RETENTION_DRY_RUN") == "${ERROR_EVENTS_RETENTION_DRY_RUN:-true}"
         # Sin token/secreto propio, MCP y Asistenta siguen fail-closed.
         assert env.get("MCP_SOLO_LECTURA_TOKEN") == "${MCP_SOLO_LECTURA_TOKEN:-}"
         assert env.get("ASISTENTA_LECTURA_SECRET") == "${ASISTENTA_LECTURA_SECRET:-}"

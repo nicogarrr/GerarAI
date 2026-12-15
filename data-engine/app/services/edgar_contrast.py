@@ -22,7 +22,7 @@ metrica y MISMO cierre de periodo, la cifra oficial con el testigo:
 - testigo sin oficial -> ``una_sola_fuente_no_oficial``.
 
 La grabacion del testigo es ingesta nueva y va tras el flag
-``EDGAR_YAHOO_CONTRAST_ENABLED`` (apagado por defecto); el contraste de
+``EDGAR_YAHOO_CONTRAST_ENABLED`` (encendido por defecto desde 2026-12-15); el contraste de
 pares ya guardados (hechos Yahoo/FMP preexistentes) es lectura pura.
 
 Una sola via de contraste (ronda 13): la comparacion en si la hace

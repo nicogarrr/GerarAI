@@ -315,16 +315,19 @@ def test_no_followed_companies_and_utc_fallback(db):
     assert er._market_today(None, NOW) == NOW.date()
 
 
-def test_earnings_reminders_are_opt_in_by_default(monkeypatch):
+def test_earnings_reminders_on_by_default_in_app_only(monkeypatch):
     from pathlib import Path
 
     from app.core.config import Settings
 
     monkeypatch.delenv("EARNINGS_ALERTS_ENABLED", raising=False)
-    assert Settings(_env_file=None).earnings_alerts_enabled is False
+    monkeypatch.delenv("EARNINGS_ALERT_CHANNELS", raising=False)
+    settings = Settings(_env_file=None)
+    assert settings.earnings_alerts_enabled is True
+    assert settings.earnings_alert_channels == "in_app"
     example = Path(__file__).resolve().parents[2] / "docker.env.example"
-    assert "EARNINGS_ALERTS_ENABLED=false" in example.read_text()
-    assert "EARNINGS_ALERTS_ENABLED=true" not in example.read_text()
+    assert "EARNINGS_ALERTS_ENABLED=true" in example.read_text()
+    assert "EARNINGS_ALERT_CHANNELS=in_app\n" in example.read_text()
 
 
 def _english(db, monkeypatch):

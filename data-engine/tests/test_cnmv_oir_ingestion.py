@@ -40,8 +40,9 @@ def _filings():
     return parse_oir_results(FIXTURE.read_text(encoding="utf-8"))
 
 
-def test_flag_apagado_por_defecto():
-    assert Settings(_env_file=None).cnmv_oir_ingestion_enabled is False
+def test_flag_encendido_por_defecto(monkeypatch):
+    monkeypatch.delenv("CNMV_OIR_INGESTION_ENABLED", raising=False)
+    assert Settings(_env_file=None).cnmv_oir_ingestion_enabled is True
 
 
 def test_ingesta_fixture_solo_emisor_revisado_con_cita_exacta(db):

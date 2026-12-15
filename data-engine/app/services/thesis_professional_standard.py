@@ -17,7 +17,7 @@ Este módulo convierte ese benchmark en estándar del generador:
   directivos/gobierno. Sin esos bloques el documento es «borrador
   incompleto»: se declara, no se rellena.
 
-Tras flag apagado por defecto (``THESIS_PROFESSIONAL_STANDARD_ENABLED``):
+Tras flag encendido por defecto (``THESIS_PROFESSIONAL_STANDARD_ENABLED``, 2026-12-15):
 apagado, ningún consumidor cambia (ni memo, ni PDF, ni prompt).
 """
 

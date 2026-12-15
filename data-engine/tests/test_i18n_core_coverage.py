@@ -13,7 +13,9 @@ from app.core.config import get_settings
 
 @pytest.fixture(autouse=True)
 def _flag(monkeypatch):
-    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    # Encendido por defecto desde 2026-12-15: el estado apagado se pide
+    # explicito para probar que con =false todo vuelve a espanol.
+    monkeypatch.setenv("I18N_GENERATION_ENABLED", "false")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
@@ -29,11 +31,14 @@ def _req(value):
     return Request({"type": "http", "method": "GET", "path": "/", "headers": headers})
 
 
-def test_resolve_y_flag():
+def test_resolve_y_flag(monkeypatch):
     assert i18n.resolve_language(" EN_us ") == "en"
     assert i18n.resolve_language("fr") == "es"
     assert i18n.resolve_language(None) == "es"
     assert i18n.language_enabled() is False
+    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    get_settings.cache_clear()
+    assert i18n.language_enabled() is True  # defecto desde 2026-12-15
 
 
 def test_flag_apagado_todo_es_espanol():

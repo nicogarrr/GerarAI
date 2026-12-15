@@ -3,7 +3,7 @@
 Implementación propia sobre los cierres guardados: cruce solo en la sesión
 en que ocurre, combinadas «todas»/«alguna» sin anidar, sin sesiones
 suficientes no se juzga, y la misma evidencia (mismo cierre) no avisa dos
-veces. Con el flag apagado (defecto) ni se crean ni se evalúan.
+veces. Encendido por defecto desde 2026-12-15; con el flag apagado ni se crean ni se evalúan.
 """
 
 from datetime import date, timedelta
@@ -148,12 +148,15 @@ def test_describe_is_professional_spanish():
 
 # --- Motor ----------------------------------------------------------------
 
-def test_flag_off_by_default_blocks_create_and_evaluate(db, monkeypatch):
+def test_flag_off_blocks_create_and_evaluate(db, monkeypatch):
     settings = SimpleNamespace(
         alertas_combinadas_enabled=False, market_price_max_age_days=10,
         telegram_enabled=False, telegram_bot_token=None, telegram_chat_id=None,
     )
     monkeypatch.setattr(rule_module, "get_settings", lambda: settings)
+    import app.api.routes.alerts as alerts_route
+
+    monkeypatch.setattr(alerts_route, "get_settings", lambda: settings)
     with pytest.raises(HTTPException) as excinfo:
         _require_compound_alerts_enabled("combined")
     assert excinfo.value.status_code == 404

@@ -1,4 +1,4 @@
-"""Puerta de completitud del informe de tesis (tras flag apagado).
+"""Puerta de completitud del informe de tesis (encendida por defecto).
 
 Con el flag apagado el memo es idéntico al actual. Encendido, una versión
 sin bloques núcleo se rotula «borrador incompleto» con los faltantes y
@@ -134,14 +134,23 @@ def _db(*, markdown="# Tesis\n\n## 1. Resumen\nTexto.", sourced_claims=1,
 def _enable(monkeypatch):
     monkeypatch.setattr(thesis_memo, "completeness_gate_enabled", lambda: True)
     monkeypatch.setattr(thesis_pdf_service, "completeness_gate_enabled", lambda: True)
+    # Aislamiento: estandar profesional y barrido nacen encendidos desde
+    # 2026-12-15 y anadirian sus propios faltantes a este memo.
+    for module in (thesis_memo, thesis_pdf_service):
+        monkeypatch.setattr(module, "professional_standard_enabled", lambda: False)
+        monkeypatch.setattr(module, "discovery_sweep_enabled", lambda: False)
 
 
-def test_flag_apagado_por_defecto_y_memo_sin_puerta(monkeypatch):
+def test_flag_apagado_y_memo_sin_puerta(monkeypatch):
     monkeypatch.setattr(
         thesis_completeness, "get_settings",
         lambda: SimpleNamespace(thesis_completeness_gate_enabled=False),
     )
     assert thesis_completeness.completeness_gate_enabled() is False
+    for module in (thesis_memo, thesis_pdf_service):
+        monkeypatch.setattr(module, "completeness_gate_enabled", lambda: False)
+        monkeypatch.setattr(module, "professional_standard_enabled", lambda: False)
+        monkeypatch.setattr(module, "discovery_sweep_enabled", lambda: False)
     db, company, thesis = _db()
     memo = build_memo_markdown(
         db, company, thesis, include_position=True, pdf_metadata=True
@@ -232,8 +241,9 @@ def test_pdf_backend_incompleto_se_rotula(monkeypatch):
     db, company, thesis = _db()
     captured = {}
 
-    def fake_build(data):
+    def fake_build(data, **kwargs):
         captured["data"] = data
+        captured["kwargs"] = kwargs
         return b"%PDF-fake"
 
     monkeypatch.setattr(thesis_pdf_service, "build_thesis_pdf", fake_build)
@@ -243,6 +253,8 @@ def test_pdf_backend_incompleto_se_rotula(monkeypatch):
     content, _filename = thesis_pdf_service.export_thesis_pdf_for_ticker(db, "ITX.MC")
     assert content == b"%PDF-fake"
     summary = captured["data"].decision_summary
-    assert summary[0].startswith("BORRADOR INCOMPLETO")
-    assert "Finanzas" in summary[0]
-    assert "buscado en" in summary[0]
+    # Legibilidad (encendida por defecto) puede anteponer su propio rotulo.
+    joined = " ".join(summary)
+    assert "BORRADOR INCOMPLETO" in joined
+    assert "Finanzas" in joined
+    assert "buscado en" in joined

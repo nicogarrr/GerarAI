@@ -59,6 +59,30 @@ canal sigue sin validar, ver abajo) y equipo de expertos
 lo enciende con `=1` en la VM; su ejecución en vivo depende de la cuota
 LLM).
 
+## Encendidas por defecto en código (2026-12-15)
+
+Orden de Nicolás: los defaults de `data-engine/app/core/config.py` nacen
+encendidos (antes solo compose los encendía, y varios ni eso). Apagar sigue
+siendo una variable en la VM (`=false`).
+
+| Flag | Alcance seguro |
+|---|---|
+| `ALERTAS_COMBINADAS_ENABLED` | Motor + panel en `/alerts` sin puerta env en la UI |
+| `VALUATION_ALERTS_ENABLED` | Solo canal base `in_app` |
+| `EARNINGS_ALERTS_ENABLED` | Solo canal base `in_app` (sin correo por defecto) |
+| `DCA_ALERTS_ENABLED` + `DCA_ALERT_TRIMS` | Código encendido con recortes; canal base `in_app` |
+| `THESIS_WATCH_ENABLED`, `THESIS_CHANGE_CLOSED_ALERT_GUARD_ENABLED` | Hitos de tesis viva + dedup de avisos cerrados |
+| `WHATIF_AGGREGATE_DUPLICATE_POSITIONS_ENABLED`, `PORTFOLIO_SCOPE_DECLARATION_ENABLED`, `VALUATION_NEGATIVE_SCENARIO_ND_ENABLED` | Agregación/declaración de ámbito y escenarios negativos como N/D |
+| `THESIS_COMPLETENESS_GATE_ENABLED`, `THESIS_PROFESSIONAL_STANDARD_ENABLED`, `THESIS_DISCOVERY_SWEEP_ENABLED`, `THESIS_PDF_READABILITY_ENABLED` | Puertas de calidad/legibilidad de tesis (rotulan, no bloquean descarga) |
+| `I18N_GENERATION_ENABLED` | Cabecera `X-GerarAI-Language` es/en (conjunto cerrado, cae a es) en rutas privadas autenticadas; sin cabecera, preferencia del tenant o español |
+| `DATA_LINEAGE_V2`, `BRAIN_OFFICIAL_CLOSE_CONTRAST_ENABLED`, `EDGAR_YAHOO_CONTRAST_ENABLED` | Bloqueo de campos sin derechos en exportación y contrastes etiquetados |
+| `CNMV_PS_SURFACE_ENABLED`, `CNMV_OIR_INGESTION_ENABLED`, `SHORTS_WATCHLIST_REFRESH_ENABLED` | Superficie PS, ingesta OIR con pacer (1 GET/tenant/corrida) y refresco diario de cortos |
+| `CRIPTO_ESCANER_ACTIVO` | Solo tenant personal (fijado en el actor); `CRIPTO_MARKET_OPEN_TO_ALL` sigue `false` |
+| `RETENTION_JOB_ENABLED`, `ERROR_EVENTS_RETENTION_ENABLED` | Solo dry-run/simulacro: cuentan, no borran |
+
+Siguen apagadas a propósito: credenciales, licencias/derechos, cuota LLM,
+RAG sin ingesta, Lean sin toolchain, jobs SEC y analítica (tabla siguiente).
+
 ## Cableadas pero apagadas a propósito
 
 Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
@@ -67,8 +91,6 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 |---|---|
 | `MCP_SOLO_LECTURA_ENABLED` (+cartera) | Exige token propio ≥32 (`MCP_SOLO_LECTURA_TOKEN`) y tenant declarado para cartera. Sin token responde 503. |
 | `ASISTENTA_LECTURA_ENABLED` | Exige secretos espejo en Asistenta y chat vinculado confirmado. |
-| `VALUATION_ALERTS_ENABLED`, `EARNINGS_ALERTS_ENABLED` | Emiten alertas en-app (y correo en earnings) sin opt-in por usuario: riesgo de ruido masivo ya visto en Alertas. Encender tras triaje/opt-in. |
-| `CNMV_OIR_INGESTION_ENABLED` | Cuota de polling CNMV no acreditada y licencia desconocida (`private_use`, nunca corpus compartido). |
 | `NEWS_RAG_ENABLED` | Sin corpus ingerido: la colección `news_rag_v1` no existe; encender sin ingesta no responde. |
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |
 | `KNOWLEDGE_RAG_ENABLED` | El piloto no pasó precisión de citas ni abstención (ver `config.py`); además exige margen de memoria que el backend no tiene. |
@@ -82,12 +104,11 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `GERARAI_SOURCE_CONTRAST_ALERTS` | Persiste alertas de discrepancia: comportamiento nuevo, encender tras medir volumen. |
 | `CAVAAI_ENABLE_DEEP_PRICE_BACKFILL` | Backfill Yahoo de 2 años: riesgo ToS pendiente de decisión. |
 | `CAVAAI_ENABLE_STRATEGY_LAB` | Escritura del laboratorio de estrategias tras flag; lecturas ya abiertas. |
-| `ERROR_WATCHER_ENABLED`, `ERROR_WATCHER_AUTOFIX_ENABLED`, `ERROR_EVENTS_RETENTION_ENABLED`, `RETENTION_JOB_ENABLED` | Avisos por Telegram al propietario, autoarreglo y borrados: decisión operativa; la retención nace en simulacro. |
+| `ERROR_WATCHER_ENABLED`, `ERROR_WATCHER_AUTOFIX_ENABLED` | Avisos por Telegram al propietario y autoarreglo: decisión operativa. Las retenciones ya corren en simulacro (arriba); salir del dry-run sigue siendo decisión del operador. |
 | `NEW_ACCOUNT_QUOTA_ENABLED` + `ALLOW_AUTO_APPROVE` | Autoaprobación de cuentas: decisión de seguridad del dueño, se activan juntas. |
 | `ANALYST_CONSENSUS_OPEN_TO_ALL` | Licencia Finnhub gratuita de uso personal: solo con licencia comercial. |
-| `CRIPTO_MARKET_OPEN_TO_ALL`, `CRIPTO_ESCANER_ACTIVO` | Términos Kraken/Coinbase limitan la visualización a uso personal. |
+| `CRIPTO_MARKET_OPEN_TO_ALL` | Términos Kraken/Coinbase limitan la visualización a uso personal; el escáner corre solo para el tenant personal. |
 | `IBKR_DEDICATED_SYNC_ENABLED` | Exige consumidor dedicado y presupuesto de memoria medido; el token Flex es de una cuenta. |
-| `I18N_GENERATION_ENABLED` | Cambia prompts y validadores a es/en: falta QA de generación en inglés. |
 | `PRICING_PAGE_ENABLED` | Página de precios: exige parte comercial (pago, términos, SLA) aprobada. |
 | `NEXT_PUBLIC_ANALYTICS_AGGREGATE_ENABLED` + `ANALYTICS_AGGREGATE_ENABLED` | Analítica agregada sin IP/usuario y con opt-out, pero es decisión de privacidad. Cableada en build y servidor. |
 | `FREE_SOURCES_DBNOMICS_IMF_ENABLED` | Reuso comercial del FMI WEO pide permiso previo. BCE/Eurostat/BIS/Treasury/Frankfurter ya se activaron en la VM (P4). |

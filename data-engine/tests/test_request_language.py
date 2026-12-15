@@ -1,8 +1,9 @@
 """Plumbing de idioma por petición (app/core/i18n.py).
 
-Con el flag apagado (defecto) nada puede sacar la generación del español:
-ni la cabecera, ni el scope, ni db.info. Encendido, manda la cabecera
-firmada X-GerarAI-Language y todo lo demás cae a "es".
+Encendido por defecto desde 2026-12-15: manda la cabecera
+X-GerarAI-Language (es/en) y todo lo demás cae a "es". Con el flag apagado
+explícito nada puede sacar la generación del español: ni la cabecera, ni
+el scope, ni db.info.
 """
 
 from __future__ import annotations
@@ -25,7 +26,7 @@ from app.core.i18n import (
 
 @pytest.fixture(autouse=True)
 def _reset_language(monkeypatch):
-    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    monkeypatch.setenv("I18N_GENERATION_ENABLED", "false")
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
