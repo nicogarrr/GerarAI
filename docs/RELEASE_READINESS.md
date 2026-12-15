@@ -102,7 +102,9 @@ Nico valorar esos dos refuerzos; no presentar el escaneo como «sin activar».
       último commit de `main`. Agrega: Python dep parity, Frontend quality, Auth
       store smoke (Mongo), Backend lint (ruff + pyright), Backend quality (pytest),
       Evals, OpenAPI generated client drift, Postgres migration round trip, ARM64
-      smoke, Dependency audits, Research API E2E y Browser E2E.
+      smoke, Dependency audits, Research API E2E, Browser E2E y Dead code.
+      Solo cuenta como verde un conjunto no vacío de resultados `success`.
+      Un job obligatorio omitido (`skipped`) o sin resultado también bloquea.
 - [ ] En el mismo commit, también en verde: CodeQL, Coverage, Restore drill,
       Ingest precision evals, SBOM + escaneo de imágenes y (tras #2269) Gitleaks.
 - [ ] Sin tests intermitentes conocidos. El último visto en `main` (plazo total del
