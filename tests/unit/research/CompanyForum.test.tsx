@@ -109,7 +109,7 @@ describe('Foro por empresa', () => {
     forum.reportCompanyPost.mockResolvedValue(ok({ duplicate: true, hidden: false }));
     renderForum({ ...feed, posts: [reply], next_before: 9 });
     fireEvent.click(button('Ver comentarios anteriores'));
-    await screen.findByText('@norte', { selector: 'header span' });
+    await screen.findByRole('link', { name: '@norte' });
     expect(forum.getCompanyForum).toHaveBeenCalledWith('NVDA', 9, null);
     expect(screen.getAllByRole('article')).toHaveLength(2);
     fireEvent.click(button('Reportar'));

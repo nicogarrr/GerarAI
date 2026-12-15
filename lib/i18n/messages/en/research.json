@@ -3686,6 +3686,8 @@
     "bioLabel": "Bio (optional)",
     "profilePublic": "Public profile for members",
     "portfolioPublic": "Public portfolio (live symbols and weights)",
+    "shareCta": "Share my portfolio (symbols and weights, no amounts)",
+    "shareNote": "It starts private: you decide whether to open your profile and portfolio. Other members would only see symbols and weights in %, never amounts or quantities.",
     "save": "Save",
     "saved": "Saved. You can close it any time.",
     "unavailable": "The investor profile is not available right now.",
