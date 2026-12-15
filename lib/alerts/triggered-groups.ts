@@ -87,12 +87,25 @@ const OPPORTUNITY_PREFIXES = [
   'macro_reminder', 'entry_level', 'watchlist_digest',
 ];
 
-// Genérica de mercado / lifestyle / explicador sin hecho material de la
-// empresa: visible, pero no encabeza como crítica/alta (espejo reducido
-// de alert_triage._GENERIC_NEWS; el servidor sigue siendo la autoridad
-// del conteo, esto solo evita pintar la copia antigua como crítica).
-const GENERIC_NEWS = /\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b|\bstocks?\s+(?:to watch|making the biggest moves|in focus|to buy now)\b|\b(?:bolsa|mercado|ibex(?:\s?35)?)\s+(?:hoy|en directo|al cierre|a la apertura)\b|\b(?:valores|acciones)\s+(?:a seguir|a vigilar)\b|\b(?:best|top)\s+(?:stocks?|acciones)\s+(?:to buy|para comprar)\b|\bwhy\s+[^.]{0,60}\bstock\s+is\s+(?:rising|falling|up|down)\b|\bpor qu[eé]\s+(?:sube|baja|cae)\b[^.]{0,40}\bhoy\b|\b(?:horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|gift guide)\b/i;
-const MATERIAL_EVENT = /\b(?:earnings|revenue|guidance|merger|acquisition|bankruptcy|lawsuit|fda|approval|dividend|buyback|layoffs?|recall|resultados|ingresos|beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|dimite|contrato|multa)\b/i;
+// Genérica de mercado / lifestyle / suceso / explicador sin hecho
+// material de la empresa: visible, pero no encabeza como crítica/alta.
+// Espejo COMPLETO de alert_triage._GENERIC_NEWS/_MATERIAL_EVENT: el
+// espejo reducido dejaba pintar «Crítica» en Inicio/lista (copia
+// guardada) titulares que la campana ya contaba como media —«Dow
+// rises…», tragedia sin hecho, career advice, reseña de videojuego,
+// «qué saber de la bolsa»—, y badge y lista no cuadraban. El servidor
+// sigue siendo la autoridad del conteo; esto evita re-pintar la copia.
+const GENERIC_NEWS = /\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b|\bstocks?\s+(?:to watch|making the biggest moves|in focus)\b|\bwhat to know\b[^.]{0,60}\b(?:market|stocks?|wall street)\b|\b(?:dow|s&p(?:\s?500)?|nasdaq|ibex(?:\s?35)?|stocks?|shares?)\s+(?:rises?|rose|falls?|fell|closes?|closed|opens?|opened|edges?|slips?|gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b|\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos|career (?:advice|coach|tips|expert|change|pivot)|indispensable at work|work-life balance|salary negotiation|red carpet|alfombra roja|dating|relationship advice)\b|\b(?:review|rese[ñn]a|gameplay)\b[^.]{0,80}\b(?:game|videojuego|videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|movie|pel[ií]cula|restaurant|restaurante)\b|\b(?:dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|accident|fire|flood|earthquake|hurricane|tragedy|victims?|injured|stabbing|robbery|kidnapping|overdose|suicide|drowning|muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|atraco|secuestro|sobredosis|suicidio|ahogamiento)\b|\b(?:bolsa|mercado|wall street|ibex(?:\s?35)?)\s+(?:hoy|en directo|al cierre|a la apertura)\b|\b(?:cierre|apertura)\s+de\s+(?:la bolsa|wall street|los mercados?)\b|\b(?:valores|acciones)\s+(?:a seguir|a vigilar|que seguir)\b|\bqu[eé]\s+saber\b[^.]{0,60}\b(?:bolsa|mercado|acciones)\b|\b(?:best|top)\s+(?:stocks?|acciones)\s+(?:to buy|para comprar|now|ahora)\b|\bstocks?\s+to buy now\b|\bacciones\s+para comprar ahora\b|\bwhy\s+[^.]{0,60}\bstock\s+is\s+(?:rising|falling|up|down)\b|\bpor qu[eé]\s+(?:sube|baja|cae)\s+[^.]{0,40}\bhoy\b/i;
+const MATERIAL_EVENT = /\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|investigat\w*|resign\w*|appoint\w*|contract|resultados|ingresos|beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|dimite|dimisi[oó]n|nombramiento|contrato|multa|investigaci[oó]n|fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|inflaci[oó]n|aranceles|recesi[oó]n)\b/i;
+// La muerte de un directivo sí es hecho material (mismo criterio que
+// alert_triage._generic_news): no se degrada por la rama de suceso.
+const EXECUTIVE_DEATH = /\b(?:ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b/i;
+const DEATH = /\b(?:dies|died|death|muere|fallece)\b/i;
+
+function isGenericNews(headlineText: string): boolean {
+  if (!GENERIC_NEWS.test(headlineText) || MATERIAL_EVENT.test(headlineText)) return false;
+  return !(EXECUTIVE_DEATH.test(headlineText) && DEATH.test(headlineText));
+}
 
 function capMedium(severity: string): string {
   return severity === 'critical' || severity === 'high' ? 'medium' : severity;
@@ -136,8 +149,7 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
     return capMedium(item.severity);
   }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
-  if (triggeredFamily(item.alert_type) === 'news'
-    && GENERIC_NEWS.test(headlineText) && !MATERIAL_EVENT.test(headlineText)) {
+  if (triggeredFamily(item.alert_type) === 'news' && isGenericNews(headlineText)) {
     return capMedium(item.severity);
   }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
