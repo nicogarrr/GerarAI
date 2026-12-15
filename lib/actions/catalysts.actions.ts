@@ -3,6 +3,15 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
 
+/** Presupuesto del calendario: el backend acota /catalysts a ~12,5 s
+    (alcance 4 s + fuentes 8,5 s) y el esqueleto se declara vencido a los
+    15 s. Sin esto, el cliente esperaba 15 s + reintento de timeout
+    (1 s + 8 s = 24 s) duplicando el trabajo en el backend: esqueleto o
+    error pasados los 20 s y sin eventos. 14 s sin reintento declara el
+    fallo antes que el esqueleto y no apila una segunda ejecución. */
+const CALENDAR_TIMEOUT_MS = 14_000;
+const CALENDAR_REQUEST = { timeoutMs: CALENDAR_TIMEOUT_MS, retryOnTimeout: false } as const;
+
 export type CatalystType = 'earnings' | 'dividend_ex' | 'dividend_payment' | 'filing_deadline' | 'corporate_action';
 
 export type CatalystEvent = {
@@ -41,7 +50,7 @@ export async function getCatalystCalendar(options?: { desde?: string; hasta?: st
     if (options?.desde && isoDay.test(options.desde)) params.set('desde', options.desde);
     if (options?.hasta && isoDay.test(options.hasta)) params.set('hasta', options.hasta);
     const query = params.size > 0 ? `?${params.toString()}` : '';
-    return researchRequest<CatalystCalendar>(`/api/calendar/catalysts${query}`);
+    return researchRequest<CatalystCalendar>(`/api/calendar/catalysts${query}`, CALENDAR_REQUEST);
 }
 
 export type FollowedEarningsEvent = {
@@ -80,7 +89,7 @@ export async function getFollowedEarnings(options?: { desde?: string; hasta?: st
     if (options?.desde && isoDay.test(options.desde)) params.set('desde', options.desde);
     if (options?.hasta && isoDay.test(options.hasta)) params.set('hasta', options.hasta);
     const query = params.size > 0 ? `?${params.toString()}` : '';
-    return researchRequest<FollowedEarningsCalendar>(`/api/calendar/followed${query}`);
+    return researchRequest<FollowedEarningsCalendar>(`/api/calendar/followed${query}`, CALENDAR_REQUEST);
 }
 
 export type DividendCalendarEvent = {
@@ -113,7 +122,7 @@ export async function getDividendCalendar(options?: { desde?: string; hasta?: st
     if (options?.desde && isoDay.test(options.desde)) params.set('desde', options.desde);
     if (options?.hasta && isoDay.test(options.hasta)) params.set('hasta', options.hasta);
     const query = params.size > 0 ? `?${params.toString()}` : '';
-    return researchRequest<DividendCalendar>(`/api/calendar/dividends${query}`);
+    return researchRequest<DividendCalendar>(`/api/calendar/dividends${query}`, CALENDAR_REQUEST);
 }
 
 export type IpoEvent = {
@@ -146,5 +155,5 @@ export type IpoCalendar = {
 /** GET /api/calendar/ipos — salidas a bolsa US del mes en curso y el siguiente (NASDAQ público). */
 export async function getIpoCalendar(): Promise<IpoCalendar> {
     await requireAuthenticatedUser();
-    return researchRequest<IpoCalendar>('/api/calendar/ipos');
+    return researchRequest<IpoCalendar>('/api/calendar/ipos', CALENDAR_REQUEST);
 }
