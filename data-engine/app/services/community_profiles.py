@@ -18,6 +18,7 @@ replicarla a mano: nunca crea posiciones ni órdenes, automáticas o no.
 from __future__ import annotations
 
 import re
+import secrets
 from datetime import timedelta
 
 from sqlalchemy import delete, func, select, tuple_, update
@@ -117,18 +118,20 @@ def _park_stale_username_owner(db: Session, username: str,
     Ajustes. Sin esto, el nombre liberado seguiría resolviendo al perfil
     anterior (bio, cartera y tesis de otra persona bajo el nombre nuevo)
     y su nuevo titular no podría abrir perfil (409 eterno). La fila se
-    aparca con un nombre que nunca resuelve (``~id`` no pasa el formato)
+    aparca con un nombre aleatorio que nunca resuelve (``~`` no pasa el formato)
     conservando sus interruptores: cuando su titular vuelva firmando su
     nombre vigente, ``_sync_my_username`` lo restaura.
     """
     stale = db.scalar(
         select(CommunityProfile).where(CommunityProfile.username == username)
-        .execution_options(include_all_tenants=True))
+        .with_for_update(of=CommunityProfile)
+        .execution_options(include_all_tenants=True, populate_existing=True))
     if stale is None or (stale.tenant_id, stale.user_id) == (tenant_id, user_id):
         return
-    stale.username = f"~{stale.id}"
+    stale.username = "~" + secrets.token_urlsafe(12)
+    # Libera la clave única antes de asignarla en esta misma transacción.
+    db.flush([stale])
     _sync_author_username(db, stale.tenant_id, stale.user_id, stale.username, previous=username)
-    db.commit()
 
 
 def _sync_my_username(db: Session, tenant_id: int,
@@ -143,9 +146,10 @@ def _sync_my_username(db: Session, tenant_id: int,
     username = db.info.get("username")
     if row is None or not username or row.username == username:
         return row
-    _park_stale_username_owner(db, username, tenant_id, user_id)
     row.username = username
     try:
+        # Una lectura puede renovar el alias propio, pero nunca aparcar otra cuenta.
+        db.flush([row])
         _sync_author_username(db, tenant_id, user_id, username)
         db.commit()
     except IntegrityError:
@@ -169,7 +173,7 @@ def _public_profile(db: Session, username: str) -> CommunityProfile:
 
 def _settings(row: CommunityProfile | None, username: str | None) -> dict:
     return {
-        "username": row.username if row else username,
+        "username": row.username if row and not row.username.startswith("~") else username,
         "bio": row.bio if row else "",
         "profile_public": bool(row and row.profile_public),
         "portfolio_public": bool(row and row.portfolio_public),
@@ -206,16 +210,16 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     if _BIO_CONTACT_RE.search(bio):
         raise CommentError(
             422, "La descripción no puede llevar enlaces ni correos.")
-    _park_stale_username_owner(db, username, tenant_id, user_id)
-    row = _mine(db, tenant_id, user_id)
-    if row is None:
-        row = CommunityProfile(user_id=user_id, username=username)
-        db.add(row)
-    row.username = username
-    row.bio = bio
-    row.profile_public = bool(profile_public)
-    row.portfolio_public = bool(portfolio_public and profile_public)
     try:
+        _park_stale_username_owner(db, username, tenant_id, user_id)
+        row = _mine(db, tenant_id, user_id)
+        if row is None:
+            row = CommunityProfile(user_id=user_id, username=username)
+            db.add(row)
+        row.username = username
+        row.bio = bio
+        row.profile_public = bool(profile_public)
+        row.portfolio_public = bool(portfolio_public and profile_public)
         _sync_author_username(db, tenant_id, user_id, username)
         db.commit()
     except IntegrityError:
@@ -389,7 +393,8 @@ def discover(db: Session) -> dict:
     _sync_my_username(db, tenant_id, user_id)
     rows = db.scalars(
         select(CommunityProfile).where(
-            CommunityProfile.profile_public.is_(True))
+            CommunityProfile.profile_public.is_(True),
+            CommunityProfile.username.not_like("~%"))
         # Por alta, no por edición: guardar la bio cada hora no debe
         # mantener un perfil clavado arriba del descubrimiento (spam).
         .order_by(CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
@@ -423,7 +428,7 @@ def following(db: Session) -> dict:
         .execution_options(include_all_tenants=True)).all()
     by_pair = {(row.tenant_id, row.user_id): row for row in rows}
     aliases = _latest_comment_aliases(db, pairs - by_pair.keys())
-    public_profiles = {pair: row for pair, row in by_pair.items() if row.profile_public}
+    public_profiles = {pair: row for pair, row in by_pair.items() if row.profile_public and not row.username.startswith("~")}
     followers = _follower_counts(db, set(public_profiles) | aliases.keys())
     profiles = [_summary(row, own_pair=(tenant_id, user_id), followed=pairs,
                          followers=followers) for row in public_profiles.values()]
