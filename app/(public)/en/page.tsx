@@ -44,19 +44,19 @@ const CATEGORIES = [
     },
     {
         title: 'Portfolio, watchlist & alerts',
-        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking and alerts inside the app that reopen only on new evidence; no external alert channel is configured yet.',
+        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking and alerts inside the app that reopen only on new evidence.',
     },
     {
         title: 'News & filings, tied to your theses',
         body: 'Filings (SEC/EDGAR and other public sources) and news are woven into the company page and the thesis milestones, with source and date on each item.',
     },
     {
-        title: 'Brain powered by Gemini, with citations',
-        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open. The Brain uses Gemini as the platform provider, and when its quota runs out it says so clearly.',
+        title: 'Brain with citations',
+        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open and check.',
     },
     {
         title: 'Thesis community',
-        body: 'Upload your thesis as private, public or paid (the paid option is prepared, with no charges yet). Adopt other authors\' theses into your Brain, create your own copy, comment, like and follow authors.',
+        body: 'Upload your thesis and choose whether it is private or public. Adopt other authors\' theses into your Brain, create your own copy, comment, like and follow authors.',
     },
     {
         title: 'Public portfolio and detail levels',
@@ -64,7 +64,7 @@ const CATEGORIES = [
     },
     {
         title: 'API, MCP and CLI',
-        body: 'A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a terminal CLI available from the repository; it is not on npm yet.',
+        body: 'A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a terminal CLI that installs from the repository.',
     },
 ] as const;
 
