@@ -27,7 +27,9 @@ const BLOCKER_LABEL_KEYS: Record<string, TranslationKey> = {
 
 export function blockerLabel(id: string, locale: 'es' | 'en' = 'es'): string {
   const key = BLOCKER_LABEL_KEYS[id];
-  return key ? createTranslator(locale)(key) : id;
+  // Un bloqueo nuevo del motor se declara en genérico, nunca con su id crudo.
+  return key ? createTranslator(locale)(key)
+    : createTranslator(locale)('research.valuationText.blockers.unknown');
 }
 
 /** Procedencia del WACC usado por el motor (resolve_rates del backend). */
@@ -40,7 +42,7 @@ export function waccSourceLabel(source: string | null | undefined, locale: Local
     case 'declared_input': return t('research.valuationText.waccSource.declared_input');
     case 'tag_default': return t('research.valuationText.waccSource.tag_default');
     case 'market_cap_band': return t('research.valuationText.waccSource.market_cap_band');
-    default: return source;
+    default: return null; // procedencia desconocida: se omite, no se pinta el enum
   }
 }
 
