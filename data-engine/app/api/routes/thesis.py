@@ -879,7 +879,7 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
                     "base_value": _as_float(version.base_value),
                     "bull_value": _as_float(version.bull_value),
                     "current_price": _as_float(version.current_price),
-                    "margin_of_safety": _as_float(version.margin_of_safety),
+                    "margin_of_safety": _guarded_history_margin(version),
                     "currency": company.currency,
                     "valuation_basis": version.valuation_basis,
                     "withheld_reason": reason,
@@ -905,6 +905,14 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
 
 def _as_float(value) -> float | None:
     return float(value) if value is not None else None
+
+
+def _guarded_history_margin(version) -> float | None:
+    """Margen del historial: fuera de banda 0,2x-5x no sale la cifra cruda."""
+    from app.valuation.margin_convention import guarded_stored_margin
+
+    margin, _reason = guarded_stored_margin(_as_float(version.margin_of_safety))
+    return margin
 
 
 def _pct_change(old, new) -> float | None:

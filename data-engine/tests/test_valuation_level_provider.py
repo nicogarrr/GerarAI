@@ -165,3 +165,10 @@ def test_plausibility_band_matches_engine_band() -> None:
     from app.valuation.normalized_fcf import PLAUSIBILITY_BAND as ENGINE_BAND
 
     assert PLAUSIBILITY_BAND == ENGINE_BAND
+
+
+@pytest.mark.parametrize('value', [10.0, 600.0])
+def test_extreme_ratio_does_not_generate_a_valuation_level(value):
+    assert margin_of_safety(value, 100.0) is None
+    reading = ValuationLevelProvider(load_snapshot=lambda _: _snap(fair_value=value, price=100.0), today=D).read('uber')
+    assert reading is None
