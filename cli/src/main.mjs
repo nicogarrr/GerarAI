@@ -3,7 +3,7 @@ import { CliError, createClient } from './client.mjs';
 import { COMMANDS, SilentExit } from './commands.mjs';
 import { loadConfig, trimSlash } from './config.mjs';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.2.0';
 
 export const HELP = `gerarai ${VERSION} — CLI de GerarAI (https://gerarai.es)
 
@@ -12,20 +12,22 @@ Uso: gerarai <comando> [argumentos] [--json] [--base-url <url>] [--timeout <s>]
 Cuenta y configuración
   login [--email <correo>]      Inicia sesión (contraseña por terminal oculta)
   logout                        Cierra sesión y borra la cookie guardada
-  whoami                        Usuario de la sesión activa
-  key set <clave>|show|clear    API key (se envía como Bearer; ver README)
+  whoami                        Sesión activa o, con API key, clave y scopes
+  key set <clave>|show|clear    API key de Ajustes → Conexiones → API pública
   config show                   Configuración efectiva (~/.config/gerarai)
   config set base-url <url>     Cambia la URL base (defecto https://gerarai.es)
   doctor                        Salud del servidor, backend y sesión
 
-Datos (requieren sesión)
-  search [texto] [--limit N]    Populares + cartera + watchlist, filtrados
+Datos (API key o sesión)
+  search [texto] [--limit N]    Catálogo de empresas (con clave) o populares
   company <ticker>              Cotización extendida + resumen de valoración
   valuation <ticker...>         Resúmenes de valoración
   compare <ticker> <ticker...>  Valoración lado a lado
   thesis <ticker> [--out f.md]  Memo de tesis publicado (Markdown)
   moat [ticker] [--sector S] [--min-confidence N] [--limit N] [--csv]
   screener [--sector S] [--min-confidence N] [--min-score N] [--sort campo] [--limit N]
+  screens [--limit N]           Tus screeners guardados (API key, screener:read)
+  screen <id> [--limit N]       Resultados de un screener guardado
   news <ticker> [--days 1-30]   Novedades de la empresa
   watchlist [--limit N]         Tu watchlist
   portfolio                     Resumen de tu cartera
@@ -38,7 +40,8 @@ Ejemplos:
   gerarai valuation NVDA MSFT --json
   gerarai compare NVDA MSFT GOOGL
   gerarai thesis NVDA --out tesis-nvda.md
-  gerarai screener --sector Technology --limit 10`;
+  gerarai screener --sector Technology --limit 10
+  gerarai screens && gerarai screen 1 --limit 20`
 
 /** Separa argumentos posicionales y flags --nombre [valor]. */
 export function parseArgs(argv) {
