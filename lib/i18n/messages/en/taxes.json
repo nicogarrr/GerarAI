@@ -219,6 +219,7 @@
     "checkFxMissing": "Missing rates for: {tickers}",
     "checkManualReview": "Pending manual review",
     "checkManualReviewIssues": "Needs review ({count} items)",
+    "checkManualReviewNoCount": "Needs review (see the year detail)",
     "checkInconsistentCash": "Inconsistent cash",
     "checkZeroCostBuys": "Zero-cost purchases",
     "checkOverSell": "Uncovered sales / unknown cost",
