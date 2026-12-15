@@ -59,6 +59,7 @@
     "capWideRange": "the scenario range is very wide",
     "capModelWarnings": "the valuation model declares warnings",
     "capEstimatedInputs": "some inputs are estimated",
+    "capUnknown": "confidence is capped for a reason that is not detailed",
     "coverage": "{present} of {total} data blocks",
     "coverageUnavailable": "Data coverage not available in this response",
     "fairValueAsOf": "Fair value as of {date}",
@@ -90,6 +91,8 @@
     "blockerConfidence": "Why it does not reach \u201cstudy\u201d: data coverage is below 50%, so blocks are missing to trust the verdict.",
     "blockerModelDiscrepancy": "Why it does not reach \u201cstudy\u201d: the models disagree, the canonical figure falls outside its own scenario range. Next step: open the company page and check which model rules before prioritising it.",
     "blockerIncoherent": "This row\u2019s data does not add up, so it is not presented as an opportunity. Next step: open the company page and check it.",
+    "blockerNoFairValue": "Why it does not reach \u201cstudy\u201d: there is no fair value calculated for this company yet. Next step: open the company page and generate or review the thesis.",
+    "blockerCurrencyMismatch": "Why it does not reach \u201cstudy\u201d: fair value and price are in non-comparable currencies, so the upside is not reliable. Next step: open the company page and check the valuation currency.",
     "qualityCompleteness": "Signal quality {quality}/100 · Completeness {completeness}/100 (data present, not a success probability)"
   },
   "scoreBlocks": {

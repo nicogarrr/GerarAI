@@ -41,6 +41,7 @@
     "fxRates": "Exchange rates used",
     "valuationDatesDiffer": "Valuation dates",
     "valuationHold": "Valuation on hold",
+    "portfolioScope": "Scope of the total",
     "grossExposureNet": "Gross exposure on net worth",
     "debtPctNet": "Debt on net worth",
     "top1WeightNet": "Largest position on net worth",

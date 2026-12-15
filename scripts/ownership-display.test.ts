@@ -49,3 +49,15 @@ test('ficha-4: ningún panel pinta las limitaciones del 13F en crudo (inglés)',
   const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
   assert.match(page, /ownershipLimitations\(holders\.limitations\)/);
 });
+
+// @ts-expect-error TS5097: ejecución directa con Node.
+import { holdingClassLabel } from '../lib/ownership-display.ts';
+
+test('clase SEC: FP/P se traducen y un código corto desconocido no se pinta crudo', () => {
+  assert.equal(holdingClassLabel('FP;P'), 'Preferentes');
+  assert.equal(holdingClassLabel('FP;P', 'en'), 'Preferred');
+  assert.equal(holdingClassLabel('P'), 'Preferentes');
+  assert.equal(holdingClassLabel('XYZ'), 'Clase declarada en el filing');
+  assert.equal(holdingClassLabel('CL A'), 'Clase A');
+  assert.equal(holdingClassLabel(''), null);
+});

@@ -2836,6 +2836,7 @@
       "consensusUnreconciled": "the valuation is more than 35 % away from analyst consensus and the gap is not reconciled item by item",
       "materialDriverUntreated": "a signed, material value driver has no treatment in the model",
       "driverInventoryUnverified": "the value-driver inventory could not be verified",
+      "unknown": "a reason recorded by the valuation engine",
       "declaredInputDefault": "the projection uses a default declared assumption without a source",
       "inferredSectorInput": "the valuation uses an inferred sector input (with sources), not a reported fact: indicative result",
       "sectorEngineFallback": "the main engine gave no publishable figure and the value is a peer-multiples fallback",

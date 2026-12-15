@@ -2836,6 +2836,7 @@
       "consensusUnreconciled": "la valoración se aleja más del 35 % del consenso de analistas y la diferencia no está conciliada dato a dato",
       "materialDriverUntreated": "hay un impulsor de valor firmado y material sin tratamiento en el modelo",
       "driverInventoryUnverified": "no se pudo verificar el inventario de impulsores de valor",
+      "unknown": "un motivo registrado por el motor de valoración",
       "declaredInputDefault": "la proyección usa un supuesto por defecto declarado, sin fuente",
       "inferredSectorInput": "la valoración usa un input sectorial inferido (con fuentes), no un dato reportado: resultado orientativo",
       "sectorEngineFallback": "el motor principal no dio cifra publicable y el valor es un respaldo por múltiplos de comparables",

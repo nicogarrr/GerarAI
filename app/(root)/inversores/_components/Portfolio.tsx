@@ -229,7 +229,7 @@ export async function Portfolio({
                   {row.ticker ? ` · ${row.ticker}` : ""}
                 </h3>
                 <span className="text-xs text-gray-500">
-                  {row.source_form} · {holdingClassLabel(row.title_of_class, locale) ?? row.title_of_class}
+                  {row.source_form}{holdingClassLabel(row.title_of_class, locale) ? ` · ${holdingClassLabel(row.title_of_class, locale)}` : ''}
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
