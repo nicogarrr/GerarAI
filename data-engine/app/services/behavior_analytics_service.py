@@ -26,7 +26,6 @@ from app.models.entities import Company, DecisionJournalEntry
 from app.services.sim_vs_real_service import (
     COHORT_REAL,
     TradeEvent,
-    real_event_from_row,
 )
 
 #: Mínimo de operaciones por lado para publicar un patrón; por debajo se
