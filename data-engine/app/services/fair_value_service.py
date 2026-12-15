@@ -30,7 +30,7 @@ justo, 2026-10-30):
   La lectura sale «Sin valor justo» con la razon. Las valoraciones
   ``final`` (publicables) no caducan por esta regla.
 * Cuarentena general de extremos no publicables: un orientativo fuera de
-  la banda de plausibilidad 0,2x-5x (``plausibility_warning`` del motor)
+  la banda de plausibilidad 0,2x-5x frente al precio de la misma corrida
   no se sirve como cifra en ninguna superficie, ni etiquetado: sale
   «Sin valor justo» con el motivo de cuarentena y sin rango ni ratio.
   Dentro de banda el orientativo sigue visible etiquetado; el extremo
@@ -56,6 +56,7 @@ from app.schemas.api import VALUATION_WITHHELD_REASON, valuation_uses_inferred_i
 from app.services.date_format import readable_date
 from app.services.decision_valuation_units import listed_basis, positive_value, value_currency
 from app.services.thesis_publication_gate import thesis_withheld_reasons
+from app.valuation.margin_convention import FAIR_VALUE_RATIO_BAND, REASON_RATIO_OUT_OF_BAND, guarded_upside
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +150,7 @@ def _extreme_nonpublishable(candidate: Candidate) -> bool:
     ratio = candidate.plausibility_warning.get("ratio_to_price")
     if isinstance(ratio, bool) or not isinstance(ratio, (int, float)):
         return True
-    return not (math.isfinite(ratio) and 0.2 * (1 - 1e-9) <= ratio <= 5 * (1 + 1e-9))
+    return not math.isfinite(ratio) or guarded_upside(ratio, 1)[1] == REASON_RATIO_OUT_OF_BAND
 
 
 def _quarantine_reading(candidate: Candidate) -> dict:
@@ -807,9 +808,35 @@ def _plausibility_warning(payload: object) -> dict | None:
     if isinstance(ratio, (int, float)) and not isinstance(ratio, bool) and math.isfinite(ratio):
         out["ratio_to_price"] = float(ratio)
     band = warning.get("band")
-    if isinstance(band, (list, tuple)) and len(band) == 2:
+    if (isinstance(band, (list, tuple)) and len(band) == 2
+            and all(isinstance(x, (int, float)) and math.isfinite(x) for x in band)):
         out["band"] = [float(band[0]), float(band[1])]
     return out
+
+
+def _engine_plausibility_warning(payload: dict, listed_value: float) -> dict | None:
+    """Compare the canonical listed value to its own run's comparable price.
+
+    ValuationService converts comparable amounts to listing currency and
+    clears current_price when it cannot compare them. Never substitute a newer
+    quote or use the raw ordinary-share value for an ADR.
+    """
+    legacy = _plausibility_warning(payload)
+    raw_price = payload.get("current_price")
+    price = None if isinstance(raw_price, bool) else _positive(raw_price)
+    if price is None:
+        return legacy
+    if guarded_upside(listed_value, price)[1] != REASON_RATIO_OUT_OF_BAND:
+        return None
+    ratio = listed_value / price
+    warning = {
+        "code": "fair_value_far_from_price",
+        "band": list(FAIR_VALUE_RATIO_BAND),
+        "message_es": "El valor del motor está fuera de la banda 0,2x–5x frente al precio.",
+    }
+    if math.isfinite(ratio):
+        warning["ratio_to_price"] = ratio
+    return warning
 
 
 def _method_label(payload: object) -> str | None:
@@ -1091,7 +1118,7 @@ def persisted_engine_readings(
             estimated_inputs=_estimated_inputs(payload),
             method_label=_method_label(payload),
             warnings=_engine_warnings(payload),
-            plausibility_warning=_plausibility_warning(payload),
+            plausibility_warning=_engine_plausibility_warning(payload, value),
             **_candidate_units(payload),
             **_scenario_range(payload, payload.get("bear_value"), payload.get("bull_value")),
         )
@@ -1355,7 +1382,7 @@ def resolve_fair_value(
                     as_of=_live_engine_as_of(result, today),
                     publishable=bool(result.get("publishable")),
                     warnings=_engine_warnings(result),
-                    plausibility_warning=_plausibility_warning(result),
+                    plausibility_warning=_engine_plausibility_warning(result, value),
                     **_candidate_units(result),
                     **_scenario_range(result, result.get("bear_value"), result.get("bull_value")),
                 )
