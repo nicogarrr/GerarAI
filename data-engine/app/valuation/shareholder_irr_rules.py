@@ -323,7 +323,13 @@ def sensitivity_axes(sp: StartingPoint, scen: ScenarioSet) -> tuple[list[float],
 
 def probabilities(choice: str | None) -> tuple[str, dict[str, float]]:
     key = choice if choice in PROBABILITY_SETS else DEFAULT_PROBABILITIES
-    return key, PROBABILITY_SETS[key]
+    probs = dict(PROBABILITY_SETS[key])  # copia: el juego pre-registrado no se muta
+    from app.valuation.guardrails import probability_sum_issue
+
+    issue = probability_sum_issue(probs.values())
+    if issue is not None:  # juego pre-registrado roto: fallar, no ponderar mal
+        raise ValueError(f"juego de probabilidades {key!r}: {issue}")
+    return key, probs
 
 
 __all__ = [
