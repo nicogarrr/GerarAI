@@ -22,6 +22,7 @@ import {
   type CommunityThesis,
 } from '@/lib/actions/community-theses.actions';
 import { getT } from '@/lib/i18n/server';
+import { investorProfileHref } from '@/components/research/InvestorProfilePanel';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
 const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
@@ -158,7 +159,7 @@ export async function CommunityTheses(
       {/* Alta plegada (mismo patron que SharedListsPanel): abierta era
           media pantalla movil antes de ver una sola tesis, y en Simple
           siete campos con jerga (visibilidad, precio) tapaban la lista. */}
-      <details className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 px-4 py-2" data-testid="community-theses-upload-details">
+      <details className="mt-4 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-2/40 px-4 py-2" data-testid="community-theses-upload-details" id="community-theses-upload">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
           {t('research.communityTheses.upload')}
         </summary>
@@ -224,19 +225,48 @@ export async function CommunityTheses(
           {t('research.communityTheses.unavailable')}
         </p>
       ) : theses.length === 0 ? (
-        <p className="mt-4 text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
+        <div className="mt-4" data-testid="community-theses-empty">
+          <p className="text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
+          <p className="mt-1 text-sm leading-6 text-gray-400">{t('research.communityTheses.emptyHint')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Link className={BUTTON} href="#community-theses-upload">
+              {t('research.communityTheses.upload')}
+            </Link>
+            <Link className={QUIET} href="/screener" prefetch={false}>
+              {t('research.communityTheses.emptyFindCompany')}
+            </Link>
+          </div>
+        </div>
       ) : (
         <ul className="mt-4 grid grid-cols-1 gap-3">
           {theses.map((thesis) => (
             <li className="rounded-xl border border-gray-800 bg-surface-2/40 p-4" key={thesis.id}>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <h3 className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{thesis.title}</h3>
-                {thesis.ticker ? <span className="text-sm font-medium text-teal-300">{thesis.ticker}</span> : null}
+                {thesis.ticker ? (
+                  <Link
+                    aria-label={t('research.communityTheses.debateTicker', { ticker: thesis.ticker })}
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                    href={`/research/${encodeURIComponent(thesis.ticker)}/foro`}
+                    prefetch={false}
+                  >
+                    {thesis.ticker}
+                  </Link>
+                ) : null}
                 <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
                   {thesis.mine
                     ? t('research.communityTheses.mine')
                     : thesis.author
-                      ? `@${thesis.author}`
+                      ? (
+                        <Link
+                          aria-label={t('research.communityTheses.viewAuthorProfile', { author: thesis.author })}
+                          className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200"
+                          href={investorProfileHref(thesis.author)}
+                          prefetch={false}
+                        >
+                          @{thesis.author}
+                        </Link>
+                      )
                       : ''}
                   {' · '}
                   {thesis.visibility === 'paid'
@@ -310,21 +340,31 @@ export async function CommunityTheses(
                 ) : null}
               </div>
 
-              {thesis.can_read_full ? (
-                <p className="mt-3">
+              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1">
+                {thesis.can_read_full ? (
                   <Link
                     className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
                     href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${thesis.id}#community-theses-title`}
                   >
                     {t('research.fichaReadFullThesis')}
                   </Link>
-                </p>
-              ) : null}
+                ) : null}
+                {selectedId !== thesis.id ? (
+                  <Link
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                    data-testid="community-thesis-comment-link"
+                    href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${thesis.id}#community-thesis-comments-${thesis.id}`}
+                  >
+                    {t('research.communityTheses.comment')}
+                    {thesis.comment_count ? ` (${thesis.comment_count})` : ''}
+                  </Link>
+                ) : null}
+              </p>
 
               {selected && selected.id === thesis.id ? readingView : null}
 
               {selectedId === thesis.id ? (
-              <div className="mt-4 border-t border-gray-800 pt-3">
+              <div className="mt-4 scroll-mt-32 border-t border-gray-800 pt-3" id={`community-thesis-comments-${thesis.id}`}>
                 <h4 className="text-sm font-semibold text-gray-200">
                   {t('research.communityTheses.comments')}
                 </h4>

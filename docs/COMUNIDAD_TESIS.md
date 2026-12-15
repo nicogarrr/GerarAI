@@ -43,3 +43,11 @@ API: `/api/community-theses` (feed, upload, detalle, visibilidad, nueva
 versión, adopt/sync/unadopt, checkout preparado, corrections/check,
 `{id}/comments`, `{id}/like`, `{id}/fork`, `notifications`).
 Migraciones `0189_comunidad_tesis` y `0192_comunidad_social`.
+- **Comunidad no vacía sin fingir actividad**: no se siembra contenido ni
+  se publica en nombre de nadie. El foro sin comentarios ofrece plantillas
+  que rellenan el borrador editable de quien entra; el feed de tesis enlaza
+  autor → perfil (seguir), ticker → foro (debatir) y «Comentar» desde la
+  lista; los vacíos llevan a subir la primera tesis (nace privada, pública
+  solo con opt-in) o a buscar una empresa; y con la comunidad tranquila se
+  ofrece lectura real ya existente (cartas de inversores, conceptos e
+  inversores referentes).
