@@ -2,6 +2,9 @@
  * Inputs inferidos: el formato lo manda la unidad declarada, nunca la clave ni la magnitud.
  * Ejecución: node --experimental-strip-types --test scripts/provenance-format-guard.test.ts
  */
+// Los importes esperados van con ESPACIO NORMAL: formatMoney/formatPercent
+// pasan por visibleIntlSpaces (#9200), que convierte el NBSP de Intl a propósito.
+
 import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
@@ -19,9 +22,9 @@ describe("formatProvenanceValue", () => {
         assert.match(formatProvenanceValue(1.5, "%"), /^1,5\s?%$/)
     })
     it("importe en la divisa declarada (USD y no USD)", () => {
-        assert.equal(formatProvenanceValue(4869930000, "USD"), "4,87 mil M\u00a0US$")
-        assert.equal(formatProvenanceValue(14.4, "USD"), "14,40\u00a0US$")
-        assert.match(formatProvenanceValue(2500000000, "EUR"), /^2,50 mil M\u00a0€$/)
+        assert.equal(formatProvenanceValue(4869930000, "USD"), "4,87 mil M US$")
+        assert.equal(formatProvenanceValue(14.4, "USD"), "14,40 US$")
+        assert.match(formatProvenanceValue(2500000000, "EUR"), /^2,50 mil M €$/)
     })
     it("sin unidad declarada: número sin símbolo ni %, también para shares_* y penetration", () => {
         const shares = formatProvenanceValue(255982592, null)

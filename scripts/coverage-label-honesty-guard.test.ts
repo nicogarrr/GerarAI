@@ -37,7 +37,8 @@ describe('coverage label honesty guard (F147)', () => {
     it('el modelo usa publishable como puerta y nunca oculta la causa', () => {
         const src = readSource('components/research/FundamentalModelPanels.tsx');
         assert.ok(
-            src.includes("model.publishable ? '' : ti('research.model.notPublishableTag')") &&
+            // Forma vigente: `publishable` es variable local (modelIsPublishable(model)).
+            src.includes("publishable ? '' : ti('research.model.notPublishableTag')") &&
                 JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).model.notPublishableTag === ' · modelo no publicable',
             'la puerta de estado debe ser model.publishable (cubre missing_inputs, bloqueos y cobertura <60)',
         );

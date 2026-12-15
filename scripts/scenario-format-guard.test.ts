@@ -3,6 +3,9 @@
  * (ADR o divisa inválida) = sin cifra, nunca un número sin moneda.
  * Ejecución: node --experimental-strip-types --test scripts/scenario-format-guard.test.ts
  */
+// Los importes compactos (formatMoneyCompact -> formatMoney -> visibleIntlSpaces,
+// #9200) van con ESPACIO NORMAL; los pequeños salen directos de Intl (NBSP).
+
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
@@ -11,7 +14,8 @@ import { formatScenarioMoney, scenarioCurrency } from '../lib/research/scenario-
 describe('formato de escenarios', () => {
   it('USD en es-ES con la escala fija y su símbolo (Nico 29-oct-2026)', () => {
     const usd = scenarioCurrency('USD', null);
-    assert.equal(formatScenarioMoney(4.87e9, usd, 2), '4,87 mil M\u00a0US$');
+    assert.equal(formatScenarioMoney(4.87e9, usd, 2), '4,87 mil M US$');
+    // Los importes pequeños salen directos de Intl (sin visibleIntlSpaces): NBSP.
     assert.equal(formatScenarioMoney(2.5, usd, 2), '2,50\u00a0US$');
   });
   it('otra divisa de cotización conserva su código', () => {
