@@ -80,6 +80,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     // neto, también sin split del backend (caja neta negativa = deuda).
     const breakdown = netWorthBreakdown(summary);
     const asOf = portfolioAsOf({ ...summary, cashAsOf, positionsAsOf });
+    // Concentración sobre DOS bases: % de posiciones (donut) y % del
+    // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
+    // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.
+    const largestNetPct = largest && summary.totalValue > 0 ? (largest.value / summary.totalValue) * 100 : null;
+    const concentrationAlert = largest !== null && (largest.percentage >= 25 || (largestNetPct !== null && largestNetPct >= 50));
+    const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, {
             minimumFractionDigits: 2,
@@ -96,14 +102,20 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                     {nothingYet ? '—' : format(summary.totalValue)}
                 </p>
                 {!nothingYet ? (
-                    <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-net-worth-breakdown">
+                    <p className="mt-1 break-words text-sm font-medium text-gray-200" data-testid="portfolio-net-worth-breakdown">
                         {breakdown.hasDebt
-                            ? ti('portfolio.summary.netWorthWithDebt', {
+                            ? ti('portfolio.summary.reconciliationWithDebt', {
                                 equity: format(breakdown.equityValue),
                                 cash: format(breakdown.cashAssets),
                                 debt: format(breakdown.marginDebt),
+                                total: format(summary.totalValue),
                             })
-                            : ti('portfolio.summary.netWorth', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet) })}
+                            : ti('portfolio.summary.reconciliation', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet), total: format(summary.totalValue) })}
+                    </p>
+                ) : null}
+                {!nothingYet && !breakdown.reconciles ? (
+                    <p className="mt-1 break-words text-sm font-medium text-red-300" data-testid="portfolio-reconciliation-mismatch">
+                        {ti('portfolio.summary.reconciliationMismatch', { diff: format(reconciliationDiff) })}
                     </p>
                 ) : null}
                 {/* Una sola declaración de fecha para el total: foto única,
@@ -111,7 +123,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                     de caja o con fechas iguales no se decía nada y el
                     total se leía como foto de hoy. */}
                 {!nothingYet ? (
-                    <p className="mt-1 break-words text-sm text-gray-500" data-testid="portfolio-cash-positions-as-of">
+                    <p className={`mt-1 break-words text-sm ${asOf.kind === 'single' ? 'text-gray-500' : 'font-medium text-gray-200'}`} data-testid="portfolio-cash-positions-as-of">
                         {asOf.kind === 'mixed'
                             ? ti('portfolio.summary.cashPositionsAsOf', {
                                 cash: f.formatDate(asOf.cash),
@@ -173,6 +185,28 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                 </Suspense>
             </div>
         </section>
+        {concentrationAlert && largest ? (
+            <div role="alert" data-testid="portfolio-concentration-alert" className="mb-4 rounded-xl border border-red-500/40 bg-red-500/10 p-3 text-sm text-gray-100">
+                <p className="break-words">
+                    {largestNetPct !== null
+                        ? ti('portfolio.glance.concentrationAlert', {
+                            symbol: largest.symbol,
+                            pctPositions: f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 }),
+                            pctNet: f.formatPercent(largestNetPct, { fromRatio: false, digits: 1 }),
+                            shock: format(largest.value * 0.2),
+                            shockPct: f.formatPercent((largest.value * 0.2 / summary.totalValue) * 100, { fromRatio: false, digits: 1 }),
+                        })
+                        : ti('portfolio.glance.concentrationAlertNoNet', {
+                            symbol: largest.symbol,
+                            pctPositions: f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 }),
+                            shock: format(largest.value * 0.2),
+                        })}{' '}
+                    <Link href="/portfolio/riesgo" className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-2">
+                        {ti('portfolio.intelligence.concentrationAction')}
+                    </Link>
+                </p>
+            </div>
+        ) : null}
         {!nothingYet ? <div className="mb-4"><PortfolioBeginnerRamp /></div> : null}
         </>
     );
