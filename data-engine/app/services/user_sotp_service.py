@@ -23,6 +23,7 @@ from decimal import Decimal
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.core.local_date import local_today
 from app.data.sotp_examples import SOTP_EXAMPLES
 from app.models import Company, FinancialFact
 from app.models.declared_input_value import DeclaredInputValue
@@ -89,31 +90,27 @@ def _base_rate(db: Session, company: Company) -> dict:
 
 def convert_amount(db: Session, amount: float, from_currency: str, to_currency: str, as_of: date | None = None
                    ) -> tuple[float, str] | None:
-    """``amount`` en ``from_currency`` → ``to_currency`` con los tipos guardados (BCE; cruce por EUR si hace falta).
-    Devuelve (importe, cómo se convirtió) o None si no hay tipo."""
-    from app.services.portfolio_fx_service import PortfolioFXService
+    """``amount`` en ``from_currency`` → ``to_currency`` con la conversion
+    unica del repo (``resolve_fx``: tipos guardados BCE, ventana fresca de
+    7 dias, cruce por pivote y subunidades exactas). La fecha declarada es
+    la de la pata MAS ANTIGUA del cruce y el dia de referencia es el de
+    Madrid, como en Cartera/Mercados. None si no hay tipo fresco."""
+    from app.valuation.currency import canonical_currency_code, resolve_fx
 
-    src, dst = (from_currency or "").upper(), (to_currency or "").upper()
+    src = canonical_currency_code(from_currency or "")
+    dst = canonical_currency_code(to_currency or "")
     if not src or not dst:
         return None
     if src == dst:
         return amount, ""
-    day = as_of or datetime.now(UTC).date()
-    fx = PortfolioFXService()
-    legs = [(src, dst)] if fx.rate_with_provenance(db, quote_currency=src, base_currency=dst, as_of=day) else [
-        (src, "EUR"), ("EUR", dst)]
-    rate, dates = 1.0, []
-    for quote, base in legs:
-        found = fx.rate_with_provenance(db, quote_currency=quote, base_currency=base, as_of=day)
-        if not found:
-            return None
-        rate *= float(found["rate"])
-        if found.get("rate_date"):
-            dates.append(str(found["rate_date"]))
-    converted = amount * rate
-    when = max(dates) if dates else "N/D"
-    return converted, (f"{amount:,.2f} {src} × {rate:.4f} {dst}/{src} (tipo {', '.join(sorted({l[0] + '/' + l[1] for l in legs}))}"
-                       f" del {when}) = {converted:,.2f} {dst}")
+    quote = resolve_fx(db, src, dst, as_of or local_today())
+    if quote is None:
+        return None
+    converted = amount * quote.rate
+    when = quote.rate_date.isoformat() if quote.rate_date else "N/D"
+    source = f", {quote.source}" if quote.source else ""
+    return converted, (f"{amount:,.2f} {src} × {quote.rate:.4f} {dst}/{src} (tipo "
+                       f"{'/'.join(quote.path)} del {when}{source}) = {converted:,.2f} {dst}")
 
 
 def _price(db: Session, company: Company) -> tuple[float | None, str | None, str | None, str | None]:
