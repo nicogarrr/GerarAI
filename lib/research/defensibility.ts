@@ -14,7 +14,7 @@ export type DefensibilityCatalyst = {
 
 export type DefensibilityVerdict = 'strong' | 'partial' | 'weak';
 
-const INFERRED_SOURCES = new Set(['sec_filing_cadence', 'earnings_cadence', 'dividend_cadence']);
+const INFERRED_SOURCES = new Set(['sec_filing_cadence', 'financial_facts_filing_cadence', 'earnings_cadence', 'dividend_cadence']);
 
 export function isInferredCatalyst(catalyst: DefensibilityCatalyst): boolean {
     return catalyst.estimated === true || INFERRED_SOURCES.has(String(catalyst.source ?? ''));
