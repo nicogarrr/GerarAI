@@ -514,3 +514,35 @@ def test_mixed_valuation_bases_do_not_publish_comparable_weights(api, sessions):
     model = api("/api/community/lists", {"kind": "model", "title": "Mi cartera"})
     assert model.status_code == 422
     assert "divisas base" in model.json()["detail"]
+
+
+def test_copy_community_library_list_by_id_without_token(api, sessions):
+    _seed(api, sessions)
+    created = api("/api/community/lists", {
+        "kind": "model", "title": "Cartera modelo", "visibility": "community"})
+    assert created.status_code == 201, created.text
+    list_id = created.json()["id"]
+    # La biblioteca la muestra sin token; copiar por id añade sin duplicar.
+    library = api("/api/community/lists/community", actor="account-b",
+                  alias="norte").json()["lists"]
+    assert [row["id"] for row in library] == [list_id]
+    assert "token" not in library[0]
+    copied = api(f"/api/community/lists/{list_id}/copy", {},
+                 actor="account-b", alias="norte")
+    assert copied.status_code == 200, copied.text
+    assert copied.json() == {"added": 2, "already": 0, "title": "Cartera modelo"}
+    again = api(f"/api/community/lists/{list_id}/copy", {},
+                actor="account-b", alias="norte")
+    assert again.json() == {"added": 0, "already": 2, "title": "Cartera modelo"}
+    # Una lista de solo enlace no se copia por id: exige su token.
+    linked = api("/api/community/lists", {
+        "kind": "model", "title": "Solo enlace", "visibility": "link"})
+    assert linked.status_code == 201, linked.text
+    assert api(f"/api/community/lists/{linked.json()['id']}/copy", {},
+               actor="account-b", alias="norte").status_code == 404
+    # Revocada, tampoco; y un id inexistente da el mismo 404.
+    assert api(f"/api/community/lists/{list_id}/revoke", {}).status_code == 200
+    assert api(f"/api/community/lists/{list_id}/copy", {},
+               actor="account-b", alias="norte").status_code == 404
+    assert api("/api/community/lists/999999/copy", {},
+               actor="account-b", alias="norte").status_code == 404
