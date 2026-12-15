@@ -137,13 +137,19 @@ export function fairValueLabelText(label: string, locale: string = 'es'): string
 
 /** Distancia del precio al valor justo en % (positivo = margen al alza).
  *  Solo si ambas cifras están en la MISMA divisa; si no, null (no se mezclan
- *  divisas ni peniques/libras). */
+ *  divisas ni peniques/libras).
+ *
+ *  Solo con valor justo PUBLICABLE (misma regla que safetyMargin y
+ *  CanonicalFairValueInline): el orientativo del motor se enseña como cifra
+ *  etiquetada, pero su potencial derivado no es señal decisoria. Sin este
+ *  gate, Inicio pintaba «VJ +X % · orient.» y Oportunidades rankeaba por un
+ *  potencial que la ficha y la Watchlist ya retenían. */
 export function fairValueGapPercent(
     price: number | null | undefined,
     priceCurrency: string | null | undefined,
     fair: HoldingFairValue | null | undefined,
 ): number | null {
-    if (!fair || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
+    if (!fair || fair.publishable !== true || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
     // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Pasar a mayúsculas
     // igualaba 1.200 p con un valor justo de 15 £. El precio va a la unidad
     // mayor; un valor justo rotulado en una subunidad no se compara.
