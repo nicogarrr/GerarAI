@@ -441,6 +441,8 @@
         "volatilidad": "Volatilidad (VIX)",
         "vixRiesgo": "sube cuando crece la volatilidad",
         "actualizado": "Dato más reciente del proveedor: {time} (hora de Madrid)",
+        "sesion": "Sesión del {date} (hora de Madrid): solo entran los índices de esa sesión",
+        "otraSesion": "{count} índices de otra sesión quedan fuera de la mediana",
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
         "verMercados": "Ver todos los mercados"
     },
