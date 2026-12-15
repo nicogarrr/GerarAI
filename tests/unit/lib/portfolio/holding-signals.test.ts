@@ -116,3 +116,38 @@ describe('fairValueGapPercent', () => {
         expect(fairValueGapPercent(5, 'EUR', { ...fair, currency: null })).toBeNull();
     });
 });
+
+describe('banda de cordura del valor justo (plausibility_warning)', () => {
+    it('mapea el aviso del backend con ratio y banda; sin mensaje no se inventa', () => {
+        const out = mapFairValues({
+            items: {
+                BN: {
+                    value: 16.55, source: 'motor', label: 'Motor de valoración · valor esperado · fuera de banda de plausibilidad',
+                    currency: 'USD', publishable: true,
+                    plausibility_warning: { code: 'fair_value_far_from_price', message_es: 'Valor justo a 0,18x el precio', ratio_to_price: 0.18, band: [0.2, 5] },
+                },
+                BABA: { value: 200, source: 'motor', currency: 'USD', publishable: true, plausibility_warning: { ratio_to_price: 9 } },
+                ASTS: { value: 10, source: 'tesis', currency: 'USD', publishable: true, plausibility_warning: { message_es: '  fuera  ', ratio_to_price: 'x', band: [5, 0.2] } },
+            },
+        });
+        expect(out.BN.plausibilityWarning).toEqual({ message: 'Valor justo a 0,18x el precio', ratioToPrice: 0.18, band: [0.2, 5] });
+        expect(out.BABA.plausibilityWarning).toBeUndefined();
+        expect(out.ASTS.plausibilityWarning).toEqual({ message: 'fuera', ratioToPrice: null, band: null });
+    });
+
+    it('fuera de banda no publica potencial aunque el precio de pantalla caiga dentro', () => {
+        const fair: HoldingFairValue = {
+            value: 40, source: 'motor', label: 'Motor', asOf: null, currency: 'EUR', publishable: true,
+            plausibilityWarning: { message: 'fuera', ratioToPrice: 8, band: [0.2, 5] },
+        };
+        expect(fairValueGapPercent(20, 'EUR', fair)).toBeNull();
+        expect(fairValueGapPercent(20, 'EUR', { ...fair, plausibilityWarning: undefined })).toBe(100);
+    });
+
+    it('el sufijo de banda se traduce en inglés para motor y tesis', () => {
+        expect(fairValueLabelText('Motor de valoración · valor esperado · fuera de banda de plausibilidad', 'en'))
+            .toBe('Valuation engine · expected value · outside plausibility band');
+        expect(fairValueLabelText('Tesis publicada v3 · fuera de banda de plausibilidad', 'en'))
+            .toBe('Published thesis v3 · outside plausibility band');
+    });
+});
