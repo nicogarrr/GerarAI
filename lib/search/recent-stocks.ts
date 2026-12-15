@@ -176,3 +176,31 @@ export function boostPriorityStocks<T extends { symbol: string }>(
         .sort((a, b) => a.rank - b.rank || a.index - b.index)
         .map(({ stock }) => stock);
 }
+
+/**
+ * Restaura la capitalización del ticker dentro del nombre ya formateado.
+ * formatCompanyName title-casea nombres todo-en-mayúsculas («AAPL INC» →
+ * «Aapl Inc», «NVDA CORPORATION» → «Nvda Corporation») y en Recientes eso
+ * rompía el ticker cuando el nombre guardado lo llevaba dentro, no solo
+ * cuando el nombre era el símbolo a secas. Se restaura el símbolo completo
+ * y su base sin sufijo de bolsa («ITX» en «Itx.mc» / «ITX.MC») como token
+ * entero, sin tocar palabras que solo lo contienen («Sanofi» no es «SAN»).
+ */
+export function restoreTickerCaseInName(name: string, symbol: string): string {
+    const ticker = cleanSymbol(symbol);
+    if (!name || !ticker) return name;
+    if (name.trim().toUpperCase() === ticker) return ticker;
+    const base = ticker.split(/[.-]/)[0];
+    const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    let out = name.replace(
+        new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(ticker)}(?![A-Za-z0-9])`, 'gi'),
+        ticker,
+    );
+    if (base && base !== ticker) {
+        out = out.replace(
+            new RegExp(`(?<![A-Za-z0-9])${escapeRegExp(base)}(?![A-Za-z0-9])`, 'gi'),
+            base,
+        );
+    }
+    return out;
+}
