@@ -239,10 +239,26 @@ def ingest_corpus_async(db: Session = Depends(get_db)) -> dict:
     return {"status": "queued", "broker_message_id": str(message.message_id)}
 
 
+def _parse_backfill_exclude(raw: str) -> set[tuple[str, int]]:
+    """``knowledge:12,document:3`` -> pares (tipo, id); basura se ignora.
+
+    Acotado a 500 pares: es el estado de una pasada de drenaje en la UI,
+    no un filtro general. Solo aparta documentos del propio tenant (la
+    seleccion ya va acotada a el), asi que un id ajeno no hace nada.
+    """
+    excluded: set[tuple[str, int]] = set()
+    for part in raw.split(",")[:500]:
+        kind, sep, ident = part.strip().partition(":")
+        if sep and kind in ("knowledge", "document") and ident.isdigit():
+            excluded.add((kind, int(ident)))
+    return excluded
+
+
 @router.post("/index/backfill-missing")
 def backfill_missing_index(
     limit_documents: int = Query(default=10, ge=1, le=50),
     limit_chunks: int = Query(default=300, ge=1, le=1000),
+    exclude: str = Query(default="", max_length=8000),
     db: Session = Depends(get_db),
 ) -> dict:
     """Indexa un lote seguro de fragmentos pendientes del tenant.
@@ -256,7 +272,9 @@ def backfill_missing_index(
     una peticion no embeba miles de fragmentos de golpe. Repetir la
     llamada sigue donde quedo; sin pendientes es un no-op con conteos.
     Los documentos sin texto no tienen fragmentos: no los toca ni los
-    cuenta como reparados.
+    cuenta como reparados. ``exclude`` lleva los que ya fallaron en esta
+    pasada para que no encabecen cada lote y tapen a los de detras; la
+    respuesta devuelve sus ids (``error_document_ids``) para acumularlos.
     """
     if session_tenant_id(db) is None:
         raise HTTPException(status_code=409, detail="Tenant context is required")
@@ -264,7 +282,10 @@ def backfill_missing_index(
 
     try:
         result = RAGIndex().backfill_missing_documents(
-            db, limit_documents=limit_documents, limit_chunks=limit_chunks
+            db,
+            limit_documents=limit_documents,
+            limit_chunks=limit_chunks,
+            exclude=_parse_backfill_exclude(exclude),
         )
     except Exception as exc:
         raise _ref_error(503, "Library index backfill is unavailable", exc) from exc
@@ -279,7 +300,17 @@ def backfill_missing_index(
         "documents_missing": int(result.get("knowledge_documents_missing") or 0)
         + int(result.get("documents_missing") or 0),
         # Solo el conteo: el detalle puede llevar host/puerto de Qdrant.
+        # Los ids son del propio tenant y la UI los necesita para apartar
+        # los que fallan en el siguiente lote de la misma pasada.
         "errors": len(errors),
+        "error_document_ids": [
+            f"knowledge:{error['knowledge_document_id']}"
+            if "knowledge_document_id" in error
+            else f"document:{error['document_id']}"
+            for error in errors
+            if isinstance(error, dict)
+            and ("knowledge_document_id" in error or "document_id" in error)
+        ],
     }
 
 @router.post("/collections/defaults")
