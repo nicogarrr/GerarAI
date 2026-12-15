@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 
 import { AuthFormResult } from '@/components/auth/form-bits';
@@ -12,6 +13,7 @@ import { useT } from '@/lib/i18n/client';
 
 export default function ChangePassword({ hasPassword = true }: { hasPassword?: boolean }) {
     const t = useT();
+    const router = useRouter();
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
@@ -41,6 +43,10 @@ export default function ChangePassword({ hasPassword = true }: { hasPassword?: b
             setNewPassword('');
             setConfirmPassword('');
             toast.success(t('security.password.successTitle'), { description: result.message });
+            // Tras crear la primera contraseña (OAuth) el servidor ya la
+            // tiene: sin refresh hasPassword quedaba false y 2FA/borrado
+            // seguían ocultos hasta recargar la página (PAS-01).
+            router.refresh();
         } catch {
             setErrorMessage(t('security.password.sessionUnavailable'));
         } finally {

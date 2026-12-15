@@ -6,6 +6,7 @@ const { callAuthEndpoint, requireAuthenticatedUser, getLocale } = vi.hoisted(() 
     requireAuthenticatedUser: vi.fn(),
     getLocale: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint }));
 vi.mock('@/lib/auth/email', () => ({ isPasswordResetEmailConfigured: () => false }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
