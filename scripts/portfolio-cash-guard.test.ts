@@ -115,9 +115,17 @@ describe('buildAllocationSlices: datos del donut', () => {
         assert.ok(allocation.includes('buildAllocationSlices(knownHoldings)'), 'datos vía el helper probado');
     });
 
-    it('la leyenda no enlaza la caja', () => {
+    it('la leyenda solo puede pintar posiciones: la caja nunca es segmento', () => {
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
-        assert.ok(allocation.includes('item.symbol === CASH_SLICE_SYMBOL'), 'la leyenda distingue la caja');
+        // Antes se exigía una rama `item.symbol === CASH_SLICE_SYMBOL` en la
+        // leyenda. Esa rama está muerta por construcción desde #9312:
+        // buildAllocationSlices nunca emite la caja (va en línea aparte,
+        // decisión documentada en lib/portfolio-allocation.ts), así que la
+        // garantía real es que la leyenda itera SOLO slices del helper
+        // probado arriba, y cada item enlaza su ficha /research/<symbol>.
+        assert.ok(allocation.includes('{slices.map('), 'la leyenda pinta exactamente los slices del helper probado');
+        assert.ok(allocation.includes('href={`/research/${item.symbol}`}'), 'cada posición enlaza su ficha');
+        assert.ok(!allocation.includes('item.symbol === CASH_SLICE_SYMBOL'), 'sin rama muerta de caja en la leyenda');
     });
 
     it('una posición sin valor no certifica un 100% falso: fuera del donut y con aviso', () => {
@@ -131,9 +139,9 @@ describe('buildAllocationSlices: datos del donut', () => {
         );
         const dictAv = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
         assert.ok(allocation.includes('portfolio.allocation.incomplete'), 'aviso visible cuando falta alguna (clave i18n)');
-        assert.ok(dictAv.allocation.incomplete.includes('Distribución incompleta'), 'valor es del aviso');
+        assert.ok(dictAv.allocation.incomplete.includes('Reparto incompleto'), 'valor es del aviso (copy vigente de #9200)');
         assert.ok(allocation.includes('portfolio.allocation.noValues'), 'abstención cuando ninguna tiene valor (clave i18n)');
-        assert.ok(dictAv.allocation.noValues.includes('Distribución N/D'), 'valor es de la abstención');
+        assert.ok(dictAv.allocation.noValues.includes('Sin reparto'), 'valor es de la abstención (copy vigente de #9200)');
     });
 
     it('la caja/margen va en línea aparte con su signo real, fuera del donut', () => {
@@ -187,19 +195,23 @@ describe('AllocationTooltip montado con react-dom/server', () => {
         }
     });
 
-    it('la moneda base llega desde el summary hasta el tooltip', () => {
+    it('la moneda base llega desde el summary hasta los importes del panel', () => {
         const tabs = source('components/portfolio/PortfolioTabs.tsx');
         assert.ok(tabs.includes('baseCurrency={summary.baseCurrency}'), 'PortfolioTabs pasa la moneda base');
         const allocation = source('components/portfolio/PortfolioAllocation.tsx');
-        assert.ok(allocation.includes('currency={baseCurrency}'), 'Allocation la pasa al chart');
-        const chart = source('components/portfolio/PortfolioAllocationChart.tsx');
-        assert.ok(chart.includes('currency={currency}'), 'el chart la pasa al tooltip');
+        assert.ok(allocation.includes('f.formatMoney(cash, baseCurrency'), 'la línea Caja formatea con la moneda base');
+        // El donut ya no se pinta en el panel (PortfolioAllocationChart no lo
+        // monta nadie hoy; destino pendiente de confirmar con UX). La cadena
+        // currency->tooltip del chart se cubre con los mounts directos de
+        // AllocationTooltip de arriba; si el donut vuelve, este test debe
+        // recuperar la cadena completa summary->Allocation->chart->tooltip.
+        assert.ok(!allocation.includes('PortfolioAllocationChart'), 'estado vigente: el panel no monta el chart del donut');
     });
 });
 
 describe('cartera solo-caja en la tabla de posiciones', () => {
     it('la línea Caja aparece aunque no haya posiciones abiertas', () => {
         const holdings = source('components/portfolio/PortfolioHoldings.tsx');
-        assert.ok(holdings.includes('currentHoldings.length === 0 && !showCash'), 'estado vacío solo cuando tampoco hay caja');
+        assert.ok(holdings.includes('openHoldings.length === 0 && !showCash'), 'estado vacío solo cuando tampoco hay caja (variable vigente: openHoldings)');
     });
 });
