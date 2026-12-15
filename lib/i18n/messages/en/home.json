@@ -64,7 +64,8 @@
       "tesis": "thesis",
       "motor": "engine",
       "orient": "engine (indicative)"
-    }
+    },
+    "indicative": "indicative, not a signal"
   },
   "steps": {
     "title": "First steps",
