@@ -12,13 +12,8 @@ import csv
 import io
 
 import pytest
-from sqlalchemy import create_engine, func, select
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from app.models.entities import Base, Company, Position, Tenant, Transaction
 from app.services.transaction_import_service import (
-    ParsedTransaction,
     TransactionImportService,
 )
 
