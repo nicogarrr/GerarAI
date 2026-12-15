@@ -24,27 +24,27 @@ describe('debate verdict shown in the user language', () => {
     it.each([['bullish', 'veredicto: alcista'], ['bearish', 'veredicto: bajista'], ['neutral', 'veredicto: neutral']])(
         'Spanish: %s', async (verdict, shown) => {
             mocks.run.mockResolvedValue(debate(verdict));
-            render(<ThesisDebatePanel ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
+            render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
             expect(await screen.findByText(shown)).toBeVisible();
         });
     it('English keeps the judge word', async () => {
         mocks.run.mockResolvedValue(debate('bearish'));
-        render(<LocaleProvider locale="en"><ThesisDebatePanel ticker="TEST" /></LocaleProvider>);
+        render(<LocaleProvider locale="en"><ThesisDebatePanel thesisVersionId={70} ticker="TEST" /></LocaleProvider>);
         fireEvent.click(screen.getByRole('button'));
         expect(await screen.findByText('verdict: bearish')).toBeVisible();
     });
     it('an unknown word is shown as is', async () => {
         mocks.run.mockResolvedValue(debate('mixed'));
-        render(<ThesisDebatePanel ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
         expect(await screen.findByText('veredicto: mixed')).toBeVisible();
     });
     it('persisted section body is read, not shown raw', () => {
-        render(<ThesisDebatePanel ticker="TEST" initialVerdict="VEREDICTO: bullish | Los márgenes mejoran." />);
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" initialVerdict="VEREDICTO: bullish | Los márgenes mejoran." />);
         expect(screen.getByText('veredicto: alcista · Los márgenes mejoran.')).toBeVisible();
         expect(screen.queryByText(/VEREDICTO:/)).not.toBeInTheDocument();
     });
     it('persisted section body in English', () => {
-        render(<LocaleProvider locale="en"><ThesisDebatePanel ticker="TEST" initialVerdict="VEREDICTO: neutral | Mixed signals." /></LocaleProvider>);
+        render(<LocaleProvider locale="en"><ThesisDebatePanel thesisVersionId={70} ticker="TEST" initialVerdict="VEREDICTO: neutral | Mixed signals." /></LocaleProvider>);
         expect(screen.getByText('verdict: neutral · Mixed signals.')).toBeVisible();
     });
     it('parses only the persisted format', () => {

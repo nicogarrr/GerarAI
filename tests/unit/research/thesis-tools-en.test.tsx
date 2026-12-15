@@ -36,7 +36,7 @@ describe('Audio, debate, memorando, 13D/G y 404 de la ficha en inglés', () => {
     });
 
     it('debate y audio en inglés', async () => {
-        render(<LocaleProvider locale="en"><ThesisDebatePanel initialVerdict={null} ticker="MSFT" /><ThesisAudioPlayer ticker="MSFT" version={null} /></LocaleProvider>);
+        render(<LocaleProvider locale="en"><ThesisDebatePanel thesisVersionId={70} initialVerdict={null} ticker="MSFT" /><ThesisAudioPlayer ticker="MSFT" version={null} /></LocaleProvider>);
         expect(screen.getByRole('button', { name: 'Generate bull/bear debate' })).toBeTruthy();
         expect(screen.getByText(/^Debate not saved yet\./)).toBeTruthy();
         expect(screen.getByRole('group', { name: 'Listen to the thesis' })).toBeTruthy();

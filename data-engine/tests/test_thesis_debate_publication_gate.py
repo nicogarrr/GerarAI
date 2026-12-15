@@ -97,3 +97,64 @@ def test_publishable_debate_receives_original_and_persists(saved, monkeypatch):
     result = asyncio.run(debate_thesis_endpoint(company.ticker, db))
     assert seen == ["ARCHIVED_MEMO"]
     assert result["persisted"] is True
+
+
+@pytest.mark.parametrize(("selection", "status"), [("stale", 409), ("invalid", 422), ("current", 200)])
+def test_debate_binds_displayed_version_before_provider_or_persistence(saved, monkeypatch, selection, status):
+    import asyncio
+    from unittest.mock import AsyncMock, Mock
+
+    import httpx
+    from fastapi import FastAPI
+
+    from app.api.routes import thesis as routes
+    from app.llm import free_interactive
+    from app.models import ThesisSection
+    from app.services import thesis_debate_service
+
+    db, company, displayed, _ = saved
+    model(db, company, publishable=True)
+    newer = ThesisVersion(tenant_id=db.info['tenant_id'], company_id=company.id, version=4,
+                          status='published', rating='buy', thesis_markdown='NEWER_MEMO', executive_summary='Fixture')
+    db.add(newer)
+    db.commit()
+
+    async def direct(fn, *args, **kwargs):
+        return fn(*args, **kwargs)
+
+    async def fixture_db():
+        yield db
+
+    fake_provider = Mock(return_value=object())
+    fake_debate = AsyncMock(return_value={
+        'verdict': 'neutral', 'verdict_rationale': 'Fixture', 'bull_case': 'Fixture bull',
+        'bear_case': 'Fixture bear', 'llm_calls': 0, 'degraded': True, 'model': None,
+    })
+    monkeypatch.setattr(routes, 'run_in_threadpool', direct)
+    monkeypatch.setattr(free_interactive, 'create_free_interactive_provider', fake_provider)
+    monkeypatch.setattr(thesis_debate_service, 'debate_thesis', fake_debate)
+    app = FastAPI()
+    app.include_router(routes.router)
+    app.dependency_overrides[routes.get_db] = fixture_db
+    path = str(app.url_path_for('debate_thesis_endpoint', ticker=company.ticker))
+    requested_id = {"stale": displayed.id, "invalid": 0, "current": newer.id}[selection]
+
+    async def send():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            return await client.post(path, params={'thesis_version_id': requested_id})
+
+    response = asyncio.run(send())
+    assert response.status_code == status, (response.json(), fake_debate.await_args)
+    rows = db.query(ThesisSection).all()
+    if selection == "current":
+        assert response.json()["thesis_version_id"] == newer.id
+        fake_provider.assert_called_once()
+        fake_debate.assert_awaited_once()
+        assert fake_debate.await_args.args[:2] == (company.ticker, "NEWER_MEMO")
+        assert [row.thesis_version_id for row in rows] == [newer.id]
+    else:
+        if selection == "stale":
+            assert response.json()["detail"] == "Displayed thesis version is stale"
+        fake_provider.assert_not_called()
+        fake_debate.assert_not_awaited()
+        assert rows == []
