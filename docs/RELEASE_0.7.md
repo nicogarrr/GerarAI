@@ -1,7 +1,7 @@
 # GerarAI 0.7.0 — cierre de beta privada
 
 Fecha: 3 de diciembre de 2026. Versión de `package.json`: `0.7.0`.
-Producción: `gerarai.duckdns.org` (frontend y backend `main-18cc190d` en el
+Producción: `gerarai.es` (frontend y backend `main-18cc190d` en el
 momento de escribir este documento; el despliegue se re-verifica después del
 merge de esta release).
 
@@ -66,8 +66,8 @@ merge de esta release).
 ## Cómo verificar
 
 ```bash
-curl -fsS https://gerarai.duckdns.org/api/health
-curl -o /dev/null -w '%{http_code}\n' https://gerarai.duckdns.org/precios   # 404
+curl -fsS https://gerarai.es/api/health
+curl -o /dev/null -w '%{http_code}\n' https://gerarai.es/precios   # 404
 ```
 
 En el contenedor backend:
