@@ -189,6 +189,17 @@ def test_cluster_buy_needs_three_insiders_in_30_days():
     assert spread and [s for s in insider_service.detect_signals(same) if s["signal"] == "cluster_buy"] == []
 
 
+def test_signals_carry_issuer_name_for_ticker_label():
+    txs = [
+        {**_buy("A", "0000000001", "Chief Executive Officer", 1, value=2_000_000.0),
+         "issuer_name": "ACME CORP"},
+        {**_buy("B", "0000000002", None, 2), "issuer_name": "ACME CORP"},
+        {**_buy("C", "0000000003", None, 3), "issuer_name": None},
+    ]
+    signals = insider_service.detect_signals(txs)
+    assert signals and all(s["issuer_name"] == "ACME CORP" for s in signals)
+
+
 def test_sales_never_produce_buy_signals():
     sale = form4_connector.parse_form4_xml(SALE_XML)["transactions"][0]
     assert insider_service.detect_signals([sale]) == []
