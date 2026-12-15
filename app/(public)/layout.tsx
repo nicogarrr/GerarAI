@@ -50,14 +50,19 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // E2E_AUTH_BYPASS se acepta que no haya sesion real. El `.catch` importa:
     // si Mongo no responde, estas paginas deben seguir leyendose. Una caida de
     // base de datos no puede convertir estas paginas en un 500.
-    const signedIn = await isPublicSignedIn();
-
-    const t = await getT();
+    // Sesión, i18n y cabeceras son independientes: en serie sumaban al
+    // TTFB en frío de cada página pública. La sesión además se comparte
+    // con la página (getPublicSession memoiza por petición).
+    const [signedIn, t, requestHeaders] = await Promise.all([
+        isPublicSignedIn(),
+        getT(),
+        headers(),
+    ]);
     // La landing (hero), /ejemplo y /precios ya llevan su aviso legal junto
     // al contenido o al CTA: repetirlo en el pie era el segundo aviso de la
     // misma página. En el resto de páginas públicas el pie sigue siendo el
     // único sitio donde va.
-    const requestedPath = (await headers()).get(REQUESTED_PATH_HEADER) ?? '';
+    const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
     const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
     const legalLinks = [
         ...(isPricingPageEnabled()
