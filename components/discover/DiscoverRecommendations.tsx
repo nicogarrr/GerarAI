@@ -4,6 +4,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { generateEnhancedProPicksWithRun, type ProPick } from '@/lib/actions/proPicks.actions';
 import { reasonDisplayText } from '@/components/proPicks/monthlyRebalance';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { companyDisplayName } from '@/lib/company-display';
 
 /**
  * «Recomendaciones»: el Top 5 de ProPicks dentro de Descubrir (auditoría 5
@@ -52,7 +53,10 @@ export default async function DiscoverRecommendations() {
                 <div className="min-w-0">
                     <h2 id="discover-recommendations-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('propicks.page.title')}<InfoTip label={t('propicks.page.title')}><p>{t('discover.recommendations.scoreExplain')}</p></InfoTip></h2>
                     {picks.length > 0 ? (
-                        <p className="mt-1 text-sm text-gray-400">{t('propicks.content.top', { count: fmt.formatNumber(picks.length, { maximumFractionDigits: 0 }) })}</p>
+                        <>
+                            <p className="mt-1 text-sm text-gray-400">{t('propicks.content.top', { count: fmt.formatNumber(picks.length, { maximumFractionDigits: 0 }) })}</p>
+                            <p className="mt-1 max-w-prose text-sm text-gray-300">{t('propicks.content.researchLine')}</p>
+                        </>
                     ) : null}
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/propicks">
@@ -76,19 +80,19 @@ export default async function DiscoverRecommendations() {
                             ? t('common.na')
                             : `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`;
                         return (
-                            <li key={pick.symbol} className="py-2.5">
+                            <li key={pick.symbol} className="py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_96px]">
                                 <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
                                     <span className="flex min-w-0 items-start gap-2">
                                         <span className="min-w-0">
                                             <span className="block text-base font-semibold text-teal-300 group-hover:text-teal-200">{pick.symbol}</span>
-                                            <span className="block truncate text-sm text-gray-400" title={fmt.formatCompanyName(pick.company)}>{fmt.formatCompanyName(pick.company)}</span>
+                                            <span className="block truncate text-sm text-gray-400" title={companyDisplayName(pick.company, pick.symbol, locale)}>{companyDisplayName(pick.company, pick.symbol, locale)}</span>
                                             {why ? (
                                                 <span className="mt-0.5 block whitespace-normal wrap-anywhere text-sm leading-relaxed text-gray-300">{reasonDisplayText(why.text, locale)}</span>
                                             ) : null}
                                             <span className="mt-1 block text-sm text-gray-400">
                                                 {t('propicks.content.confidence')} {confidence}
                                                 {' · '}
-                                                {t('signals.asOf', { date: fmt.formatUserDate(pick.asOf) })}
+                                                {t('discover.recommendations.dataAsOf', { date: fmt.formatUserDate(pick.asOf) })}
                                             </span>
                                         </span>
                                     </span>
