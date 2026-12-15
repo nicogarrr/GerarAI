@@ -40,7 +40,7 @@ export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
   return (
     <nav
       aria-label={t('screener.tabs.aria')}
-      className="mb-5 flex flex-nowrap gap-2 overflow-x-auto border-b border-gray-800 pb-3 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="mb-5 flex flex-wrap gap-2 border-b border-gray-800 pb-3"
     >
       {TABS.map((tab) => {
         const isActive = tab.key === activeKey;
