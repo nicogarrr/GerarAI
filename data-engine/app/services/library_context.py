@@ -99,7 +99,21 @@ def named_investors(question: str) -> list[str]:
     return [name for name in INVESTOR_AUTHORS if re.search(rf"\b{name}\b", folded)]
 
 
+def _is_superseded(document) -> bool:
+    meta = getattr(document, "metadata_", None)
+    upload = meta.get("upload") if isinstance(meta, dict) else None
+    return isinstance(upload, dict) and upload.get("is_latest") is False
+
+
 def _context_row(chunk, document) -> dict:
+    # Cita completa de la fuente: titulo, autor, ticker, version subida y
+    # pagina; si es adoptada/fork de la comunidad, el linaje viaja con la
+    # cita para atribuir al autor original. La revision (PER/noticias) se
+    # adjunta para que el Cerebro corrija la tesis citando el hallazgo.
+    meta = getattr(document, "metadata_", None)
+    meta = meta if isinstance(meta, dict) else {}
+    upload = meta.get("upload") if isinstance(meta.get("upload"), dict) else {}
+    review = meta.get("review") if isinstance(meta.get("review"), dict) else None
     return {
         "type": "knowledge_chunk", "id": chunk.id, "chunk_id": chunk.id,
         "knowledge_document_id": document.id, "title": document.title,
@@ -109,6 +123,12 @@ def _context_row(chunk, document) -> dict:
         "source_type": document.document_type, "page_number": chunk.page_number,
         "chunk_index": chunk.chunk_index, "text": chunk.content[:1600],
         "evidence_role": "investment_doctrine_not_company_fact",
+        "ticker": getattr(document, "ticker", None),
+        "document_version": upload.get("version"),
+        "visibility": meta.get("visibility") or "tenant_private",
+        "adopted_from": meta.get("adopted_from"),
+        "forked_from": meta.get("forked_from"),
+        "review_findings": (review or {}).get("findings") or [],
     }
 
 
@@ -225,7 +245,8 @@ def lexical_library_context(db: Session, question: str, *, authors: list[str], l
                                .order_by(KnowledgeChunk.id).limit(_LEXICAL_CANDIDATES)).all())
     except Exception:
         return []
-    rows = [(c, d) for c, d in rows if (c.content or "").strip()]
+    # Solo la ultima version de cada documento subido alimenta al Cerebro.
+    rows = [(c, d) for c, d in rows if (c.content or "").strip() and not _is_superseded(d)]
     if not rows:
         return []
     patterns = {t: _term_pattern(t) for t in terms}
@@ -405,19 +426,12 @@ def _vector_library_context(
         if not row:
             continue
         chunk, document = row
+        if _is_superseded(document):
+            continue
         if not chunk.content.strip() or not chunk.qdrant_point_id or str(hit.get("point_id")) != chunk.qdrant_point_id:
             continue
         seen.add(chunk_id)
-        contexts.append({
-            "type": "knowledge_chunk", "id": chunk.id, "chunk_id": chunk.id,
-            "knowledge_document_id": document.id, "title": document.title,
-            "author": document.author,
-            "year": document.publication_date.year if document.publication_date else None,
-            "url": document.source_url,
-            "source_type": document.document_type, "page_number": chunk.page_number,
-            "chunk_index": chunk.chunk_index, "text": chunk.content[:1600],
-            "evidence_role": "investment_doctrine_not_company_fact",
-        })
+        contexts.append(_context_row(chunk, document))
         if len(contexts) >= limit:
             break
     return contexts
@@ -465,7 +479,7 @@ def company_library_context(db: Session, company, question: str, *, limit: int =
         )
     except Exception:
         return []
-    rows = [(c, d) for c, d in rows if (c.content or "").strip()]
+    rows = [(c, d) for c, d in rows if (c.content or "").strip() and not _is_superseded(d)]
     if not rows:
         return []
     company_words = {_fold(w) for w in re.findall(r"\w+", f"{ticker} {getattr(company, 'name', '') or ''}")}

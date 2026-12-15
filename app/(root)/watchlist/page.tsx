@@ -106,7 +106,9 @@ async function DatedRow<T extends WatchlistEntryData>({ stock, promise, render }
     después de los basics). Medido en prod (rendimiento móvil, 2026-11-14):
     LCP 10 s con la primera empresa a 7,5 s. Mismo patrón que DatedRow. */
 async function NotFoundBadgeStream({ promise, render }: { promise: Promise<boolean>; render: (notFound: boolean) => ReactNode }) {
-    const notFound = await promise.catch(() => false);
+    // Acotado como el resto de slots: si basics/perfil se cuelgan, el badge
+    // resuelve a «sin badge» en vez de dejar el Suspense abierto sin fin.
+    const notFound = await boundedSlot(promise) ?? false;
     return <>{render(notFound)}</>;
 }
 
@@ -165,7 +167,10 @@ async function boundedSlot<T>(promise: Promise<T>): Promise<T | null> {
     empresa a 7,5 s y LCP 10 s medidos en prod, 2026-11-14). El estado final
     no cambia: mismo render, mismo «sin datos» explícito mientras no hay dato. */
 async function EntryRowStream({ promise, render }: { promise: Promise<SettledEntry>; render: (settled: SettledEntry) => ReactNode }) {
-    const settled = await promise;
+    // Parcial al vencer el presupuesto (fila con basics/cierre datado vía
+    // DatedRow): sin esto la fila entera —objetivo de analistas incluido—
+    // quedaba en esqueleto mientras basics+entrada encadenaban esperas.
+    const settled = await boundedSlot(promise) ?? { ok: true as const, value: null };
     return <>{render(settled)}</>;
 }
 
@@ -224,7 +229,10 @@ async function MonitorStockStream({ promise, render }: { promise: Promise<Monito
 }
 
 async function DatedValuationGrid({ stocks, promise, render }: { stocks: WatchlistStock[]; promise: Promise<DatedMap>; render: (stocks: WatchlistStock[]) => ReactNode }) {
-    const dated = await promise.catch((): DatedMap => ({}));
+    // Único slot que quedaba sin acotar: fetchDatedChanges puede tardar
+    // ~17 s con su reintento y el grid se quedaba en «Cargando…». Parcial
+    // con las filas sin datar; la lectura sigue y calienta caché.
+    const dated = await boundedSlot(promise) ?? {};
     // Las tarjetas se componen con las MISMAS filas datadas que la tabla
     // (applyDated entero: precio y divisa). Antes solo se parcheaba el
     // precio si era null y el override de valor justo ya venía calculado
@@ -412,10 +420,15 @@ export default async function WatchlistPage({
     // Por alta o símbolo el orden ya se conoce. Con orden por métrica
     // hacen falta todos los datos antes de ordenar y paginar.
     const allBasics = Promise.all(basicsPromises);
+    // Con orden por métrica estas lecturas bloquean el documento: acotadas
+    // al presupuesto de slot (basics a su aborto de 4 s) con parcial
+    // honesto —sin cierre datado, monitor no disponible, basics ausentes y
+    // los N/D al final al ordenar— en vez de esperar al reintento más
+    // largo (~17 s de página en blanco percibida como carga eterna).
     const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
-        metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap),
-        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
-        metricSort ? allBasics : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
+        metricSort ? boundedSlot(datedChangesPromise).then((dated) => dated ?? {}) : Promise.resolve({} as DatedMap),
+        metricSort ? boundedSlot(monitorPromise).then((data) => data ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] } as MonitorData) : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, staleAsOf: null, missing: [] } as MonitorData),
+        metricSort ? withinBudget(allBasics, 4000).then(result => result.value) : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
 
@@ -461,7 +474,12 @@ export default async function WatchlistPage({
     // cap por streaming (sin orden por métrica). Con orden por métrica se
     // espera por completo antes de ordenar, como antes.
     const entriesStocksPromise: Promise<WatchlistStock[]> = Promise.all(
-        entryPromises.map(async (promise, index) => buildStock(pageItems[index], await basicsPromises[index], await promise, {})),
+        entryPromises.map(async (promise, index) => buildStock(
+            pageItems[index],
+            await withinBudget(basicsPromises[index].catch(() => null), ENTRY_DATA_BUDGET_MS).then((result) => result.value),
+            await boundedSlot(promise) ?? { ok: true as const, value: null },
+            {},
+        )),
     );
     const watchlistStocks: WatchlistStock[] = metricSort
         ? await ssr.measure('entries', () => Promise.all(entryPromises.map((promise, index) => promise.then((settled) => buildStock(pageItems[index], basicsList[index] ?? null, settled, datedChanges)))))

@@ -2,7 +2,8 @@
 
 API de **solo lectura** para leer tus datos de GerarAI desde scripts, hojas
 de cálculo o un LLM. Página para usuarios: <https://gerarai.es/developers>.
-Contrato máquina: `GET https://gerarai.es/api/v1/openapi.json` (sin clave).
+Contrato para importar: `GET https://gerarai.es/api/v1/openapi.json?format=raw`
+(sin clave). La misma ruta sin `format=raw` conserva el envoltorio `{data, meta}`.
 
 La API interna Next.js ↔ FastAPI (HMAC) es otra cosa: ver `docs/api.md`.
 Esta v1 no expone ningún endpoint interno tal cual; cada bloque tiene su
@@ -42,7 +43,8 @@ curl -H "Authorization: Bearer $GERARAI_API_KEY" \
 
 ## Respuestas y errores
 
-Éxito: `{ "data": {…}, "meta": { "request_id": "…" } }`.
+Éxito: `{ "data": {…}, "meta": { "request_id": "…" } }` salvo el
+documento OpenAPI con `format=raw`, que conserva el ID en `X-Request-Id`.
 Error: `{ "error": { "code": "…", "message": "…", "request_id": "…" } }`
 con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 `not_found` (404), `method_not_allowed` (405, la v1 es solo GET),
@@ -53,18 +55,24 @@ con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 
 | Endpoint | Scope | Qué devuelve |
 |---|---|---|
-| `GET /api/v1/openapi.json` | — | Este contrato en OpenAPI 3.1 |
+| `GET /api/v1/openapi.json?format=raw` | — | Este contrato en OpenAPI 3.1, listo para importar |
 | `GET /api/v1/me` | cualquiera | Nombre, scopes y límite de tu clave |
 | `GET /api/v1/companies?query=&sector=&limit=50&offset=0` | `research:read` | Empresas del universo (ticker, nombre, bolsa, divisa, sector…) |
 | `GET /api/v1/companies/{ticker}` | `research:read` | Ficha básica de una empresa |
 | `GET /api/v1/companies/{ticker}/valuation` | `valuation:read` | Escenarios de tu tesis publicada y salidas del modelo |
 | `GET /api/v1/companies/{ticker}/thesis?include_markdown=false` | `thesis:read` | Tu última tesis publicada: resumen, hipótesis, catalizadores, invalidación, probabilidades y notas |
 | `GET /api/v1/portfolio` | `portfolio:read` | Tu cartera: posiciones y valor en EUR (sin totales parciales) |
-| `GET /api/v1/watchlist` | `watchlist:read` | Tu watchlist |
+| `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
 | `GET /api/v1/screener/screens/{id}/matches?limit=100` | `screener:read` | Coincidencias activas de un screener guardado |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
+
+En la watchlist, `total` sigue siendo el número de filas **de la respuesta**.
+`limit` admite de 1 a 500 y `offset` empieza en 0. Si `has_more` es `true`,
+pasa `next_offset` como `offset` para leer la siguiente página. De lo contrario
+`next_offset` es `null`. El orden es por símbolo; si la lista cambia entre
+peticiones, vuelve a empezar para evitar desplazamientos entre páginas.
 
 ## Ejemplos
 

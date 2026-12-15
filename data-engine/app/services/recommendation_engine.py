@@ -54,9 +54,12 @@ Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md`
 -------------------------------------------------------------------------------
 * valoración (upside frente al valor justo): 0–35 con curva continua y
   rendimientos decrecientes (ver ``_VALUATION_ANCHORS``): el máximo exige
-  ~+100 % y un potencial extremo (>+100 %) puntúa algo menos, porque a
-  esa distancia lo probable es error del modelo, no ganga. Antes todo
-  upside >= 30 % saturaba en 35/35 y el top era indistinguible.
+  ~+100 %. Un potencial extremo (>+100 %, valor justo más del doble del
+  precio) NO se publica: ni porcentaje exacto, ni puntos de valoración,
+  ni «estudiar» (bloqueo ``extreme_upside``, confianza topada a 0,5).
+  A esa distancia lo probable es error del modelo, no ganga, y publicar
+  un +165 % con un aviso pequeño de «orientativo» lo presentaba como
+  oportunidad. Antes todo upside >= 30 % saturaba en 35/35.
   PUERTA ÚNICA antes de puntuar (la misma que oculta el margen en la
   ficha, ``safetyMargin``): solo un valor justo ``publishable is True``,
   vigente (no ``stale``), plausible (banda 0,2x–5x) y en divisa
@@ -369,8 +372,37 @@ class RecommendationInputs:
 
     @property
     def fair_value_decision_grade(self) -> bool:
-        """Valor que puede generar potencial/puntos: publicable y vigente."""
-        return self.fair_value_publishable and not bool((self.fair_value or {}).get("stale"))
+        """Valor que puede generar potencial/puntos: publicable, vigente
+        y no extremo (ver ``upside_pct``)."""
+        raw = self.raw_upside_pct
+        return (
+            self.fair_value_publishable
+            and not bool((self.fair_value or {}).get("stale"))
+            and raw is not None
+            and raw <= EXTREME_UPSIDE_MAX
+        )
+
+    @property
+    def raw_upside_pct(self) -> float | None:
+        """Potencial sin la puerta de extremo: solo para detectar el
+        bloqueo. Nunca se serializa ni se pinta tal cual."""
+        price = self.comparable_price
+        if self.fair_value is None or price is None or price <= 0:
+            return None
+        if not self.fair_value_publishable or bool(self.fair_value.get("stale")):
+            return None
+        value = self.fair_value.get("value")
+        if value is None or not fair_value_plausible(value, price):
+            return None
+        try:
+            return (float(value) - price) / price
+        except (TypeError, ValueError):
+            return None
+
+    @property
+    def extreme_upside(self) -> bool:
+        raw = self.raw_upside_pct
+        return raw is not None and raw > EXTREME_UPSIDE_MAX
 
     @property
     def upside_pct(self) -> float | None:
@@ -382,23 +414,15 @@ class RecommendationInputs:
         publica (PRM +2.606 % era un DCF a 27x el precio, no una señal):
         el dato falta, no se recorta al borde.
         """
-        price = self.comparable_price
-        if self.fair_value is None or price is None or price <= 0:
-            return None
         # Puerta única antes de derivar nada: no publicable (incluida la
-        # clave ausente) o desactualizado = sin potencial ni puntos de
-        # valoración, la misma puerta que oculta el margen en la ficha.
-        # La cifra orientativa/antigua se declara en risks etiquetada; el
-        # porcentaje derivado no se publica.
-        if not self.fair_value_decision_grade:
+        # clave ausente), desactualizado o extremo (>+100 %) = sin
+        # potencial ni puntos de valoración, la misma puerta que oculta
+        # el margen en la ficha. La cifra se declara en risks etiquetada;
+        # el porcentaje derivado no se publica.
+        raw = self.raw_upside_pct
+        if raw is None or raw > EXTREME_UPSIDE_MAX:
             return None
-        value = self.fair_value.get("value")
-        if value is None or not fair_value_plausible(value, price):
-            return None
-        try:
-            return (float(value) - price) / price
-        except (TypeError, ValueError):
-            return None
+        return raw
 
     @property
     def fair_value_plausible(self) -> bool | None:
@@ -506,10 +530,9 @@ class Recommendation:
 #: Curva de valoración (upside -> puntos), interpolación lineal entre
 #: anclas. Continua y con rendimientos decrecientes: nada de saltos de
 #: 8 a 18 al cruzar el 5 % ni de saturar en 35/35 desde el 30 %. El
-#: máximo (35) exige ~+100 %; por encima la curva baja despacio (un
-#: +166 % da 32, un +400 % da 25): un potencial extremo dentro de la
-#: banda 0,2x-5x sigue siendo señal, pero también es donde más probable
-#: es que el modelo se equivoque, así que no manda sobre un +50 % sólido.
+#: máximo (35) exige ~+100 % y por encima de ahí no hay puntos: el
+#: potencial extremo no se publica (EXTREME_UPSIDE_MAX), así que las
+#: anclas >1 solo quedan como espejo histórico de la curva.
 _VALUATION_ANCHORS = (
     (-0.80, 0.0), (-0.30, 0.0), (-0.15, 2.0), (-0.05, 6.0), (0.0, 9.0),
     (0.05, 13.0), (0.15, 20.0), (0.30, 26.0), (0.50, 30.0), (0.75, 33.0),
@@ -552,6 +575,13 @@ def _count_points(n: int) -> int:
 #: STUDY_CORROBORATION_MIN); si cambian aquí, cambian allí y en el embudo.
 STUDY_SCORE_MIN = 50
 STUDY_CORROBORATION_MIN = 15
+
+#: Potencial máximo publicable: por encima de +100 % (valor justo más
+#: del doble del precio) el porcentaje exacto no se publica, no puntúa
+#: valoración y no sostiene «estudiar». Espejo en
+#: ``lib/research/recommendations.ts`` (EXTREME_UPSIDE_MAX), que cierra
+#: la misma puerta ante respuestas antiguas/cacheadas con el % dentro.
+EXTREME_UPSIDE_MAX = 1.0
 
 #: Rango de escenarios «muy ancho»: (alto-bajo) supera la propia cifra.
 #: Mismo umbral que ``WIDE_RANGE_PCT`` de ``lib/research/model-coherence.ts``.
@@ -1013,6 +1043,18 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 else "The fair value is not publishable (indicative): do not read it as a price target."
                 + (f" Reason: {reason}" if reason else " No reason declared by the valuation service.")
             )
+        if inp.extreme_upside:
+            risks.append(
+                "El valor justo supera el doble del precio (potencial extremo, "
+                "más del +100 %): a esa distancia lo probable es error del modelo, "
+                "así que el porcentaje exacto no se publica, no puntúa valoración "
+                "ni permite el veredicto «estudiar» hasta contrastar los supuestos."
+                if not english
+                else "The fair value is more than twice the price (extreme upside, "
+                "over +100%): at that distance a model error is more likely, so the "
+                "exact percentage is not published, scores no valuation points and "
+                "cannot support a 'study' verdict until the assumptions are checked."
+            )
         if coherence["discrepancy"]:
             rng = coherence["scenario_range"]
             risks.append(
@@ -1339,6 +1381,8 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             _apply_cap(0.5, "fair_value_not_plausible")
         if coherence["discrepancy"]:
             _apply_cap(0.5, "model_discrepancy")
+        if inp.extreme_upside:
+            _apply_cap(0.5, "extreme_upside")
         if fair_value["stale"]:
             _apply_cap(0.6, "stale_fair_value")
         if coherence["wide_range"] and not coherence["discrepancy"]:
@@ -1429,6 +1473,8 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         blockers.append("model_discrepancy")
     if inp.currency_mismatch:
         blockers.append("currency_mismatch")
+    if inp.extreme_upside:
+        blockers.append("extreme_upside")
     if not blockers and (upside is None or upside < 0.15):
         blockers.append("upside_below_15")
     if score < STUDY_SCORE_MIN or corroboration < STUDY_CORROBORATION_MIN:
@@ -1471,6 +1517,17 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                           if not english else "it does not reach 'study' because the estimated value is too far from the price to trust"),
         "model_discrepancy": ("no llega a «estudiar» porque los modelos discrepan: la cifra canónica cae fuera de su propio rango de escenarios"
                               if not english else "it does not reach 'study' because the models disagree: the canonical figure falls outside its own scenario range"),
+        "extreme_upside": (
+            "no llega a «estudiar» porque su valoración implica un potencial extremo "
+            "(más del +100 %, valor justo más del doble del precio) y a esa distancia "
+            "lo probable es error del modelo: el porcentaje exacto no se publica "
+            "hasta contrastar los supuestos en la ficha"
+            if not english else
+            "it does not reach 'study' because its valuation implies extreme upside "
+            "(over +100%, fair value more than twice the price) and at that distance "
+            "a model error is more likely: the exact percentage is not published "
+            "until the assumptions are checked on the company page"
+        ),
         "currency_mismatch": ("no llega a «estudiar» porque valor justo y precio están en divisas no comparables"
                               if not english else "it does not reach 'study' because fair value and price are in non-comparable currencies"),
         "upside_below_15": (f"no llega a «estudiar» porque el potencial estimado ({_fmt_pct(upside)}) es menor del 15 %"

@@ -56,6 +56,20 @@ export type KnowledgeDocument = {
   /** Fecha de referencia de la caducidad (publicación, o ingesta si no hay). */
   stale_reference_date: string | null;
   shared?: boolean;
+  /** Versionado tipo repo de documentos subidos (null en documentos sin version). */
+  version?: number | null;
+  version_group_id?: number | null;
+  is_latest?: boolean;
+  supersedes_document_id?: number | null;
+  /** tenant_private (defecto) | community (tesis propia compartida). */
+  visibility?: string;
+  original_filename?: string | null;
+  format?: string | null;
+  monetization?: { price_cents: number | null; currency: string; status: string; paid_flag_enabled: boolean } | null;
+  adopted_from?: { document_id: number; version: number; author: string | null } | null;
+  forked_from?: { document_id: number; version: number; author: string | null } | null;
+  subscription?: { subscribed: boolean; adopted_version: number; update_available: { document_id: number; version: number } | null } | null;
+  review?: { status: string; checked_at: string; findings: Array<{ kind: string; message: string; source: { label?: string; url?: string | null; title?: string } | null }> } | null;
 };
 
 export type InvestmentPrinciple = {
@@ -499,7 +513,7 @@ export async function uploadKnowledgeDocument(formData: FormData) {
   if (!(file instanceof File) || file.size === 0) {
     throw new ValidationError('Selecciona un documento no vacío', 'file');
   }
-  for (const key of ['collection_id', 'author', 'source_url', 'publication_date', 'ticker']) {
+  for (const key of ['collection_id', 'author', 'source_url', 'publication_date', 'ticker', 'version_of_document_id']) {
     if (!String(formData.get(key) ?? '').trim()) formData.delete(key);
   }
   await researchRequest('/api/knowledge/documents/upload', { method: 'POST', body: formData });
@@ -549,6 +563,54 @@ export async function uploadKnowledgeDocumentResult(formData: FormData): Promise
   return formMutationResult(() => uploadKnowledgeDocument(formData), {
     file: 'Elige un documento para subir.',
   });
+}
+
+/** Repo publico/privado de una tesis propia; el precio es solo declarado
+ *  (preparado tras flag, sin cobro ni Stripe). */
+export async function setKnowledgeDocumentVisibility(documentId: number, formData: FormData) {
+  const visibility = String(formData.get('visibility') ?? 'tenant_private');
+  const priceRaw = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+  const price = priceRaw ? Math.round(Number(priceRaw) * 100) : null;
+  await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/visibility`, {
+    method: 'PATCH',
+    body: JSON.stringify({ visibility, price_cents: price && price > 0 ? price : null }),
+  });
+  revalidatePath('/knowledge');
+  revalidatePath('/comunidad');
+}
+
+/** Tesis propias publicas de la comunidad (ultima version de cada autor). */
+export async function getCommunityTheses(): Promise<KnowledgeDocument[]> {
+  try {
+    return await researchRequest<KnowledgeDocument[]>('/api/knowledge/community/theses?limit=50');
+  } catch (error) {
+    console.error('getCommunityTheses error:', error);
+    return [];
+  }
+}
+
+/** Adoptar una tesis de la comunidad al Cerebro personal (suscrita a
+ *  actualizaciones) o hacer fork como tesis propia editable. */
+export async function adoptCommunityThesis(documentId: number, formData: FormData) {
+  const fork = String(formData.get('fork') ?? '') === '1';
+  await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/adopt`, {
+    method: 'POST',
+    body: JSON.stringify({ fork, subscribe: !fork }),
+  });
+  revalidatePath('/knowledge');
+  revalidatePath('/comunidad');
+}
+
+/** Trae la ultima version de una tesis adoptada y suscrita. */
+export async function syncAdoptedThesis(documentId: number) {
+  await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/subscription/sync`, { method: 'POST' });
+  revalidatePath('/knowledge');
+}
+
+/** El Cerebro contrasta la tesis subida (PER, noticias) con fuentes. */
+export async function reviewUploadedThesis(documentId: number) {
+  await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/review`, { method: 'POST' });
+  revalidatePath('/knowledge');
 }
 
 export async function createKnowledgeCollectionResult(formData: FormData): Promise<KnowledgeMutationResult> {

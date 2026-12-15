@@ -30,8 +30,8 @@ describe('metricLabel', () => {
     });
 
     it('traduce las métricas del embudo que salían crudas en «Por qué este pick» y en Rebalanceo (a9-ux P5)', () => {
-        expect(metricLabel('spread_cfroi_wacc')).toBe('Spread CFROI–WACC');
-        expect(metricLabel('spread_cfroi_wacc', 'en')).toBe('CFROI–WACC spread');
+        expect(metricLabel('spread_cfroi_wacc')).toBe('Rentabilidad del capital menos su coste');
+        expect(metricLabel('spread_cfroi_wacc', 'en')).toBe('Cash return on capital minus its cost');
         expect(metricLabel('revenue_cagr')).toBe('Crecimiento anualizado de ingresos');
         expect(metricLabel('revenue_cagr', 'en')).toBe('Annualized revenue growth');
         expect(metricLabel('quality_moat_score_v2')).toBe('Marco de calidad ampliado');

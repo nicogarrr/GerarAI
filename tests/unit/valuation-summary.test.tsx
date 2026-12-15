@@ -114,6 +114,18 @@ describe('shared valuation', () => {
     fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
     expect(screen.getByText(/cuarentena/)).toBeInTheDocument();
   });
+  it('extremo publicable: titular capado >5× como la fila, sin cifra ni múltiplo precisos', () => {
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, value: 2700, publishable: true } }} quote={quote} />);
+    expect(screen.getByTestId('valuation-fair-value-capped').textContent).toMatch(/>5×/);
+    expect(screen.getByTestId('valuation-fair-value-sanity').textContent).toMatch(/>5×/);
+    expect(document.body.textContent).not.toContain('33,8');
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
+  });
+  it('extremo publicable sin precio: el ratio de origen capa igual (watchlist)', () => {
+    render(<ValuationSummaryCard item={item} quote={{ symbol: 'DEMO', price: null, currency: null, fairValue: { value: 2700, publishable: true, currency: 'USD', label: 'INFERIDO', asOf: null, reason: null, source: 'motor', ratio: 27 } }} />);
+    expect(screen.getByTestId('valuation-fair-value-capped').textContent).toMatch(/>5×/);
+    expect(document.body.textContent).not.toContain('27,0×');
+  });
   it('compares London pence quotes in pounds, never GBp as GBP', () => {
     // Valor justo 15 £; cotización 1.200 GBp = 12 £ -> (15 - 12) / 15 = 20 %.
     const gbp = { ...item.fair_value, value: 15, currency: 'GBP' };
@@ -348,6 +360,22 @@ describe('ValuationSummaryGrid: carga y error visibles con reintento', () => {
     expect(screen.getByRole('status')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('cabeceras ok pero cuerpo que nunca termina: error con reintento, no spinner eterno', async () => {
+    vi.useFakeTimers();
+    try {
+      const { act } = await import('@testing-library/react');
+      fetchMock.mockReset();
+      fetchMock.mockImplementation(async () => ({ ok: true, json: () => new Promise(() => {}) }));
+      render(<ValuationSummaryGrid quotes={[quote]} />);
+      expect(screen.getByRole('status')).toBeVisible();
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_001); });
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('una petición que no responde pasa a error tras el tiempo máximo, no se queda cargando', async () => {

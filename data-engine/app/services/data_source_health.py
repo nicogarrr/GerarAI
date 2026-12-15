@@ -7,6 +7,13 @@ Expected Behavior:
 - Conmutación automática por error (failover) a fuentes secundarias
 - Registro y trazabilidad de fallos en fuentes de datos
 - Una fuente nunca sondeada se reporta como "unknown", nunca como "healthy"
+- La salud se comparte entre procesos por Redis (2026-12-15): la ingesta
+  corre en los workers y el backend HTTP nunca registraba un exito, asi que
+  /estado decia "Proveedores de datos (sin comprobar)" y degradaba el
+  agregado para siempre (15/16) con los proveedores funcionando. Cada
+  record_success/record_failure publica el estado de su fuente en un hash
+  Redis con marca de tiempo; overall_status lo lee si el registro local no
+  ha sondeado nada. Sin Redis o sin entradas frescas: "unknown", como antes.
 """
 
 from __future__ import annotations
@@ -167,6 +174,8 @@ class DataSourceHealthRegistry:
             return cls._instance
 
     def _init_registry(self) -> None:
+        self._last_published: dict[str, float] = {}
+        self._publish_lock = threading.Lock()
         self.sources: dict[str, DataSourceStatus] = {
             "yahoo_finance": DataSourceStatus(
                 name="Yahoo Finance",
@@ -462,6 +471,7 @@ class DataSourceHealthRegistry:
     def record_success(self, source_key: str, elapsed_ms: float = 0.0) -> None:
         if source_key in self.sources:
             self.sources[source_key].record_success(elapsed_ms)
+            self._publish_shared(source_key)
         else:
             # Clave no catalogada: antes era un no-op silencioso y el olvido
             # de catalogar una fuente nueva quedaba invisible (la salud de esa
@@ -471,6 +481,9 @@ class DataSourceHealthRegistry:
     def record_failure(self, source_key: str, error: str) -> None:
         if source_key in self.sources:
             self.sources[source_key].record_failure(error)
+            # Un fallo se publica siempre (sin throttle): es la senal que
+            # degrada /estado y no puede esperar al siguiente exito.
+            self._publish_shared(source_key, force=True)
         else:
             logger.warning("data_source_health: record_failure de clave no catalogada: %r", source_key)
 
@@ -481,6 +494,76 @@ class DataSourceHealthRegistry:
             return True, status.fallback_source
         return False, None
 
+    # --- Salud compartida entre procesos (Redis) -------------------------
+    # Hash fuente -> "estado|circuito|epoch". Fresco = observado hace
+    # <=2 h: las cadencias de ingesta van de minutos (precios/noticias) a
+    # horas; una entrada mas vieja ya no prueba nada y se ignora, igual
+    # que un latido viejo del scheduler. Para afirmar "healthy" hacen
+    # falta >=3 fuentes distintas frescas y ninguna fresca degradada:
+    # una sola fuente viva no prueba que los proveedores esten bien.
+    SHARED_KEY = "providers:health:v1"
+    SHARED_FRESH_SECONDS = 7_200.0
+    SHARED_MIN_HEALTHY = 3
+    PUBLISH_THROTTLE_SECONDS = 60.0
+
+    def _publish_shared(self, source_key: str, *, force: bool = False) -> None:
+        """Publica el estado de una fuente para los demas procesos.
+
+        Fail-open y con throttle en exitos (la ingesta puede registrar
+        cientos por minuto): un Redis caido nunca rompe una ingesta.
+        """
+        now = time.time()
+        with self._publish_lock:
+            if not force and now - self._last_published.get(source_key, 0.0) < self.PUBLISH_THROTTLE_SECONDS:
+                return
+            self._last_published[source_key] = now
+        status = self.sources[source_key]
+        try:
+            client = _shared_client()
+            if client is None:
+                return
+            client.hset(
+                self.SHARED_KEY,
+                source_key,
+                f"{status._health_status()}|{status.state.value}|{now:.0f}",
+            )
+            client.expire(self.SHARED_KEY, 86_400)
+        except Exception:  # noqa: BLE001 - publicar salud nunca rompe la ingesta
+            logger.debug("data_source_health: no se pudo publicar %s", source_key, exc_info=True)
+
+    def _shared_status(self, *, now: float | None = None) -> str | None:
+        """Agregado de lo publicado por otros procesos: degraded|healthy|None."""
+        try:
+            client = _shared_client()
+            if client is None:
+                return None
+            raw = client.hgetall(self.SHARED_KEY) or {}
+        except Exception:  # noqa: BLE001 - sin Redis no consta: None, no healthy
+            return None
+        moment = time.time() if now is None else now
+        healthy = 0
+        for value in raw.values():
+            if isinstance(value, bytes):
+                value = value.decode("utf-8", "replace")
+            parts = str(value).split("|")
+            if len(parts) != 3:
+                continue
+            state, circuit, epoch = parts
+            try:
+                age = moment - float(epoch)
+            except ValueError:
+                continue
+            if not -60.0 <= age <= self.SHARED_FRESH_SECONDS:
+                continue
+            if circuit in (CircuitState.OPEN.value, CircuitState.HALF_OPEN.value) or state in (
+                "degraded",
+                "failing",
+            ):
+                return "degraded"
+            if state == "healthy":
+                healthy += 1
+        return "healthy" if healthy >= self.SHARED_MIN_HEALTHY else None
+
     def overall_status(self) -> str:
         """Solo el estado agregado, sin serializar fuentes (carril anonimo)."""
         states = list(self.sources.values())
@@ -488,29 +571,41 @@ class DataSourceHealthRegistry:
             s.state == CircuitState.HALF_OPEN for s in states
         ):
             return "degraded"
+        # Lo observado por otros procesos (workers de ingesta) cuenta:
+        # degradado fresco degrada aunque este proceso no haya visto nada,
+        # y sano fresco basta para afirmar salud sin sondeo local.
+        shared = self._shared_status()
+        if shared == "degraded":
+            return "degraded"
         if all(s._health_status() == "unknown" for s in states):
-            # Ninguna fuente se ha sondeado aún: no se afirma salud.
-            return "unknown"
+            return "healthy" if shared == "healthy" else "unknown"
         return "healthy"
 
     def summary(self) -> dict[str, Any]:
         all_sources = [s.as_dict() for s in self.sources.values()]
-        any_failing = any(s["circuit_state"] == CircuitState.OPEN.value for s in all_sources)
-        any_degraded = any(s["circuit_state"] == CircuitState.HALF_OPEN.value for s in all_sources)
-        if any_failing or any_degraded:
-            overall = "degraded"
-        elif all(s["status"] == "unknown" for s in all_sources):
-            # Ninguna fuente se ha sondeado aún: no se afirma salud.
-            overall = "unknown"
-        else:
-            overall = "healthy"
-
-        assert overall == self.overall_status()
+        # Una sola fuente de verdad (incluye la salud compartida en Redis):
+        # recalcular aqui solo con lo local divergia de overall_status().
+        overall = self.overall_status()
         return {
             "overall_status": overall,
             "checked_at": datetime.now(UTC).isoformat(),
             "sources": all_sources,
         }
+
+
+def _shared_client() -> Any | None:
+    """Cliente Redis compartido (el de cache, con backoff); None si no hay.
+
+    Import perezoso: data_source_health lo importan los conectores y
+    app.core.cache arrastra settings; ademas asi los tests pueden
+    sustituir esta funcion sin Redis real.
+    """
+    try:
+        from app.core.cache import _redis_client
+
+        return _redis_client()
+    except Exception:  # noqa: BLE001 - sin cliente no hay salud compartida
+        return None
 
 
 def get_data_source_registry() -> DataSourceHealthRegistry:

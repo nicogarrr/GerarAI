@@ -31,6 +31,7 @@ from fastapi.responses import JSONResponse, Response
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
+from app.core.rate_limit import public_client_ip
 from app.services import mcp_readonly as service
 from app.services.mcp_solo_lectura import despachar
 
@@ -110,7 +111,10 @@ async def mcp_endpoint(request: Request) -> Response:
     if not presented or not hmac.compare_digest(presented.encode(), token.encode()):
         raise HTTPException(401, "Clave API no valida: manda Authorization: Bearer <clave> o X-API-Key: <clave>")
 
-    client_ip = request.client.host if request.client else "sin-ip"
+    # Misma IP real que la API pública v1: detrás del relay Next (proxy de
+    # la allowlist) la XFF que el relay reenvía separa el cubo por cliente;
+    # un peer fuera de la allowlist no puede rotar su cubo falsificándola.
+    client_ip = public_client_ip(request, settings)
     fingerprint = hashlib.sha256(token.encode()).hexdigest()[:16]
     limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
     _enforce_rate_limit(f"{client_ip}:{fingerprint}", int(limit))

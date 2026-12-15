@@ -12,7 +12,7 @@ export function configPath(env = process.env) {
     return join(base, 'gerarai', 'config.json');
 }
 
-export function loadConfig(env = process.env) {
+export function loadConfig(env = process.env, explicitBase) {
     const path = configPath(env);
     let file = {};
     if (existsSync(path)) {
@@ -24,13 +24,18 @@ export function loadConfig(env = process.env) {
             );
         }
     }
+    const baseUrl = normalizeBaseUrl(explicitBase ?? (env.GERARAI_BASE_URL || file.baseUrl || DEFAULT_BASE_URL));
+    // Las credenciales antiguas no tenían origen propio: no inferirlo de baseUrl.
+    const apiKeyOrigin = recordedOrigin(file.apiKeyOrigin);
+    const sessionOrigin = recordedOrigin(file.sessionOrigin);
     return {
         path,
-        baseUrl: trimSlash(env.GERARAI_BASE_URL || file.baseUrl || DEFAULT_BASE_URL),
-        apiKey: env.GERARAI_API_KEY || file.apiKey || null,
-        sessionCookie: env.GERARAI_SESSION_COOKIE || file.sessionCookie || null,
-        email: file.email || null,
-        file,
+        baseUrl,
+        apiKey: env.GERARAI_API_KEY || (apiKeyOrigin === baseUrl ? file.apiKey : null) || null,
+        sessionCookie: env.GERARAI_SESSION_COOKIE || (sessionOrigin === baseUrl ? file.sessionCookie : null) || null,
+        email: sessionOrigin === baseUrl ? file.email || null : null,
+        needsApiKeyEntry: Boolean(file.apiKey && !apiKeyOrigin && !env.GERARAI_API_KEY),
+        needsSessionEntry: Boolean(file.sessionCookie && !sessionOrigin && !env.GERARAI_SESSION_COOKIE),
     };
 }
 
@@ -56,8 +61,22 @@ export function saveConfig(patch, env = process.env) {
     return path;
 }
 
-export function trimSlash(url) {
-    return String(url).replace(/\/+$/, '');
+export class ConfigError extends Error {}
+
+export function normalizeBaseUrl(value) {
+    let url;
+    const text = typeof value === 'string' ? value.trim() : '';
+    try { url = new URL(text); } catch { /* normalized error below */ }
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(url?.hostname);
+    if (!/^https?:\/\/[^/?#\\\s]+\/?$/i.test(text) || !url || url.username || url.password ||
+        (url.protocol !== 'https:' && !(local && url.protocol === 'http:'))) {
+        throw new ConfigError('La URL base debe ser un origen HTTPS sin ruta, parámetros ni credenciales. HTTP solo para localhost.');
+    }
+    return url.origin;
+}
+
+function recordedOrigin(value) {
+    try { return normalizeBaseUrl(value); } catch { return null; }
 }
 
 /** Enmascara un secreto para mostrarlo: «abcd…wxyz» (nunca entero). */

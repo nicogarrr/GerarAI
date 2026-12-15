@@ -22,8 +22,10 @@ export async function proxyZipDownload(args: {
     contentType?: string;
     /** Límite de tamaño honesto: por encima, 413 explícito sin descarga parcial. */
     maxBytes?: number;
+    /** Conserva nombre y tipo del backend (original subido por el usuario). */
+    preserveUpstreamFile?: boolean;
 }): Promise<NextResponse> {
-    const { path, filename, exportErrorDetail, notFoundDetail, contentType, maxBytes } = args;
+    const { path, filename, exportErrorDetail, notFoundDetail, contentType, maxBytes, preserveUpstreamFile } = args;
     let upstream: Response;
     try {
         upstream = await fetch(new URL(path, BACKEND_URL), {
@@ -62,10 +64,12 @@ export async function proxyZipDownload(args: {
             { status: 413 },
         );
     }
+    const upstreamDisposition = preserveUpstreamFile ? upstream.headers.get('content-disposition') : null;
+    const upstreamType = preserveUpstreamFile ? upstream.headers.get('content-type') : null;
     return new NextResponse(content, {
         headers: {
-            'content-type': contentType ?? 'application/zip',
-            'content-disposition': `attachment; filename="${filename}"`,
+            'content-type': upstreamType ?? contentType ?? 'application/zip',
+            'content-disposition': upstreamDisposition ?? `attachment; filename="${filename}"`,
             'cache-control': 'private, no-store',
             'x-content-type-options': 'nosniff',
         },

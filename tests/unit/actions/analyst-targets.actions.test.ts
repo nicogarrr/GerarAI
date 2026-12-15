@@ -82,6 +82,25 @@ describe('getListingAnalystTargets', () => {
     });
 });
 
+describe('getListingAnalystTargets presupuesto total', () => {
+    it('basics lentos descuentan del presupuesto: sin margen no se lanza la lectura', async () => {
+        let now = 1_000_000;
+        const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+        try {
+            getResearchCompanyBasics.mockImplementation(async () => {
+                now += ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS - 300;
+                return { ticker: 'AAPL' };
+            });
+            quoteSymbolFor.mockReturnValue('AAPL');
+            const result = await getListingAnalystTargets('AAPL');
+            expect(result).toMatchObject({ status: 'unavailable', mean: null, noteCode: 'fetch_failed' });
+            expect(researchRequest).not.toHaveBeenCalled();
+        } finally {
+            clock.mockRestore();
+        }
+    });
+});
+
 describe('getListingAnalystTargetsBatch', () => {
     afterEach(() => { vi.useRealTimers(); });
 

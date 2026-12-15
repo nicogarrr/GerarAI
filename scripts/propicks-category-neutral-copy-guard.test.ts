@@ -44,7 +44,7 @@ describe('copy de cobertura de la selección visible', () => {
     assert.ok(note);
     assert.equal(note.marker, '~');
     assert.deepEqual(note.missingKeys, ['value', 'momentum']);
-    assert.match(note.text, /Spread CFROI-WACC: 4 de 20 sin datos/);
+    assert.match(note.text, /Rentabilidad sobre coste del capital: 4 de 20 sin datos/);
     assert.match(note.text, /Momentum: 20 de 20 sin datos/);
     assert.match(note.text, /quedan fuera del score general: los pesos se renormalizan/);
     assert.match(note.text, /no entran como 50 neutro/);

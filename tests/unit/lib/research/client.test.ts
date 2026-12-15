@@ -81,6 +81,19 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/decision-ledger?limit=50', 'GET')).toBe(RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS);
         expect(researchTimeoutFor('/api/otra', 'POST', { fast: true })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
+    it('riesgo y nota de calidad: 30 s en GET aunque pida fast; rutas vecinas no', () => {
+        expect(RESEARCH_TIMEOUTS.RISK_DASHBOARD_MS).toBe(30_000);
+        expect(RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS).toBe(30_000);
+        expect(researchTimeoutFor('/api/risk/dashboard', 'GET')).toBe(RESEARCH_TIMEOUTS.RISK_DASHBOARD_MS);
+        expect(researchTimeoutFor('/api/risk/dashboard?x=1', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.RISK_DASHBOARD_MS);
+        expect(researchTimeoutFor('/api/risk/dashboard', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/risk/dashboard-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/companies/AAPL/metrics/calculated', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS);
+        expect(researchTimeoutFor('/api/companies/BRK.B/metrics/calculated?limit=200', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS);
+        expect(researchTimeoutFor('/api/companies/AAPL/metrics/calculated', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
+        expect(researchTimeoutFor('/api/companies/AAPL/metrics/refresh', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/companies/AAPL/metrics/calculated/extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+    });
     it('inversores: presupuesto propio en GET aunque pida fast (frío 23,2 s medido)', () => {
         expect(researchTimeoutFor('/api/investors', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
         expect(researchTimeoutFor('/api/investors/buffett', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.INVESTORS_MS);
@@ -212,7 +225,7 @@ describe('researchRequest', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
-        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50']) {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50', '/api/risk/dashboard', '/api/companies/AAPL/metrics/calculated']) {
             fetchMock.mockClear();
             fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
             await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });

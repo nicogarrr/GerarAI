@@ -29,7 +29,14 @@ MAX_DOCUMENT_BYTES = 15 * 1024 * 1024
 # pero la URL final de ingest-url puede crecer por redirects; este tope es
 # la ultima linea antes del INSERT (Postgres rompe con 500 si se pasa).
 MAX_SOURCE_URL_CHARS = 1000
-SUPPORTED_EXTENSIONS = {".txt", ".md", ".html", ".htm", ".pdf", ".docx", ".xlsx", ".csv", ".tsv"}
+SUPPORTED_EXTENSIONS = {
+    ".txt", ".md", ".markdown", ".html", ".htm", ".pdf", ".docx", ".xlsx",
+    ".csv", ".tsv", ".epub", ".png", ".jpg", ".jpeg", ".webp",
+}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+MAX_IMAGE_PIXELS = 50_000_000
+MAX_EPUB_CHAPTERS = 2_000
+MAX_EPUB_TEXT_CHARS = 5_000_000
 
 # DOCX/XLSX son ZIP: el limite de 15 MB aplica al fichero comprimido, asi que
 # un documento muy comprimible (zip bomb) podia inflarse a gigabytes dentro de
@@ -219,6 +226,16 @@ def _extension(filename: str, content_type: str | None = None) -> str:
         return ".docx"
     if "html" in content_type:
         return ".html"
+    if "epub" in content_type:
+        return ".epub"
+    if content_type.startswith("image/png"):
+        return ".png"
+    if content_type.startswith("image/jpeg"):
+        return ".jpg"
+    if content_type.startswith("image/webp"):
+        return ".webp"
+    if "markdown" in content_type:
+        return ".md"
     return ".txt"
 
 
@@ -239,6 +256,14 @@ def content_type_document_extension(content_type: str | None) -> str | None:
         return ".html"
     if content_type.startswith("text/plain"):
         return ".txt"
+    if "epub" in content_type:
+        return ".epub"
+    if content_type.startswith("image/png"):
+        return ".png"
+    if content_type.startswith("image/jpeg"):
+        return ".jpg"
+    if content_type.startswith("image/webp"):
+        return ".webp"
     return None
 
 
@@ -620,8 +645,13 @@ class DocumentIngestionService:
         return self._parse_native(content, ext)
 
     def _parse_native(self, content: bytes, ext: str) -> ParsedDocument:
-        if ext in {".txt", ".md", ".csv", ".tsv"}:
+        if ext in {".txt", ".md", ".markdown", ".csv", ".tsv"}:
             return self._parse_text(content, ext)
+        if ext == ".epub":
+            _guard_ooxml_zip(content)
+            return self._parse_epub(content)
+        if ext in IMAGE_EXTENSIONS:
+            return self._parse_image_ocr(content, ext)
         if ext in {".html", ".htm"}:
             return self._parse_html(content)
         if ext == ".pdf":
@@ -741,6 +771,104 @@ class DocumentIngestionService:
         finally:
             workbook.close()
         return ParsedDocument(blocks=blocks, parser="openpyxl")
+
+    def _parse_epub(self, content: bytes) -> ParsedDocument:
+        """EPUB (ZIP de XHTML) en orden de lectura (spine), con la guarda
+        anti zip-bomb ya aplicada por el llamador. EbookLib ya es dependencia
+        (exportacion de tesis); aqui solo se lee, nunca se ejecuta nada del
+        libro: cada capitulo pasa por el extractor HTML propio."""
+        try:
+            from ebooklib import epub as _epub
+            from ebooklib import ITEM_DOCUMENT
+        except Exception as exc:  # pragma: no cover - dependencia instalada
+            raise ValueError("El lector EPUB no esta disponible") from exc
+        import tempfile
+
+        blocks: list[ParsedBlock] = []
+        total_chars = 0
+        with tempfile.NamedTemporaryFile(suffix=".epub") as tmp:
+            tmp.write(content)
+            tmp.flush()
+            try:
+                book = _epub.read_epub(tmp.name)
+            except Exception as exc:
+                raise ValueError("El documento no es un EPUB valido") from exc
+            spine_ids = [item[0] for item in (book.spine or []) if item]
+            items = []
+            for item_id in spine_ids:
+                item = book.get_item_with_id(item_id)
+                if item is not None and item.get_type() == ITEM_DOCUMENT:
+                    items.append(item)
+            if not items:
+                items = list(book.get_items_of_type(ITEM_DOCUMENT))
+            if len(items) > MAX_EPUB_CHAPTERS:
+                raise ValueError("El EPUB tiene demasiados capitulos para ingerirlo")
+            for index, item in enumerate(items, start=1):
+                try:
+                    raw = item.get_content()
+                except Exception:
+                    continue
+                parser = _HTMLTextExtractor()
+                parser.feed(raw.decode("utf-8", errors="replace"))
+                text = _compact(parser.text())
+                if not text:
+                    continue
+                total_chars += len(text)
+                if total_chars > MAX_EPUB_TEXT_CHARS:
+                    raise ValueError("El texto extraido del EPUB supera el limite de ingesta")
+                blocks.append(ParsedBlock(text=text, metadata={"chapter": index}))
+        if not blocks:
+            raise ValueError("El EPUB no contiene texto extraible")
+        return ParsedDocument(blocks=blocks, parser="epub")
+
+    def _parse_image_ocr(self, content: bytes, ext: str) -> ParsedDocument:
+        """Imagen (captura/foto de una tesis) -> texto con OCR local.
+
+        Tesseract (spa+eng) ya va en la imagen de produccion para Docling;
+        sin binario se rechaza con un mensaje claro en vez de guardar un
+        documento vacio. La imagen se valida con Pillow (formato real y
+        tope de pixeles anti decompression-bomb) antes del OCR.
+        """
+        import shutil
+        import subprocess
+
+        try:
+            from PIL import Image
+        except Exception as exc:  # pragma: no cover - Pillow es dependencia
+            raise ValueError("El lector de imagenes no esta disponible") from exc
+        try:
+            with Image.open(BytesIO(content)) as image:
+                image.verify()
+            with Image.open(BytesIO(content)) as image:
+                width, height = image.size
+                fmt = (image.format or "").lower()
+        except Exception as exc:
+            raise ValueError("El documento no es una imagen valida") from exc
+        if width * height > MAX_IMAGE_PIXELS:
+            raise ValueError("La imagen supera el limite de pixeles de ingesta")
+        expected = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".webp": "webp"}[ext]
+        if fmt != expected:
+            raise ValueError("El contenido no coincide con la extension de imagen")
+        binary = shutil.which("tesseract")
+        if not binary:
+            raise ValueError(
+                "OCR no disponible en este servidor: sube el documento en "
+                "PDF, DOCX, EPUB, MD, TXT, HTML, XLSX o CSV"
+            )
+        try:
+            result = subprocess.run(
+                [binary, "stdin", "stdout", "-l", "spa+eng"],
+                input=content, capture_output=True, timeout=120, check=False,
+            )
+        except subprocess.TimeoutExpired as exc:
+            raise ValueError("El OCR de la imagen tardo demasiado") from exc
+        text = _compact(result.stdout.decode("utf-8", errors="replace"))
+        if result.returncode != 0 or len(text) < 20:
+            raise ValueError("No se pudo extraer texto de la imagen con OCR")
+        return ParsedDocument(
+            blocks=[ParsedBlock(text=text, metadata={"format": ext.lstrip("."), "ocr": "tesseract"})],
+            parser="image_ocr",
+        )
 
     def _chunk_blocks(
         self,

@@ -63,9 +63,9 @@ describe('Pro Picks en inglés: walk-forward, ficha de estrategia y nota de cate
 
     it('la nota de categorías neutras sale en inglés y en español igual', () => {
         expect(categoryNeutralNote({ value: 20, momentum: 7 }, 20, 'en', createTranslator('en'))?.text).toMatch(
-            /CFROI-WACC spread: 20 of 20 without data.*Momentum: 7 of 20 without data/,
+            /Return over cost of capital: 20 of 20 without data.*Momentum: 7 of 20 without data/,
         );
         expect(categoryNeutralNote({}, 12, 'en', createTranslator('en'))?.text).toMatch(/Full coverage: all 6 funnel categories/);
-        expect(categoryNeutralNote({ value: 1 }, 3, 'es', createTranslator('es'))?.text).toMatch(/Spread CFROI-WACC: 1 de 3 sin datos/);
+        expect(categoryNeutralNote({ value: 1 }, 3, 'es', createTranslator('es'))?.text).toMatch(/Rentabilidad sobre coste del capital: 1 de 3 sin datos/);
     });
 });

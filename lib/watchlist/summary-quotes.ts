@@ -32,6 +32,11 @@ export type WatchlistSummaryQuote = {
         asOf: string | null;
         reason: string | null;
         source: 'tesis' | 'motor' | 'motor_orientativo' | null;
+        /** Valor/precio ya resuelto (fila/backend): sin él la tarjeta
+            reconstruía la lectura sin precio comparable y un extremo
+            publicable salía sin banda ni capado, y uno no publicable
+            podía escapar de la cuarentena. */
+        ratio?: number | null;
     };
 };
 
@@ -60,6 +65,7 @@ export function watchlistSummaryQuotes(
                 // sin último bueno se declara no disponible, no «sin datos».
                 reason: reading.reason ?? (data.unavailable && !monitor ? unavailableReason ?? null : null),
                 source: reading.source,
+                ratio: reading.ratio,
             },
         };
     });
