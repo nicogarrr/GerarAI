@@ -1965,7 +1965,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <Panel title={t('research.fichaHoldersPanel')}>
             {holders.holders.length ? (
               <ul className="space-y-3">
-                {holders.holders.map((holder) => (
+                {holders.holders.map((holder) => {
+                  const filingHref = safeHttpUrl(holder.filing_url);
+                  return (
                   <li className="rounded-lg border border-gray-800 p-3 text-sm" key={holder.slug}>
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
                       <Link className="flex min-h-11 min-w-0 items-center font-medium text-teal-300 hover:text-teal-200" href={`/inversores/${holder.slug}`}><span className="truncate">{holder.name}</span></Link>
@@ -1974,15 +1976,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                     <p className="mt-1 text-xs text-gray-500">
                       {t('research.fichaPortfolioAt', { date: holder.report_date ? fmt.formatDate(holder.report_date) : t('research.fichaUnknownDate') })}
                       {holder.coverage === 'partial' ? ` · ${t('research.fichaPartialData')}` : ''}
-                      {holder.filing_url ? (
+                      {filingHref ? (
                         <>
                           {' · '}
-                          <a className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={holder.filing_url} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginal13f')}</a>
+                          <a className="relative whitespace-nowrap text-teal-300 underline decoration-gray-700 underline-offset-4 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-[''] hover:text-teal-200" href={filingHref} rel="noopener noreferrer" target="_blank">{t('research.fichaOriginal13f')}</a>
                         </>
                       ) : null}
                     </p>
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             ) : (
               <EmptyState title={t('research.fichaNoManagerDeclares')} />
