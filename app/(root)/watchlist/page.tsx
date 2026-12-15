@@ -2,6 +2,7 @@ import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { watchlistSummaryQuotes } from '@/lib/watchlist/summary-quotes';
+import { parseWatchlistColumns, serializeWatchlistColumns } from '@/lib/watchlist/columns';
 import { InfoTip } from '@/components/ui/info-tip';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
@@ -256,7 +257,7 @@ const BASICS_PAINT_BUDGET_MS = 100;
 export default async function WatchlistPage({
     searchParams,
 }: {
-    searchParams: Promise<{ page?: string; sort?: string; dir?: string }>;
+    searchParams: Promise<{ page?: string; sort?: string; dir?: string; cols?: string }>;
 }) {
     // Solo observabilidad (lib/home/ssr-timing.ts): atribuye el TTFB de la página.
     const ssr = createSsrTimer();
@@ -298,6 +299,9 @@ export default async function WatchlistPage({
     type SortKey = (typeof SORT_KEYS)[number];
     const sort: SortKey = (SORT_KEYS as readonly string[]).includes(query.sort ?? '') ? (query.sort as SortKey) : 'added';
     const dir: 'asc' | 'desc' = query.dir === 'asc' ? 'asc' : 'desc';
+    // IAW-14: las columnas elegidas (?cols=) sobreviven a ordenar y paginar.
+    const colsParam = parseWatchlistColumns(query.cols);
+    const colsSuffix = colsParam ? `&cols=${encodeURIComponent(serializeWatchlistColumns(colsParam))}` : '';
     const SORT_LABELS: Record<SortKey, string> = {
         added: t('watchlist.page.sort.added'), symbol: t('watchlist.page.sort.symbol'), price: t('watchlist.page.sort.price'), fairValue: t('watchlist.page.sort.fairValue'), change: t('watchlist.page.sort.change'),
         ret1m: t('watchlist.page.sort.ret1m'), ret1y: t('watchlist.page.sort.ret1y'), range52w: t('watchlist.page.sort.range52w'),
@@ -540,14 +544,15 @@ export default async function WatchlistPage({
         unverifiable: t('watchlist.page.capGap.unverifiable'),
     };
     const sortHref = (key: SortKey) => {
-        if (key === 'added') return '/watchlist';
+        if (key === 'added') return `/watchlist${colsParam ? `?cols=${encodeURIComponent(serializeWatchlistColumns(colsParam))}` : ''}`;
         const nextDir = sort === key ? (dir === 'asc' ? 'desc' : 'asc') : key === 'symbol' ? 'asc' : 'desc';
-        return `/watchlist?sort=${key}&dir=${nextDir}`;
+        return `/watchlist?sort=${key}&dir=${nextDir}${colsSuffix}`;
     };
     const pageHref = (target: number) => {
         const params = new URLSearchParams();
         if (sort !== 'added') { params.set('sort', sort); params.set('dir', dir); }
         if (target > 1) params.set('page', String(target));
+        if (colsParam) params.set('cols', serializeWatchlistColumns(colsParam));
         const qs = params.toString();
         return qs ? `/watchlist?${qs}` : '/watchlist';
     };
