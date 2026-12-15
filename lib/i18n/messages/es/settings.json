@@ -341,7 +341,12 @@
     "emptyHint": "Escribe un nombre de usuario para poder guardar.",
     "unchangedHint": "Es el mismo nombre que ya tienes: escribe uno distinto para guardar.",
     "save": "Guardar",
-    "saved": "Nombre guardado."
+    "saved": "Nombre guardado.",
+    "checking": "Comprobando si está libre…",
+    "available": "Está libre.",
+    "taken": "Ya está en uso: elige otro.",
+    "invalid": "Ese nombre no es válido.",
+    "unavailable": "No se ha podido comprobar si está libre; puedes guardar igualmente."
   },
   "horizon": {
     "title": "Tu horizonte",
