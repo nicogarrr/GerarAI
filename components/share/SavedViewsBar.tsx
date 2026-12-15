@@ -165,7 +165,7 @@ export default function SavedViewsBar({
                         type="button"
                         aria-label={t("ui.savedViews.delete", { name: view.name })}
                         onClick={() => deleteView(view.id)}
-                        className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-400 hover:bg-surface-2 hover:text-gray-100"
+                        className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-400 hover:bg-surface-2 hover:text-gray-100"
                     >
                         <X aria-hidden="true" className="h-4 w-4" />
                     </button>
