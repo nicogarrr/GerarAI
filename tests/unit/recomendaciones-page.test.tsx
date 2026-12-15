@@ -191,3 +191,25 @@ describe('vacío honesto y conteos (auditoría 15-dic)', () => {
     expect(screen.getByText(/Sin recomendación para T55, T56/)).toBeInTheDocument();
   });
 });
+
+describe('extremos r62: duplicados y extras no inflan conteos', () => {
+  const rec = (ticker: string) => ({
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
+    confidence: 0.8, score_components: { valoracion: 0 },
+    confidence_blocks_present: [], confidence_blocks_total: 10,
+    confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
+    fair_value: null, price: 100, what: 'x', why: [], risks: [], invalidators: [],
+    sources: [], missing_data: [], disabled_sources: [], disclaimer: 'x', language: 'es',
+  });
+  it('aapl/AAPL es una empresa y un ticker no pedido no cuenta', async () => {
+    h.portfolioTickers = ['aapl', 'AAPL'];
+    h.watchlistTickers = ['Aapl', 'MSFT'];
+    h.items = { AAPL: rec('AAPL'), EXTRA: rec('EXTRA') };
+    render(await RecomendacionesPage());
+    const counts = await screen.findByTestId('recommendations-universe-counts');
+    expect(squash(counts.textContent ?? '')).toContain(
+      '1 en cartera · 2 en watchlist · 2 únicas · 2 consultadas · 1 con recomendación · 1 sin empresa en el motor',
+    );
+    expect(screen.getByText(/Sin recomendación para MSFT/)).toBeInTheDocument();
+  });
+});
