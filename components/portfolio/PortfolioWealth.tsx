@@ -82,6 +82,20 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
     // Tarjeta sin dato fuera: un guion ocupando tarjeta es ruido, no información.
     const cards = allCards.filter(([, value]) => value !== '—');
 
+    // Fechas del total por RANGO: comparar solo la foto más antigua de
+    // caja y posiciones escondía la mezcla cuando ambos mínimos
+    // coincidían pero alguna fila era de otro día (caja 02/12 y 15/12,
+    // posiciones 02/12). Hay mezcla si el conjunto de fechas no es una
+    // única fecha común; se enseñan los rangos que la componen.
+    const cashDates = [wealth.cash_as_of_oldest, wealth.cash_as_of_newest].filter(Boolean) as string[];
+    const positionDates = [wealth.positions_as_of_oldest, wealth.positions_as_of_newest].filter(Boolean) as string[];
+    const datesMixed = new Set([...cashDates, ...positionDates]).size > 1;
+    const dateRange = (dates: string[]) => dates.length === 0
+        ? '—'
+        : dates[0] === dates[dates.length - 1]
+            ? f.formatDate(dates[0])
+            : `${f.formatDate(dates[0])}–${f.formatDate(dates[dates.length - 1])}`;
+
     // La etiqueta del desglose es un código del backend según la dimensión:
     // fuente de posición (ibkr_flex), sector (SIN_DATOS incluido) o divisa.
     const breakdown = (title: string, rows: typeof wealth.by_broker, label: (value: string) => string = (value) => value) => (
@@ -133,12 +147,11 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                     ))}
                 </div>
                 <p className="mt-2 text-xs text-gray-500">{wealth.note}</p>
-                {wealth.cash_as_of_oldest && wealth.positions_as_of_oldest
-                    && wealth.cash_as_of_oldest !== wealth.positions_as_of_oldest ? (
+                {datesMixed ? (
                     <p className="mt-1 text-xs text-gray-400" data-testid="wealth-cash-positions-as-of">
-                        {ti('portfolio.wealth.cashPositionsAsOf', {
-                            cash: f.formatDate(wealth.cash_as_of_oldest),
-                            positions: f.formatDate(wealth.positions_as_of_oldest),
+                        {ti('portfolio.wealth.cashPositionsRangeAsOf', {
+                            cash: dateRange(cashDates),
+                            positions: dateRange(positionDates),
                         })}
                     </p>
                 ) : null}

@@ -57,4 +57,24 @@ describe('PortfolioWealth: porcentajes en tanto por ciento, sin ×100', () => {
         expect(screen.getByText(/Mayor peso entre posiciones/)).toBeInTheDocument();
         expect(screen.getByTestId('wealth-cash-positions-as-of')).toBeInTheDocument();
     });
+
+    it('declara la mezcla por rangos aunque coincida la foto más antigua', () => {
+        // Caja 02/12 y 15/12, posiciones 02/12: comparar solo los
+        // mínimos (02/12 = 02/12) escondía que el total mezcla fechas.
+        const mixed = {
+            ...data,
+            wealth: {
+                ...data.wealth,
+                cash_as_of_oldest: '2026-12-02',
+                cash_as_of_newest: '2026-12-15',
+                positions_as_of_oldest: '2026-12-02',
+                positions_as_of_newest: '2026-12-02',
+            },
+        } as unknown as PortfolioWealthData;
+        render(<PortfolioWealth initial={mixed} />);
+        const line = screen.getByTestId('wealth-cash-positions-as-of');
+        expect(line).toBeInTheDocument();
+        expect(line.textContent).toContain('–');
+        expect(line.textContent).toMatch(/no es un corte único/);
+    });
 });

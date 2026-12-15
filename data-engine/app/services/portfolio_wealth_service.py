@@ -35,7 +35,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import select
@@ -85,8 +85,19 @@ def _f(value: Decimal | None) -> float | None:
     return None if value is None else float(value)
 
 
+CENT = Decimal("0.01")
+
+
+def _cents(value: Decimal) -> Decimal:
+    """Redondeo a céntimos mitad hacia fuera de cero: la misma regla que
+    RiskService.dashboard (Inicio/Cartera) y que Intl.NumberFormat al
+    pintar. Sin ella (HALF_EVEN por defecto) el neto de Patrimonio podía
+    diferir un céntimo del total de Inicio con los mismos datos."""
+    return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
 def _money(value: Decimal | None) -> float | None:
-    return None if value is None else float(value.quantize(Decimal("0.01")))
+    return None if value is None else float(_cents(value))
 
 
 def normalize_interest_rate(raw: Decimal | None) -> Decimal | None:
@@ -178,7 +189,13 @@ class PortfolioWealthService:
             "label": "INFERIDO" if not complete else "OFICIAL",
             "disclaimer": DISCLAIMER,
             "wealth": wealth,
-            "consolidated_positions": [self._position_out(c, net_worth) for c in consolidated],
+            # Peso sobre el neto redondeado que muestra la tarjeta, no
+            # sobre el neto crudo: valor / neto de la pantalla reproduce
+            # el porcentaje de la tabla.
+            "consolidated_positions": [
+                self._position_out(c, Decimal(str(wealth["net_worth_base"])))
+                for c in consolidated
+            ],
             "excluded_positions": excluded,
             "rebalance": rebalance,
             "income_forecast": income,
@@ -409,12 +426,58 @@ class PortfolioWealthService:
         for currency, value in cash["by_currency"].items():
             by_currency[currency] += value
 
+        # Identidad a céntimos, como en el resumen de Inicio/Cartera
+        # (RiskService.dashboard, A11): cada componente se redondea y el
+        # neto se calcula DESDE los componentes redondeados. Antes cada
+        # cifra se cuantizaba por separado desde el valor crudo y
+        # posiciones + caja − deuda de las tarjetas podía descuadrar un
+        # céntimo frente al neto mostrado (y frente al total de Inicio).
+        equity_c = _cents(equity)
+        cash_assets_c = _cents(cash["assets_base"])
+        margin_debt_c = _cents(cash["debt_base"])
+        net_c = equity_c + cash_assets_c - margin_debt_c
+        # Activos brutos = posiciones largas + caja positiva: el mismo
+        # denominador que liquidez_pct. Antes era equity (neto de cortos)
+        # + caja, así que con una posición corta el bruto publicado no
+        # era el denominador de la liquidez que se enseña al lado.
+        gross_assets_c = _cents(gross_long) + cash_assets_c
+        # Manual declarado: el neto sale de los lados redondeados que se
+        # muestran, y el personal de neto financiero + neto manual, para
+        # que las tres tarjetas también sumen a céntimos.
+        manual_assets_c = (
+            _cents(manual["assets_base"]) if manual["assets_base"] is not None else None
+        )
+        manual_debts_c = (
+            _cents(manual["debts_base"]) if manual["debts_base"] is not None else None
+        )
+        manual_net_c = (
+            (manual_assets_c or ZERO) - (manual_debts_c or ZERO)
+            if manual["net_base"] is not None
+            else None
+        )
+
+        # Fechas que componen el total: hay mezcla si el conjunto de
+        # fechas de caja y posiciones no es una única fecha común. Antes
+        # la nota solo miraba caja anterior a hoy: afirmaba mezcla con
+        # posiciones «de otra fecha» aunque fueran de la misma, y callaba
+        # con la caja de hoy y las posiciones antiguas.
+        cash_dates = {d["as_of"] for d in cash["detail"] if d["as_of"]}
+        position_dates = {
+            d.isoformat()
+            for c in consolidated
+            for d in (c["as_of_min"], c["as_of_max"])
+            if d
+        }
+        dates_mixed = len(cash_dates | position_dates) > 1
+
         def breakdown(mapping: dict[str, Decimal]) -> list[dict[str, Any]]:
+            # Peso recomputable desde lo mostrado: valor redondeado sobre
+            # el neto redondeado de la tarjeta, no sobre el crudo.
             return [
                 {
                     "label": label,
                     "value_base": _money(value),
-                    "weight_pct": _f(value / net_worth * 100) if net_worth > 0 else None,
+                    "weight_pct": _f(_cents(value) / net_c * 100) if net_c > 0 else None,
                 }
                 for label, value in sorted(mapping.items(), key=lambda kv: kv[1], reverse=True)
             ]
@@ -428,19 +491,19 @@ class PortfolioWealthService:
         return {
             "scope": "patrimonio_financiero_en_gerarai",
             "complete": complete,
-            "equity_base": _money(equity),
-            "cash_assets_base": _money(cash["assets_base"]),
-            "margin_debt_base": _money(cash["debt_base"]),
-            "net_worth_base": _money(net_worth),
-            "gross_assets_base": _money(equity + cash["assets_base"]),
+            "equity_base": float(equity_c),
+            "cash_assets_base": float(cash_assets_c),
+            "margin_debt_base": float(margin_debt_c),
+            "net_worth_base": float(net_c),
+            "gross_assets_base": float(gross_assets_c),
             # Liquidez = caja positiva / activos brutos (posiciones largas
             # + caja positiva), siempre en [0, 100]. Sobre el neto, con
             # deuda de margen, salía >100 % («liquidez 351 %» no era solo
             # el x100 de formato: el denominador también era el neto).
-            "liquidity_pct": _f(
-                cash["assets_base"] / (gross_long + cash["assets_base"]) * 100
-            )
-            if gross_long + cash["assets_base"] > 0
+            # Desde los importes redondeados mostrados: caja / bruto de
+            # las tarjetas reproduce el porcentaje.
+            "liquidity_pct": _f(cash_assets_c / gross_assets_c * 100)
+            if gross_assets_c > 0
             else None,
             "cash_as_of_oldest": min(
                 (d["as_of"] for d in cash["detail"] if d["as_of"]), default=None
@@ -450,6 +513,13 @@ class PortfolioWealthService:
             ),
             "positions_as_of_oldest": min(
                 (c["as_of_min"].isoformat() for c in consolidated if c["as_of_min"]),
+                default=None,
+            ),
+            # Rango completo, no solo la foto más antigua: comparar solo
+            # los mínimos caja/posiciones escondía la mezcla cuando ambos
+            # mínimos coincidían pero alguna fila era de otra fecha.
+            "positions_as_of_newest": max(
+                (c["as_of_max"].isoformat() for c in consolidated if c["as_of_max"]),
                 default=None,
             ),
             # Denominador de cada porcentaje, declarado en el payload para
@@ -462,9 +532,7 @@ class PortfolioWealthService:
                 "by_sector": "patrimonio_neto",
                 "position_weight_pct": "patrimonio_neto",
             },
-            "leverage_pct": _f(cash["debt_base"] / net_worth * 100)
-            if net_worth > 0
-            else None,
+            "leverage_pct": _f(margin_debt_c / net_c * 100) if net_c > 0 else None,
             "positions_count": len(consolidated),
             "brokers_count": len(by_broker),
             "multi_broker_tickers": multi_broker,
@@ -490,17 +558,21 @@ class PortfolioWealthService:
             if manual["debts_base"] is not None
             else "SIN_DATOS",
             "manual_items_count": manual["items_count"],
-            "manual_assets_base": _money(manual["assets_base"]),
-            "manual_debts_base": _money(manual["debts_base"]),
-            "manual_net_base": _money(manual["net_base"]),
+            "manual_assets_base": (
+                float(manual_assets_c) if manual_assets_c is not None else None
+            ),
+            "manual_debts_base": (
+                float(manual_debts_c) if manual_debts_c is not None else None
+            ),
+            "manual_net_base": float(manual_net_c) if manual_net_c is not None else None,
             "manual_missing_fx": manual["missing_fx"],
             "manual_oldest_as_of": manual["oldest_as_of"].isoformat()
             if manual["oldest_as_of"]
             else None,
             # Financiero + manual declarado; solo si el manual se convirtió
             # entero. Sigue siendo lo declarado, no un patrimonio auditado.
-            "personal_net_worth_base": _money(net_worth + manual["net_base"])
-            if manual["net_base"] is not None
+            "personal_net_worth_base": float(net_c + manual_net_c)
+            if manual_net_c is not None
             else None,
             "note": (
                 "Total financiero: posiciones y caja guardadas en GerarAI. "
@@ -525,36 +597,38 @@ class PortfolioWealthService:
                 "sobre patrimonio neto (con deuda de margen pueden superar "
                 "el 100 % o ser negativos)."
                 + (
-                    f" La caja es una foto de {min(d['as_of'] for d in cash['detail'] if d['as_of'])}"
-                    " (la más antigua) y el total la mezcla con posiciones "
-                    "de otra fecha: no es una foto de hoy."
-                    if any(
-                        d["as_of"] and d["as_of"] < today.isoformat()
-                        for d in cash["detail"]
-                    )
+                    " Las fechas de caja y posiciones no coinciden: el "
+                    "total mezcla fotos de días distintos, no es un corte "
+                    "único de hoy."
+                    if dates_mixed
                     else ""
                 )
             ),
         }
 
     def _position_out(self, c, net_worth):
-        unrealized = (
-            c["value_base"] - c["cost_base"] if c["cost_base"] is not None else None
-        )
+        # Valor, coste y G/P a céntimos desde los importes mostrados:
+        # valor − coste de la fila es la G/P de la fila. Sin coste
+        # verificado la G/P sigue siendo None, nunca cero.
+        value_c = _cents(c["value_base"])
+        cost_c = _cents(c["cost_base"]) if c["cost_base"] is not None else None
+        unrealized_c = value_c - cost_c if cost_c is not None else None
         return {
             "ticker": c["ticker"],
             "name": c["name"],
             "sector": c["sector"],
             "quantity": _f(c["quantity"]),
-            "value_base": _money(c["value_base"]),
-            "cost_base": _money(c["cost_base"]),
-            "unrealized_base": _money(unrealized),
+            "value_base": float(value_c),
+            "cost_base": float(cost_c) if cost_c is not None else None,
+            "unrealized_base": (
+                float(unrealized_c) if unrealized_c is not None else None
+            ),
             # Puntos porcentuales sobre el coste, igual que gainPercent en
             # Cartera (G/P / coste * 100); sin coste verificado, None.
-            "unrealized_pct": _f(unrealized / c["cost_base"] * 100)
-            if unrealized is not None and c["cost_base"] > 0
+            "unrealized_pct": _f(unrealized_c / cost_c * 100)
+            if unrealized_c is not None and cost_c > 0
             else None,
-            "weight_pct": _f(c["value_base"] / net_worth * 100) if net_worth > 0 else None,
+            "weight_pct": _f(value_c / net_worth * 100) if net_worth > 0 else None,
             "currencies": sorted(c["currencies"]),
             "brokers": c["brokers"],
             "as_of_min": c["as_of_min"].isoformat() if c["as_of_min"] else None,

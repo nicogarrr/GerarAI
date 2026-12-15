@@ -145,7 +145,88 @@ def test_concentration_with_margin_debt_stays_in_range(db):
         date.today() - timedelta(days=14)
     ).isoformat()
     assert wealth["positions_as_of_oldest"] == date.today().isoformat()
-    assert "no es una foto de hoy" in wealth["note"]
+    assert "no es un corte único de hoy" in wealth["note"]
+
+
+def test_net_worth_closes_to_the_cent_it_displays(db):
+    # Misma identidad que el resumen de Inicio/Cartera (A11): el neto
+    # sale de los componentes redondeados. Cuantizando cada cifra desde
+    # el crudo: 100,00 + 200,00 frente a un neto de 300,01.
+    main = _portfolio(db, "Main")
+    company = _company(db, "CENT")
+    _position(db, main, company, qty="10", value="100.004", cost="50", source="ibkr")
+    db.add(CashBalance(currency="EUR", balance=Decimal("200.004"),
+                       settled_cash=Decimal("200.004"), source="ibkr",
+                       as_of=date.today()))
+    db.commit()
+    wealth = PortfolioWealthService().build(db)["wealth"]
+    assert wealth["equity_base"] == 100.0
+    assert wealth["cash_assets_base"] == 200.0
+    assert wealth["margin_debt_base"] == 0.0
+    assert wealth["net_worth_base"] == (
+        wealth["equity_base"] + wealth["cash_assets_base"]
+        - wealth["margin_debt_base"]
+    )
+    assert wealth["gross_assets_base"] == 300.0
+    # Liquidez recomputable desde las tarjetas: caja / bruto mostrado.
+    assert wealth["liquidity_pct"] == pytest.approx(200.0 / 300.0 * 100)
+
+
+def test_half_cent_rounds_like_inicio_not_bankers(db):
+    # 100,005: Inicio/Cartera redondea mitad hacia fuera (100,01); el
+    # HALF_EVEN por defecto de Decimal daba 100,00 en Patrimonio.
+    main = _portfolio(db, "Main")
+    company = _company(db, "HALF")
+    _position(db, main, company, qty="10", value="100.005", cost="50", source="ibkr")
+    db.commit()
+    wealth = PortfolioWealthService().build(db)["wealth"]
+    assert wealth["equity_base"] == 100.01
+    assert wealth["net_worth_base"] == 100.01
+
+
+def test_gross_assets_is_liquidity_denominator_with_short(db):
+    # Bruto = largas + caja (denominador de liquidez), no equity neto
+    # de cortos + caja: con un corto de 400 el bruto era 700 y la
+    # liquidez no se podía recomputar desde lo mostrado.
+    main = _portfolio(db, "Main")
+    long_co = _company(db, "LONG")
+    short_co = _company(db, "SHRT")
+    _position(db, main, long_co, qty="10", value="1000", cost="900", source="ibkr")
+    _position(db, main, short_co, qty="-4", value="-400", cost="10", source="ibkr")
+    db.add(CashBalance(currency="EUR", balance=Decimal("100"),
+                       settled_cash=Decimal("100"), source="ibkr",
+                       as_of=date.today()))
+    db.commit()
+    wealth = PortfolioWealthService().build(db)["wealth"]
+    assert wealth["equity_base"] == 600.0
+    assert wealth["net_worth_base"] == 700.0
+    assert wealth["gross_assets_base"] == 1100.0
+    assert wealth["liquidity_pct"] == pytest.approx(100.0 / 1100.0 * 100)
+    assert wealth["concentration"]["top_1_weight_pct"] == pytest.approx(100.0)
+
+
+def test_mixed_dates_declared_by_range_not_only_oldest(db):
+    # Mínimos coincidentes (caja y posiciones de hace 13 días) pero una
+    # fila de caja de hoy: comparar solo los mínimos escondía la mezcla.
+    main = _portfolio(db, "Main")
+    company = _company(db, "DATE")
+    position = _position(db, main, company, qty="10", value="1000",
+                         cost="900", source="ibkr")
+    position.as_of = date.today() - timedelta(days=13)
+    db.add_all([
+        CashBalance(currency="EUR", balance=Decimal("100"),
+                    settled_cash=Decimal("100"), source="ibkr",
+                    as_of=date.today() - timedelta(days=13)),
+        CashBalance(currency="EUR", balance=Decimal("50"),
+                    settled_cash=Decimal("50"), source="manual",
+                    as_of=date.today()),
+    ])
+    db.commit()
+    wealth = PortfolioWealthService().build(db)["wealth"]
+    assert wealth["cash_as_of_oldest"] == wealth["positions_as_of_oldest"]
+    assert wealth["cash_as_of_newest"] == date.today().isoformat()
+    assert wealth["positions_as_of_newest"] == wealth["positions_as_of_oldest"]
+    assert "no es un corte único de hoy" in wealth["note"]
 
 
 def test_excluded_position_makes_total_partial_not_zero(db):

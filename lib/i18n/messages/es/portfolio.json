@@ -1444,6 +1444,7 @@
     "personalNetWorth": "Patrimonio personal (con lo declarado)",
     "manualNet": "Manual declarado neto",
     "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas",
+    "cashPositionsRangeAsOf": "Caja a {cash} · posiciones a {positions}: el total mezcla fechas, no es un corte único",
     "unrealizedNd": "G/P latente sin dato (—): falta coste verificado o cotización real en esa posición; no es cero.",
     "excludedReasonHold": "valoración en suspenso",
     "excludedReasonNoFx": "sin tipo de cambio o valor base"
