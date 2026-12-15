@@ -200,7 +200,8 @@
     "reviewMover": "Review {symbol} (largest move since purchase)",
     "reviewAll": "Review your portfolio",
     "cachedAt": "Saved at {time}",
-    "shownScope": "Showing {n} of {total} positions."
+    "shownScope": "Showing {n} of {total} positions.",
+    "weightScope": "Each position % is over the value of positions, excluding cash."
   },
   "alerts": {
     "title": "Alerts",

@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Panel } from '@/components/ui/panel';
 import { simulatePortfolioWhatIf, type PortfolioWhatIf } from '@/lib/actions/portfolio.actions';
-import { whatIfDecimal } from '@/lib/portfolio/what-if-decimal';
+import { whatIfDecimal, whatIfDefaultQuantity } from '@/lib/portfolio/what-if-decimal';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { useWhatIfError } from './useWhatIfError';
 
@@ -26,9 +26,13 @@ function pct(value: number | null | undefined, f: ReturnType<typeof useFormat>):
 export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[] }) {
     const ti = useT();
     const f = useFormat();
-    const [ticker, setTicker] = useState(holdings[0]?.symbol ?? '');
+    // Primera posición vendible: si la primera tiene cantidad nula/negativa
+    // o con más decimales de los admitidos, el valor por defecto nacía
+    // rechazado por el propio formulario.
+    const initialHolding = holdings.find((h) => whatIfDefaultQuantity(h.quantity) !== '') ?? holdings[0];
+    const [ticker, setTicker] = useState(initialHolding?.symbol ?? '');
     const [action, setAction] = useState<'sell' | 'contribute'>('sell');
-    const [quantity, setQuantity] = useState(holdings[0] && holdings[0].quantity > 0 ? String(holdings[0].quantity) : '');
+    const [quantity, setQuantity] = useState(initialHolding ? whatIfDefaultQuantity(initialHolding.quantity) : '');
     const [price, setPrice] = useState('');
     const [result, setResult] = useState<PortfolioWhatIf | null>(null);
     // Cambiar un valor no borra el resultado (sirve para comparar), pero lo
@@ -145,7 +149,7 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
                         <select
                             value={ticker}
-                            onChange={(e) => { setTicker(e.target.value); const next = holdings.find((h) => h.symbol === e.target.value); setQuantity(next && next.quantity > 0 ? String(next.quantity) : ''); markEdited(); }}
+                            onChange={(e) => { setTicker(e.target.value); const next = holdings.find((h) => h.symbol === e.target.value); setQuantity(next ? whatIfDefaultQuantity(next.quantity) : ''); markEdited(); }}
                             className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
                         >
                             {holdings.map((h) => (

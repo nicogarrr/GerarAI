@@ -1281,9 +1281,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         {/* Alcance del recorte: Inicio pinta 4 posiciones; sin el
                             denominador, el valor justo de las visibles se leía
                             como «3 de 4» de toda la cartera (7 en Cartera). */}
-                        {portfolioSummary.holdings.length > sortedHoldings.length ? (
+                        {sortedHoldings.length > 0 ? (
                             <p className="text-sm text-gray-400">
-                                {t('home.portfolio.shownScope', { n: sortedHoldings.length, total: portfolioSummary.holdings.length })}
+                                {portfolioSummary.holdings.length > sortedHoldings.length
+                                    ? `${t('home.portfolio.shownScope', { n: sortedHoldings.length, total: portfolioSummary.holdings.length })} `
+                                    : ''}
+                                {t('home.portfolio.weightScope')}
                             </p>
                         ) : null}
                         {fairCoverage && fairCoverage.total > 0 && !holdingSignals.fairValuesFailed ? (

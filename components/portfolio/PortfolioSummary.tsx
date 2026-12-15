@@ -109,6 +109,12 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
             <span data-testid="portfolio-scope">{summary.holdings.length === 1
               ? ti('portfolio.summary.scopeOne')
               : ti('portfolio.summary.scopeMany', { n: summary.holdings.length })}</span>
+            {summary.cashAsOf && summary.positionsAsOf && summary.cashAsOf !== summary.positionsAsOf ? (
+              <span data-testid="portfolio-cash-positions-as-of">{' · '}{ti('portfolio.summary.cashPositionsAsOf', {
+                cash: f.formatDate(summary.cashAsOf),
+                positions: f.formatDate(summary.positionsAsOf),
+              })}</span>
+            ) : null}
           </p>
         ) : null}
         <p className="flex flex-wrap items-center gap-x-2 text-sm text-gray-400" data-testid="portfolio-cost-line">
