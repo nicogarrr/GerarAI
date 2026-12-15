@@ -2619,12 +2619,16 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </nav>
         ) : null}
         <div className="space-y-10">
+          {/* DOM/render de la ficha (retest 15-dic): las secciones tras la
+              primera difieren su render hasta acercarse al viewport
+              (content-visibility); el contenido sigue en el DOM,
+              buscable y enlazable por ancla, sin quitar ningún dato. */}
           {sections.map((section, index) => (section.id ? (
             // Sin aria-label: el h2 ya nombra la sección; un region con el
             // MISMO nombre hacía que cada título se anunciara dos veces en
             // el árbol de accesibilidad (QA 15-dic-2026: «Resumen de
             // decisión» repetido). Section sin nombre no es landmark.
-            <section className="scroll-mt-24 space-y-5" id={section.id} key={section.id} tabIndex={-1}>
+            <section className={`scroll-mt-24 space-y-5 ${index > 0 ? '[content-visibility:auto] [contain-intrinsic-size:auto_800px]' : ''}`} id={section.id} key={section.id} tabIndex={-1}>
               {section.title ? <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{section.title}{section.id && SECTION_INTRO_KEYS[section.id] ? <InfoTip label={section.title}><p>{t(SECTION_INTRO_KEYS[section.id])}</p></InfoTip> : null}</h2> : null}
               {activeView === 'sources' && section.title ? (
                 // Suspense cubre la espera y optionalSection la lectura. Este

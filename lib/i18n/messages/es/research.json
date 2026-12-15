@@ -660,6 +660,8 @@
     "moatExplain": "Más criterios superados, ventaja competitiva más sólida",
     "credibilityExplain": "Porcentaje de compromisos comprobados que la directiva cumplió",
     "rangeExplain": "Mínimo y máximo del último año: dónde está el precio dentro de ese recorrido",
+    "reconciliationTitle": "Reconciliación: otras cifras de referencia",
+    "reconciliationNote": "La cifra oficial es el valor justo de arriba. Estas son referencias para contrastarla, no valores justos rivales.",
     "modelValue": "Escenario base del modelo",
     "modelValueWithPeriod": "Escenario base del modelo (datos a {period})",
     "analystsLabel": "Objetivo de analistas (media del consenso, agregado no oficial)",
