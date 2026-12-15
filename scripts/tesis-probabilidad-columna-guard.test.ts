@@ -13,10 +13,12 @@ import { readFileSync } from 'node:fs';
 const source: string = readFileSync('app/(root)/research/[ticker]/tesis/page.tsx', 'utf8');
 
 void test('existe el flag hasProbabilities exigiendo probabilidad numérica real', () => {
+    // No basta que existan: las probabilidades deben cuadrar con el esperado de esta tabla.
+    assert.match(source, /const probabilities = scenarioDisplay && probabilitiesFootToExpected\(\s*rawProbabilities, scenarioDisplay\.values, scenarioDisplay\.values\.expected,\s*\) \? rawProbabilities : undefined;/);
     assert.match(
         source,
-        /hasProbabilities\s*=\s*published\s*\?[\s\S]*?\.some\(\(p\) => typeof p === 'number'\)/,
-        'hasProbabilities debe derivarse de las probabilidades persistidas (typeof number)',
+        /hasProbabilities\s*=\s*probabilities\s*\?\s*\[probabilities\.bear, probabilities\.base, probabilities\.bull\]\s*\.some\(\(p\) => typeof p === 'number'\)/,
+        'hasProbabilities exige al menos un número del conjunto validado',
     );
 });
 

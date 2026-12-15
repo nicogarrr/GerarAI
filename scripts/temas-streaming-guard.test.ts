@@ -9,7 +9,11 @@ const src = readFileSync('app/(root)/temas/page.tsx', 'utf8');
 
 test('la cabecera pinta en el primer chunk (antes de cualquier Suspense)', () => {
   const page = src.slice(src.indexOf('export default async function TemasPage'));
-  assert.ok(page.indexOf('<header') < page.indexOf('<Suspense fallback'), 'el header debe renderizarse antes del primer Suspense');
+  const header = page.indexOf('<header');
+  const boundary = page.search(/<Suspense\b/);
+  assert.ok(header >= 0 && boundary > header, 'el header debe renderizarse antes del primer Suspense');
+  assert.match(page.slice(boundary), /fallback=\{<TemasBodySkeleton\s*\/>\}/);
+  assert.match(page.slice(boundary), /key=\{`\$\{order\}-\$\{requestedPage\}`\}/, 'cambiar de orden o página reemplaza la lista anterior');
 });
 
 test('las peticiones independientes se disparan en paralelo', () => {

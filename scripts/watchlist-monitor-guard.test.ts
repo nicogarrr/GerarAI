@@ -38,9 +38,12 @@ test('el recuento sobre/infravaloradas usa el valor justo ÚNICO con su proceden
     // no el subconjunto con puesto relativo del encabezado.
     assert.match(page, /t\('watchlist\.page\.fairValue\.byThesis', \{ count: breakdown\.byThesis \}\)/);
     assert.match(page, /t\('watchlist\.page\.fairValue\.byEngine', \{ count: breakdown\.byEngine \}\)/);
-    assert.match(page, /t\('watchlist\.page\.overview\.sourceNote', \{ labels: breakdown\.labels\.join\(' \/ '\), source: sourceNote \}\)/);
+    assert.match(page, /breakdown\.covered > 0 \? <InfoTip[^>]*><p>\{t\('watchlist\.page\.overview\.sourceNote', \{ labels: breakdown\.labels\.join\(' \/ '\), source: sourceNote, covered: breakdown\.covered \}\)/);
     const wl = JSON.parse(readFileSync('lib/i18n/messages/es/watchlist.json', 'utf8')).page;
-    assert.match(wl.overview.sourceNote, /^Valor justo publicable \(\{labels\}\): \{source\}/);
+    for (const locale of ['es', 'en']) {
+        const { page: { overview } } = JSON.parse(readFileSync(`lib/i18n/messages/${locale}/watchlist.json`, 'utf8'));
+        assert.match(overview.sourceNote, /\{covered\}[^{}]*\{labels\}[^{}]*\{source\}/);
+    }
     assert.match(wl.fairValue.byThesis, /\{count\} con tesis publicada/);
     assert.match(wl.fairValue.byEngine, /\{count\} con el motor de valoración/);
     assert.doesNotMatch(wl.fairValue.summary, /\{source\}/);

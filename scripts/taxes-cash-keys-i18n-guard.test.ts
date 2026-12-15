@@ -22,7 +22,10 @@ test('las tres claves de caja tienen etiqueta en castellano en el diccionario', 
 });
 
 test('ambiguous_cash se pinta como lista de tickers; inconsistent_cash_rows como filas legibles', () => {
-    assert.match(view, /'unattributed_tickers', 'ambiguous_cash'\]\)/);
+    const keys = view.match(/const listKeys = new Set\(\[([^\]]*)\]\)/)?.[1];
+    assert.ok(keys, 'hay un conjunto de campos que se leen como listas');
+    assert.match(keys, /(?:^|,)\s*'ambiguous_cash'\s*(?:,|$)/);
+    assert.match(keys, /(?:^|,)\s*'unattributed_tickers'\s*(?:,|$)/);
     assert.match(view, /key === 'inconsistent_cash_rows'/);
     assert.match(view, /function formatInconsistentCashRows/);
     // El importe de una fila ambigua se declara candidato, nunca pago medido.
