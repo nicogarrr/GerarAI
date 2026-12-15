@@ -53,7 +53,7 @@
 gerarai.duckdns.org {
 	@lectura method GET HEAD
 	header @lectura Content-Type "text/html; charset=utf-8"
-	respond @lectura <<HTML 200
+	respond @lectura <<HTML
 		<!doctype html><html lang="es"><head><meta charset="utf-8">
 		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<meta http-equiv="refresh" content="6;url=https://gerarai.es{uri}">
@@ -65,6 +65,6 @@ gerarai.duckdns.org {
 		<a href="https://gerarai.es{uri}">Ir a gerarai.es</a>
 		<small>gerarai.duckdns.org dejará de ser la dirección principal.</small>
 		</main></body></html>
-		HTML
+		HTML 200
 	respond "GerarAI se ha mudado a https://gerarai.es" 410
 }
