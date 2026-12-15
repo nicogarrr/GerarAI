@@ -94,7 +94,7 @@ export default function TaxHarvestView({
                 <p className="mt-1 text-sm text-gray-400">{t('taxes.harvest.outOfSeasonBody')}</p>
                 {typeof harvest.next_season === 'string' ? (
                     <p className="mt-1 text-sm text-gray-400">
-                        {t('taxes.harvest.outOfSeasonNext', { date: harvest.next_season })}
+                        {t('taxes.harvest.outOfSeasonNext', { date: f.formatUserDate(harvest.next_season) })}
                     </p>
                 ) : null}
                 {onForce ? (
@@ -165,7 +165,7 @@ export default function TaxHarvestView({
                 </dl>
                 {yearEnd && typeof yearEnd.days_left === 'number' && typeof yearEnd.sell_by === 'string' ? (
                     <p role="status" className="mt-2 text-sm text-gray-300">
-                        {t('taxes.harvest.yearEnd', { days: yearEnd.days_left, date: yearEnd.sell_by })}
+                        {t('taxes.harvest.yearEnd', { days: yearEnd.days_left, date: f.formatUserDate(yearEnd.sell_by) })}
                     </p>
                 ) : null}
                 {typeof realized?.expiring_carryforward_base === 'number' && realized.expiring_carryforward_base > 0 ? (
