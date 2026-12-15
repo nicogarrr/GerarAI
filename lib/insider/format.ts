@@ -56,6 +56,17 @@ const ES_PARTS = esInsider.feed.roleParts;
 const EN_TITLES = enInsider.feed.roleTitles;
 const EN_PARTS = enInsider.feed.roleParts;
 
+/** Nombre de la empresa junto al ticker, o null si no aporta: el feed traía
+ *  issuer_name en el payload y la fila solo pintaba el ticker (tickers sin
+ *  nombre, auditoría 15-dic-2026). Vacío o igual al ticker no se repite;
+ *  la SEC lo da en mayúsculas y se pasa a «Nombre Empresa» como insiderName. */
+export function issuerDisplayName(ticker: string | null | undefined, name: string | null | undefined): string | null {
+    const raw = (name ?? '').trim().replace(/\s+/g, ' ');
+    if (!raw) return null;
+    if (raw.toUpperCase() === (ticker ?? '').trim().toUpperCase()) return null;
+    return insiderName(raw);
+}
+
 /** La SEC da «APELLIDO NOMBRE» en mayúsculas: se pasa a «Apellido Nombre». */
 export function insiderName(value: string | null | undefined): string {
     const raw = (value ?? '').trim();
