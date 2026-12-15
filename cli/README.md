@@ -16,15 +16,18 @@ npm install -g ./cli        # deja el comando `gerarai` en tu PATH
 npx --package ./cli gerarai doctor
 ```
 
-Cuando se publique en npm será `npm install -g @gerarai/cli` /
-`npx @gerarai/cli …` (aún no publicado).
+Publicación en npm: el paquete está listo (`publishConfig.access=public`,
+versión 0.2.0) pero el scope `@gerarai` aún no existe en npm y publicarlo
+exige la cuenta npm del propietario; hasta entonces, instalación desde el
+repo como arriba. Cuando se publique será `npm install -g @gerarai/cli` /
+`npx @gerarai/cli …`.
 
 ## Primeros pasos
 
 ```bash
-gerarai doctor                          # salud del servidor y de tu sesión
-gerarai login --email tu@correo.es      # contraseña por terminal oculta
-gerarai whoami
+gerarai doctor                          # salud del servidor y de tu clave/sesión
+gerarai key set gerar_live_…            # clave de Ajustes → Conexiones → API pública
+gerarai whoami                          # clave y scopes (o sesión)
 gerarai portfolio
 gerarai watchlist --limit 10
 gerarai valuation NVDA MSFT
@@ -34,25 +37,30 @@ gerarai thesis NVDA --out tesis-nvda.md
 gerarai news NVDA --days 7
 gerarai moat NVDA
 gerarai screener --sector Technology --limit 10
+gerarai screens                         # tus screeners guardados
+gerarai screen 1 --limit 20             # resultados del screener 1
 gerarai alerts
 gerarai search nvidia
 ```
 
 Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`).
 
-## Autenticación: sesión hoy, API key preparada
+## Autenticación: API key (recomendada) o sesión
 
-GerarAI **aún no emite claves de API de usuario**. La autenticación real es
-la sesión de tu cuenta: `gerarai login` usa el mismo inicio de sesión
-correo/contraseña de la web (better-auth) y guarda la cookie de sesión en
+Crea una clave en la web, en **Ajustes → Conexiones → API pública** (se
+enseña una sola vez; en el servidor solo vive su hash). Elige los scopes que
+necesites: `research:read`, `valuation:read`, `thesis:read`,
+`watchlist:read`, `screener:read` y, solo si quieres la cartera,
+`portfolio:read`. Guárdala con `gerarai key set <clave>` (o la variable
+`GERARAI_API_KEY`): con clave, los comandos de datos usan la API pública v1
+(`/api/v1/*`, solo lectura, límite por clave) y `gerarai whoami` enseña la
+clave y sus scopes. Revocarla en Ajustes la apaga al instante.
+
+Sin clave, `gerarai login` usa el inicio de sesión correo/contraseña de la
+web (better-auth) y guarda la cookie de sesión en
 `~/.config/gerarai/config.json` con permisos `0600`. La contraseña nunca se
 guarda. Cuentas con verificación en dos pasos aún no están soportadas en el
 CLI.
-
-`gerarai key set <clave>` guarda una API key y la envía como
-`Authorization: Bearer` + `X-API-Key` en cada petición, lista para cuando
-exista la API pública con claves; el servidor actual la ignora, así que hoy
-no sustituye al login.
 
 ## Configuración
 
@@ -72,21 +80,23 @@ Opciones globales: `--json`, `--base-url <url>`, `--timeout <segundos>`,
 
 ## Comandos y endpoints
 
-El CLI habla con la superficie HTTP pública de gerarai.es (las mismas rutas
-que usa la web). No hay backend expuesto aparte.
+Con API key, el CLI habla con la API pública v1 de gerarai.es
+(documentada en https://gerarai.es/developers); sin clave, con las rutas de
+sesión de la web. No hay backend expuesto aparte.
 
 | Comando | Endpoint |
 | ------- | -------- |
-| `doctor` | `GET /api/health`, `GET /api/backend-status`, `GET /api/auth/get-session` |
+| `doctor` | `GET /api/health`, `GET /api/backend-status`, `GET /api/v1/me` (con clave) / `GET /api/auth/get-session` |
 | `login` / `logout` / `whoami` | `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out`, `GET /api/auth/get-session` |
-| `search` | `GET /api/search/popular` + `GET /api/search/priority` (filtrado local; aún no hay búsqueda por texto pública) |
-| `company` | `GET /api/companies/<ticker>/extended-quote` + `GET /api/valuation-summaries` |
-| `valuation` / `compare` | `GET /api/valuation-summaries?symbols=…` |
-| `thesis` | `GET /api/thesis-memo/<ticker>` (Markdown publicado) |
+| `search` | Con clave `GET /api/v1/companies?query=…`; sin clave, populares + cartera + watchlist |
+| `company` | Con clave `GET /api/v1/companies/<ticker>` + `/valuation`; sin clave, cotización extendida + resúmenes |
+| `valuation` / `compare` | Con clave `GET /api/v1/companies/<ticker>/valuation`; sin clave, `GET /api/valuation-summaries?symbols=…` |
+| `thesis` | Con clave `GET /api/v1/companies/<ticker>/thesis?include_markdown=true`; sin clave, `GET /api/thesis-memo/<ticker>` |
 | `moat` / `screener` | `GET /api/moat/ranking` (`sector`, `min_confidence`, `format=csv`) |
 | `news` | `GET /api/companies/<ticker>/novedades?days=…` |
-| `watchlist` | `GET /api/home/watchlist?limit=…` |
-| `portfolio` | `GET /api/home/portfolio` |
+| `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches` (clave con `screener:read`) |
+| `watchlist` | Con clave `GET /api/v1/watchlist`; sin clave, `GET /api/home/watchlist?limit=…` |
+| `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |
 
 Los errores son claros y con siguiente paso: 401 → `gerarai login`, 404 →
@@ -106,11 +116,13 @@ Estructura: `bin/gerarai.mjs` (entrada), `src/main.mjs` (parseo/ayuda),
 
 ## Límites conocidos
 
-- Sin claves de API de usuario en el servidor todavía (ver arriba).
-- `search` filtra populares/cartera/watchlist: falta endpoint público de
-  búsqueda por texto.
+- Publicación en npm pendiente de la cuenta/scope del propietario (ver
+  Instalación); desde el repo funciona igual.
 - `screener` parte del ranking de fosos (sector/confianza en servidor;
-  orden y `--min-score` en local): falta un screener general público.
+  orden y `--min-score` en local). Tus screeners guardados y sus resultados
+  van por `screens` / `screen <id>` con API key.
+- `news`, `moat` y `alerts` siguen por rutas de sesión: la API v1 aún no
+  tiene esos bloques.
 - Login con verificación en dos pasos no soportado aún.
 
 Esto es investigación, no asesoramiento financiero.

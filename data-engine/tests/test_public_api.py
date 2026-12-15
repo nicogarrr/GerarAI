@@ -103,12 +103,39 @@ def test_watchlist_y_screener_solo_del_dueno(db):
     db.add_all([
         WatchItem(tenant_id=1, symbol="ACME", company="Acme Corp"),
         WatchItem(tenant_id=2, symbol="OTRA", company="Otra SA"),
-        SavedScreen(id=1, tenant_id=1, name="Baratas", criteria=[]),
+        SavedScreen(id=1, tenant_id=1, name="Baratas", criteria=[], active=True),
         SavedScreen(id=2, tenant_id=2, name="Ajenas", criteria=[]),
+        Company(id=2, ticker="BETA", name="Beta SA", exchange="BME",
+                currency="EUR", sector="Tech", industry="Software",
+                company_type="operating", valuation_model="dcf"),
+        Company(id=3, ticker="GAMMA", name="Gamma SA", exchange="BME",
+                currency="EUR", sector="Tech", industry="Software",
+                company_type="operating", valuation_model="dcf"),
+        SavedScreenMatch(tenant_id=1, saved_screen_id=1, company_id=1,
+                         active=True, result={"score": 9},
+                         first_matched_at=datetime.now(UTC),
+                         last_matched_at=datetime.now(UTC)),
+        SavedScreenMatch(tenant_id=1, saved_screen_id=1, company_id=2,
+                         active=True, result={"score": 8},
+                         first_matched_at=datetime.now(UTC),
+                         last_matched_at=datetime.now(UTC)),
+        SavedScreenMatch(tenant_id=1, saved_screen_id=1, company_id=3,
+                         active=False, result={"score": 1},
+                         first_matched_at=datetime.now(UTC),
+                         last_matched_at=datetime.now(UTC)),
     ])
     db.commit()
     assert [i["symbol"] for i in service.watchlist_payload(db, 1)["items"]] == ["ACME"]
-    assert [s["name"] for s in service.screener_screens_payload(db, 1)["screens"]] == ["Baratas"]
+    screens = service.screener_screens_payload(db, 1)["screens"]
+    assert [s["name"] for s in screens] == ["Baratas"]
+    assert screens[0]["matches_count"] == 2
+    # total real aunque limit recorte; inactivos fuera; screen identificado.
+    matches = service.screener_matches_payload(db, 1, 1, 1)
+    assert matches["total"] == 2
+    assert matches["returned"] == 1
+    assert matches["screen"]["active"] is True
+    assert matches["matches"][0]["ticker"] == "ACME"
+    assert matches["matches"][0]["api_path"] == "/api/v1/companies/ACME"
     with pytest.raises(PublicApiError) as exc:
         service.screener_matches_payload(db, 1, 2, 10)
     assert exc.value.status == 404

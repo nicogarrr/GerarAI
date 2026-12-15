@@ -481,6 +481,16 @@ def screener_screens_payload(db: Session, tenant_id: int) -> dict:
         .order_by(SavedScreen.name)
         .limit(200)
     ).all()
+    counts = dict(
+        db.execute(
+            select(SavedScreenMatch.saved_screen_id, func.count(SavedScreenMatch.id))
+            .where(
+                SavedScreenMatch.tenant_id == tenant_id,
+                SavedScreenMatch.active.is_(True),
+            )
+            .group_by(SavedScreenMatch.saved_screen_id)
+        ).all()
+    )
     return {
         "screens": [
             {
@@ -492,6 +502,7 @@ def screener_screens_payload(db: Session, tenant_id: int) -> dict:
                 "ranking_direction": row.ranking_direction,
                 "active": row.active,
                 "last_run_at": _iso(row.last_run_at),
+                "matches_count": counts.get(row.id, 0),
                 "matches_api_path": f"/api/v1/screener/screens/{row.id}/matches",
             }
             for row in rows
@@ -510,7 +521,7 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
     )
     if screen is None:
         raise PublicApiError(404, "not_found", "Ese screener guardado no existe en tu cuenta.")
-    rows = db.execute(
+    base = (
         select(SavedScreenMatch, Company)
         .join(Company, Company.id == SavedScreenMatch.company_id)
         .where(
@@ -518,16 +529,33 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
             SavedScreenMatch.saved_screen_id == screen_id,
             SavedScreenMatch.active.is_(True),
         )
-        .order_by(Company.ticker)
-        .limit(limit)
-    ).all()
+    )
+    # total es el total real de resultados, no los devueltos tras limit:
+    # con limit=10 y 12 matches, total=12 y returned=10.
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = db.execute(base.order_by(Company.ticker).limit(limit)).all()
     return {
-        "screen": {"id": screen.id, "name": screen.name, "last_run_at": _iso(screen.last_run_at)},
+        "screen": {
+            "id": screen.id,
+            "name": screen.name,
+            "active": screen.active,
+            "criteria": screen.criteria,
+            "last_run_at": _iso(screen.last_run_at),
+        },
         "matches": [
-            {"ticker": company.ticker, "name": company.name, "result": match.result}
+            {
+                "ticker": company.ticker,
+                "name": company.name,
+                "result": match.result,
+                "first_matched_at": _iso(match.first_matched_at),
+                "last_matched_at": _iso(match.last_matched_at),
+                "api_path": f"/api/v1/companies/{company.ticker}",
+            }
             for match, company in rows
         ],
-        "total": len(rows),
+        "total": total,
+        "returned": len(rows),
+        "limit": limit,
         "source": "GerarAI",
         "api_path": f"/api/v1/screener/screens/{screen_id}/matches",
     }
