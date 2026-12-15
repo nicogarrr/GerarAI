@@ -52,7 +52,9 @@
     "comparador": "Comparator",
     "comunidad": "Community",
     "cartas": "Investor letters",
-    "operaciones": "Trades and movements"
+    "operaciones": "Trades and movements",
+    "ayudaStart": "Help · Start here",
+    "researchShort": "Research"
   },
   "descriptions": {
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
