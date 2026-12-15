@@ -41,11 +41,11 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
           data-glossary-term={k}
           aria-label={simple ? `${entry.term}: ${entry.short}` : undefined}
           className={simple
-            ? 'inline-flex min-h-11 cursor-help items-center gap-1 text-left underline decoration-dotted decoration-teal-300/70 underline-offset-4'
+            ? 'inline-flex min-h-12 min-w-12 cursor-help items-center gap-1 text-left underline decoration-dotted decoration-teal-300/70 underline-offset-4'
             : 'cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4'}
         >
           {children ?? entry.term}
-          {icon ? <Info aria-hidden="true" className={simple ? 'h-4 w-4 shrink-0 text-teal-300' : 'ml-1 inline h-3 w-3 align-baseline text-gray-500'} /> : null}
+          {icon ? <Info aria-hidden="true" className={simple ? 'h-5 w-5 shrink-0 text-teal-300' : 'ml-1 inline h-3 w-3 align-baseline text-gray-500'} /> : null}
         </button>
       </TooltipTrigger>
       <TooltipContent className={simple ? 'text-sm leading-6' : undefined}>
