@@ -199,7 +199,12 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     });
   }
   if (cfroi !== null && wacc !== null) {
-    const spread = round1((cfroi - wacc) * 100);
+    // El spread pintado es la resta de las cifras pintadas (CFROI y WACC ya
+    // redondeados a 1 decimal en facts): calculado desde los valores sin
+    // redondear difería 0,1 de la resta visible y parecía un error de
+    // cálculo (auditoría 15-dic-2026). La categoría «value» sigue usando el
+    // spread sin redondear; solo la cifra mostrada reconcilia.
+    const spread = round1(Number(facts['cfroi_approx']) - Number(facts['wacc']));
     facts['spread_cfroi_wacc'] = spread;
     confidenceReasons.push({
       metric: 'spread_cfroi_wacc',
