@@ -23,6 +23,8 @@ type ResearchChatResponse = {
     confidence?: number | null;
     /** Riesgos tipados derivados en servidor de la evidencia (A19). */
     risks?: Array<{ kind: string; detail: string }> | null;
+    /** Traza de herramientas: que se llamo, con que y que salio. */
+    tool_trace?: Array<{ tool: string; arguments?: unknown; result?: string; status?: string }> | null;
     model?: string | null;
     llm_trace?: unknown;
     context?: {
@@ -56,6 +58,38 @@ function isUnavailableNotice({ model, llm_trace, sources }: ResearchChatResponse
     if (model !== 'deterministic' || trace.fallback !== true) return false;
     return trace.path === 'chat_busy' || trace.path === 'chat_hard_deadline'
         || (trace.fallback_reason === 'chat_total_deadline' && typeof trace.deadline_seconds === 'number');
+}
+
+export type BrainToolTraceEntry = {
+    tool: string;
+    arguments: Record<string, unknown>;
+    result: string;
+    status: string;
+};
+
+/** Traza de herramientas saneada: forma tipada, acotada, sin secretos. */
+export function sanitizeToolTrace(raw: unknown): BrainToolTraceEntry[] {
+    if (!Array.isArray(raw)) return [];
+    const entries: BrainToolTraceEntry[] = [];
+    for (const item of raw.slice(0, 12)) {
+        if (typeof item !== 'object' || item === null) continue;
+        const entry = item as Record<string, unknown>;
+        if (typeof entry.tool !== 'string' || !entry.tool.trim()) continue;
+        const args: Record<string, unknown> = {};
+        if (typeof entry.arguments === 'object' && entry.arguments !== null) {
+            for (const [key, value] of Object.entries(entry.arguments as Record<string, unknown>).slice(0, 12)) {
+                if (/token|secret|password|api[_-]?key|authorization/i.test(key)) continue;
+                args[key.slice(0, 60)] = typeof value === 'string' ? value.slice(0, 240) : value;
+            }
+        }
+        entries.push({
+            tool: entry.tool.trim().slice(0, 80),
+            arguments: args,
+            result: typeof entry.result === 'string' ? entry.result.slice(0, 240) : '',
+            status: typeof entry.status === 'string' ? entry.status.slice(0, 20) : 'ok',
+        });
+    }
+    return entries;
 }
 
 /**
@@ -110,6 +144,7 @@ export async function chatWithPortfolio(
                 proposedActionTargets: [],
                 confidence: null,
                 risks: [],
+                toolTrace: [],
                 citations: [],
                 context: null,
             };
@@ -184,6 +219,7 @@ export async function chatWithPortfolio(
             proposedActionTargets: [],
             confidence: null,
             risks: [],
+            toolTrace: [],
             citations: [],
             context: null,
         };
@@ -206,6 +242,7 @@ export async function chatWithPortfolio(
         risks: Array.isArray(response.risks)
             ? response.risks.filter((risk) => risk && typeof risk.detail === 'string' && risk.detail)
             : [],
+        toolTrace: sanitizeToolTrace(response.tool_trace),
         citations: toPortfolioChatCitations(response.sources),
         // Equipo de expertos (flag del motor, apagado por defecto): quién respondió.
         experts: expertTeamFromResponse(response),
