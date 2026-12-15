@@ -111,20 +111,28 @@ function UserBrain({ userId }: GlobalBrainProps) {
         // veía null === null y NO limpiaba el contexto — el Cerebro abría en
         // modo Cartas desde la ficha (auditoría 2026-12-15).
         let current: HTMLElement | null | undefined = undefined;
+        // Solo el marcador necesita observar atributos. El body sigue
+        // observando montajes, no cambios de atributos de toda la página.
+        const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
+        const readMarker = (marker: HTMLElement | null) => setKnowledge(doctrinePage ? readLibraryContext(marker) : null);
+        const markerObserver = new MutationObserver(() => {
+            if (current && current === document.getElementById(BRAIN_LIBRARY_CONTEXT_ID)) readMarker(current);
+        });
         const sync = () => {
             const marker = document.getElementById(BRAIN_LIBRARY_CONTEXT_ID);
             if (marker === current) return;
             current = marker;
-            // El contexto de doctrina solo vale en sus páginas: un marcador
-            // residual no convierte la ficha de una empresa en modo Cartas.
-            const doctrinePage = (pathname ?? '').startsWith('/knowledge') || (pathname ?? '').startsWith('/inversores');
-            setKnowledge(doctrinePage ? readLibraryContext(marker) : null);
+            markerObserver.disconnect();
+            if (marker && doctrinePage) markerObserver.observe(marker, { attributeFilter: [
+                'data-scope', 'data-authors', 'data-document-id', 'data-document-title', 'data-thesis-version-id', 'data-ticker',
+            ] });
+            readMarker(marker);
         };
         let active = true;
         queueMicrotask(() => { if (active) sync(); });
         const observer = new MutationObserver(sync);
         observer.observe(document.body, { childList: true, subtree: true });
-        return () => { active = false; observer.disconnect(); };
+        return () => { active = false; observer.disconnect(); markerObserver.disconnect(); };
     }, [pathname]);
 
     // Una apertura sin detalle (botón «Cerebro» de la BottomNav) conserva el
