@@ -6,7 +6,6 @@ reloptions para las cuatro tablas medidas con bloat en produccion.
 import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import Mock
 
 import sqlalchemy as sa
 from alembic.migration import MigrationContext
