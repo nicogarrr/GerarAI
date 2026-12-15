@@ -68,7 +68,11 @@ export default function SotpAgentsButton({ ticker, hasProposal }: { ticker: stri
         {hasProposal ? t('research.sotp.agents.regenerate') : t('research.sotp.agents.generate')}
       </Button>
       <p className="text-xs text-gray-500">{t('research.sotp.agents.hint')}</p>
-      {active ? <p className="text-xs text-teal-200" role="status">{t('research.sotp.agents.running')}</p> : null}
+      {active ? (
+        <p className="text-xs text-teal-200" role="status">
+          {job?.status === 'queued' ? t('research.thesisGenerate.queued') : t('research.sotp.agents.running')}
+        </p>
+      ) : null}
       {job?.status === 'succeeded' ? <p className="text-xs text-teal-200" role="status">{t('research.sotp.agents.done')}</p> : null}
       {job?.status === 'failed' ? (
         <p className="text-xs text-gray-300" role="status">
