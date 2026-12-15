@@ -37,9 +37,17 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
       : null,
   ].filter((notice): notice is string => notice !== null);
 
+  // Degradado y sin eventos: antes el cuerpo quedaba en blanco y el aviso
+  // solo vivía dentro de la viñeta (i) (misma causa raíz que el Calendario
+  // en blanco de la auditoría 6041149c, ya corregida en CalendarEvents).
+  // El vacío degradado se declara en el cuerpo, con reintento que conserva
+  // el rango pedido, y sin duplicar el aviso en la viñeta.
+  const degradedEmpty = degraded && groups.length === 0;
+  const retryHref = `/calendar/dividendos?desde=${encodeURIComponent(calendar.desde)}&hasta=${encodeURIComponent(calendar.hasta)}`;
+
   return (
     <>
-      {notices.length > 0 ? (
+      {notices.length > 0 && !degradedEmpty ? (
         <div className="flex justify-end">
           <CalendarInfoTip label={ti('calendar.dividends.headerTitle')} alert alertLabel={ti('calendar.notices.alertLabel')}>
             {notices.map((notice) => <p key={notice} role="status">{notice}</p>)}
@@ -48,7 +56,16 @@ export async function DividendCalendarEvents({ calendar }: { calendar: DividendC
       ) : null}
 
       {groups.length === 0 ? (
-        degraded ? null : <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">{ti('calendar.dividends.emptyRange')}</p>
+        degraded ? (
+          <div role="status" className="rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
+            {notices.length > 0
+              ? notices.map((notice) => <p key={notice}>{notice}</p>)
+              : <p>{ti('calendar.dividends.degradedPartial')}</p>}
+            <Link href={retryHref} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+              {ti('common.actions.retry')}
+            </Link>
+          </div>
+        ) : <p className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">{ti('calendar.dividends.emptyRange')}</p>
       ) : (
         <ol className="flex flex-col gap-3">
           {groups.map(([day, events]) => (
