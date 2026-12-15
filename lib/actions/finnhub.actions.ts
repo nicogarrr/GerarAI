@@ -447,12 +447,24 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
         ? query.trim().replace(/^([A-Za-z]{1,6})\/([A-Za-z])$/, '$1.$2')
         : query;
     const local = searchSpanishListings(normalizedQuery ?? '');
-    // Master propio primero: sin cuota de proveedor y con tickers canonicos.
-    // Cuando Finnhub agota su cuota free (60 req/min compartida por toda la
-    // app; la quema la propia watchlist, medido 2026-10-30) el buscador
-    // seguia fallando para cualquier empresa no espanola («Amzn» -> «fallo
-    // del proveedor») pese a tenerla en nuestro registro.
-    const master = await searchMasterCompanies(normalizedQuery ?? '');
+    // Master propio y proveedor EN PARALELO: antes el master (motor propio,
+    // tope 2,5 s) bloqueaba en serie el arranque de Finnhub, así que con el
+    // motor degradado cada búsqueda pagaba su latencia entera antes de
+    // empezar la del proveedor. Son las mismas llamadas de siempre (sin
+    // cuota extra), el master sigue mandando en la fusión (tickers
+    // canónicos sin cuota) y el orden resultante no cambia. Excepción: un ISIN con
+    // acierto en el master es LA empresa y no debe gastar proveedor, así
+    // que con forma de ISIN el remoto espera a ver si el master acierta.
+    const compactQuery = (normalizedQuery ?? '').replace(/[\s-]+/g, '').toUpperCase();
+    const isIsinShape = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(compactQuery);
+    const masterPromise = searchMasterCompanies(normalizedQuery ?? '');
+    const remotePromise = isIsinShape
+        ? null
+        : withFetchDeadline(() => searchStocksOrThrow(normalizedQuery), 4500);
+    // Si el remoto rechaza mientras el master aún tarda, el rechazo ya
+    // tiene manejador; el await de abajo lo sigue viendo y cae al fallback.
+    if (remotePromise) void remotePromise.catch(() => undefined);
+    const master = await masterPromise;
     // Cobertura comprobada = listado local verificado O registro propio
     // (master): MSFT está en el master y aun así salía «cobertura de ficha
     // no comprobada» en cada búsqueda (auditoría 0d1ed8cf). Solo el
@@ -467,12 +479,12 @@ export const searchStocksWithStatus = cache(async (query?: string): Promise<Sear
         }));
     // ISIN exacto con acierto en el master: es LA empresa; el difuso del
     // proveedor solo anadiria homonimos tras ella.
-    const compactQuery = (normalizedQuery ?? '').replace(/[\s-]+/g, '').toUpperCase();
-    if (/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(compactQuery) && master.length) {
+    if (isIsinShape && master.length) {
         return { status: 'ok', stocks: withCoverage(master) };
     }
     try {
-        const remote = await withFetchDeadline(() => searchStocksOrThrow(normalizedQuery), 4500);
+        const remote = await (remotePromise
+            ?? withFetchDeadline(() => searchStocksOrThrow(normalizedQuery), 4500));
         const merged = mergeSpanishListings(normalizedQuery ?? '', local, [...master, ...remote]);
         if (merged.length === 0) {
             // Nada en local/master/proveedor: registro OFICIAL de la SEC
