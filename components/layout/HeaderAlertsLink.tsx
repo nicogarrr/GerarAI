@@ -25,14 +25,17 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
     const current = usePathname() === '/alerts';
     const [count, setCount] = useState<OpenAlertsCount | null>(null);
     const readVersion = useRef(0);
-    const inFlight = useRef(false);
+    const cancelRead = useRef<(() => void) | null>(null);
 
     const refresh = useCallback(async () => {
-        if (inFlight.current) return;
+        if (cancelRead.current) return;
         const version = ++readVersion.current;
-        inFlight.current = true;
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        cancelRead.current = () => {
+            window.clearTimeout(timeout);
+            controller.abort();
+        };
         try {
             const res = await fetch('/api/alerts/badge', { cache: 'no-store', signal: controller.signal });
             if (!res.ok) throw new Error(`alert badge http ${res.status}`);
@@ -45,7 +48,7 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
             if (version === readVersion.current) setCount(null);
         } finally {
             window.clearTimeout(timeout);
-            if (version === readVersion.current) inFlight.current = false;
+            if (version === readVersion.current) cancelRead.current = null;
         }
     }, []);
 
@@ -54,7 +57,8 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         const receive = (event: Event) => {
             if (!current) return;
             readVersion.current += 1;
-            inFlight.current = false;
+            cancelRead.current?.();
+            cancelRead.current = null;
             setCount(parseOpenAlertsCount((event as CustomEvent<unknown>).detail));
         };
         // En /alerts gobierna su página: una petición independiente podría
@@ -83,7 +87,8 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
         return () => {
             mounted = false;
             readVersion.current += 1;
-            inFlight.current = false;
+            cancelRead.current?.();
+            cancelRead.current = null;
             window.clearInterval(timer);
             window.removeEventListener('online', onOnline);
             document.removeEventListener('visibilitychange', onVisible);
