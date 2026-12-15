@@ -52,6 +52,7 @@ from app.valuation.margin_convention import (
 from app.valuation.normalized_fcf import fy_history
 from app.valuation.point_in_time import (
     PRECISION_UNKNOWN,
+    assert_filing_no_lookahead,
     assert_period_no_lookahead,
     resolve_as_of,
 )
@@ -83,7 +84,7 @@ def _free_data_trace(db: Session, company: Company) -> dict | None:
 
 
 def _assert_no_lookahead_guard(valuation: dict, *, as_of: date | None = None) -> None:
-    """Falla cerrado ante periodos futuros y deja rastro del cutoff aplicado.
+    """Falla cerrado ante periodos o filings futuros y deja rastro del cutoff.
 
     Cada periodo se contrasta con la PRECISION que el propio periodo declare: un
     ``"2025-09-30:FY"`` de la ingesta SEC/ESEF se compara contra su fecha de
@@ -126,6 +127,14 @@ def _assert_no_lookahead_guard(valuation: dict, *, as_of: date | None = None) ->
         if bounds.precision == PRECISION_UNKNOWN:
             opaque_periods.append(f"valuation {label} {raw_period}")
 
+    filings_checked = 0
+    provenance = trace.get("input_provenance")
+    if isinstance(provenance, Mapping):
+        for label, entry in provenance.items():
+            if isinstance(entry, Mapping) and entry.get("filed") is not None:
+                assert_filing_no_lookahead(as_of=cutoff, filed=entry["filed"], label=f"valuation {label}")
+                filings_checked += 1
+
     trace["point_in_time"] = {
         "as_of": cutoff.isoformat(),
         "as_of_source": resolution.source,
@@ -133,6 +142,7 @@ def _assert_no_lookahead_guard(valuation: dict, *, as_of: date | None = None) ->
         "periods_checked": len(periods),
         "by_precision": by_precision,
         "opaque_periods": opaque_periods,
+        **({"filings_checked": filings_checked} if filings_checked else {}),
     }
 
 

@@ -549,6 +549,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
                 }
             ),
             cutoff=context_split_cutoff(context),
+            as_of=getattr(context, "as_of", None),
         )
         rows = resolve_aliases(raw, DIVIDEND_ALIASES)
         units: list[str | None] = []
@@ -570,6 +571,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
             company.id,
             sorted({alias for group in DIVIDEND_ALIASES.values() for alias in group}),
             cutoff=context_split_cutoff(context),
+            as_of=getattr(context, "as_of", None),
         )
         rows = resolve_aliases(raw, DIVIDEND_ALIASES)
 
@@ -851,6 +853,7 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
             company.id,
             sorted({alias for group in FCFE_ALIASES.values() for alias in group} | {CASH_FLOW_WC_METRIC}),
             cutoff=context_split_cutoff(context),
+            as_of=getattr(context, "as_of", None),
         )
         rows = resolve_aliases(raw, FCFE_ALIASES)
         wc_from_cash_flow = _cash_flow_wc_as_delta(raw, rows)

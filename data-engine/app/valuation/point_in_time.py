@@ -96,6 +96,16 @@ def _coerce_date(value: object) -> date | None:
     return None
 
 
+def assert_filing_no_lookahead(*, as_of: date, filed: object, label: str) -> None:
+    """Validate a declared filing date, separate from the reporting period."""
+    if filed is None:
+        return
+    parsed = _coerce_date(filed)
+    if parsed is None:
+        raise LookaheadError(f"{label} has an unknown filed date")
+    assert_no_lookahead(as_of=as_of, data_date=parsed, label=f"{label} filed")
+
+
 def parse_period_bounds(period: object) -> PeriodBounds:
     """Interpreta los formatos de periodo que el sistema persiste de verdad.
 

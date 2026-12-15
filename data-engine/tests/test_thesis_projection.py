@@ -734,3 +734,16 @@ def test_multiple_below_market_is_not_changed(db, monkeypatch):
     base = project(db)["escenarios"]["base"]["precio_objetivo_5y"]
     assert base["valor"] == pytest.approx(100.0 * 1.25**5 * 0.20 / 10.0 * 25.0)
     assert "acotado" not in base["base"]
+
+
+def test_no_lookahead_on_filed_date_without_linked_document(db):
+    fact = db.scalar(select(FinancialFact).where(
+        FinancialFact.company_id == 1,
+        FinancialFact.metric == 'revenue',
+        FinancialFact.fiscal_year == 2024,
+    ))
+    fact.source_id = None
+    fact.filed = date(2027, 2, 1)
+    db.commit()
+    with pytest.raises(LookaheadError, match='filed'):
+        project(db)
