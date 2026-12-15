@@ -384,7 +384,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                   </span>
                 )}
               </span>
-              <time className="text-xs text-gray-400" dateTime={post.created_at}>{fmt.formatUserDateTime(post.created_at)}</time>
+              <time className="text-sm text-gray-400" dateTime={post.created_at}>{fmt.formatUserDateTime(post.created_at)}</time>
             </header>
             {post.is_reply && !inThread && (
               <blockquote className="mt-3 border-l-2 border-gray-600 pl-3 text-sm text-gray-400">
@@ -438,7 +438,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 onClick={() => setPrompt({ kind: 'delete', id: post.id })}>
                 <Trash2 aria-hidden className="size-4" />{t('ui.thesisCommunity.delete')}
               </button> : post.reported ? (
-                <span className="px-2 text-xs text-gray-400">{t('research.forum.reported')}</span>
+                <span className="px-2 text-sm text-gray-400">{t('research.forum.reported')}</span>
               ) : post.can_report && <button type="button" className={action} disabled={busy}
                 onClick={() => setPrompt({ kind: 'report', id: post.id })}>
                 <Flag aria-hidden className="size-4" />{t('ui.thesisCommunity.report')}
