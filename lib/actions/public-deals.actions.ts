@@ -1,7 +1,9 @@
 'use server';
 
+import { z } from 'zod';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
+import { AppError } from '@/lib/types/errors';
 
 export type DealCondition = {
     kind: 'accionistas' | 'regulatorio' | 'financiacion' | 'minimo_oferta' | 'otras';
@@ -51,17 +53,49 @@ export type PublicDeal = {
     disclaimer?: string;
 };
 
-export type PublicDealsResult =
-    | { status: 'ok'; deals: PublicDeal[]; incomplete_hidden: boolean; disclaimer: string }
-    | { status: 'disabled' | 'unavailable'; deals: [] };
+// Proyección de la lista. Valida los campos que esta pantalla usa, sin imponer
+// su contrato de detalle a la lista ni enviar cifras sin validar al cliente.
+const currencyCode = z.string().regex(/^[A-Za-z]{3}$/);
+const dealListRow = z.object({
+    id: z.int().positive(),
+    target_name: z.string().nullable(),
+    target_ticker: z.string().nullable(),
+    buyer_name: z.string().nullable(),
+    cash_price: z.number().nullable(),
+    currency: currencyCode,
+    announced_on: z.iso.date().nullable(),
+    current_price: z.object({ price: z.number(), currency: currencyCode }).nullable(),
+    math: z.object({
+        spread_gross_pct: z.number().nullable(),
+        spread_annualized_pct: z.number().nullable(),
+    }),
+}).refine((row) => Boolean(row.target_name?.trim() || row.target_ticker?.trim()));
 
-/** GET /api/public-deals: 404 con el flag apagado = sección inexistente. */
+const dealsListPayload = z.object({
+    status: z.literal('ok'),
+    deals: z.array(dealListRow),
+    incomplete_hidden: z.boolean(),
+    disclaimer: z.string(),
+});
+
+export type PublicDealListRow = z.infer<typeof dealListRow>;
+export type PublicDealsResult =
+    | z.infer<typeof dealsListPayload>
+    | { status: 'disabled'; deals: [] }
+    | { status: 'unavailable'; deals: [] };
+
+/** Solo el 404 explícito del backend confirma que la función está apagada. */
 export async function getPublicDeals(): Promise<PublicDealsResult> {
     await requireAuthenticatedUser();
     try {
-        return await researchRequest<Extract<PublicDealsResult, { status: 'ok' }>>('/api/public-deals');
-    } catch {
-        return { status: 'disabled', deals: [] };
+        const payload = dealsListPayload.safeParse(await researchRequest<unknown>('/api/public-deals'));
+        return payload.success ? payload.data : { status: 'unavailable', deals: [] };
+    } catch (error) {
+        if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR'
+            && error.statusCode === 404 && error.message === 'public_deals_disabled') {
+            return { status: 'disabled', deals: [] };
+        }
+        return { status: 'unavailable', deals: [] };
     }
 }
 
