@@ -511,7 +511,7 @@ export function OrderTicket({ submitFill, onConfirmation, disabled, account = nu
                                     >
                                         <option value="" disabled>{ti('paperTrading.ticket.chainStrikePh')}</option>
                                         {chainStrikesForKind(chain.expiries.find((e) => e.expiry === expiry) ?? chain.expiries[0]).map((r) => (
-                                            <option key={r.strike} value={String(r.strike)}>{r.strike}</option>
+                                            <option key={r.strike} value={String(r.strike)}>{f.formatNumber(r.strike, { maximumFractionDigits: 2 })}</option>
                                         ))}
                                     </select>
                                 </div>
