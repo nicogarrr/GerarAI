@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
     formatDate,
+    formatDateNumeric,
     formatMarketDate,
     formatUserDate,
     formatDateTime,
@@ -38,6 +39,14 @@ describe('formatDate (zona local del runtime)', () => {
     });
     it('cadena vacía devuelve N/D', () => {
         expect(formatDate('', {}, undefined, 'es')).toBe('N/D');
+    });
+});
+
+describe('formatDateNumeric (dd/mm/aaaa)', () => {
+    it('es-ES con ceros y día literal', () => {
+        expect(formatDateNumeric('2026-01-05', undefined, 'es')).toBe('05/01/2026');
+        expect(formatDateNumeric('2026-11-13', undefined, 'es')).toBe('13/11/2026');
+        expect(formatDateNumeric(null, undefined, 'es')).toBe('N/D');
     });
 });
 
@@ -124,10 +133,10 @@ describe('formatNumber', () => {
 
 describe('formatMoney', () => {
     it('USD en es-ES', () => {
-        expect(formatMoney(1234.56, 'USD', {}, undefined, 'es')).toBe(`1.234,56\u00a0US$`);
+        expect(formatMoney(1234.56, 'USD', {}, undefined, 'es')).toBe(`1.234,56 US$`);
     });
     it('EUR en es-ES', () => {
-        expect(formatMoney(1234.56, 'EUR', {}, undefined, 'es')).toBe(`1.234,56\u00a0€`);
+        expect(formatMoney(1234.56, 'EUR', {}, undefined, 'es')).toBe(`1.234,56 €`);
     });
     it('null devuelve N/D', () => {
         expect(formatMoney(null, 'USD', {}, undefined, 'es')).toBe('N/D');
@@ -136,7 +145,7 @@ describe('formatMoney', () => {
 
 describe('formatPrice', () => {
     it('precio normal con 2 decimales', () => {
-        expect(formatPrice(93.9, 'USD', {}, undefined, 'es')).toBe(`93,90\u00a0US$`);
+        expect(formatPrice(93.9, 'USD', {}, undefined, 'es')).toBe(`93,90 US$`);
     });
     it('precio muy pequeño con dígitos significativos', () => {
         const result = formatPrice(0.0011, 'USD', {}, undefined, 'es');
@@ -168,10 +177,10 @@ describe('formatCompact', () => {
 
 describe('formatMoneyCompact', () => {
     it('USD en es-ES', () => {
-        expect(formatMoneyCompact(4_870_000_000, 'USD', {}, undefined, 'es')).toBe(`4,87 mil M\u00a0US$`);
+        expect(formatMoneyCompact(4_870_000_000, 'USD', {}, undefined, 'es')).toBe(`4,87 mil M US$`);
     });
     it('GBp (peniques) en es-ES', () => {
-        expect(formatMoneyCompact(120_000_000, 'GBp', {}, undefined, 'es')).toBe(`120 M\u00a0p`);
+        expect(formatMoneyCompact(120_000_000, 'GBp', {}, undefined, 'es')).toBe(`120 M p`);
     });
     it('null devuelve N/D', () => {
         expect(formatMoneyCompact(null, 'USD', {}, undefined, 'es')).toBe('N/D');
@@ -180,13 +189,13 @@ describe('formatMoneyCompact', () => {
 
 describe('formatMarketCapUsd', () => {
     it('delega en formatMoneyCompact con USD', () => {
-        expect(formatMarketCapUsd(4_870_000_000, undefined, 'es')).toBe(`4,87 mil M\u00a0US$`);
+        expect(formatMarketCapUsd(4_870_000_000, undefined, 'es')).toBe(`4,87 mil M US$`);
     });
 });
 
 describe('formatMarketCap', () => {
     it('con divisa real', () => {
-        expect(formatMarketCap(4_870_000_000, 'EUR', undefined, 'es')).toBe(`4,87 mil M\u00a0€`);
+        expect(formatMarketCap(4_870_000_000, 'EUR', undefined, 'es')).toBe(`4,87 mil M €`);
     });
     it('sin divisa: número pelado', () => {
         expect(formatMarketCap(4_870_000_000, null, undefined, 'es')).toBe('4,87 mil M');
@@ -195,7 +204,7 @@ describe('formatMarketCap', () => {
         expect(formatMarketCap(4_870_000_000, 'XX', undefined, 'es')).toBe('4,87 mil M');
     });
     it('peniques', () => {
-        expect(formatMarketCap(120_000_000, 'GBp', undefined, 'es')).toBe(`120 M\u00a0p`);
+        expect(formatMarketCap(120_000_000, 'GBp', undefined, 'es')).toBe(`120 M p`);
     });
 });
 
