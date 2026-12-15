@@ -243,10 +243,12 @@ describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
             pushStatus: pushStatus({ enabled: false, devices: 0 }),
         }), 'price_above');
         expect(summary.hasActiveOutbound).toBe(false);
+        // Apagado en el servidor: motivo exacto y ningún paso fingido
+        // para el usuario (lo configura el administrador).
         expect(inactiveChannelReasons(summary)).toEqual([
-            { channel: 'telegram', reason: 'server', labelKey: 'alerts.form.channelTelegramServerOff' },
-            { channel: 'email', reason: 'server', labelKey: 'alerts.email.serverOff' },
-            { channel: 'push', reason: 'server', labelKey: 'alerts.push.serverOff' },
+            { channel: 'telegram', reason: 'server', labelKey: 'alerts.form.channelTelegramServerOff', step: null },
+            { channel: 'email', reason: 'server', labelKey: 'alerts.email.serverOff', step: null },
+            { channel: 'push', reason: 'server', labelKey: 'alerts.push.serverOff', step: null },
         ]);
     });
 
@@ -258,5 +260,34 @@ describe('inactiveChannelReasons: motivo exacto por canal (c7)', () => {
         }), 'price_above');
         expect(inactiveChannelReasons(summary).map((entry) => entry.channel)).toEqual(['email', 'push']);
         expect(inactiveChannelReasons(summary).map((entry) => entry.reason)).toEqual(['disabled', 'devices']);
+        expect(inactiveChannelReasons(summary).map((entry) => entry.step)).toEqual([
+            { labelKey: 'alerts.form.channelStepEnable', href: '#canales-entrega' },
+            { labelKey: 'alerts.push.enable', href: '#canales-entrega' },
+        ]);
+    });
+
+    it('Telegram sin vincular enlaza a la vinculación existente en Ajustes', () => {
+        const summary = summarizeAlertChannels(telegramConfigured, delivery({
+            telegramSubs: [],
+            emailStatus: emailStatus({ smtp: false }),
+            pushStatus: pushStatus({ enabled: false, devices: 0 }),
+        }), 'price_above');
+        expect(inactiveChannelReasons(summary)[0]).toEqual({
+            channel: 'telegram',
+            reason: 'unlinked',
+            labelKey: 'alerts.form.channelTelegramUnlinked',
+            step: { labelKey: 'alerts.deliveryChannels.telegramConnectLink', href: '/settings/conexiones' },
+        });
+    });
+
+    it('correo sin sesión conocida no inventa paso: el motivo dice recargar', () => {
+        const summary = summarizeAlertChannels(telegramConfigured, delivery({
+            telegramSubs: [telegramSub('price_alert', true)],
+            emailStatus: emailStatus({ email: null }),
+            pushStatus: pushStatus({}),
+        }), 'price_above');
+        expect(inactiveChannelReasons(summary)).toEqual([
+            { channel: 'email', reason: 'unbound', labelKey: 'alerts.email.noBinding', step: null },
+        ]);
     });
 });
