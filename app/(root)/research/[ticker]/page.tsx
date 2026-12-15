@@ -1525,6 +1525,9 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const claimGroups = groupClaimsByVersion(data.claims, data.history, t).map(group =>
       reviewVersionGroup(group, company.id, data.historyDetail.history, t),
     ).filter(group => group.claims.length > 0);
+    // Conteo deduplicado (lo que se enseña), no filas crudas de todas las
+    // versiones: ASTS pintaba 100 afirmaciones = 5 datos x 20 versiones.
+    const claimsCount = claimGroups.reduce((total, group) => total + group.claims.length, 0);
     const thesisQuote = thesisLiveQuote(await marketPromise.catch(() => null));
     return (
       <div className="min-w-0 max-w-full space-y-6 [overflow-wrap:anywhere]">
@@ -1573,7 +1576,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             <Link className="inline-flex min-h-11 items-center" href="/track-record">{t('research.trackRecordPage.link')}</Link>
           </Button>
           <Badge variant="outline">{t('research.fichaVersionsCount', { count: thesisVersionsTotal(data.historyDetail.count, data.historyDetail.history.length, data.history.length) })}</Badge>
-          <Badge variant="outline">{t('research.fichaClaimsCount', { count: data.claims.length })}</Badge>
+          <Badge variant="outline">{t('research.fichaClaimsCount', { count: claimsCount })}</Badge>
         </div>
         {data.changePreview && data.changePreview.baseline !== 'no_published' ? (
           <section aria-label={t('research.thesisChangePreview.title')} className="rounded-lg border border-gray-800 bg-surface-2/40 p-4">
@@ -1626,7 +1629,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         ) : null}
         {data.thesis ? (
           <DecisionDefensibilityPanel
-            claimsCount={data.claims.length}
+            claimsCount={claimsCount}
             currency={company.currency}
             modelPublishable={snapshot?.model_summary ? valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) : undefined}
             ratingLabel={data.thesis.rating ? label(data.thesis.rating, t, locale) : t('research.notAvailable')}
