@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 
-import { BackendStatusHistory } from '@/lib/system/backend-status-history';
+import { BackendStatusHistory, collapseStatusTransitions } from '@/lib/system/backend-status-history';
 
 describe('BackendStatusHistory: historial de /estado', () => {
     it('cuenta comprobaciones y operativas, con ventana declarada', () => {
@@ -31,6 +31,35 @@ describe('BackendStatusHistory: historial de /estado', () => {
         history.record('degraded', new Date('2026-12-14T10:05:00Z'));
         expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['degraded', 'ok']);
         expect(history.snapshot().degradedChecks).toBe(3);
+    });
+
+    // Dos sondeos en 10 s (caché de 5 s) no confirman transición: era el
+    // parpadeo degradado/caído/degradado del historial de las capturas.
+    it('un parpadeo de segundos no anota transición; un minuto sí', () => {
+        const history = new BackendStatusHistory(null);
+        history.record('degraded', new Date('2026-12-15T08:00:00Z'));
+        history.record('down', new Date('2026-12-15T08:00:05Z'));
+        history.record('down', new Date('2026-12-15T08:00:10Z'));
+        history.record('degraded', new Date('2026-12-15T08:00:15Z'));
+        expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['degraded']);
+        history.record('down', new Date('2026-12-15T08:01:00Z'));
+        history.record('down', new Date('2026-12-15T08:02:00Z'));
+        expect(history.snapshot().transitions.map((t) => t.status)).toEqual(['down', 'degraded']);
+        // Las caídas breves siguen contando en el porcentaje.
+        expect(history.snapshot().downChecks).toBe(4);
+    });
+
+    it('collapseStatusTransitions quita duplicados conservando el inicio de la racha', () => {
+        expect(collapseStatusTransitions([
+            { status: 'degraded', at: '2026-12-15T08:10:00Z' },
+            { status: 'degraded', at: '2026-12-15T08:05:00Z' },
+            { status: 'down', at: '2026-12-15T08:00:00Z' },
+            { status: 'degraded', at: '2026-12-15T07:00:00Z' },
+        ])).toEqual([
+            { status: 'degraded', at: '2026-12-15T08:05:00Z' },
+            { status: 'down', at: '2026-12-15T08:00:00Z' },
+            { status: 'degraded', at: '2026-12-15T07:00:00Z' },
+        ]);
     });
 
     it('sin comprobaciones no inventa ventana ni porcentaje', () => {
