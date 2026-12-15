@@ -1,7 +1,7 @@
 'use client';
 import { useAiAvailability, AiAvailabilityNotice } from '@/components/ai/AiAvailabilityNotice';
 
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Scale } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -12,6 +12,8 @@ import { debateVerdict, parsePersistedVerdict, type DebateVerdict } from '@/lib/
 
 interface ThesisDebatePanelProps {
     ticker: string;
+    /** Identidad de la tesis de la vista, no un selector para el backend. */
+    thesisVersionId?: number | null;
     /** Cuerpo persistido de la seccion thesis_debate (veredicto previo, si existe). */
     initialVerdict?: string | null;
 }
@@ -21,11 +23,24 @@ interface ThesisDebatePanelProps {
  * Vista bull/bear + badge degraded/determinista cuando el juez LLM no esta
  * disponible. Los fallos muestran el error con reintento, nunca un 500.
  */
-export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDebatePanelProps) {
+export default function ThesisDebatePanel(props: ThesisDebatePanelProps) {
+    return <DebateForView key={JSON.stringify([props.ticker, props.thesisVersionId ?? null])} {...props} />;
+}
+
+function DebateForView({ ticker, initialVerdict }: ThesisDebatePanelProps) {
     const availability = useAiAvailability('debate');
     const t = useT();
     const [debate, setDebate] = useState<ThesisDebateResult | null>(null);
-    const [running, setRunning] = useState(false);
+    const [phase, setPhase] = useState<'checking' | 'running' | null>(null);
+    const context = useRef<symbol | null>(null);
+    const request = useRef<symbol | null>(null);
+    useLayoutEffect(() => {
+        context.current = Symbol();
+        return () => {
+            context.current = null;
+            request.current = null;
+        };
+    }, []);
     const [error, setError] = useState<string | null>(null);
     const verdictLabel = (verdict: DebateVerdict) =>
         verdict === 'bullish'
@@ -40,11 +55,18 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
     const persisted = parsePersistedVerdict(initialVerdict);
 
     const run = async () => {
-        if (!availability.canStart || !await availability.refresh()) return;
-        setRunning(true);
-        setError(null);
+        const view = context.current;
+        if (view === null || request.current !== null || !availability.canStart) return;
+        const runToken = Symbol();
+        request.current = runToken;
+        const stillCurrent = () => context.current === view && request.current === runToken;
+        setPhase('checking');
         try {
+            if (!await availability.refresh() || !stillCurrent()) return;
+            setPhase('running');
+            setError(null);
             const outcome = await runThesisDebate(ticker);
+            if (!stillCurrent()) return;
             if (outcome.ok) {
                 setDebate(outcome.debate);
             } else {
@@ -52,9 +74,12 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
             }
         } catch (exc) {
             if (isNextRedirectError(exc)) throw exc;
-            setError(exc instanceof Error ? exc.message : t('research.thesisDebate.failedFallback'));
+            if (stillCurrent()) setError(exc instanceof Error ? exc.message : t('research.thesisDebate.failedFallback'));
         } finally {
-            setRunning(false);
+            if (stillCurrent()) {
+                request.current = null;
+                setPhase(null);
+            }
         }
     };
 
@@ -62,9 +87,9 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
         <div className="space-y-4">
             <AiAvailabilityNotice availability={availability} />
             <div className="flex flex-wrap items-center gap-3">
-                <Button type="button" variant="outline" onClick={run} disabled={running || !availability.canStart} aria-busy={running}>
-                    <Scale aria-hidden="true" className="mr-2 h-4 w-4" />
-                    {running ? t('research.thesisDebate.running') : debate ? t('research.thesisDebate.retryDebate') : t('research.thesisDebate.generate')}
+                <Button type="button" variant="outline" onClick={run} disabled={phase !== null || !availability.canStart} aria-busy={phase !== null} className="h-auto min-h-11 max-w-full whitespace-normal py-2 text-center">
+                    <Scale aria-hidden="true" className="mr-2 h-4 w-4 shrink-0" />
+                    {phase === 'running' ? t('research.thesisDebate.running') : debate ? t('research.thesisDebate.retryDebate') : t('research.thesisDebate.generate')}
                 </Button>
                 {debate?.degraded ? (
                     <Badge variant="outline" className="border-gray-700/60 text-gray-400">
@@ -83,7 +108,7 @@ export default function ThesisDebatePanel({ ticker, initialVerdict }: ThesisDeba
             {error ? (
                 <div className="rounded-lg border border-red-900/50 bg-red-950/20 p-4" role="alert">
                     <p className="text-sm text-red-200">{t('research.thesisDebate.failed', { error })}</p>
-                    <Button type="button" size="sm" variant="outline" onClick={run} disabled={!availability.canStart} className="mt-3">
+                    <Button type="button" size="sm" variant="outline" onClick={run} disabled={phase !== null || !availability.canStart} className="mt-3">
                         {t('research.thesisDebate.retry')}
                     </Button>
                 </div>

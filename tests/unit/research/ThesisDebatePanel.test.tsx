@@ -1,19 +1,22 @@
 // Preflight behavior is covered in ai/AiAvailabilityNotice.test.tsx.
 vi.mock('@/components/ai/AiAvailabilityNotice', () => ({
-    useAiAvailability: () => ({ canStart: true, refresh: async () => true }),
+    useAiAvailability: () => ({ canStart: true, refresh: mocks.refresh }),
     AiAvailabilityNotice: () => null,
 }));
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThesisDebateResult } from '@/lib/actions/thesis-jobs.actions';
-const mocks = vi.hoisted(() => ({ run: vi.fn() }));
+const mocks = vi.hoisted(() => ({ run: vi.fn(), refresh: vi.fn() }));
 vi.mock('@/lib/actions/thesis-jobs.actions', () => ({ runThesisDebate: mocks.run }));
 import ThesisDebatePanel from '@/components/research/ThesisDebatePanel';
 const outcome = (over: Partial<ThesisDebateResult> = {}) => ({ ok: true, debate: {
     ticker: 'TEST', bull_case: 'Caso alcista sintético', bear_case: 'Caso bajista sintético', verdict: 'bullish',
     verdict_rationale: 'Razón sintética', degraded: false, llm_calls: 2, model: 'fixture', persisted: true, ...over,
 } });
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+    mocks.run.mockReset();
+    mocks.refresh.mockReset().mockResolvedValue(true);
+});
 
 describe('Thesis bull bear panel with mocked generation', () => {
     it('does not generate on mount and explains missing persisted debate', () => {
@@ -62,4 +65,47 @@ describe('Thesis bull bear panel with mocked generation', () => {
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(mocks.run).toHaveBeenCalledTimes(2);
     });
+    it.each(['ticker', 'version', 'unmount'] as const)('does not launch after preflight resolves following %s', async change => {
+        let finish!: (ready: boolean) => void;
+        mocks.refresh.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        mocks.run.mockResolvedValue(outcome());
+        const view = render(<ThesisDebatePanel ticker="TEST" thesisVersionId={70} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Generar debate bull/bear' }));
+        expect(mocks.refresh).toHaveBeenCalledOnce();
+        if (change === 'unmount') view.unmount();
+        else if (change === 'ticker') view.rerender(<ThesisDebatePanel ticker="OTHER" thesisVersionId={70} />);
+        else view.rerender(<ThesisDebatePanel ticker="TEST" thesisVersionId={71} />);
+        await act(async () => finish(true));
+        expect(mocks.run).not.toHaveBeenCalled();
+    });
+
+    it('single-flights two clicks during the availability read; denied preflight stays read-only', async () => {
+        let finish!: (ready: boolean) => void;
+        mocks.refresh.mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+        render(<ThesisDebatePanel ticker="TEST" thesisVersionId={70} />);
+        const start = screen.getByRole('button', { name: 'Generar debate bull/bear' });
+        fireEvent.click(start);
+        fireEvent.click(start);
+        expect(mocks.refresh).toHaveBeenCalledOnce();
+        expect(mocks.run).not.toHaveBeenCalled();
+        await act(async () => finish(false));
+        expect(start).toBeEnabled();
+        expect(mocks.run).not.toHaveBeenCalled();
+    });
+
+    it.each(['success','failure'] as const)('does not display deferred %s on a different version', async mode => {
+        const result = mode === 'success' ? outcome() : { ok: false, error: 'Error de otra versión' };
+        let finish!: (value: typeof result) => void;
+        mocks.run.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+        const view = render(<ThesisDebatePanel ticker="TEST" thesisVersionId={70} initialVerdict="Veredicto v3" />);
+        fireEvent.click(screen.getByRole('button', { name: 'Generar debate bull/bear' }));
+        await waitFor(() => expect(mocks.run).toHaveBeenCalledExactlyOnceWith('TEST'));
+        view.rerender(<ThesisDebatePanel ticker="TEST" thesisVersionId={71} initialVerdict="Veredicto v4" />);
+        await act(async () => finish(result));
+        expect(screen.getByText('Veredicto v4')).toBeVisible();
+        expect(screen.queryByText('Caso alcista sintético')).not.toBeInTheDocument();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Generar debate bull/bear' })).toBeEnabled();
+    });
+
 });
