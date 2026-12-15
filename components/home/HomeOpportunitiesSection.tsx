@@ -12,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CanonicalFairValueInline } from '@/components/research/CanonicalFairValueInline';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
+import { safetyMarginFromUpside } from '@/lib/research/fair-value-gap';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { HomeOpportunity } from '@/lib/actions/home-overview.actions';
 import { InlineSectionError, SectionSkeleton } from './home-section-states';
@@ -99,6 +100,11 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                                             style={{ width: `${Math.min(op.upside, 100)}%` }}
                                         />
                                     </div>
+                                    ) : null}
+                                    {(op.publishable ?? !op.orientation) && safetyMarginFromUpside(op.upside / 100) !== null ? (
+                                    <p className="mt-2 text-xs text-gray-400 tabular-nums">
+                                        {t('home.opportunities.marginOfSafety', { value: formatPercent(safetyMarginFromUpside(op.upside / 100) ?? 0, { digits: 1, signDisplay: 'always' }) })}
+                                    </p>
                                     ) : null}
                                     <CanonicalFairValueInline
                                         align="right"

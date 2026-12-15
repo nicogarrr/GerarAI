@@ -106,6 +106,11 @@ from datetime import date, datetime
 from typing import Any
 
 from app.services.valuation_level_provider import fair_value_plausible
+from app.valuation.margin_convention import (
+    MARGIN_OF_SAFETY_CONVENTION,
+    UPSIDE_CONVENTION,
+    margin_of_safety_from_upside,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -397,6 +402,14 @@ class Recommendation:
             "confidence_cap_reason": self.confidence_cap_reason,
             "engine_version": self.engine_version,
             "upside_pct": self.upside_pct,
+            # Mismo V/P en la otra lectura canónica: el margen de
+            # seguridad (V-P)/V que publica el screener, derivado del
+            # potencial (V-P)/P de esta fila. Sin él, +196,8 % aquí y
+            # +66,3 % en el screener parecían cifras contradictorias.
+            # Convenciones declaradas, nunca inferidas del valor.
+            "margin_of_safety": margin_of_safety_from_upside(self.upside_pct),
+            "upside_convention": UPSIDE_CONVENTION,
+            "margin_of_safety_convention": MARGIN_OF_SAFETY_CONVENTION,
             "fair_value": self.fair_value,
             "price": self.price,
             # Fechas que la vista ya sabe pintar (precio a fecha de sesión,

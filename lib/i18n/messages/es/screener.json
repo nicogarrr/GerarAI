@@ -223,7 +223,7 @@
       "growth": "Crecimiento · ingresos ≥ 10 %",
       "lowDebt": "Deuda · deuda neta/EBITDA ≤ 2×",
       "dividend": "Dividendos · rentabilidad ≥ 3 %",
-      "marginOfSafety": "Valoración · margen de seguridad ≥ 20 %"
+      "marginOfSafety": "Valoración · margen de seguridad (descuento sobre valor justo, (V−P)/V) ≥ 20 %"
     },
     "resultsTitle": "Resultados del filtro",
     "matchesOne": "{count} coincidencia",

@@ -223,7 +223,7 @@
       "growth": "Growth · revenue ≥ 10%",
       "lowDebt": "Debt · net debt/EBITDA ≤ 2×",
       "dividend": "Dividends · yield ≥ 3%",
-      "marginOfSafety": "Valuation · margin of safety ≥ 20%"
+      "marginOfSafety": "Valuation · margin of safety (discount to fair value, (V−P)/V) ≥ 20%"
     },
     "resultsTitle": "Filter results",
     "matchesOne": "{count} match",
