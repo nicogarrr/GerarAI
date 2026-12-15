@@ -44,6 +44,33 @@ export type BackendStatusHistorySnapshot = {
 };
 
 const MAX_TRANSITIONS = 20;
+// Una transición exige dos sondeos seguidos Y al menos un minuto en el
+// nuevo estado: con la caché de 5 s, dos sondeos pueden ser 10 s de
+// parpadeo (timeout transitorio) y el historial alternaba
+// degradado/caído/degradado sin que hubiera cambiado nada real.
+const TRANSITION_CONFIRM_MS = 60_000;
+
+/**
+ * Transiciones para pintar: sin duplicados consecutivos del mismo
+ * estado (historiales guardados por versiones anteriores los traen).
+ * De cada racha se conserva la más antigua, que es desde cuándo dura
+ * ese estado. No se borran estados breves distintos: las caídas cortas
+ * ya cuentan en el porcentaje y ocultarlas sería maquillar.
+ */
+export function collapseStatusTransitions(
+    transitions: readonly StatusTransition[],
+): StatusTransition[] {
+    const collapsed: StatusTransition[] = [];
+    for (const transition of transitions) {
+        const previous = collapsed[collapsed.length - 1];
+        if (previous?.status === transition.status) {
+            collapsed[collapsed.length - 1] = transition;
+        } else {
+            collapsed.push(transition);
+        }
+    }
+    return collapsed;
+}
 const WRITE_THROTTLE_MS = 60_000;
 const STATUSES = new Set<string>(['ok', 'degraded', 'down']);
 
@@ -63,7 +90,7 @@ export class BackendStatusHistory {
     // (timeout transitorio) hacía alternar caído/degradado en el historial.
     // La transición se anota al segundo sondeo seguido en el nuevo estado;
     // el estado actual que pinta la página sigue siendo el de la sonda.
-    private pendingTransition: { status: BackendStatusValue; count: number } | null = null;
+    private pendingTransition: { status: BackendStatusValue; count: number; sinceMs: number } | null = null;
     private transitions: StatusTransition[] = [];
     private loaded = false;
     private persistent = false;
@@ -155,13 +182,15 @@ export class BackendStatusHistory {
         } else if (current === undefined) {
             transitioned = true;
         } else {
-            const count = this.pendingTransition?.status === status
-                ? this.pendingTransition.count + 1 : 1;
-            if (count >= 2) {
+            const pending = this.pendingTransition?.status === status
+                ? this.pendingTransition : null;
+            const count = pending ? pending.count + 1 : 1;
+            const sinceMs = pending ? pending.sinceMs : at.getTime();
+            if (count >= 2 && at.getTime() - sinceMs >= TRANSITION_CONFIRM_MS) {
                 transitioned = true;
                 this.pendingTransition = null;
             } else {
-                this.pendingTransition = { status, count };
+                this.pendingTransition = { status, count, sinceMs };
             }
         }
         if (transitioned) {
@@ -181,7 +210,7 @@ export class BackendStatusHistory {
             degradedChecks: this.degradedChecks,
             downChecks: this.downChecks,
             splitChecks: this.splitChecks,
-            transitions: [...this.transitions],
+            transitions: collapseStatusTransitions(this.transitions),
             persistent: this.persistent,
         };
     }
