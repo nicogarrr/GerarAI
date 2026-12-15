@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
 import { checkUsernameAvailability, updateUsername, type UsernameAvailability } from '@/lib/actions/username.actions';
@@ -14,6 +15,7 @@ import { USERNAME_MAX, validateUsername } from '@/lib/auth/username-policy';
  */
 export default function UsernameForm({ initial, onSaved }: { initial: string | null; onSaved?: (username: string) => void }) {
   const t = useT();
+  const router = useRouter();
   const [value, setValue] = useState(initial ?? '');
   const [current, setCurrent] = useState(initial);
   const [pending, setPending] = useState(false);
@@ -66,6 +68,11 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
     if (result.ok) {
       setCurrent(result.username);
       onSaved?.(result.username);
+      // La identidad y los permisos de publicar (Comunidad, listas,
+      // perfil) se renderizan en servidor con el username de la sesión:
+      // sin refresh, quien acababa de elegir nombre seguía bloqueado
+      // hasta recargar a mano.
+      router.refresh();
       setValue(result.username);
       setMessage({ kind: 'ok', text: t('settings.username.saved') });
     } else {
@@ -92,6 +99,7 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
             maxLength={USERNAME_MAX}
             autoComplete="username"
             onChange={(event) => setValue(event.target.value)}
+            onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); if (!saveDisabled) void submit(); } }}
             // Placeholder neutro: el de registro
             // («inversor_2026») parecía un nombre ya guardado mientras el
             // texto decía «Aún no tienes nombre». En Ajustes el placeholder

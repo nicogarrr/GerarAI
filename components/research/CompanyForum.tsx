@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 
 import {
@@ -12,6 +11,7 @@ import {
 import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { EmptyState } from '@/components/ui/empty-state';
+import UsernameForm from '@/components/settings/UsernameForm';
 
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -20,8 +20,11 @@ type Props = { ticker: string; initial: CommunityWrite<ForumFeed>; username: str
 type Prompt = { kind: 'delete' | 'report'; id: number };
 
 /** La identidad y el contenido de cada cita proceden del motor, no del borrador. */
-export function CompanyForum({ ticker, initial, username }: Props) {
+export function CompanyForum({ ticker, initial, username: initialUsername }: Props) {
   const t = useT();
+  // Elegido aquí mismo sin salir del foro: al guardarlo se desbloquea
+  // publicar conservando el borrador (antes mandaba a Ajustes y se perdía).
+  const [username, setUsername] = useState(initialUsername);
   const [feed, setFeed] = useState(initial.ok ? initial.data : null);
   const [draft, setDraft] = useState('');
   const [attachThesis, setAttachThesis] = useState(false);
@@ -182,14 +185,13 @@ export function CompanyForum({ ticker, initial, username }: Props) {
             </div>
           )}
           {/* Se publica con el username de la cuenta, sin alias de foro.
-              Sin username (cuenta antigua) se elige en Ajustes. */}
+              Sin username (cuenta antigua u OAuth) se elige aquí mismo,
+              con el mismo formulario de Ajustes, sin perder el borrador. */}
           {username ? <p className="mb-2 text-sm text-gray-300">{t('research.forum.identity', { name: username })}</p> : (
-            <p className="mb-4 text-sm text-gray-200">
-              {t('research.forum.usernameHint')}{' '}
-              <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/settings/perfil#username" prefetch={false}>
-                {t('research.forum.chooseUsername')}
-              </Link>
-            </p>
+            <div className="mb-4" data-testid="forum-username-inline">
+              <p className="text-sm text-gray-200">{t('research.forum.usernameHint')}</p>
+              <UsernameForm initial={null} onSaved={setUsername} />
+            </div>
           )}
           <form onSubmit={event => { event.preventDefault(); void publish(); }}>
             <label className="sr-only" htmlFor="forum-message">{t('research.forum.compose', { ticker })}</label>
@@ -254,14 +256,14 @@ export function CompanyForum({ ticker, initial, username }: Props) {
               {t('research.forum.firstPostAction')}
             </button>
           ) : (
-            <Link
+            <button
+              type="button"
               className={`${primary} mt-3 w-full sm:w-auto`}
               data-testid="forum-first-post-action"
-              href="/settings/perfil#username"
-              prefetch={false}
+              onClick={() => document.getElementById('username-input')?.focus()}
             >
               {t('research.forum.chooseUsername')}
-            </Link>
+            </button>
           ))}
         </div>
       )}

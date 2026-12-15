@@ -10,9 +10,10 @@ const forum = vi.hoisted(() => ({
   publishCompanyPost: vi.fn(), getCompanyForum: vi.fn(), reportCompanyPost: vi.fn(),
   deleteCompanyPost: vi.fn(), moderateCompanyPost: vi.fn(), toggleHelpfulCompanyPost: vi.fn(),
 }));
-const other = vi.hoisted(() => ({ updateUsername: vi.fn(), moderateThesisComment: vi.fn() }));
+const other = vi.hoisted(() => ({ updateUsername: vi.fn(), checkUsernameAvailability: vi.fn(async () => 'free'), moderateThesisComment: vi.fn() }));
 vi.mock('@/lib/actions/company-forum.actions', () => forum);
 vi.mock('@/lib/actions/username.actions', () => other);
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/thesis-community.actions', () => other);
 
 const post: ForumPost = {
@@ -51,17 +52,24 @@ describe('Foro por empresa', () => {
     expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
   });
 
-  it('sin username deja leer, manda a Ajustes a elegirlo y no publica (sin alias de foro)', async () => {
+  it('sin username deja leer, lo elige en el foro y publica sin perder el borrador', async () => {
+    other.updateUsername.mockResolvedValue({ ok: true, username: 'recien_llegado' });
+    forum.publishCompanyPost.mockResolvedValue(ok({ ...reply, author: 'recien_llegado', reply_to: null, is_reply: false }));
     renderForum(feed, null);
     expect(screen.getByRole('article').textContent).toContain('@norte');
     expect(screen.getByText(/Aún no tienes nombre de usuario/)).toBeTruthy();
-    const link = screen.getByRole('link', { name: 'Elegir mi nombre de usuario' });
-    expect(link.getAttribute('href')).toBe('/settings/perfil#username');
-    // Sin formulario de alias dentro del foro: solo el cuadro del comentario.
-    expect(screen.queryByRole('textbox', { name: 'Nombre de usuario' })).toBeNull();
+    // Mismo username de la cuenta elegido en línea (sin alias de foro y
+    // sin mandar a Ajustes perdiendo el borrador ya escrito).
     edit(reply.body);
     expect(button('Publicar')).toHaveProperty('disabled', true);
-    expect(forum.publishCompanyPost).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Nombre de usuario' }), { target: { value: 'recien_llegado' } });
+    fireEvent.click(screen.getByTestId('username-save'));
+    await screen.findByText(/Publicas como @recien_llegado/);
+    expect(screen.getByRole('textbox', { name: /Comentario sobre/ })).toHaveProperty('value', reply.body);
+    expect(button('Publicar')).toHaveProperty('disabled', false);
+    fireEvent.click(button('Publicar'));
+    await screen.findByText('Comentario publicado.');
+    expect(forum.publishCompanyPost).toHaveBeenCalledWith('NVDA', reply.body, null, 'recien_llegado', { attachThesis: false, evidenceUrl: '' });
   });
 
   it('con username publica como @username, sin paso de alias', async () => {

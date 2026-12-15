@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import UsernameForm from '@/components/settings/UsernameForm';
 import { FIRST_RUN_ROUTE } from '@/lib/home/first-run';
 import { useT } from '@/lib/i18n/client';
 
@@ -24,7 +25,7 @@ import { useT } from '@/lib/i18n/client';
  * Quien ya conoce la app puede saltar al panel con «Ver el panel
  * completo» (`/inicio?panel=1`), que no guarda ningún nivel por él.
  */
-export default function FirstRunGuide() {
+export default function FirstRunGuide({ username = null }: { username?: string | null } = {}) {
     const t = useT();
     return (
         <section aria-labelledby="first-run-title" className="mx-auto w-full max-w-3xl min-w-0">
@@ -50,6 +51,16 @@ export default function FirstRunGuide() {
             <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
                 <ExperienceModeForm initial={null} variant="onboarding" />
             </div>
+
+            {/* Cuentas sin username (antiguas u OAuth, que no pasan por el
+                alta con nombre): elegirlo en la primera entrada, no al
+                chocar con el bloqueo en foro/comunidad/tesis. No bloquea
+                el resto del onboarding: se puede seguir sin él. */}
+            {!username && (
+                <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4" data-testid="onboarding-username">
+                    <UsernameForm initial={null} />
+                </div>
+            )}
 
             <h2 className="mt-8 text-base font-semibold leading-7 text-gray-100">
                 {t('home.firstRun.routeTitle')}

@@ -5,6 +5,7 @@ import UsernameForm from '@/components/settings/UsernameForm';
 
 const { updateUsername, checkUsernameAvailability } = vi.hoisted(() => ({ updateUsername: vi.fn(), checkUsernameAvailability: vi.fn() }));
 vi.mock('@/lib/actions/username.actions', () => ({ updateUsername, checkUsernameAvailability }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const show = (initial: string | null = 'viejo_nombre') =>
     render(<LocaleProvider locale="es"><UsernameForm initial={initial} /></LocaleProvider>);
