@@ -521,7 +521,7 @@
     "allSectors": "All sectors",
     "outsideTracked": "Outside portfolio and watchlist",
     "onlyQualityClear": "Clear quality only",
-    "coverage": "Coverage: {ok} current · {evaluated} evaluated of {universe} · {invalid} invalid · {stale} with an outdated close or scan",
+    "coverage": "Coverage: {ok} current · {evaluated} evaluated of {universe} · {invalid} invalid · {stale} with an outdated close or scan · {penny} penny stocks",
     "loading": "Loading opportunities…",
     "empty": "There are no current opportunities with these filters.",
     "previous": "Previous",
@@ -543,7 +543,7 @@
     "clearFilters": "Clear filters",
     "excluded": "Excluded by default: {quality} for quality/liquidity and {implausible} for a fall of 95% or more from the high.",
     "excludedLabel": "Why they are excluded",
-    "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities.",
+    "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices and penny stocks (price below 5 in their currency) are never listed as opportunities.",
     "excludedImplausibleOnly": "Always excluded: {implausible} for a fall of 95% or more from the high (implausible adjusted price).",
     "emptyNoValid": "No current opportunities: of those evaluated, {invalid} are invalid, {stale} have an outdated close or scan and {implausible} were left out for a fall of 95% or more from the high (dubious adjusted price). Clearing filters does not turn them into opportunities.",
     "noSignalDate": "no signal date",
@@ -551,7 +551,9 @@
     "emptyPageBeyond": "There are {total} opportunities with these filters, but this page no longer has any rows. Go back to the first page to see them.",
     "firstPage": "See first page",
     "emptyQualityWithFilters": "No opportunities with these filters: {quality} stocks were left out for quality/liquidity and {implausible} for a fall of 95% or more from the high (dubious adjusted price). Other filters are also active: clear or widen them to see the rest of the scan.",
-    "lastScan": "last scan {date}"
+    "lastScan": "last scan {date}",
+    "qualityFallback": "The quality filter excluded all {quality} current candidates, so they are listed anyway with their per-card verdict; none passes clear quality yet.",
+    "excludedPenny": "Plus {penny} penny stocks (price below 5 in their currency), never listed as opportunities."
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
