@@ -6,7 +6,7 @@ import { e2eExtendedQuoteFixture } from '../lib/e2e-extended-quote-fixture.ts';
 // @ts-expect-error explicit extension required by node strip-types.
 import { isE2EMarketFixtureEnabled } from '../lib/e2e-market-fixture.ts';
 // @ts-expect-error explicit extension required by node strip-types.
-import { extendedQuoteLabel } from '../lib/market/extended-quote.ts';
+import { extendedQuoteLabel, quoteObservationLabel } from '../lib/market/extended-quote.ts';
 const base = { source: 'Yahoo Finance (no oficial), retraso posible', ticker: 'MSFT', status: 'available' as const, session: 'post' as const, price_session: 'post' as const, price: 103, timestamp: 1791497100, trading_date: '2026-10-08', fetched_at: 1791497100 };
 test('Madrid timestamps include calendar day and zone across midnight and DST', () => {
     assert.equal(extendedQuoteLabel(base), 'Post-cierre · 9 oct, 00:05 CEST');
@@ -15,6 +15,15 @@ test('Madrid timestamps include calendar day and zone across midnight and DST', 
     assert.equal(extendedQuoteLabel({ ...base, session: 'cerrado' }), 'Último post-cierre · 9 oct, 00:05 CEST');
     assert.match(extendedQuoteLabel({ ...base, status: 'retrasado' }), /Retrasado$/);
     assert.equal(extendedQuoteLabel({ ...base, timestamp: 1798761600 }), 'Post-cierre · 1 ene, 01:00 CET');
+});
+test('derived metrics inherit the selected quote session, but never an unproved one', () => {
+    assert.equal(quoteObservationLabel(base, 'es'), 'Post-cierre · 9 oct, 00:05 CEST');
+    assert.equal(quoteObservationLabel(base, 'en'), extendedQuoteLabel(base, 'en'));
+    assert.match(quoteObservationLabel({ ...base, status: 'retrasado' }, 'en') ?? '', /Delayed$/);
+    for (const q of [null, { ...base, timestamp: null }, { ...base, price_session: null }, { ...base, source: '' }]) {
+        assert.equal(quoteObservationLabel(q, 'es'), null);
+        assert.equal(quoteObservationLabel(q, 'en'), null);
+    }
 });
 test('no timestamp, price, or provider means N/D', () => {
     for (const q of [null, { ...base, timestamp: null }, { ...base, price: null }, { ...base, status: 'unavailable' as const }]) {

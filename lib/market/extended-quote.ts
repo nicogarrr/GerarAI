@@ -65,6 +65,12 @@ export function extendedQuoteLabel(quote: ExtendedQuote | null, locale: QuoteLoc
     return quote.status === 'retrasado' ? `${label} · ${l.delayed}` : label;
 }
 
+/** Reuse the header wording for derived metrics, without printing N/D as a session. */
+export function quoteObservationLabel(quote: ExtendedQuote | null, locale: QuoteLocale): string | null {
+    const label = extendedQuoteLabel(quote, locale);
+    return label === na(locale) ? null : label;
+}
+
 export function quoteTime(timestamp: number | null | undefined, locale: QuoteLocale = 'es'): string {
     return validEpoch(timestamp) ? clock(timestamp, locale) : na(locale);
 }

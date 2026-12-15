@@ -133,7 +133,9 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         sameDay: timed && day === dayFormatter.format(reference),
     });
     const publishedDelay = publishedDelayMinutes(spec);
-    const session = sessionLabel(quote.session, t);
+    // Only the timestamped pre/post print identifies a session.
+    // regularMarketTime does not attest a regular-session close.
+    const session = timed ? sessionLabel(quote.session, t) : null;
     return (
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">

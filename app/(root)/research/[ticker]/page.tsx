@@ -76,7 +76,7 @@ import {
 import { researchRequest } from '@/lib/research/client';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { headerPriceOf } from '@/lib/research/analyst-upside';
-import type { ExtendedQuote } from '@/lib/market/extended-quote';
+import { quoteObservationLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
 import { isE2EMarketFixtureEnabled } from '@/lib/e2e-market-fixture';
 import { e2eExtendedQuoteFixture } from '@/lib/e2e-extended-quote-fixture';
 import { MoatTerm } from '@/components/GlossaryTerm';
@@ -431,14 +431,15 @@ async function QuickGlanceWithKeyStats({
   keyStatsPromise,
   ttmPromise,
   ...props
-}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats' | 'livePrice' | 'liveCurrency' | 'ttm'> & {
+}: Omit<ComponentProps<typeof QuickGlancePanel>, 'keyStats' | 'livePrice' | 'liveCurrency' | 'priceObservation' | 'ttm'> & {
   headerQuotePromise: Promise<ExtendedQuote | null>;
   keyStatsPromise: Promise<Awaited<ReturnType<typeof getKeyStats>>>;
   ttmPromise: Promise<Awaited<ReturnType<typeof getResearchTtm>>>;
 }) {
   const [keyStats, ttm, headerQuote] = await Promise.all([keyStatsPromise, ttmPromise, headerQuotePromise]);
   const quote = headerPriceOf(headerQuote);
-  return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} ttm={ttm} />;
+  const priceObservation = quote ? quoteObservationLabel(headerQuote, await getLocale()) : null;
+  return <QuickGlancePanel {...props} keyStats={keyStats} liveCurrency={quote?.currency} livePrice={quote?.price ?? null} priceObservation={priceObservation} ttm={ttm} />;
 }
 
 /**
@@ -1164,7 +1165,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       const periodEnd = epsMetric?.period_end ?? null;
       return {
         value,
-        note: periodEnd ? t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd, undefined, undefined, locale) }) : null,
+        note: periodEnd ? [
+          t('research.fichaPerCanonicalNote', { date: formatMarketDate(periodEnd, undefined, undefined, locale) }),
+          quoteObservationLabel(headerQuote, locale),
+        ].filter(Boolean).join(' · ') : null,
       };
     })().catch(() => ({ value: null, note: t('research.fichaPerUnavailable') }))
     : undefined;

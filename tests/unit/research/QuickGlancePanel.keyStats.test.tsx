@@ -57,6 +57,14 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
     });
 
+    it('conserva la aclaración poscierre sin cambiar el PER ni llamarlo vivo', async () => {
+        render(await QuickGlancePanel({ ...base, livePrice: 100, liveCurrency: 'USD', ttm,
+            keyStats: stats(), priceObservation: 'Post-cierre · 15 dic, 01:24 CET' }));
+        expect(screen.getByText('10,0x')).toBeVisible();
+        expect(screen.getByText('Cotización de la ficha / BPA TTM · cierre 30 sept 2026 · Post-cierre · 15 dic, 01:24 CET')).toBeVisible();
+        expect(screen.queryByText(/precio vivo/i)).not.toBeInTheDocument();
+    });
+
     it('un ex-dividendo pasado se rotula como el último, sin etiqueta de fuente (orden 31-oct)', async () => {
         render(await QuickGlancePanel({
             ...base,
@@ -104,7 +112,7 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('PER (TTM)')).toBeVisible();
         expect(screen.getByText('10,0x')).toBeVisible();
         // El PER lleva su fuente y su fecha: precio vivo / BPA TTM a 30 sept 2026.
-        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026')).toBeVisible();
+        expect(screen.getByText('Cotización de la ficha / BPA TTM · cierre 30 sept 2026')).toBeVisible();
         expect(screen.queryByText('39,4x')).toBeNull();
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
         // El BPA lleva cierre y procedencia como en el panel TTM (A15-6).
@@ -222,6 +230,6 @@ describe('QuickGlancePanel · BPA inferido (A15-6)', () => {
         };
         render(await QuickGlancePanel({ ...base, ttm: inferred, livePrice: 100, liveCurrency: 'USD', keyStats: stats() }));
         expect(screen.getByText('Cierre 30 sept 2026 · INFERIDO')).toBeVisible();
-        expect(screen.getByText('Precio vivo / BPA TTM · cierre 30 sept 2026 · BPA estimado')).toBeVisible();
+        expect(screen.getByText('Cotización de la ficha / BPA TTM · cierre 30 sept 2026 · BPA estimado')).toBeVisible();
     });
 });
