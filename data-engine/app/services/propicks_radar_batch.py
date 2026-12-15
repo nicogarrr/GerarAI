@@ -23,8 +23,14 @@ class ScanBudget:
             raise ValueError('max_companies must be 1..1000')
         if not math.isfinite(self.max_seconds) or not 0 < self.max_seconds <= 1800:
             raise ValueError('max_seconds must be 0..1800')
-        if not math.isfinite(self.min_request_interval) or self.min_request_interval < 1:
-            raise ValueError('minimum request interval is one second')
+        # 0 = sin ritmo artificial, solo para barridos sin red (el job DCA
+        # lee precios ya persistidos: dormir 1 s/empresa dejaba el barrido
+        # de ~1.000 empresas en >=17 min y los snapshots caducaban antes de
+        # completarse). Un intervalo positivo menor de 1 s sigue prohibido:
+        # contra un proveedor, el ritmo mínimo es 1 s.
+        if (not math.isfinite(self.min_request_interval)
+                or not (self.min_request_interval == 0 or self.min_request_interval >= 1)):
+            raise ValueError('minimum request interval is one second (or 0 for offline scans)')
 
 
 def scan_batch(

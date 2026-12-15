@@ -116,3 +116,11 @@ def test_time_budget_stops_and_cursor_resumes_next_batch(db):
         seen.append(result["cursor"])
     assert seen == [1, 2, 3, 4, 5]
     assert len(db.scalars(select(ProPicksRadarSnapshot)).all()) == 5
+
+
+def test_default_budget_has_no_artificial_pacing():
+    """Sin red, el barrido por defecto no duerme 1 s/empresa (~17 min)."""
+    import inspect
+
+    budget = inspect.signature(run_radar_scan).parameters["budget"].default
+    assert budget.min_request_interval == 0

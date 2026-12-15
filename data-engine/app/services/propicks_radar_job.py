@@ -70,7 +70,9 @@ def run_radar_scan(
     *,
     as_of: date | None = None,
     now: datetime | None = None,
-    budget: ScanBudget = ScanBudget(),
+    # Sin red: el ritmo de 1 s/empresa pensado para proveedores solo
+    # alargaba el barrido (~1.000 s de sleep) hasta caducar snapshots.
+    budget: ScanBudget = ScanBudget(min_request_interval=0),
 ) -> dict:
     """Barrido acotado y resumible del universo; devuelve el resumen del lote."""
     now = now or datetime.now(UTC)

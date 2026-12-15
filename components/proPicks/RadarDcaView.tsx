@@ -221,6 +221,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
 
 export default function RadarDcaView() {
     const t = useT();
+    const { formatMarketDate } = useFormat();
     const search = useSearchParams();
     const [filters, setFilters] = useState(() => readFilters(search));
     const { page, level, sector, outsideTracked, qualityClear } = filters;
@@ -379,6 +380,11 @@ export default function RadarDcaView() {
                         invalid: result.coverage.invalid,
                         stale: result.coverage.stale,
                     })}
+                    {/* Hueco fechado: si hay antiguas, de cuándo es la
+                        última señal evaluada, no solo cuántas caducaron. */}
+                    {result.coverage.stale > 0 && result.coverage.latest_price_date
+                        ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
+                        : ''}
                 </p>
             )}
 

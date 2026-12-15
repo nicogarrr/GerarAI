@@ -97,7 +97,10 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
     // aviso dentro y la lista en blanco (parecía rota tras recargar).
     // El vacío degradado se declara en el cuerpo, con reintento, y sin
     // duplicar el aviso en la viñeta.
-    const noFollow = calendar.held_count === 0 && !calendar.watchlist_count;
+    // Solo con cobertura ok: un unavailable con conteos a cero (deadline
+    // al leer cartera/watchlist) no es «no sigues a nadie», es un hueco
+    // degradado con su rango y reintento.
+    const noFollow = calendar.status === 'ok' && calendar.held_count === 0 && !calendar.watchlist_count;
     const degradedEmpty = degraded && groups.length === 0 && !noFollow;
 
     return (
