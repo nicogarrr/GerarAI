@@ -32,7 +32,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from sqlalchemy import desc, func, or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, load_only
 
 from app.core.config import get_settings
 from app.core.sql_chunks import sql_in_chunks
@@ -299,30 +299,21 @@ def latest_thesis(db: Session, company_id: int) -> ThesisVersion | None:
     return latest_thesis_version(db, company_id)
 
 
-def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | None:
-    """La version que manda las alertas: la ultima publicable propia.
+def _pick_thesis_for_rules(latest, own_published, shared, *, has_tenant: bool):
+    """Eleccion de la version que manda las alertas (logica pura, testeable).
 
-    Un borrador no interrumpe el servicio: manda la published propia mas
-    reciente; si no hay ninguna, la ultima publicada compartida (solo
-    lectura). Las reglas con procedencia de usuario mandan en cualquier
-    estado.
+    Misma semantica que la resolucion por empresa de siempre; separada para
+    que sync_all_thesis_rules precargue las tres candidatas de TODAS las
+    empresas en 3 consultas y elija en memoria, en vez de 1-3 SELECT (con
+    el texto completo de la tesis) por empresa en cada pasada de 5 min.
     """
-    thesis = latest_thesis(db, company_id)
+    thesis = latest
     if thesis is not None:
         if thesis.status == "published":
             return thesis
         origin = (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY)
         if origin == "user":
             return thesis
-        own_published = db.scalar(
-            select(ThesisVersion)
-            .where(
-                ThesisVersion.company_id == company_id,
-                ThesisVersion.status == "published",
-            )
-            .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
-            .limit(1)
-        )
         if thesis.status not in RULES_ALERT_STATUSES:
             # Un borrador no apaga las alertas: mandan las de la published
             # propia mas reciente hasta que llegue otra version publicable;
@@ -332,22 +323,108 @@ def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | N
         elif thesis.invalidation_rules or own_published is not None:
             # Version final propia: mandan sus reglas (o su ausencia).
             return thesis
-    if db.info.get("tenant_id") is None:
+    if not has_tenant:
         return thesis
     # Lectura compartida solo de versiones ``published`` entre tenants; nunca
     # borradores ni finales ajenos. Las reglas AlertRule resultantes se crean
     # siempre en el tenant de la sesion actual.
-    shared = db.scalar(
-        select(ThesisVersion)
-        .where(
-            ThesisVersion.company_id == company_id,
-            ThesisVersion.status == "published",
-        )
-        .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
-        .limit(1)
-        .execution_options(include_all_tenants=True)
-    )
     return shared if shared is not None else thesis
+
+
+def _resolve_thesis_for_rules(db: Session, company_id: int) -> ThesisVersion | None:
+    """La version que manda las alertas: la ultima publicable propia.
+
+    Un borrador no interrumpe el servicio: manda la published propia mas
+    reciente; si no hay ninguna, la ultima publicada compartida (solo
+    lectura). Las reglas con procedencia de usuario mandan en cualquier
+    estado.
+    """
+    thesis = latest_thesis(db, company_id)
+    own_published = None
+    if thesis is not None and thesis.status != "published" and (
+        (thesis.valuation_basis or {}).get(RULES_ORIGIN_KEY) != "user"
+    ):
+        own_published = db.scalar(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id == company_id,
+                ThesisVersion.status == "published",
+            )
+            .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
+            .limit(1)
+        )
+    shared = None
+    if db.info.get("tenant_id") is not None:
+        shared = db.scalar(
+            select(ThesisVersion)
+            .where(
+                ThesisVersion.company_id == company_id,
+                ThesisVersion.status == "published",
+            )
+            .order_by(desc(ThesisVersion.version), desc(ThesisVersion.created_at))
+            .limit(1)
+            .execution_options(include_all_tenants=True)
+        )
+    return _pick_thesis_for_rules(
+        thesis, own_published, shared,
+        has_tenant=db.info.get("tenant_id") is not None,
+    )
+
+
+# Columnas que la sincronizacion (y observe() despues, via identity map)
+# necesita de ThesisVersion. Sin load_only cada SELECT traia thesis_markdown
+# y executive_summary enteros por empresa y pasada.
+_THESIS_SYNC_COLUMNS = (
+    ThesisVersion.id,
+    ThesisVersion.tenant_id,
+    ThesisVersion.company_id,
+    ThesisVersion.version,
+    ThesisVersion.status,
+    ThesisVersion.invalidation_rules,
+    ThesisVersion.valuation_basis,
+    ThesisVersion.expected_value,
+    ThesisVersion.current_price,
+    ThesisVersion.created_at,
+)
+
+
+def _latest_thesis_by_company(db: Session, company_ids, *, published_only: bool,
+                              all_tenants: bool = False) -> dict[int, ThesisVersion]:
+    """Ultima tesis por empresa en UNA consulta por lote (funcion ventana).
+
+    Mismo orden que latest_thesis_version/_resolve (version desc; la
+    published desempata por created_at desc). El filtro de tenant de la
+    sesion se aplica igual que en los SELECT por empresa; all_tenants solo
+    para la compartida publicada, como en _resolve.
+    """
+    found: dict[int, ThesisVersion] = {}
+    for batch in sql_in_chunks(sorted(company_ids)):
+        rn = func.row_number().over(
+            partition_by=ThesisVersion.company_id,
+            order_by=(desc(ThesisVersion.version), desc(ThesisVersion.created_at)),
+        ).label("rn")
+        sub = select(ThesisVersion.id.label("tid"), rn).where(
+            ThesisVersion.company_id.in_(batch)
+        )
+        if published_only:
+            sub = sub.where(ThesisVersion.status == "published")
+        # Filtro de tenant explicito en la subconsulta ventana (segunda capa,
+        # como pide tenancy.py): el rn debe calcularse dentro del tenant de
+        # la sesion, no sobre las tesis de todos los tenants.
+        tenant_id = db.info.get("tenant_id")
+        if tenant_id is not None and not all_tenants:
+            sub = sub.where(ThesisVersion.tenant_id == tenant_id)
+        sub = sub.subquery()
+        statement = (
+            select(ThesisVersion)
+            .options(load_only(*_THESIS_SYNC_COLUMNS))
+            .where(ThesisVersion.id.in_(select(sub.c.tid).where(sub.c.rn == 1)))
+        )
+        if all_tenants:
+            statement = statement.execution_options(include_all_tenants=True)
+        for thesis in db.scalars(statement).all():
+            found[thesis.company_id] = thesis
+    return found
 
 
 def syncable_thesis_rules(thesis: ThesisVersion | None) -> list[dict[str, Any]]:
@@ -366,16 +443,30 @@ def syncable_thesis_rules(thesis: ThesisVersion | None) -> list[dict[str, Any]]:
     return _lenient_rules(thesis.invalidation_rules)
 
 
-def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
+_UNSET = object()
+
+
+def _assign_if_changed(obj, attr: str, value) -> None:
+    """Asigna solo si cambia: reasignar el mismo dict JSON cada 5 min marca
+    la fila dirty y el flush emite un UPDATE por regla y pasada aunque no
+    haya cambiado nada (escritura y WAL en estado estacionario)."""
+    if getattr(obj, attr) != value:
+        setattr(obj, attr, value)
+
+
+def sync_thesis_rules(db: Session, company: Company, *, _thesis=_UNSET,
+                      _existing=None, _flush: bool = True) -> list[AlertRule]:
     """Refleja los criterios de la ultima tesis en AlertRule. No hace commit.
 
     Solo toca reglas ``thesis_invalidation``: las reglas de precio/noticias que
     crea el usuario quedan intactas. Un criterio que desaparece de la tesis se
     desactiva (no se borra: conserva su historial de disparos).
+    ``_thesis``/``_existing`` son la precarga por lotes de sync_all (None es
+    un valor valido: sin tesis / sin reglas previas).
     """
-    thesis = _resolve_thesis_for_rules(db, company.id)
+    thesis = _resolve_thesis_for_rules(db, company.id) if _thesis is _UNSET else _thesis
     desired = syncable_thesis_rules(thesis)
-    existing = {
+    existing = _existing if _existing is not None else {
         rule.name: rule
         for rule in db.scalars(
             select(AlertRule).where(
@@ -400,23 +491,26 @@ def sync_thesis_rules(db: Session, company: Company) -> list[AlertRule]:
             rule.cooldown_seconds = COOLDOWN_SECONDS
             db.add(rule)
         assert thesis is not None
-        rule.rule_type = RULE_TYPE
-        rule.condition = {"operator": item["operator"], "value": item["threshold"]}
-        rule.target = {
+        _assign_if_changed(rule, "rule_type", RULE_TYPE)
+        _assign_if_changed(
+            rule, "condition", {"operator": item["operator"], "value": item["threshold"]}
+        )
+        _assign_if_changed(rule, "target", {
             "kind": TARGET_KIND,
             "metric": item["metric"],
             "thesis_version_id": thesis.id,
             "thesis_version": thesis.version,
             "description": item["description"],
-        }
-        rule.severity = "high"
-        rule.active = True
-        rule.metadata_ = {"ticker": company.ticker, "source": "thesis"}
+        })
+        _assign_if_changed(rule, "severity", "high")
+        _assign_if_changed(rule, "active", True)
+        _assign_if_changed(rule, "metadata_", {"ticker": company.ticker, "source": "thesis"})
         active.append(rule)
     for name, rule in existing.items():
         if name not in wanted_names and rule.active:
             rule.active = False
-    db.flush()
+    if _flush:
+        db.flush()
     return active
 
 
@@ -459,10 +553,50 @@ def sync_all_thesis_rules(db: Session) -> None:
     for batch in sql_in_chunks(sorted(company_ids)):
         for company in db.scalars(select(Company).where(Company.id.in_(batch))):
             companies[company.id] = company
+    # CPU raiz (15-dic, worker-alerts): esta sincronizacion corre en CADA
+    # pasada de evaluate_alert_rules (5 min) y por empresa hacia 1-3 SELECT
+    # de ThesisVersion (con todo el texto de la tesis) + 1 de AlertRule +
+    # un flush: cientos de empresas = miles de consultas por pasada, en
+    # competencia con el backend por la misma BD. Ahora: candidatas de
+    # tesis en 3 consultas por lote (load_only, sin markdown), reglas
+    # existentes en 1 por lote, eleccion en memoria y UN flush al final.
+    has_tenant = db.info.get("tenant_id") is not None
+    latest = _latest_thesis_by_company(db, company_ids, published_only=False)
+    own_published = _latest_thesis_by_company(db, company_ids, published_only=True)
+    shared = (
+        _latest_thesis_by_company(
+            db, company_ids, published_only=True, all_tenants=True
+        )
+        if has_tenant else {}
+    )
+    existing_by_company: dict[int, dict[str, AlertRule]] = {}
+    for batch in sql_in_chunks(sorted(company_ids)):
+        rules_statement = select(AlertRule).where(
+            AlertRule.company_id.in_(batch),
+            AlertRule.rule_type == RULE_TYPE,
+        )
+        if has_tenant:
+            rules_statement = rules_statement.where(
+                AlertRule.tenant_id == db.info.get("tenant_id")
+            )
+        for rule in db.scalars(rules_statement).all():
+            existing_by_company.setdefault(rule.company_id, {})[rule.name] = rule
     for company_id in sorted(company_ids):
         company = companies.get(company_id)
         if company is not None:
-            sync_thesis_rules(db, company)
+            sync_thesis_rules(
+                db,
+                company,
+                _thesis=_pick_thesis_for_rules(
+                    latest.get(company_id),
+                    own_published.get(company_id),
+                    shared.get(company_id),
+                    has_tenant=has_tenant,
+                ),
+                _existing=existing_by_company.get(company_id, {}),
+                _flush=False,
+            )
+    db.flush()
 
 
 def _latest_price(db: Session, company_id: int) -> tuple[Decimal | None, dict[str, Any]]:
