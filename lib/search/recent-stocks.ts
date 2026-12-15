@@ -12,6 +12,8 @@
  *   seguir abriendo lo escrito).
  */
 
+import { searchRelevanceRank } from './relevance';
+
 export type RecentStock = {
     symbol: string;
     name: string;
@@ -155,33 +157,6 @@ function priorityRank(symbol: string, priority: SearchPriority): number {
     return 4;
 }
 
-function foldTerm(text: string): string {
-    return text
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .toUpperCase()
-        .trim();
-}
-
-/**
- * Nivel de relevancia textual de una fila frente a lo tecleado, en la misma
- * escala que el orden del servidor (lib/market/search-results): ticker
- * exacto, prefijo de ticker, nombre que empieza por lo tecleado, palabra
- * del nombre que empieza, contiene de pasada y, por último, sin relación
- * textual (difuso del proveedor).
- */
-function relevanceRank(symbol: string, name: string | undefined, needle: string): number {
-    if (!needle) return 0;
-    const sym = foldTerm(symbol);
-    if (sym === needle) return 0;
-    if (sym.startsWith(needle)) return 1;
-    const foldedName = foldTerm(name ?? '');
-    if (foldedName === needle || foldedName.startsWith(`${needle} `) || foldedName.startsWith(`${needle}-`)) return 2;
-    if (foldedName.split(/[^A-Z0-9]+/).some((word) => word.startsWith(needle))) return 3;
-    if (sym.includes(needle) || foldedName.includes(needle)) return 4;
-    return 5;
-}
-
 /**
  * Reordena resultados poniendo lo tuyo primero SIN pisar la relevancia:
  * antes cualquier valor en cartera/seguimiento/recientes saltaba por
@@ -196,12 +171,11 @@ export function boostPriorityStocks<T extends { symbol: string; name?: string }>
     query: string,
     priority: SearchPriority,
 ): T[] {
-    const needle = foldTerm(query);
     return stocks
         .map((stock, index) => ({
             stock,
             index,
-            relevance: relevanceRank(stock.symbol, stock.name, needle),
+            relevance: searchRelevanceRank(stock.symbol, stock.name, query),
             rank: priorityRank(stock.symbol, priority),
         }))
         .sort((a, b) => a.relevance - b.relevance || a.rank - b.rank || a.index - b.index)
