@@ -206,11 +206,23 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
         />
       ) : tickers.length === 0 || items.length === 0 ? (
         <div className="mt-4 rounded-lg border border-gray-800 bg-gray-900/60 p-4">
-          <p className="text-sm font-medium text-gray-50">{t('recommendations.page.empty')}</p>
+          {/* Vacío honesto: «no sigues empresas» solo si cartera y watchlist
+              se leyeron bien y están vacías. Si una fuente cayó o el motor
+              no conoce los tickers seguidos, decirlo así, no culpar al
+              usuario de no seguir a nadie. */}
+          <p className="text-sm font-medium text-gray-50">
+            {tickers.length > 0
+              ? t('recommendations.page.emptyNoRecommendations')
+              : incompleteSources.length > 0
+                ? t('recommendations.page.emptyIncomplete')
+                : t('recommendations.page.empty')}
+          </p>
           <p className="mt-1 text-sm text-gray-400">
-            {tickers.length === 0
-              ? t('recommendations.page.emptyHint')
-              : t('recommendations.page.missingTickers', { tickers: (batch.missing.length > 0 ? batch.missing : tickers).join(', ') })}
+            {tickers.length > 0
+              ? t('recommendations.page.missingTickers', { tickers: (batch.missing.length > 0 ? batch.missing : tickers).join(', ') })
+              : incompleteSources.length > 0
+                ? t('recommendations.page.emptyIncompleteHint')
+                : t('recommendations.page.emptyHint')}
           </p>
           <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-universe-counts">
             {universeCounts}
@@ -233,6 +245,17 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
             {t('recommendations.page.summaryLow')} · {counts.sin_base}{' '}
             {t('recommendations.page.summaryNoBase')}
           </p>
+          {/* Conteos del universo también con ranking: sin esta línea, 57
+              consultadas frente a 55 en el resumen/paginador parecía un
+              descuadre en vez de 2 sin empresa en el motor. */}
+          <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-universe-counts">
+            {universeCounts}
+          </p>
+          {batch.missing.length > 0 ? (
+            <p className="mt-1 text-sm text-gray-400">
+              {t('recommendations.page.missingTickers', { tickers: batch.missing.join(', ') })}
+            </p>
+          ) : null}
           {counts.estudiar === 0 ? (
             <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-funnel-zero">
               {t('recommendations.page.funnelZero', {
@@ -258,11 +281,6 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
             />
           ) : null}
           <RecommendationsRanking items={rankedItems} origins={origins} />
-          {batch.missing.length > 0 ? (
-            <p className="mt-4 text-sm text-gray-400">
-              {t('recommendations.page.missingTickers', { tickers: batch.missing.join(', ') })}
-            </p>
-          ) : null}
         </>
       )}
     </>
