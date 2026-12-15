@@ -27,6 +27,7 @@ const KEYS = [
     'daily_digest',
     'price_alert',
     'screen_new_matches',
+    'community_activity',
 ];
 
 describe('etiquetas de tipos de aviso compartidas', () => {
