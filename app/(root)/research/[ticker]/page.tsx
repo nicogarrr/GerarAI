@@ -2381,7 +2381,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const buildTerminalSection = async (): Promise<React.ReactNode> => {
     const terminal = await viewData('terminal');
     if (!terminal) return <EmptyState title={t('research.fichaTerminalEmpty')} />;
-    return <FinancialTerminalSection locale={locale} metrics={terminalQuery.metrics} periodicity={terminalQuery.periodicity} terminal={terminal} years={terminalQuery.years} />;
+    return <FinancialTerminalSection locale={locale} metrics={terminalQuery.metrics} periodicity={terminalQuery.periodicity} terminal={terminal} ticker={ticker} years={terminalQuery.years} />;
   };
   const buildCapitalSection = async (): Promise<React.ReactNode> => <ShareCapitalSection data={await viewData('capital')} locale={locale} ticker={ticker} />;
   const buildSupuestosSection = async (): Promise<React.ReactNode> => <DriverAssumptionsSection assumptions={await viewData('supuestos')} locale={locale} ticker={ticker} />;
