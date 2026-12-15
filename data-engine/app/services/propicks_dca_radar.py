@@ -7,13 +7,43 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from app.services.dca_signal_engine import ZONES, DailyBar, evaluate_series
 
 UNIVERSE_TARGET = 1000
 PAGE_SIZE = 20
-MAX_PRICE_AGE_DAYS = 3
+# Frescura en sesiones laborables, no días naturales: el barrido usa el
+# cierre asentado de ayer y el fin de semana suma 2 días naturales sin
+# sesión nueva. Con 3 días naturales, un cierre de viernes caducaba el
+# martes (4 días) aunque solo faltara la sesión del lunes: en producción
+# eso dejaba 0 vigentes / ~900 antiguas de golpe. 3 sesiones laborables
+# cubre fin de semana + un día de ingesta perdida y sigue acotando la
+# antigüedad real (máx. ~6 días naturales con festivo largo).
+MAX_PRICE_AGE_BUSINESS_DAYS = 3
+MAX_PRICE_AGE_DAYS = MAX_PRICE_AGE_BUSINESS_DAYS
+
+
+def business_days_between(start: date, end: date) -> int:
+    """Sesiones laborables (lun-vie) en (start, end]; 0 si end <= start.
+
+    Sin calendario de festivos por bolsa: un festivo cuenta como sesión
+    potencial, así que la regla solo puede caducar antes, nunca después
+    de lo que el mercado realmente negoció.
+    """
+    if end <= start:
+        return 0
+    days = 0
+    cursor = start
+    while cursor < end:
+        cursor += timedelta(days=1)
+        if cursor.weekday() < 5:
+            days += 1
+    return days
+
+
+def is_fresh(day: date, *, as_of: date) -> bool:
+    return business_days_between(day, as_of) <= MAX_PRICE_AGE_BUSINESS_DAYS
 # Una caída >=95% desde el máximo (o bajo la media larga) en cierres
 # ajustados es, en la práctica, un ajuste de split/dividendo dudoso o un
 # valor destruido: encabezaba el ranking por profundidad (99-100%) sin ser
@@ -79,7 +109,7 @@ def evaluate_candidate(
     usable = sorted((r for r in rows if r.day <= settled_through), key=lambda r: r.day)
     if not usable:
         return {"status": "invalid", "reason": "no_settled_prices"}
-    if (as_of - usable[-1].day).days > MAX_PRICE_AGE_DAYS:
+    if not is_fresh(usable[-1].day, as_of=as_of):
         return {"status": "invalid", "reason": "stale"}
     if len({r.day for r in usable}) != len(usable):
         return {"status": "invalid", "reason": "duplicate_session"}
@@ -226,14 +256,15 @@ def radar_day(value: object, *, through: date) -> date | None:
 def snapshot_at(payload: object, *, scan_day: date, as_of: date) -> dict:
     """Revalidate a stored signal without refreshing its market date or mutating it.
 
-    A scan can be three days old and itself have used a three-day-old
-    close. Only the original price day can establish freshness at read time.
+    A scan can be three business days old and itself have used a
+    three-business-day-old close. Only the original price day can
+    establish freshness at read time.
     """
     if not isinstance(payload, dict) or payload.get("status") not in ("ok", "invalid"):
         return {"status": "invalid"}
     if payload["status"] == "invalid":
         return payload
-    if (as_of - scan_day).days > MAX_PRICE_AGE_DAYS:
+    if not is_fresh(scan_day, as_of=as_of):
         return {"status": "stale", "reason": "stale_scan"}
     price_day = radar_day(payload.get("price_date"), through=scan_day)
     current = payload.get("current")
@@ -248,7 +279,7 @@ def snapshot_at(payload: object, *, scan_day: date, as_of: date) -> dict:
             or not math.isfinite(close) or close <= 0
             or type(level) is not int or level not in ZONES):
         return {"status": "invalid", "reason": "invalid_price_signal"}
-    if (as_of - price_day).days > MAX_PRICE_AGE_DAYS:
+    if not is_fresh(price_day, as_of=as_of):
         return {"status": "stale", "reason": "stale_price"}
     # A bad historical month cannot invalidate today's close or promote
     # a forming signal to a verified 4X. Never rewrite the stored snapshot.
