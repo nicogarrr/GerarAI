@@ -38,6 +38,21 @@ logger = logging.getLogger(__name__)
 # degradando por la misma fuente: una sola definicion para ambos caminos.
 SUPPLEMENTARY_SOURCES = frozenset({"gdelt"})
 
+# El agregado ``providers`` de /estado promete «precios y fundamentales de
+# Inicio, Cartera, ficha y Watchlist», pero se calculaba sobre las ~50
+# fuentes del registro: una fuente macro, regional o sin consumidores
+# (Alpha Vantage agota su cuota diaria de 25 llamadas sin que nadie la
+# consuma; SUBTEL/Tracefour/AMF son carriles de nicho) con el circuito
+# abierto marcaba TODO el componente degradado y la banda global
+# «se actualizan con limitaciones» quedaba permanente en cada pantalla
+# con precios y fundamentales sanos. Solo degradan (y solo prueban
+# salud) los carriles que alimentan precios/fundamentales/FX de cartera;
+# el resto sigue visible con su estado real en el detalle autenticado
+# de /api/data-sources, y las noticias tienen su propio componente.
+AGGREGATE_SOURCES = frozenset(
+    {"yahoo_finance", "sec_edgar", "esef", "ecb", "ecb_data", "stooq"}
+)
+
 
 class CircuitState(StrEnum):
     CLOSED = "closed"  # Operativo normal
@@ -558,8 +573,9 @@ class DataSourceHealthRegistry:
         for key, value in raw.items():
             if isinstance(key, bytes):
                 key = key.decode("utf-8", "replace")
-            # Suplementaria: ni degrada ni cuenta como prueba de salud.
-            if str(key) in SUPPLEMENTARY_SOURCES:
+            # Fuera del agregado (suplementaria o carril que no alimenta
+            # precios/fundamentales): ni degrada ni prueba salud.
+            if str(key) not in AGGREGATE_SOURCES:
                 continue
             if isinstance(value, bytes):
                 value = value.decode("utf-8", "replace")
@@ -584,13 +600,15 @@ class DataSourceHealthRegistry:
 
     def overall_status(self) -> str:
         """Solo el estado agregado, sin serializar fuentes (carril anonimo)."""
-        # Las suplementarias quedan fuera del agregado en los dos sentidos:
-        # su circuito abierto no degrada y su exito en solitario no afirma
-        # que los proveedores esten sanos.
+        # Solo los carriles de precios/fundamentales entran en el
+        # agregado, en los dos sentidos: el circuito abierto de una
+        # fuente macro/regional/sin consumidores no degrada el
+        # componente y su exito en solitario no afirma que los
+        # proveedores de precios esten sanos.
         states = [
             status
             for key, status in self.sources.items()
-            if key not in SUPPLEMENTARY_SOURCES
+            if key in AGGREGATE_SOURCES
         ]
         if any(s.state == CircuitState.OPEN for s in states) or any(
             s.state == CircuitState.HALF_OPEN for s in states
