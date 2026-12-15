@@ -9,9 +9,12 @@ Fail-closed en cada capa:
 - Solo POST: no hay flujo SSE ni metodos mutantes que enrutar.
 
 La cartera exige un segundo permiso en servidor
-(MCP_SOLO_LECTURA_CARTERA_ENABLED + MCP_SOLO_LECTURA_CARTERA_TENANT_ID): sin el,
-la herramienta no se anuncia y su llamada se rechaza. El cliente nunca elige
-tenant ni puede pedir datos de otra cuenta.
+(MCP_SOLO_LECTURA_CARTERA_ENABLED + MCP_SOLO_LECTURA_CARTERA_TENANT_ID) y los
+datos de cuenta (tesis, valoracion, moat, noticias, watchlist, alertas,
+DCA, metricas...) otro (MCP_SOLO_LECTURA_CUENTA_ENABLED +
+MCP_SOLO_LECTURA_CUENTA_TENANT_ID): sin ellos, esas herramientas ni se
+anuncian ni responden. El cliente nunca elige tenant ni puede pedir datos
+de otra cuenta. La clave se acepta como Bearer o como X-API-Key.
 """
 
 from __future__ import annotations
@@ -54,7 +57,8 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
         while hits and hits[0] <= now - _WINDOW_SECONDS:
             hits.popleft()
         if len(hits) >= limit:
-            raise HTTPException(429, "Limite de peticiones alcanzado")
+            raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
+                                headers={"Retry-After": "60"})
         hits.append(now)
         # Poda de claves muertas para que el mapa no crezca sin techo.
         if len(_rate_hits) > 4096:
@@ -62,11 +66,25 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
                 del _rate_hits[stale]
 
 
-def _portfolio_tenant(settings) -> int | None:
-    if not getattr(settings, "mcp_solo_lectura_cartera_enabled", False):
+def _declared_tenant(settings, flag: str, tenant_field: str) -> int | None:
+    if not getattr(settings, flag, False):
         return None
-    tenant_id = getattr(settings, "mcp_solo_lectura_cartera_tenant_id", None)
+    tenant_id = getattr(settings, tenant_field, None)
     return tenant_id if isinstance(tenant_id, int) and tenant_id > 0 else None
+
+
+def _portfolio_tenant(settings) -> int | None:
+    return _declared_tenant(
+        settings, "mcp_solo_lectura_cartera_enabled",
+        "mcp_solo_lectura_cartera_tenant_id",
+    )
+
+
+def _account_tenant(settings) -> int | None:
+    return _declared_tenant(
+        settings, "mcp_solo_lectura_cuenta_enabled",
+        "mcp_solo_lectura_cuenta_tenant_id",
+    )
 
 
 @router.post("/api/mcp", include_in_schema=False)
@@ -84,9 +102,13 @@ async def mcp_endpoint(request: Request) -> Response:
         raise HTTPException(403, "Origen no autorizado")
 
     authorization = request.headers.get("authorization", "")
+    # Bearer o X-API-Key: el mismo secreto, dos cabeceras que los clientes
+    # MCP saben mandar (Claude/Cursor usan Bearer; otros, X-API-Key).
     presented = authorization[7:] if authorization.lower().startswith("bearer ") else ""
+    if not presented:
+        presented = request.headers.get("x-api-key", "")
     if not presented or not hmac.compare_digest(presented.encode(), token.encode()):
-        raise HTTPException(401, "Token no valido")
+        raise HTTPException(401, "Clave API no valida: manda Authorization: Bearer <clave> o X-API-Key: <clave>")
 
     client_ip = request.client.host if request.client else "sin-ip"
     fingerprint = hashlib.sha256(token.encode()).hexdigest()[:16]
@@ -115,7 +137,9 @@ async def mcp_endpoint(request: Request) -> Response:
         )
     with SessionLocal() as db:
         registro = service.build_registry(
-            db, portfolio_tenant_id=_portfolio_tenant(settings)
+            db,
+            portfolio_tenant_id=_portfolio_tenant(settings),
+            account_tenant_id=_account_tenant(settings),
         )
         # Flag y token ya comprobados arriba: el despacho no relee el entorno.
         response = despachar(registro, message, activado=True)

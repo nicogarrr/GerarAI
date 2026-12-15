@@ -17,6 +17,8 @@ export type StoredBrainMessage = {
     proposedActions?: Array<{ label: string; href: string | null; panelAction: 'focus-ticker' | null }>;
     /** Confianza 0-1 de la respuesta que genera el mensaje, si el backend la calculó. */
     confidence?: number;
+    /** Traza de herramientas de esta respuesta: que se llamo y que salio. */
+    toolTrace?: Array<{ tool: string; arguments: Record<string, unknown>; result: string; status: string }>;
 };
 
 export const BRAIN_SUGGESTED_QUESTIONS = [
@@ -31,6 +33,7 @@ const MAX_MESSAGES = 30;
 const MAX_CONTENT = 4000;
 const MAX_VIEW_LABEL = 120;
 const MAX_RISKS = 10;
+const MAX_TOOL_TRACE = 12;
 const MAX_RISK_KIND = 64;
 const MAX_RISK_DETAIL = 500;
 
@@ -62,22 +65,50 @@ function cleanRisks(value: unknown): StoredBrainMessage['risks'] {
     return risks.length ? risks : undefined;
 }
 
+/** Traza guardable: forma tipada y acotada, sin claves sensibles. */
+function cleanToolTrace(value: unknown): StoredBrainMessage['toolTrace'] {
+    if (!Array.isArray(value)) return undefined;
+    const entries: NonNullable<StoredBrainMessage['toolTrace']> = [];
+    for (const raw of value) {
+        if (entries.length >= MAX_TOOL_TRACE) break;
+        if (typeof raw !== 'object' || raw === null) continue;
+        const item = raw as Record<string, unknown>;
+        if (typeof item.tool !== 'string' || !item.tool.trim()) continue;
+        const args: Record<string, unknown> = {};
+        if (typeof item.arguments === 'object' && item.arguments !== null) {
+            for (const [key, val] of Object.entries(item.arguments as Record<string, unknown>).slice(0, 12)) {
+                if (/token|secret|password|api[_-]?key|authorization/i.test(key)) continue;
+                args[key.slice(0, 60)] = typeof val === 'string' ? val.slice(0, 240) : val;
+            }
+        }
+        entries.push({
+            tool: item.tool.trim().slice(0, 80),
+            arguments: args,
+            result: typeof item.result === 'string' ? item.result.slice(0, 240) : '',
+            status: typeof item.status === 'string' ? item.status.slice(0, 20) : 'ok',
+        });
+    }
+    return entries.length ? entries : undefined;
+}
+
 export function brainStorageKey(userId: string): string {
     return `${STORAGE_PREFIX}${userId}`;
 }
 
 /** Recorta a lo guardable: últimos MAX_MESSAGES, contenido acotado por mensaje. */
 export function trimConversation(messages: StoredBrainMessage[]): StoredBrainMessage[] {
-    return messages.slice(-MAX_MESSAGES).map(({ citations, viewLabel, risks, ...message }) => {
+    return messages.slice(-MAX_MESSAGES).map(({ citations, viewLabel, risks, toolTrace, ...message }) => {
         const safe = message.role === 'assistant' ? sanitizePortfolioChatCitations(citations) : [];
         const label = message.role === 'assistant' ? cleanViewLabel(viewLabel) : undefined;
         const clean = message.role === 'assistant' ? cleanRisks(risks) : undefined;
+        const trace = message.role === 'assistant' ? cleanToolTrace(toolTrace) : undefined;
         return {
             ...message,
             content: message.content.slice(0, MAX_CONTENT),
             ...(safe.length ? { citations: safe } : {}),
             ...(label ? { viewLabel: label } : {}),
             ...(clean ? { risks: clean } : {}),
+            ...(trace ? { toolTrace: trace } : {}),
         };
     });
 }
@@ -142,6 +173,10 @@ export function restoreConversation(raw: string | null): StoredBrainMessage[] | 
                 });
             }
             if (actions.length) message.proposedActions = actions;
+        }
+        if (role === 'assistant') {
+            const trace = cleanToolTrace(candidate.toolTrace);
+            if (trace) message.toolTrace = trace;
         }
         if (typeof candidate.confidence === 'number' && candidate.confidence > 0 && candidate.confidence <= 1) {
             message.confidence = candidate.confidence;
