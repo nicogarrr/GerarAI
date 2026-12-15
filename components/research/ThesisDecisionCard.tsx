@@ -49,6 +49,7 @@ export function ThesisDecisionCard({
   model,
   locale = DEFAULT_LOCALE,
   compact = false,
+  responsive = false,
   ticker,
   livePrice = null,
   canonicalFairValue = null,
@@ -59,6 +60,12 @@ export function ThesisDecisionCard({
   locale?: Locale;
   /** Variante de una pantalla para móvil: veredicto y cifras, sin listas. */
   compact?: boolean;
+  /**
+   * Una sola tarjeta en el DOM: compacta por debajo de xl y completa
+   * desde xl. Antes la ficha montaba dos copias (xl:hidden +
+   * hidden xl:block) con las mismas cifras y enlaces duplicados.
+   */
+  responsive?: boolean;
   ticker?: string;
   /**
    * Cotización verificada de la cabecera con su etiqueta de sesión.
@@ -189,7 +196,7 @@ export function ThesisDecisionCard({
   // de accesibilidad (QA 15-dic-2026). El h3 ya da nombre y estructura.
   return (
     <div
-      className={`surface-card rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5 ${compact ? '' : 'mt-4'}`}
+      className={`surface-card rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5 ${compact || responsive ? '' : 'mt-4'}`}
       data-testid="thesis-decision-card"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -210,18 +217,18 @@ export function ThesisDecisionCard({
       {/* Compacta (<xl, primera pantalla): las 3 cifras en UNA fila también
           en móvil. Apiladas medían ~200px y empujaban el precio fuera del
           primer viewport; en fila la tarjeta entera cabe junto al precio. */}
-      <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact ? 'grid-cols-3 gap-2' : ''}`}>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonicalReading ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
+      <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact || responsive ? 'grid-cols-3 gap-2' : ''}`}>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${responsive ? 'min-w-0 px-2.5 py-2 xl:px-3 xl:py-2.5' : compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${responsive ? 'text-[11px] leading-tight tracking-normal xl:text-xs xl:tracking-wider' : compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonicalReading ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${responsive ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
         </div>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{priceLabel}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{price}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${responsive ? 'min-w-0 px-2.5 py-2 xl:px-3 xl:py-2.5' : compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${responsive ? 'text-[11px] leading-tight tracking-normal xl:text-xs xl:tracking-wider' : compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{priceLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${responsive ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{price}</dd>
         </div>
-        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{marginLabel}</dt>
-          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{margin}</dd>
+        <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${responsive ? 'min-w-0 px-2.5 py-2 xl:px-3 xl:py-2.5' : compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
+          <dt className={`font-medium uppercase text-gray-500 ${responsive ? 'text-[11px] leading-tight tracking-normal xl:text-xs xl:tracking-wider' : compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{marginLabel}</dt>
+          <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${responsive ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{margin}</dd>
         </div>
       </dl>
       {canonicalNote ? (
@@ -234,8 +241,8 @@ export function ThesisDecisionCard({
           de la zona de tesis) y md:grid-cols-2 fijo daba columnas de ~106px —
           se leía, pero cada ítem partía casi cada palabra (medido en prod a
           1280px, 3 dic 2026). Apila cuando no caben dos columnas de 224px. */}
-      {!compact && (catalysts.length > 0 || invalidations.length > 0) ? (
-        <div className="mt-4 grid gap-4 border-t border-gray-700/40 pt-4 md:[grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
+      {(!compact || responsive) && (catalysts.length > 0 || invalidations.length > 0) ? (
+        <div className={`mt-4 grid gap-4 ${responsive ? 'hidden xl:grid' : ''} border-t border-gray-700/40 pt-4 md:[grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]`}>
           {catalysts.length > 0 ? (
             <div className="text-sm">
               <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">{t('research.thesisDecision.catalysts')}</p>
@@ -258,7 +265,28 @@ export function ThesisDecisionCard({
           la decisión, en la variante completa y en la compacta (la ficha y el
           ranking ya lo llevan; esta tarjeta, que es donde se lee el veredicto
           en la ficha, no lo tenía). */}
-      {compact ? (
+      {responsive ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
+          <p className="text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
+          {generated ? (
+            <p className="hidden text-xs text-gray-500 xl:block">{t('research.thesisDecision.generated', { date: generated })}</p>
+          ) : null}
+          {ticker ? (
+            <Link
+              className="inline-flex min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0 xl:hidden"
+              href={`/research/${encodeURIComponent(ticker)}#tesis-actual`}
+            >
+              {t('research.thesisDecision.open')} →
+            </Link>
+          ) : null}
+          <Link
+            className="hidden min-h-11 items-center text-xs font-medium text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline sm:min-h-0 xl:inline-flex"
+            href="/track-record"
+          >
+            {t('research.trackRecordPage.link')} →
+          </Link>
+        </div>
+      ) : compact ? (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3">
           <p className="text-xs text-gray-500">{t('research.thesisDecision.disclaimerShort')}</p>
           {ticker ? (
