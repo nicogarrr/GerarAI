@@ -5,6 +5,7 @@ import { Info } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { glossaryEntry, moatGlossaryKey, moatLabel, type GlossaryEntry, type GlossaryKey } from '@/lib/glossary';
 import { useT } from '@/lib/i18n/client';
+import { useExperienceMode } from '@/components/ui/experience-mode';
 
 interface GlossaryTermProps {
   /** Clave del glosario (ver lib/glossary.ts). */
@@ -25,18 +26,29 @@ interface GlossaryTermProps {
 export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
   const t = useT();
   const entry = glossaryEntry(k, t);
+  // Simple: la jerga no se da por sabida. El termino es un objetivo
+  // tactil de 44 px con la (i) de 16 px en teal (antes 12 px gris sobre
+  // texto corrido: ni se veia ni se acertaba), la definicion del tooltip
+  // sube a 14 px y el nombre accesible lleva termino + definicion, para
+  // lector de pantalla sin depender del tooltip. Intermedio/Experto no
+  // cambian: mismo dato, distinta densidad.
+  const simple = useExperienceMode() === 'principiante';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4"
+          data-glossary-term={k}
+          aria-label={simple ? `${entry.term}: ${entry.short}` : undefined}
+          className={simple
+            ? 'inline-flex min-h-11 cursor-help items-center gap-1 text-left underline decoration-dotted decoration-teal-300/70 underline-offset-4'
+            : 'cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4'}
         >
           {children ?? entry.term}
-          {icon ? <Info aria-hidden="true" className="ml-1 inline h-3 w-3 align-baseline text-gray-500" /> : null}
+          {icon ? <Info aria-hidden="true" className={simple ? 'h-4 w-4 shrink-0 text-teal-300' : 'ml-1 inline h-3 w-3 align-baseline text-gray-500'} /> : null}
         </button>
       </TooltipTrigger>
-      <TooltipContent>
+      <TooltipContent className={simple ? 'text-sm leading-6' : undefined}>
         <GlossaryEntryContent entry={entry} />
       </TooltipContent>
     </Tooltip>
