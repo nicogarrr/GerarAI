@@ -63,3 +63,14 @@ test('usa los valores listados de cada versión y no calcula margen sin base ver
   assert.equal(unverified[0]?.margin, null);
   assert.match(unverified[0]?.basisLabel ?? '', /no verificada/);
 });
+
+test('margen fuera de la banda 0,2x-5x no se publica; el valor sí', () => {
+  const points = buildFairValueHistory([
+    version({ version: 2, expected_value: '11', current_price: '100' }),
+    version({ version: 1, expected_value: '2700', current_price: '100' }),
+  ]);
+  assert.equal(points[0]?.value, 11);
+  assert.equal(points[0]?.margin, null);
+  assert.equal(points[1]?.value, 2700);
+  assert.equal(points[1]?.margin, null);
+});
