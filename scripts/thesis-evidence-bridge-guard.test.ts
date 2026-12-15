@@ -10,7 +10,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const ROUTE = '/knowledge?tab=subir';
 const BTN = readFileSync('components/research/ThesisGenerateButton.tsx', 'utf8');
 const FICHA = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
 const TESIS = readFileSync('app/(root)/research/[ticker]/tesis/page.tsx', 'utf8');
