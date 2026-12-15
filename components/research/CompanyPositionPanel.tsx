@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { Panel } from '@/components/ui/panel';
+import { ABSENCE_TOKEN } from '@/lib/absence';
 import type { CompanyHoldingContext } from '@/lib/actions/portfolio.actions';
 import { addTransactionHref } from '@/lib/portfolio/add-dialog-link';
 import { createFormatters, isValidCurrencyCode, type Formatters } from '@/lib/format';
@@ -30,6 +31,8 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
     const fmt = createFormatters(locale);
     const { formatDate, formatNumber, formatPercent, formatPrice } = fmt;
     const NA = fmt.na;
+    // Ausencia en cifra principal: guion discreto, no un «N/D» a tamaño titular.
+    const absence = <span className="text-gray-500"><span aria-hidden="true">{ABSENCE_TOKEN}</span><span className="sr-only">{NA}</span></span>;
     if (context.status === 'error') {
         return <Panel density="compact" title={t('research.positionPanel.title')}>
             <p className="text-sm text-gray-300" role="status">{t('research.positionPanel.loadFailed')} {t('research.positionPanel.errorHint')}</p>
@@ -65,11 +68,11 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
         <dl className="flex flex-wrap items-end gap-x-6 gap-y-2">
             <div className="min-w-0">
                 <dt className="text-sm font-medium text-gray-400">{t('research.positionPanel.value')}</dt>
-                <dd className="mt-0.5 text-3xl font-bold leading-tight tabular-nums text-gray-50 sm:text-4xl">{value ?? NA}</dd>
+                <dd className="mt-0.5 text-3xl font-bold leading-tight tabular-nums text-gray-50 sm:text-4xl">{value ?? absence}</dd>
             </div>
             <div className="ml-auto text-right">
                 <dt className="text-sm font-medium text-gray-400">{t('research.positionPanel.weight')}</dt>
-                <dd className="mt-0.5 text-xl font-semibold leading-tight tabular-nums text-gray-100">{weightPercent === null ? NA : formatPercent(weightPercent, { fromRatio: false })}</dd>
+                <dd className="mt-0.5 text-xl font-semibold leading-tight tabular-nums text-gray-100">{weightPercent === null ? absence : formatPercent(weightPercent, { fromRatio: false })}</dd>
                 {weightPercent !== null ? <dd className="text-sm text-gray-400">{t('research.positionPanel.weightNote')}</dd> : null}
             </div>
         </dl>
@@ -78,7 +81,7 @@ export function CompanyPositionPanel({ context, locale = DEFAULT_LOCALE }: { con
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
                 <dt className="text-sm text-gray-500">{t('research.positionPanel.unrealizedGain')}</dt>
                 <dd className={`text-lg font-semibold tabular-nums ${gain === null || holding.gain === null ? 'text-gray-100' : holding.gain > 0 ? 'text-emerald-300' : holding.gain < 0 ? 'text-red-300' : 'text-gray-100'}`}>
-                    {gain ? `${gain} (${formatPercent(holding.gainPercent, { fromRatio: false, signDisplay: 'always' })})` : NA}
+                    {gain ? `${gain} (${formatPercent(holding.gainPercent, { fromRatio: false, signDisplay: 'always' })})` : absence}
                 </dd>
                 {nativeGain ? <dd className="text-sm tabular-nums text-gray-400">{t('research.positionPanel.nativeGain', { amount: nativeGain, currency: native })}</dd> : null}
             </div>
