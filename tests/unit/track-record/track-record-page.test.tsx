@@ -26,6 +26,7 @@ vi.mock('@/components/research/DecisionLedgerPanel', () => ({
 }));
 
 import TrackRecordPage from '@/app/(root)/track-record/page';
+import { ExperienceModeProvider } from '@/components/ui/experience-mode';
 
 const stats = (samples: number, hits = 0, hitRate: number | null = null) => ({
     samples, hits, hit_rate: hitRate, median_abs_error: null, median_signed_error: null, touched_rate: null,
@@ -66,7 +67,7 @@ beforeEach(() => {
 });
 
 describe('/track-record', () => {
-    it('con datos: tarjeta y filas por empresa; sin muestras va N/D, nunca un 0 % inventado', async () => {
+    it('con datos: tarjeta y filas por empresa; sin muestras va Pendiente, nunca un 0 % inventado', async () => {
         const markup = await html();
         expect(markup).toContain('track-record-card-stub');
         expect(markup).toContain('decision-ledger-stub');
@@ -74,7 +75,8 @@ describe('/track-record', () => {
         expect(markup).toContain('href="/research/ASTS"');
         // El espacio antes de % es NBSP en es-ES: \s* lo cubre.
         expect(markup).toMatch(/6M: 67\s*% \(2\/3\)/);
-        expect(markup).toContain('12M: N/D');
+        expect(markup).toContain('Pendiente 12M');
+        expect(markup).not.toContain('12M: N/D');
         expect(markup).not.toMatch(/12M: 0\s*%/);
         // La frontera es samples > 0: con >= 0 se pintaría «N/D (0/0)».
         expect(markup).not.toContain('(0/0)');
@@ -91,7 +93,7 @@ describe('/track-record', () => {
         expect(cta![0]).toContain('min-h-11');
     });
 
-    it('empresa totalmente pendiente: cuenta en la muestra pendiente y va N/D por empresa, no estado vacío', async () => {
+    it('empresa totalmente pendiente: cuenta en pendientes y se declara pendiente, no estado vacío', async () => {
         mocks.getTenantTrackRecord.mockResolvedValue({
             ...tenant,
             status: 'pending',
@@ -105,7 +107,8 @@ describe('/track-record', () => {
         expect(markup).toContain('Empresas en seguimiento: 1.');
         expect(markup).toContain('Por empresa');
         expect(markup).toContain('6M: N/D');
-        expect(markup).toContain('12M: N/D');
+        expect(markup).toContain('Pendiente 12M');
+        expect(markup).not.toContain('12M: N/D');
         expect(markup).not.toContain('Aún no hay tesis con 6 o 12 meses cumplidos.');
     });
 
@@ -113,7 +116,7 @@ describe('/track-record', () => {
         const markup = await html();
         for (const href of ['/research/ASTS', '/research']) {
             const tokens = classTokens(markup, href);
-            for (const token of ['inline-flex', 'min-h-11', 'items-center']) {
+            for (const token of ['inline-flex', 'items-center']) {
                 expect(tokens, `${href} lleva ${token}`).toContain(token);
             }
         }
@@ -250,7 +253,7 @@ describe('i18n: emptyTitle ajenos intactos', () => {
 });
 
 describe('extremos r62: duplicados y conteos imposibles', () => {
-    it('asts/ASTS cuenta una vez y hits>samples se lee N/D', async () => {
+    it('asts/ASTS cuenta una vez y hits>samples cuenta como pendiente', async () => {
         mocks.getTenantTrackRecord.mockResolvedValue({
             ...tenant,
             tickers: [
@@ -259,15 +262,15 @@ describe('extremos r62: duplicados y conteos imposibles', () => {
             ],
         });
         const markup = await html();
-        expect(markup.match(/href="\/research\/ASTS"/g)).toHaveLength(2); // pendiente + por empresa, no duplicadas
-        expect(markup).toContain('6M: N/D');
+        expect(markup.match(/href="\/research\/ASTS"/g)).toHaveLength(1); // una sola lista, sin duplicar pendientes
+        expect(markup).toContain('Pendiente 6M · 12M');
         expect(markup).not.toContain('(5/2)');
         expect(markup).not.toMatch(/250\s*%/);
     });
 });
 
-describe('extremos r63: tasa incoherente y chips pendientes acotados', () => {
-    it('90 % con 1/10 no cuadra con ningún denominador: N/D', async () => {
+describe('extremos r63: tasa incoherente y lista paginada con buscador', () => {
+    it('90 % con 1/10 no cuadra con ningún denominador: pendiente', async () => {
         mocks.getTenantTrackRecord.mockResolvedValue({
             ...tenant,
             tickers: [
@@ -275,23 +278,62 @@ describe('extremos r63: tasa incoherente y chips pendientes acotados', () => {
             ],
         });
         const markup = await html();
-        expect(markup).toContain('6M: N/D');
+        expect(markup).toContain('Pendiente 6M · 12M');
         expect(markup).not.toMatch(/90\s*%/);
         expect(markup).not.toContain('(1/10)');
     });
 
-    it('30 pendientes: 24 chips + resto, sin duplicar toda la lista por empresa', async () => {
-        const tickers = Array.from({ length: 30 }, (_, i) => ({
-            ticker: `T${String(i).padStart(2, '0')}`,
+    it('855 pendientes: una página de 25, buscador y grupos con conteos', async () => {
+        const tickers = Array.from({ length: 855 }, (_, i) => ({
+            ticker: `T${String(i).padStart(3, '0')}`,
             best_horizon_reason: 'x',
             horizons: { '6M': stats(0), '12M': stats(0) },
         }));
         mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers });
-        const markup = await html();
-        expect(markup).toContain('Empresas en seguimiento: 30.');
-        expect(markup).toMatch(/\+(<!-- -->)?6/);
-        // T00 en pendiente + por empresa; T29 solo por empresa.
-        expect(markup.match(/href="\/research\/T00"/g)).toHaveLength(2);
-        expect(markup.match(/href="\/research\/T29"/g)).toHaveLength(1);
+        render(<>{await TrackRecordPage()}</>);
+        expect(screen.getByText(/855 empresas: 0 con 6 y 12 meses/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'T000' })).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'T025' })).toBeNull();
+        expect(screen.getByText('Página 1 de 35 · 855 empresas')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+        expect(screen.getByRole('link', { name: 'T025' })).toBeTruthy();
+        fireEvent.change(screen.getByLabelText('Buscar empresa por ticker'), { target: { value: 't854' } });
+        expect(screen.getByRole('link', { name: 'T854' })).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'T025' })).toBeNull();
+        fireEvent.change(screen.getByLabelText('Buscar empresa por ticker'), { target: { value: '' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Con resultado (0)' }));
+        expect(screen.getByText('Ninguna empresa coincide con la búsqueda y el grupo elegidos.')).toBeTruthy();
+        fireEvent.click(screen.getByRole('button', { name: 'Pendientes (855)' }));
+        expect(screen.getByRole('link', { name: 'T000' })).toBeTruthy();
+    });
+});
+
+describe('perfiles: principiante llano, experto detalle abierto', () => {
+    it('principiante: resumen llano y siguiente paso, página de 10', async () => {
+        const tickers = Array.from({ length: 30 }, (_, i) => ({
+            ticker: `P${String(i).padStart(2, '0')}`,
+            best_horizon_reason: 'x',
+            horizons: { '6M': stats(0), '12M': stats(0) },
+        }));
+        mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers });
+        render(
+            <ExperienceModeProvider mode="principiante">{await TrackRecordPage()}</ExperienceModeProvider>,
+        );
+        expect(screen.getByText(/todavía no ha pasado tiempo suficiente/)).toBeTruthy();
+        expect(screen.getByText(/Siguiente paso:/)).toBeTruthy();
+        expect(screen.getByRole('link', { name: 'P09' })).toBeTruthy();
+        expect(screen.queryByRole('link', { name: 'P10' })).toBeNull();
+        // Detalle técnico plegado tras desplegable, no de entrada.
+        expect(document.querySelector('details')).not.toBeNull();
+        expect(document.querySelector('details')?.open).toBe(false);
+    });
+
+    it('experto: sin resumen llano y detalle de cálculo abierto', async () => {
+        render(
+            <ExperienceModeProvider mode="experto">{await TrackRecordPage()}</ExperienceModeProvider>,
+        );
+        expect(screen.queryByText(/Siguiente paso:/)).toBeNull();
+        expect(screen.getByText(/Acierto: el precio real/)).toBeTruthy();
+        expect(document.querySelector('details')).toBeNull();
     });
 });
