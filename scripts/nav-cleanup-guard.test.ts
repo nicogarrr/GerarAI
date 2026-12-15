@@ -24,7 +24,10 @@ test('cada destino del sidebar aparece una sola vez (árbol + pie)', () => {
     for (const href of ['/security', '/settings', '/export']) {
         assert.ok(!destinations.includes(href), href);
     }
-    assert.ok(readFileSync('components/UserDropdownMenu.tsx', 'utf8').includes('router.push("/security")'));
+    const dropdown = readFileSync('components/UserDropdownMenu.tsx', 'utf8');
+    for (const href of ['/security', '/settings', '/export']) {
+        assert.ok(dropdown.includes(`<IntentLink href="${href}"`), href);
+    }
 });
 
 test('la sección del plan tiene un solo destino: sin título duplicado', () => {
