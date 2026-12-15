@@ -8,6 +8,8 @@ from app.models.benchmark_price import BenchmarkPrice
 from app.models.propick_snapshot import PropickSnapshot
 from app.services.propicks_track_record_service import (
     build_track_record,
+    build_track_record_cached,
+    clear_track_record_cache,
     ingest_spy_prices,
 )
 from tests.test_propicks_funnel import _company, _db
@@ -484,3 +486,38 @@ def test_renamed_ticker_keeps_series_by_company_id():
         assert by_month["2026-09"]["status"] == "activo"
         assert by_month["2026-09"]["current_price"] == 120.0
         assert abs(by_month["2026-09"]["pct_since_entry"] - 0.20) < 1e-9
+
+
+
+def test_cached_track_record_is_dated_and_invalidates_on_new_snapshot():
+    """Caché fechada: segunda lectura sin reconstruir (mismo generated_at),
+    copia defensiva, expiración por TTL e invalidación al congelar un mes."""
+    clear_track_record_cache()
+    clock = {"now": 1000.0}
+    try:
+        with _db() as db:
+            _seed_two_months(db)
+            first = build_track_record_cached(db, today=TODAY, clock=lambda: clock["now"])
+            assert first["generated_at"]
+            first["picks"].clear()
+            clock["now"] += 60
+            second = build_track_record_cached(db, today=TODAY, clock=lambda: clock["now"])
+            assert second["generated_at"] == first["generated_at"]
+            assert second["picks"], "la copia mutada no debe vaciar la entrada cacheada"
+            clock["now"] += 901
+            third = build_track_record_cached(db, today=TODAY, clock=lambda: clock["now"])
+            assert third["snapshots_count"] == 2
+            _snapshot(
+                db,
+                "2026-11",
+                datetime(2026, 11, 1, tzinfo=UTC),
+                [{"ticker": "WIN", "name": "WIN Co", "currency": "USD", "score": 82,
+                  "price": 115.0, "price_date": "2026-10-30"}],
+            )
+            db.commit()
+            clock["now"] += 1
+            fourth = build_track_record_cached(db, today=TODAY, clock=lambda: clock["now"])
+            assert fourth["snapshots_count"] == 3
+            assert "2026-11" in fourth["months"]
+    finally:
+        clear_track_record_cache()
