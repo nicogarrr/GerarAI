@@ -58,8 +58,9 @@ const CATALYST_SOURCE_KEYS: Record<string, TranslationKey> = {
 function sourceLabel(source: string | null | undefined, t: TranslateFn): string {
     if (!source) return '—';
     const key = lookupResearchLabel(CATALYST_SOURCE_KEYS, source);
-    // Fuente desconocida: nunca la clave snake_case cruda en la interfaz.
-    return key ? t(key) : source.replace(/_/g, ' ');
+    // Fuente desconocida: etiqueta i18n genérica; nunca el código interno
+    // humanizado (inglés/snake_case) como texto visible.
+    return key ? t(key) : t('labels.eventTypes.unknown');
 }
 
 function numeric(value: number | string | null | undefined): number | null {
