@@ -702,10 +702,10 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
                 </div>
                 {!thesis.mine && !thesis.monetization?.price_cents ? (<>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
                   <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
                 </MutationForm>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
                   <input name="fork" type="hidden" value="1" />
                   <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
                 </MutationForm>
@@ -714,6 +714,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
                     {t('research.fichaReadFullThesis')}
                   </Link>
+                ) : null}
+                {thesis.monetization?.price_cents ? (
+                  <p className="basis-full text-sm text-gray-400">
+                    {t('research.communityTheses.paidPrepared')}
+                  </p>
                 ) : null}
                 {thesis.review?.findings?.length ? (
                   <p className="basis-full text-sm text-gray-300">
