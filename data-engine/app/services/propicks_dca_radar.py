@@ -62,7 +62,19 @@ EXTREME_DRAWDOWN_REQUIRES_VERIFIED = 0.90
 # ruido mueven el nivel y el spread se come la aportación. En unidades
 # menores de cotización (GBp/ZAc/ILA y variantes) el suelo es 500.
 PENNY_PRICE_FLOOR = 5.0
-_MINOR_UNIT_CODES = {'GBX', 'GBPENCE', 'ZAC', 'ILA', 'ILX'}
+_MINOR_UNIT_CODES = {'GBX', 'GBPENCE', 'PENCE', 'ZAC', 'ILA', 'ILX'}
+# Sufijos cuyo proveedor cotiza en subunidad aunque la ficha declare la
+# divisa principal (Londres declara GBP y cotiza en peniques GBp): sin
+# esto, un cierre de 450 (peniques = 4,50 GBP, penny) pasaba el suelo
+# como si fueran 450 libras.
+_MINOR_UNIT_SUFFIXES = ('.L', '.JO', '.TA')
+# Caída extrema verificada (p. ej. -90 %): puede ser real, pero no es una
+# oportunidad DCA ordinaria ni debe encabezar el ranking por profundidad.
+# Se lista marcada como extrema, detrás de las no extremas del mismo nivel
+# y sin importe sugerido; la profundidad que ordena se acota (ver
+# _ranking_depth) para que caer más no premie.
+EXTREME_DRAWDOWN = 0.80
+RANKING_DEPTH_CAP = 0.60
 
 
 def is_penny_stock(row: dict) -> bool:
@@ -77,11 +89,44 @@ def is_penny_stock(row: dict) -> bool:
         return False
     if not math.isfinite(close) or close <= 0:
         return False
-    currency = str(row.get('currency') or '').strip()
+    currency = str(row.get('currency') or '').strip().strip('.')
+    ticker = str(row.get('ticker') or '').strip().upper()
     # 'GBp'/'ZAc'/'ILa' son subunidades aunque en mayúsculas parezcan la
-    # divisa principal; el resto se compara sin distinción de caso.
-    minor = currency in ('GBp', 'ZAc', 'ILa') or currency.upper() in _MINOR_UNIT_CODES
+    # divisa principal; el resto se compara sin distinción de caso. El
+    # sufijo del listado manda sobre una divisa principal declarada o
+    # ausente: .L/.JO/.TA cotizan en subunidad en el proveedor.
+    minor = (currency in ('GBp', 'ZAc', 'ILa')
+             or currency.upper() in _MINOR_UNIT_CODES
+             or ticker.endswith(_MINOR_UNIT_SUFFIXES))
     return close < PENNY_PRICE_FLOOR * (100 if minor else 1)
+
+
+def extreme_drawdown(row: dict) -> bool:
+    """Caída >=80 % declarada: extrema aunque el precio esté verificado."""
+    return _depth(row) >= EXTREME_DRAWDOWN
+
+
+def summarize_quality_reasons(verdicts: list[dict | None]) -> dict:
+    """Desglose por motivo del filtro de calidad, para explicarlo en llano.
+
+    Una empresa puede caer por varios motivos a la vez: ``by_reason``
+    cuenta empresas por motivo (la suma puede superar ``excluded``) y
+    ``excluded``/``passed``/``evaluated`` sí forman partición exacta.
+    Sin este desglose, «785 de 785 fuera por calidad» no decía si era
+    liquidez, FCF, capitalización o datos ausentes.
+    """
+    by_reason: dict[str, int] = {}
+    passed = 0
+    for verdict in verdicts:
+        if verdict and verdict.get('passed'):
+            passed += 1
+            continue
+        reasons = (verdict or {}).get('reasons') or ['quality_unavailable']
+        for reason in dict.fromkeys(str(r) for r in reasons):
+            by_reason[reason] = by_reason.get(reason, 0) + 1
+    evaluated = len(verdicts)
+    return {'evaluated': evaluated, 'passed': passed,
+            'excluded': evaluated - passed, 'by_reason': by_reason}
 
 
 def implausible_adjusted_price(row: dict) -> bool:
@@ -231,6 +276,16 @@ def _depth(row: dict) -> float:
     return max(values) if values else 0.0
 
 
+def _ranking_depth(row: dict) -> float:
+    """Profundidad que ordena, acotada: caer más allá del 60 % no premia.
+
+    Sin acotar, el valor destruido (-90 %) encabezaba siempre su nivel y
+    el radar premiaba la caída más profunda, no la oportunidad más
+    defendible. La caída real se sigue mostrando en la tarjeta.
+    """
+    return min(_depth(row), RANKING_DEPTH_CAP)
+
+
 def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None = None,
                     outside_tracked: set[str] | None = None) -> dict:
     """Deterministic 20-row pages ordered by relevance, not alphabet.
@@ -256,7 +311,10 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
         -int(r.get('confirmed_level') or 0),
         0 if r.get('status') == 'confirmed' else 1,
         0 if r.get('price_verified') else 1,
-        -_depth(r),
+        # Extremas verificadas (>=80 %) detrás de las ordinarias del
+        # mismo nivel: se listan marcadas, no encabezan por destruidas.
+        1 if extreme_drawdown(r) else 0,
+        -_ranking_depth(r),
         str(r['ticker']),
     ))
     page = max(1, page)
