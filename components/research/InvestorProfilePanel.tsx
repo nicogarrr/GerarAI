@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   copyInvestorPortfolio, followInvestor, getDiscoverProfiles,
@@ -9,11 +9,20 @@ import {
   updateMyProfileSettings, type ProfileSummary,
 } from '@/lib/actions/investor-profile.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { useThesisMutation } from './useThesisMutation';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
 const ghost = 'inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 hover:border-teal-500/40 hover:text-teal-200 disabled:opacity-50';
+
+type Failure = { status?: number; message?: string };
+
+function failureText(t: ReturnType<typeof useT>, result: Failure) {
+  return result.status === 401
+    ? t('ui.thesisCommunity.signIn')
+    : result.message || t('research.investorProfile.unavailable');
+}
 
 /** Ajustes opt-in del perfil inversor: ambos interruptores nacen apagados. */
 export function InvestorProfileSettings() {
@@ -22,39 +31,62 @@ export function InvestorProfileSettings() {
   const [bio, setBio] = useState('');
   const [profilePublic, setProfilePublic] = useState(false);
   const [portfolioPublic, setPortfolioPublic] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [load, setLoad] = useState<'loading' | 'ready' | Failure>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const { pending: busy, error, setError, run } = useThesisMutation();
   const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
+    let current = true;
     void getMyProfileSettings().then((result) => {
-      if (result.ok) {
-        setUsername(result.data.username);
-        setBio(result.data.bio);
-        setProfilePublic(result.data.profile_public);
-        setPortfolioPublic(result.data.portfolio_public);
-      } else {
-        setNotice(t('research.investorProfile.unavailable'));
+      if (!current) return;
+      if (!result.ok) {
+        setLoad(result);
+        return;
       }
-      setLoaded(true);
+      setUsername(result.data.username);
+      setBio(result.data.bio);
+      setProfilePublic(result.data.profile_public);
+      setPortfolioPublic(result.data.profile_public && result.data.portfolio_public);
+      setLoad('ready');
+    }).catch(() => {
+      if (current) setLoad({});
     });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { current = false; };
+  }, [attempt]);
 
-  async function save() {
-    if (busy) return;
-    setBusy(true);
+  const save = () => run(async () => {
     setNotice(null);
     const result = await updateMyProfileSettings({
       bio: bio.trim(), profile_public: profilePublic,
-      portfolio_public: portfolioPublic,
+      portfolio_public: profilePublic && portfolioPublic,
     });
-    setBusy(false);
-    setNotice(result.ok
-      ? t('research.investorProfile.saved')
-      : t('research.investorProfile.unavailable'));
-  }
+    if (!result.ok) {
+      setError(failureText(t, result));
+      return;
+    }
+    setBio(result.data.bio);
+    setProfilePublic(result.data.profile_public);
+    setPortfolioPublic(result.data.profile_public && result.data.portfolio_public);
+    setNotice(t('research.investorProfile.saved'));
+  });
 
-  if (!loaded) return null;
+  if (load === 'loading') {
+    return <p className="text-sm text-gray-400" role="status">{t('common.states.loading')}</p>;
+  }
+  if (load !== 'ready') {
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm text-gray-300" role="alert">{failureText(t, load)}</p>
+        <button type="button" className={ghost} onClick={() => {
+          setLoad('loading');
+          setAttempt((value) => value + 1);
+        }}>
+          {t('common.actions.retry')}
+        </button>
+      </div>
+    );
+  }
   if (!username) {
     return (
       <p className="text-sm text-gray-400">
@@ -65,18 +97,19 @@ export function InvestorProfileSettings() {
   return (
     <form
       className="space-y-3"
+      onChange={() => { setNotice(null); setError(null); }}
       onSubmit={(event) => { event.preventDefault(); void save(); }}
     >
       <label className="block text-sm text-gray-300">
         {t('research.investorProfile.bioLabel')}
         <input
-          className={input} value={bio} maxLength={280}
+          className={input} value={bio} maxLength={280} readOnly={busy}
           onChange={(event) => setBio(event.target.value)}
         />
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
         <input
-          type="checkbox" checked={profilePublic}
+          type="checkbox" checked={profilePublic} disabled={busy}
           onChange={(event) => {
             setProfilePublic(event.target.checked);
             // Cerrar el perfil cierra también la cartera: sin opt-in
@@ -88,7 +121,7 @@ export function InvestorProfileSettings() {
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
         <input
-          type="checkbox" checked={portfolioPublic} disabled={!profilePublic}
+          type="checkbox" checked={portfolioPublic} disabled={busy || !profilePublic}
           onChange={(event) => setPortfolioPublic(event.target.checked)}
         />
         {t('research.investorProfile.portfolioPublic')}
@@ -103,13 +136,15 @@ export function InvestorProfileSettings() {
           </Link>
         )}
       </div>
+      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
     </form>
   );
 }
 
-function ProfileRow({ profile, onToggle }: {
+function ProfileRow({ profile, onToggle, busy }: {
   profile: ProfileSummary;
+  busy: boolean;
   onToggle: (profile: ProfileSummary) => void;
 }) {
   const t = useT();
@@ -140,7 +175,7 @@ function ProfileRow({ profile, onToggle }: {
         })}
       </span>
       {!profile.mine && (
-        <button type="button" className={ghost} onClick={() => onToggle(profile)}>
+        <button type="button" className={ghost} disabled={busy} onClick={() => onToggle(profile)}>
           {profile.following
             ? t('research.investorProfile.unfollow')
             : t('research.investorProfile.follow')}
@@ -159,20 +194,47 @@ export function InvestorDiscoverPanel() {
   const [discover, setDiscover] = useState<ProfileSummary[] | null | undefined>(undefined);
   const [following, setFollowing] = useState<ProfileSummary[] | null | undefined>(undefined);
 
-  async function refresh() {
-    const [discoverResult, followingResult] = await Promise.all([
+  const generation = useRef<symbol | null>(null);
+  const active = useRef(new Set<string>());
+  const [pending, setPending] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+
+  const refresh = useCallback(async () => {
+    const id = Symbol();
+    generation.current = id;
+    const [available, followed] = await Promise.allSettled([
       getDiscoverProfiles(), getFollowingProfiles(),
     ]);
-    setDiscover(discoverResult.ok ? discoverResult.data : null);
-    setFollowing(followingResult.ok ? followingResult.data : null);
-  }
-  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (generation.current !== id) return;
+    setDiscover(available.status === 'fulfilled' && available.value.ok ? available.value.data : null);
+    setFollowing(followed.status === 'fulfilled' && followed.value.ok ? followed.value.data : null);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    return () => { generation.current = null; };
+  }, [refresh]);
 
   async function toggle(profile: ProfileSummary) {
-    const result = profile.following
-      ? await unfollowInvestor(profile.username)
-      : await followInvestor(profile.username);
-    if (result.ok) void refresh();
+    // Un perfil puede estar en ambas listas: comparten el bloqueo por alias.
+    const { username } = profile;
+    if (active.current.has(username)) return;
+    active.current.add(username);
+    setPending([...active.current]);
+    setError(null);
+    try {
+      const result = profile.following
+        ? await unfollowInvestor(username)
+        : await followInvestor(username);
+      if (result.ok) await refresh();
+      else setError(failureText(t, result));
+    } catch {
+      setError(t('research.investorProfile.unavailable'));
+    } finally {
+      active.current.delete(username);
+      setPending([...active.current]);
+    }
   }
 
   if (discover === undefined && following === undefined) {
@@ -205,6 +267,15 @@ export function InvestorDiscoverPanel() {
             {t('research.investorProfile.shareNote')}
           </p>
         </div>
+        {error ? <p role="alert" className="mt-2 text-sm text-red-300">{error}</p> : null}
+        {discover === null || following === null ? (
+          <button type="button" className={ghost} disabled={retrying} onClick={() => {
+            setRetrying(true);
+            void refresh().finally(() => setRetrying(false));
+          }}>
+            {t('common.actions.retry')}
+          </button>
+        ) : null}
         {discover === null ? (
           <p className="mt-2 text-sm text-gray-400" role="status">
             {t('research.investorProfile.unavailable')}
@@ -217,7 +288,7 @@ export function InvestorDiscoverPanel() {
           <ul className="mt-3 grid gap-3">
             {discover.map((profile) => (
               <ProfileRow
-                key={profile.username} profile={profile}
+                key={profile.username} profile={profile} busy={pending.includes(profile.username)}
                 onToggle={(row) => void toggle(row)}
               />
             ))}
@@ -240,7 +311,7 @@ export function InvestorDiscoverPanel() {
           <ul className="mt-2 grid gap-3">
             {following.map((profile) => (
               <ProfileRow
-                key={profile.username} profile={profile}
+                key={profile.username} profile={profile} busy={pending.includes(profile.username)}
                 onToggle={(row) => void toggle(row)}
               />
             ))}
@@ -260,33 +331,30 @@ export function InvestorProfileActions({ username, initialFollowing, canCopy }: 
   const t = useT();
   const f = useFormat();
   const [following, setFollowing] = useState(initialFollowing);
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, error, setError, run } = useThesisMutation();
   const [notice, setNotice] = useState<string | null>(null);
 
-  async function toggleFollow() {
-    if (busy) return;
-    setBusy(true);
+  const toggleFollow = () => run(async () => {
+    setNotice(null);
     const result = following
       ? await unfollowInvestor(username)
       : await followInvestor(username);
-    setBusy(false);
-    if (result.ok) setFollowing(!following);
-    else setNotice(t('research.investorProfile.unavailable'));
-  }
+    if (result.ok) setFollowing(result.data.followed === true);
+    else setError(failureText(t, result));
+  });
 
-  async function copy() {
-    if (busy) return;
-    setBusy(true);
+  const copy = () => run(async () => {
     setNotice(null);
     const result = await copyInvestorPortfolio(username);
-    setBusy(false);
-    setNotice(result.ok
-      ? t('research.investorProfile.copied', {
-        added: f.formatNumber(result.data.added),
-        already: f.formatNumber(result.data.already),
-      })
-      : t('research.investorProfile.unavailable'));
-  }
+    if (!result.ok) {
+      setError(failureText(t, result));
+      return;
+    }
+    setNotice(t('research.investorProfile.copied', {
+      added: f.formatNumber(result.data.added),
+      already: f.formatNumber(result.data.already),
+    }));
+  });
 
   return (
     <div className="space-y-2">
@@ -313,6 +381,7 @@ export function InvestorProfileActions({ username, initialFollowing, canCopy }: 
           {t('research.investorProfile.copyNote')}
         </p>
       )}
+      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
     </div>
   );
