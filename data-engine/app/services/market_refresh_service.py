@@ -26,7 +26,7 @@ from app.services.connectors.ecb import ECBClient, ECBRates
 from app.services.connectors.finnhub import FinnhubClient
 from app.services.connectors.fmp import FMPClient
 from app.services.connectors.official_fx import OFFICIAL_FEEDS, fetch_official_quotes, to_base_rates
-from app.services.portfolio_fx_service import TAX_CURRENCY, PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, TAX_CURRENCY, PortfolioFXService
 from app.services.portfolio_ledger_service import PortfolioLedgerService
 from app.services.price_freshness import close_is_stale, market_price_is_stale
 from app.services.price_units import price_in_currency
@@ -796,6 +796,7 @@ class MarketRefreshService:
                     quote_currency=position.currency,
                     base_currency=position.base_currency or base_currency,
                     as_of=latest.date,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 ),
                 # Un solo flush al final (db.commit): 300 UPDATE sueltos, uno
                 # por posicion, pasan a ir agrupados.
