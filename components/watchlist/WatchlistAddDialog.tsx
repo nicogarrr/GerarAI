@@ -76,7 +76,7 @@ export default function WatchlistAddDialog({ followedSymbols, open }: { followed
                     setAdded((current) => new Set(current).add(stock.symbol.toUpperCase()));
                 }
                 showErrorToast(res.message ?? t('watchlist.add.failed'), {
-                    duplicateMessage: 'Ya sigues este ticker.',
+                    duplicateMessage: t('watchlist.add.alreadyFollowed', { symbol: stock.symbol }),
                     onRetry: () => handleAdd(stock),
                 });
             }
