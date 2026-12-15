@@ -93,7 +93,7 @@ class UnifiedResult:
     origins: list[Origin] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
     dropped_unverified: int = 0
-    # Patas que fallaron con excepcion en esta consulta (p. ej.
+    # Patas no disponibles total o parcialmente en esta consulta (p. ej.
     # "legacy_vector"). Senal estructurada de degradacion: el llamante no
     # tiene que parsear ``notes`` para distinguir "sin evidencia" de "pata
     # caida". Una pata omitida por configuracion (kill-switch, sin sesion)
@@ -430,7 +430,7 @@ def _default_knowledge_search(
     # Fail-fast sin tocar el embedder: sin indice o con la coleccion vacia no
     # hay nada que recuperar y cargar e5-large (~2 GB) para devolver vacio es
     # un coste absurdo en tests y en despliegues sin corpus. La ingesta crea
-    # la coleccion; una coleccion vacia significa "sin corpus", no un fallo.
+    # la colección; sin corpus, la búsqueda solicitada también es parcial.
     store = runtime.make_store(settings)
     try:
         info = store.client.get_collection(settings.knowledge_rag_collection)
@@ -558,7 +558,10 @@ def _default_knowledge_search(
         )
         for citation in result.citations
     ]
-    return passages, result.dropped_unverified, list(result.notes)
+    notes = list(result.notes)
+    if rerank_gate_note:
+        notes.append(f"rerank_unavailable:{rerank_gate_note}")
+    return passages, result.dropped_unverified, notes
 
 
 class _KnowledgeDisabled(RuntimeError):
@@ -726,11 +729,16 @@ def retrieve_unified(
                 notes.extend(search_notes)
                 for note in search_notes:
                     code = note.partition(":")[0]
-                    if code in {"dense_unavailable", "sparse_unavailable"}:
+                    if code in {"dense_unavailable", "sparse_unavailable", "rerank_unavailable"}:
                         degraded.append(f"knowledge_rag_v2_{code}")
             merged.extend(found)
             dropped_unverified += dropped
-            if not found:
+            # No atribuir el vacío al umbral si faltó parte del índice.
+            # Una traducción opcional caída sí permite evaluar la pregunta original.
+            if not found and not any(
+                code in {"knowledge_rag_v2_dense_unavailable", "knowledge_rag_v2_sparse_unavailable"}
+                for code in degraded
+            ):
                 # La pata verificada corrio y se abstuvo (A21): sin esto,
                 # el relleno legacy parecia doctrina verificada.
                 abstained_legs.append("knowledge_rag_v2")

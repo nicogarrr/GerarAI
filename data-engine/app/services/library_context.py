@@ -320,7 +320,7 @@ def retrieve_library_context(
     en prod la pata v2 se omite en CADA pregunta (guarda de memoria) y la
     respuesta legacy salia como si fuera la busqueda completa, sin riesgo
     visible ni penalizacion de confianza. Quien pasa ``diagnostics``
-    recibe ``{"notes": [...], "degraded": [...]}`` para declararlo.
+    recibe las notas, incidencias, abstenciones y descartes sin verificar.
     """
     tenant_id = db.info.get("tenant_id")
     if type(tenant_id) is not int or tenant_id <= 0:
@@ -398,6 +398,8 @@ def _vector_library_context(
         # Abstencion verificada (A21): viaja aparte para el trace y dentro
         # de degraded (``knowledge_rag_v2_abstained``) para riesgo/confianza.
         diagnostics.setdefault("abstained", []).extend(result.abstained_legs)
+        if result.dropped_unverified:
+            diagnostics["dropped_unverified"] = diagnostics.get("dropped_unverified", 0) + result.dropped_unverified
     hits = [to_library_row(p) for p in result.passages]
     if not hits:
         return []
