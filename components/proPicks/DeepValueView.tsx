@@ -64,7 +64,7 @@ function YieldCell({ item }: { item: DeepValueItem }) {
 export default function DeepValueView() {
     const t = useT();
     const locale = useLocale();
-    const { formatNumber, formatPercent } = useFormat();
+    const { formatMarketDate, formatNumber, formatPercent } = useFormat();
     const [data, setData] = useState<DeepValueResult | null>(null);
     // Error con causa: en vivo (2026-12-11) tras ~12 s solo salia
     // «No se pudo cargar el cribado deep value.» y «Actualizar» repetia el
@@ -116,7 +116,12 @@ export default function DeepValueView() {
         queueMicrotask(() => void load());
     }, [load]);
 
-    const asOf = [...(data?.resultados ?? []), ...(data?.pendientes_revision ?? [])].find((row) => row.metric_as_of)?.metric_as_of ?? null;
+    // RM-16: la fecha de la tabla es la MÁS reciente, no la primera fila.
+    const asOf = [...(data?.resultados ?? []), ...(data?.pendientes_revision ?? [])]
+        .map((row) => row.metric_as_of)
+        .filter((value): value is string => typeof value === 'string' && value.length > 0)
+        .sort()
+        .at(-1) ?? null;
 
     return (
         <div className="space-y-4">
@@ -197,7 +202,7 @@ export default function DeepValueView() {
             )}
 
             {asOf && (
-                <p className="text-xs text-gray-500">{t('propicks.deepValue.asOf', { date: new Date(`${asOf}T00:00:00`).toLocaleDateString(locale === 'en' ? 'en-US' : 'es-ES', { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
+                <p className="text-xs text-gray-500" data-testid="deep-value-asof">{t('propicks.deepValue.asOf', { date: formatMarketDate(asOf, { day: 'numeric', month: 'long', year: 'numeric' }) })}</p>
             )}
 
             {data && <DeepValueResultSections data={data} />}
@@ -208,7 +213,7 @@ export default function DeepValueView() {
 
 function DeepValueCards({ items, pending = false }: { items: DeepValueItem[]; pending?: boolean }) {
     const t = useT();
-    const { formatNumber } = useFormat();
+    const { formatMarketDate, formatNumber } = useFormat();
     const formatPb = (value: number) => value > 0 && value < 0.01
         ? `<${formatNumber(0.01, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`
         : `${formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}x`;
@@ -232,7 +237,7 @@ function DeepValueCards({ items, pending = false }: { items: DeepValueItem[]; pe
                             <div>
                                 <p className="text-xs text-gray-500">P/B{item.pb_fiscal_year ? ` ${t('propicks.deepValue.bookFy', { year: item.pb_fiscal_year })}` : ''}</p>
                                 <p className="text-sm font-semibold text-gray-100">{formatPb(item.price_to_book)}</p>
-                                {item.pb_price_date && <p className="text-xs text-gray-500">{t('propicks.deepValue.priceAsOf', { date: item.pb_price_date })}</p>}
+                                {item.pb_price_date && <p className="text-xs text-gray-500">{t('propicks.deepValue.priceAsOf', { date: formatMarketDate(item.pb_price_date) })}</p>}
                             </div>
                             <div>
                                 <p className="text-xs text-gray-500">{t('propicks.deepValue.dividendTtm')}</p>
