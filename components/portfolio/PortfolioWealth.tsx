@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { sourceDisplay } from '@/lib/research/source-display';
 import { etiquetaSector, etiquetaValor } from '@/lib/labels';
+import { InfoTip } from '@/components/ui/info-tip';
 import {
     getPortfolioWealth,
     type PortfolioWealth as PortfolioWealthData,
@@ -138,6 +139,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
             ) : null}
 
             <section aria-label={ti('portfolio.wealth.title')}>
+                <div className="mb-1 flex justify-end"><InfoTip label={ti('portfolio.wealth.title')}><p>{wealth.note}</p><p>{data.disclaimer}</p></InfoTip></div>
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                     {cards.map(([label, value, isAmount]) => (
                         <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4" key={label}>
@@ -146,7 +148,6 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                         </div>
                     ))}
                 </div>
-                <p className="mt-2 text-xs text-gray-500">{wealth.note}</p>
                 {datesMixed ? (
                     <p className="mt-1 text-xs text-gray-400" data-testid="wealth-cash-positions-as-of">
                         {ti('portfolio.wealth.cashPositionsRangeAsOf', {
@@ -215,7 +216,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
             </section>
 
             <section>
-                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.rebalance')}</h3>
+                <h3 className="mb-2 flex items-center gap-1 text-base font-semibold text-gray-100">{ti('portfolio.wealth.rebalance')}{data.rebalance.note ? <InfoTip label={ti('portfolio.wealth.rebalance')}><p>{data.rebalance.note}</p></InfoTip> : null}</h3>
                 <div className="mb-3 flex flex-wrap items-end gap-3">
                     {input(ti('portfolio.wealth.feeFixed'), feeFixed, setFeeFixed)}
                     {input(ti('portfolio.wealth.feeBps'), feeBps, setFeeBps)}
@@ -273,11 +274,10 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                         ) : null}
                     </>
                 )}
-                {data.rebalance.note ? <p className="mt-2 text-xs text-gray-500">{data.rebalance.note}</p> : null}
             </section>
 
             <section>
-                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.income')}</h3>
+                <h3 className="mb-2 flex items-center gap-1 text-base font-semibold text-gray-100">{ti('portfolio.wealth.income')}<InfoTip label={ti('portfolio.wealth.income')}><p>{data.income_forecast.note}</p></InfoTip></h3>
                 <div className="overflow-x-auto rounded-xl border border-gray-800">
                     <table className="w-full min-w-[560px] text-left text-sm">
                         <thead className="bg-gray-900/60 text-xs uppercase text-gray-500">
@@ -308,11 +308,10 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                             .join(', ')}
                     </p>
                 ) : null}
-                <p className="mt-2 text-xs text-gray-500">{data.income_forecast.note}</p>
             </section>
 
             <section>
-                <h3 className="mb-2 text-base font-semibold text-gray-100">{ti('portfolio.wealth.decisions')}</h3>
+                <h3 className="mb-2 flex items-center gap-1 text-base font-semibold text-gray-100">{ti('portfolio.wealth.decisions')}{data.decisions.note ? <InfoTip label={ti('portfolio.wealth.decisions')}><p>{data.decisions.note}</p></InfoTip> : null}</h3>
                 {data.decisions.by_currency.map((bucket) => (
                     <p className="text-sm text-gray-300" key={bucket.currency ?? 'nd'}>
                         {bucket.beat_alternative}/{bucket.comparable} {ti('portfolio.wealth.beat')}
@@ -351,10 +350,8 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
                         </tbody>
                     </table>
                 </div>
-                {data.decisions.note ? <p className="mt-2 text-xs text-gray-500">{data.decisions.note}</p> : null}
             </section>
 
-            <p className="text-xs text-gray-500">{data.disclaimer}</p>
         </div>
     );
 }
