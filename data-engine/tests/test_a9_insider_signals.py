@@ -238,6 +238,7 @@ def test_live_deadline_includes_slow_inventory_and_coalesces_repeats(monkeypatch
 def test_persisted_read_is_tenant_scoped_and_honors_explicit_cik(tmp_path):
     from sqlalchemy import create_engine
     from sqlalchemy.orm import Session
+
     from app.models.entities import Base, InsiderFiling, InsiderTransaction
 
     engine = create_engine(f"sqlite:///{tmp_path / 'sample.db'}")
