@@ -340,12 +340,17 @@ class PortfolioFXService:
         quote_currencies: set[str] | list[str],
         base_currency: str,
         as_of: date,
+        max_age_days: int | None = None,
     ) -> dict[str, Decimal | None]:
         """Resuelve N tipos de cambio con UNA sola query (anti N+1).
 
         Carga todas las filas FX relevantes (directas e inversas con
         rate_date <= as_of) y elige en Python la más reciente por par,
-        replicando la semántica de :meth:`rate`.
+        replicando la semántica de :meth:`rate`. Con ``max_age_days`` un
+        tipo caducado no se usa (None): la valoración actual no puede
+        convertir con el último tipo guardado aunque sea de otro año
+        (auditoría 2026-12-15: cartera a ≈1,176 con el EUR/USD BCE en
+        1,0754), igual que ya hacían ledger y fiscalidad.
         """
         quotes = {str(code) for code in quote_currencies if code}
         base_major, base_divisor = normalize_currency(base_currency)
@@ -359,7 +364,11 @@ class PortfolioFXService:
         )
         return {
             currency_key(code): self.rate_from_table(
-                table, quote_currency=code, base_currency=base_currency, as_of=as_of
+                table,
+                quote_currency=code,
+                base_currency=base_currency,
+                as_of=as_of,
+                max_age_days=max_age_days,
             )
             for code in quotes
         }
