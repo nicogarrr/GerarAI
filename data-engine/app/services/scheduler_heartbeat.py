@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import logging
 import threading
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.core.config import get_settings
@@ -27,6 +27,8 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 KEY_PREFIX = "scheduler:heartbeat:"
+# Shared by interval scheduling and /health/ready; not a cadence or stale-age limit.
+HEARTBEAT_FUTURE_TOLERANCE = timedelta(minutes=5)
 
 _clients: dict[str, Any] = {}
 _clients_lock = threading.Lock()

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 
+import pytest
+
 from app.workers import scheduler as sched
 
 
@@ -152,3 +154,19 @@ def test_long_interval_without_heartbeat_still_waits():
     now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
     assert sched._startup_fire_time({"hours": 2}, now, last_run_at=None) is None
     assert sched._startup_fire_time({"hours": 6}, now, last_run_at=None) is None
+
+
+@pytest.mark.parametrize("interval", [{"minutes": 15}, {"hours": 2}])
+def test_future_heartbeat_beyond_readiness_tolerance_is_absent_for_startup(monkeypatch, interval):
+    monkeypatch.setattr(sched.random, "uniform", lambda low, high: low)
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    future = now + timedelta(minutes=5, microseconds=1)
+    without_heartbeat = sched._startup_fire_time(interval, now)
+    assert sched._startup_fire_time(interval, now, last_run_at=future) == without_heartbeat
+
+
+def test_heartbeat_at_readiness_tolerance_still_anchors_the_long_interval(monkeypatch):
+    monkeypatch.setattr(sched.random, "uniform", lambda low, high: low)
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    heartbeat = now + timedelta(minutes=5)
+    assert sched._startup_fire_time({"hours": 2}, now, last_run_at=heartbeat) == heartbeat + timedelta(hours=2)

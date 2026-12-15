@@ -16,6 +16,7 @@ from app.services.etf_holdings import refresh_etf_holdings
 from app.services.fund_holders import refresh_fund_holders
 from app.services.institutional_holders import refresh_institutional_holders
 from app.services.retention_service import run_retention
+from app.services.scheduler_heartbeat import HEARTBEAT_FUTURE_TOLERANCE
 from app.services.thesis_job_service import reconcile_thesis_dispatches
 from app.workers.decision_ledger_actors import refresh_decision_ledger
 from app.workers.dramatiq_app import (
@@ -170,6 +171,8 @@ def _startup_fire_time(
     if seconds <= 0:
         return None
     base = now or datetime.now(UTC)
+    if last_run_at is not None and last_run_at - base > HEARTBEAT_FUTURE_TOLERANCE:
+        last_run_at = None  # No anclar el intervalo a un latido que readiness rechaza.
     if last_run_at is not None:
         # Anti-manada de despliegue (medido 2026-12-15: cada reinicio del
         # scheduler re-disparaba TODOS los jobs de intervalo <=1 h en

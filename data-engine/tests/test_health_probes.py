@@ -648,3 +648,14 @@ def test_database_probe_uses_dedicated_health_engine(monkeypatch):
     monkeypatch.setattr(database_module, "health_engine", lambda: _Engine())
     assert main_module._probe_database(SimpleNamespace()) == "ok"
     assert statements == ["SELECT 1"]
+
+
+def test_scheduler_readiness_keeps_the_five_minute_future_boundary():
+    from datetime import UTC, datetime, timedelta
+
+    now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
+    beats = dict.fromkeys(main_module._SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS, now)
+    beats["news_refresh"] = now + timedelta(minutes=5)
+    assert main_module._scheduler_heartbeat_status(beats, now=now) == "ok"
+    beats["news_refresh"] += timedelta(microseconds=1)
+    assert main_module._scheduler_heartbeat_status(beats, now=now) == "error:heartbeat_stale_news_refresh"
