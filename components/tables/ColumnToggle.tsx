@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { VIEW_PREFS_EVENT } from '@/lib/ui/view-prefs-spec';
 
@@ -60,23 +60,29 @@ function readStored(tableId: string, columns: ColumnToggleColumn[]): string[] | 
 export default function ColumnToggle({ tableId, columns, labels, children }: Props) {
     const [hidden, setHidden] = useState<string[]>([]);
 
-    // columns llega del servidor y es estable para una tabla dada; si cambiara,
-    // releer el storage es lo correcto (las claves validas pueden haber cambiado).
+    // columns llega como array nuevo en cada render: depender de su identidad
+    // releia localStorage y reaplicaba el default en cada render (parpadeo de
+    // columnas). La clave estable solo cambia si cambian claves/prioridades.
+    const columnsKey = columns.map((c) => `${c.key}${c.priority ? '*' : ''}`).join(',');
+    const stableColumns = useMemo(
+        () => columnsKey.split(',').filter(Boolean).map((entry) => ({ key: entry.replace('*', ''), label: entry, priority: entry.endsWith('*') })),
+        [columnsKey],
+    );
     useEffect(() => {
         // La eleccion guardada (localStorage) y el default por viewport solo
         // existen en el navegador: se aplican tras montar, en microtarea para
         // no setear estado sincronamente dentro del efecto (mismo patron que
         // components/pwa/InstallApp.tsx).
         queueMicrotask(() => {
-            setHidden(readStored(tableId, columns) ?? defaultHidden(columns));
+            setHidden(readStored(tableId, stableColumns) ?? defaultHidden(stableColumns));
         });
         // La cuenta puede aplicar otra elección tras montar (P2.6): releer.
         const onViewPrefs = () => {
-            setHidden(readStored(tableId, columns) ?? defaultHidden(columns));
+            setHidden(readStored(tableId, stableColumns) ?? defaultHidden(stableColumns));
         };
         window.addEventListener(VIEW_PREFS_EVENT, onViewPrefs);
         return () => window.removeEventListener(VIEW_PREFS_EVENT, onViewPrefs);
-    }, [tableId, columns]);
+    }, [tableId, stableColumns]);
 
     const persist = useCallback(
         (next: string[]) => {
@@ -106,9 +112,9 @@ export default function ColumnToggle({ tableId, columns, labels, children }: Pro
         } catch {
             // Igual que arriba: sin storage solo se resetea el estado en memoria.
         }
-        setHidden(defaultHidden(columns));
+        setHidden(defaultHidden(stableColumns));
         window.dispatchEvent(new Event(VIEW_PREFS_EVENT));
-    }, [tableId, columns]);
+    }, [tableId, stableColumns]);
 
     return (
         <div data-coltoggle={tableId} data-hidden={hidden.join(' ')}>
