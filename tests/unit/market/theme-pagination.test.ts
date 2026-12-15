@@ -14,8 +14,8 @@ describe('parseThemePage', () => {
 
 describe('paginateThemes', () => {
   it('corta por tamaño de página y cuenta páginas', () => {
-    // 18 temas caben en una página: paginar el catálogo actual sobra.
-    expect(THEMES_PAGE_SIZE).toBe(18);
+    // El catálogo entero cabe en una página: paginarlo sobra.
+    expect(THEMES_PAGE_SIZE).toBe(60);
     const p = paginateThemes(items, 1);
     expect(p).toMatchObject({ page: 1, pages: 1, total: 14 });
     expect(p.items).toEqual(items);

@@ -34,7 +34,7 @@ export function WorldBankIndicatorRow({ item, ti = esT, valueLabel }: {
     return (
         <li className="flex flex-col gap-1 px-3 py-2.5">
             <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="flex-1 text-sm font-medium text-gray-100">{item.territorio ?? item.nombre}</span>
+                <span className="flex-1 text-sm font-medium text-gray-100">{ti(NAME[groupOf(item.id)])} · {item.territorio ?? item.nombre}</span>
                 {hasValue ? (
                     <span className="text-lg font-semibold text-gray-100">{valueLabel}</span>
                 ) : (
@@ -61,6 +61,9 @@ export function WorldBankSection({ data, ti = esT, formatValue }: {
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
+    // Bloque vacío fuera: sin ninguna serie con valor no se pinta la
+    // sección (el aviso de fuente caída va en el resto de la página).
+    if (visible.length === 0) return null;
     return (
         <section aria-labelledby="worldbank-title">
             <CalendarSectionHeading

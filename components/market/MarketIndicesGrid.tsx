@@ -85,6 +85,9 @@ export function MarketIndicesGrid({
     ), null);
     const cutLabel = cutEpoch !== null
         ? t('home.market.sourceCut', {
+            date: new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Europe/Madrid', day: '2-digit', month: '2-digit', year: 'numeric',
+            }).format(cutEpoch * 1000),
             time: new Intl.DateTimeFormat('en-GB', {
                 timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
             }).format(cutEpoch * 1000),
@@ -122,17 +125,17 @@ export function MarketIndicesGrid({
                             <span className="truncate" title={marketIndexName(index, locale)}>
                                 {marketIndexName(index, locale)}
                             </span>
-                            {ownSession ? (
-                                <span className={`shrink-0 tabular-nums ${otherSession ? 'text-gray-300' : 'text-gray-500'}`} data-testid="market-row-freshness">
-                                    {ownSession}{cutTime ? ` · ${cutTime}` : ''}
-                                </span>
-                            ) : null}
+                            {/* Sin fecha propia (p. ej. DXY/ASX) se declara: nunca
+                                heredada de otra serie ni en blanco. */}
+                            <span className={`shrink-0 tabular-nums ${otherSession ? 'text-gray-300' : 'text-gray-500'}`} data-testid="market-row-freshness">
+                                {ownSession ? <>{ownSession}{cutTime ? ` · ${cutTime}` : ''}</> : t('home.market.dateUnavailable')}
+                            </span>
                         </p>
                         <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                             <span className="truncate text-[15px] font-semibold tracking-tight text-gray-100 tabular-nums">
                                 {value}
                             </span>
-                            <span className={`text-xs font-medium tabular-nums ${changeToneClass(change)}`}>
+                            <span className={`text-xs font-medium tabular-nums ${changeToneClass(change, /VIX/i.test(index.symbol))}`}>
                                 {change === null
                                     ? t('home.market.changeMissing')
                                     : fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}

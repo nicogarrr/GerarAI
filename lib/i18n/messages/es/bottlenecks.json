@@ -20,6 +20,7 @@
     "insiderActivity": "Actividad insider reciente",
     "evidence": "Evidencia",
     "discoveryMeta": "Hipótesis del {date} · última señal del tema:",
+    "staleHypothesis": "Hipótesis antigua frente a la última señal: revísala antes de usarla",
     "summary": "{detected} de {total} temas con escasez detectada",
     "signalsAria": "Señales de escasez",
     "candidates": "Candidatos inferidos",

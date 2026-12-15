@@ -143,6 +143,8 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {day && day !== dayFormatter.format(reference) ? (
                         <span className="block text-gray-400">{t('markets.live.earlierDate', { date: day })}</span>
                     ) : null}
+                    {/* Fecha siempre junto a la hora del proveedor: una hora
+                        suelta no dice de qué sesión es el dato. */}
                     {delayState === 'older-than-published' && publishedDelay !== null ? (
                         <span className="block text-gray-400">
                             {t('markets.live.olderThanPublished')}
@@ -158,7 +160,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {delayState === 'class-unknown' && spec.kind === 'accion' ? (
                         <span className="block">{t('markets.live.delayUnpublished')}</span>
                     ) : null}
-                    {timed ? <time dateTime={new Date(ms).toISOString()}>{timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
+                    {timed ? <time dateTime={new Date(ms).toISOString()}>{day} · {timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
                     {/* La frase de edad es una unidad inseparable: si la linea
                         no cabe (390 + autosizing), salta entera a la 2ª linea
                         en vez de dejar "min" huerfano. No se recorta dato. */}

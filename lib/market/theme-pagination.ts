@@ -1,12 +1,12 @@
 import type { ThemeOrder } from '@/lib/market/themes';
 
 /**
- * Temas por página en /temas. El catálogo tiene 18 temas: paginar de 6
- * en 6 obligaba a tres páginas para verlos todos sin necesidad. Con 18
- * caben en una; la paginación real (?pagina=N) sigue ahí si el catálogo
- * crece por encima.
+ * Temas por página en /temas. Paginar el catálogo (18 temas y creciendo)
+ * obligaba a saltar de página para verlos todos sin necesidad: caben en
+ * una sola vista. La paginación real (?pagina=N) sigue ahí solo si el
+ * catálogo crece por encima de este techo amplio.
  */
-export const THEMES_PAGE_SIZE = 18;
+export const THEMES_PAGE_SIZE = 60;
 
 /** Página pedida en la URL: entero >= 1; cualquier otra cosa vale 1. */
 export function parseThemePage(raw: string | string[] | undefined): number {

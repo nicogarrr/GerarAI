@@ -10,7 +10,8 @@
     "empty": "Sin datos de índices en este momento.",
     "changeMissing": "Variación N/D",
     "source": "Fuente: Yahoo Finance",
-    "sourceCut": "Fuente: Yahoo Finance · corte {time} (Madrid)",
+    "sourceCut": "Fuente: Yahoo Finance · corte {date} {time} (Madrid)",
+    "dateUnavailable": "Fecha no disponible",
     "note": "Yahoo Finance, la misma foto que Mercados y Explorar: precio en vivo contra el cierre de la sesión anterior. Junto a cada índice va la fecha de sesión y la hora del corte (Madrid); si difiere en minutos de otra pantalla, es la caché, no otra métrica.",
     "snapshot": "Yahoo Finance · foto de las {time} (Madrid), la misma que en Mercados"
   },

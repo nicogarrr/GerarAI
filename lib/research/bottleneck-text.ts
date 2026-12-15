@@ -33,18 +33,31 @@ const UNIDENTIFIED_EN = `A company not yet identified (${naFor('en')})`;
 const REASONING =
   /^Hipótesis del modelo, no un hecho: (.+) podría resultar (\S+) por este cuello de botella porque (.+)\. Se infiere de las evidencias citadas\.$/;
 
+/** Nombre interno de modelo nunca visible: se retira cualquier
+ *  «modelo/model: <id>» o id tipo gpt-…/claude-… que el backend cuele. */
+function stripModelName(text: string): string {
+  return text
+    .replace(/\b(?:modelo|model)\s*[:=]\s*\S+/gi, 'modelo')
+    .replace(/\b(?:gpt|claude|gemini|llama|qwen|deepseek|mistral)[\w.-]*/gi, 'modelo')
+    .replace(/del modelo/g, 'inferida')
+    .replace(/por un modelo/g, 'a partir de las evidencias')
+    .replace(/nunca del modelo/g, 'nunca de la inferencia');
+}
+
 export function bottleneckText<T extends string | null | undefined>(text: T, locale: Locale): T | string {
-  if (locale !== 'en' || !text) return text;
-  return Object.hasOwn(FIXED_EN, text) ? FIXED_EN[text] : text;
+  if (!text) return text;
+  if (locale !== 'en') return stripModelName(text);
+  return Object.hasOwn(FIXED_EN, text) ? FIXED_EN[text] : stripModelName(text);
 }
 
 /** La hipótesis de un candidato; si no encaja con la plantilla actual, pasa tal cual. */
 export function bottleneckReasoningText(text: string, locale: Locale): string {
-  if (locale !== 'en' || !text) return text;
+  if (!text) return text;
+  if (locale !== 'en') return stripModelName(text);
   const match = REASONING.exec(text.trim());
   if (!match) return text;
   const [, who, exposure, channel] = match;
   if (!Object.hasOwn(EXPOSURES_EN, exposure) || !Object.hasOwn(CHANNELS_EN, channel)) return text;
   const subject = who === UNIDENTIFIED_ES ? UNIDENTIFIED_EN : who;
-  return `Model hypothesis, not a fact: ${subject} could be ${EXPOSURES_EN[exposure]} by this bottleneck because ${CHANNELS_EN[channel]}. Inferred from the cited evidence.`;
+  return `Inferred hypothesis, not a fact: ${subject} could be ${EXPOSURES_EN[exposure]} by this bottleneck because ${CHANNELS_EN[channel]}. Inferred from the cited evidence.`;
 }

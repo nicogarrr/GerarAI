@@ -20,6 +20,7 @@
     "insiderActivity": "Recent insider activity",
     "evidence": "Evidence",
     "discoveryMeta": "Hypothesis from {date} · last theme signal:",
+    "staleHypothesis": "Old hypothesis versus the latest signal: review it before relying on it",
     "summary": "{detected} of {total} themes with a detected shortage",
     "signalsAria": "Shortage signals",
     "candidates": "Inferred candidates",

@@ -97,6 +97,13 @@ export default async function ResumenesPage() {
                                 {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                             </span>
                         </p>
+                        <p className="text-gray-300">
+                            {t('markets.hoy.suben')}: <span className="font-medium tabular-nums text-good">{pulso.suben}</span>
+                            {' · '}
+                            {t('markets.hoy.bajan')}: <span className="font-medium tabular-nums text-bad">{pulso.bajan}</span>
+                            {' · '}
+                            {t('markets.hoy.amplitud')}: <span className="tabular-nums">{fmt.formatPercent(pulso.amplitud, { digits: 0 })}</span>
+                        </p>
                         {pulso.lideres.length ? (
                             <p className="text-gray-300">
                                 {t('markets.hoy.lideres')}:{' '}

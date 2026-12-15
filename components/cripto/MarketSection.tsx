@@ -47,14 +47,6 @@ function MarketRow({ item, ti, fmt }: { item: CriptoMarketItem; ti: TiFn; fmt: F
                         <dd>{fmt.volume(item.volumen_usd_24h as number)}</dd>
                     </div>
                     <div>
-                        <dt className="text-xs text-gray-400" title={ti('markets.cripto.marketChangeHint')}>{ti('markets.cripto.marketChange')}</dt>
-                        <dd className={`tabular-nums ${item.variacion_pct !== null && item.variacion_pct !== undefined ? changeToneClass(item.variacion_pct) : 'text-gray-400'}`}>
-                            {item.variacion_pct !== null && item.variacion_pct !== undefined
-                                ? (fmt.percent ? fmt.percent(item.variacion_pct) : `${item.variacion_pct.toFixed(2).replace('.', ',')} %`)
-                                : ti('markets.cripto.paperNoData')}
-                        </dd>
-                    </div>
-                    <div>
                         <dt className="text-xs text-gray-400">{ti('markets.cripto.marketContrast')}</dt>
                         <dd>
                             {item.precio_contraste_usd !== null
