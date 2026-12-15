@@ -188,3 +188,16 @@ describe('diccionarios de formato insider', () => {
         }
     });
 });
+
+describe('textos pegados sin espacios (auditoría insider)', () => {
+    it('separa la puntuación pegada en nombres sin tocar apellidos compuestos', () => {
+        expect(insiderName('SMITH,JOHN')).toBe('Smith, John');
+        expect(insiderName('McDonald')).toBe('McDonald');
+        expect(insiderName('DeSantis')).toBe('DeSantis');
+    });
+    it('reconoce cargos pegados y los traduce', () => {
+        expect(insiderRole('officer', 'ChiefExecutiveOfficer')).toBe('CEO');
+        expect(insiderRole('officer', 'SeniorVicePresident')).toBe('Vicepresidente senior');
+        expect(insiderRole('officer', 'EVP&ChiefFinancialOfficer')).toContain('CFO');
+    });
+});
