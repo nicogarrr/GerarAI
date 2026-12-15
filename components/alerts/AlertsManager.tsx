@@ -468,6 +468,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const [analysisData, setAnalysisData] = useState<AlertAnalysisRead | null>(null);
     const [analysisError, setAnalysisError] = useState<string | null>(null);
 
+    /** Triaje sobre la muestra mientras el total llega: esa bandeja ya no vale. */
+    const pendingInboxInvalidated = useRef(false);
+    const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean) => Promise<void>>(async () => {});
+
     const acceptPage = (next: AlertInboxMeta | null) => {
         setPage(next);
         publishInboxCount(next?.openCount ?? null);
@@ -515,13 +519,16 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
         }
         initialLoadStarted.current = true;
+        pendingInboxInvalidated.current = false;
         if (!background) setLoading(!cachedShown);
         setLoadError(null);
+        let inboxPending = false;
+        let overviewAlerts: Alert[] | null = null;
         try {
-            // El total requiere triar el historial completo. Mientras llega,
-            // las reglas y una muestra ya son legibles; no contar la muestra
-            // ni permitir actuar sobre una fila que está a punto de cambiar.
-            const { result, telegramStatus, recent, page: firstPage, inboxError: failed } = await fetchAlertsOverview((preview) => {
+            // El total requiere triar el historial completo y tarda: no
+            // bloquea reglas, canales ni el triaje de la muestra. La bandeja
+            // exacta llega por onInbox y solo entonces se afirma el total.
+            const { result, telegramStatus, recent, page: firstPage, inboxError: failed, inboxPending: pending } = await fetchAlertsOverview((preview) => {
                 if (background || cachedShown || !activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
                 setAlerts(preview.result.alerts);
                 setTelegram(preview.telegramStatus);
@@ -529,7 +536,44 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 setPage(null);
                 setPageBusy(true);
                 setLoading(false);
+            }, (arrival) => {
+                if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
+                if ('accessStatus' in arrival) {
+                    setCachedAt(null); setAlerts([]); setTriggered([]); acceptPage(null); setTelegram(null);
+                    if (userId && arrival.accessStatus !== 429) cache?.remove('alerts', userId);
+                    setLoadError({ message: cardT(arrival.accessStatus === 403
+                        ? 'common.states.alertsLoadErrorForbidden'
+                        : arrival.accessStatus === 429
+                            ? 'common.states.alertsLoadErrorRate'
+                            : 'common.states.alertsLoadErrorSession'),
+                        cause: arrival.accessStatus === 403 ? 'forbidden' : arrival.accessStatus === 429 ? 'rate' : 'session' });
+                } else if (pendingInboxInvalidated.current) {
+                    // Se actuó sobre la muestra: releer la bandeja ya triada.
+                    pendingInboxInvalidated.current = false;
+                    void loadPageRef.current(0, true, true);
+                    return;
+                } else if ('inboxError' in arrival) {
+                    setInboxError(true);
+                    failedPage.current = { offset: 0, priorityOnly: true };
+                } else {
+                    setTriggered(arrival.recent);
+                    acceptPage(arrival.page);
+                    setInboxError(false);
+                    if (userId && overviewAlerts && arrival.page) {
+                        writeCachedAlertsOverview(cache, userId, {
+                            alerts: overviewAlerts,
+                            recent: arrival.recent.map((item) => ({
+                                ...item,
+                                deliveries: Object.fromEntries(Object.entries(item.deliveries).map(([key, delivery]) => [key, { status: delivery.status }])),
+                            })),
+                            fetchedAt: new Date().toISOString(),
+                        });
+                    }
+                }
+                refreshInFlight.current = false;
+                setPageBusy(false);
             });
+            inboxPending = pending ?? false;
             // Una recarga posterior ya aplicó (o aplicará) su respuesta:
             // esta llegó tarde y no debe pisar la lista.
             if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
@@ -562,15 +606,17 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
             staleRef.current = false;
             setShowingCache(false);
+            overviewAlerts = result.alerts;
             setTelegram(telegramStatus);
             setAlerts(result.alerts);
             setTriggered(recent);
             acceptPage(firstPage ?? null);
+            if (inboxPending) setPageBusy(true);
             setInboxError(failed ?? false);
             if (failed) failedPage.current = { offset: 0, priorityOnly: true };
             setShowAllTriggered(false);
             setCachedAt(null);
-            if (userId && !failed) {
+            if (userId && !failed && !inboxPending) {
                 // Solo el dato real y fresco se guarda; un fallo nunca pisa
                 // el último dato bueno.
                 const snapshot: CachedAlertsOverview = {
@@ -608,7 +654,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         } finally {
             if (activeMount.current && seq === loadSeq.current) {
                 setOverviewSettled(true);
-                if (request === pageSeq.current) {
+                if (request === pageSeq.current && !inboxPending) {
                     refreshInFlight.current = false;
                     setPageBusy(false);
                 }
@@ -655,6 +701,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }
         }
     };
+
+    loadPageRef.current = loadPage;
 
     useEffect(() => {
         const refresh = () => {
@@ -993,7 +1041,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
         if (!mayMutate()) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
-        if (triaging !== null || pageBusy || !actFn) return;
+        if (triaging !== null || !actFn) return;
+        if (pageBusy && !page) pendingInboxInvalidated.current = true;
         setTriaging(item.id);
         try {
             const updated = await actFn(item.id, action);
@@ -1619,8 +1668,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
-                                            disabled={pageBusy || triaging !== null}
-                                            title={pageBusy || triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
+                                            disabled={triaging !== null}
+                                            title={triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
@@ -1634,8 +1683,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
-                                            disabled={pageBusy || triaging !== null}
-                                            title={pageBusy || triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
+                                            disabled={triaging !== null}
+                                            title={triaging !== null ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging === item.id}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
                                         >
