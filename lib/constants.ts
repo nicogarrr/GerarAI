@@ -79,6 +79,10 @@ export type NavItem = {
   href: string;
   /** Clave i18n de la etiqueta (messages nav.*); se resuelve con t() en el componente. */
   labelKey: TranslationKey;
+  /** Etiqueta corta para la barra inferior movil (celdas de ~64-72 px):
+   *  «Investigacion» se truncaba con ellipsis; el nombre completo sigue
+   *  en labelKey para aria-label, lateral y migas. */
+  shortLabelKey?: TranslationKey;
   icon: LucideIcon;
   /**
    * Hub primario (una de las entradas de NAV_SECTIONS) al que pertenece la
@@ -426,7 +430,7 @@ export const ROUTE_CATALOG: NavSection[] = [
 export const MOBILE_TAB_ITEMS: NavItem[] = [
   { href: '/inicio', labelKey: 'nav.items.inicio', icon: Home },
   { href: '/discover', labelKey: 'nav.items.discover', icon: Filter },
-  { href: '/research', labelKey: 'nav.research', icon: FileSearch },
+  { href: '/research', labelKey: 'nav.research', shortLabelKey: 'nav.researchShort', icon: FileSearch },
   { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star },
   { href: '/portfolio', labelKey: 'nav.portfolio', icon: Briefcase },
 ];
