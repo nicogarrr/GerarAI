@@ -414,3 +414,31 @@ def test_material_review_with_unreadable_link_has_no_invented_url(db):
     assert (counts.open, counts.critical, counts.high) == (1, 0, 1)
     item, = alert_inbox(db=db).items
     assert item.source_url is None and item.metadata["source_name"] == "Reuters"
+
+
+def test_suceso_con_url_no_crea_critica_ni_alta():
+    rows = triage([
+        _row(1, alert_type="tracked_news",
+             headline="Man killed in crash near Brookfield",
+             source_url="https://example.com/crash"),
+        _row(2, company_id=2, alert_type="tracked_news", severity="high",
+             headline="Tragedia en la carretera: dos víctimas",
+             source_url="https://example.com/tragedia"),
+        # La muerte de un directivo sí puede ser crítica con fuente.
+        _row(3, company_id=3, alert_type="tracked_news",
+             headline="Brookfield CEO dies at 70",
+             source_url="https://example.com/ceo"),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    assert by_id == {1: "medium", 2: "medium", 3: "critical"}
+
+
+def test_critica_exige_url_del_hecho_no_portada():
+    rows = triage([
+        _row(1, source_url="https://reuters.com/"),
+        _row(2, company_id=2, source_url="http://localhost:8000/noticia"),
+        _row(3, company_id=3, source_url="https://reuters.com/markets/bn-dividendo"),
+    ], NOW)
+    by_id = {r.id: r.effective_severity for r in rows}
+    # Portada/host local: fuente declarada, no verificable del hecho.
+    assert by_id == {1: "high", 2: "high", 3: "critical"}
