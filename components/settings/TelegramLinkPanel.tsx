@@ -334,7 +334,7 @@ export default function TelegramLinkPanel() {
 
     return (
         <section {...regionProps} className="space-y-4">
-            <p className="text-sm text-gray-300">{t('settings.telegram.intro')}</p>
+            {phase === 'confirmed' ? null : <p className="text-sm text-gray-300">{t('settings.telegram.intro')}</p>}
             {phase === 'idle' || phase === 'expired' ? (
                 <div className="space-y-3">
                     {phase === 'expired' ? (
@@ -359,7 +359,7 @@ export default function TelegramLinkPanel() {
             {link && (phase === 'waiting' || phase === 'ready') ? (
                 <div className="space-y-3 rounded-lg border border-gray-700/60 bg-gray-900/40 p-3">
                     <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-gray-400">
+                        <p className="text-sm font-medium uppercase tracking-wide text-gray-400">
                             {t('settings.telegram.commandTitle')}
                         </p>
                         <code className="mt-1 block break-all rounded bg-gray-950 px-3 py-2 text-sm text-gray-100">
@@ -395,7 +395,7 @@ export default function TelegramLinkPanel() {
                             </span>
                         )}
                     </div>
-                    <p className="text-xs text-gray-400">
+                    <p className="text-sm text-gray-400">
                         {t('settings.telegram.expiresAt', {
                             time: fmt.formatUserDateTime(link.expires_at, { hour: '2-digit', minute: '2-digit' }),
                         })}
@@ -432,7 +432,7 @@ export default function TelegramLinkPanel() {
                                 </h3>
                                 <button
                                     aria-busy={starting}
-                                    className="min-h-11 rounded border border-gray-600 px-3 text-xs text-gray-300 hover:text-white disabled:opacity-50"
+                                    className="min-h-11 rounded border border-gray-600 px-3 text-sm text-gray-300 hover:text-white disabled:opacity-50"
                                     disabled={starting}
                                     onClick={() => void start()}
                                     type="button"
@@ -466,26 +466,26 @@ export default function TelegramLinkPanel() {
                             <div className="space-y-2 border-t border-gray-700/60 pt-3">
                                 <h4 className="text-sm font-medium text-gray-200">{t('settings.telegram.quietTitle')}</h4>
                                 <div className="flex flex-wrap items-end gap-3">
-                                    <label className="text-xs text-gray-300">
+                                    <label className="text-sm text-gray-300">
                                         {t('settings.telegram.quietStart')}
                                         <input type="time" value={quietStart} onChange={(e) => setQuietStart(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
-                                    <label className="text-xs text-gray-300">
+                                    <label className="text-sm text-gray-300">
                                         {t('settings.telegram.quietEnd')}
                                         <input type="time" value={quietEnd} onChange={(e) => setQuietEnd(e.target.value)} className="mt-1 block min-h-11 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
-                                    <label className="text-xs text-gray-300">
+                                    <label className="text-sm text-gray-300">
                                         {t('settings.telegram.maxPerHour')}
                                         <input type="number" min={1} max={200} value={maxPerHour} onChange={(e) => setMaxPerHour(Number(e.target.value))} className="mt-1 block min-h-11 w-24 rounded border border-gray-600 bg-transparent px-2 text-base sm:text-sm" />
                                     </label>
-                                    <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-teal-600 px-3 text-xs text-teal-300">
+                                    <button type="button" onClick={() => void savePreferences()} className="min-h-11 rounded border border-teal-600 px-3 text-sm text-teal-300">
                                         {t('settings.telegram.quietSave')}
                                     </button>
                                 </div>
-                                {!quietStart && !quietEnd ? <p className="text-xs text-gray-400">{t('settings.telegram.quietOff')}</p> : null}
-                                {prefsMsg ? <p className="text-xs text-gray-300" role="status">{prefsMsg}</p> : null}
+                                {!quietStart && !quietEnd ? <p className="text-sm text-gray-400">{t('settings.telegram.quietOff')}</p> : null}
+                                {prefsMsg ? <p className="text-sm text-gray-300" role="status">{prefsMsg}</p> : null}
                             </div>
-                            <button type="button" disabled={unlinking} onClick={() => void unlink()} className="min-h-11 rounded border border-red-800 px-3 text-xs text-red-300 disabled:opacity-50">
+                            <button type="button" disabled={unlinking} onClick={() => void unlink()} className="min-h-11 rounded border border-red-800 px-3 text-sm text-red-300 disabled:opacity-50">
                                 {unlinking ? t('settings.telegram.unlinking') : t('settings.telegram.unlink')}
                             </button>
                         </div>
