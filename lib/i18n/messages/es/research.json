@@ -88,7 +88,9 @@
     "hubShowRest": "Ver tus foros sin debate todavía ({count})",
     "hubQuietTitle": "Todavía no hay debate en la comunidad",
     "hubQuietHint": "Los foros viven en la ficha de cada empresa. Busca una empresa arriba o abre una de tus seguidas y escribe el primer comentario: tu tesis, una fuente o una pregunta. Cuando haya debate, aquí verás primero los foros con actividad.",
-    "hubQuietFollowedTitle": "Foros de tus seguidas"
+    "hubQuietFollowedTitle": "Foros de tus seguidas",
+    "hubQuietOwnedTitle": "Foros de empresas que ya tienes en cartera",
+    "hubQuietSteps": "Para empezar: elige una empresa de abajo, entra en su foro y escribe tu primera pregunta o tu tesis. No necesitas saber de bolsa para preguntar."
   },
   "community": {
     "me": "Tu reputación",
