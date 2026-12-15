@@ -39,6 +39,9 @@ function useCompareSource<T>(symbolsKey: string, load: (symbols: string[]) => Pr
     const [result, setResult] = useState<SourceResult<T> | null>(null);
     const [attempt, setAttempt] = useState(0);
     const key = `${attempt}:${symbolsKey}`;
+    // Descarta el último resultado al salir de su selección. Si se vuelve a
+    // ella antes de que termine otra consulta, no debe reaparecer como vigente.
+    if (result && result.key !== key) setResult(null);
     useEffect(() => {
         if (!symbolsKey) return;
         let active = true;
