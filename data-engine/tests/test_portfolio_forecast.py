@@ -548,3 +548,47 @@ def test_forecast_excludes_held_position_with_its_real_reason(db_session):
     assert excluded["HELD"]["weight"] is None
     assert all(p["ticker"] != "HELD" for p in result["positions"])
 
+
+def test_forecast_base_fuera_de_banda_excluye_la_posicion(db_session):
+    """Base a 27x el precio: fuera de la previsión, con motivo declarado."""
+    aaa = _company(db_session, "AAA")
+    bbb = _company(db_session, "BBB")
+    _position(db_session, aaa, price=100, value=5000)
+    _position(db_session, bbb, price=100, value=5000)
+    _thesis(
+        db_session, aaa, version=1, status="published",
+        bear=2000, base=2700, bull=3000,
+        probs={"bear": 0.2, "base": 0.6, "bull": 0.2},
+    )
+    _thesis(
+        db_session, bbb, version=1, status="published",
+        bear=80, base=150, bull=200,
+        probs={"bear": 0.2, "base": 0.6, "bull": 0.2},
+    )
+    db_session.commit()
+
+    result = portfolio_forecast(db=db_session)
+
+    assert [item["ticker"] for item in result["positions"]] == ["BBB"]
+    excluded = {item["ticker"]: item for item in result["excluded"]}
+    assert excluded["AAA"]["reason_code"] == "outside_plausibility_band"
+    assert result["portfolio"]["covered_weight"] == pytest.approx(0.5)
+
+
+def test_forecast_escenario_lateral_extremo_se_descarta_sin_renormalizar(db_session):
+    """Bull a 27x se descarta solo él; su masa queda visible como parcial."""
+    aaa = _company(db_session, "AAA")
+    _position(db_session, aaa, price=100, value=1000)
+    _thesis(
+        db_session, aaa, version=1, status="published",
+        bear=80, base=150, bull=2700,
+        probs={"bear": 0.2, "base": 0.6, "bull": 0.2},
+    )
+    db_session.commit()
+
+    result = portfolio_forecast(db=db_session)
+
+    item = result["positions"][0]
+    assert set(item["cagr"]) == {"bear", "base"}
+    assert item["expected_cagr"] is None
+    assert item["probability_mass"] == pytest.approx(0.8)
