@@ -190,3 +190,36 @@ def test_dividendo_por_accion_sobre_acciones_que_lo_cobran():
     # Flujo 100: 50 de dividendo entre las 100 acciones que lo cobran.
     assert row.dividends == pytest.approx(50.0)
     assert row.dividend_per_share == pytest.approx(0.5)
+
+
+def _resultados_tir():
+    sp = _numantia_erf()
+    return {k: E.evaluate(sp, _drivers(organic_growth=g))
+            for k, g in (("bear", 0.0), ("base", 0.05), ("bull", 0.10))}
+
+
+def test_tir_ponderada_exige_que_las_probabilidades_sumen_uno():
+    # Misma validación suma-1 que el ponderado por escenarios: un reparto
+    # que suma 0,3 no devuelve una TIR escalada en silencio.
+    resultados = _resultados_tir()
+    with pytest.raises(ValueError, match="suman 0.3"):
+        E.weighted(resultados, {"bear": 0.1, "base": 0.1, "bull": 0.1}, 5)
+    with pytest.raises(ValueError, match=r"fuera de \[0, 1\]"):
+        E.weighted(resultados, {"bear": -0.1, "base": 0.6, "bull": 0.5}, 5)
+    with pytest.raises(ValueError, match="!= escenarios"):
+        E.weighted(resultados, {"bear": 0.5, "base": 0.5}, 5)
+    ponderada = E.weighted(resultados, {"bear": 0.25, "base": 0.5, "bull": 0.25}, 5)
+    assert ponderada == pytest.approx(
+        0.25 * resultados["bear"][5].irr
+        + 0.5 * resultados["base"][5].irr
+        + 0.25 * resultados["bull"][5].irr
+    )
+
+
+def test_juegos_de_probabilidades_suman_uno_y_no_se_mutan():
+    for clave in R.PROBABILITY_SETS:
+        nombre, probs = R.probabilities(clave)
+        assert nombre == clave
+        assert sum(probs.values()) == pytest.approx(1.0)
+        probs["bear"] = 0.99  # copia: el juego pre-registrado queda intacto
+        assert R.PROBABILITY_SETS[clave]["bear"] != 0.99

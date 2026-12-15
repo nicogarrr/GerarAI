@@ -952,7 +952,7 @@ class StandardDCFEngine(ValuationEngine):
                     if own_history and any(own_history.values())
                     else {}
                 ),
-                "probability_method": "source_confidence_plus_company_financials",
+                "probability_method": "source_confidence_symmetric_tails",
                 "evidence_confidence": evidence_confidence,
                 "evidence_confidence_inputs": sorted(confidence_metrics),
                 **(

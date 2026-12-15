@@ -37,19 +37,24 @@ def test_riesgo_de_financiacion_castiga_al_base():
     assert probs["base"] == pytest.approx(0.56)
 
 
-def test_senal_positiva_inclina_el_reparto_hacia_bull():
-    al_alza = evidence_weighted_probabilities(evidence_confidence=0.5, directional_signal=1.0)
-    a_la_baja = evidence_weighted_probabilities(evidence_confidence=0.5, directional_signal=-1.0)
-    assert al_alza["bull"] > al_alza["bear"]
-    assert a_la_baja["bear"] > a_la_baja["bull"]
+def test_sin_riesgo_bajista_las_colas_son_simetricas():
+    # Sin inclinación direccional por nivel: el crecimiento/margen ya está
+    # en el valor de cada escenario, no también en su probabilidad.
+    probs = evidence_weighted_probabilities(evidence_confidence=0.5)
+    assert probs["bear"] == pytest.approx(probs["bull"])
+
+
+def test_riesgo_bajista_si_inclina_hacia_bear():
+    probs = evidence_weighted_probabilities(evidence_confidence=0.5, downside_risk=1.0)
+    assert probs["bear"] > probs["bull"]
 
 
 def test_entradas_fuera_de_rango_se_recortan():
     extremo = evidence_weighted_probabilities(
-        evidence_confidence=99.0, directional_signal=-99.0, downside_risk=99.0
+        evidence_confidence=99.0, downside_risk=99.0
     )
     recortado = evidence_weighted_probabilities(
-        evidence_confidence=1.0, directional_signal=-1.0, downside_risk=1.0
+        evidence_confidence=1.0, downside_risk=1.0
     )
     assert extremo == pytest.approx(recortado)
 
@@ -59,29 +64,27 @@ def test_base_nunca_baja_del_suelo_documentado():
     assert probs["base"] == pytest.approx(0.40)  # suelo 0.40
 
 
-def test_reparto_del_tail_respeta_los_limites_de_upside():
-    # upside_share clampado a [0.25, 0.75]: con signal -1 y risk 1 -> 0.25.
+def test_reparto_del_tail_con_riesgo_maximo():
+    # upside_share = 0,50 - 0,20 = 0,30 con riesgo bajista máximo.
     probs = evidence_weighted_probabilities(
-        evidence_confidence=0.0, directional_signal=-1.0, downside_risk=1.0
+        evidence_confidence=0.0, downside_risk=1.0
     )
     tail = 1.0 - probs["base"]
-    assert probs["bull"] == pytest.approx(tail * 0.25)
-    assert probs["bear"] == pytest.approx(tail * 0.75)
+    assert probs["bull"] == pytest.approx(tail * 0.30)
+    assert probs["bear"] == pytest.approx(tail * 0.70)
 
 
 def test_nunca_probabilidades_negativas_en_todo_el_dominio():
     for confidence in (-1.0, 0.0, 0.5, 1.0, 2.0):
-        for signal in (-2.0, -0.5, 0.0, 0.7, 3.0):
-            for risk in (-1.0, 0.0, 0.5, 1.0, 5.0):
-                probs = evidence_weighted_probabilities(
-                    evidence_confidence=confidence,
-                    directional_signal=signal,
-                    downside_risk=risk,
-                )
-                assert sum(probs.values()) == pytest.approx(1.0)
-                assert all(value >= 0.0 for value in probs.values())
-                assert all(math.isfinite(value) for value in probs.values())
-                assert 0.40 <= probs["base"] <= 0.68
+        for risk in (-1.0, 0.0, 0.5, 1.0, 5.0):
+            probs = evidence_weighted_probabilities(
+                evidence_confidence=confidence,
+                downside_risk=risk,
+            )
+            assert sum(probs.values()) == pytest.approx(1.0)
+            assert all(value >= 0.0 for value in probs.values())
+            assert all(math.isfinite(value) for value in probs.values())
+            assert 0.40 <= probs["base"] <= 0.68
 
 
 # ---------------- mechanical_dcf_scenarios ----------------
@@ -114,9 +117,17 @@ def test_probabilidades_mecanicas_suman_uno():
     scenarios = mechanical_dcf_scenarios(0.10, 0.20, 0.10, 0.02, 0.5)
     assert sum(s.probability for s in scenarios) == pytest.approx(1.0)
     assert all(s.probability > 0 for s in scenarios)
-    # direction = (0.10-0.10)*3 + (0.20-0.10)*2 = 0.20 -> sesgo alcista.
+    # Colas simétricas: ni el nivel de crecimiento ni el de margen inclinan.
     assert [s.probability for s in scenarios] == pytest.approx(
-        [0.2208, 0.52, 0.2592]
+        [0.24, 0.52, 0.24]
+    )
+
+
+def test_probabilidades_mecanicas_no_dependen_del_nivel():
+    alta = mechanical_dcf_scenarios(0.40, 0.45, 0.08, 0.02, 0.5)
+    baja = mechanical_dcf_scenarios(-0.05, 0.01, 0.14, 0.02, 0.5)
+    assert [s.probability for s in alta] == pytest.approx(
+        [s.probability for s in baja]
     )
 
 

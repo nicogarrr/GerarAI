@@ -258,7 +258,6 @@ class CommodityCycleEngine(ValuationEngine):
         operating_spread = (base_price - float(cost_fact.value)) / max(abs(base_price), 1e-9)
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=evidence_confidence,
-            directional_signal=operating_spread,
             downside_risk=max(0.0, -operating_spread),
         )
         weighted = probability_weighted_value(
@@ -349,7 +348,7 @@ class CommodityCycleEngine(ValuationEngine):
                 },
                 "commodity_sensitivity": grid,
                 "probabilities": probabilities,
-                "probability_method": "source_confidence_plus_operating_spread",
+                "probability_method": "source_confidence_symmetric_tails",
                 "evidence_confidence": evidence_confidence,
                 "weighted": weighted["trace"],
             },

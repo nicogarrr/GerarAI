@@ -874,7 +874,7 @@ class LongTermModelService:
             },
             "scenario_configuration": {
                 "names": [name for name, _ in scenario_specs],
-                "probability_method": "company_evidence_confidence_and_growth_skew",
+                "probability_method": "company_evidence_confidence_symmetric_tails",
                 "driver_scenario_shift": {"bear": -0.02, "base": 0.0, "bull": 0.02},
             },
             "funding_policy": {
@@ -1728,7 +1728,10 @@ class LongTermModelService:
         )
         base_probability = max(0.38, min(0.68, 0.38 + evidence_confidence * 0.30))
         remaining = 1.0 - base_probability
-        upside_share = max(0.35, min(0.65, 0.50 + growth * 0.75))
+        # Sin inclinación por nivel de crecimiento: ya está en el valor de
+        # cada escenario; las colas se reparten a partes iguales salvo
+        # riesgo bajista declarado (drivers obligatorios ausentes).
+        upside_share = 0.50
         if missing_mandatory_drivers:
             base_probability = max(0.34, base_probability - 0.10)
             remaining = 1.0 - base_probability
@@ -1736,7 +1739,7 @@ class LongTermModelService:
         bull_probability = remaining * upside_share
         bear_probability = remaining - bull_probability
         probability_basis = {
-            "method": "company_evidence_confidence_and_growth_skew",
+            "method": "company_evidence_confidence_symmetric_tails",
             "evidence_confidence": evidence_confidence,
             "historical_growth": growth,
             "framework": framework.key,

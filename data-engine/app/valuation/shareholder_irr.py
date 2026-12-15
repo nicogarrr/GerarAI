@@ -300,7 +300,22 @@ def sensitivity(sp: StartingPoint, d: Drivers, growths: Sequence[float], multipl
 
 def weighted(results: Mapping[str, Mapping[int, HorizonResult]], probabilities: Mapping[str, float], n: int
              ) -> float | None:
-    """TIR ponderada por probabilidad (media ponderada de las TIR, como en las tesis de referencia)."""
+    """TIR ponderada por probabilidad (media ponderada de las TIR, como en las tesis de referencia).
+
+    Misma validación suma-1 que el ponderado por escenarios
+    (``guardrails.probability_sum_issue``): un reparto que no suma 1, con
+    claves que no son los escenarios calculados o fuera de [0, 1] es
+    ``ValueError``, no una TIR escalada en silencio.
+    """
+    from app.valuation.guardrails import probability_sum_issue
+
+    if set(probabilities) != set(results):
+        raise ValueError(
+            f"probabilidades {sorted(probabilities)} != escenarios {sorted(results)}"
+        )
+    issue = probability_sum_issue(probabilities.values())
+    if issue is not None:
+        raise ValueError(issue)
     total = 0.0
     for key, p in probabilities.items():
         value = results[key][n].irr

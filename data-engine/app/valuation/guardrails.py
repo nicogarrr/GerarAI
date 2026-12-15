@@ -39,7 +39,7 @@ tratan como «esto es firme».
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 #: Potencial (valor/precio - 1) por encima del cual la valoración exige
@@ -68,6 +68,36 @@ def _finite(value: Any) -> float | None:
     return float(value) if math.isfinite(value) else None
 
 
+def probability_sum_issue(
+    values: Iterable[Any],
+    *,
+    tolerance: float = PROBABILITY_SUM_TOLERANCE,
+) -> str | None:
+    """Única validación de «las probabilidades suman 1» del motor.
+
+    La usan el ponderado por escenarios, los guardarraíles de publicación
+    y la TIR ponderada del accionista: antes cada sitio tenía su criterio
+    (la TIR ni siquiera validaba: un reparto que sumaba 0,3 devolvía una
+    TIR ponderada escalada en silencio). Cada probabilidad debe ser finita
+    y estar en [0, 1]; la suma, en 1 ± ``tolerance`` (solo redondeo).
+    Devuelve el motivo o ``None`` si el reparto es utilizable.
+    """
+    probs = list(values)
+    if not probs:
+        return "sin probabilidades de escenario"
+    for value in probs:
+        number = _finite(value)
+        if number is None or not 0.0 <= number <= 1.0:
+            return f"probabilidades fuera de [0, 1]: {value!r}"
+    total = sum(float(value) for value in probs)
+    if abs(total - 1.0) > tolerance:
+        return (
+            f"las probabilidades suman {total:.4g}, no 1 "
+            f"(±{tolerance:g} de tolerancia de redondeo)"
+        )
+    return None
+
+
 def scenario_probabilities_issue(
     probabilities: Mapping[str, Any] | None,
 ) -> str | None:
@@ -92,13 +122,7 @@ def scenario_probabilities_issue(
     if out_of_range:
         detail = ", ".join(f"{key}={raw[key]:.4g}" for key in out_of_range)
         return f"probabilidades fuera de [0, 1]: {detail}"
-    total = sum(raw[key] or 0.0 for key in SCENARIO_KEYS)
-    if abs(total - 1.0) > PROBABILITY_SUM_TOLERANCE:
-        return (
-            f"las probabilidades suman {total:.4g}, no 1 "
-            f"(±{PROBABILITY_SUM_TOLERANCE:g} de tolerancia de redondeo)"
-        )
-    return None
+    return probability_sum_issue(raw[key] for key in SCENARIO_KEYS)
 
 
 def normalize_probabilities(

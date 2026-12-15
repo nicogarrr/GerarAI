@@ -25,7 +25,10 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
     if not scenarios:
         raise ValueError("at least one scenario is required")
 
-    from app.valuation.guardrails import PROBABILITY_SUM_TOLERANCE
+    from app.valuation.guardrails import (
+        PROBABILITY_SUM_TOLERANCE,
+        probability_sum_issue,
+    )
 
     for scenario in scenarios:
         probability = scenario.probability
@@ -40,7 +43,7 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
                 "is outside [0, 1]"
             )
     probability_sum = sum(s.probability for s in scenarios)
-    if abs(probability_sum - 1.0) > PROBABILITY_SUM_TOLERANCE:
+    if probability_sum_issue(s.probability for s in scenarios) is not None:
         raise ValueError(
             f"scenario probabilities sum to {probability_sum:.4g}, not 1 "
             f"(±{PROBABILITY_SUM_TOLERANCE:g} rounding tolerance); "
@@ -81,18 +84,22 @@ def probabilities_foot_to_expected(
     expected_value = _finite(expected)
     if expected_value is None:
         return False
+    from app.valuation.guardrails import probability_sum_issue
+
+    probs = [_finite(probabilities.get(name)) for name in _SCENARIO_ORDER]
+    # Misma validación suma-1 que el resto del motor: un reparto que suma
+    # 0,3 no «cuadra» renormalizándolo en silencio.
+    if probability_sum_issue(probs) is not None:
+        return False
     weighted = 0.0
-    total = 0.0
-    for name in _SCENARIO_ORDER:
-        probability = _finite(probabilities.get(name))
+    for probability, name in zip(probs, _SCENARIO_ORDER, strict=True):
         value = _finite(values.get(name))
-        if probability is None or value is None or not 0.0 <= probability <= 1.0:
+        if probability is None or value is None:
             return False
         weighted += probability * value
-        total += probability
-    if total <= 0:
-        return False
-    weighted /= total
+    # Solo se renormaliza el redondeo ya validado (suma en 1 ± tolerancia),
+    # igual que probability_weighted_value.
+    weighted /= sum(p for p in probs if p is not None)
     return abs(weighted - expected_value) <= max(abs(expected_value) * tolerance, 0.05)
 
 

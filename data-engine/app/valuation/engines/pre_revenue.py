@@ -248,7 +248,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
             }
 
         probabilities = evidence_weighted_probabilities(
-            evidence_confidence=0.0, directional_signal=0.0, downside_risk=0.0
+            evidence_confidence=0.0, downside_risk=0.0
         )
         weighted = probability_weighted_value(
             [Scenario(name, probabilities[name], v) for name, v in scenario_values.items() if v is not None]
@@ -690,7 +690,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
                     else []
                 ),
                 "scenario_style": "causal_speculative",
-                "probability_method": "source_confidence_plus_growth_and_funding_risk",
+                "probability_method": "source_confidence_plus_funding_risk",
                 "evidence_confidence": evidence_confidence,
                 "fact_ids": snapshot.fact_ids(),
                 "periods": snapshot.periods(),
@@ -1015,7 +1015,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
                 "net_debt": net_debt,
                 "net_debt_source": "missing_assumed_zero" if net_debt_missing else "financial_facts",
                 "scenario_style": "causal_speculative_indicative",
-                "probability_method": "source_confidence_plus_growth_and_funding_risk",
+                "probability_method": "source_confidence_plus_funding_risk",
                 "fact_ids": snapshot.fact_ids(),
                 "periods": snapshot.periods(),
                 "assumed": {
