@@ -15,7 +15,9 @@ const fichaEs = JSON.parse(source('lib/i18n/messages/es/research.json')).ficha;
 void test('la vista de valoración separa notPublishable antes de pintar números', () => {
   const page = source('app/(root)/research/[ticker]/page.tsx');
   const view = page.slice(page.indexOf('function ValuationView'), page.indexOf('function MarketOpportunityView'));
-  assert.ok(view.includes("valuation.status !== 'ok' || valuation.publishable === false"), 'debe detectar estado no publicable');
+  // Forma vigente: el corte vive en el helper valuationIsPublishable
+  // (coverage-state.ts; publishable===false o status bloqueado duro).
+  assert.ok(view.includes("!valuationIsPublishable(valuation.status, valuation.publishable)"), 'debe detectar estado no publicable');
   assert.ok(view.includes('publication_blockers'), 'debe leer los bloqueos del trace');
   const warnAt = view.indexOf("t('research.ficha.engineGuidanceTitle')");
   assert.ok(fichaEs.engineGuidanceTitle.includes('no precio objetivo'), 'ES conserva el literal');

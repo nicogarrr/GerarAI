@@ -2,6 +2,9 @@
  * Guardas de la capa de UI: separadores es-ES, tabs móviles y etiquetas visibles.
  * Ejecución: node --experimental-strip-types --test scripts/ui-format-guard.test.ts
  */
+// Los importes esperados van con ESPACIO NORMAL: formatMoney/formatPercent
+// pasan por visibleIntlSpaces (#9200), que convierte el NBSP de Intl a propósito.
+
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -31,14 +34,14 @@ describe('formato numérico es-ES', () => {
   });
 
   it('formatMarketCapUsd: dólares en es-ES con la escala fija, sin cambiar el importe', () => {
-    assert.equal(formatMarketCapUsd(4869930000000), '4,87 billones\u00a0US$');
-    assert.equal(formatMarketCapUsd(404010000000), '404,01 mil M\u00a0US$');
-    assert.equal(formatMarketCapUsd(9447000000), '9,45 mil M\u00a0US$');
-    assert.equal(formatMarketCapUsd(9447000), '9,45 M\u00a0US$');
-    assert.equal(formatMarketCapUsd(4870000000), '4,87 mil M\u00a0US$');
-    assert.equal(formatMarketCapUsd(1250), '1,25\u00a0mil\u00a0US$');
-    assert.equal(formatMarketCapUsd(0), '0\u00a0US$');
-    assert.equal(formatMarketCapUsd(-4870000000), '-4,87 mil M\u00a0US$');
+    assert.equal(formatMarketCapUsd(4869930000000), '4,87 billones US$');
+    assert.equal(formatMarketCapUsd(404010000000), '404,01 mil M US$');
+    assert.equal(formatMarketCapUsd(9447000000), '9,45 mil M US$');
+    assert.equal(formatMarketCapUsd(9447000), '9,45 M US$');
+    assert.equal(formatMarketCapUsd(4870000000), '4,87 mil M US$');
+    assert.equal(formatMarketCapUsd(1250), '1,25 mil US$');
+    assert.equal(formatMarketCapUsd(0), '0 US$');
+    assert.equal(formatMarketCapUsd(-4870000000), '-4,87 mil M US$');
     assert.equal(formatMarketCapUsd(Infinity), 'N/D');
     assert.equal(formatMarketCapUsd(null), 'N/D');
     assert.equal(formatMarketCapUsd('abc'), 'N/D');
@@ -56,10 +59,10 @@ describe('formato numérico es-ES', () => {
 
   it('usa coma decimal en números, porcentajes e importes', () => {
     assert.equal(formatNumber(-0.8), '-0,8');
-    assert.equal(formatPercent(-0.008, { digits: 2 }), '-0,80\u00a0%');
-    assert.equal(formatMoney(1234.5), '1.234,50\u00a0US$');
-    assert.equal(formatMoney(3127.58, 'EUR'), '3.127,58\u00a0€');
-    assert.equal(formatMoney(1477.2, 'EUR'), '1.477,20\u00a0€');
+    assert.equal(formatPercent(-0.008, { digits: 2 }), '-0,80 %');
+    assert.equal(formatMoney(1234.5), '1.234,50 US$');
+    assert.equal(formatMoney(3127.58, 'EUR'), '3.127,58 €');
+    assert.equal(formatMoney(1477.2, 'EUR'), '1.477,20 €');
   });
 });
 
