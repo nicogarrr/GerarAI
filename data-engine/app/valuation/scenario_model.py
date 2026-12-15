@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
+from decimal import Decimal
 from math import isfinite
 from typing import Any
 
@@ -57,14 +58,57 @@ def probability_weighted_value(scenarios: list[Scenario]) -> dict:
     }
 
 
+def probabilities_foot_to_expected(
+    probabilities: Mapping[str, Any] | None,
+    values: Mapping[str, Any] | None,
+    expected: Any,
+    *,
+    tolerance: float = 0.01,
+) -> bool:
+    """True si Σ p·valor reproduce el esperado (misma corrida, misma tabla).
+
+    Auditoría 2026-12-15 (UBER): la tesis persistía los valores del DCF
+    estándar (40,08/132,25/330,73) con las probabilidades del modelo a
+    largo plazo (28/53/19 %), cuyo ponderado es 144,16, junto al esperado
+    del DCF (160,54, ponderado con SUS probabilidades): +11,4 % sin
+    explicar y tres versiones conviviendo. Unas probabilidades solo se
+    publican junto a unos valores si cuadran con el esperado que los
+    acompaña (tolerancia relativa ``tolerance``, la misma del estándar
+    profesional); si no, son de otro modelo y se omiten, no se mezclan.
+    """
+    if not isinstance(probabilities, Mapping) or not isinstance(values, Mapping):
+        return False
+    expected_value = _finite(expected)
+    if expected_value is None:
+        return False
+    weighted = 0.0
+    total = 0.0
+    for name in _SCENARIO_ORDER:
+        probability = _finite(probabilities.get(name))
+        value = _finite(values.get(name))
+        if probability is None or value is None or not 0.0 <= probability <= 1.0:
+            return False
+        weighted += probability * value
+        total += probability
+    if total <= 0:
+        return False
+    weighted /= total
+    return abs(weighted - expected_value) <= max(abs(expected_value) * tolerance, 0.05)
+
+
 _SCENARIO_ORDER = ("bear", "base", "bull")
 _SCENARIO_LABEL_ES = {"bear": "bajista", "base": "base", "bull": "alcista"}
 
 
 def _finite(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
+    # Decimal incluido: los valores persistidos de la tesis lo son.
+    if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
         return None
-    return float(value) if isfinite(value) else None
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if isfinite(number) else None
 
 
 def build_reconciliation(
