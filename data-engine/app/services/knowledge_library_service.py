@@ -223,6 +223,16 @@ def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
         return False
     if str(meta.get("visibility") or "").strip().lower() == "tenant_private":
         return False
+    # Tesis de pago (precio declarado, cobro preparado): visible en el
+    # feed de Comunidad con resumen y precio, pero el texto completo no
+    # se comparte por Biblioteca/RAG/chat ni se adopta gratis. Sin esto,
+    # compartir desde Biblioteca con precio era leerla y adoptarla gratis
+    # (la vía de Comunidad sí cerraba el paywall).
+    monetization = meta.get("monetization")
+    if isinstance(monetization, dict):
+        price = monetization.get("price_cents")
+        if isinstance(price, int) and price > 0:
+            return False
     if meta.get("public") is not True:
         return False
     raw_license = meta.get("public_license") if isinstance(meta.get("public_license"), str) else meta.get("license")
@@ -333,6 +343,120 @@ def extraction_error_message(exc: Exception) -> str:
 MAX_TENANT_DOCUMENTS = 5_000
 
 
+def _thesis_price_cents(document: KnowledgeDocument) -> int | None:
+    monetization = (document.metadata_ or {}).get("monetization")
+    if isinstance(monetization, dict):
+        price = monetization.get("price_cents")
+        if isinstance(price, int) and price > 0:
+            return price
+    return None
+
+
+def _thesis_summary(db: Session, document: KnowledgeDocument) -> str:
+    """Resumen del feed desde el primer fragmento (sin inventar texto)."""
+    chunk = db.scalar(
+        select(KnowledgeChunk.content).where(
+            KnowledgeChunk.knowledge_document_id == document.id
+        ).order_by(KnowledgeChunk.chunk_index).limit(1)
+        .execution_options(include_all_tenants=True))
+    text = " ".join((chunk or "").split())
+    return text if len(text) <= 280 else text[:279].rstrip() + "…"
+
+
+def _sync_community_publication(
+    db: Session, document: KnowledgeDocument, *,
+    visibility: str, price_cents: int | None,
+    predecessor_id: int | None = None,
+) -> None:
+    """Unifica Biblioteca y Comunidad: una sola tesis, una sola publicación.
+
+    Compartir una tesis propia desde Biblioteca crea/actualiza su
+    publicación de Comunidad (pública o de pago según precio; privada al
+    retirar), y una nueva versión mueve la publicación al documento nuevo.
+    Sin esto había dos sistemas: la de Biblioteca no salía en el feed con
+    comentarios/correcciones y la de Comunidad salía duplicada abajo.
+    Solo actúa con identidad de sesión (usuario + nombre público para
+    publicar); en procesos internos sin sesión no inventa autor.
+    """
+    if document.document_type != "own_thesis":
+        return
+    from app.models.community_thesis import CommunityThesisPublication
+
+    user_id = db.info.get("user_id")
+    username = db.info.get("username")
+    pub_visibility = (
+        "private" if visibility != "community"
+        else "paid" if price_cents else "public"
+    )
+    if not user_id:
+        return
+    document_ids = [document.id]
+    if predecessor_id is not None and predecessor_id != document.id:
+        document_ids.append(predecessor_id)
+    pub = db.scalar(
+        select(CommunityThesisPublication).where(
+            CommunityThesisPublication.document_id.in_(document_ids)
+        ).execution_options(include_all_tenants=True)
+    )
+    if pub is None:
+        if pub_visibility == "private":
+            return
+        if not username:
+            raise ValueError(
+                "Elige un nombre público en Comunidad antes de compartir tu tesis.")
+        pub = CommunityThesisPublication(
+            user_id=str(user_id), author_username=username,
+            document_id=document.id, title=document.title[:400],
+            ticker=document.ticker, summary=_thesis_summary(db, document) if pub_visibility == "public" else "",
+            visibility=pub_visibility,
+            price_cents=price_cents if pub_visibility == "paid" else None,
+            paywall_status="prepared_no_charge",
+            version=upload_meta(document).get("version") or 1,
+            published_at=datetime.now(UTC),
+        )
+        db.add(pub)
+        return
+    # Solo el autor mueve su publicación; un documento adoptado/forkeado
+    # de otro no secuestra la publicación original.
+    if pub.user_id != str(user_id):
+        return
+    pub.document_id = document.id
+    if not pub.summary and pub_visibility == "public":
+        pub.summary = _thesis_summary(db, document)
+    pub.title = document.title[:400]
+    pub.ticker = document.ticker
+    pub.author_username = username or pub.author_username
+    pub.visibility = pub_visibility
+    pub.price_cents = price_cents if pub_visibility == "paid" else None
+    version = upload_meta(document).get("version")
+    if isinstance(version, int) and version > pub.version:
+        pub.version = version
+    if pub_visibility != "private" and pub.published_at is None:
+        pub.published_at = datetime.now(UTC)
+
+
+def _review_corrections_chunk(source: KnowledgeDocument) -> str | None:
+    """Hallazgos de la revisión del Cerebro como fragmento de la copia.
+
+    Adoptar/sincronizar sin ellos dejaba al Cerebro del adoptante
+    repitiendo el error ya corregido (la vía de Comunidad ya los viaja).
+    """
+    review = (source.metadata_ or {}).get("review")
+    findings = review.get("findings") if isinstance(review, dict) else None
+    if not isinstance(findings, list) or not findings:
+        return None
+    lines = ["Correcciones del Cerebro sobre esta tesis adoptada:"]
+    for finding in findings:
+        if not isinstance(finding, dict) or not finding.get("message"):
+            continue
+        line = f"- {finding['message']}"
+        source_info = finding.get("source")
+        if isinstance(source_info, dict) and source_info.get("url"):
+            line += f" Fuente: {source_info['url']}"
+        lines.append(line)
+    return "\n".join(lines) if len(lines) > 1 else None
+
+
 class KnowledgeLibraryService:
     def __init__(self, provider: LLMProvider | None = None) -> None:
         self.provider = provider or create_background_llm_provider()
@@ -401,6 +525,7 @@ class KnowledgeLibraryService:
         extra_metadata: dict[str, Any] | None = None,
         version_of_document_id: int | None = None,
         visibility: str = "tenant_private",
+        price_cents: int | None = None,
     ) -> dict[str, Any]:
         normalized_ticker = normalize_knowledge_ticker(ticker)
         if not content:
@@ -419,6 +544,11 @@ class KnowledgeLibraryService:
             # Solo la tesis PROPIA se comparte: un libro o carta de terceros
             # subido por un usuario no se redistribuye a la comunidad.
             raise ValueError("Solo una tesis propia puede compartirse con la comunidad")
+        if price_cents is not None and not (0 < price_cents <= 100_000):
+            raise ValueError("El precio declarado no es valido")
+        if visibility == "community" and not db.info.get("username"):
+            raise ValueError(
+                "Elige un nombre público en Comunidad antes de compartir tu tesis.")
         # Versionado tipo repo: version explicita (version_of_document_id,
         # solo documentos del propio tenant) o automatica al re-subir el
         # mismo titulo+tipo+ticker. La version anterior se conserva; el
@@ -466,6 +596,11 @@ class KnowledgeLibraryService:
             # suscriptores reciban la actualizacion (salvo vuelta a privada
             # explicita desde la UI de visibilidad despues de subir).
             visibility = "community"
+            if price_cents is None:
+                # El precio también se hereda: sin esto la v2 de una tesis
+                # de pago nacía gratis y los suscriptores la sincronizaban
+                # sin pasar por el paywall preparado.
+                price_cents = _thesis_price_cents(predecessor)
 
         checksum = hashlib.sha256(content).hexdigest()
         duplicate = db.scalar(
@@ -476,6 +611,11 @@ class KnowledgeLibraryService:
         )
         if duplicate:
             dup_upload = upload_meta(duplicate)
+            if document_visibility(duplicate) == "community" and not (extra_metadata or {}).get("community_thesis"):
+                _sync_community_publication(
+                    db, duplicate, visibility="community",
+                    price_cents=_thesis_price_cents(duplicate))
+                db.commit()
             return {
                 "status": "duplicate",
                 "knowledge_document_id": duplicate.id,
@@ -540,6 +680,11 @@ class KnowledgeLibraryService:
                 # pasa a comunidad con el opt-in explicito de tesis propia.
                 "visibility": visibility,
                 **({"public": True, "public_license": "Tesis propia compartida por su autor en la comunidad GerarAI"} if visibility == "community" else {}),
+                **({"monetization": {
+                    "price_cents": price_cents, "currency": "EUR",
+                    "paid_flag_enabled": paid_theses_enabled(),
+                    "status": "preparado_sin_cobro" if price_cents else "gratis",
+                }} if visibility == "community" else {}),
                 **(extra_metadata or {}),
             },
         )
@@ -622,6 +767,10 @@ class KnowledgeLibraryService:
                     metadata_=payload["metadata"],
                 )
             )
+        if visibility == "community" and not (extra_metadata or {}).get("community_thesis"):
+            _sync_community_publication(
+                db, document, visibility=visibility, price_cents=price_cents,
+                predecessor_id=predecessor_id)
         db.commit()
         db.refresh(document)
         vector_index = {"status": "disabled", "chunks_indexed": 0}
@@ -1766,6 +1915,8 @@ class KnowledgeLibraryService:
         else:
             meta.pop("public", None)
             meta.pop("public_license", None)
+        if visibility != "community":
+            price_cents = None
         meta["monetization"] = {
             "price_cents": price_cents,
             "currency": "EUR",
@@ -1773,6 +1924,8 @@ class KnowledgeLibraryService:
             "status": "preparado_sin_cobro" if price_cents else "gratis",
         }
         document.metadata_ = meta
+        _sync_community_publication(
+            db, document, visibility=visibility, price_cents=price_cents)
         db.commit()
         db.refresh(document)
         freshness = KnowledgeLibraryService._documents_freshness(db, [document])
@@ -1808,11 +1961,28 @@ class KnowledgeLibraryService:
             and upload_meta(row).get("is_latest") is not False
             and row.status == "ready"
         ]
+        # Las que ya tienen publicación de Comunidad salen una sola vez,
+        # en el feed principal (con comentarios, correcciones y sync);
+        # aquí quedan solo las compartidas desde Biblioteca sin publicar
+        # todavía en Comunidad. Antes salían en las dos listas y adoptar
+        # por cada vía creaba dos copias que divergían.
+        from app.models.community_thesis import CommunityThesisPublication
+
+        published_ids = set(db.scalars(
+            select(CommunityThesisPublication.document_id).where(
+                CommunityThesisPublication.document_id.in_(
+                    [row.id for row in rows] or [0])
+            ).execution_options(include_all_tenants=True)).all())
+        rows = [row for row in rows if row.id not in published_ids]
         freshness = KnowledgeLibraryService._documents_freshness(db, rows[:limit], shared=True)
-        return [
-            KnowledgeLibraryService.document_dict(row, shared=True, freshness=freshness)
-            for row in rows[:limit]
-        ]
+        tenant_id = session_tenant_id(db)
+        items = []
+        for row in rows[:limit]:
+            item = KnowledgeLibraryService.document_dict(
+                row, shared=True, freshness=freshness)
+            item["mine"] = row.tenant_id == tenant_id
+            items.append(item)
+        return items
 
     @staticmethod
     def _community_source(db: Session, document_id: int) -> KnowledgeDocument | None:
@@ -1853,6 +2023,20 @@ class KnowledgeLibraryService:
         group = group if isinstance(group, int) else source.id
         source_version = source_upload.get("version")
         source_version = source_version if isinstance(source_version, int) else 1
+        if fork:
+            existing_forks = db.scalars(
+                select(KnowledgeDocument).where(
+                    KnowledgeDocument.metadata_["subscription_group_id"].as_integer() == group,
+                    *tenant_filters(db, KnowledgeDocument),
+                )
+            ).all()
+            for existing in existing_forks:
+                if (existing.metadata_ or {}).get("forked_from"):
+                    return {
+                        "status": "already_forked",
+                        "knowledge_document_id": existing.id,
+                        "version": (existing.metadata_ or {}).get("forked_from", {}).get("version"),
+                    }
         if not fork:
             existing_rows = db.scalars(
                 select(KnowledgeDocument).where(
@@ -1936,6 +2120,19 @@ class KnowledgeLibraryService:
                     "adopted_version": source_version,
                 },
                 metadata_=dict(chunk.metadata_ or {}),
+            ))
+        corrections = _review_corrections_chunk(source)
+        if corrections:
+            db.add(KnowledgeChunk(
+                knowledge_document_id=document.id, chunk_index=len(chunks),
+                content=corrections, section_title="Correcciones del Cerebro",
+                token_count=len(corrections.split()),
+                source_locator={
+                    "knowledge_document_id": document.id,
+                    "adopted_from_document_id": source.id,
+                    "corrections": True,
+                },
+                metadata_={"adopted": True, "corrections": True},
             ))
         db.commit()
         db.refresh(document)
@@ -2026,6 +2223,19 @@ class KnowledgeLibraryService:
                     "adopted_version": update["version"],
                 },
                 metadata_=dict(chunk.metadata_ or {}),
+            ))
+        corrections = _review_corrections_chunk(source)
+        if corrections:
+            db.add(KnowledgeChunk(
+                knowledge_document_id=document.id, chunk_index=len(chunks),
+                content=corrections, section_title="Correcciones del Cerebro",
+                token_count=len(corrections.split()),
+                source_locator={
+                    "knowledge_document_id": document.id,
+                    "adopted_from_document_id": source.id,
+                    "corrections": True,
+                },
+                metadata_={"adopted": True, "corrections": True},
             ))
         meta = dict(document.metadata_ or {})
         adopted = dict(meta.get("adopted_from") or {})
