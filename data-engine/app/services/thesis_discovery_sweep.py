@@ -26,7 +26,7 @@ ese barrido, genérico para cualquier empresa (sin plantilla por ticker):
   hueco buscado y no encontrado se declara en el barrido y no se disfraza
   de hecho, pero tampoco bloquea por sí solo: lo que bloquea es no buscar.
 
-Tras flag apagado por defecto (``THESIS_DISCOVERY_SWEEP_ENABLED``): apagado,
+Tras flag encendido por defecto (``THESIS_DISCOVERY_SWEEP_ENABLED``, 2026-12-15): apagado,
 memo, PDF y prompt del generador son byte a byte los de antes. Encendido,
 enciende la puerta de completitud aunque su flag esté apagado (mismo patrón
 que el estándar profesional), imprime el barrido en el memo, alimenta el
