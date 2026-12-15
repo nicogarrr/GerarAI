@@ -63,7 +63,10 @@
     "reconcileNote": "El margen compara el precio actual con el valor justo; el DCF inverso pregunta qué crecimiento justificaría el precio de mercado usado, con su fecha. Son preguntas distintas: un margen alto no contradice un crecimiento exigido alto.",
     "inferencePending": "Supuestos pendientes de inferir: cuando el modelo vuelva a tener cuota se estimarán desde las fuentes ya ingeridas y quedarán etiquetados como inferidos, con su base y fecha. Nunca se presentan como dato oficial.",
     "marginOutOfBand": "El precio está muy lejos del valor justo (fuera de la banda 0,2x–5x): el margen no se lee como señal. El valor justo y su método quedan a la vista.",
-    "marginNotPublishable": "El valor justo es orientativo (no publicable): se enseña la cifra etiquetada, sin margen ni potencial derivados."
+    "marginNotPublishable": "El valor justo es orientativo (no publicable): se enseña la cifra etiquetada, sin margen ni potencial derivados.",
+    "marginStale": "El valor justo está caducado: se enseña la cifra con su fecha, sin margen actual.",
+    "marginReview": "El precio supera el doble del valor justo: el margen sería ≤-100 % y no se lee como señal; se enseña el múltiplo valor justo/precio para revisarlo.",
+    "marginNotComparable": "Sin cotización comparable en la misma divisa y unidad que el valor justo no hay margen: se enseña la cifra, sin porcentaje derivado."
   },
   "translate": {
     "reason": {
