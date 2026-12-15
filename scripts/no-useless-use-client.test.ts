@@ -348,8 +348,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/portfolio/SavingsProjection.tsx': 'useState, useEffect, jsx-onSubmit, jsx-onChange, jsx-onClick: edición de supuestos y preview asíncrono sin guardar',
   'components/portfolio/HoldingSignals.tsx': 'useState, useEffect',
   'components/portfolio/ImportIBKRButton.tsx': 'useState, useRef, useRouter, jsx-onChange, jsx-onClick, libreria cliente: sonner',
-  'components/portfolio/PortfolioAllocation.tsx': 'dynamic-ssr-false, importa cliente: components/portfolio/PortfolioAllocationChart.tsx',
-  'components/portfolio/PortfolioAllocationChart.tsx': 'libreria cliente: recharts',
+  'components/portfolio/PortfolioAllocation.tsx': 'useT/useFormat en la distribución de la cartera',
   'components/portfolio/PortfolioAtAGlance.tsx':
     "Lo importa components/portfolio/PortfolioTabs.tsx ('use client'): cliente por herencia. Ademas hooks i18n (useT/useFormat) y react use() con Suspense para el tearsheet en streaming.",
   'components/portfolio/PortfolioScores.tsx': 'hooks i18n: useT/useFormat de @/lib/i18n/client',

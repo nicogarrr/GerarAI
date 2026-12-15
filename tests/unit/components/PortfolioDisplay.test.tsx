@@ -9,7 +9,6 @@ vi.mock('next/dynamic', () => ({
 }));
 import PortfolioDataNotice from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
-import { AllocationTooltip } from '@/components/portfolio/AllocationTooltip';
 import { DcaLevelChip, FairValueLine, useHoldingSignals } from '@/components/portfolio/HoldingSignals';
 
 beforeEach(() => vi.clearAllMocks());
@@ -138,35 +137,6 @@ describe('PortfolioAllocation', () => {
         render(<PortfolioAllocation holdings={[]} cash={100} />);
         expect(screen.queryByText('Añade posiciones para ver la distribución')).not.toBeInTheDocument();
         expect(screen.getByText(/ninguna posición tiene valor disponible/)).toBeInTheDocument();
-    });
-});
-
-describe('AllocationTooltip', () => {
-    const slice = (symbol: string): any => ({ symbol, value: 1234.5, percentage: 12.34, gain: -5, gainPercent: -2.5, name: symbol });
-
-    it('inactivo o sin payload: null', () => {
-        expect(AllocationTooltip({ active: false, payload: [{ payload: slice('A') }] })).toBeNull();
-        expect(AllocationTooltip({ active: true, payload: [] })).toBeNull();
-        expect(AllocationTooltip({ active: true })).toBeNull();
-    });
-
-    it('posicion: enlace a su ficha, valor en la moneda base y G/P con signo', () => {
-        render(<>{AllocationTooltip({ active: true, payload: [{ payload: slice('AAPL') }], currency: 'EUR' })}</>);
-        expect(screen.getByRole('link', { name: 'AAPL' })).toHaveAttribute('href', '/research/AAPL');
-        expect(document.body.textContent).toMatch(/1\.?234,50\s?€/);
-        expect(document.body.textContent).toContain('12,3');
-        expect(screen.getByText(/-2,50\s?%/).className).toContain('text-red');
-    });
-
-    it('caja: sin enlace ni G/P', () => {
-        render(<>{AllocationTooltip({ active: true, payload: [{ payload: slice('Caja') }], currency: 'EUR' })}</>);
-        expect(screen.queryByRole('link')).not.toBeInTheDocument();
-        expect(screen.queryByText(/G\/P/)).not.toBeInTheDocument();
-    });
-
-    it('ganancia positiva en verde', () => {
-        render(<>{AllocationTooltip({ active: true, payload: [{ payload: { ...slice('X'), gain: 5, gainPercent: 3 } }], currency: 'EUR' })}</>);
-        expect(screen.getByText(/\+3,00\s?%/).className).toContain('text-green');
     });
 });
 

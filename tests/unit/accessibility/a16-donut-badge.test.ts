@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-// A16 accesibilidad (H8+H10 de A15): el donut de distribución es duplicado
+// A16 accesibilidad (H8+H10 de A15): la barra de distribución es duplicado
 // visual de su leyenda (símbolo y % en texto) y no debe anunciarse al lector
 // de pantalla; el badge «EN» de titulares sin traducir era el único texto a
 // 10px del barrido y sube a text-xs (12px, suelo legible de la app).
@@ -14,14 +14,6 @@ describe('A16: distribución sin ruido y badge EN legible', () => {
         const src = read('components/portfolio/PortfolioAllocation.tsx');
         expect(src).toContain('aria-hidden="true"');
         expect(src).not.toContain('PortfolioAllocationChart');
-    });
-
-    it('el PieChart no deja un focable dentro del aria-hidden', () => {
-        // Recharts 3 activa accessibilityLayer por defecto: SVG con
-        // tabIndex=0 y role=application. Dentro del aria-hidden del donut
-        // eso es un focable oculto al lector (violación aria-hidden-focus).
-        const src = read('components/portfolio/PortfolioAllocationChart.tsx');
-        expect(src).toContain('<PieChart accessibilityLayer={false}>');
     });
 
     it('ningún titular de noticias pinta texto a 10px', () => {

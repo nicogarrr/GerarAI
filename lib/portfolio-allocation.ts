@@ -18,8 +18,7 @@ export type AllocationSliceData = Omit<AllocationHolding, 'value'> & {
     percentage: number;
 };
 
-/** Símbolo reservado de la caja. Ya no es segmento del donut; lo conserva
- *  AllocationTooltip por compatibilidad con datos antiguos. */
+/** Símbolo reservado para datos antiguos. La caja no entra en el reparto. */
 export const CASH_SLICE_SYMBOL = "Caja";
 
 export function buildAllocationSlices(holdings: AllocationHolding[]): AllocationSliceData[] {

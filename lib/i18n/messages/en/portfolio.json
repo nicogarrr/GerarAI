@@ -978,11 +978,6 @@
     "fxCash": "Cash",
     "fxPositions": "Positions"
   },
-  "allocationTooltip": {
-    "value": "Value",
-    "weight": "Weight across positions",
-    "pnl": "P&L"
-  },
   "moves": {
     "title": "Market moves by session",
     "asOf": "Session dated {date} (UTC digest)",

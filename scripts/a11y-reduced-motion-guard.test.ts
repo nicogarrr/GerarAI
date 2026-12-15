@@ -38,7 +38,7 @@ test('a11y: reduced-motion tambien mata transiciones y animaciones no animate-*'
 });
 
 test('a11y: los graficos Recharts no animan con movimiento reducido', () => {
-  for (const file of ['components/portfolio/PortfolioNavChart.tsx', 'components/portfolio/PortfolioAllocationChart.tsx']) {
+  for (const file of ['components/portfolio/PortfolioNavChart.tsx']) {
     const src = readFileSync(file, 'utf8');
     assert.ok(src.includes('useReducedMotion'), `${file} no consulta useReducedMotion`);
     assert.ok(

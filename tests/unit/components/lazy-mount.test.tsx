@@ -92,18 +92,8 @@ describe('LazyMount: cableado de los gráficos de /portfolio', () => {
         expect(s.slice(lazy, nav)).toContain('fallback={<NavChartLoading />}');
     });
 
-    it('el donut de distribución va envuelto en LazyMount', () => {
-        const s = readFileSync('components/portfolio/PortfolioAllocation.tsx', 'utf8');
-        const donut = s.indexOf('<PortfolioAllocationChart');
-        const lazy = s.lastIndexOf('<LazyMount', donut);
-        expect(donut, 'no se encuentra PortfolioAllocationChart').toBeGreaterThan(-1);
-        expect(lazy, 'PortfolioAllocationChart sin LazyMount').toBeGreaterThan(-1);
-    });
-
-    it('los dos gráficos siguen siendo dynamic(ssr:false): no vuelven al bundle inicial', () => {
+    it('el gráfico NAV sigue siendo dynamic(ssr:false)', () => {
         const tabs = readFileSync('components/portfolio/PortfolioTabs.tsx', 'utf8');
-        const alloc = readFileSync('components/portfolio/PortfolioAllocation.tsx', 'utf8');
         expect(tabs).toMatch(/dynamic\(\(\) => import\('\.\/PortfolioNavChart'\),\s*\{\s*ssr: false/);
-        expect(alloc).toMatch(/dynamic\(\(\) => import\('\.\/PortfolioAllocationChart'\),\s*\{\s*ssr: false/);
     });
 });
