@@ -23,6 +23,7 @@ from app.models import AnalystNote
 from app.services.analyst_history_service import AnalystHistory, FirmScore, analyst_history_service
 from app.services.analyst_note_service import analyst_note_service
 from app.services.company_resolver import resolve_company
+from app.valuation.margin_convention import guarded_upside
 
 router = APIRouter()
 
@@ -96,7 +97,8 @@ def _f(value: Decimal | None) -> float | None:
 
 def note_out(row: AnalystNote, rank: int | None = None) -> AnalystNoteOut:
     pt_new, price = _f(row.pt_new), _f(row.price_at_note)
-    upside = round((pt_new / price - 1.0) * 100.0, 2) if pt_new and price else None
+    _up, _reason = guarded_upside(pt_new, price)
+    upside = round(_up * 100.0, 2) if _up is not None else None
     return AnalystNoteOut(
         id=row.id,
         ticker=row.ticker,
