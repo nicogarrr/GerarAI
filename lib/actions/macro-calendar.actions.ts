@@ -2,6 +2,7 @@
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { researchRequest } from '@/lib/research/client';
+import { dedupeByIdentity, dedupeMacroSeries, type MacroSeriesLike } from '@/lib/calendar/macro-series';
 
 export type MacroEvent = {
     kind: string;
@@ -65,6 +66,17 @@ export type EightKDigest = {
     items: EightKEntry[];
 };
 
+/** Una fila por serie visible desde el origen (auditoría 5ab72dc7): sin
+ *  esto, las secciones sin dedup propio pintaban la misma serie dos
+ *  veces con cifras incompatibles y repetían su nombre en los avisos. */
+async function indicatorRequest<T extends { indicators: MacroSeriesLike[] }>(path: string): Promise<T> {
+    const result = await researchRequest<T>(path);
+    return {
+        ...result,
+        indicators: dedupeMacroSeries(Array.isArray(result.indicators) ? result.indicators : []),
+    };
+}
+
 /** GET /api/macro-calendar/events: FOMC y publicaciones BLS (fuentes oficiales). */
 export async function getMacroEvents(page = 1): Promise<MacroEventsResult> {
     await requireAuthenticatedUser();
@@ -107,7 +119,7 @@ export type EurostatIndicatorsResult = {
 /** GET /api/macro-calendar/eurostat: paro y PIB del área euro y de España, con fuente y fecha del dato. */
 export async function getEurostatIndicators(): Promise<EurostatIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<EurostatIndicatorsResult>('/api/macro-calendar/eurostat');
+    return indicatorRequest<EurostatIndicatorsResult>('/api/macro-calendar/eurostat');
 }
 
 export type EcbIndicator = {
@@ -133,7 +145,7 @@ export type EcbIndicatorsResult = {
 /** GET /api/macro-calendar/ecb: tipo del BCE, Euribor 3M y bono AAA a 10 años con fuente y periodo. */
 export async function getEcbIndicators(): Promise<EcbIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<EcbIndicatorsResult>('/api/macro-calendar/ecb');
+    return indicatorRequest<EcbIndicatorsResult>('/api/macro-calendar/ecb');
 }
 
 export type CotIndicator = {
@@ -167,7 +179,7 @@ export type CotIndicatorsResult = {
 /** GET /api/macro-calendar/cot: posicionamiento no comercial en futuros (CFTC COT). */
 export async function getCotIndicators(): Promise<CotIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CotIndicatorsResult>('/api/macro-calendar/cot');
+    return indicatorRequest<CotIndicatorsResult>('/api/macro-calendar/cot');
 }
 
 export type BeaIndicator = {
@@ -195,7 +207,7 @@ export type BeaIndicatorsResult = {
 /** GET /api/macro-calendar/bea: PIB de EE. UU. (NIPA) con fuente, periodo y fecha de revisión. */
 export async function getBeaIndicators(): Promise<BeaIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<BeaIndicatorsResult>('/api/macro-calendar/bea');
+    return indicatorRequest<BeaIndicatorsResult>('/api/macro-calendar/bea');
 }
 
 export type CensusIndicator = {
@@ -225,7 +237,7 @@ export type CensusIndicatorsResult = {
 /** GET /api/macro-calendar/census: población, ingresos y vivienda de EE. UU. (ACS 1-year). */
 export async function getCensusIndicators(): Promise<CensusIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CensusIndicatorsResult>('/api/macro-calendar/census');
+    return indicatorRequest<CensusIndicatorsResult>('/api/macro-calendar/census');
 }
 
 export type TreasuryIndicator = {
@@ -253,7 +265,7 @@ export type TreasuryIndicatorsResult = {
 /** GET /api/macro-calendar/treasury: curva de tipos del Tesoro de EE. UU. (3M, 2Y, 10Y, 30Y). */
 export async function getTreasuryIndicators(): Promise<TreasuryIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<TreasuryIndicatorsResult>('/api/macro-calendar/treasury');
+    return indicatorRequest<TreasuryIndicatorsResult>('/api/macro-calendar/treasury');
 }
 
 export type SofrIndicator = {
@@ -283,7 +295,7 @@ export type SofrIndicatorsResult = {
 /** GET /api/macro-calendar/sofr: SOFR y medias SOFR (30/90/180 días) del NY Fed. */
 export async function getSofrIndicators(): Promise<SofrIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<SofrIndicatorsResult>('/api/macro-calendar/sofr');
+    return indicatorRequest<SofrIndicatorsResult>('/api/macro-calendar/sofr');
 }
 
 export type WorldBankIndicator = {
@@ -311,7 +323,7 @@ export type WorldBankIndicatorsResult = {
 /** GET /api/macro-calendar/worldbank: indicadores macro por país del Banco Mundial (WDI). */
 export async function getWorldBankIndicators(): Promise<WorldBankIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<WorldBankIndicatorsResult>('/api/macro-calendar/worldbank');
+    return indicatorRequest<WorldBankIndicatorsResult>('/api/macro-calendar/worldbank');
 }
 
 export type OecdIndicator = {
@@ -339,7 +351,7 @@ export type OecdIndicatorsResult = {
 /** GET /api/macro-calendar/oecd: tasa de paro armonizada de la OCDE. */
 export async function getOecdIndicators(): Promise<OecdIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<OecdIndicatorsResult>('/api/macro-calendar/oecd');
+    return indicatorRequest<OecdIndicatorsResult>('/api/macro-calendar/oecd');
 }
 
 export type BlsIndicator = {
@@ -367,7 +379,7 @@ export type BlsIndicatorsResult = {
 /** GET /api/macro-calendar/bls: paro, empleo no agrícola e índice CPI de EE. UU. (BLS). */
 export async function getBlsIndicators(): Promise<BlsIndicatorsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<BlsIndicatorsResult>('/api/macro-calendar/bls');
+    return indicatorRequest<BlsIndicatorsResult>('/api/macro-calendar/bls');
 }
 
 export type FedLiquidityIndicator = {
@@ -399,7 +411,7 @@ export type FedLiquidityResult = {
 /** GET /api/macro-calendar/fed-liquidity: liquidez neta de la Fed (H.4.1). */
 export async function getFedLiquidityIndicators(): Promise<FedLiquidityResult> {
     await requireAuthenticatedUser();
-    return researchRequest<FedLiquidityResult>('/api/macro-calendar/fed-liquidity');
+    return indicatorRequest<FedLiquidityResult>('/api/macro-calendar/fed-liquidity');
 }
 
 export type SofrIorbResult = {
@@ -458,7 +470,11 @@ export type CpiEffectsResult = {
 /** GET /api/macro-calendar/cpi-effects: efectos oficiales del CPI-U (tablas 6 y 7 del BLS). */
 export async function getCpiEffectsIndicators(): Promise<CpiEffectsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<CpiEffectsResult>('/api/macro-calendar/cpi-effects');
+    const result = await researchRequest<CpiEffectsResult>('/api/macro-calendar/cpi-effects');
+    return {
+        ...result,
+        tables: dedupeByIdentity(Array.isArray(result.tables) ? result.tables : [], (table) => String(table.tabla)),
+    };
 }
 
 export type TreasuryAuction = {
@@ -485,5 +501,12 @@ export type TreasuryAuctionsResult = {
 /** GET /api/macro-calendar/treasury-auctions: subastas finalizadas del Tesoro (ultima semana). */
 export async function getTreasuryAuctionsIndicators(): Promise<TreasuryAuctionsResult> {
     await requireAuthenticatedUser();
-    return researchRequest<TreasuryAuctionsResult>('/api/macro-calendar/treasury-auctions');
+    const result = await researchRequest<TreasuryAuctionsResult>('/api/macro-calendar/treasury-auctions');
+    return {
+        ...result,
+        auctions: dedupeByIdentity(
+            Array.isArray(result.auctions) ? result.auctions : [],
+            (auction) => `${auction.fecha_subasta}:${auction.cusip}`,
+        ),
+    };
 }
