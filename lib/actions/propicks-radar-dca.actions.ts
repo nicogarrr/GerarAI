@@ -71,6 +71,9 @@ export interface RadarDcaCoverage {
 export interface RadarDcaExcluded {
     /** Excluidas por calidad/liquidez; null si ese filtro no se aplicó. */
     quality: number | null;
+    /** Filas que llegaron al filtro de calidad (tras buscador/sector): el
+        denominador de `quality`, no las vigentes globales. */
+    quality_base?: number | null;
     implausible: number;
     penny?: number;
     /** Compatibilidad: ya no hay repliegue; el filtro excluye y se cuenta. */
@@ -97,6 +100,8 @@ export interface RadarDcaQuery {
     outsideTracked?: boolean;
     /** Solo oportunidades con calidad clara (quality-v1). */
     qualityClear?: boolean;
+    /** Buscador por ticker o nombre sobre las vigentes. */
+    q?: string | null;
 }
 
 /** Radar ProPicks+DCA (nico-v2): oportunidades del barrido acotado. Solo lectura. */
@@ -107,5 +112,6 @@ export async function getRadarDcaOpportunities(query: RadarDcaQuery = {}): Promi
     if (query.sector) params.set('sector', query.sector);
     if (query.outsideTracked) params.set('outside_tracked', 'true');
     if (query.qualityClear) params.set('quality', 'clear');
+    if (query.q?.trim()) params.set('q', query.q.trim());
     return researchRequest<RadarDcaResult>(`/api/propicks/radar/opportunities?${params.toString()}`);
 }
