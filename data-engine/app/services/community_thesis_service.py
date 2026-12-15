@@ -20,7 +20,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select
@@ -123,7 +123,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
     entitled = owner or _has_entitlement(db, pub.id, tenant_id, user_id)
     readable = can_read_full(pub.visibility, is_owner=owner, has_entitlement=entitled)
     adoption = None if owner else _my_adoption(db, pub.id, tenant_id, user_id)
-    corrections = _corrections(db, pub.id)
+    corrections = _corrections(db, pub.id) if readable else []
     data: dict[str, Any] = {
         "id": pub.id,
         "title": pub.title,
@@ -204,6 +204,15 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
     except ValueError as exc:
         raise CommunityThesisError(422, str(exc)) from exc
     _require_username(username, vis)
+    since = datetime.now(UTC) - timedelta(days=1)
+    recent = db.scalar(
+        select(func.count()).select_from(CommunityThesisPublication).where(
+            CommunityThesisPublication.tenant_id == tenant_id,
+            CommunityThesisPublication.user_id == user_id,
+            CommunityThesisPublication.created_at >= since,
+        ).execution_options(include_all_tenants=True)) or 0
+    if recent >= 20:
+        raise CommunityThesisError(429, "Límite diario de tesis subidas alcanzado.")
     result = KnowledgeLibraryService().ingest_bytes(
         db, title=title.strip(), document_type="own_thesis", author=username,
         language=language, ticker=normalized_ticker, content=content,
@@ -444,8 +453,14 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
     """
     tenant_id, user_id, _ = _identity(db)
     pub = _publication(db, publication_id)
-    if not can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id)):
+    owner = _is_owner(pub, tenant_id, user_id)
+    if not can_see_in_feed(pub.visibility, is_owner=owner):
         raise CommunityThesisError(404, "Tesis no encontrada.")
+    if not can_read_full(pub.visibility, is_owner=owner,
+                         has_entitlement=_has_entitlement(db, pub.id, tenant_id, user_id)):
+        # Sin derecho de lectura no se generan correcciones: citarían
+        # fragmentos del texto de pago.
+        raise CommunityThesisError(403, "Esta tesis es de pago y aún no tienes acceso.")
     chunks = _chunks(db, pub.document_id)
     created = 0
 
