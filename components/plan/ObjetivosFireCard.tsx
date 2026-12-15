@@ -138,9 +138,9 @@ export function ObjetivosFireCard({
                         <table className="w-full min-w-[480px] text-left text-sm">
                             <thead>
                                 <tr className="text-gray-400">
-                                    <th className="py-2 pr-3 font-medium">{ti('plan.objetivos.scenario')}</th>
-                                    <th className="py-2 pr-3 font-medium">{ti('plan.objetivos.projected')}</th>
-                                    <th className="py-2 font-medium">{ti('plan.objetivos.yearsToTarget')}</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.scenario')}</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.projected')}</th>
+                                    <th scope="col" className="py-2 font-medium">{ti('plan.objetivos.yearsToTarget')}</th>
                                 </tr>
                             </thead>
                             <tbody className="text-gray-200">
@@ -170,10 +170,10 @@ export function ObjetivosFireCard({
                         <table className="w-full min-w-[560px] text-left text-sm">
                             <thead>
                                 <tr className="text-gray-400">
-                                    <th className="py-2 pr-3 font-medium">{ti('plan.objetivos.asset')}</th>
-                                    <th className="py-2 pr-3 font-medium">{ti('plan.objetivos.currentWeight')}</th>
-                                    <th className="py-2 pr-3 font-medium">{ti('plan.objetivos.targetWeight')}</th>
-                                    <th className="py-2 font-medium">{ti('plan.objetivos.adjustment')}</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.asset')}</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.currentWeight')}</th>
+                                    <th scope="col" className="py-2 pr-3 font-medium">{ti('plan.objetivos.targetWeight')}</th>
+                                    <th scope="col" className="py-2 font-medium">{ti('plan.objetivos.adjustment')}</th>
                                 </tr>
                             </thead>
                             <tbody className="text-gray-200">
