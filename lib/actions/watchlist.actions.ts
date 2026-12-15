@@ -17,7 +17,7 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
 // vía researchIdentityHeaders usando el usuario autenticado).
@@ -475,7 +475,13 @@ export async function getWatchlistMonitor(
         const data = await researchRequest<{
             items: Record<string, WatchlistMonitorItem>;
             earnings_status: string;
-        }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(wanted.join(','))}`);
+        }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(wanted.join(','))}`, {
+            // Celdas por streaming: tope propio y sin reintento tras timeout
+            // (ver WATCHLIST_MONITOR_TIMEOUT_MS); un monitor lento resuelve
+            // a «unavailable»/N/D, no a ~24 s de celdas cargando.
+            timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
+            retryOnTimeout: false,
+        });
         return { items: data?.items ?? {}, earningsStatus: data?.earnings_status ?? 'unavailable' };
     } catch {
         return { items: {}, earningsStatus: 'unavailable' };
