@@ -1,4 +1,6 @@
 import logging
+import re
+import sys
 import threading
 from collections.abc import Generator
 
@@ -73,7 +75,10 @@ class Base(DeclarativeBase):
 
 
 def _engine_connect_args(
-    database_url: str, idle_timeout_ms: int, statement_timeout_ms: int = 0
+    database_url: str,
+    idle_timeout_ms: int,
+    statement_timeout_ms: int = 0,
+    application_name: str | None = None,
 ) -> dict:
     """connect_args por motor.
 
@@ -102,7 +107,36 @@ def _engine_connect_args(
         )
     if statement_timeout_ms > 0:
         options.append(f"-c statement_timeout={int(statement_timeout_ms)}")
+    if application_name:
+        # Sin application_name, pg_stat_activity no atribuye ninguna
+        # conexion a su servicio (medido 2026-12-15: 46 backends con
+        # application_name vacio e idle-in-transaction sin dueno).
+        safe = re.sub(r"[^a-z0-9-]", "-", application_name.lower())[:63].strip("-")
+        if safe:
+            options.append(f"-c application_name={safe}")
     return {"options": " ".join(options)} if options else {}
+
+
+def _application_name(settings: Settings, argv: list[str] | None = None) -> str:
+    """Nombre del servicio para pg_stat_activity (sin datos del usuario).
+
+    HTTP si WORKERS_ENABLED=false; si no, la cola dramatiq (-Q) o el
+    scheduler segun argv, para saber que contenedor retiene conexiones.
+    """
+    if not settings.workers_enabled:
+        return "gerarai-http"
+    args = list(sys.argv if argv is None else argv)
+    if any("scheduler" in arg for arg in args):
+        return "gerarai-scheduler"
+    for index, arg in enumerate(args):
+        queue = None
+        if arg in {"-Q", "--queues"} and index + 1 < len(args):
+            queue = args[index + 1]
+        elif arg.startswith("--queues="):
+            queue = arg.split("=", 1)[1]
+        if queue:
+            return f"gerarai-worker-{queue.split(',')[0]}"
+    return "gerarai-worker"
 
 
 def _engine_pool_kwargs(database_url: str, settings: Settings) -> dict:
@@ -139,6 +173,7 @@ engine = create_engine(
         settings.database_url,
         settings.idle_in_transaction_session_timeout_ms,
         settings.db_statement_timeout_ms,
+        _application_name(settings),
     ),
     pool_pre_ping=True,
     **_engine_pool_kwargs(settings.database_url, settings),
@@ -175,7 +210,7 @@ def health_engine():
                 _HEALTH_ENGINE = engine
             else:
                 connect_args = _engine_connect_args(
-                    settings.database_url, 0, 1000
+                    settings.database_url, 0, 1000, "gerarai-health"
                 )
                 connect_args["connect_timeout"] = 1
                 _HEALTH_ENGINE = create_engine(
