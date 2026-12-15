@@ -1,4 +1,4 @@
-import { formatPercent } from '@/lib/format';
+import { createFormatters, formatPercent } from '@/lib/format';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import type { ActivityFilter, InstitutionalActivity } from '@/lib/research/institutional-holders';
@@ -39,6 +39,9 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
   };
   const na = t('research.institutionalActivity.na');
   const fmt = (v: number | null) => v === null ? na : new Intl.NumberFormat(intl, { maximumFractionDigits: 0 }).format(v);
+  const formatters = createFormatters(locale);
+  const money = (v: number | null) => v === null ? na : formatters.formatMarketCapUsd(v);
+  const day = (v: string | null | undefined) => v ? formatters.formatMarketDate(v) : na;
   const href = (filter: ActivityFilter, page: number) => {
     const [path, search = ''] = baseHref.split('?');
     const query = new URLSearchParams(search.split('#')[0]);
@@ -51,7 +54,7 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
     <section aria-label={t('research.institutionalActivity.title')} className="min-w-0 space-y-4 rounded-lg border border-gray-800 p-4" data-testid="institutional-activity">
       <h3 className="text-base font-semibold text-gray-100">{t('research.institutionalActivity.title')}</h3>
       {!data || data.status !== 'ok' ? <p className="text-sm text-gray-400" role="status">{labels[message]}</p> : <>
-        <p className="text-sm text-gray-400">{t('research.institutionalActivity.periods', { current: data.period ?? na, previous: data.prior_period ?? na })}</p>
+        <p className="text-sm text-gray-400">{t('research.institutionalActivity.periods', { current: day(data.period), previous: day(data.prior_period) })}</p>
         <nav aria-label={t('research.institutionalActivity.filters')} className="flex flex-wrap gap-2">
           {FILTERS.map(filter => <a aria-current={data.filter === filter ? 'page' : undefined} className="rounded border border-gray-700 px-3 py-2 text-sm text-teal-300 aria-[current=page]:bg-gray-800" href={href(filter, 1)} key={filter}>{labels[filter]}</a>)}
         </nav>
@@ -62,7 +65,7 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
             <tbody>{data.rows.map(row => <tr className="border-t border-gray-800" key={row.cik}>
               <th scope="row" className="min-w-48 p-2 font-medium text-gray-100">{row.filing_url || row.prev_filing_url ? <a className="text-teal-300 underline" href={(row.filing_url || row.prev_filing_url) as string} target="_blank" rel="noopener noreferrer">{row.name || row.cik}</a> : row.name || row.cik}</th>
               <td className="p-2 text-gray-300">{row.status && FILTERS.includes(row.status as ActivityFilter) ? labels[row.status as ActivityFilter] : row.status === 'igual' ? t('research.institucionales.status.igual') : row.status === 'sin_13f_aun' ? t('research.institucionales.status.sin13fAun') : row.status === 'sin_13f_previo' ? t('research.institucionales.status.sin13fPrevio') : na}</td>
-              <td className="p-2">{fmt(row.shares)}</td><td className="p-2">{fmt(row.prev_shares)}</td><td className="p-2">{fmt(row.change)}</td><td className="p-2">{fmt(row.reported_value_usd)}</td><td className="p-2">{row.company_ownership_pct === null ? na : formatPercent(row.company_ownership_pct, { fromRatio: false }, na, locale)}</td><td className="whitespace-nowrap p-2">{row.filed ?? na}</td>
+              <td className="p-2">{fmt(row.shares)}</td><td className="p-2">{fmt(row.prev_shares)}</td><td className="p-2">{fmt(row.change)}</td><td className="whitespace-nowrap p-2">{money(row.reported_value_usd)}</td><td className="p-2">{row.company_ownership_pct === null ? na : formatPercent(row.company_ownership_pct, { fromRatio: false }, na, locale)}</td><td className="whitespace-nowrap p-2">{day(row.filed)}</td>
             </tr>)}</tbody>
           </table>
         </div> : <p role="status" className="text-sm text-gray-400">{t('research.institutionalActivity.empty')}</p>}
@@ -72,7 +75,7 @@ export function InstitutionalActivityTable({ data, locale = DEFAULT_LOCALE, base
           {data.page < (data.pages ?? 0) ? <a className="text-teal-300" href={href(data.filter, data.page + 1)}>{t('research.institutionalActivity.nextPage')}</a> : null}
         </nav>
         <p className="text-xs text-gray-400">{t('research.institutionalActivity.basis')}</p>
-        <p className="text-xs text-gray-400">{t('research.institutionalActivity.fetched', { date: data.fetched_at ?? na })}{data.source_url ? <> · <a className="text-teal-300 underline" href={data.source_url} target="_blank" rel="noopener noreferrer">SEC</a></> : null}</p>
+        <p className="text-xs text-gray-400">{t('research.institutionalActivity.fetched', { date: data.fetched_at ? formatters.formatUserDateTime(data.fetched_at) : na })}{data.source_url ? <> · <a className="text-teal-300 underline" href={data.source_url} target="_blank" rel="noopener noreferrer">SEC</a></> : null}</p>
       </>}
     </section>
   );
