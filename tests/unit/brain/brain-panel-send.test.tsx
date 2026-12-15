@@ -300,3 +300,31 @@ describe('GlobalBrainPanel: burbuja del asistente sin texto', () => {
         expect(container.querySelector('.rounded-tl-none')).not.toBeNull();
     });
 });
+
+it('restaura la traza visible tras desmontar y montar el Cerebro', async () => {
+    chatWithPortfolio.mockResolvedValue({
+        success: true, message: 'Respuesta con evidencia',
+        toolTrace: [{
+            tool: 'buscar_biblioteca',
+            arguments: { ticker: 'AAPL', api_key: 'fixture-no-guardar', config: { password: 'fixture-anidado' } },
+            result: 'Dos fragmentos', status: 'ok',
+        }],
+    });
+    const first = render(<GlobalBrain userId="u1" />);
+    await openPanel();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '¿Cómo va mi cartera?' })); });
+    await screen.findByText('Respuesta con evidencia');
+    expect(screen.getByTestId('brain-tool-trace')).toHaveTextContent('buscar_biblioteca');
+    const stored = window.sessionStorage.getItem(brainStorageKey('u1'));
+    expect(stored).toContain('buscar_biblioteca');
+    expect(stored).not.toContain('fixture-no-guardar');
+    expect(stored).not.toContain('fixture-anidado');
+    first.unmount();
+    render(<GlobalBrain userId="u1" />);
+    await openPanel();
+    const trace = await screen.findByTestId('brain-tool-trace');
+    expect(trace).toHaveTextContent('buscar_biblioteca');
+    expect(trace).toHaveTextContent('ticker=AAPL');
+    expect(trace).toHaveTextContent('Dos fragmentos');
+    expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+});

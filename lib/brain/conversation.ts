@@ -1,6 +1,8 @@
 // Persistencia de la conversación del cerebro global en sessionStorage.
 // @ts-expect-error Node strip-types requires the explicit TS extension.
 import { sanitizePortfolioChatCitations } from '../chat/citations.ts';
+// @ts-expect-error Node strip-types requires the explicit TS extension.
+import { redactSecretsInText } from '../upstream/redact.ts';
 
 export type StoredBrainMessage = {
     role: 'user' | 'assistant';
@@ -65,6 +67,18 @@ function cleanRisks(value: unknown): StoredBrainMessage['risks'] {
     return risks.length ? risks : undefined;
 }
 
+type TraceScalar = string | number | boolean | null;
+
+function traceText(value: string, limit: number): string {
+    return redactSecretsInText(value.slice(0, 2048)).slice(0, limit);
+}
+
+function traceScalar(value: unknown): TraceScalar | undefined {
+    if (typeof value === 'string') return traceText(value, 240);
+    if (value === null || typeof value === 'boolean' || (typeof value === 'number' && Number.isFinite(value))) return value;
+    return undefined;
+}
+
 /** Traza guardable: forma tipada y acotada, sin claves sensibles. */
 function cleanToolTrace(value: unknown): StoredBrainMessage['toolTrace'] {
     if (!Array.isArray(value)) return undefined;
@@ -74,18 +88,23 @@ function cleanToolTrace(value: unknown): StoredBrainMessage['toolTrace'] {
         if (typeof raw !== 'object' || raw === null) continue;
         const item = raw as Record<string, unknown>;
         if (typeof item.tool !== 'string' || !item.tool.trim()) continue;
-        const args: Record<string, unknown> = {};
+        const args: [string, TraceScalar | TraceScalar[]][] = [];
         if (typeof item.arguments === 'object' && item.arguments !== null) {
             for (const [key, val] of Object.entries(item.arguments as Record<string, unknown>).slice(0, 12)) {
-                if (/token|secret|password|api[_-]?key|authorization/i.test(key)) continue;
-                args[key.slice(0, 60)] = typeof val === 'string' ? val.slice(0, 240) : val;
+                if (/token|secret|password|api[_-]?key|authorization|cookie|credential|__proto__/i.test(key)) continue;
+                const clean = Array.isArray(val)
+                    ? val.slice(0, 8).map(traceScalar).filter((entry) => entry !== undefined)
+                    : traceScalar(val);
+                // Los objetos anidados solo se pintaban como [object Object].
+                // No persistir el contenido opaco ni metadatos que no se muestran.
+                if (clean !== undefined) args.push([traceText(key, 60), clean]);
             }
         }
         entries.push({
-            tool: item.tool.trim().slice(0, 80),
-            arguments: args,
-            result: typeof item.result === 'string' ? item.result.slice(0, 240) : '',
-            status: typeof item.status === 'string' ? item.status.slice(0, 20) : 'ok',
+            tool: traceText(item.tool.trim(), 80),
+            arguments: Object.fromEntries(args),
+            result: typeof item.result === 'string' ? traceText(item.result, 240) : '',
+            status: typeof item.status === 'string' ? traceText(item.status, 20) : 'ok',
         });
     }
     return entries.length ? entries : undefined;
