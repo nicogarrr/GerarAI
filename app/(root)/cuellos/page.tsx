@@ -20,6 +20,7 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import type { Locale } from '@/lib/i18n/locale';
 import { bottleneckReasoningText, bottleneckText } from '@/lib/research/bottleneck-text';
+import { isStaleSignal, staleHypothesisAgeDays } from '@/lib/research/bottleneck-freshness';
 import type { TranslateFn } from '@/lib/i18n/translate';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,15 +40,19 @@ function parsePage(raw: string | string[] | undefined): number {
   return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
-function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType<typeof getBottlenecks>>['signals'][number]; minSources: number; t: TranslateFn; fmt: Formatters }) {
+function SignalCard({ signal, minSources, t, fmt, today }: { signal: Awaited<ReturnType<typeof getBottlenecks>>['signals'][number]; minSources: number; t: TranslateFn; fmt: Formatters; today: Date }) {
   const detected = signal.status === 'detectado';
+  // Detectado por fuentes pero sin señal reciente: no es escasez vigente.
+  const stale = detected && isStaleSignal(signal.last_seen, today);
   return (
     <li className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-600/80">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-gray-100">{bottleneckThemeName(signal.theme, t)}</h2>
         {detected ? (
-          <span className="rounded-full border border-teal-500/40 bg-teal-400/15 px-2.5 py-0.5 text-xs font-semibold uppercase text-teal-300">
-            {t('bottlenecks.page.detected')}
+          <span className={stale
+            ? 'rounded-full border border-gray-700/60 bg-surface-1 px-2.5 py-0.5 text-xs font-semibold uppercase text-gray-400'
+            : 'rounded-full border border-teal-500/40 bg-teal-400/15 px-2.5 py-0.5 text-xs font-semibold uppercase text-teal-300'}>
+            {stale ? t('bottlenecks.page.detectedStale') : t('bottlenecks.page.detected')}
           </span>
         ) : (
           <span className="rounded-full border border-gray-700/60 bg-surface-2 px-2.5 py-0.5 text-xs font-semibold uppercase text-gray-500">
@@ -74,6 +79,7 @@ function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType
                     {item.title ?? item.url}
                   </a>
                 ) : <span className="text-gray-500">{item.title ?? t('bottlenecks.page.evidenceUnavailable')} · {t('bottlenecks.page.noVerifiableLink')}</span>}
+                {' '}<span className="text-gray-500">· {item.date ? fmt.formatUserDate(item.date) : t('bottlenecks.page.evidenceNoDate')}</span>
               </li>
             ))}
           </ul>
@@ -96,7 +102,7 @@ function SignalCard({ signal, minSources, t, fmt }: { signal: Awaited<ReturnType
  *  por fmt.na con el idioma activo). */
 const BACKEND_UNKNOWN_TICKER = 'N/D';
 
-function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: TranslateFn; fmt: Formatters; locale: Locale }) {
+function DiscoveryCard({ item, t, fmt, locale, today }: { item: DiscoveryView; t: TranslateFn; fmt: Formatters; locale: Locale; today: Date }) {
   const known = item.ticker !== BACKEND_UNKNOWN_TICKER;
   return (
     <li className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-600/80">
@@ -156,6 +162,7 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
                   {evidence.title ?? t('bottlenecks.page.evidence')} · {fmt.na}
                 </span>
               )}
+              <span className="text-gray-500">· {evidence.date ? fmt.formatUserDate(evidence.date) : t('bottlenecks.page.evidenceNoDate')}</span>
             </li>
           ))}
         </ul>
@@ -164,12 +171,26 @@ function DiscoveryCard({ item, t, fmt, locale }: { item: DiscoveryView; t: Trans
         {t('bottlenecks.page.discoveryMeta', { date: fmt.formatUserDate(item.created_at) })}{' '}
         {item.theme_last_seen ? fmt.formatUserDate(item.theme_last_seen) : fmt.na}
       </p>
+<<<<<<< /tmp/rescate-9228/main/app/(root)/cuellos/page.tsx
       {/* Hipótesis de meses atrás con señales recientes: se declara la
           distancia, no se presenta como lectura actual. */}
       {item.theme_last_seen
         && Date.parse(item.theme_last_seen) - Date.parse(item.created_at) > 30 * 24 * 3600 * 1000 ? (
           <p role="status" className="mt-1 text-xs font-medium text-gray-400">{t('bottlenecks.page.staleHypothesis')}</p>
         ) : null}
+=======
+      {/* Hipótesis antigua por su propia edad (antes solo avisaba si la
+          señal del tema era mucho más reciente que ella: con la señal
+          también vieja, una hipótesis de octubre pasaba por actual). */}
+      {(() => {
+        const age = staleHypothesisAgeDays(item.created_at, today);
+        return age !== null ? (
+          <p role="status" className="mt-1 text-xs font-medium text-gray-400">
+            {t('bottlenecks.page.staleHypothesis', { days: fmt.formatNumber(age, { maximumFractionDigits: 0 }) })}
+          </p>
+        ) : null;
+      })()}
+>>>>>>> /tmp/rescate-9228/head/app/(root)/cuellos/page.tsx
     </li>
   );
 }
@@ -191,7 +212,12 @@ export default async function CuellosPage({ searchParams }: PageProps) {
     throw error;
   }
 
-  const detectedCount = bottlenecks.signals.filter((signal) => signal.status === 'detectado').length;
+  const today = new Date();
+  const detectedSignals = bottlenecks.signals.filter((signal) => signal.status === 'detectado');
+  const staleDetectedCount = detectedSignals.filter((signal) => isStaleSignal(signal.last_seen, today)).length;
+  // El resumen cuenta escasez vigente; la detectada antigua va aparte para
+  // que los conteos cuadren con las tarjetas (vigentes + antiguas = detectadas).
+  const detectedCount = detectedSignals.length - staleDetectedCount;
   const isShared = (bottlenecks as { scope?: 'tenant' | 'shared' }).scope === 'shared';
   const totalPages = Math.max(1, Math.ceil(discoveries.total / PAGE_SIZE));
   const pageHref = (target: number) => (target <= 1 ? '/cuellos' : `/cuellos?pagina=${target}`);
@@ -213,13 +239,14 @@ export default async function CuellosPage({ searchParams }: PageProps) {
         </div>
         <p className="mt-1.5 text-sm text-gray-400">
           {t('bottlenecks.page.summary', { detected: detectedCount, total: bottlenecks.signals.length })}
+          {staleDetectedCount > 0 ? ` ${t('bottlenecks.page.summaryStale', { stale: staleDetectedCount })}` : ''}
         </p>
       </header>
 
       <section aria-label={t('bottlenecks.page.signalsAria')}>
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {bottlenecks.signals.map((signal) => (
-            <SignalCard key={signal.theme} signal={signal} minSources={bottlenecks.min_sources} t={t} fmt={fmt} />
+            <SignalCard key={signal.theme} signal={signal} minSources={bottlenecks.min_sources} t={t} fmt={fmt} today={today} />
           ))}
         </ul>
       </section>
@@ -267,7 +294,7 @@ export default async function CuellosPage({ searchParams }: PageProps) {
           <>
             <ul className="grid gap-3 sm:grid-cols-2">
               {discoveries.items.map((item) => (
-                <DiscoveryCard item={item} key={item.id} t={t} fmt={fmt} locale={locale} />
+                <DiscoveryCard item={item} key={item.id} t={t} fmt={fmt} locale={locale} today={today} />
               ))}
             </ul>
             <nav aria-label={t('bottlenecks.page.pagerAria')} className="mt-4 flex items-center gap-2 text-sm">
