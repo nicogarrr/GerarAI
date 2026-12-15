@@ -286,3 +286,51 @@ def test_api_libro_aislado_por_tenant(env):
     assert jb["entries_total"] == 0 and jb["status"] == "no_data"
     filtered = env["call"]("a", "/api/decision-ledger", {"decision_type": "expert"}).json()
     assert filtered["entries"] == [] and filtered["entries_total"] == 1
+
+
+def test_libro_vacio_con_recomendaciones_lista_pendiente_y_conteos_cuadran():
+    """Sin sincronizar aún, la foto de recomendación ya es muestra pendiente."""
+    init_db()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "ledger-pending")
+        company = _company(db, uuid4().hex[:8].upper())
+        db.add(_snapshot(tenant_id, company, DAY, "vigilar"))
+        db.add(_snapshot(tenant_id, company, DAY + timedelta(days=1), "vigilar"))
+        db.add(_snapshot(tenant_id, company, DAY + timedelta(days=2), "estudiar"))
+        db.commit()
+        db.info["tenant_id"] = tenant_id
+
+        payload = svc.decision_ledger(db)
+        assert payload["entries_total"] == 0
+        assert payload["status"] == "pending"
+        # Primera foto + cambio de veredicto; la foto repetida no infla.
+        assert payload["pending_total"] == 2
+        assert [item["stance"] for item in payload["pending_sample"]] == [
+            "vigilar", "estudiar",
+        ]
+        assert payload["pending_sample"][0]["horizons"] == [
+            {"days": 30, "target_date": "2026-02-04", "status": "pending"},
+            {"days": 90, "target_date": "2026-04-05", "status": "pending"},
+            {"days": 365, "target_date": "2027-01-05", "status": "pending"},
+        ]
+        for counts in payload["horizon_counts"].values():
+            assert counts == {
+                "total": 2, "verified": 0, "pending": 2, "unverifiable": 0,
+            }
+            assert counts["total"] == (
+                counts["verified"] + counts["pending"] + counts["unverifiable"]
+            )
+        assert payload["first_maturity_date"] == "2026-02-04"
+
+        # Tras sincronizar no se duplica: pasa a registrada, mismos conteos.
+        svc.sync_decisions(db)
+        synced = svc.decision_ledger(db)
+        assert synced["entries_total"] == 2
+        assert synced["pending_total"] == 2
+        assert all(item["registered"] for item in synced["pending_sample"])
+        assert synced["horizon_counts"] == payload["horizon_counts"]
+        rec = next(
+            e for e in synced["entries"] if e["decision_type"] == "recommendation"
+        )
+        assert "Puntuación" in rec["thesis_summary"]
+        assert "Score" not in rec["thesis_summary"]
