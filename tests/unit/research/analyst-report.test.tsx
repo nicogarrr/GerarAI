@@ -67,6 +67,22 @@ describe('AnalystReportView (ASTS)', () => {
     expect(mine.textContent).toContain('Supuestos del usuario, no validados contra histórico.');
   });
 
+  it('FICHA-15: puntos clave solo con catalizadores próximos (los pasados son historia)', () => {
+    const thesis = {
+      version: 2, status: 'published', hypothesis: 'Hipótesis de prueba',
+      catalysts: [
+        { label: 'Catalizador pasado', date: '2020-01-01' },
+        { label: 'Catalizador futuro', date: '2999-01-01' },
+        { label: 'Sin fecha' },
+      ],
+    };
+    view('es', { thesis: thesis as never, today: '2026-12-15' });
+    const points = screen.getByTestId('informe-key-points').textContent ?? '';
+    expect(points).toContain('Catalizador futuro');
+    expect(points).toContain('Sin fecha');
+    expect(points).not.toContain('Catalizador pasado');
+  });
+
   it('tesis, honestidad, desglose sin editor, riesgos y tesis completa', () => {
     view();
     expect(screen.getByTestId('informe-key-points').textContent).toContain('Resultados del 3T 2026');

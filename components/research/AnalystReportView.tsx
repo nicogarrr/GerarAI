@@ -8,7 +8,7 @@ import { SotpBreakdownView } from '@/components/research/SotpBreakdownSection';
 import { AnalystReportNav, publishedNav } from '@/components/research/AnalystReportNav';
 import { baseRateReach } from '@/lib/research/valuation-summary';
 import { consensusRows, consensusSourceUrl, fairValueRange, thesisRisks, userEstimates, reportVsPrice, type ConsensusRow, type OwnConsensusCell, type ReportCell, type ReportInputs, type ReportPeriod } from '@/lib/research/analyst-report';
-import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
+import { upcomingCatalysts, thesisCatalystLabel } from '@/lib/research/catalyst-label';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { readingSections } from '@/lib/research/thesis-reading-sections';
 import { readableInk } from '@/lib/dca/readable-ink';
@@ -126,7 +126,9 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
             <h3 className="mt-4 text-sm font-semibold text-gray-100">{t('research.informe.keyPoints')}</h3>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-200" data-testid="informe-key-points">
               {thesis.hypothesis ? <li>{cleanThesisText(thesis.hypothesis)}</li> : null}
-              {(thesis.catalysts ?? []).map((c, i) => <li key={`c-${i}`}>{c.label ? thesisCatalystLabel(c.label, locale, t) : t('research.informe.catalyst')}{c.date ? ` (${fmt.formatMarketDate(c.date)})` : ''}</li>)}
+              {/* Solo próximos: un catalizador ya pasado es historia, no un
+                  punto clave a futuro (FICHA-15). Mismo criterio que la ficha. */}
+              {upcomingCatalysts(thesis.catalysts ?? [], data.today).map((c, i) => <li key={`c-${i}`}>{c.label ? thesisCatalystLabel(c.label, locale, t) : t('research.informe.catalyst')}{c.date ? ` (${fmt.formatMarketDate(c.date)})` : ''}</li>)}
             </ul>
           </>
         ) : <p className="text-sm text-gray-400">{t('research.informe.noThesis')}</p>}
