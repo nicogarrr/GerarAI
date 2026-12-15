@@ -4,7 +4,7 @@ Queja 2026-12-12: «muchísimo texto y pequeño» en el PDF de NVDA. La
 maqueta heredada ponía el cuerpo a 9-10 pt con líneas de ~90-105
 caracteres y párrafos-muro: denso aunque el contenido sea correcto.
 
-Con ``THESIS_PDF_READABILITY_ENABLED`` (apagado por defecto = PDF y memo
+Con ``THESIS_PDF_READABILITY_ENABLED`` (encendido por defecto desde 2026-12-15; apagado = PDF y memo
 idénticos a los de antes) el generador usa la especificación de aquí:
 cuerpo >= 11 pt, línea de 65-75 caracteres, interlineado >= 1,45,
 párrafos cortos con blanco entre ellos, tablas >= 9,5 pt con relleno,
