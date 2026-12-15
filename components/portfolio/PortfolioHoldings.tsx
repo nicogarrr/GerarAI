@@ -534,7 +534,11 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // cartera, G/P desconocida): una columna de guiones es ruido; se oculta
   // entera y el dato sigue en la ficha de cada posición.
   const hideAverage = majorityMissing(openHoldings.map((h) => (h.avgPrice ?? h.avgPriceUnverified ?? null)));
-  const hideGain = majorityMissing(openHoldings.map((h) => (holdingGainKnown(h) ? h.gain : null)));
+  // La G/P sin verificar (derivada del ledger o extracto con unidad
+  // verificada) también es dato que enseñar etiquetado: contar solo la
+  // verificada ocultaba la columna entera cuando las 7 posiciones iban
+  // en revisión, y con ella la única estimación disponible.
+  const hideGain = majorityMissing(openHoldings.map((h) => (holdingGainKnown(h) ? h.gain : h.nativeGainUnverified ?? null)));
   const columnCount = 9 - (hideAverage ? 1 : 0) - (hideGain ? 1 : 0);
 
   // Sync props if they change (e.g. from server revalidation): ajuste
