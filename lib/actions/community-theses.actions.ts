@@ -40,6 +40,35 @@ export type CommunityThesis = {
   updated_at: string | null;
 };
 
+export type CommunityThesisCorrection = {
+  id: number;
+  kind: string;
+  claim_excerpt: string;
+  correction: string;
+  citation: {
+    page_number?: number | null;
+    claimed_per?: number;
+    actual_per?: number;
+    updated_at?: string | null;
+    news_title?: string;
+    news_url?: string | null;
+    news_source?: string;
+    news_date?: string | null;
+  };
+  status: string;
+  created_at: string | null;
+};
+
+export type CommunityThesisDetail = CommunityThesis & {
+  chunks: {
+    chunk_index: number;
+    content: string;
+    page_number: number | null;
+    section_title: string | null;
+  }[];
+  corrections: CommunityThesisCorrection[];
+};
+
 export type CommunityThesisComment = {
   id: number;
   author: string;
@@ -69,6 +98,18 @@ export async function getCommunityTheses(query?: string): Promise<CommunityThesi
     const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 120))}` : '';
     const data = await researchRequest<{ items?: CommunityThesis[] }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
     return Array.isArray(data?.items) ? data.items : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function getCommunityThesisDetail(
+  id: number,
+): Promise<CommunityThesisDetail | null> {
+  try {
+    return await researchRequest<CommunityThesisDetail>(
+      `${BASE}/${encodeURIComponent(String(id))}`, { timeoutMs: 15_000 },
+    );
   } catch {
     return null;
   }
