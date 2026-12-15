@@ -59,6 +59,22 @@ describe('GlobalBrain: observador del contexto de biblioteca', () => {
         expect(await openAndReadContext()).toContain('Biblioteca · Doctrina');
     });
 
+    it('actualiza el documento cuando el marcador conserva el mismo nodo', async () => {
+        const m = marker();
+        m.dataset.documentId = '71';
+        m.dataset.documentTitle = 'Documento anterior';
+        document.body.appendChild(main(m));
+        render(<GlobalBrain userId="u" />);
+        expect(await openAndReadContext()).toContain('Biblioteca: Documento anterior');
+        await act(async () => {
+            m.dataset.documentId = '72';
+            m.dataset.documentTitle = 'Documento nuevo';
+        });
+        const updated = await openAndReadContext();
+        expect(updated).toContain('Biblioteca: Documento nuevo');
+        expect(updated).not.toContain('Documento anterior');
+    });
+
     it('detecta el marcador aunque #content se sustituya por otro nodo en la misma ruta', async () => {
         const first = main();
         document.body.appendChild(first);
