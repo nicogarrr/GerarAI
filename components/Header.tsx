@@ -6,6 +6,7 @@ import SearchCommand from '@/components/SearchCommand';
 import MobileNav from '@/components/MobileNav';
 import HeaderBrainButton from '@/components/brain/HeaderBrainButton';
 import { getT } from '@/lib/i18n/server';
+import type { ExperienceMode } from '@/lib/ui/experience-mode';
 
 /**
  * Cabecera de una sola fila en TODOS los viewports. Antes el buscador ocupaba
@@ -13,7 +14,7 @@ import { getT } from '@/lib/i18n/server';
  * sticky permanente en movil; ahora por debajo de sm solo hay un icono de lupa
  * que abre el mismo dialogo (Ctrl+K y "/" tambien lo abren).
  */
-const Header = async ({ user, initialStocks }: { user: User; initialStocks?: StockWithWatchlistStatus[] }) => {
+const Header = async ({ user, initialStocks, experienceMode }: { user: User; initialStocks?: StockWithWatchlistStatus[]; experienceMode?: ExperienceMode }) => {
     const t = await getT();
     return (
         <header className="header">
@@ -43,6 +44,16 @@ const Header = async ({ user, initialStocks }: { user: User; initialStocks?: Sto
                             initialStocks={initialStocks}
                         />
                     </div>
+                    {/* Nivel de detalle visible (no enterrado en Perfil):
+                        dice el efectivo y lleva al selector marcado.
+                        En móvil estrecho el acceso vive en Inicio y en
+                        la ficha; aquí no cabe sin sacar la cuenta. */}
+                    {experienceMode ? (
+                        <Link href="/settings/perfil#nivel" data-testid="header-experience-level" aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${experienceMode}`)}`} className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200 sm:inline-flex">
+                            <span className="hidden text-gray-500 lg:inline">{t('settings.experience.title')}</span>
+                            <span className="font-semibold text-teal-200">{t(`settings.experience.options.${experienceMode}`)}</span>
+                        </Link>
+                    ) : null}
                     <HeaderAlertsLink label={t('shell.header.alerts')} />
                     <UserDropdown user={user} />
                 </div>
