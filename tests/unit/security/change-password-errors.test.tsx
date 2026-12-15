@@ -6,6 +6,7 @@ const { changePassword, toastError, toastSuccess } = vi.hoisted(() => ({
     toastError: vi.fn(),
     toastSuccess: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/password.actions', () => ({ changePassword }));
 vi.mock('sonner', () => ({ toast: { error: toastError, success: toastSuccess } }));
 
