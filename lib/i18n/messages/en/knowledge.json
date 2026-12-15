@@ -261,5 +261,8 @@
   "moreActions": "More actions",
   "indexPlainSummary": "Some of your documents cannot be found yet when you ask questions. Nothing is lost: they still need indexing.",
   "indexNextStep": "Next step: press “Index now”. It runs in batches, without deleting what already works and without approving anything for you.",
-  "indexTechnicalDetail": "See chunk detail"
+  "indexTechnicalDetail": "See chunk detail",
+  "indexSearchableProgress": "{pct}% searchable · {indexed} of {chunks} chunks",
+  "addDocumentToCollection": "Add document",
+  "emptyCollectionsHint": "No documents yet: add one or delete the collection."
 }
