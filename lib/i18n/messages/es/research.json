@@ -3368,7 +3368,7 @@
     "ebit_margin": "margen EBIT",
     "fcf": "flujo de caja libre",
     "fcf_margin": "margen FCF",
-    "wacc": "WACC",
+    "wacc": "coste del capital (WACC)",
     "tax_rate": "tipo impositivo",
     "capex": "inversión en activos (capex)",
     "terminal_growth": "crecimiento terminal",
