@@ -6,7 +6,7 @@ import { PlainSummary } from '@/components/ui/experience-mode';
 import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
-import { changeToneClass, formatFxPair, formatFxRate, visibleIntlSpaces } from '@/lib/format';
+import { changeToneClass, formatFxPair, formatFxRate, formatNumber, visibleIntlSpaces } from '@/lib/format';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
     formatQuoteAge,
@@ -75,8 +75,8 @@ function validTime(ms: number): boolean {
 function formatPrice(quote: LiveQuote, locale: Locale): string {
     // Espacio normal importe-divisa: el NBSP de Intl se leía «44,85GBP».
     const amount = visibleIntlSpaces(priceFormatter(quote.unit, quote.decimals, locale).format(quote.price)) + quoteUnitSuffix(quote.unit);
-    // Un cruce sin unidad es una cifra pelada: EUR/USD 1,1734 lleva la
-    // divisa cotizada («1,1734 USD» = USD por 1 EUR, ver formatFxRate).
+    // Un cruce sin unidad es una cifra pelada: EUR/USD lleva la divisa
+    // cotizada («1,0733 USD» = USD por 1 EUR, ver formatFxRate).
     if (quote.unit !== 'cruz') return amount;
     const quoteCurrency = formatFxPair(quote.symbol).split('/')[1];
     return quoteCurrency ? `${amount} ${quoteCurrency}` : amount;
@@ -88,10 +88,13 @@ function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | n
     return null;
 }
 
-function identityLine(quote: LiveQuote, locale: Locale): string {
+function identityLine(quote: LiveQuote, locale: Locale, t: TranslateFn): string {
     // El símbolo crudo del proveedor («EURUSD=X») no es copy: un cruce se
     // lee «EUR/USD». El resto de símbolos se conserva tal cual.
     const parts = [formatFxPair(quote.symbol)];
+    // EUR/USD es la referencia BCE, no Yahoo: su fuente se declara en la
+    // propia fila, igual que en el indicador de Mercados.
+    if (quote.source === 'ecb-reference') parts.push(t('markets.horizon.sourceCopy.frankfurterEcb.name'));
     if (quote.exchangeName) parts.push(quote.exchangeName);
     const kindLabel = localizeInstrumentType(quote.instrumentType, locale);
     if (kindLabel) parts.push(kindLabel);
@@ -129,7 +132,11 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
     // un timestamp ausente o inválido por la hora del panel o del navegador.
     const ms = (quote.timestamp ?? 0) * 1000;
     const timed = validTime(ms) && ms <= (fetchedAt || reference);
-    const showChange = timed && quote.change !== null && quote.changePercent !== null;
+    // Referencia diaria BCE (EUR/USD): se pinta con su fecha y fuente,
+    // sin hora ni antigüedad intradía y sin cambio (no hay cierre
+    // previo en esta lectura). No depende del timestamp de Yahoo.
+    const ecbReference = quote.source === 'ecb-reference' && quote.referenceDate ? quote.referenceDate : null;
+    const showChange = !ecbReference && timed && quote.change !== null && quote.changePercent !== null;
     // VIX: subir es más volatilidad (riesgo), no positivo: tono invertido.
     const changeClass = changeToneClass(showChange ? quote.changePercent : null, quote.symbol === '^VIX');
     const age = timed ? quoteAgeSeconds(reference, quote.timestamp) : null;
@@ -152,14 +159,14 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">
                 <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}</div>
-                <div className="text-xs text-gray-500">{identityLine(quote, locale)}</div>
+                <div className="text-xs text-gray-500">{identityLine(quote, locale, t)}</div>
                 <div className="text-xs tabular-nums text-gray-500">
-                    {day && day !== dayFormatter.format(reference) ? (
+                    {!ecbReference && day && day !== dayFormatter.format(reference) ? (
                         <span className="block text-gray-400">{t('markets.live.earlierDate', { date: day })}</span>
                     ) : null}
                     {/* Fecha siempre junto a la hora del proveedor: una hora
                         suelta no dice de qué sesión es el dato. */}
-                    {delayState === 'older-than-published' && publishedDelay !== null ? (
+                    {!ecbReference && delayState === 'older-than-published' && publishedDelay !== null ? (
                         <span className="block text-gray-400">
                             {t('markets.live.olderThanPublished')}
                             {/* Detalle accesible de la clase esperada: la etiqueta visible
@@ -171,27 +178,29 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                             </span>
                         </span>
                     ) : null}
-                    {delayState === 'class-unknown' && spec.kind === 'accion' ? (
+                    {!ecbReference && delayState === 'class-unknown' && spec.kind === 'accion' ? (
                         <span className="block">{t('markets.live.delayUnpublished')}</span>
                     ) : null}
-                    {timed ? <time dateTime={new Date(ms).toISOString()}>{day} · {timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
+                    {ecbReference ? (
+                        <time dateTime={ecbReference}>{dayFormatter.format(new Date(`${ecbReference}T12:00:00Z`))}</time>
+                    ) : timed ? <time dateTime={new Date(ms).toISOString()}>{day} · {timeFormatter.format(ms)}</time> : t('markets.live.noTime')}
                     {/* La frase de edad es una unidad inseparable: si la linea
                         no cabe (390 + autosizing), salta entera a la 2ª linea
                         en vez de dejar "min" huerfano. No se recorta dato. */}
-                    {age !== null ? (
+                    {!ecbReference && age !== null ? (
                         <>
                             {' · '}
                             <span className="whitespace-nowrap">{formatQuoteAge(age, locale)}</span>
                         </>
                     ) : ''}
-                    {session ? ` · ${session}` : ''}
+                    {!ecbReference && session ? ` · ${session}` : ''}
                 </div>
             </td>
             {/* Sin timestamp del proveedor no hay as-of: un EUR/USD sin
                 fecha (1,0754 de otra temporada) no se pinta como precio
                 actual junto a la conversión fechada de Cartera. */}
-            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={timed && quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>
-                {timed ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
+            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={(timed || ecbReference) && quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>
+                {timed || ecbReference ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
             </td>
             <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
                 {/* Sin fecha del proveedor tampoco hay cambio actual: el
@@ -218,6 +227,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
 
 export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | null }) {
     const t = useT();
+    const locale = useLocale();
     // Caché selectiva por pestaña: la foto inicial solo trae el grupo
     // visible; cada pestaña se pide bajo demanda al abrirla y conserva su
     // foto (con su fetchedAt) para volver a ella sin red si sigue fresca.
@@ -379,7 +389,20 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                             {tab.key === 'divisa' ? (
                                 <div className="mb-3">
                                     <PlainSummary nextStep={t('markets.live.fxNext')}>
-                                        {t('markets.live.fxPlain')}
+                                        {/* La cifra en lenguaje llano es la de la fila
+                                            EUR/USD (referencia BCE), nunca un ejemplo
+                                            fijo: sin referencia no se pinta ninguna cifra. */}
+                                        {(() => {
+                                            const eurUsd = entry?.quotes.find(
+                                                (quote) => quote?.symbol === 'EURUSD=X' && quote.source === 'ecb-reference' && quote.referenceDate,
+                                            );
+                                            return eurUsd?.referenceDate
+                                                ? t('markets.live.fxPlain', {
+                                                    rate: formatNumber(eurUsd.price, { minimumFractionDigits: 4, maximumFractionDigits: 4 }, undefined, locale),
+                                                    date: dayFormatter.format(new Date(`${eurUsd.referenceDate}T12:00:00Z`)),
+                                                })
+                                                : t('markets.live.fxPlainNoData');
+                                        })()}
                                     </PlainSummary>
                                 </div>
                             ) : null}
