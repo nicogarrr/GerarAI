@@ -14,6 +14,8 @@
     "sistema": "System"
   },
   "items": {
+    "hoy": "Today",
+    "resumenes": "Session briefings",
     "inicio": "Home",
     "discover": "Discover",
     "watchlist": "Watchlist",
@@ -56,6 +58,10 @@
     "operaciones": "Trades and movements",
     "ayudaStart": "Help · Start here"
   },
+  "searchAliases": {
+    "financialGoals": "Financial goals",
+    "personalNote": "Personal note"
+  },
   "itemsPlain": {
     "screeners": "Company finders",
     "watchlist": "Companies I follow",
@@ -73,6 +79,8 @@
     "cripto": "Cryptocurrencies"
   },
   "descriptions": {
+    "hoy": "Today's market pulse: index breadth, session median and extremes.",
+    "resumenes": "Market briefing before the open, at midday, at the close and weekly, with the index pulse and optional AI write-up.",
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
     "panoramaMercado": "Indices, futures, stocks, commodities and currencies with the time of each quote.",
     "watchlist": "Companies you follow: price, fair value, earnings and alerts without holding them.",

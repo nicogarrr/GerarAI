@@ -187,8 +187,8 @@ export const NAV_SECTIONS: NavSection[] = [
           // emergencia =0); sin entrada aquí solo se llegaba por URL.
           // Etiqueta = título de la página (markets.*.metaTitle), como
           // /search usa search.title: sin claves nav.* duplicadas.
-          { href: '/hoy', labelKey: 'markets.hoy.metaTitle', icon: Sunrise },
-          { href: '/resumenes', labelKey: 'markets.resumenes.metaTitle', icon: ScrollText },
+          { href: '/hoy', labelKey: 'nav.items.hoy', icon: Sunrise },
+          { href: '/resumenes', labelKey: 'nav.items.resumenes', icon: ScrollText },
           { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock },
           { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin },
         ],
@@ -311,7 +311,7 @@ export const ROUTE_CATALOG: NavSection[] = [
         // «Notas» igual: las notas personales viven en Biblioteca y sin
         // alias la paleta ofrecía abrir la ficha del pseudo-símbolo NOTAS.
         searchAliasKey: 'nav.subroutes.tesis',
-        searchAliasKeys: ['knowledge.documentTypes.personalNote'],
+        searchAliasKeys: ['nav.searchAliases.personalNote'],
         // Sin hijo /knowledge-graph en el catálogo: el Grafo se re-enlazó
         // en A22 solo desde las pestañas de Biblioteca (KnowledgeHubTabs)
         // y no se duplica en menú ni buscador. La coherencia de hub,
@@ -367,7 +367,7 @@ export const ROUTE_CATALOG: NavSection[] = [
       // registrada para migas y buscador, como /portfolio/what-if. Los
       // objetivos financieros viven en esta página (antes en Comunidad):
       // el alias hace que buscar «objetivos» llegue a Estrategia.
-      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/propicks/estrategias', searchAliasKey: 'research.goals.title' },
+      { href: '/propicks/estrategias', labelKey: 'nav.items.estrategias', icon: Compass, hub: '/propicks/estrategias', searchAliasKey: 'nav.searchAliases.financialGoals' },
       // Oportunidades DCA (auditoría 7): la DCA no tenía entrada visible en
       // ningún sitio — /dca daba 404 y buscar «DCA» en la paleta solo
       // devolvía acciones. La vista vive dentro de /propicks (subvista
@@ -379,8 +379,8 @@ export const ROUTE_CATALOG: NavSection[] = [
       { href: '/dca', labelKey: 'nav.items.oportunidadesDca', icon: PiggyBank, hub: '/propicks/estrategias' },
       { href: '/temas', labelKey: 'nav.items.temas', icon: Layers, hub: '/discover', descriptionKey: 'nav.descriptions.temas' },
       { href: '/cuellos', labelKey: 'nav.items.cuellos', icon: Hourglass, hub: '/discover', descriptionKey: 'nav.descriptions.cuellos' },
-      { href: '/hoy', labelKey: 'markets.hoy.metaTitle', icon: Sunrise, hub: '/mercados', descriptionKey: 'markets.hoy.metaDescription' },
-      { href: '/resumenes', labelKey: 'markets.resumenes.metaTitle', icon: ScrollText, hub: '/mercados', descriptionKey: 'markets.resumenes.metaDescription' },
+      { href: '/hoy', labelKey: 'nav.items.hoy', icon: Sunrise, hub: '/mercados', descriptionKey: 'nav.descriptions.hoy' },
+      { href: '/resumenes', labelKey: 'nav.items.resumenes', icon: ScrollText, hub: '/mercados', descriptionKey: 'nav.descriptions.resumenes' },
       { href: '/macro-calendar', labelKey: 'nav.items.calendarioMacro', icon: Clock, hub: '/mercados', descriptionKey: 'nav.descriptions.calendarioMacro' },
       { href: '/cripto', labelKey: 'nav.items.cripto', icon: Bitcoin, hub: '/mercados', descriptionKey: 'nav.descriptions.cripto' },
     ],

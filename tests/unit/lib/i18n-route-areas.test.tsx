@@ -128,6 +128,8 @@ describe('spanishAreasForPath', () => {
 describe('LocaleProvider en producción (navegador): carga por área', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    window.history.replaceState({}, '', '/');
     vi.resetModules();
     vi.doUnmock('#i18n-es');
     vi.doUnmock('next/navigation');
@@ -159,7 +161,17 @@ describe('LocaleProvider en producción (navegador): carga por área', () => {
     return { ...client, ...registry, loads };
   }
 
-  it('en /inicio espera a sus áreas antes de pintar y no pide las de otras secciones', async () => {
+  it('el arranque del navegador precarga las áreas de /inicio antes de evaluar la app', async () => {
+    window.history.replaceState({}, '', '/inicio');
+    const { hasSpanishAreas } = await setup('/inicio');
+    expect(hasSpanishAreas(['home', 'portfolio', 'common'])).toBe(true);
+    expect(hasSpanishAreas(['taxes'])).toBe(false);
+  });
+
+  it('al navegar a /inicio espera a sus áreas antes de pintar y no pide las de otras secciones', async () => {
+    // El arranque real se prueba arriba. Aquí simulamos una navegación con
+    // el registro frío para medir llamadas del provider, no las del arranque.
+    vi.stubGlobal('location', undefined);
     const { LocaleProvider, useT, hasSpanishAreas, loads } = await setup('/inicio');
     const titles: string[] = [];
     expect(hasSpanishAreas(['home'])).toBe(false);
