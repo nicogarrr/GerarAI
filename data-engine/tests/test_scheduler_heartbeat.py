@@ -156,7 +156,7 @@ class FakeRedisGet(FakeRedis):
 
 
 def test_last_run_parsea_iso_y_bytes(monkeypatch):
-    monkeypatch.setattr(hb, "_read_failed", False)
+    monkeypatch.setattr(hb, "_read_failed_until", 0.0)
     monkeypatch.setattr(
         hb, "_client_for",
         lambda url: FakeRedisGet(b"2026-12-13T05:13:00+00:00"),
@@ -166,15 +166,17 @@ def test_last_run_parsea_iso_y_bytes(monkeypatch):
     )
 
 
-def test_last_run_sin_clave_es_none_sin_latch(monkeypatch):
-    monkeypatch.setattr(hb, "_read_failed", False)
+def test_last_run_sin_clave_es_none_sin_enfriamiento(monkeypatch):
+    monkeypatch.setattr(hb, "_read_failed_until", 0.0)
     monkeypatch.setattr(hb, "_client_for", lambda url: FakeRedisGet(None))
     assert hb.last_run("x", redis_url="redis://fake:6379/0") is None
-    assert hb._read_failed is False
+    assert hb._read_failed_until == 0.0
+    # Ausencia conocida != ilegible: la lectura fue fiable.
+    assert hb.last_run_state("x", redis_url="redis://fake:6379/0") == (None, True)
 
 
-def test_last_run_fallo_es_failopen_con_latch(monkeypatch):
-    monkeypatch.setattr(hb, "_read_failed", False)
+def test_last_run_fallo_es_failopen_con_enfriamiento(monkeypatch):
+    monkeypatch.setattr(hb, "_read_failed_until", 0.0)
     calls = []
 
     def roto(url):
@@ -184,7 +186,32 @@ def test_last_run_fallo_es_failopen_con_latch(monkeypatch):
     monkeypatch.setattr(hb, "_client_for", roto)
     assert hb.last_run("x", redis_url="redis://fake:6379/0") is None
     assert hb.last_run("y", redis_url="redis://fake:6379/0") is None
-    assert len(calls) == 1  # el latch evita pagar el timeout por job
+    assert len(calls) == 1  # el enfriamiento evita pagar el timeout por job
+    # Ilegible se distingue de ausente: quien programa el arranque adelanta
+    # los jobs largos en vez de dejarlos famelicos otro intervalo entero.
+    assert hb.last_run_state("x", redis_url="redis://fake:6379/0") == (None, False)
+
+
+def test_last_run_se_recupera_tras_el_enfriamiento(monkeypatch):
+    # Un fallo transitorio de Redis al arrancar no desactiva la lectura
+    # para toda la vida del proceso (latch permanente anterior).
+    monkeypatch.setattr(hb, "_read_failed_until", 0.0)
+    estado = {"roto": True}
+
+    def cliente(url):
+        if estado["roto"]:
+            raise ConnectionError("sin redis (fake)")
+        return FakeRedisGet(b"2026-12-15T19:41:00+00:00")
+
+    monkeypatch.setattr(hb, "_client_for", cliente)
+    assert hb.last_run_state("news_refresh", redis_url="redis://fake:6379/0") == (None, False)
+    estado["roto"] = False
+    # Aun en enfriamiento: no se reintenta en cada job.
+    assert hb.last_run_state("news_refresh", redis_url="redis://fake:6379/0") == (None, False)
+    monkeypatch.setattr(hb, "_read_failed_until", 0.0)  # enfriamiento vencido
+    seen, reliable = hb.last_run_state("news_refresh", redis_url="redis://fake:6379/0")
+    assert reliable is True
+    assert seen == datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
 
 
 class FakeRedisMget(FakeRedis):
@@ -196,11 +223,11 @@ class FakeRedisMget(FakeRedis):
         return [self.values.get(key) for key in keys]
 
 
-def test_last_runs_lee_varios_sin_latch(monkeypatch):
+def test_last_runs_lee_varios_sin_enfriamiento(monkeypatch):
     # Readiness cruza watchdog + noticias + notificaciones en una lectura;
     # un latido ausente o ilegible es None (degrada), nunca una fecha falsa,
     # y un fallo previo de last_run no deja el check ciego hasta reiniciar.
-    monkeypatch.setattr(hb, "_read_failed", True)
+    monkeypatch.setattr(hb, "_read_failed_until", float("inf"))
     fake = FakeRedisMget({
         "scheduler:heartbeat:queue_watchdog": b"2026-12-14T18:55:00+00:00",
         "scheduler:heartbeat:news_refresh": "no-es-una-fecha",

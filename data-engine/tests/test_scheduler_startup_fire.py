@@ -32,7 +32,11 @@ def test_long_interval_does_not_fire_at_startup():
     assert sched._startup_fire_time({}) is None
 
 
-def test_register_sets_next_run_time_only_for_short_intervals():
+def test_register_sets_next_run_time_only_for_short_intervals(monkeypatch):
+    # Ausencia de latido conocida (lectura fiable): comportamiento clasico.
+    from app.services import scheduler_heartbeat as hb
+
+    monkeypatch.setattr(hb, "last_run_state", lambda job_id: (None, True))
     fake = _Fake()
     sched._register(fake, lambda: None, "interval", job_id="short", minutes=15)
     sched._register(fake, lambda: None, "interval", job_id="long", hours=6)
@@ -170,3 +174,25 @@ def test_heartbeat_at_readiness_tolerance_still_anchors_the_long_interval(monkey
     now = datetime(2026, 12, 15, 19, 41, tzinfo=UTC)
     heartbeat = now + timedelta(minutes=5)
     assert sched._startup_fire_time({"hours": 2}, now, last_run_at=heartbeat) == heartbeat + timedelta(hours=2)
+
+
+def test_long_interval_unknown_heartbeat_catches_up_staggered():
+    """Latido ilegible al arrancar (Redis aun sin listo en el deploy) no es
+    ausencia: esperar otro intervalo entero repite la famelica de
+    news_refresh con deploys mas frecuentes que su cadencia de 2 h y
+    readiness degradado por heartbeat_stale_news_refresh (2026-12-15)."""
+    now = datetime(2026, 12, 15, 21, 12, tzinfo=UTC)
+    for _ in range(50):
+        first = sched._startup_fire_time(
+            {"hours": 2}, now, last_run_at=None, heartbeat_unknown=True
+        )
+        assert now + timedelta(seconds=120) <= first <= now + timedelta(seconds=900)
+
+
+def test_register_long_interval_unknown_heartbeat_gets_catchup(monkeypatch):
+    from app.services import scheduler_heartbeat as hb
+
+    monkeypatch.setattr(hb, "last_run_state", lambda job_id: (None, False))
+    fake = _Fake()
+    sched._register(fake, lambda: None, "interval", job_id="news_refresh", hours=2)
+    assert "next_run_time" in fake.jobs["news_refresh"][1]
