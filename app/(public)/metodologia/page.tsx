@@ -17,6 +17,7 @@ import {
   Wallet,
 } from 'lucide-react';
 
+import MetodologiaToc from '@/components/landing/MetodologiaToc';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { Button } from '@/components/ui/button';
 import { getT } from '@/lib/i18n/server';
@@ -48,7 +49,7 @@ export default async function MetodologiaPage() {
       icon: LineChart,
       title: t('landing.metodologia.sources.yahoo.title'),
       text: t('landing.metodologia.sources.yahoo.text'),
-      href: '/',
+      href: '/mercados',
       cta: t('landing.metodologia.sources.yahoo.cta'),
     },
     {
@@ -214,6 +215,27 @@ export default async function MetodologiaPage() {
         </div>
       </header>
 
+      {/* Índice fijo: acompaña la lectura sin tapar el contenido. En móvil
+          es un selector plegable «Ir a una sección» (la fila desplazable solo
+          mostraba 1 de 10 secciones a 320px sin señal de scroll); en sm+ se
+          conserva la fila de pastillas. Las anclas no cambian. */}
+      <MetodologiaToc
+        ariaLabel={t('landing.metodologia.tocAria')}
+        mobileLabel={t('landing.metodologia.tocMobile')}
+        items={[
+          { href: '#capas', label: t('landing.metodologia.layers.title') },
+          { href: '#fuentes', label: t('landing.metodologia.sourcesTitle') },
+          { href: '#motores', label: t('landing.metodologia.engines.title') },
+          { href: '#propicks', label: t('landing.metodologia.propicks.title') },
+          { href: '#valoracion', label: t('landing.metodologia.funnel.title') },
+          { href: '#foso', label: t('landing.metodologia.moat.title') },
+          { href: '#limites', label: t('landing.metodologia.limits.title') },
+          { href: '#costes', label: t('landing.metodologia.costs.title') },
+          { href: '#ejemplo', label: t('landing.metodologia.example.title') },
+          { href: '#anexo', label: t('landing.metodologia.annex.title') },
+        ]}
+      />
+
       {/* La página es pública, pero los módulos que enlaza viven dentro de la
           app: se dice aquí, en vez de dejar que un visitante sin cuenta
           descubra el muro de sesión al pulsarlos. */}
@@ -228,27 +250,6 @@ export default async function MetodologiaPage() {
         </Link>
         .
       </p>
-
-      {/* Índice fijo: acompaña la lectura sin tapar el contenido; en móvil
-          es una fila desplazable, no un bloque que empuja la página. */}
-      <nav aria-label={t('landing.metodologia.tocAria')} className="sticky top-[calc(var(--safe-top)+4.75rem)] z-40 -mx-1 flex gap-2 overflow-x-auto rounded-full border border-gray-800/80 bg-gray-900/90 p-1.5 backdrop-blur sm:top-[calc(var(--safe-top)+5rem)]">
-        {[
-          ['#capas', t('landing.metodologia.layers.title')],
-          ['#fuentes', t('landing.metodologia.sourcesTitle')],
-          ['#motores', t('landing.metodologia.engines.title')],
-          ['#propicks', t('landing.metodologia.propicks.title')],
-          ['#valoracion', t('landing.metodologia.funnel.title')],
-          ['#foso', t('landing.metodologia.moat.title')],
-          ['#limites', t('landing.metodologia.limits.title')],
-          ['#costes', t('landing.metodologia.costs.title')],
-          ['#ejemplo', t('landing.metodologia.example.title')],
-          ['#anexo', t('landing.metodologia.annex.title')],
-        ].map(([href, label]) => (
-          <a key={href} href={href} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full border border-gray-700 px-4 text-sm font-medium text-gray-200 transition-colors hover:border-teal-500 hover:text-teal-300">
-            {label}
-          </a>
-        ))}
-      </nav>
 
       <section id="capas" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.layers.title')}</h2>
