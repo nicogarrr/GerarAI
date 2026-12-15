@@ -325,7 +325,7 @@
     "custodyCountry": "Custody country",
     "custodyCountryOf": "Custody country for {item}",
     "countryPlaceholder": "E.g. ES",
-    "countryFromIsin": "The country of each ISIN item is filled in from the first two letters of the ISIN (CA, US…); correct it if the real custody is in another country.",
+    "countryFromIsin": "Enter the country where each item is custodied; it is not inferred from the ISIN, because issuer and custodian can be in different countries.",
     "entityAndDate": "Custodian and date",
     "firstAcquisition": "First acquisition",
     "formAria": "Declarant tax details"
