@@ -30,7 +30,10 @@
     "emptyIncompleteHint": "It is not that you follow no companies: the read failed and no ranking is shown until it can be read. Retry in a few seconds.",
     "emptyNoRecommendations": "You follow companies, but none of them has a recommendation in the engine.",
     "cachedCounts": "Saved universe: {requested} queried · {returned} with a recommendation · {missing} with no company in the engine.",
-    "funnelZero": "Why 0 to study: {evaluated} evaluated → {publishable} with a publishable value → {fresh} current → {plausible} plausible → {upside} with upside ≥15% → {score} scoring ≥65 → {confidence} with confidence ≥50%.",
+    "funnelZero": "Why 0 to study: {evaluated} evaluated → {publishable} with a publishable value → {fresh} current → {plausible} plausible → {upside} with upside ≥15% → {score} scoring ≥65 → {confidence} with confidence ≥50% → {study} to study.",
+    "plainZero": "In plain terms: no company reaches \u201cto study\u201d today. That does not mean there is nothing to look at: the \u201cwatch\u201d ones are the next step, and each card says what it is missing.",
+    "plainNext": "In plain terms: start with the {study} to study; the detail for each one is below, at your own pace.",
+    "funnelToggle": "See the step-by-step detail",
     "loading": "Reading your portfolio and watchlist and scoring each company; cold it can take up to {seconds}s. Past that deadline you will see the notice with a retry, not an endless skeleton.",
     "missingTickers": "No recommendation for {tickers}: the engine does not know those tickers.",
     "propicksNote": "This ranking covers only your portfolio and watchlist. For new ideas across the whole market, the AI funnel selection is in",
@@ -72,7 +75,15 @@
     "verdictWatch": "Watch",
     "viewCompany": "View company",
     "viewThesis": "View thesis",
-    "vsFairValue": "upside vs fair value"
+    "vsFairValue": "upside vs fair value",
+    "extremeIndicative": "extreme: indicative, not a safe opportunity",
+    "blockerNotPublishable": "Why it does not reach \u201cstudy\u201d: its valuation is still indicative, not publishable. Next step: open the thesis and see what is missing to publish it.",
+    "blockerStale": "Why it does not reach \u201cstudy\u201d: its valuation is out of date. Next step: regenerate the thesis when the Brain is available.",
+    "blockerNotPlausible": "Why it does not reach \u201cstudy\u201d: the estimated value is too far from the price to trust as an opportunity. Next step: treat it as indicative and check the assumptions on the company page.",
+    "blockerUpside": "It passes the checks, but the estimated upside is below 15%: not worth prioritising today.",
+    "blockerScore": "It passes the valuation, but its total score is {score}/100 and \u201cstudy\u201d needs 65: it is missing signals from other blocks (published thesis, catalysts, analysts). Next step: keep watching it.",
+    "blockerConfidence": "Why it does not reach \u201cstudy\u201d: data coverage is below 50%, so blocks are missing to trust the verdict.",
+    "blockerIncoherent": "This row\u2019s data does not add up, so it is not presented as an opportunity. Next step: open the company page and check it."
   },
   "scoreBlocks": {
     "analistas": "Analysts",
