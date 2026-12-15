@@ -39,3 +39,16 @@ export const ThesisWatchPanel = dynamic(
 export const ThesisApproveButton = dynamic(
   () => import('@/components/research/ThesisApproveButton'),
 );
+// CT-01 (auditoria maestra 2026-12-15): el social de tesis y el boton de
+// compartir enlace solo vivian en /research/[ticker]/tesis, que en
+// produccion redirige a la ficha: inalcanzables. Se montan en la seccion
+// Tesis de la ficha, tras la misma frontera lazy que el resto de la vista.
+export const ThesisCommunityCard = dynamic(
+  () => import('@/components/research/ThesisCommunityCard').then((m) => m.ThesisCommunityCard),
+);
+export const ThesisSocialPanel = dynamic(
+  () => import('@/components/research/ThesisSocialPanel').then((m) => m.ThesisSocialPanel),
+);
+export const ThesisShareButton = dynamic(
+  () => import('@/components/research/ThesisShareButton'),
+);

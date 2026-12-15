@@ -85,7 +85,9 @@ def build_event(exc: BaseException, *, ref: str, method: str | None, path: str |
         "logger": "gerarai.request_errors",
         "environment": environment,
         "tags": {"ref": ref},
-        "transaction": f"{method or ''} {path or ''}".strip() or None,
+        # BPS-03: la ruta puede llevar el token de un enlace publico
+        # (/s/gts_..., /l/gls_...); nunca viaja cruda al DSN ni a la tabla.
+        "transaction": f"{method or ''} {redact_secrets(path or '')}".strip() or None,
         "exception": {"values": [{
             "type": type(exc).__name__,
             "value": redact_secrets(str(exc)[:MAX_REDACT_INPUT])[:500],
@@ -163,7 +165,7 @@ def report_exception(
     if store:
         if recorder is None:
             from app.core.error_events import record_in_background as recorder
-        _persist(event, component=component, path=path, recorder=recorder)
+        _persist(event, component=component, path=redact_secrets(path) if path else path, recorder=recorder)
     if target is None:
         return False
     if not _allow("|".join(event["fingerprint"]), time.monotonic()):

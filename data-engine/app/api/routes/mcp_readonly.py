@@ -55,16 +55,12 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
     """
     now = time.monotonic()
     with _rate_lock:
-        hits = _rate_hits.setdefault(key, deque())
-        while hits and hits[0] <= now - _WINDOW_SECONDS:
-            hits.popleft()
-        if len(hits) >= limit:
-            raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
-                                headers={"Retry-After": "60"})
-        # Techo duro del mapa: con IPs/claves rotando, las entradas nunca
-        # se vacian solas (solo se podan al revisitar la clave) y el dict
-        # crecia sin limite en memoria. Se podan las expiradas y, si aun
-        # asi esta lleno, una clave nueva espera en vez de crecer.
+        # Techo duro del mapa ANTES de insertar: con IPs/claves rotando,
+        # las entradas nunca se vacian solas (solo se podan al revisitar
+        # la clave) y el dict crecia sin limite en memoria. Se podan las
+        # expiradas y, si aun asi esta lleno, una clave nueva espera en
+        # vez de crecer. (BPS-04: el setdefault previo hacia que el
+        # chequeo «key not in _rate_hits» fuera siempre falso.)
         if key not in _rate_hits and len(_rate_hits) >= 8192:
             for stale in [k for k, v in _rate_hits.items()
                           if not v or v[-1] <= now - _WINDOW_SECONDS]:
@@ -73,6 +69,12 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
                 raise HTTPException(
                     429, "Limite de peticiones alcanzado; reintenta en un minuto",
                     headers={"Retry-After": "60"})
+        hits = _rate_hits.setdefault(key, deque())
+        while hits and hits[0] <= now - _WINDOW_SECONDS:
+            hits.popleft()
+        if len(hits) >= limit:
+            raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
+                                headers={"Retry-After": "60"})
         hits.append(now)
 
 

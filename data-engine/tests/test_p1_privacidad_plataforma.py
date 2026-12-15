@@ -106,3 +106,31 @@ def test_mcp_rate_limit_map_is_bounded():
         assert len(mcp._rate_hits) == 8192
     finally:
         mcp._rate_hits.clear()
+
+
+def test_error_reporting_redacts_share_token_in_path():
+    """BPS-03: ni la transaccion del DSN ni la ruta persistida llevan el token."""
+    from app.core import error_reporting as er
+
+    try:
+        raise ValueError("boom")
+    except ValueError as exc:
+        event = er.build_event(
+            exc, ref="r", method="GET",
+            path="/s/gts_abcDEF1234567890", environment="test",
+        )
+    assert "gts_abcDEF" not in event["transaction"]
+
+    calls = []
+    settings = type("S", (), {
+        "error_tracking_dsn": None, "error_events_enabled": True,
+        "error_tracking_environment": "test", "app_env": "test",
+    })()
+    try:
+        raise ValueError("boom")
+    except ValueError as exc:
+        er.report_exception(
+            exc, ref="r", method="GET", path="/l/gls_xyzABC1234567890",
+            settings=settings, recorder=lambda **kw: calls.append(kw),
+        )
+    assert calls and "gls_xyzABC" not in (calls[0]["route"] or "")

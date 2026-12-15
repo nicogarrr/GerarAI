@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache';
 
 import { parseLocalizedNumberDetailed } from '@/lib/format';
+import { parsePriceEurToCents } from '@/lib/research/community-thesis-input';
 import { researchRequest } from '@/lib/research/client';
 import { AppError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
 import { assertPositiveInt } from '@/lib/validation/pathParams';
@@ -532,15 +533,18 @@ export async function uploadKnowledgeDocument(formData: FormData) {
   }
   const visibility = String(formData.get('visibility') ?? 'tenant_private');
   const shareConfirm = String(formData.get('share_confirm') ?? '');
-  const priceRaw = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+  const priceRaw = String(formData.get('price_eur') ?? '').trim();
   formData.delete('price_eur');
   formData.delete('share_confirm');
   let priceCents: number | null = null;
   if (priceRaw) {
-    priceCents = Math.round(Number(priceRaw) * 100);
-    if (!Number.isFinite(priceCents) || priceCents <= 0 || priceCents > 100_000) {
+    // CT-02: mismo parser es-ES que Comunidad. El replace+Number anterior
+    // leia «1.000» como 1,00 € (1000x menor) y «1.000,50» como NaN.
+    const parsed = parsePriceEurToCents(priceRaw);
+    if (!parsed.ok) {
       throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
     }
+    priceCents = parsed.value;
   }
   if (visibility === 'community') {
     if (shareConfirm !== '1') {
@@ -629,14 +633,16 @@ export async function uploadKnowledgeDocumentResult(formData: FormData): Promise
  *  (preparado tras flag, sin cobro ni Stripe). */
 export async function setKnowledgeDocumentVisibility(documentId: number, formData: FormData) {
   const visibility = String(formData.get('visibility') ?? 'tenant_private');
-  const priceRaw = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+  const priceRaw = String(formData.get('price_eur') ?? '').trim();
   let price: number | null = null;
   if (priceRaw) {
-    price = Math.round(Number(priceRaw) * 100);
-    // Precio inválido no puede convertirse en «gratis» en silencio.
-    if (!Number.isFinite(price) || price <= 0 || price > 100_000) {
+    // CT-02: parser es-ES compartido con Comunidad («1.000» = mil euros,
+    // no uno). Precio inválido no puede convertirse en «gratis» en silencio.
+    const parsed = parsePriceEurToCents(priceRaw);
+    if (!parsed.ok) {
       throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
     }
+    price = parsed.value;
   }
   if (visibility === 'community' && String(formData.get('share_confirm') ?? '') !== '1') {
     throw new ValidationError('Confirma que quieres compartirla con la comunidad.', 'share_confirm');
