@@ -1,27 +1,26 @@
 /**
- * Overlay fundamental (estilo ROIC AI): precio frente a ventas, FCF,
- * márgenes y múltiplo en un mismo gráfico anual, cada serie rebasada a
- * 100 en su primer ejercicio para comparar trayectorias sin mezclar
- * unidades. Módulo puro: la ficha ya trae las series del Terminal y el
+ * Overlay fundamental: precio frente a ventas, FCF y márgenes en un
+ * gráfico anual con series indexadas, sin mezclar unidades. Módulo puro: la ficha ya trae las series del Terminal y el
  * precio llega de la acción de gráfico existente; aquí solo se alinean.
  *
  * Reglas de honestidad:
  * - Solo ejercicios completos (FY) consolidados, un valor por año
  *   (reportada > normalizada > calculada), como `annualSummary`.
- * - El múltiplo no se inventa: es PER derivado = cierre de fin de año /
- *   BPA diluido del ejercicio, solo cuando ambos existen y el BPA > 0.
+ * - El precio es la última observación de cada año natural anterior, no
+ *   prueba una sesión de cierre fiscal ni una base comparable con el BPA.
  * - CAGR solo con extremos positivos y al menos un año de distancia;
  *   en márgenes (porcentajes) se da el cambio en puntos porcentuales.
  */
 import { fiscalYear, type TerminalPoint } from './terminal-summary';
 
-export type OverlaySeriesId = 'price' | 'revenue' | 'fcf' | 'margin' | 'multiple';
+export type OverlaySeriesId = 'price' | 'revenue' | 'fcf' | 'margin';
 
-export interface OverlayPoint { year: number; value: number; indexed: number }
+export interface OverlayPoint { year: number; value: number; indexed: number; observedDate?: string }
+export interface AnnualPriceObservation { year: number; value: number; observedDate: string }
 
 export interface OverlaySeries {
     id: OverlaySeriesId;
-    /** Clave de métrica origen (o 'derived_pe' / 'price'). */
+    /** Clave de métrica origen (o 'price'). */
     metric: string;
     points: OverlayPoint[];
     /** CAGR en % entre primer y último ejercicio; null si no aplica. */
@@ -71,7 +70,7 @@ export function seriesCagr(points: ReadonlyArray<{ year: number; value: number }
     return ((last.value / first.value) ** (1 / span) - 1) * 100;
 }
 
-function toOverlay(id: OverlaySeriesId, metric: string, raw: Array<{ year: number; value: number }>, kind: 'level' | 'margin'): OverlaySeries | null {
+function toOverlay(id: OverlaySeriesId, metric: string, raw: ReadonlyArray<{ year: number; value: number; observedDate?: string }>, kind: 'level' | 'margin'): OverlaySeries | null {
     const points = raw.filter((p) => Number.isFinite(p.value));
     if (points.length < 2) return null;
     const base = points[0].value;
@@ -79,7 +78,10 @@ function toOverlay(id: OverlaySeriesId, metric: string, raw: Array<{ year: numbe
     // inicio) el índice invertiría el sentido: se escala por |base| y el
     // primer punto queda en -100, que sigue leyéndose como trayectoria.
     const scale = base !== 0 ? Math.abs(base) : Math.max(...points.map((p) => Math.abs(p.value)), 1);
-    const indexed = points.map((p) => ({ year: p.year, value: p.value, indexed: (p.value / scale) * 100 }));
+    const indexed = points.map((p) => ({
+        year: p.year, value: p.value, indexed: (p.value / scale) * 100,
+        ...(p.observedDate ? { observedDate: p.observedDate } : {}),
+    }));
     const isPercent = kind === 'margin';
     return {
         id,
@@ -92,29 +94,36 @@ function toOverlay(id: OverlaySeriesId, metric: string, raw: Array<{ year: numbe
     };
 }
 
-/** Cierre de fin de año por ejercicio desde las barras diarias. */
-export function yearEndCloses(bars: ReadonlyArray<{ date: string; close: number }>): Array<{ year: number; value: number }> {
-    const byYear = new Map<number, { date: string; value: number }>();
+/** Last observed daily close in each previous calendar year, retaining its date. */
+export function priorCalendarYearPrices(
+    bars: ReadonlyArray<{ date: string; close: number }>,
+    asOf: Date = new Date(),
+): AnnualPriceObservation[] {
+    const currentYear = asOf.getUTCFullYear(); // chart bars use ISO UTC dates
+    if (!Number.isFinite(currentYear)) return [];
+    const byYear = new Map<number, AnnualPriceObservation>();
     for (const bar of bars) {
-        const match = /^(\d{4})-\d{2}-\d{2}/.exec(bar.date);
-        if (!match || !Number.isFinite(bar.close) || bar.close <= 0) continue;
-        const year = Number(match[1]);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(bar.date) || !Number.isFinite(bar.close) || bar.close <= 0) continue;
+        const instant = Date.parse(`${bar.date}T00:00:00Z`);
+        if (!Number.isFinite(instant) || new Date(instant).toISOString().slice(0, 10) !== bar.date) continue;
+        const year = Number(bar.date.slice(0, 4));
+        if (year >= currentYear) continue;
         const current = byYear.get(year);
-        if (!current || bar.date > current.date) byYear.set(year, { date: bar.date, value: bar.close });
+        if (!current || bar.date > current.observedDate) byYear.set(year, { year, observedDate: bar.date, value: bar.close });
     }
-    return [...byYear.entries()].sort((a, b) => a[0] - b[0]).map(([year, row]) => ({ year, value: row.value }));
+    return [...byYear.values()].sort((a, b) => a.year - b.year);
 }
 
 const MARGIN_METRICS = ['fcf_margin', 'operating_margin', 'gross_margin', 'net_margin'] as const;
 
 /**
  * Construye las series del overlay desde las métricas cargadas en el
- * Terminal y los cierres anuales. Devuelve solo series con >= 2 años;
- * el orden es precio, ventas, FCF, margen, múltiplo.
+ * Terminal y los cierres observados. Devuelve solo series con >= 2 años,
+ * sin derivar múltiplos de hechos que no tienen una base comprobada.
  */
 export function buildFundamentalOverlay(
     metrics: ReadonlyArray<OverlayMetricInput>,
-    closes: ReadonlyArray<{ year: number; value: number }>,
+    closes: ReadonlyArray<AnnualPriceObservation>,
 ): OverlaySeries[] {
     const byMetric = new Map(metrics.map((m) => [m.metric, m.series]));
     const annual = (name: string) => {
@@ -122,7 +131,7 @@ export function buildFundamentalOverlay(
         return series ? annualPoints(series) : [];
     };
     const out: OverlaySeries[] = [];
-    const price = toOverlay('price', 'price', [...closes], 'level');
+    const price = toOverlay('price', 'price', closes, 'level');
     if (price) out.push(price);
     const revenue = toOverlay('revenue', 'revenue', annual('revenue'), 'level');
     if (revenue) out.push(revenue);
@@ -140,12 +149,5 @@ export function buildFundamentalOverlay(
         const margin = toOverlay('margin', name, asPct, 'margin');
         if (margin) { out.push(margin); break; }
     }
-    const eps = new Map(annual('eps_diluted').map((row) => [row.year, row.value]));
-    const pe = closes
-        .filter((close) => (eps.get(close.year) ?? 0) > 0)
-        .map((close) => ({ year: close.year, value: close.value / eps.get(close.year)! }))
-        .filter((row) => row.value > 0 && row.value < 1000);
-    const multiple = toOverlay('multiple', 'derived_pe', pe, 'level');
-    if (multiple) out.push(multiple);
     return out;
 }

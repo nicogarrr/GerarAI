@@ -1,27 +1,24 @@
 'use client';
 
 /**
- * Overlay fundamental: precio, ventas, FCF, margen y múltiplo (PER
- * derivado) rebasados a 100 en el primer ejercicio, con CAGR por
- * serie y exportación a PNG. Los fundamentales llegan ya cargados del
- * Terminal; el precio se pide a la acción de gráfico existente y se
- * reduce a cierres de fin de año. Sin al menos dos series con dos
- * ejercicios no se pinta nada (nada de gráfico vacío).
+ * Overlay fundamental con índices de precio, ventas, FCF y margen, y exportación a PNG.
+ * El Terminal ya trae las series. El precio conserva el último cierre observado
+ * por año natural anterior, no un cierre fiscal inferido.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
 import { downloadBlob } from '@/lib/download-blob';
-import { useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import {
-    buildFundamentalOverlay, yearEndCloses,
+    buildFundamentalOverlay, priorCalendarYearPrices,
     type OverlayMetricInput, type OverlaySeries, type OverlaySeriesId,
 } from '@/lib/research/fundamental-overlay';
 
 const COLORS: Record<OverlaySeriesId, string> = {
-    price: '#e5e7eb', revenue: '#2dd4bf', fcf: '#38bdf8', margin: '#fbbf24', multiple: '#f472b6',
+    price: '#e5e7eb', revenue: '#2dd4bf', fcf: '#38bdf8', margin: '#fbbf24',
 };
 
 const W = 720;
@@ -34,7 +31,8 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
     locale: Locale;
 }) {
     const t = useT();
-    const [closes, setCloses] = useState<Array<{ year: number; value: number }>>([]);
+    const { formatMarketDate } = useFormat();
+    const [observations, setObservations] = useState<{ ticker: string; closes: ReturnType<typeof priorCalendarYearPrices> } | null>(null);
     const [hidden, setHidden] = useState<ReadonlySet<OverlaySeriesId>>(() => new Set());
     const svgRef = useRef<SVGSVGElement>(null);
 
@@ -42,19 +40,20 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         if (!ticker) return;
         let cancelled = false;
         getCompanyChartHistory(ticker, 'Máx')
-            .then((data) => { if (!cancelled) setCloses(yearEndCloses(data.bars)); })
+            .then((data) => { if (!cancelled) setObservations({ ticker, closes: priorCalendarYearPrices(data.bars) }); })
             .catch(() => undefined);
         return () => { cancelled = true; };
     }, [ticker]);
 
-    const series = useMemo(() => buildFundamentalOverlay(metrics, closes), [metrics, closes]);
+    const current = observations?.ticker === ticker ? observations : null;
+    const series = useMemo(() => buildFundamentalOverlay(metrics, current?.closes ?? []), [metrics, current]);
+    const lastPriceDate = series.find((row) => row.id === 'price')?.points.at(-1)?.observedDate;
     const visible = series.filter((row) => !hidden.has(row.id));
 
     const labelFor = (row: OverlaySeries): string => {
         if (row.id === 'price') return t('research.terminalSection.overlay.price');
         if (row.id === 'revenue') return t('research.terminalSection.overlay.revenue');
         if (row.id === 'fcf') return t('research.terminalSection.overlay.fcf');
-        if (row.id === 'multiple') return t('research.terminalSection.overlay.multiple');
         return metricLabel(row.metric, locale);
     };
     const growthFor = (row: OverlaySeries): string | null => {
@@ -64,7 +63,7 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         return null;
     };
 
-    if (series.length < 2) return null;
+    if (series.length === 0) return null;
 
     const years = visible.flatMap((row) => row.points.map((p) => p.year));
     const values = visible.flatMap((row) => row.points.map((p) => p.indexed));
@@ -92,15 +91,21 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         ctx.font = '24px system-ui, sans-serif';
         ctx.fillStyle = '#9ca3af';
         ctx.fillText(t('research.terminalSection.overlay.baseNote'), 48, 102);
-        const plot = { left: 90, right: 1392, top: 150, bottom: 660 };
+        if (lastPriceDate && visible.some((row) => row.id === 'price')) {
+            ctx.fillText(t('research.terminalSection.overlay.priceNote'), 48, 132);
+            ctx.fillText(t('research.terminalSection.overlay.priceLatest', { date: formatMarketDate(lastPriceDate) }), 48, 162);
+        }
+        const plot = { left: 90, right: 1392, top: 190, bottom: 645 };
         const px = (year: number) => plot.left + ((year - minYear) / Math.max(1, maxYear - minYear)) * (plot.right - plot.left);
         const py = (value: number) => plot.top + (1 - (value - minValue) / (maxValue - minValue)) * (plot.bottom - plot.top);
         ctx.strokeStyle = '#374151';
         ctx.lineWidth = 1;
-        for (const tick of [minYear, maxYear]) {
-            ctx.fillStyle = '#9ca3af';
-            ctx.fillText(String(tick), px(tick) - 24, plot.bottom + 36);
-        }
+        ctx.fillStyle = '#9ca3af';
+        ctx.textAlign = 'left';
+        ctx.fillText(String(minYear), px(minYear), plot.bottom + 28);
+        ctx.textAlign = 'right';
+        ctx.fillText(String(maxYear), px(maxYear), plot.bottom + 28);
+        ctx.textAlign = 'left';
         ctx.beginPath();
         ctx.moveTo(plot.left, py(100));
         ctx.lineTo(plot.right, py(100));
@@ -120,7 +125,7 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
             ctx.fillStyle = COLORS[row.id];
             const growth = growthFor(row);
             // Leyenda en dos columnas para que no se salga del lienzo.
-            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, 48 + (index % 2) * 680, 715 + Math.floor(index / 2) * 36);
+            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, 48 + (index % 2) * 680, 728 + Math.floor(index / 2) * 36);
         });
         canvas.toBlob((blob) => {
             if (blob) downloadBlob(`${(ticker ?? 'empresa').toLowerCase()}-fundamentales.png`, blob);
@@ -136,7 +141,12 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
                     {t('research.terminalSection.overlay.exportPng')}
                 </button>
             </div>
-            <p className="mb-3 text-xs text-gray-500">{t('research.terminalSection.overlay.baseNote')}</p>
+            <div className="mb-3 space-y-1 text-xs text-gray-400">
+                <p>{t('research.terminalSection.overlay.baseNote')}</p>
+                {lastPriceDate ? <p>{t('research.terminalSection.overlay.priceNote')}{' '}
+                    {t('research.terminalSection.overlay.priceLatest', { date: formatMarketDate(lastPriceDate) })}</p> : null}
+                <p>{t('research.terminalSection.overlay.peUnavailable')}</p>
+            </div>
             <div className="mb-3 flex flex-wrap gap-2">
                 {series.map((row) => {
                     const growth = growthFor(row);
@@ -161,9 +171,9 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
             </div>
             <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t('research.terminalSection.overlay.chartAria', { ticker: ticker ?? '' })}>
                 <line x1={PAD.left} x2={W - PAD.right} y1={y(100)} y2={y(100)} stroke="#374151" strokeDasharray="4 4" />
-                <text x={4} y={y(100) + 4} fill="#9ca3af" fontSize="11">100</text>
-                <text x={PAD.left} y={H - 6} fill="#9ca3af" fontSize="11">{minYear}</text>
-                <text x={W - PAD.right - 28} y={H - 6} fill="#9ca3af" fontSize="11">{maxYear}</text>
+                <text x={4} y={y(100) + 4} fill="#9ca3af" fontSize="16">100</text>
+                <text x={PAD.left} y={H - 6} fill="#9ca3af" fontSize="16">{minYear}</text>
+                <text x={W - PAD.right} y={H - 6} fill="#9ca3af" fontSize="16" textAnchor="end">{maxYear}</text>
                 {visible.map((row) => (
                     <polyline
                         key={row.id}
@@ -175,7 +185,7 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
                 ))}
                 {visible.map((row) => row.points.map((point) => (
                     <circle key={`${row.id}-${point.year}`} cx={x(point.year)} cy={y(point.indexed)} r="2.5" fill={COLORS[row.id]}>
-                        <title>{`${labelFor(row)} ${point.year}: ${point.indexed.toFixed(0)}`}</title>
+                        <title>{`${labelFor(row)} ${point.observedDate ? formatMarketDate(point.observedDate) : point.year}: ${point.indexed.toFixed(0)}`}</title>
                     </circle>
                 )))}
             </svg>

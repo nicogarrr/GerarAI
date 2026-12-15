@@ -2039,15 +2039,17 @@
     "summaryRange": "mín {min} ({minYear}) · máx {max} ({maxYear})",
     "overlay": {
       "title": "Precio frente a fundamentales",
-      "baseNote": "Cada serie vale 100 en su primer ejercicio. El múltiplo es el PER derivado (cierre de fin de año entre BPA diluido). Toca una serie para mostrarla u ocultarla.",
+      "baseNote": "Las series se muestran como índices, no en sus unidades originales.",
+      "priceNote": "Precio: último cierre disponible de cada año natural anterior.",
+      "priceLatest": "Última fecha observada: {date}.",
+      "peUnavailable": "PER de ejercicio no disponible: falta verificar que el cierre y el BPA correspondan al mismo ejercicio y sean comparables.",
       "price": "Precio",
       "revenue": "Ventas",
       "fcf": "FCF",
-      "multiple": "Múltiplo (PER)",
       "cagr": "CAGR {from}–{to}: {pct} %/año",
       "ppChange": "{from}–{to}: {pp} pp",
       "exportPng": "Exportar PNG",
-      "chartAria": "Gráfico anual de precio, ventas, FCF, margen y múltiplo de {ticker}, rebasado a 100"
+      "chartAria": "Gráfico anual de precio y fundamentales de {ticker}, en índices"
     }
   },
   "sectionLoadError": "No se pudo cargar {title}.",
