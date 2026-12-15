@@ -41,6 +41,17 @@
 # supera este techo: el carril "computed" lo consume el worker-alerts (jobs
 # cortos y diarios) en vez de anadir un contenedor nuevo.
 #
+# A23 (2026-12-15): backend con 2 procesos uvicorn (UVICORN_WORKERS,
+# Dockerfile.prod). Forense en directo: backend 100-102 % CPU sostenido =
+# 1 nucleo GIL saturado con limite 2.00 sin usar, host con idle 33-57 %,
+# memoria host 16 GiB disponibles, swap sin thrashing (si/so ~0), 0 OOM y
+# 0 restarts en 30 contenedores: ni la VM ni los limites estrangulaban, el
+# proceso unico si. Memoria backend 4608M->5376M (+768M = segunda base
+# ~754 MiB A21): suma de este fichero 22.464->23.232 MiB, exactamente el
+# techo del guard; suma tres compose 23.872->24.640 MiB, bajo el techo
+# 24.768 del guard TS. Pool BD por proceso 20+10 -> 10+5 (x2 procesos =
+# mismo total 30). Sin cambios de cpus: el 2.00 ya estaba presupuestado.
+#
 # Uso: docker compose -f docker-compose.prod.yml --env-file .env.production up -d
 # Requisitos: .env.production (ver docs/oracle-setup.md y scripts/deploy.sh)
 
@@ -454,9 +465,13 @@ services:
       # El scheduler corre en su propio servicio (cavaai-scheduler);
       # sin esto, el backend arrancaria una segunda copia embebida.
       WORKERS_ENABLED: "false"
+      # 2 procesos uvicorn (A23): el limite cpus 2.00 solo se usa con >1
+      # proceso (GIL). Knob para revertir a 1 sin rebuild de imagen.
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-2}
       RESEARCH_AUTH_REQUIRED: "true"
       RESEARCH_AUTH_SECRET: ${RESEARCH_AUTH_SECRET:?Obligatorio}
-      # Pool del backend: 30 conexiones como maximo (20 + 10 de overflow).
+      # Pool del backend POR PROCESO uvicorn: 15 como maximo (10 + 5 de
+      # overflow) x 2 procesos (A23) = 30 en total, como antes con 1.
       # A14/A11: techo por consulta en el backend HTTP; una SQL lenta muere
       # sola en vez de retener el pool. CPU raiz 15-dic: 60 s era 4x el
       # presupuesto del cliente web (8/15 s): la consulta seguia quemando
@@ -465,8 +480,8 @@ services:
       # para todos los carriles. 30 s = 2x el cliente mas lento; lo que
       # tarda mas es trabajo de worker, no de una peticion HTTP.
       DB_STATEMENT_TIMEOUT_MS: ${DB_STATEMENT_TIMEOUT_MS:-30000}
-      DB_POOL_SIZE: ${DB_POOL_SIZE:-20}
-      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-5}
       # HTTP fail-fast: 5 s cabe en el presupuesto del cliente web (8/15 s);
       # 30 s retenia el hilo tras el timeout del cliente y acababa en 500.
       # Al vencer, 503 con Retry-After (main.py). Knob propio para no
@@ -579,7 +594,9 @@ services:
           # ~3,7 GiB libres al arrancar la busqueda y margen tras cargar
           # modelos. Vivo ya en 4,5 GiB (docker update sin reinicio);
           # compensaciones y techo nuevo en la cabecera del fichero.
-          memory: 4608M
+          # A23 15-dic-2026: 4608M->5376M para la segunda base de proceso
+          # uvicorn (~754 MiB); suma del fichero en el techo 23.232 MiB.
+          memory: 5376M
 
   # worker: 1 thread evita solapar reconciliaciones de evidencia.
   # OOM confirmado 30-oct-2026 con 3 refresh_bottlenecks y limite 1280M.
