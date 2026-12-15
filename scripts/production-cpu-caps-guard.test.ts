@@ -16,7 +16,7 @@ function limits(service: string): string {
 }
 
 test('production backend and default worker preserve measured CPU caps and memory', () => {
-    assert.match(limits('backend'), /limits:\s*\n\s*cpus: "2\.00"\s*\n\s*memory: 4608M/);
+    assert.match(limits('backend'), /limits:\s*\n\s*cpus: "2\.00"\s*\n\s*memory: 5376M/);
     // Worker default: 1G desde 12-dic-2026 (optimizacion VM medida: pico
     // cgroup 316 MiB y uso 274 MiB con 4 hilos I/O-bound; los 4G de
     // 2026-10-31 ya no se justifican y financian postgres/alerts).
@@ -84,7 +84,7 @@ function assertGlobalMemoryBudget(compose: string): void {
 
 test('global memory budget holds and rejects unbudgeted growth', () => {
     assertGlobalMemoryBudget(source);
-    const mutant = source.replace('memory: 4608M', 'memory: 8G');
+    const mutant = source.replace('memory: 5376M', 'memory: 8G');
     assert.notEqual(mutant, source, 'negative control must mutate backend limit');
-    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 26816 MiB exceeds 24768 MiB/);
+    assert.throws(() => assertGlobalMemoryBudget(mutant), /stack memory 27456 MiB exceeds 24768 MiB/);
 });
