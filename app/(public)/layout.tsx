@@ -10,7 +10,6 @@ import PublicShell from '@/components/layout/PublicShell';
 import { Button } from '@/components/ui/button';
 import { AppVersion } from '@/components/layout/AppVersion';
 import PublicMobileNav from '@/components/PublicMobileNav';
-import BottomNav from '@/components/layout/BottomNav';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
@@ -130,10 +129,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
 
             {/* Cada pagina publica declara su unico <main id="content">; el
                 layout no añade otro landmark ni envuelve a los hijos. */}
-            <div className={`public-content${signedIn ? ' pb-24 md:pb-0' : ''}`}>{children}</div>
-            {/* Con sesión, Ayuda/Estado no pierden el marco de la app en
-                móvil: la misma barra inferior que el resto de pantallas. */}
-            {signedIn ? <BottomNav /> : null}
+            <div className="public-content">{children}</div>
 
             <footer className="public-footer">
                 <div className="container public-footer-inner">

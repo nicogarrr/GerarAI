@@ -4,13 +4,15 @@ import { notFound } from 'next/navigation';
 
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
+import { isPublicSignedIn } from '@/lib/auth/public-session';
+import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
 import {
     findPublicCompany,
     PUBLIC_COMPANIES,
     publicCompanyPath,
 } from '@/lib/public/public-companies';
-import { publicPageMetadata } from '@/lib/public/public-pages';
+import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
 import { cn } from '@/lib/utils';
 
 /**
@@ -65,7 +67,8 @@ export default async function PublicCompanyPage({ params }: PageProps) {
     const company = findPublicCompany(ticker);
     if (!company) notFound();
 
-    const t = await getT();
+    const [t, signedIn] = await Promise.all([getT(), isPublicSignedIn()]);
+    const cta = resolvePublicCta({ signedIn, signUpOpen: isPublicSignUpOpen() });
     const others = PUBLIC_COMPANIES.filter((other) => other.ticker !== company.ticker);
 
     const analysis = [
@@ -181,15 +184,17 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                         {t('landing.publicCompany.ctaBody', { ticker: company.ticker })}
                     </p>
                     <div className="mt-4 flex flex-wrap gap-3">
-                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href="/sign-up">
-                            {t('landing.header.signUp')}
+                        <Link className={cn(buttonVariants({ size: 'lg' }), 'min-h-11')} href={cta.href}>
+                            {t(cta.labelKey)}
                         </Link>
-                        <Link
-                            className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'min-h-11')}
-                            href="/sign-in"
-                        >
-                            {t('landing.header.signIn')}
-                        </Link>
+                        {!signedIn ? (
+                            <Link
+                                className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'min-h-11')}
+                                href="/sign-in"
+                            >
+                                {t('landing.header.signIn')}
+                            </Link>
+                        ) : null}
                     </div>
                     <p className="mt-6 text-sm text-gray-400">
                         {t('landing.publicCompany.disclaimer')}
