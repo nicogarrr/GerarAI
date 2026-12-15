@@ -1,7 +1,7 @@
 """Motor de recomendaciones: bordes de cada umbral y honestidad.
 
 Cada caso fija las entradas a mano y prueba justo en el umbral y a un paso de él, para
-que un cambio de ``>=`` a ``>``, de 0,15 a 0,16 o de 65 a 66 rompa un test. No hay red
+que un cambio de ``>=`` a ``>``, de 0,15 a 0,16 o de 50 a 51 rompa un test. No hay red
 ni base de datos: ``build_recommendation`` es una función pura.
 """
 
@@ -261,7 +261,7 @@ def _study_inputs(blocks=5, fair=115.0, **fv):
 
 @pytest.mark.parametrize(
     ("score", "verdict"),
-    [(100, "estudiar"), (65, "estudiar"), (64, "vigilar"), (40, "vigilar"), (39, "no_prioritaria"), (0, "no_prioritaria")],
+    [(100, "estudiar"), (50, "estudiar"), (49, "vigilar"), (40, "vigilar"), (39, "no_prioritaria"), (0, "no_prioritaria")],
 )
 def test_verdict_thresholds_on_score(monkeypatch, score, verdict):
     _with_score(monkeypatch, score)
@@ -312,7 +312,7 @@ def test_the_cap_notice_is_in_english_and_never_added_when_already_below_study(m
     _with_score(monkeypatch, 95)
     rec = _score(**_study_inputs(blocks=10, stale=True), language="en")
     assert rec.verdict == "vigilar" and "Notice: the fair value is stale, not publishable or outside the plausibility band" in rec.what
-    _with_score(monkeypatch, 50)
+    _with_score(monkeypatch, 49)
     rec = _score(**_study_inputs(blocks=10, stale=True))
     assert rec.verdict == "vigilar" and "Aviso" not in rec.what
 
@@ -364,10 +364,13 @@ def test_the_recommendations_api_only_reads():
 
 
 def test_missing_or_very_negative_upside_adds_nothing_to_other_points():
-    # Con otro bloque que suma 5, el total es exactamente 5: la valoración aporta 0, no -1.
-    assert _score(price=0.0, screener_matches=["s"]).score == 5
-    assert _score(fair_value=_fv(80.0), screener_matches=["s"]).score == 5
-    assert _score(fair_value=_fv(84.99), screener_matches=["s"]).score == 5
+    # Con otro bloque que suma 4 (1 screen, curva desaturada), el total es
+    # exactamente 4: la valoración aporta 0, no -1. (Esperaba 5, resto de
+    # la curva anterior: test roto en main, corregido en rec-v3.)
+    assert _score(price=0.0, screener_matches=["s"]).score == 4
+    # -30 % o peor: la curva continua llega a 0 puntos de valoración.
+    assert _score(fair_value=_fv(70.0), screener_matches=["s"]).score == 4
+    assert _score(fair_value=_fv(50.0), screener_matches=["s"]).score == 4
 
 
 def test_a_tiny_positive_price_still_scores_the_analyst_target():
@@ -599,11 +602,14 @@ def test_insider_risk_with_zero_and_missing_counts():
 
 
 def test_what_texts_for_each_verdict_in_both_languages(monkeypatch):
+    # 20 valoración (+15 %) + 4 screener + 4 catalizadores + 2 noticias
+    # neutras = 30: bajo el umbral de vigilar (40). Esperaba 40/vigilar,
+    # resto de la curva anterior a desaturar: test roto en main.
     assert _score(**_study_inputs(), language="es").what == (
-        "Vigilar ACME: puntuación 40/100 y confianza 50%; hay señales, pero no bastan para priorizar su estudio ahora."
+        "ACME no es prioritaria ahora: puntuación 30/100 y confianza 50%."
     )
     assert _score(**_study_inputs(), language="en").what == (
-        "Watch ACME: score 40/100, confidence 50%; there are signals, but not enough to prioritise studying it now."
+        "ACME is not a priority now: score 30/100, confidence 50%."
     )
     assert _score().what == "ACME no es prioritaria ahora: puntuación 9/100 y confianza 20%."
     assert _score(language="en").what == "ACME is not a priority now: score 9/100, confidence 20%."
