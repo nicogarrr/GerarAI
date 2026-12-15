@@ -26,6 +26,8 @@
 # single .1 generation. Verified dumps and the newest strict dump keep
 # their existing protection.
 set -euo pipefail
+# Dumps con datos personales: nunca legibles por otros usuarios del host.
+umask 077
 DIR="${BACKUP_DIR:-$HOME/backups}"
 SOURCE="${PG_SOURCE_CONTAINER:-cavaai-postgres}"
 IMAGE="${PG_VERIFY_IMAGE:-postgres:17}"
@@ -40,6 +42,7 @@ LOG_MAX_BYTES="${BACKUP_LOG_MAX_BYTES:-10485760}"
 [[ "$LOG_MAX_BYTES" =~ ^[1-9][0-9]*$ ]] || exit 2
 [[ "$VERIFY" == auto || "$VERIFY" == full || "$VERIFY" == light ]] || exit 2
 mkdir -p "$DIR"
+chmod 700 "$DIR"
 LOG="$DIR/pg-daily.log"
 log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; }
 exec 9>"${LOCKFILE:-/tmp/cavaai-pgbackup.lock}"
