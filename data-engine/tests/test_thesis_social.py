@@ -116,6 +116,7 @@ def test_followed_author_comment_notifies(engine):
     out = ts.list_notifications(follower)
     kinds = [n["kind"] for n in out["notifications"]]
     assert kinds == ["author_comment"]
+    assert out["notifications"][0]["title"] == "autor comentó la tesis de MSFT"
     assert out["notifications"][0]["ticker"] == "MSFT"
 
 
@@ -131,7 +132,8 @@ def test_fork_creates_own_draft_with_provenance_and_is_idempotent(engine):
         check.info["tenant_id"] = 2
         draft = check.get(ThesisVersion, out["fork_thesis_version_id"])
         assert draft.status == "draft" and draft.tenant_id == 2
-        assert "Fork de la tesis publicada v2" in draft.thesis_markdown
+        assert "Copia de la tesis publicada v2" in draft.thesis_markdown
+        assert draft.thesis_markdown.endswith("\n\nTexto de la tesis")
         assert draft.id != source_id
     state = ts.social_state(db, "PLTR")
     assert state["fork"]["source_version"] == 2
@@ -387,7 +389,7 @@ def test_materialized_author_notice_does_not_keep_released_alias(engine):
     db.commit()
     _publish(engine)
     original = ts.list_notifications(db)["notifications"]
-    assert len(original) == 1 and original[0]["title"].startswith("@ana_123 ")
+    assert len(original) == 1 and original[0]["title"] == "@ana_123 publicó la tesis de PLTR (v1)"
 
     with _s(engine, 1, user="autor", username="ana") as owner:
         owner.query(CommunityProfile).one().username = "ana"
@@ -396,3 +398,96 @@ def test_materialized_author_notice_does_not_keep_released_alias(engine):
     assert len(current) == 1 and "@" not in current[0]["title"]
     assert current[0]["id"] == original[0]["id"]
     assert "@" not in db.query(ThesisSocialNotification).one().title
+
+
+@pytest.mark.parametrize(
+    ("locale", "title", "warning"),
+    [
+        ("es", "Nueva versión de la tesis de PLTR (v2)", "El comentario está vacío."),
+        ("es-ES", "Nueva versión de la tesis de PLTR (v2)", "El comentario está vacío."),
+        ("en-US", "New version of the PLTR thesis (v2)", "The comment is empty."),
+        ("xx", "Nueva versión de la tesis de PLTR (v2)", "El comentario está vacío."),
+    ],
+)
+def test_inbox_and_validation_use_request_language(engine, monkeypatch, locale, title, warning):
+    from app.core import i18n
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    _publish(engine)
+    db = _s(engine, 2)
+    ts.subscribe(db, "PLTR")
+    _publish(engine, version=2)
+    original = ts.list_notifications(db)["notifications"][0]
+    token = i18n.set_language_scope(locale)
+    try:
+        shown = ts.list_notifications(db)["notifications"][0]
+        assert shown["title"] == title
+        assert shown["id"] == original["id"]
+        assert shown["body"] == ""
+        with pytest.raises(tc.CommentError) as exc:
+            tc.validate_body(" ")
+        assert exc.value.detail == warning
+    finally:
+        i18n.reset_language_scope(token)
+    assert ts.list_notifications(db)["notifications"] == [original]
+
+
+def test_title_changes_language_without_touching_message_or_revealing_hidden_text(engine, monkeypatch):
+    from app.core import i18n
+    from app.models.entities import CompanyPost
+    from app.services import company_forum as forum
+
+    monkeypatch.setattr(i18n, "language_enabled", lambda: True)
+    db = _s(engine, 2, username="ana")
+    body = "El fondo publico comento las cifras del año en una entrevista."
+    mine = forum.publish(db, "PLTR", "¿Cómo ves los ingresos del próximo año?", None)
+    reply = forum.publish(_s(engine, 3, username="marco"), "PLTR", body, reply_to=mine["id"])
+    shown = ts.list_notifications(db)["notifications"][0]
+    assert shown["title"] == "@marco respondió a tu mensaje en el foro de PLTR"
+    assert shown["body"] == body
+    token = i18n.set_language_scope("en")
+    try:
+        translated = ts.list_notifications(db)["notifications"][0]
+        assert translated["title"] == "@marco replied to your post in the PLTR forum"
+        assert translated["body"] == body
+        with _s(engine, 3) as author:
+            post = author.get(CompanyPost, reply["id"])
+            post.status, post.body = "removed", ""
+            author.commit()
+        hidden = ts.list_notifications(db)["notifications"][0]
+        assert hidden["title"] == "A forum post is no longer available"
+        assert hidden["body"] == ""
+    finally:
+        i18n.reset_language_scope(token)
+    assert ts.list_notifications(db)["notifications"][0]["title"] == "Un mensaje del foro ya no está disponible"
+
+
+def test_plain_language_in_collection_and_copy_limits(engine, monkeypatch):
+    _publish(engine)
+    db = _s(engine, 2)
+    with pytest.raises(ts.SocialError) as exc:
+        ts.create_collection(db, " ", "", "private")
+    assert exc.value.detail == "El nombre de la colección no puede quedar en blanco."
+    monkeypatch.setattr(ts, "MAX_FORKS_PER_DAY", 0)
+    with pytest.raises(ts.SocialError) as exc:
+        ts.fork_thesis(db, "PLTR")
+    assert exc.value.status_code == 429
+    assert exc.value.detail == "Has alcanzado el límite diario de copias de tesis."
+
+
+def test_daily_follow_limit_explains_itself_without_internal_terms(engine, monkeypatch):
+    from app.models.entities import Portfolio, Position
+
+    _publish(engine)
+    db = _s(engine, 1, username="ana")
+    portfolio = Portfolio(name="Prueba")
+    db.add(portfolio)
+    db.flush()
+    db.add(Position(portfolio_id=portfolio.id, company_id=1, quantity=10))
+    db.commit()
+    comment = tc.create_comment(db, "PLTR", "El margen sigue siendo razonable.")
+    monkeypatch.setattr(tc, "MAX_NEW_FOLLOWS_PER_DAY", 0)
+    with pytest.raises(tc.CommentError) as exc:
+        tc.follow_comment_author(_s(engine, 2), comment["id"])
+    assert exc.value.status_code == 429
+    assert exc.value.detail == "Hoy ya has alcanzado el límite de nuevos seguimientos."

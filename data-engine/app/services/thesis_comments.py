@@ -37,6 +37,7 @@ from app.models import (
 )
 from app.services import thesis_votes as _votes
 from app.services.llm_output_guard import inspect_text
+from app.services.thesis_social_copy import message
 from app.services.thesis_votes import VoteError, _holds_position, votable_thesis
 
 MAX_LEN = 280
@@ -47,7 +48,7 @@ MAX_ACTIVE_FOLLOWS = 50
 MAX_NEW_FOLLOWS_PER_DAY = 20
 HIDE_AT_DISTINCT_REPORTERS = 3
 REPORT_REASONS = ("spam", "abuso", "datos_falsos", "datos_personales", "promesa", "otro")
-LABEL = "Opinion de un usuario, no verificada"
+LABEL = "Opinión de un usuario, no verificada"
 
 _LINK_RE = re.compile(r"(https?://|www\.|\b[\w-]+\.(com|es|net|org|io|ly|co)\b)", re.I)
 _MARKUP_RE = re.compile(r"[<>`]|\[[^\]]*\]\([^)]*\)|(^|\s)[*_#]{1,3}\S")
@@ -87,20 +88,32 @@ def pseudonym(tenant_id: int, user_id: str, company_id: int) -> str:
 
 def validate_body(body: object) -> str:
     if not isinstance(body, str):
-        raise CommentError(422, "El comentario debe ser texto.")
+        raise CommentError(422, message("El comentario debe ser texto.", "The comment must be text."))
     text = " ".join(body.split())
     if not text:
-        raise CommentError(422, "El comentario esta vacio.")
+        raise CommentError(422, message("El comentario está vacío.", "The comment is empty."))
     if len(text) > MAX_LEN:
-        raise CommentError(422, f"Maximo {MAX_LEN} caracteres.")
+        raise CommentError(422, message(f"Máximo {MAX_LEN} caracteres.", f"Up to {MAX_LEN} characters."))
     if _LINK_RE.search(text) or _MARKUP_RE.search(text) or _MENTION_RE.search(text):
-        raise CommentError(422, "Sin enlaces, menciones ni marcado: solo texto.")
+        raise CommentError(422, message(
+            "Solo texto, sin enlaces, menciones ni formato.",
+            "Use plain text without links, mentions or formatting.",
+        ))
     if _EMAIL_RE.search(text) or _IBAN_RE.search(text) or _PHONE_RE.search(text):
-        raise CommentError(422, "Sin datos personales (correo, telefono o IBAN) en los comentarios.")
+        raise CommentError(422, message(
+            "No incluyas datos personales (correo, teléfono o IBAN) en los comentarios.",
+            "Do not include personal data (email, phone number or IBAN) in comments.",
+        ))
     if _PROMISE_RE.search(text):
-        raise CommentError(422, "Sin promesas de rentabilidad: comparte tu razonamiento, no una garantia.")
+        raise CommentError(422, message(
+            "Comparte tu razonamiento sin prometer rentabilidad.",
+            "Share your reasoning without promising returns.",
+        ))
     if inspect_text(text, expected_language=current_language()):
-        raise CommentError(422, "El texto no parece valido en el idioma esperado.")
+        raise CommentError(422, message(
+            "Revisa el idioma y el contenido del comentario.",
+            "Check the language and content of your comment.",
+        ))
     return text
 
 
@@ -127,14 +140,14 @@ def _item(row: ThesisComment, *, mine: bool) -> dict:
         "status": row.status if mine else "visible",
         "like_count": 0,
         "my_like": False,
-        "label": LABEL,
+        "label": message(LABEL, "Unverified user opinion"),
     }
 
 
 def list_comments(db: Session, ticker: str) -> dict:
     thesis = votable_thesis(db, ticker)
     if thesis is None:
-        raise CommentError(404, "No hay tesis publicada.")
+        raise CommentError(404, message("No hay tesis publicada.", "No thesis has been published."))
     tenant_id, user_id = db.info.get("tenant_id"), db.info.get("user_id")
     rows = db.scalars(
         select(ThesisComment)
@@ -172,7 +185,8 @@ def list_comments(db: Session, ticker: str) -> dict:
         entries.append(item)
     # Seguidos primero (fase 3); el orden cronologico se conserva en cada grupo.
     entries.sort(key=lambda item: not item["followed"])
-    return {"thesis_version_id": thesis.id, "version": thesis.version, "comments": entries, "label": LABEL}
+    return {"thesis_version_id": thesis.id, "version": thesis.version, "comments": entries,
+            "label": message(LABEL, "Unverified user opinion")}
 
 
 
@@ -216,7 +230,7 @@ def _comment_for_follow(db: Session, comment_id: int) -> ThesisComment:
     # identidad del autor desde la fila y nunca la expone en la respuesta.
     row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
     if row is None:
-        raise CommentError(404, "Comentario no encontrado.")
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     return row
 
 
@@ -231,11 +245,14 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
     if row.status == "removed" or (row.status == "hidden" and not self_follow):
         # Como en el listado: lo oculto o retirado no existe para otros, y un
         # 404 no revela ni el estado ni el nombre del autor.
-        raise CommentError(404, "Comentario no encontrado.")
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     if self_follow:
-        raise CommentError(422, "No puedes seguirte a ti mismo.")
+        raise CommentError(422, message("No puedes seguirte a ti mismo.", "You cannot follow yourself."))
     if not row.author_username:
-        raise CommentError(422, "Ese autor no tiene nombre publico: no se puede seguir.")
+        raise CommentError(422, message(
+            "No puedes seguir a un autor sin nombre público.",
+            "You cannot follow an author without a public username.",
+        ))
     if _existing_follow(db, tenant_id, user_id, row.tenant_id, row.user_id) is not None:
         return {"followed": True, "author": row.author_username}
     active = db.scalar(
@@ -245,7 +262,10 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
         ).execution_options(include_all_tenants=True)
     ) or 0
     if active >= MAX_ACTIVE_FOLLOWS:
-        raise CommentError(429, f"Maximo {MAX_ACTIVE_FOLLOWS} inversores seguidos.")
+        raise CommentError(429, message(
+            f"Puedes seguir hasta {MAX_ACTIVE_FOLLOWS} inversores.",
+            f"You can follow up to {MAX_ACTIVE_FOLLOWS} investors.",
+        ))
     since = _now() - timedelta(days=1)
     # El tope cuenta ALTAS registradas, no filas vivas: unfollow no devuelve cupo.
     today = db.scalar(
@@ -256,7 +276,10 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
         ).execution_options(include_all_tenants=True)
     ) or 0
     if today >= MAX_NEW_FOLLOWS_PER_DAY:
-        raise CommentError(429, "Demasiados follows nuevos hoy.")
+        raise CommentError(429, message(
+            "Hoy ya has alcanzado el límite de nuevos seguimientos.",
+            "You have reached the daily limit for following new investors.",
+        ))
     db.add(ThesisInvestorFollowEvent(user_id=user_id))
     db.add(ThesisInvestorFollow(user_id=user_id, followed_tenant_id=row.tenant_id,
                                 followed_user_id=row.user_id))
@@ -293,18 +316,30 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
     # El frontend lo pide antes en el flujo guiado; aquí se cierra cualquier
     # otra vía. El voto no lo exige, ni editar o borrar lo propio ya escrito.
     if not db.info.get("username"):
-        raise CommentError(403, "Elige un nombre de usuario para comentar.")
+        raise CommentError(403, message(
+            "Elige un nombre de usuario para comentar.",
+            "Choose a username to comment.",
+        ))
     text = validate_body(body)
     thesis = votable_thesis(db, ticker)
     if thesis is None:
-        raise CommentError(404, "No hay tesis publicada para comentar.")
+        raise CommentError(404, message(
+            "No hay tesis publicada para comentar.",
+            "There is no published thesis to comment on.",
+        ))
     if not _holds_position(db, thesis.company_id):
-        raise CommentError(403, "Solo comentan quienes tienen posicion en esta empresa.")
+        raise CommentError(403, message(
+            "Solo pueden comentar quienes tienen una posición en esta empresa.",
+            "Only investors with a position in this company can comment.",
+        ))
     own = _own(db, thesis.id, tenant_id, user_id)
     if own is not None and not (own.status == "removed" and own.hidden_reason == "author"):
         # Visible, oculto por reportes o retirado por el propietario: una
         # sola intervencion por version, sin reescribirla tras moderarla.
-        raise CommentError(409, "Ya comentaste esta version de la tesis.")
+        raise CommentError(409, message(
+            "Ya comentaste esta versión de la tesis.",
+            "You already commented on this version of the thesis.",
+        ))
     since = _now() - timedelta(days=1)
     recent = db.scalar(
         select(func.count(ThesisComment.id)).where(
@@ -316,7 +351,10 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
             own is None or _aware(own.created_at) < since):
         # Revivir una fila de hoy ya conto en el tope; una antigua cuenta
         # como alta de hoy.
-        raise CommentError(429, "Demasiados comentarios hoy.")
+        raise CommentError(429, message(
+            "Has alcanzado el límite diario de comentarios.",
+            "You have reached the daily comment limit.",
+        ))
     if own is not None:
         # Recomentar tras borrar lo propio revive la misma fila (el tope
         # diario ya conto su alta y el ancla de seguimiento no se rompe),
@@ -339,7 +377,10 @@ def create_comment(db: Session, ticker: str, body: object) -> dict:
         db.commit()
     except IntegrityError:
         db.rollback()
-        raise CommentError(409, "Ya comentaste esta version de la tesis.") from None
+        raise CommentError(409, message(
+            "Ya comentaste esta versión de la tesis.",
+            "You already commented on this version of the thesis.",
+        )) from None
     return _item(row, mine=True)
 
 
@@ -349,13 +390,22 @@ def edit_comment(db: Session, ticker: str, body: object) -> dict:
     thesis = votable_thesis(db, ticker)
     row = _own(db, thesis.id, tenant_id, user_id) if thesis else None
     if row is None or row.status == "removed":
-        raise CommentError(404, "No tienes comentario en esta tesis.")
+        raise CommentError(404, message(
+            "No tienes ningún comentario en esta tesis.",
+            "You have not commented on this thesis.",
+        ))
     if row.status != "visible":
         # Oculto por reportes: no se reescribe mientras lo revisa el
         # propietario; el texto reportado es el que tiene que ver.
-        raise CommentError(409, "Tu comentario esta en revision y no se puede editar.")
+        raise CommentError(409, message(
+            "Tu comentario está en revisión y no se puede editar.",
+            "Your comment is under review and cannot be edited.",
+        ))
     if _now() - _aware(row.created_at) > EDIT_WINDOW:
-        raise CommentError(409, "Ya no se puede editar (10 minutos).")
+        raise CommentError(409, message(
+            "El plazo de 10 minutos para editar ha terminado.",
+            "The 10-minute editing window has closed.",
+        ))
     row.body, row.edited_at = text, _now()
     db.commit()
     return _item(row, mine=True)
@@ -383,13 +433,16 @@ def delete_comment(db: Session, ticker: str) -> dict:
 def report_comment(db: Session, comment_id: int, reason: str) -> dict:
     tenant_id, user_id = _identity(db)
     if reason not in REPORT_REASONS:
-        raise CommentError(422, "Motivo no valido.")
+        raise CommentError(422, message("Motivo no válido.", "Invalid reason."))
     row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
     if row is None or row.status != "visible":
         # Oculto o retirado: mismo 404 que inexistente, sin oraculo de ids.
-        raise CommentError(404, "Comentario no encontrado.")
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     if row.tenant_id == tenant_id:
-        raise CommentError(403, "No puedes reportar comentarios de tu propio tenant.")
+        raise CommentError(403, message(
+            "No puedes reportar comentarios de tu propio espacio.",
+            "You cannot report comments from your own workspace.",
+        ))
     since = _now() - timedelta(days=1)
     today = db.scalar(
         select(func.count(ThesisCommentReport.id)).where(
@@ -398,7 +451,10 @@ def report_comment(db: Session, comment_id: int, reason: str) -> dict:
         ).execution_options(include_all_tenants=True)
     ) or 0
     if today >= MAX_REPORTS_PER_DAY:
-        raise CommentError(429, "Demasiados reportes hoy.")
+        raise CommentError(429, message(
+            "Has alcanzado el límite diario de reportes.",
+            "You have reached the daily report limit.",
+        ))
     existing = db.scalar(
         select(ThesisCommentReport.id).where(
             ThesisCommentReport.comment_id == comment_id, ThesisCommentReport.tenant_id == tenant_id,
@@ -429,13 +485,13 @@ def _require_owner(db: Session) -> None:
     tenant_id, user_id = _identity(db)
     owner = str(get_settings().global_alert_owner_user_id or "").strip()
     if not owner or user_id != owner:
-        raise CommentError(403, "Solo el propietario modera.")
+        raise CommentError(403, message("Solo el propietario puede moderar.", "Only the owner can moderate."))
     # El propietario es el par (tenant, usuario), como en owner_destination:
     # su tenant tiene como external_id su id de usuario. El mismo user_id en
     # otro tenant no modera.
     tenant = db.get(Tenant, tenant_id, execution_options={"include_all_tenants": True})
     if tenant is None or tenant.external_id != owner:
-        raise CommentError(403, "Solo el propietario modera.")
+        raise CommentError(403, message("Solo el propietario puede moderar.", "Only the owner can moderate."))
 
 
 def review_queue(db: Session) -> dict:
@@ -459,10 +515,10 @@ def review_queue(db: Session) -> dict:
 def moderate(db: Session, comment_id: int, action: str) -> dict:
     _require_owner(db)
     if action not in ("restore", "remove"):
-        raise CommentError(422, "Accion no valida.")
+        raise CommentError(422, message("Acción no válida.", "Invalid action."))
     row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
     if row is None:
-        raise CommentError(404, "Comentario no encontrado.")
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
     if action == "restore":
         row.status, row.hidden_reason = "visible", None
         # Restaurado por el propietario: los reportes previos ya no vuelven a ocultarlo.
