@@ -1964,7 +1964,8 @@
     "summaryCagrRatio": "Crecimiento anual compuesto (TACC): no aplica a ratios ni márgenes",
     "summaryCagrSign": "Crecimiento anual compuesto (TACC): no se calcula si el primer o el último ejercicio es ≤ 0",
     "summaryStats": "{years} ejercicios ({from}–{to}) · media {mean}",
-    "summaryRange": "mín {min} ({minYear}) · máx {max} ({maxYear})"
+    "summaryRange": "mín {min} ({minYear}) · máx {max} ({maxYear})",
+    "precedingAnnualCloses": "Último cierre anual publicado de la serie ({year}): {value} · media de los tres cierres anteriores ({first}–{last}): {mean}"
   },
   "sectionLoadError": "No se pudo cargar {title}.",
   "companyPaper": {
