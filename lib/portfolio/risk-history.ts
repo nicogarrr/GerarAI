@@ -30,3 +30,18 @@ export function hasEnoughRiskHistoryForTearsheet(
 export function verifiedRiskCount(value: unknown): number | null {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
+
+/**
+ * Progreso hacia la puerta doble: manda el conteo menor (valoraciones o
+ * observaciones de rentabilidad). Pintar solo las valoraciones decía
+ * «30 de 30» con 2 observaciones, en contradicción con el texto.
+ */
+export function riskHistoryProgress(
+    nObservations: number | null | undefined,
+    nSnapshots: number | null | undefined,
+): number | null {
+    const observations = verifiedRiskCount(nObservations);
+    const snapshots = verifiedRiskCount(nSnapshots);
+    if (observations === null || snapshots === null) return null;
+    return Math.min(observations, snapshots, MIN_SESSIONS_FOR_RISK_STATS);
+}
