@@ -1220,8 +1220,12 @@ class MetricCalculationService:
         candidate: FinancialFact,
         current: FinancialFact,
     ) -> bool:
+        # Solo el periodo inmediatamente anterior: el capital invertido
+        # medio del ROIC promedia cierre y apertura del ejercicio, no el
+        # cierre de hace cinco años cuando faltan los ejercicios entre
+        # medias (sin consecutivo, el fallback es el capital de cierre).
         if candidate.fiscal_year is not None and current.fiscal_year is not None:
-            if candidate.fiscal_year >= current.fiscal_year:
+            if candidate.fiscal_year != current.fiscal_year - 1:
                 return False
             if (
                 candidate.fiscal_quarter is not None
@@ -1230,7 +1234,15 @@ class MetricCalculationService:
             ):
                 return False
             return True
-        return candidate.period < current.period
+        cand_key = self._period_key(candidate.period)
+        curr_key = self._period_key(current.period)
+        if cand_key is not None and curr_key is not None:
+            cand_end, cand_tag = cand_key
+            curr_end, curr_tag = curr_key
+            # Sin exigir mismo día: un cierre 52/53 semanas se mueve unos
+            # días entre ejercicios y sigue siendo el periodo anterior.
+            return cand_tag == curr_tag and int(curr_end[:4]) - int(cand_end[:4]) == 1
+        return False
 
     def _match_alias(
         self,
