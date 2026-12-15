@@ -5,7 +5,7 @@ import sitemap from '../../../app/sitemap';
 import { siteUrl } from '@/lib/config/site';
 
 // robots.txt y sitemap.xml deben compartir el mismo origen: si el sitemap
-// dice https://gerarai.duckdns.org/sitemap.xml pero robots dice otro dominio,
+// dice https://gerarai.es/sitemap.xml pero robots dice otro dominio,
 // los buscadores reciben señales contradictorias.
 
 describe('robots y sitemap', () => {

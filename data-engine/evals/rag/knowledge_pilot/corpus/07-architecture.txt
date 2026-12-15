@@ -577,7 +577,7 @@ Todos los servicios declaran `healthcheck`. Postgres y Redis usan comandos nativ
 El backend espera a que Postgres y Redis estén `healthy`. Los workers esperan a que el backend esté `healthy` (lo que implica que la BD está migrada). El scheduler depende solo de Redis.
 
 ### Dominio y TLS
-- TLS terminado en Caddy con un subdominio DuckDNS (gratuito)
+- TLS terminado en Caddy en el dominio propio gerarai.es
 - `BACKEND_DOMAIN` configurable; soporta IP pública si no hay dominio
 - `BIND_IP` configurable para entornos con Tailscale u otras configuraciones de red
 - El frontend (Vercel) accede al backend por su dominio público con HTTPS

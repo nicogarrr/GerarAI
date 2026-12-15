@@ -104,7 +104,7 @@ docker compose -f docker-compose.prod.yml --env-file .env.production stop backen
   rompe en la primera peticion: restaura el backup y sube el codigo al commit
   del `git_commit` del manifiesto, o mas adelante.
 - **Ventana de mantenimiento** y a quien se avisa. El frontend en
-  `gerarai.duckdns.org` llamara al backend caido: pausa el aviso o acepta el 502.
+  `gerarai.es` llamara al backend caido: pausa el aviso o acepta el 502.
 - **Si hay riesgo de volver atras.** Un restore sobre production NO es
   reversible salvo que hagas tu propio backup de los datos actuales ANTES del
   paso 4. Es strongly recomendable.

@@ -26,7 +26,7 @@ describe('uaClassOf / pathnameOf', () => {
     expect(uaClassOf(undefined)).toBe('desktop');
   });
   it('deja solo el pathname: sin esquema, host, query ni hash', () => {
-    expect(pathnameOf('https://gerarai.duckdns.org/research/AAPL?token=abc#x')).toBe('/research/AAPL');
+    expect(pathnameOf('https://gerarai.es/research/AAPL?token=abc#x')).toBe('/research/AAPL');
     expect(pathnameOf('/watchlist?anadir=1')).toBe('/watchlist');
     expect(pathnameOf('research/x')).toBe('/research/x');
     expect(pathnameOf(undefined)).toBe('/');

@@ -55,27 +55,27 @@ describe('página de suscripción al calendario', () => {
     });
 
     it('sin variable: dominio propio y proto saneados (primer valor de la lista)', async () => {
-        headerValues = { 'x-forwarded-host': 'gerarai.duckdns.org, evil.example', 'x-forwarded-proto': 'https, http' };
+        headerValues = { 'x-forwarded-host': 'gerarai.es, evil.example', 'x-forwarded-proto': 'https, http' };
         render(await CalendarSubscriptionPage());
-        expect(managerProps.origin).toBe('https://gerarai.duckdns.org');
+        expect(managerProps.origin).toBe('https://gerarai.es');
     });
 
     it('host ajeno aunque sea válido (evil.example) NO cuela: cae al dominio propio', async () => {
         headerValues = { host: 'evil.example' };
         render(await CalendarSubscriptionPage());
-        expect(managerProps.origin).toBe('https://gerarai.duckdns.org');
+        expect(managerProps.origin).toBe('https://gerarai.es');
     });
 
     it('host con sintaxis inválida o proto desconocido: cae al dominio propio en https', async () => {
         headerValues = { host: 'evil.example/?x=', 'x-forwarded-proto': 'javascript:' };
         render(await CalendarSubscriptionPage());
-        expect(managerProps.origin).toBe('https://gerarai.duckdns.org');
+        expect(managerProps.origin).toBe('https://gerarai.es');
     });
 
     it('al dominio propio se le fuerza https aunque la cabecera forwarded diga http', async () => {
-        headerValues = { 'x-forwarded-host': 'gerarai.duckdns.org', 'x-forwarded-proto': 'http' };
+        headerValues = { 'x-forwarded-host': 'gerarai.es', 'x-forwarded-proto': 'http' };
         render(await CalendarSubscriptionPage());
-        expect(managerProps.origin).toBe('https://gerarai.duckdns.org');
+        expect(managerProps.origin).toBe('https://gerarai.es');
     });
 
     it('localhost de desarrollo sí entra en la lista de confianza', async () => {
@@ -86,7 +86,7 @@ describe('página de suscripción al calendario', () => {
 
     it('sin cabeceras útiles: dominio propio en https', async () => {
         render(await CalendarSubscriptionPage());
-        expect(managerProps.origin).toBe('https://gerarai.duckdns.org');
+        expect(managerProps.origin).toBe('https://gerarai.es');
     });
 
     it('404 del backend (endpoint sin desplegar): pantalla de reintento como caído', async () => {

@@ -434,7 +434,7 @@ def search_terms(
 
 # Wikimedia exige un agente con forma de contacto: con el genérico de la app
 # la consulta queda limitada a 1 petición por minuto.
-USER_AGENT = "GerarAI-news-aliases/1.0 (https://gerarai.duckdns.org)"
+USER_AGENT = "GerarAI-news-aliases/1.0 (https://gerarai.es)"
 
 
 def _wikidata_only(url: str) -> bool:

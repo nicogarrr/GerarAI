@@ -20,25 +20,23 @@ export function siteUrl(
 /**
  * Base para `metadataBase` (canonical y Open Graph absolutos).
  *
- * Antes `app/layout.tsx` la fijaba a mano a `https://gerarai.duckdns.org`
- * mientras sitemap/robots salian de `siteUrl()`: si el dominio cambia por
- * entorno, los buscadores recibian canonicos de un origen y sitemap de
- * otro. Ahora sale de la misma fuente, con un unico suelo: en produccion
- * sin variables de entorno, el dominio publico conocido en vez de
- * localhost (un canonico a localhost desindexa la landing).
+ * Sale de la misma fuente que sitemap/robots, con un unico suelo: en
+ * produccion sin variables de entorno, el dominio publico canonico
+ * `https://gerarai.es` en vez de localhost (un canonico a localhost
+ * desindexa la landing).
  */
 export function metadataBaseUrl(
     env: Record<string, string | undefined> = process.env,
 ): string {
     const base = siteUrl(env);
     if (env.NODE_ENV === 'production' && /^https?:\/\/localhost(:\d+)?$/.test(base)) {
-        return 'https://gerarai.duckdns.org';
+        return 'https://gerarai.es';
     }
     return base;
 }
 
-/** Host publico anterior a la migracion a dominio propio (transicion). */
-export const LEGACY_PUBLIC_HOST = 'gerarai.duckdns.org';
+/** Host publico canonico de produccion. */
+export const CANONICAL_PUBLIC_HOST = 'gerarai.es';
 
 /**
  * Hosts en los que la app puede servirse y generar enlaces absolutos con
@@ -46,16 +44,16 @@ export const LEGACY_PUBLIC_HOST = 'gerarai.duckdns.org';
  * sin contrastar: el conjunto se construye solo desde el entorno.
  *
  * - Host de `NEXT_PUBLIC_SITE_URL` y de `BETTER_AUTH_URL` (si son URLs).
- * - `SITE_TRUSTED_HOSTS`: lista separada por comas para la transicion de
- *   dominio (p. ej. `gerarai.es,www.gerarai.es,gerarai.duckdns.org`).
- * - El host legacy DuckDNS, siempre: los enlaces ya emitidos deben seguir
- *   resolviendo durante y despues de la migracion (ver
- *   docs/DOMAIN_MIGRATION.md). Retirarlo es un cambio posterior explicito.
+ * - `SITE_TRUSTED_HOSTS`: lista separada por comas con hosts extra que
+ *   la instalacion sirva de verdad (p. ej. `www.gerarai.es`). Ningun host
+ *   extra va hardcodeado: si una instalacion sirve un alias, lo declara
+ *   en su entorno (ver docs/DOMAIN_MIGRATION.md).
+ * - El host canonico `gerarai.es`, siempre.
  */
 export function trustedSiteHosts(
     env: Record<string, string | undefined> = process.env,
 ): Set<string> {
-    const hosts = new Set<string>([LEGACY_PUBLIC_HOST]);
+    const hosts = new Set<string>([CANONICAL_PUBLIC_HOST]);
     for (const raw of [env.NEXT_PUBLIC_SITE_URL, env.BETTER_AUTH_URL]) {
         if (!raw) continue;
         try {
@@ -75,9 +73,8 @@ export function trustedSiteHosts(
 
 /**
  * Orígenes https de confianza para Better Auth (`trustedOrigins`): sin esto,
- * al pasar `BETTER_AUTH_URL` al dominio propio, el login servido desde el
- * legacy (o desde www) se rechaza por origen no confiable durante la
- * convivencia. Misma fuente que `trustedSiteHosts()`: entorno + legacy,
+ * el login servido desde www (o desde un alias declarado) se rechaza
+ * por origen no confiable. Misma fuente que `trustedSiteHosts()`: entorno + canonico,
  * nunca una cabecera sin contrastar. En local se añade el origen de
  * desarrollo para no romper el login en `next dev`.
  */

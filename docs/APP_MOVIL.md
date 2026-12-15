@@ -96,7 +96,7 @@ shell Capacitor + revisión + mantenimiento de dos fichas, estimado en
 6. APNs key (Apple) y proyecto FCM (Google) para push nativo.
 7. Cuenta demo poblada para revisores (Apple 2.1) y declaración de
    funciones financieras + seguridad de datos (Google Play).
-8. Decidir `appId` definitivo y dominio (sustituir duckdns) antes de la
+8. Decidir `appId` definitivo (dominio ya es gerarai.es) antes de la
    primera ficha: el `appId` no se puede cambiar tras publicar.
 9. Política de privacidad pública y borrado de cuenta en la app
    (ya existe) enlazados en ambas fichas; capturas reales es/en.

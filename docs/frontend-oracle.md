@@ -1,6 +1,6 @@
 # Frontend Oracle
 
-Users open the Next.js app at `https://gerarai.duckdns.org` on Nicolás's
+Users open the Next.js app at `https://gerarai.es` on Nicolás's
 Oracle Cloud VM. Caddy keeps the backend hostname and its persistent
 certificate volumes. Keep port 80 available for renewals. This frontend does
 not use local MongoDB. Deploy, migrations and backups of the API stack are

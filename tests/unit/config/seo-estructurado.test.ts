@@ -16,9 +16,9 @@ describe('metadataBaseUrl', () => {
     });
 
     it('en produccion sin entorno no canoniza a localhost', () => {
-        expect(metadataBaseUrl({ NODE_ENV: 'production' })).toBe('https://gerarai.duckdns.org');
+        expect(metadataBaseUrl({ NODE_ENV: 'production' })).toBe('https://gerarai.es');
         expect(metadataBaseUrl({ NODE_ENV: 'production', BETTER_AUTH_URL: 'http://localhost:3000' }))
-            .toBe('https://gerarai.duckdns.org');
+            .toBe('https://gerarai.es');
     });
 
     it('en desarrollo localhost sigue valiendo', () => {
@@ -28,7 +28,7 @@ describe('metadataBaseUrl', () => {
 
 describe('datos estructurados de la landing', () => {
     const base = {
-        baseUrl: 'https://gerarai.duckdns.org/',
+        baseUrl: 'https://gerarai.es/',
         description: 'Tesis trazables con fuentes.',
         locale: 'es',
         pricingEnabled: false,
@@ -43,7 +43,7 @@ describe('datos estructurados de la landing', () => {
         expect(graph[2].offers).toBeUndefined();
         expect(JSON.stringify(data)).not.toMatch(/aggregateRating|review|ratingValue/);
         for (const node of graph) {
-            expect(String(node.url)).toMatch(/^https:\/\/gerarai\.duckdns\.org\//);
+            expect(String(node.url)).toMatch(/^https:\/\/gerarai\.es\//);
         }
     });
 

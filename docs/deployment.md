@@ -11,7 +11,7 @@ Este documento detalla el procedimiento operativo estándar para el despliegue, 
 - **Infraestructura**:
   - VM ARM64 de Nicolás en Oracle Cloud (el compose de producción está dimensionado para 4 OCPU / 24 GB) con Docker Engine 24+ y Docker Compose v2.
   - Red aislada Docker con persistencia en volúmenes locales montados.
-  - Los usuarios entran al frontend Next.js en `https://gerarai.duckdns.org`. Ese proceso va en la misma VM, con `docker-compose.frontend.yml` (runbook: `docs/frontend-oracle.md`). Caddy termina TLS. No hay otro hosting del frontend.
+  - Los usuarios entran al frontend Next.js en `https://gerarai.es`. Ese proceso va en la misma VM, con `docker-compose.frontend.yml` (runbook: `docs/frontend-oracle.md`). Caddy termina TLS. No hay otro hosting del frontend.
   - MongoDB Atlas (M0 Free Tier) exclusivo para auth y sesiones de usuario.
 - **Arranque local** (otra máquina, no esta VM): [development-setup.md](development-setup.md).
 - **Alta de la VM y el dominio**: [oracle-setup.md](oracle-setup.md). Este documento es el procedimiento de despliegue, migración y copia.
@@ -46,7 +46,7 @@ QDRANT_URL=http://qdrant:6333
 VECTOR_STORE=qdrant
 
 # Dominio público del backend (Caddy). El frontend de usuarios es
-# gerarai.duckdns.org; este hostname es el de la API.
+# gerarai.es; este hostname es el de la API.
 BACKEND_DOMAIN=tu-ip-o-dominio.sslip.io
 
 # Objetos: Garage (dxflrs/garage:v2.4.1). No hay servicio MinIO en
@@ -123,7 +123,7 @@ El `CMD` de esa imagen también ejecuta `python -m alembic upgrade head` antes d
 docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build --remove-orphans
 ```
 
-Este compose no publica la web. Los usuarios llegan a Next.js por `https://gerarai.duckdns.org`, que se despliega aparte: [frontend-oracle.md](frontend-oracle.md).
+Este compose no publica la web. Los usuarios llegan a Next.js por `https://gerarai.es`, que se despliega aparte: [frontend-oracle.md](frontend-oracle.md).
 
 ---
 

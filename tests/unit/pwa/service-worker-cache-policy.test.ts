@@ -18,7 +18,7 @@ const SRC = readFileSync('public/sw.js', 'utf8');
 // Versión leída del propio SW: subir SW_VERSION no debe romcer esta suite.
 const SW_VERSION = SRC.match(/const SW_VERSION = '([^']+)'/)?.[1] ?? 'DESCONOCIDA';
 const CURRENT_CACHE = `cavaai-static-${SW_VERSION}`;
-const ORIGIN = 'https://gerarai.duckdns.org';
+const ORIGIN = 'https://gerarai.es';
 
 type Handler = (event: never) => void;
 
@@ -116,7 +116,7 @@ describe('service worker: política de caché', () => {
         ['estático versionado ajeno', 'https://cdn.example.com/_next/static/chunk.js', undefined],
         ['/assets ajeno', 'https://cdn.example.com/assets/icons/icon-192.png', undefined],
         ['navegación a otro origen', 'https://otro.example.com/research/GOOGL', 'navigate'],
-        ['subdominio del mismo sitio', 'https://api.gerarai.duckdns.org/_next/static/chunk.js', undefined],
+        ['subdominio del mismo sitio', 'https://api.gerarai.es/_next/static/chunk.js', undefined],
     ])('petición cross-origin (%s): el SW no la intercepta, ni red ni caché', (_name, url, mode) => {
         const sw = makeSw();
         const { respondWith } = fireFetch(sw, url, mode ? { mode } : undefined);
