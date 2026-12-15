@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   MIN_SESSIONS_FOR_RISK_STATS,
   hasEnoughRiskHistoryForTearsheet,
+  riskHistoryProgress,
 } from '@/lib/portfolio/risk-history';
 
 /**
@@ -27,5 +28,15 @@ describe('hasEnoughRiskHistoryForTearsheet (auditoría 7, hallazgo 6)', () => {
 
   it('el mínimo sigue siendo 30', () => {
     expect(MIN_SESSIONS_FOR_RISK_STATS).toBe(30);
+  });
+});
+
+describe('riskHistoryProgress', () => {
+  it('manda el conteo menor: 30 valoraciones y 2 observaciones no es 30/30', () => {
+    expect(riskHistoryProgress(2, 30)).toBe(2);
+    expect(riskHistoryProgress(30, 2)).toBe(2);
+    expect(riskHistoryProgress(45, 40)).toBe(30);
+    expect(riskHistoryProgress(null, 30)).toBeNull();
+    expect(riskHistoryProgress(2, null)).toBeNull();
   });
 });
