@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   items: {} as Record<string, unknown>,
   unavailable: false,
   contextThrows: false,
+  availability: { portfolio: true, watchlist: true },
 }));
 
 vi.mock('@/lib/i18n/server', async () => {
@@ -34,7 +35,7 @@ vi.mock('@/lib/actions/ticker-context.actions', () => ({
     return {
       portfolioTickers: h.portfolioTickers,
       watchlistTickers: h.watchlistTickers,
-      availability: { portfolio: true, watchlist: true },
+      availability: h.availability,
     };
   },
 }));
@@ -65,6 +66,7 @@ beforeEach(() => {
   h.items = {};
   h.unavailable = false;
   h.contextThrows = false;
+  h.availability = { portfolio: true, watchlist: true };
 });
 
 describe('aviso de universo truncado al tope de 60', () => {
@@ -152,5 +154,40 @@ describe('carga sin atasco', () => {
     expect(squash(box.textContent ?? '')).toContain('no responde');
     expect(screen.getByRole('button', { name: /Reintentar/ })).toBeTruthy();
     expect(screen.queryByTestId('recommendations-loading')).toBeNull();
+  });
+});
+
+describe('vacío honesto y conteos (auditoría 15-dic)', () => {
+  const rec = (ticker: string) => ({
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
+    confidence: 0.8, score_components: { valoracion: 0 },
+    confidence_blocks_present: [], confidence_blocks_total: 10,
+    confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
+    fair_value: null, price: 100, what: 'x', why: [], risks: [], invalidators: [],
+    sources: [], missing_data: [], disabled_sources: [], disclaimer: 'x', language: 'es',
+  });
+
+  it('si cartera/watchlist no se pudieron leer, no dice «no sigues empresas»', async () => {
+    h.availability = { portfolio: false, watchlist: false };
+    render(await RecomendacionesPage());
+    expect(await screen.findByText(/No se pudo leer tu cartera o tu watchlist/)).toBeInTheDocument();
+    expect(screen.queryByText(/Aún no sigues ninguna empresa/)).toBeNull();
+  });
+
+  it('sigue empresas pero el motor no las conoce: vacío sin culpar al usuario', async () => {
+    h.portfolioTickers = ['AAA', 'BBB'];
+    h.items = {};
+    render(await RecomendacionesPage());
+    expect(await screen.findByText(/Sigues empresas, pero ninguna tiene recomendación/)).toBeInTheDocument();
+    expect(screen.queryByText(/Aún no sigues ninguna empresa/)).toBeNull();
+  });
+
+  it('57 consultadas y 55 con recomendación se explican en la vista con ranking', async () => {
+    h.portfolioTickers = Array.from({ length: 57 }, (_, i) => `T${String(i).padStart(2, '0')}`);
+    h.items = Object.fromEntries(h.portfolioTickers.slice(0, 55).map((t) => [t, rec(t)]));
+    render(await RecomendacionesPage());
+    const counts = await screen.findByTestId('recommendations-universe-counts');
+    expect(squash(counts.textContent ?? '')).toContain('57 consultadas · 55 con recomendación · 2 sin empresa en el motor');
+    expect(screen.getByText(/Sin recomendación para T55, T56/)).toBeInTheDocument();
   });
 });
