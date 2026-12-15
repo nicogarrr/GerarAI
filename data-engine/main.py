@@ -601,18 +601,25 @@ _HEALTH_LLM_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="ger
 
 
 def _probe_database(_settings) -> str:
-    """Comprueba la BD sin convertir errores de infraestructura en 500."""
+    """Comprueba la BD sin convertir errores de infraestructura en 500.
+
+    Usa el engine dedicado de salud, no el pool de peticiones: con el pool
+    saturado por trafico, el checkout esperaba el pool_timeout (5 s), la
+    sonda vencia su deadline de 1 s y readiness devolvia 503 (contenedor
+    unhealthy) con Postgres sano. La presion del pool de peticiones se
+    reporta aparte en _probe_pool como degraded sin 503.
+    """
     from sqlalchemy import text
 
-    from app.core.database import SessionLocal
+    from app.core.database import health_engine
 
-    with SessionLocal() as db:
+    with health_engine().connect() as conn:
         # statement_timeout acota la sonda a nivel de servidor. Sin el, un
         # lock de Postgres puede dejar el hilo bloqueado indefinidamente y
         # Slottear el executor dedicado para siempre. En SQLite no aplica.
-        if db.bind is not None and db.bind.dialect.name == "postgresql":
-            db.execute(text("SET LOCAL statement_timeout = '1s'"))
-        db.execute(text("SELECT 1"))
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("SET LOCAL statement_timeout = '1s'"))
+        conn.execute(text("SELECT 1"))
     return "ok"
 
 
