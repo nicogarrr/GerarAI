@@ -36,18 +36,44 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
     : null;
   // Fecha imposible: no «primer resultado el N/D»; se dice sin fecha.
   const firstDate = firstDateRaw && firstDateRaw !== fmt.na ? firstDateRaw : null;
-  const sane = (stats: HorizonStats | undefined): stats is HorizonStats =>
-    Boolean(stats) &&
-    Number.isInteger(stats!.samples) && stats!.samples > 0 &&
-    Number.isInteger(stats!.hits) && stats!.hits >= 0 && stats!.hits <= stats!.samples &&
-    (stats!.hit_rate === null || (Number.isFinite(stats!.hit_rate) && stats!.hit_rate >= 0 && stats!.hit_rate <= 1)) &&
-    (stats!.touched_rate === null || stats!.touched_rate === undefined ||
-      (Number.isFinite(stats!.touched_rate) && stats!.touched_rate >= 0 && stats!.touched_rate <= 1)) &&
-    (stats!.median_signed_error === null || stats!.median_signed_error === undefined ||
-      Number.isFinite(stats!.median_signed_error));
-  const bestHorizon = data.best_horizon === '6M' || data.best_horizon === '12M' ? data.best_horizon : null;
+  const sane = (stats: HorizonStats | undefined): stats is HorizonStats => {
+    if (!stats) return false;
+    if (!Number.isInteger(stats.samples) || stats.samples <= 0) return false;
+    if (!Number.isInteger(stats.hits) || stats.hits < 0 || stats.hits > stats.samples) return false;
+    // Tasa coherente con hits/denominador entero <= samples (el motor
+    // excluye muestras sin dirección del denominador).
+    if (stats.hit_rate !== null) {
+      if (!Number.isFinite(stats.hit_rate) || stats.hit_rate < 0 || stats.hit_rate > 1) return false;
+      if (stats.hits === 0 && stats.hit_rate !== 0) return false;
+      if (stats.hits > 0) {
+        if (stats.hit_rate === 0) return false;
+        const denominator = stats.hits / stats.hit_rate;
+        if (denominator > stats.samples + 0.02) return false;
+        if (Math.abs(denominator - Math.round(denominator)) > 0.02) return false;
+      }
+    }
+    if (
+      stats.touched_rate !== null && stats.touched_rate !== undefined &&
+      (!Number.isFinite(stats.touched_rate) || stats.touched_rate < 0 || stats.touched_rate > 1)
+    ) return false;
+    // Error con signo (valor justo - precio) / precio: con valor justo
+    // >= 0 no puede bajar de -100 %.
+    if (
+      stats.median_signed_error !== null && stats.median_signed_error !== undefined &&
+      (!Number.isFinite(stats.median_signed_error) || stats.median_signed_error < -1)
+    ) return false;
+    return true;
+  };
   const minSamples = Number.isInteger(data.min_samples_best_horizon) && data.min_samples_best_horizon > 0
     ? data.min_samples_best_horizon : 0;
+  // «Mejor horizonte» solo si ese horizonte cuadra y alcanza la muestra
+  // mínima declarada; si no, no se corona un horizonte pendiente.
+  const declaredBest = data.best_horizon === '6M' || data.best_horizon === '12M' ? data.best_horizon : null;
+  const bestStats = declaredBest ? data.horizons?.[declaredBest] : undefined;
+  const bestHorizon = declaredBest && sane(bestStats) && bestStats.hit_rate !== null &&
+    (minSamples === 0 || bestStats.samples >= minSamples)
+    ? declaredBest
+    : null;
   return (
     <section aria-labelledby="track-record-title" className="surface-card mt-6 rounded-xl border border-gray-700/60 bg-surface-1 p-5" data-testid="thesis-track-record">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -91,11 +117,13 @@ export function ThesisTrackRecordCard({ data }: { data: TrackRecord | null }) {
               );
             })}
           </dl>
-          <p className="mt-3 text-xs text-gray-400" data-testid="thesis-track-record-best">
-            {bestHorizon
-              ? t('ui.thesisTrackRecord.best', { horizon: horizonLabel(bestHorizon) })
-              : t('ui.thesisTrackRecord.bestInsufficient', { min: minSamples })}
-          </p>
+          {bestHorizon || minSamples > 0 ? (
+            <p className="mt-3 text-xs text-gray-400" data-testid="thesis-track-record-best">
+              {bestHorizon
+                ? t('ui.thesisTrackRecord.best', { horizon: horizonLabel(bestHorizon) })
+                : t('ui.thesisTrackRecord.bestInsufficient', { min: minSamples })}
+            </p>
+          ) : null}
         </>
       )}
     </section>
