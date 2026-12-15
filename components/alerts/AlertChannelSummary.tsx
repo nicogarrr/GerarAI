@@ -141,7 +141,7 @@ export function AlertChannelSummary({
                             telegramText,
                             summary.telegram.reason === 'unlinked' ? (
                                 <Link
-                                    href="/settings#telegram"
+                                    href="/settings/conexiones"
                                     className="inline-flex min-h-[44px] items-center text-teal-400 hover:underline sm:min-h-0"
                                 >
                                     {ti('alerts.deliveryChannels.telegramConnectLink')}

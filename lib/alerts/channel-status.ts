@@ -188,11 +188,26 @@ export function summarizeAlertChannels(
  *  un genérico «sin canal activo» que obliga a bajar al panel para
  *  saber qué falta en cada canal. Solo canales externos no activos;
  *  un canal activo no se lista (ya se nombra en el resumen positivo). */
+export type InactiveChannelStep = {
+    labelKey:
+        | 'alerts.deliveryChannels.telegramConnectLink'
+        | 'alerts.push.enable'
+        | 'alerts.form.channelStepEnable';
+    /** Destino YA existente: vinculación en Ajustes o el panel de esta
+     *  página. Nunca una credencial nueva ni una ruta inventada. */
+    href: '/settings/conexiones' | '#canales-entrega';
+};
+
 export type InactiveChannelReason = {
     channel: 'telegram' | 'email' | 'push';
     reason: AlertChannelReason;
     /** Clave i18n del motivo exacto (mismas claves que el formulario). */
     labelKey: InactiveChannelLabelKey;
+    /** Paso de vinculación/activación que el usuario SÍ puede hacer, o
+     *  null cuando no lo hay: apagado en el servidor (administrador),
+     *  correo de sesión desconocido (el motivo ya dice recargar) o
+     *  estado sin comprobar. Sin paso no se finge una acción. */
+    step: InactiveChannelStep | null;
 };
 
 export type InactiveChannelLabelKey =
@@ -228,6 +243,27 @@ const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<Alert
     },
 };
 
+const ENABLE_IN_PANEL: InactiveChannelStep = {
+    labelKey: 'alerts.form.channelStepEnable',
+    href: '#canales-entrega',
+};
+
+function channelStep(
+    channel: InactiveChannelReason['channel'],
+    reason: AlertChannelReason,
+): InactiveChannelStep | null {
+    if (channel === 'telegram' && reason === 'unlinked') {
+        return { labelKey: 'alerts.deliveryChannels.telegramConnectLink', href: '/settings/conexiones' };
+    }
+    if (channel === 'push' && reason === 'devices') {
+        return { labelKey: 'alerts.push.enable', href: '#canales-entrega' };
+    }
+    // Vinculado/registrado pero con el tipo desactivado: el interruptor
+    // ya existe en el panel de canales de esta misma página.
+    if (reason === 'disabled') return ENABLE_IN_PANEL;
+    return null;
+}
+
 export function inactiveChannelReasons(summary: AlertChannelSummary): InactiveChannelReason[] {
     if (summary.typeOnlyApp) return [];
     const channels = [
@@ -241,5 +277,6 @@ export function inactiveChannelReasons(summary: AlertChannelSummary): InactiveCh
             channel,
             reason: info.reason,
             labelKey: REASON_KEYS[channel][info.reason] ?? 'alerts.form.channelUnknown',
+            step: channelStep(channel, info.reason),
         }));
 }
