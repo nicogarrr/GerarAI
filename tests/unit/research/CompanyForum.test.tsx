@@ -47,6 +47,7 @@ describe('Foro por empresa', () => {
     const url = 'https://example.org/informe';
     renderForum({ ...feed, posts: [{ ...post, thesis_version: 3, evidence_url: url }] }, 'sur', locale);
     const article = within(screen.getByRole('article'));
+    expect(article.getByRole('link', { name: '@norte' })).toHaveAttribute('href', '/comunidad/inversor/norte');
     expect(article.getByText(version).closest('a')).toBeNull();
     expect(article.queryByRole('link', { name: version })).toBeNull();
     expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
