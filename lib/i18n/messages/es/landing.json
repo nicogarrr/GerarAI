@@ -6,8 +6,7 @@
     "privacy": "Privacidad",
     "terms": "Términos",
     "ariaLabel": "Páginas de GerarAI",
-    "cookies": "Cookies",
-    "status": "Estado"
+    "cookies": "Cookies"
   },
   "shell": {
     "skipLink": "Saltar al contenido",
@@ -115,7 +114,7 @@
       },
       "levels": {
         "title": "A tu nivel y con tu letra",
-        "body": "Elige Simple, Intermedio o Experto al crear la cuenta y cámbialo desde tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta y queda guardado."
+        "body": "Elige Simple, Intermedio o Experto en tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta y queda guardado."
       },
       "brain": {
         "title": "Cerebro con fuentes",

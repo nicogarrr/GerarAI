@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 // @ts-expect-error Node type stripping requires extension.
-import { chartRequestWindow, intradayWindow, isChartRange, CHART_RANGES } from '../lib/market/chart-ranges.ts';
+import { chartRequestWindow, intradayWindow, isChartRange, CHART_RANGES, MAX_CHART_RANGE } from '../lib/market/chart-ranges.ts';
 test('all eight reference ranges and strict rejection', () => {
     assert.equal(CHART_RANGES.length, 8);
+    assert.equal(MAX_CHART_RANGE, 'Máx');
+    assert.equal(CHART_RANGES.at(-1), MAX_CHART_RANGE);
     for (const range of CHART_RANGES) assert.equal(isChartRange(range), true);
     for (const value of ['1Y', '30', null, {}, 'MAX']) assert.equal(isChartRange(value), false);
 });

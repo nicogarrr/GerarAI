@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
+import { MAX_CHART_RANGE } from '@/lib/market/chart-ranges';
 import { downloadBlob } from '@/lib/download-blob';
 import { useFormat, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -39,7 +40,7 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
     useEffect(() => {
         if (!ticker) return;
         let cancelled = false;
-        getCompanyChartHistory(ticker, 'Máx')
+        getCompanyChartHistory(ticker, MAX_CHART_RANGE)
             .then((data) => { if (!cancelled) setObservations({ ticker, closes: priorCalendarYearPrices(data.bars) }); })
             .catch(() => undefined);
         return () => { cancelled = true; };

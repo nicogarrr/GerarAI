@@ -1248,7 +1248,7 @@
     "marginOutOfRange": "N/A: margin outside the interpretable range (over ±100% of revenue); with near-zero revenue the percentage is not a usable proportion.",
     "fcfOutOfRange": "N/A: FCF derived from a margin outside the interpretable range; the figure is not usable.",
     "scenarioProbability": "Model weight",
-    "weightedValue": "Weighted value: {value} (Σ model weight × value/share)",
+    "weightedValue": "Weighted value: {value} (Σ model weight × value/share) — model figure; the fair value at the top of the page is the reference.",
     "weightedValueIncomplete": "Weighted value: N/A. It requires bear, base and bull values in a known currency, with valid model weights totaling 100%.",
     "fcfMarginYear": "FCF margin {year}",
     "marginGap": "The base scenario terminal FCF margin ({terminal}) differs from the normalized one ({normalized}): the terminal figure already reflects the scenario path, not the starting assumption.",

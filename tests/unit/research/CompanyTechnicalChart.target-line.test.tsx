@@ -101,11 +101,11 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         const [area, candles, volume] = captured.series;
         type Scale = { tickmarksFormatter: (prices: number[]) => string[] };
         const ticks = (series: typeof area) => (series.opts.priceFormat as Scale).tickmarksFormatter([100, 160, 180, 240]);
-        expect(ticks(area)).toEqual([expect.stringMatching(/100,00/), '', expect.stringMatching(/180,00/), '']);
+        expect(ticks(area)).toEqual(['100', '', '180', '']);
         expect(volume.opts.priceFormat).not.toHaveProperty('tickmarksFormatter');
         fireEvent.click(screen.getByRole('button', { name: /^Velas$/ }));
         await waitFor(() => expect(captured.data.Candlestick?.length).toBeGreaterThan(0));
-        expect(ticks(candles)).toEqual([expect.stringMatching(/100,00/), '', expect.stringMatching(/180,00/), '']);
+        expect(ticks(candles)).toEqual(['100', '', '180', '']);
         try {
             captured.pxPerUnit = 30;
             expect(ticks(candles).every(Boolean)).toBe(true);
@@ -235,15 +235,28 @@ it('recorta el remoto de 1M a su ventana: 252 sesiones no se rotulan como «1M»
  expect(rows.at(-1)!.time).toBe(yearBars.at(-1)!.date);
 });
 
-it('keeps target inside autoscale range and handles absent original bounds',async()=>{
- captured.autoscale=[];captured.target=241.5;
+it('solo amplía la escala para objetivos próximos y conserva los límites ausentes',async()=>{
+ captured.autoscale=[];captured.priceLines=[];captured.target=241.5;
  render(<CompanyTechnicalChart snapshot={snapshot}/>);
- await waitFor(()=>expect(captured.autoscale.length).toBeGreaterThan(0));
+ await waitFor(()=>expect(targetLine()?.price).toBe(241.5));
  const provider=captured.autoscale.at(-1)!;
  expect(provider(()=>null)).toBeNull();expect(provider(()=>({}))).toEqual({});
  const scaled=provider(()=>({priceRange:{minValue:150,maxValue:170}})) as {priceRange:{maxValue:number}};
- expect(scaled.priceRange.maxValue).toBeGreaterThanOrEqual(241.5);
+ expect(scaled.priceRange.maxValue).toBe(170);
+ const nearby=provider(()=>({priceRange:{minValue:200,maxValue:240}})) as {priceRange:{maxValue:number}};
+ expect(nearby.priceRange.maxValue).toBe(241.5);
 });
+it('al cambiar de empresa no muestra el objetivo anterior si falla la lectura de la nueva', async () => {
+    const { fetchChartEvents } = await import('@/lib/research/chart-events-fetch');
+    captured.target = 241.5;
+    const view = render(<CompanyTechnicalChart snapshot={snapshot} />);
+    await screen.findByText(/Objetivo analistas/);
+    vi.mocked(fetchChartEvents).mockRejectedValueOnce(new Error('offline'));
+    view.rerender(<CompanyTechnicalChart snapshot={{ ...snapshot, ticker: 'MSFT' }} />);
+    await waitFor(() => expect(fetchChartEvents).toHaveBeenLastCalledWith('MSFT', expect.any(String), expect.any(String)));
+    expect(screen.queryByText(/Objetivo analistas/)).toBeNull();
+});
+
 it('retries a failed range and supports since-buy toggle on max history',async()=>{
  captured.firstBuyDate='2026-10-01';
  remoteHistory.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({bars:history,currency:'USD',source:'fixture'});
@@ -251,7 +264,7 @@ it('retries a failed range and supports since-buy toggle on max history',async()
  try{
   fireEvent.click(screen.getByRole('button',{name:'5A'}));
   await waitFor(()=>expect(screen.getByRole('alert')).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('button',{name:'5A'}));
+  fireEvent.click(screen.getByRole('button',{name:'Reintentar'}));
   await waitFor(()=>expect(screen.queryByRole('alert')).toBeNull());
   const since=await screen.findByRole('button',{name:/Desde.*compra/i});
   fireEvent.click(since);

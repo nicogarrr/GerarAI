@@ -6,8 +6,7 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "ariaLabel": "GerarAI pages",
-    "cookies": "Cookies",
-    "status": "Status"
+    "cookies": "Cookies"
   },
   "shell": {
     "skipLink": "Skip to content",
@@ -115,7 +114,7 @@
       },
       "levels": {
         "title": "Your level, your text size",
-        "body": "Choose Simple, Intermediate or Expert when you create your account and change it from your profile: the same data at a different density. Text size is adjustable too, and it is saved."
+        "body": "Choose Simple, Intermediate or Expert in your profile: the same data at a different density. Text size is adjustable too, and it is saved."
       },
       "brain": {
         "title": "Brain with sources",
