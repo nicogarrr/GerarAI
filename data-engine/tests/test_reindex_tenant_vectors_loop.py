@@ -166,3 +166,31 @@ def test_frenos_invalidos_rechazados(script):
         script.drain_missing_backfill(run, max_errors=0)
     with pytest.raises(ValueError):
         script.drain_missing_backfill(run, pause_seconds=-1)
+
+
+def test_solo_quedan_los_fallidos_tras_excluirlos(script):
+    # Lote 1 indexa y falla uno; lote 2 ya no tiene candidatos (el
+    # fallido esta excluido): quedan solo sus fragmentos, no un atasco.
+    run, calls = batches([
+        batch(300, 40, errors=[{"knowledge_document_id": 7, "error": "x"}]),
+        batch(0, 40, documents=0),
+    ])
+    summary = script.drain_missing_backfill(run, pause_seconds=0)
+    assert calls == [1, 2]
+    assert summary["stop_reason"] == "only_failed_remaining"
+    assert summary["chunks_missing_after"] == 40
+    assert len(summary["errors"]) == 1
+
+
+def test_lote_entero_de_errores_no_es_sin_progreso(script):
+    # Los diez primeros fallan; excluidos, el siguiente lote drena el
+    # resto hasta cero en vez de parar en el primer lote.
+    run, calls = batches([
+        batch(0, 300, errors=[{"document_id": i, "error": "x"} for i in range(3)],
+              documents=3),
+        batch(300, 0),
+    ])
+    summary = script.drain_missing_backfill(run, pause_seconds=0)
+    assert calls == [1, 2]
+    assert summary["stop_reason"] == "done"
+    assert summary["chunks_missing_after"] == 0
