@@ -308,7 +308,9 @@ export default async function PaperTradingPage() {
                 refreshSeconds={horizonDefaults(horizon).paperRefreshSeconds}
             />
             {equityCurve ? <EquityCurveCard curve={equityCurve} /> : null}
-            <BehaviorSimPanel demoRows={usingFixtures ? [] : ledger} />
+            {/* El [] usado por la tabla al fallar no demuestra que la muestra
+                simulada esté vacía. No se debe comparar contra esa sustitución. */}
+            <BehaviorSimPanel demoRows={loadError !== null ? null : usingFixtures ? [] : ledger} />
         </main>
     );
 }

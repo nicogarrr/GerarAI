@@ -11,13 +11,16 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
  * Comportamiento del inversor y seguimiento simuladas vs reales (P3.8/P3.9).
  * Solo lectura: si el motor no responde se dice, nunca se inventa un patrón.
  */
-export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] }) {
+export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] | null }) {
     const t = await getT();
     let patterns: Rec[] = [];
     let cohorts: Rec[] = [];
     let failed = false;
     try {
-        const [behavior, sim] = await Promise.all([getBehaviorPatterns(), getSimVsReal(demoRows)]);
+        const [behavior, sim] = await Promise.all([
+            getBehaviorPatterns(),
+            demoRows === null ? null : getSimVsReal(demoRows),
+        ]);
         patterns = arr(rec(behavior)?.patterns);
         cohorts = arr(rec(sim)?.cohorts ?? rec(sim)?.cohortes);
     } catch {
@@ -42,6 +45,9 @@ export async function BehaviorSimPanel({ demoRows }: { demoRows: unknown[] }) {
                             </li>
                         ))}
                     </ul>
+                    {demoRows === null ? (
+                        <p className="mt-3 text-sm text-zinc-400">{t('ui.system.failedDetail')}</p>
+                    ) : null}
                     {cohorts.length > 0 ? (
                         <ul className="mt-3 space-y-1 text-sm leading-6" data-testid="sim-vs-real-cohorts">
                             {cohorts.map((c, i) => (
