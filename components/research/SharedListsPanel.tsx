@@ -61,7 +61,7 @@ function ListRow({ list, onRevoke }: {
   );
 }
 
-export function SharedListsPanel() {
+export function SharedListsPanel({ canPublish = true }: { canPublish?: boolean }) {
   const t = useT();
   const [mine, setMine] = useState<SharedList[] | null>(null);
   const [library, setLibrary] = useState<SharedList[] | null>(null);
@@ -120,8 +120,16 @@ export function SharedListsPanel() {
           {t('research.sharedLists.description')}
         </p>
       </div>
-      {/* El alta va plegada: sin listas, el formulario abierto era media
-          Comunidad. La biblioteca y tus listas se leen primero. */}
+      {/* Sin nombre de usuario no se puede publicar una lista: se dice
+          aquí mismo (el formulario para elegirlo está arriba en
+          Comunidad) en vez de dejar un alta que fallaría al enviar.
+          Con nombre, el alta va plegada: sin listas, el formulario
+          abierto era media Comunidad. */}
+      {!canPublish ? (
+        <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-400" data-testid="shared-lists-username-needed">
+          {t('research.forum.usernameHint')}
+        </p>
+      ) : (
       <details className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2" data-testid="shared-lists-create-details">
         <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
           {t('research.sharedLists.create')}
@@ -195,6 +203,7 @@ export function SharedListsPanel() {
         <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
       </form>
       </details>
+      )}
 
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
