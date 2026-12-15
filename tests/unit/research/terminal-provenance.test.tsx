@@ -66,6 +66,39 @@ describe('terminalMetricProvenance', () => {
   });
 });
 
+describe('FICHA-12: publicación en el futuro no se lee «hace 0 días»', () => {
+  it('fecha futura: se publica la fecha sin paréntesis de edad (es y en)', () => {
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const terminal = {
+      coverage: { percent: 100, available: 1, requested: 1 }, periodicity: 'annual',
+      metrics: [{
+        metric: 'revenue', status: 'available', definition: 'Revenue', canonical_formula: null,
+        periods: 1, segments: [], series: [{ id: 1, ...point({ published_at: future }) }],
+      }],
+    } as unknown as FinancialTerminalData;
+    const { unmount } = render(<FinancialTerminalSection locale="es" metrics="revenue" periodicity="annual" terminal={terminal} years={10} />);
+    expect(screen.getByTestId('terminal-provenance').textContent).toContain('publicado el');
+    expect(screen.getByTestId('terminal-provenance').textContent).not.toMatch(/hace \d+ días/);
+    unmount();
+    render(<FinancialTerminalSection locale="en" metrics="revenue" periodicity="annual" terminal={terminal} years={10} />);
+    expect(screen.getByTestId('terminal-provenance').textContent).toContain('published on');
+    expect(screen.getByTestId('terminal-provenance').textContent).not.toMatch(/days ago/);
+  });
+
+  it('fecha pasada conserva la edad exacta', () => {
+    const past = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
+    const terminal = {
+      coverage: { percent: 100, available: 1, requested: 1 }, periodicity: 'annual',
+      metrics: [{
+        metric: 'revenue', status: 'available', definition: 'Revenue', canonical_formula: null,
+        periods: 1, segments: [], series: [{ id: 1, ...point({ published_at: past }) }],
+      }],
+    } as unknown as FinancialTerminalData;
+    render(<FinancialTerminalSection locale="es" metrics="revenue" periodicity="annual" terminal={terminal} years={10} />);
+    expect(screen.getByTestId('terminal-provenance').textContent).toMatch(/hace (29|30|31) días/);
+  });
+});
+
 describe('FinancialTerminalSection procedencia', () => {
   it('muestra fuente por categoría y fecha por cifra, último periodo primero y presets de historial', () => {
     const terminal = {

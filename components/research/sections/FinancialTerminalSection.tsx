@@ -86,11 +86,16 @@ function ProvenanceLine({ series, t, locale }: { series: FinancialTerminalData['
   const line = provenance.firstFiscalYear !== null && provenance.lastFiscalYear !== null && provenance.fiscalYears > 1
     ? t('research.terminalSection.provenanceLine', { period, years: provenance.fiscalYears, from: provenance.firstFiscalYear, to: provenance.lastFiscalYear, sources })
     : t('research.terminalSection.provenanceLineNoRange', { period, sources });
-  const published = provenance.latestPublishedAt
-    ? t('research.terminalSection.provenancePublished', {
-        date: formatGeneratedDate(provenance.latestPublishedAt, undefined, locale) ?? provenance.latestPublishedAt,
-        days: provenance.publishedAgeDays ?? 0,
-      })
+  // Sin edad conocida (publicación en el futuro o sin fecha legible) no se
+  // dice «hace 0 días», que leía una fecha futura como si fuera de hoy:
+  // se publica la fecha sin el paréntesis de edad (FICHA-12).
+  const publishedDate = provenance.latestPublishedAt
+    ? formatGeneratedDate(provenance.latestPublishedAt, undefined, locale) ?? provenance.latestPublishedAt
+    : null;
+  const published = publishedDate
+    ? provenance.publishedAgeDays !== null
+      ? t('research.terminalSection.provenancePublished', { date: publishedDate, days: provenance.publishedAgeDays })
+      : t('research.terminalSection.provenancePublishedNoAge', { date: publishedDate })
     : t('research.terminalSection.provenancePublishedUnknown');
   return <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-sm text-gray-400" data-testid="terminal-provenance">
     <span>{line}</span>

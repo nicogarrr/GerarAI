@@ -2059,7 +2059,8 @@
       "ppChange": "{from}–{to}: {pp} pp",
       "exportPng": "Export PNG",
       "chartAria": "Annual price and fundamentals chart for {ticker}, shown as indices"
-    }
+    },
+    "provenancePublishedNoAge": "published on {date}"
   },
   "sectionLoadError": "Couldn't load {title}.",
   "companyPaper": {
