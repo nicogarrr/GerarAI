@@ -12,6 +12,7 @@ import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getCatalystCalendar, type CatalystCalendar } from '@/lib/actions/catalysts.actions';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
+import { dedupeSortCatalystEvents } from '@/lib/calendar/catalyst-events';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -45,10 +46,20 @@ async function CalendarCount({ calendarPromise }: { calendarPromise: Promise<Cat
     if (!calendar || (calendar.status !== 'ok' && calendar.count === 0)) return null;
     const ti = await getT();
     const f = await getFormat();
+    // Cuenta lo que la lista enseña (sin duplicados). Si el backend
+    // anuncia más de los que sirve, se dice «N de M» en vez de anunciar
+    // un total que no aparece en pantalla.
+    const shown = dedupeSortCatalystEvents(Array.isArray(calendar.events) ? calendar.events : []).length;
+    const label = calendar.count > shown
+        ? ti('calendar.catalysts.countOf', {
+            shown: f.formatNumber(shown, { maximumFractionDigits: 0 }),
+            total: f.formatNumber(calendar.count, { maximumFractionDigits: 0 }),
+        })
+        : `${f.formatNumber(shown, { maximumFractionDigits: 0 })} ${shown === 1 ? ti('calendar.catalysts.countSingular') : ti('calendar.catalysts.countPlural')}`;
     return (
         <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
             <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
-            {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })} {calendar.count === 1 ? ti('calendar.catalysts.countSingular') : ti('calendar.catalysts.countPlural')}
+            {label}
         </div>
     );
 }
