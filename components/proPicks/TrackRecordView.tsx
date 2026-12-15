@@ -305,7 +305,8 @@ export default function TrackRecordView() {
     const [data, setData] = useState<TrackRecordResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
-    const [visibleRows, setVisibleRows] = useState(TRACK_RECORD_PAGE_ROWS);
+    const [page, setPage] = useState(1);
+    const [query, setQuery] = useState('');
     // Generación de carga: una respuesta vieja (cambio de idioma, doble
     // montaje) no pisa a la nueva ni apaga su «cargando».
     const loadGeneration = useRef(0);
@@ -317,7 +318,7 @@ export default function TrackRecordView() {
         const current = () => loadGeneration.current === generation;
         setLoading(true);
         setError(null);
-        setVisibleRows(TRACK_RECORD_PAGE_ROWS);
+        setPage(1);
         // Tras un fallo, la tabla, el horizonte y el rótulo anteriores no son
         // el resultado de Actualizar. Tampoco deben reaparecer al reintentar.
         function fail(message: string) {
@@ -335,7 +336,12 @@ export default function TrackRecordView() {
                 // avisos repetidos: el conteo de filas es el de selecciones.
                 const seen = new Set<string>();
                 const picks = (Array.isArray(result.picks) ? result.picks : []).filter((pick) => {
-                    const key = `${pick.ticker?.trim().toUpperCase()}-${pick.entry_month}`;
+                    // Identidad por empresa, no solo ticker: dos selecciones
+                    // del mismo ticker en el mismo mes con company_id
+                    // distinto son dos filas; colapsarlas por ticker
+                    // dejaba 13 filas sin explicar (780 frente a 767).
+                    const identity = pick.company_id != null ? `id:${pick.company_id}` : pick.ticker?.trim().toUpperCase();
+                    const key = `${identity}-${pick.entry_month}`;
                     if (!pick.ticker?.trim() || seen.has(key)) return false;
                     seen.add(key);
                     return true;
@@ -387,10 +393,26 @@ export default function TrackRecordView() {
         : null;
     const hasUndeclaredCurrency = (data?.picks ?? []).some(
         (pick) => !isValidCurrencyCode(pick.currency));
-    const horizonDate = (data?.picks ?? [])
+    const horizonDate = data?.summary_90d?.first_horizon_date
+        ?? data?.summary_90d?.next_horizon_date
+        ?? (data?.picks ?? [])
         .map((pick) => pick.horizon_date)
         .filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
         .sort()[0] ?? null;
+    const normalizedQuery = query.trim().toLowerCase();
+    const filteredPicks = (data?.picks ?? []).filter((pick) => !normalizedQuery
+        || pick.ticker.toLowerCase().includes(normalizedQuery)
+        || (pick.name ?? '').toLowerCase().includes(normalizedQuery)
+        || pick.entry_month.includes(normalizedQuery)
+        || pick.status.toLowerCase().includes(normalizedQuery));
+    const pageCount = Math.max(1, Math.ceil(filteredPicks.length / TRACK_RECORD_PAGE_ROWS));
+    const currentPage = Math.min(page, pageCount);
+    const pagePicks = filteredPicks.slice(
+        (currentPage - 1) * TRACK_RECORD_PAGE_ROWS, currentPage * TRACK_RECORD_PAGE_ROWS);
+    const undeclaredCount = data?.counts?.currency_undeclared_rows
+        ?? (data?.picks ?? []).filter((pick) => !isValidCurrencyCode(pick.currency)).length;
+    const measured90 = data?.summary_90d?.picks_measured_90d;
+    const total90 = data?.summary_90d?.picks_total ?? data?.picks.length ?? 0;
 
     return (
         <Card className="p-4">
@@ -432,14 +454,36 @@ export default function TrackRecordView() {
 
             {data && !error && (data.snapshots_count > 0 || data.picks.length > 0) && <ProofPanel data={data} />}
 
-            {data && !error && data.summary_90d &&
-                Number.isInteger(data.summary_90d.picks_total) &&
-                data.summary_90d.picks_total !== data.picks.length && (
+            {data && !error && data.counts && (
                 <p className="mt-2 text-sm text-gray-400" data-testid="track-record-counts">
-                    {t('propicks.trackRecord.proofTableCount', {
-                        shown: formatNumber(data.picks.length, { maximumFractionDigits: 0 }),
-                        total: formatNumber(data.summary_90d.picks_total, { maximumFractionDigits: 0 }),
+                    {t('propicks.trackRecord.countsReconcile', {
+                        registered: formatNumber(data.counts.registered_picks, { maximumFractionDigits: 0 }),
+                        rows: formatNumber(data.counts.table_rows, { maximumFractionDigits: 0 }),
+                        duplicates: formatNumber(data.counts.duplicates_collapsed, { maximumFractionDigits: 0 }),
+                        withoutTicker: formatNumber(data.counts.without_ticker, { maximumFractionDigits: 0 }),
                     })}
+                </p>
+            )}
+            {data && !error && measured90 !== undefined && total90 > 0 && (
+                <p className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm leading-6 text-amber-100" data-testid="track-record-no-matured">
+                    {measured90 > 0
+                        ? t('propicks.trackRecord.maturedHistory', {
+                            measured: formatNumber(measured90, { maximumFractionDigits: 0 }),
+                            total: formatNumber(total90, { maximumFractionDigits: 0 }),
+                            days: data.horizon_days,
+                        })
+                        : horizonDate
+                            ? t('propicks.trackRecord.noMaturedHistoryNext', {
+                                measured: formatNumber(measured90, { maximumFractionDigits: 0 }),
+                                total: formatNumber(total90, { maximumFractionDigits: 0 }),
+                                days: data.horizon_days,
+                                date: formatMarketDate(horizonDate),
+                            })
+                            : t('propicks.trackRecord.noMaturedHistory', {
+                                measured: formatNumber(measured90, { maximumFractionDigits: 0 }),
+                                total: formatNumber(total90, { maximumFractionDigits: 0 }),
+                                days: data.horizon_days,
+                            })}
                 </p>
             )}
 
@@ -463,6 +507,22 @@ export default function TrackRecordView() {
                 {/* Región de scroll anunciada y enfocable: la tabla mide
                     640 px y en móvil deslizaba muda, sin pista ni acceso
                     por teclado a las columnas de la derecha. */}
+                <label className="mt-3 block text-sm text-gray-300">
+                    <span className="sr-only">{t('propicks.trackRecord.searchLabel')}</span>
+                    <input
+                        type="search"
+                        value={query}
+                        onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+                        placeholder={t('propicks.trackRecord.searchPlaceholder')}
+                        aria-label={t('propicks.trackRecord.searchLabel')}
+                        className="min-h-11 w-full rounded-md border border-gray-700 bg-gray-800 px-3 text-base text-gray-200 sm:text-sm"
+                    />
+                </label>
+                {filteredPicks.length === 0 ? (
+                    <p className="mt-3 text-sm text-gray-400" data-testid="track-record-no-results">
+                        {t('propicks.trackRecord.noSearchResults', { query: query.trim(), total: formatNumber(data.picks.length, { maximumFractionDigits: 0 }) })}
+                    </p>
+                ) : (
                 <OverflowScrollRegion className="mt-2" label={t('propicks.trackRecord.caption')}>
                     <table className="w-full min-w-[640px]">
                         <caption className="sr-only">
@@ -480,28 +540,40 @@ export default function TrackRecordView() {
                             </tr>
                         </thead>
                         <tbody>
-                            {data.picks.slice(0, visibleRows).map((pick) => (
-                                <PickRow key={`${pick.ticker.trim().toUpperCase()}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
+                            {pagePicks.map((pick) => (
+                                <PickRow key={`${pick.company_id ?? pick.ticker.trim().toUpperCase()}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
                             ))}
                         </tbody>
                     </table>
                 </OverflowScrollRegion>
+                )}
                     {hasUndeclaredCurrency && (
                         <p className="mt-2 text-sm text-gray-400">
-                            {t('propicks.trackRecord.currencyUndeclaredNote')}
+                            {t('propicks.trackRecord.currencyUndeclaredCount', {
+                                count: formatNumber(undeclaredCount, { maximumFractionDigits: 0 }),
+                            })}
                         </p>
                     )}
-                    {visibleRows < data.picks.length && (
-                        <Button
-                            className="mt-3 h-11"
-                            onClick={() => setVisibleRows((rows) => rows + TRACK_RECORD_PAGE_ROWS)}
-                            variant="outline"
-                        >
-                            {t('propicks.trackRecord.showMoreRows', {
-                                shown: formatNumber(Math.min(visibleRows, data.picks.length), { maximumFractionDigits: 0 }),
-                                total: formatNumber(data.picks.length, { maximumFractionDigits: 0 }),
-                            })}
-                        </Button>
+                    {filteredPicks.length > 0 && (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <Button className="h-11" variant="outline" disabled={currentPage <= 1}
+                                onClick={() => setPage(currentPage - 1)}>
+                                {t('propicks.trackRecord.previous')}
+                            </Button>
+                            <span className="order-first w-full text-center text-sm text-gray-400 sm:order-none sm:w-auto" data-testid="track-record-page-info">
+                                {t('propicks.trackRecord.pageInfo', {
+                                    page: currentPage, pages: pageCount,
+                                    from: (currentPage - 1) * TRACK_RECORD_PAGE_ROWS + 1,
+                                    to: Math.min(currentPage * TRACK_RECORD_PAGE_ROWS, filteredPicks.length),
+                                    filtered: formatNumber(filteredPicks.length, { maximumFractionDigits: 0 }),
+                                    total: formatNumber(data.picks.length, { maximumFractionDigits: 0 }),
+                                })}
+                            </span>
+                            <Button className="h-11" variant="outline" disabled={currentPage >= pageCount}
+                                onClick={() => setPage(currentPage + 1)}>
+                                {t('propicks.trackRecord.next')}
+                            </Button>
+                        </div>
                     )}
                     {data.spy.available && data.spy.latest_date && (
                         <p className="mt-2 text-sm text-gray-400">
