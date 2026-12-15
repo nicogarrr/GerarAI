@@ -41,6 +41,7 @@ import { DeleteDocumentButton } from '@/components/knowledge/DeleteDocumentButto
 import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
 import { KnowledgeDocumentsFilter } from '@/components/knowledge/KnowledgeDocumentsFilter';
 import { LibrarySearchForm } from '@/components/knowledge/LibrarySearchForm';
+import { LibraryIndexBackfillButton } from '@/components/knowledge/LibraryIndexBackfillButton';
 import { GroupedSearchResults } from '@/components/knowledge/GroupedSearchResults';
 import { LibraryPagination } from '@/components/knowledge/LibraryPagination';
 import { LIBRARY_PAGE_SIZE } from '@/lib/knowledge/library-search';
@@ -443,11 +444,13 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             label: t('knowledge.stats.collections'),
             value: collections.length,
             caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
+            href: '#colecciones',
           },
           {
             label: t('knowledge.stats.documents'),
             value: library.documentTotal,
             caption: library.scope === 'shared' ? t('knowledge.stats.sharedScopeCaption') : null,
+            href: '#documentos',
           },
           {
             label: t('knowledge.stats.pendingApproval'),
@@ -496,6 +499,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             affected: formatNumber(Math.min(library.indexTotals.documents_not_fully_searchable + library.indexTotals.documents_without_text, library.indexTotals.documents), { maximumFractionDigits: 0 }, undefined, locale),
             totalDocuments: formatNumber(library.indexTotals.documents, { maximumFractionDigits: 0 }, undefined, locale),
           })}</p>
+          {/* Salida del aviso: sin boton, los pendientes solo se
+              reparaban con un script de operador. Solo con fragmentos
+              pendientes; los documentos sin texto no se indexan aqui. */}
+          {library.indexTotals.pending_chunks > 0 ? <LibraryIndexBackfillButton /> : null}
         </section>
       ) : null}
 
@@ -622,7 +629,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       ) : null}
       <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
 
-      <section className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-5">
+      <section className="surface-card scroll-mt-24 rounded-xl border border-gray-700/60 bg-surface-1 p-5" id="colecciones">
         <h2 className="mb-3 font-semibold tracking-tight text-gray-100">{t('knowledge.stats.collections')}</h2>
         {/*
           Las vacías (p. ej. las 10 instaladas por defecto antes de subir
