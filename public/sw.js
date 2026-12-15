@@ -22,7 +22,7 @@
  * sueltan al recargar). Para reactivarlo, despliega otra versión con false:
  * ServiceWorkerRegister lo vuelve a registrar en cada carga.
  */
-const SW_VERSION = '2026-12-12.2';
+const SW_VERSION = '2026-12-15.1';
 const KILL_SWITCH = false;
 const CACHE = `cavaai-static-${SW_VERSION}`;
 // El aviso offline sigue el idioma del navegador (Accept-Language de la
@@ -197,6 +197,48 @@ self.addEventListener('push', (event) => {
       badge: '/assets/icons/badge-96.png',
       data: { url },
     })
+  );
+});
+
+/*
+ * Rotación de la suscripción: el navegador puede invalidar el endpoint y
+ * crear otro sin abrir la app. Sin este handler el dispositivo quedaba
+ * muerto en silencio (el panel seguía contándolo) hasta abrir /alerts.
+ * Se re-suscribe con las mismas opciones (misma clave VAPID) y se registra
+ * en la ruta propia con la cookie de sesión; sin sesión el servidor
+ * responde 401 y la reparación al abrir /alerts sigue siendo el respaldo.
+ * Nunca se re-suscribe si no había suscripción anterior: eso sería dar de
+ * alta un dispositivo que el usuario no activó.
+ */
+function pushKeyToBase64Url(buffer) {
+  if (!buffer) return '';
+  let binary = '';
+  new Uint8Array(buffer).forEach((byte) => { binary += String.fromCharCode(byte); });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const oldSubscription = event.oldSubscription;
+  if (!oldSubscription) return;
+  event.waitUntil(
+    (event.newSubscription
+      ? Promise.resolve(event.newSubscription)
+      : self.registration.pushManager.subscribe(oldSubscription.options)
+    ).then((subscription) =>
+      fetch('/api/alerts/push/subscriptions', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          endpoint: subscription.endpoint,
+          keys: {
+            p256dh: pushKeyToBase64Url(subscription.getKey('p256dh')),
+            auth: pushKeyToBase64Url(subscription.getKey('auth')),
+          },
+          remove_endpoint: oldSubscription.endpoint,
+        }),
+      })
+    ).catch(() => undefined)
   );
 });
 
