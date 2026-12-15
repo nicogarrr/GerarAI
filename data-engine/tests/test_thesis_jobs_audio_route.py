@@ -11,7 +11,6 @@ from __future__ import annotations
 from uuid import uuid4
 
 import pytest
-
 from fastapi.testclient import TestClient
 
 import main
