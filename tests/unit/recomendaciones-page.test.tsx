@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   watchlistTickers: [] as string[],
   items: {} as Record<string, unknown>,
   unavailable: false,
+  contextThrows: false,
 }));
 
 vi.mock('@/lib/i18n/server', async () => {
@@ -25,11 +26,14 @@ vi.mock('@/lib/i18n/server', async () => {
 });
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));
 vi.mock('@/lib/actions/ticker-context.actions', () => ({
-  getTickerContext: async () => ({
-    portfolioTickers: h.portfolioTickers,
-    watchlistTickers: h.watchlistTickers,
-    availability: { portfolio: true, watchlist: true },
-  }),
+  getTickerContext: async () => {
+    if (h.contextThrows) throw new Error('motor caído');
+    return {
+      portfolioTickers: h.portfolioTickers,
+      watchlistTickers: h.watchlistTickers,
+      availability: { portfolio: true, watchlist: true },
+    };
+  },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/recommendations.actions', () => ({
@@ -57,6 +61,7 @@ beforeEach(() => {
   h.watchlistTickers = [];
   h.items = {};
   h.unavailable = false;
+  h.contextThrows = false;
 });
 
 describe('aviso de universo truncado al tope de 60', () => {
@@ -133,5 +138,16 @@ describe('cero explicado (auditoría 4f)', () => {
     const box = await screen.findByTestId('recommendations-unavailable');
     expect(squash(box.textContent ?? '')).toContain('1 en cartera · 2 en watchlist · 3 únicas · 3 consultadas · 0 con recomendación');
     expect(screen.getByRole('button', { name: /Reintentar/ })).toBeTruthy();
+  });
+});
+
+describe('carga sin atasco', () => {
+  it('si la lectura del universo falla, error visible con reintento, no esqueleto eterno', async () => {
+    h.contextThrows = true;
+    render(await RecomendacionesPage());
+    const box = await screen.findByTestId('recommendations-unavailable');
+    expect(squash(box.textContent ?? '')).toContain('no responde');
+    expect(screen.getByRole('button', { name: /Reintentar/ })).toBeTruthy();
+    expect(screen.queryByTestId('recommendations-loading')).toBeNull();
   });
 });
