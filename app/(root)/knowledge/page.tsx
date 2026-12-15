@@ -481,10 +481,20 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       {library.indexTotals && (library.indexTotals.pending_chunks > 0 || library.indexTotals.documents_without_text > 0 || library.indexTotals.documents_not_fully_searchable > 0) ? (
         <section role="status" className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
           <div className="font-semibold">{t('knowledge.indexPendingTitle')}</div>
+          {/* Denominador y afectados sin doble conteo (auditoría
+              9fb0e4cc): miles de fragmentos pendientes sin total no
+              decían cuánto falta. documents_not_fully_searchable tiene
+              fragmentos pendientes y documents_without_text no tiene
+              ninguno: son conjuntos disjuntos y se suman. Estado
+              honesto, sin prometer fecha de indexado. */}
           <p className="mt-1 text-amber-200/80">{t('knowledge.indexPendingBody', {
+            indexed: formatNumber(library.indexTotals.indexed_chunks, { maximumFractionDigits: 0 }, undefined, locale),
+            chunks: formatNumber(library.indexTotals.chunks, { maximumFractionDigits: 0 }, undefined, locale),
             pending: formatNumber(library.indexTotals.pending_chunks, { maximumFractionDigits: 0 }, undefined, locale),
             documents: formatNumber(library.indexTotals.documents_not_fully_searchable, { maximumFractionDigits: 0 }, undefined, locale),
             withoutText: formatNumber(library.indexTotals.documents_without_text, { maximumFractionDigits: 0 }, undefined, locale),
+            affected: formatNumber(Math.min(library.indexTotals.documents_not_fully_searchable + library.indexTotals.documents_without_text, library.indexTotals.documents), { maximumFractionDigits: 0 }, undefined, locale),
+            totalDocuments: formatNumber(library.indexTotals.documents, { maximumFractionDigits: 0 }, undefined, locale),
           })}</p>
         </section>
       ) : null}
