@@ -547,7 +547,11 @@
     "excludedImplausibleOnly": "Excluidas siempre: {implausible} por caída del 95 % o más desde el máximo (precio ajustado no plausible).",
     "emptyNoValid": "Sin oportunidades vigentes: de las evaluadas, {invalid} son inválidas, {stale} tienen el cierre o el barrido antiguo y {implausible} quedaron fuera por una caída del 95 % o más desde el máximo (precio ajustado dudoso). Quitar filtros no las convierte en oportunidad.",
     "noSignalDate": "sin fecha de señal",
-    "trimCount": "Recorte {count}"
+    "trimCount": "Recorte {count}",
+    "emptyPageBeyond": "Hay {total} oportunidades con estos filtros, pero esta página ya no tiene filas. Vuelve a la primera página para verlas.",
+    "firstPage": "Ver primera página",
+    "emptyQualityWithFilters": "Sin oportunidades con estos filtros: {quality} valores quedaron fuera por calidad/liquidez y {implausible} por una caída del 95 % o más desde el máximo (precio ajustado dudoso). Además hay otros filtros activos: quítalos o amplíalos para ver el resto del barrido.",
+    "lastScan": "último barrido {date}"
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",

@@ -222,3 +222,37 @@ def test_freshness_counts_business_days_not_weekend_days():
     }
     assert snapshot_at(payload, scan_day=friday, as_of=date(2026, 12, 15))["status"] == "ok"
     assert snapshot_at(payload, scan_day=friday, as_of=date(2026, 12, 17))["status"] == "stale"
+
+
+def test_page_beyond_last_clamps_to_last_page_with_rows():
+    """URL guardada o barrido encogido: total>0 nunca devuelve items=[].
+
+    Antes la vista leía esa página vacía como «sin oportunidades con
+    estos filtros» pese a haber candidatos vigentes.
+    """
+    from app.services.propicks_dca_radar import page_candidates
+    rows = [{'ticker': f'T{i:03}', 'level': 4} for i in range(45)]
+    page = page_candidates(rows, page=99)
+    assert page['total'] == 45
+    assert page['page'] == 3
+    assert len(page['items']) == 5
+    assert not page['has_more']
+    # Sin candidatos la página declarada sigue siendo la 1, sin inventar filas.
+    empty = page_candidates(rows, page=99, level=3)
+    assert empty == {'page': 1, 'page_size': 20, 'total': 0, 'items': [], 'has_more': False}
+
+
+def test_outside_tracked_matches_ticker_case_insensitively():
+    from app.services.propicks_dca_radar import page_candidates
+    rows = [{'ticker': 't01', 'level': 4}, {'ticker': 'T02', 'level': 4}]
+    page = page_candidates(rows, outside_tracked={'T01'})
+    assert [row['ticker'] for row in page['items']] == ['T02']
+    assert page['total'] == 1
+
+
+def test_stale_candidate_carries_its_last_settled_price_date():
+    # La cobertura fecha el hueco de frescura con este price_date; sin él
+    # la caducada contaba como inválida y sin fecha que mostrar.
+    result = evaluate(series()[:-1])
+    assert result['reason'] == 'stale'
+    assert result['price_date'] == '2025-11-20'

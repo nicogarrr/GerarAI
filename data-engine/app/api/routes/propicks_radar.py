@@ -208,7 +208,11 @@ def list_radar_opportunities(
             invalid += 1
             continue
         payload = signal["payload"]
-        if payload["status"] == "stale":
+        # Caducada en el barrido (evaluate_candidate: invalid/reason=stale)
+        # y caducada al leer (snapshot_at: status=stale) son la misma
+        # causa: contar la primera como inválida inflaba invalid, dejaba
+        # stale a cero y la vista explicaba mal el vacío.
+        if payload["status"] == "stale" or payload.get("reason") == "stale":
             stale += 1
             continue
         if payload["status"] != "ok":
@@ -265,15 +269,22 @@ def list_radar_opportunities(
         # Hueco fechado: con 0 vigentes hay que poder decir de cuándo es
         # el último barrido/cierre, no solo cuántas caducaron.
         "latest_scan_date": max((s["scan_date"] for s in signals), default=None),
+        # Solo fechas de mercado canónicas y no futuras: un payload
+        # corrupto no puede fechar la frescura con un día inventado.
         "latest_price_date": max(
-            (s["price_date"] for s in signals if s.get("price_date")),
+            (day.isoformat() for s in signals
+             if (day := radar_day(s.get("price_date"), through=as_of)) is not None),
             default=None,
         ),
     }
 
     sectors = sorted({r["sector"] for r in rows if r["sector"]})
     if sector:
-        rows = [r for r in rows if r["sector"] == sector]
+        # Sin distinción de mayúsculas/espacios: un sector tecleado en la
+        # URL («technology») dejaba la lista vacía pese a haber candidatos
+        # del sector, y el vacío se atribuía a los filtros en general.
+        wanted = sector.strip().casefold()
+        rows = [r for r in rows if (r["sector"] or "").strip().casefold() == wanted]
     # Overlay de calidad (datos de tenant, solo en lectura; NUNCA entra en
     # los snapshots públicos). Es la parte cara de la lectura (fundamentales,
     # liquidez y métricas por empresa): calcularlo para todo el barrido
