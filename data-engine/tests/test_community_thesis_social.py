@@ -349,6 +349,47 @@ def test_correccion_per_se_refresca_sin_duplicarse(db):
     assert "24.0x" in second["corrections"][0]["correction"]
 
 
+def test_buscar_en_el_texto_solo_donde_puedes_leer(db):
+    # Fragmentos con una palabra que no está en título/resumen/ticker/autor.
+    from app.models import KnowledgeChunk as _Chunk
+    from app.models.community_thesis import CommunityThesisPublication as _Pub
+
+    for pub_id, word in ((db.info["public_id"], "zapatillas"),
+                         (db.info["paid_id"], "sombreros"),
+                         (db.info["private_id"], "bufandas")):
+        pub = db.get(_Pub, pub_id)
+        db.add(_Chunk(tenant_id=1, knowledge_document_id=pub.document_id,
+                      chunk_index=9, content=f"Texto sobre {word} del banco.",
+                      token_count=5, source_locator={}, metadata_={}))
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    # Pública: el texto se busca. De pago ajena: no (oráculo de paywall).
+    # Privada ajena: ni existe.
+    assert [i["id"] for i in service.feed(db, query="zapatillas")["items"]] == \
+        [db.info["public_id"]]
+    assert service.feed(db, query="sombreros")["items"] == []
+    assert service.feed(db, query="bufandas")["items"] == []
+    # La tuya privada sí se busca por texto.
+    as_user(db, 1, "author", "luz")
+    assert [i["id"] for i in service.feed(db, query="bufandas")["items"]] == \
+        [db.info["private_id"]]
+
+
+def test_feed_conteos_en_lote_coherentes(db):
+    as_user(db, 2, "reader", "marco")
+    service.toggle_like(db, db.info["public_id"])
+    service.create_comment(db, db.info["public_id"], "Buena tesis")
+    service.fork(db, db.info["public_id"])
+    service.adopt(db, db.info["public_id"])
+    items = {i["id"]: i for i in service.feed(db)["items"]}
+    public = items[db.info["public_id"]]
+    assert public["like_count"] == 1 and public["my_like"] is True
+    assert public["comment_count"] == 1
+    assert public["fork_count"] == 1
+    assert public["adopted"] is True
+    assert public["corrections_count"] == 0
+
+
 def test_comentarios_rechazan_datos_personales_enlaces_y_promesas(db):
     pub_id = db.info["public_id"]
     as_user(db, 2, "reader", "marco")
