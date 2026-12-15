@@ -9,21 +9,23 @@ import {
     serializeSavedStocksSpec,
 } from '@/lib/search/saved-stocks-spec';
 
-/**
- * Favoritos/recientes/comparador en la cuenta (P2.5): la spec viaja en el
- * documento de usuario como `homeLayout`. Sin sesión o con spec ilegible
- * se devuelve null y el cliente sigue solo con localStorage: la
- * sincronización es una ayuda, nunca un bloqueo.
- */
-export async function getSavedStocksSpec(): Promise<string | null> {
+type SavedStocksRead =
+    | { status: 'loaded'; spec: string }
+    | { status: 'empty' }
+    | { status: 'unavailable' };
+
+/** Only an authenticated read of an unset field may seed the account. */
+export async function getSavedStocksSpec(): Promise<SavedStocksRead> {
     try {
         const auth = await getAuth();
         const session = await auth.api.getSession({ headers: await headers() });
-        const raw = (session?.user as { savedStocks?: unknown } | undefined)?.savedStocks;
+        if (!session?.user?.id) return { status: 'unavailable' };
+        const raw = (session.user as { savedStocks?: unknown }).savedStocks;
+        if (raw === undefined || raw === null) return { status: 'empty' };
         const parsed = parseSavedStocksSpec(raw);
-        return parsed ? serializeSavedStocksSpec(parsed) : null;
+        return parsed ? { status: 'loaded', spec: serializeSavedStocksSpec(parsed) } : { status: 'unavailable' };
     } catch {
-        return null;
+        return { status: 'unavailable' };
     }
 }
 
