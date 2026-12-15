@@ -238,3 +238,82 @@ def test_buscar_en_el_feed_por_titulo_ticker_y_autor(db):
     assert service.feed(db, query="Privada")["items"] == []
     # Comodines literales: % no devuelve todo el feed.
     assert service.feed(db, query="%")["items"] == []
+
+
+def test_nueva_version_retira_la_anterior_de_biblioteca(db):
+    from app.models import KnowledgeDocument as _Doc
+    from app.services.knowledge_library_service import (
+        is_publicly_shareable_knowledge_doc,
+    )
+
+    as_user(db, 1, "author", "luz")
+    v1 = service.publish_upload(
+        db, title="Tesis versionada", summary="", ticker="SAN",
+        visibility="public", price_cents=None, language="es",
+        content=("Primera versión de la tesis sobre el banco, con foso "
+                 "durable y PER de 8x según mis cuentas.").encode(),
+        filename="tesis-v1.txt", content_type="text/plain")
+    doc_v1 = db.scalar(select(_Doc).where(_Doc.title == "Tesis versionada"))
+    assert doc_v1.metadata_["visibility"] == "community"
+    v2 = service.publish_new_version(
+        db, v1["id"],
+        content=("Segunda versión corregida de la tesis sobre el banco, "
+                 "con cifras actualizadas y PER de 9x.").encode(),
+        filename="tesis-v2.txt", content_type="text/plain")
+    assert v2["version"] == 2
+    db.refresh(doc_v1)
+    # La v1 ya no se comparte: ni metadata community ni shareable.
+    assert doc_v1.metadata_["visibility"] == "tenant_private"
+    assert "public" not in doc_v1.metadata_
+    assert not is_publicly_shareable_knowledge_doc(doc_v1)
+    # Y pasar la tesis a privada tampoco resucita la v1.
+    service.update_visibility(db, v1["id"], visibility="private",
+                              price_cents=None, summary=None)
+    db.refresh(doc_v1)
+    assert not is_publicly_shareable_knowledge_doc(doc_v1)
+
+
+def test_nueva_version_no_publica_un_libro_ajeno(db):
+    from app.models import KnowledgeDocument as _Doc
+    from app.services.knowledge_library_service import KnowledgeLibraryService
+
+    as_user(db, 1, "author", "luz")
+    book = ("Libro de un tercero sobre inversión en valor con ejemplos "
+            "históricos y cartas anuales de gestores.").encode()
+    KnowledgeLibraryService().ingest_bytes(
+        db, title="Libro ajeno", document_type="book", author="otro",
+        language="es", ticker=None, content=book,
+        filename="libro.txt", content_type="text/plain")
+    mine = service.publish_upload(
+        db, title="Mi tesis nueva", summary="", ticker="SAN",
+        visibility="private", price_cents=None, language="es",
+        content=("Mi tesis propia sobre el banco con análisis de márgenes "
+                 "y capital regulatorio suficiente.").encode(),
+        filename="mia.txt", content_type="text/plain")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.publish_new_version(
+            db, mine["id"], content=book,
+            filename="libro.txt", content_type="text/plain")
+    assert exc.value.status == 409
+    detail = service.detail(db, mine["id"])
+    assert detail["version"] == 1
+    doc = db.scalar(select(_Doc).where(_Doc.title == "Libro ajeno"))
+    assert doc.metadata_.get("visibility") != "community"
+
+
+def test_version_superada_no_es_compartible(db):
+    from app.models import KnowledgeDocument as _Doc
+    from app.services.knowledge_library_service import (
+        is_publicly_shareable_knowledge_doc,
+    )
+
+    doc = _Doc(
+        tenant_id=1, title="Vieja", author="luz",
+        document_type="own_thesis", language="es", status="ready",
+        metadata_={"visibility": "community", "public": True,
+                   "public_license": "Tesis propia compartida",
+                   "upload": {"version": 1, "is_latest": False}})
+    assert not is_publicly_shareable_knowledge_doc(doc)
+    doc.metadata_ = {**doc.metadata_,
+                     "upload": {"version": 2, "is_latest": True}}
+    assert is_publicly_shareable_knowledge_doc(doc)

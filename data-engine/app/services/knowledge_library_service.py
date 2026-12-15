@@ -204,6 +204,11 @@ def is_publicly_shareable_knowledge_doc(document: KnowledgeDocument) -> bool:
     meta = getattr(document, "metadata_", None)
     if not isinstance(meta, dict):
         return False
+    # Una versión superada no se comparte: al publicar la v2 (o al volver
+    # la tesis a privada/de pago) la v1 conservaba visibility=community y
+    # seguía leyéndose gratis en Biblioteca y en el RAG de otros tenants.
+    if upload_meta(document).get("is_latest") is False:
+        return False
     # Tesis propia compartida a proposito por su autor (repo publico):
     # solo con visibilidad community explicita; el resto de tipos privados
     # (notas, postmortems) nunca salen del tenant.

@@ -405,6 +405,15 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
         extra_metadata={"community_thesis": True, "publication_id": pub.id},
     )
     if result["knowledge_document_id"] != pub.document_id:
+        document = db.get(KnowledgeDocument, result["knowledge_document_id"],
+                          execution_options={"include_all_tenants": True})
+        if document is not None and document.document_type != "own_thesis":
+            # Mismo fichero ya en tu biblioteca como libro/tesis ajena: la
+            # nueva versión no puede convertirlo en tu tesis publicada
+            # (publish_upload ya lo impedía; aquí faltaba).
+            raise CommunityThesisError(
+                409, "Ese documento ya está en tu biblioteca con otro tipo; "
+                     "no se puede publicar como tesis propia.")
         other = db.scalar(
             select(CommunityThesisPublication).where(
                 CommunityThesisPublication.document_id
@@ -413,13 +422,24 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
             ).execution_options(include_all_tenants=True))
         if other is not None:
             raise CommunityThesisError(
-                409, "Ese fichero ya es la tesis de otra publicación tuya.")
+                409, "Ese fichero ya es la tesis de otra publicación.")
+        previous_document_id = pub.document_id
         pub.document_id = result["knowledge_document_id"]
         pub.version += 1
         # La ventana de noticias que invalidan arranca en esta versión.
         if pub.visibility != "private":
             pub.published_at = datetime.now(UTC)
         _sync_document_visibility(db, pub.document_id, pub.visibility)
+        # La versión anterior deja de compartirse: si era pública quedaba
+        # community en Biblioteca y se leía gratis aunque la tesis pasara
+        # luego a privada o de pago. Solo si ninguna otra publicación la usa.
+        still_used = db.scalar(
+            select(CommunityThesisPublication.id).where(
+                CommunityThesisPublication.document_id == previous_document_id,
+                CommunityThesisPublication.id != pub.id,
+            ).execution_options(include_all_tenants=True))
+        if still_used is None:
+            _sync_document_visibility(db, previous_document_id, "private")
         db.commit()
         db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
