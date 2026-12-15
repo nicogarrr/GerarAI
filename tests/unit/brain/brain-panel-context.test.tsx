@@ -17,13 +17,24 @@ vi.mock('@/lib/actions/brain.actions', () => ({ chatWithPortfolio: (...a: unknow
 vi.mock('@/lib/research/assistant-actions', () => ({ askResearchAssistantAction: vi.fn() }));
 
 import { GlobalBrain } from '@/components/brain/GlobalBrain';
-import { openBrain } from '@/lib/brain/open-brain';
+import { openBrain, type KnowledgeBrainContext } from '@/lib/brain/open-brain';
+import { LibraryChat } from '@/app/(root)/inversores/_components/LibraryChat';
 import { brainStorageKey } from '@/lib/brain/conversation';
 
 const open = async () => {
     fireEvent(window, new CustomEvent('gerarai:open-brain'));
     await screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
 };
+
+// Doctrine pages supply both the route context and the page's LibraryChat marker.
+async function openDoctrine(path: string, knowledge: KnowledgeBrainContext, question?: string) {
+    pathname = path;
+    render(<><LibraryChat {...knowledge} label="Abrir biblioteca (fixture)" /><GlobalBrain userId="u1" /></>);
+    await act(async () => {});
+    if (question) act(() => openBrain({ knowledge, question }));
+    else fireEvent.click(screen.getByRole('button', { name: 'Abrir biblioteca (fixture)' }));
+    return screen.findByRole('dialog', { name: 'Cerebro GerarAI' }, { timeout: 10000 });
+}
 
 const writeText = vi.fn();
 beforeEach(() => {
@@ -47,17 +58,31 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
     });
 
     it('modo cartas con título de documento: la cabecera nombra la carta, no "Cartas" genérico', async () => {
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'letters', documentTitle: 'Carta 1984', documentId: 7 } }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        await openDoctrine('/inversores/cartas/7', { scope: 'letters', documentTitle: 'Carta 1984', documentId: 7 });
         expect(screen.getByText(/Carta: Carta 1984/)).toBeTruthy();
     });
 
     it('modo biblioteca sin título: la cabecera dice Biblioteca', async () => {
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'library' } }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
-        expect(screen.getByText(/Biblioteca/)).toBeTruthy();
+        await openDoctrine('/knowledge', { scope: 'library' });
+        expect(screen.getByText(/Biblioteca · Doctrina/)).toBeVisible();
+    });
+
+    it('una ficha no hereda el modo Biblioteca de un marcador anterior a la navegación', async () => {
+        pathname = '/knowledge';
+        const page = <><LibraryChat scope="library" label="Abrir biblioteca (fixture)" /><GlobalBrain userId="u1" /></>;
+        const view = render(page);
+        await open();
+        expect(screen.getByText(/Biblioteca · Doctrina/)).toBeVisible();
+        fireEvent.click(screen.getByRole('button', { name: 'Cerrar el cerebro' }));
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+        pathname = '/research/SYN';
+        view.rerender(<><LibraryChat scope="library" label="Abrir biblioteca (fixture)" /><GlobalBrain userId="u1" /></>);
+        await open();
+        expect(screen.queryByText(/Biblioteca · Doctrina/)).not.toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro').tagName).toBe('INPUT');
+        expect(askKnowledge).not.toHaveBeenCalled();
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
     });
 
     it('el eco del servidor manda: pastilla enlaza a la ficha y titula con el nombre de empresa', async () => {
@@ -76,9 +101,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
 
     it('respuesta de conocimiento sin texto cae al mensaje del backend, no a un hueco', async () => {
         askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados para ese autor', status: 'sin_datos' });
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        await openDoctrine('/knowledge', { scope: 'library' }, 'Pregunta válida');
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText('Sin datos guardados para ese autor');
         // El texto plano de la burbuja es lo que se copia: si la caída al
@@ -90,14 +113,15 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
     it('análisis estructurado: el aviso de espera dice que se está preparando el análisis', async () => {
         let release: (v: unknown) => void = () => {};
         askKnowledge.mockReturnValue(new Promise((res) => { release = res; }));
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis?' }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        await openDoctrine('/inversores/cartas', { scope: 'letters', authors: ['Buffett'] }, '¿Tesis?');
+        fireEvent.click(screen.getByText('Autor y análisis'));
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
-        await screen.findByText(/Preparando el análisis/);
-        release({ analysis: null, answers: [], message: 'listo', status: 'ok' });
-        await waitFor(() => expect(screen.queryByText(/Preparando el análisis/)).toBeNull());
+        const waiting = await screen.findByText(/Preparando el análisis/, { selector: 'span[aria-hidden="true"]' });
+        expect(waiting).toBeVisible();
+        expect(screen.getByText(/Preparando el análisis/, { selector: 'span.sr-only' })).toBeInTheDocument();
+        await act(async () => release({ analysis: null, answers: [], message: 'listo', status: 'ok' }));
+        await waitFor(() => expect(screen.queryAllByText(/Preparando el análisis/)).toHaveLength(0));
     });
 
     it('análisis estructurado: la respuesta se pinta como texto de secciones, no JSON', async () => {
@@ -111,9 +135,8 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
             },
             answers: [], message: '', status: 'ok',
         });
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'letters', authors: ['Buffett'] }, question: '¿Tesis de Buffett?' }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        await openDoctrine('/inversores/cartas', { scope: 'letters', authors: ['Buffett'] }, '¿Tesis de Buffett?');
+        fireEvent.click(screen.getByText('Autor y análisis'));
         fireEvent.click(screen.getByRole('checkbox'));
         fireEvent.click(screen.getByRole('button', { name: 'Enviar pregunta' }));
         await screen.findByText(/Comprar calidad/);
@@ -127,9 +150,7 @@ describe('GlobalBrainPanel: pastilla de contexto y anclas', () => {
 
     it('Ctrl+Enter en el área de conocimiento envía la pregunta; Enter solo no', async () => {
         askKnowledge.mockResolvedValue({ answers: [], message: 'ok', status: 'ok' });
-        render(<GlobalBrain userId="u1" />);
-        act(() => openBrain({ knowledge: { scope: 'library' }, question: 'Pregunta válida' }));
-        await screen.findByRole('dialog', undefined, { timeout: 10000 });
+        await openDoctrine('/knowledge', { scope: 'library' }, 'Pregunta válida');
         const area = screen.getByLabelText('Pregunta al cerebro');
         fireEvent.keyDown(area, { key: 'Enter' });
         expect(askKnowledge).not.toHaveBeenCalled();
