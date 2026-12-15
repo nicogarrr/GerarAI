@@ -66,15 +66,15 @@ class CopyResult(BaseModel):
 class GoalIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: str = Field(min_length=1, max_length=120)
-    target_amount: float = Field(gt=0)
-    current_amount: float = Field(default=0, ge=0)
+    target_amount: float = Field(gt=0, allow_inf_nan=False)
+    current_amount: float = Field(default=0, ge=0, allow_inf_nan=False)
     currency: str = Field(default="EUR", min_length=3, max_length=3)
     target_date: date | None = None
 
 
 class GoalUpdateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    current_amount: float = Field(ge=0)
+    current_amount: float = Field(ge=0, allow_inf_nan=False)
 
 
 class GoalOut(BaseModel):

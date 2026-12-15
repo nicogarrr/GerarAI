@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import secrets
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -309,7 +310,8 @@ def create_goal(db: Session, title: str, target_amount: float,
     tenant_id, user_id = _actor(db)
     title = (title or "").strip()
     currency = (currency or "EUR").strip().upper()
-    if (not title or len(title) > 120 or target_amount <= 0 or current_amount < 0
+    if (not title or len(title) > 120 or not math.isfinite(target_amount)
+            or not math.isfinite(current_amount) or target_amount <= 0 or current_amount < 0
             or len(currency) != 3 or not currency.isalpha()):
         raise CommentError(422, "Objetivo no válido.")
     count = db.scalar(select(func.count(FinancialGoal.id)).where(
@@ -329,8 +331,8 @@ def create_goal(db: Session, title: str, target_amount: float,
 
 def update_goal(db: Session, goal_id: int, current_amount: float) -> dict:
     tenant_id, user_id = _actor(db)
-    if current_amount < 0:
-        raise CommentError(422, "El progreso no puede ser negativo.")
+    if not math.isfinite(current_amount) or current_amount < 0:
+        raise CommentError(422, "El progreso debe ser un importe finito y no negativo.")
     row = db.scalar(select(FinancialGoal).where(
         FinancialGoal.id == goal_id, FinancialGoal.tenant_id == tenant_id,
         FinancialGoal.user_id == user_id).with_for_update())

@@ -448,3 +448,45 @@ def test_rename_updates_live_author_aliases_without_rewriting_anonymous_comments
         posts = {p.body: p.author_username for p in db.scalars(sa.select(CompanyPost))}
         assert posts == {"mine": "luz_nueva", "theirs": "luz_3"}
         assert db.scalar(sa.select(ThesisComment)).author_username is None
+
+
+def test_discover_and_following_batch_relationships(api, sessions):
+    # Counts stay paired by full identity; a closed profile stays hidden.
+    for actor, alias, public in [("a", "public_a", True), ("b", "public_b", True),
+                                 ("c", "public_c", True), ("d", "closed_d", False)]:
+        resp = api("/api/community/profile/me", {"profile_public": public},
+                   actor=actor, alias=alias, method="PUT")
+        assert resp.status_code == 200
+    for actor, alias, target in [("a", "public_a", "public_b"), ("a", "public_a", "public_c"),
+                                 ("c", "public_c", "public_b")]:
+        assert api(f"/api/community/profiles/{target}/follow", {}, actor=actor, alias=alias).status_code == 200
+
+    def relation_queries(fn):
+        found = []
+        with sessions() as db:
+            tenant_id = db.scalar(sa.select(Tenant.id).where(Tenant.external_id == "a"))
+            db.info.update(tenant_id=tenant_id, user_id="a", username="public_a")
+            engine = db.get_bind()
+
+            def watch(_conn, _cursor, statement, *_info):
+                if "thesis_investor_follows" in statement.lower():
+                    found.append(statement)
+
+            sa.event.listen(engine, "before_cursor_execute", watch)
+            try:
+                return fn(db)["profiles"], found
+            finally:
+                sa.event.remove(engine, "before_cursor_execute", watch)
+
+    from app.services import community_profiles
+
+    discovered, relations = relation_queries(community_profiles.discover)
+    assert {r["username"]: (r["followers"], r["following"]) for r in discovered} == {
+        "public_a": (0, False), "public_b": (2, True), "public_c": (1, True),
+    }
+    assert len(relations) == 2
+    followed, relations = relation_queries(community_profiles.following)
+    assert [(r["username"], r["followers"], r["following"]) for r in followed] == [
+        ("public_b", 2, True), ("public_c", 1, True),
+    ]
+    assert len(relations) == 2

@@ -417,3 +417,38 @@ def test_library_adopt_fork_and_sync_enqueue_distinct_private_v2_sources(monkeyp
         assert len(sent) == 3 and db.get(KnowledgeRagSource, old_id) is None
         assert db.get(KnowledgeRagSource, fork_id) is not None
         assert all(kwargs["tenant_id"] == reader_id for _, kwargs in sent)
+
+
+def test_library_fork_publishes_only_public_origin_and_retains_lineage():
+    engine, author_id, reader_id = _engine_with_tenants()
+    library = KnowledgeLibraryService()
+    source_title = f"Tesis de origen {uuid4().hex}"
+    with Session(engine) as db:
+        src = _ingest(db, author_id, title=source_title, visibility="community",
+                      text="Texto original público con análisis detallado del margen operativo.")
+        origin = cts.feed(db)["items"][0]
+        db.info.update(tenant_id=reader_id, user_id=f"user-{reader_id}", username=f"lector{reader_id}")
+        fork = library.adopt_document(db, src["knowledge_document_id"], fork=True)
+        fork_doc = db.get(KnowledgeDocument, fork["knowledge_document_id"])
+        fork_doc.title = f"Mi tesis derivada {uuid4().hex}"
+        db.commit()
+        db.info.update(tenant_id=author_id, user_id=f"user-{author_id}", username=f"autor{author_id}")
+        src2 = _ingest(db, author_id, title=source_title,
+                       text="Versión nueva y pública con cifras del margen operativo actualizadas.")
+        db.info.update(tenant_id=reader_id, user_id=f"user-{reader_id}", username=f"lector{reader_id}")
+        library.set_visibility(db, fork_doc, visibility="community")
+        row = next(row for row in cts.feed(db)["items"] if row["mine"])
+        assert row["forked_from_publication_id"] == origin["id"]
+        assert row["forked_from_author"] == origin["author"]
+        newer = _ingest(db, reader_id, title=fork_doc.title,
+                        text="Nueva versión de mi tesis derivada con mis propios supuestos.")
+        current = cts.detail(db, row["id"])
+        assert newer["version"] == 2 and current["forked_from_publication_id"] == origin["id"]
+        db.info.update(tenant_id=author_id, user_id=f"user-{author_id}", username=f"autor{author_id}")
+        library.set_visibility(db, db.get(KnowledgeDocument, src2["knowledge_document_id"]),
+                               visibility="tenant_private")
+        db.info.update(tenant_id=reader_id, user_id=f"user-{reader_id}", username=f"lector{reader_id}")
+        detail = cts.detail(db, row["id"])
+        assert detail["forked_from_publication_id"] is None and detail["forked_from_author"] is None
+        other = next(item for item in cts.feed(db)["items"] if item["id"] == row["id"])
+        assert other["forked_from_publication_id"] is None and other["forked_from_author"] is None

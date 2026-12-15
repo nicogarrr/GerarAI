@@ -327,3 +327,18 @@ def test_monthly_alerts_use_madrid_month_boundaries(month, start_utc, end_utc):
         db.flush()
         assert monthly_report(db, month)["alerts"] == 2
     eng.dispose()
+
+
+def test_financial_goal_inputs_require_finite_amounts():
+    from pydantic import ValidationError
+
+    from app.api.routes.shared_lists import GoalIn, GoalUpdateIn
+
+    for model, values in [
+        (GoalIn, {"title": "Meta", "target_amount": float("inf")}),
+        (GoalIn, {"title": "Meta", "target_amount": 1, "current_amount": float("inf")}),
+        (GoalUpdateIn, {"current_amount": float("inf")}),
+    ]:
+        with pytest.raises(ValidationError, match="finite"):
+            model.model_validate(values)
+    assert GoalIn(title="Meta", target_amount=100, current_amount=0).current_amount == 0

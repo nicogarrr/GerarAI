@@ -337,17 +337,43 @@ def get_profile(db: Session, username: str) -> dict:
     }
 
 
-def _summary(db: Session, row: CommunityProfile, tenant_id: int,
-             user_id: str) -> dict:
-    followers, _ = _follow_counts(db, row.tenant_id, row.user_id)
-    mine = (row.tenant_id, row.user_id) == (tenant_id, user_id)
+def _follower_counts(db: Session, pairs: set[tuple[int, str]]) -> dict[tuple[int, str], int]:
+    if not pairs:
+        return {}
+    follow = ThesisInvestorFollow
+    rows = db.execute(
+        select(follow.followed_tenant_id, follow.followed_user_id, func.count(follow.id))
+        .where(tuple_(follow.followed_tenant_id, follow.followed_user_id).in_(sorted(pairs)))
+        .group_by(follow.followed_tenant_id, follow.followed_user_id)
+        .execution_options(include_all_tenants=True)
+    )
+    return {(tenant, user): int(total) for tenant, user, total in rows}
+
+
+def _latest_comment_aliases(db: Session, pairs: set[tuple[int, str]]) -> dict[tuple[int, str], str]:
+    if not pairs:
+        return {}
+    comment = ThesisComment
+    ranked = select(comment.tenant_id, comment.user_id, comment.author_username,
+                    func.row_number().over(partition_by=(comment.tenant_id, comment.user_id),
+                                           order_by=comment.id.desc()).label("rank")) \
+        .where(tuple_(comment.tenant_id, comment.user_id).in_(sorted(pairs)),
+               comment.author_username.is_not(None), comment.status == "visible").subquery()
+    return {(tenant, user): alias for tenant, user, alias in db.execute(
+        select(ranked.c.tenant_id, ranked.c.user_id, ranked.c.author_username)
+        .where(ranked.c.rank == 1).execution_options(include_all_tenants=True)
+    ) if alias}
+
+
+def _summary(row: CommunityProfile, *, own_pair: tuple[int, str],
+             followed: set[tuple[int, str]], followers: dict[tuple[int, str], int]) -> dict:
+    pair = (row.tenant_id, row.user_id)
     return {
         "username": row.username,
         "bio": row.bio,
-        "mine": mine,
-        "following": False if mine else _is_following(
-            db, tenant_id, user_id, row.tenant_id, row.user_id),
-        "followers": followers,
+        "mine": pair == own_pair,
+        "following": pair != own_pair and pair in followed,
+        "followers": followers.get(pair, 0),
         "portfolio_public": bool(row.portfolio_public),
     }
 
@@ -364,7 +390,12 @@ def discover(db: Session) -> dict:
         .order_by(CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
         .limit(DISCOVER_PAGE)
         .execution_options(include_all_tenants=True)).all()
-    return {"profiles": [_summary(db, row, tenant_id, user_id) for row in rows]}
+    if not rows:
+        return {"profiles": []}
+    followers = _follower_counts(db, {(row.tenant_id, row.user_id) for row in rows})
+    followed = community._followed_pairs(db, tenant_id, user_id)
+    return {"profiles": [_summary(row, own_pair=(tenant_id, user_id), followed=followed,
+                                  followers=followers) for row in rows]}
 
 
 def following(db: Session) -> dict:
@@ -386,28 +417,15 @@ def following(db: Session) -> dict:
             .in_(sorted(pairs)))
         .execution_options(include_all_tenants=True)).all()
     by_pair = {(row.tenant_id, row.user_id): row for row in rows}
-    profiles = []
-    for pair in sorted(pairs):
-        row = by_pair.get(pair)
-        if row is not None:
-            if row.profile_public:
-                profiles.append(_summary(db, row, tenant_id, user_id))
-            continue
-        username = db.scalar(
-            select(ThesisComment.author_username).where(
-                ThesisComment.tenant_id == pair[0],
-                ThesisComment.user_id == pair[1],
-                ThesisComment.author_username.is_not(None),
-                ThesisComment.status == "visible",
-            ).order_by(ThesisComment.id.desc()).limit(1)
-            .execution_options(include_all_tenants=True))
-        if username:
-            followers, _ = _follow_counts(db, pair[0], pair[1])
-            profiles.append({
-                "username": username, "bio": "", "mine": False,
-                "following": True, "followers": followers,
-                "portfolio_public": False,
-            })
+    aliases = _latest_comment_aliases(db, pairs - by_pair.keys())
+    public_profiles = {pair: row for pair, row in by_pair.items() if row.profile_public}
+    followers = _follower_counts(db, set(public_profiles) | aliases.keys())
+    profiles = [_summary(row, own_pair=(tenant_id, user_id), followed=pairs,
+                         followers=followers) for row in public_profiles.values()]
+    profiles.extend({
+        "username": alias, "bio": "", "mine": False, "following": True,
+        "followers": followers.get(pair, 0), "portfolio_public": False,
+    } for pair, alias in aliases.items())
     profiles.sort(key=lambda item: item["username"])
     return {"profiles": profiles}
 
