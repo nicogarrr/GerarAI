@@ -9,6 +9,11 @@ import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, Tabl
 import { Inbox, Loader2, RefreshCw } from 'lucide-react';
 import { showErrorToast } from '@/lib/toast';
 import { useT } from '@/lib/i18n/client';
+import { t, type TranslationKey } from '@/lib/i18n/t';
+
+// Fallback es para llamadas antiguas sin traductor (helpers puros); los
+// componentes pasan su ti del idioma activo.
+const esT: TranslateFn = t;
 import type { TranslateFn } from '@/lib/i18n/translate';
 import { Pager } from '@/components/research/Pager';
 import { normalizeVisibleFormat } from '@/lib/format';
@@ -22,33 +27,34 @@ const MAX_VALUE_CHARS = 400;
 
 /** Claves técnicas conocidas: en español, nunca el código crudo en mayúsculas
  * por el CSS («COMPUTED AT»). Desconocida -> humanizada sin inventar. */
-const KEY_LABELS_ES: Record<string, string> = {
-    computed_at: 'Calculado el',
-    data_as_of: 'Datos a fecha de',
-    as_of: 'A fecha de',
-    fetched_at: 'Consultado el',
-    created_at: 'Creado el',
-    updated_at: 'Actualizado el',
-    provenance: 'Procedencia',
-    market_cap: 'Capitalización',
-    enterprise_value: 'Valor de empresa',
-    free_cash_flow: 'Flujo de caja libre',
-    dividend_yield: 'Rentabilidad por dividendo',
-    payout_ratio: 'Porcentaje de beneficio repartido',
-    revenue: 'Ingresos',
-    net_income: 'Beneficio neto',
-    total_debt: 'Deuda total',
-    cash: 'Caja',
-    shares_outstanding: 'Acciones en circulación',
-    price: 'Precio',
-    currency: 'Divisa',
-    source: 'Fuente',
-    status: 'Estado',
+const KEY_LABEL_KEYS: Record<string, TranslationKey> = {
+    computed_at: 'data.recordKeys.computed_at',
+    data_as_of: 'data.recordKeys.data_as_of',
+    as_of: 'data.recordKeys.as_of',
+    fetched_at: 'data.recordKeys.fetched_at',
+    created_at: 'data.recordKeys.created_at',
+    updated_at: 'data.recordKeys.updated_at',
+    provenance: 'data.recordKeys.provenance',
+    market_cap: 'data.recordKeys.market_cap',
+    enterprise_value: 'data.recordKeys.enterprise_value',
+    free_cash_flow: 'data.recordKeys.free_cash_flow',
+    dividend_yield: 'data.recordKeys.dividend_yield',
+    payout_ratio: 'data.recordKeys.payout_ratio',
+    revenue: 'data.recordKeys.revenue',
+    net_income: 'data.recordKeys.net_income',
+    total_debt: 'data.recordKeys.total_debt',
+    cash: 'data.recordKeys.cash',
+    shares_outstanding: 'data.recordKeys.shares_outstanding',
+    price: 'data.recordKeys.price',
+    currency: 'data.recordKeys.currency',
+    source: 'data.recordKeys.source',
+    status: 'data.recordKeys.status',
 };
 
 /** `target_pct` -> `target pct`: la clave interna no se muestra como snake_case. */
-function humanizeKey(key: string): string {
-    return KEY_LABELS_ES[key] ?? key.replaceAll('_', ' ').trim();
+function humanizeKey(key: string, ti: TranslateFn = esT): string {
+    const labelKey = KEY_LABEL_KEYS[key];
+    return labelKey ? ti(labelKey) : key.replaceAll('_', ' ').trim();
 }
 
 /** Número de un registro en es-ES (miles agrupados, coma decimal, máx. 4
@@ -72,38 +78,38 @@ function formatRecordNumber(value: number): string {
  * `depth` se marca como tal, no se serializa.
  */
 /** «+N más» / «+N more»: sin traductor (llamadas antiguas) se mantiene el español. */
-function moreItems(count: number, t?: TranslateFn): string {
-    return t ? t('data.moreItems', { count }) : `+${count} más`;
+function moreItems(count: number, ti: TranslateFn = esT): string {
+    return ti('data.moreItems', { count });
 }
 
-function describeValue(value: unknown, depth: number, t?: TranslateFn): string {
+function describeValue(value: unknown, depth: number, ti: TranslateFn = esT): string {
     if (value === null || value === undefined) return '—';
-    if (typeof value === 'boolean') return value ? (t ? t('data.yes') : 'Sí') : (t ? t('data.no') : 'No');
+    if (typeof value === 'boolean') return value ? ti('data.yes') : ti('data.no');
     if (typeof value === 'number') return formatRecordNumber(value);
     if (typeof value === 'string') return normalizeVisibleFormat(value);
     if (value instanceof Date) return value.toISOString();
     if (depth <= 0) return Array.isArray(value) ? `[${value.length}]` : '{…}';
     if (Array.isArray(value)) {
         if (value.length === 0) return '—';
-        const shown = value.slice(0, MAX_VALUE_ITEMS).map((item) => describeValue(item, depth - 1, t));
+        const shown = value.slice(0, MAX_VALUE_ITEMS).map((item) => describeValue(item, depth - 1, ti));
         const rest = value.length - shown.length;
-        return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, t)}` : ''}`;
+        return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, ti)}` : ''}`;
     }
     const entries = Object.entries(value as Record<string, unknown>);
     if (entries.length === 0) return '—';
     const shown = entries
         .slice(0, MAX_VALUE_ITEMS)
-        .map(([key, item]) => `${humanizeKey(key)}: ${describeValue(item, depth - 1, t)}`);
+        .map(([key, item]) => `${humanizeKey(key, ti)}: ${describeValue(item, depth - 1, ti)}`);
     const rest = entries.length - shown.length;
-    return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, t)}` : ''}`;
+    return `${shown.join(' · ')}${rest > 0 ? ` · ${moreItems(rest, ti)}` : ''}`;
 }
 
 /** Convierte cualquier valor a texto plano legible en tabla/cards */
-export function formatRecordValue(value: unknown, t?: TranslateFn): string {
+export function formatRecordValue(value: unknown, ti: TranslateFn = esT): string {
     if (value === null || value === undefined) return '—';
-    if (typeof value === 'boolean') return value ? (t ? t('data.yes') : 'Sí') : (t ? t('data.no') : 'No');
+    if (typeof value === 'boolean') return value ? ti('data.yes') : ti('data.no');
     if (typeof value === 'object') {
-        const text = describeValue(value, 2, t);
+        const text = describeValue(value, 2, ti);
         return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS - 1)}…` : text;
     }
     if (typeof value === 'number') return formatRecordNumber(value);
@@ -240,9 +246,9 @@ export function RecordList({
     pageSize,
     paginationLabel,
 }: RecordListProps) {
-    const t = useT();
-    const resolvedEmptyMessage = emptyMessage ?? t('data.emptyDefault');
-    const resolvedPaginationLabel = paginationLabel ?? t('data.records');
+    const ti = useT();
+    const resolvedEmptyMessage = emptyMessage ?? ti('data.emptyDefault');
+    const resolvedPaginationLabel = paginationLabel ?? ti('data.records');
     const [records, setRecords] = useState<DataRecord[]>(initialRecords);
     const [loading, setLoading] = useState(false);
 
@@ -275,7 +281,7 @@ export function RecordList({
     const visibleColumns = pickColumns(records, columns);
     const cellText = (record: DataRecord, column: string) => {
         const format = formatColumns?.[column];
-        return format ? format(record[column], record) : formatRecordValue(record[column], t);
+        return format ? format(record[column], record) : formatRecordValue(record[column], ti);
     };
     const cellHref = (record: DataRecord, index: number, column: string) =>
         linkColumns?.[column]?.(record, index) ?? null;
@@ -306,13 +312,13 @@ export function RecordList({
                     className="gap-2 text-gray-400 hover:text-teal-400"
                 >
                     <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-                    {t('data.refresh')}
+                    {ti('data.refresh')}
                 </Button> : null}
             </CardHeader>
             <CardContent className="pt-4">
                 {loading && records.length === 0 ? (
                     <div className="flex items-center justify-center py-10 text-gray-500">
-                        <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> {t('common.states.loading')}
+                        <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> {ti('common.states.loading')}
                     </div>
                 ) : records.length === 0 ? (
                     <EmptyState action={emptyAction} icon={Inbox} title={resolvedEmptyMessage} />
@@ -338,10 +344,10 @@ export function RecordList({
                                     <TableRow className="border-gray-700 hover:bg-transparent">
                                         {visibleColumns.map((column) => (
                                             <TableHead key={column} className="text-xs font-semibold uppercase text-gray-500">
-                                                {columnLabels?.[column] ?? humanizeKey(column)}
+                                                {columnLabels?.[column] ?? humanizeKey(column, ti)}
                                             </TableHead>
                                         ))}
-                                        {rowActions && <TableHead className="text-right text-xs font-semibold uppercase text-gray-500">{t('data.actions')}</TableHead>}
+                                        {rowActions && <TableHead className="text-right text-xs font-semibold uppercase text-gray-500">{ti('data.actions')}</TableHead>}
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -390,7 +396,7 @@ export function RecordList({
                                             const href = cellHref(record, index, column);
                                             return (
                                                 <div className="min-w-0" key={column}>
-                                                    <dt className="text-xs uppercase tracking-wide text-gray-500">{columnLabels?.[column] ?? humanizeKey(column)}</dt>
+                                                    <dt className="text-xs uppercase tracking-wide text-gray-500">{columnLabels?.[column] ?? humanizeKey(column, ti)}</dt>
                                                     <dd className="break-words text-sm text-gray-200">
                                                         {href ? (
                                                             <Link
@@ -472,8 +478,8 @@ export function RecordDetail({
     columnLabels,
     formatColumns,
 }: RecordDetailProps) {
-    const t = useT();
-    const resolvedEmptyMessage = emptyMessage ?? t('data.emptyDefault');
+    const ti = useT();
+    const resolvedEmptyMessage = emptyMessage ?? ti('data.emptyDefault');
     const [data, setData] = useState<DataRecord | null>(record);
 
     // F387: router.refresh() entrega un `record` nuevo; sin este sync la tarjeta
@@ -531,7 +537,7 @@ export function RecordDetail({
                             className="gap-2 text-gray-400 hover:text-teal-400"
                         >
                             <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                            {t('data.refresh')}
+                            {ti('data.refresh')}
                         </Button>
                     )}
                     {actions}
@@ -544,9 +550,9 @@ export function RecordDetail({
                     <div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-700/50 bg-gray-700/40 sm:grid-cols-2">
                         {entries.map(([key, value]) => (
                             <div key={key} className="flex flex-col gap-1 bg-surface-0/70 p-3.5">
-                                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? humanizeKey(key)}</span>
+                                <span className="text-xs font-semibold uppercase tracking-wide text-gray-500">{columnLabels?.[key] ?? humanizeKey(key, ti)}</span>
                                 <span className="break-words text-sm text-gray-200">
-                                    <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : formatRecordValue(value, t)}</span>
+                                    <span className={formatColumns?.[key] ? "whitespace-pre-line" : "line-clamp-4"}>{formatColumns?.[key] ? formatColumns[key](value, data!) : formatRecordValue(value, ti)}</span>
                                 </span>
                             </div>
                         ))}
