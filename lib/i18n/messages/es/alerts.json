@@ -253,7 +253,7 @@
       "dailyDigest": "Resumen diario de tu cartera",
       "priceAlert": "Alertas de precio (por encima, por debajo o cambio %)",
       "screenNewMatches": "Nuevas empresas en tus screeners guardados",
-      "communityActivity": "Comentarios, me gusta y forks en tus tesis de la comunidad"
+      "communityActivity": "Comentarios, me gusta y copias en tus tesis de la comunidad"
     },
     "enableDisabledLoad": "No se puede activar hasta comprobar el estado del dispositivo: usa «Reintentar consulta» abajo."
   },

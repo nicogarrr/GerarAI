@@ -97,9 +97,16 @@ export async function CommunityTheses(
         </div>
       ) : null}
 
+      {/* Alta plegada (mismo patron que SharedListsPanel): abierta era
+          media pantalla movil antes de ver una sola tesis, y en Simple
+          siete campos con jerga (visibilidad, precio) tapaban la lista. */}
+      <details className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 px-4 py-2" data-testid="community-theses-upload-details">
+        <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+          {t('research.communityTheses.upload')}
+        </summary>
       <MutationForm
         action={uploadCommunityThesis}
-        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-3 pb-2 pt-1 sm:grid-cols-2"
         resetOnSuccess
         successMessage={t('research.communityTheses.uploaded')}
       >
@@ -140,6 +147,7 @@ export async function CommunityTheses(
           {t('research.communityTheses.upload')}
         </button>
       </MutationForm>
+      </details>
 
       {theses === null ? (
         <p className="mt-4 text-sm text-gray-400" role="status">
@@ -152,9 +160,9 @@ export async function CommunityTheses(
           {theses.map((thesis) => (
             <li className="rounded-xl border border-gray-800 bg-surface-2/40 p-4" key={thesis.id}>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                <h3 className="text-base font-semibold text-gray-100">{thesis.title}</h3>
+                <h3 className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{thesis.title}</h3>
                 {thesis.ticker ? <span className="text-sm font-medium text-teal-300">{thesis.ticker}</span> : null}
-                <span className="text-xs uppercase tracking-wide text-gray-500">
+                <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
                   {thesis.mine
                     ? t('research.communityTheses.mine')
                     : thesis.author
@@ -169,7 +177,7 @@ export async function CommunityTheses(
                   {' · v'}{thesis.version}
                 </span>
               </div>
-              {thesis.summary ? <p className="mt-1 text-sm text-gray-400">{thesis.summary}</p> : null}
+              {thesis.summary ? <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.summary}</p> : null}
               {thesis.forked_from_author ? (
                 <p className="mt-1 text-sm text-gray-400">
                   {t('research.communityTheses.forkedFrom', { author: thesis.forked_from_author })}
@@ -258,14 +266,14 @@ export async function CommunityTheses(
                             <li key={correction.id}>
                               <p>{correction.correction}</p>
                               {correction.claim_excerpt ? (
-                                <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400">
+                                <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400 [overflow-wrap:anywhere]">
                                   {correction.claim_excerpt}
                                 </blockquote>
                               ) : null}
                               <p className="mt-1 text-gray-400">
                                 {correction.citation.news_title ? (
                                   safeUrl ? (
-                                    <a className="text-teal-300 underline" href={safeUrl} rel="noreferrer" target="_blank">
+                                    <a className="inline-flex min-h-11 items-center text-teal-300 underline [overflow-wrap:anywhere]" href={safeUrl} rel="noreferrer" target="_blank">
                                       {correction.citation.news_title}
                                     </a>
                                   ) : correction.citation.news_title
@@ -290,9 +298,9 @@ export async function CommunityTheses(
                         {chunk.section_title ? (
                           <h4 className="font-semibold text-gray-100">{chunk.section_title}</h4>
                         ) : null}
-                        <p className="whitespace-pre-wrap">{chunk.content}</p>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{chunk.content}</p>
                         {chunk.page_number ? (
-                          <p className="text-xs text-gray-500">p. {chunk.page_number}</p>
+                          <p className="text-sm text-gray-400">p. {chunk.page_number}</p>
                         ) : null}
                       </div>
                     ))}
@@ -307,9 +315,9 @@ export async function CommunityTheses(
                 {(commentsByThesis.get(thesis.id) ?? []).length > 0 ? (
                   <ul className="mt-2 grid gap-2">
                     {(commentsByThesis.get(thesis.id) ?? []).map((comment) => (
-                      <li className="flex flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
-                        <span className="font-medium text-teal-300">@{comment.author}</span>
-                        <span className="text-gray-300">{comment.body}</span>
+                      <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
+                        <span className="min-w-0 font-medium text-teal-300 [overflow-wrap:anywhere]">@{comment.author}</span>
+                        <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
                         {comment.can_delete ? (
                           <MutationForm action={deleteCommunityThesisComment.bind(null, thesis.id, comment.id)}>
                             <button className="inline-flex min-h-11 items-center text-sm text-gray-400 hover:text-gray-100" type="submit">

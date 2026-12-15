@@ -25,8 +25,19 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Sin datos del backend no es «sin notificaciones»: antes la bandeja
+  // desaparecia en silencio y el fallo parecia un vacio legitimo.
   if (!overview || !Array.isArray(overview.notifications) || !Array.isArray(overview.collections)) {
-    return null;
+    return (
+      <section aria-labelledby="thesis-social-inbox-title" data-testid="thesis-social-inbox-unavailable">
+        <h2 id="thesis-social-inbox-title" className="text-base font-semibold text-gray-100">
+          {t('ui.thesisSocial.notifications')}
+        </h2>
+        <p className="mt-2 text-sm text-gray-400" role="status">
+          {t('research.communityTheses.unavailable')}
+        </p>
+      </section>
+    );
   }
 
   const markRead = async () => {
@@ -59,7 +70,7 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
   const collectionCard = (collection: ThesisCollection) => (
     <li key={collection.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-collection-${collection.id}`}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="flex items-center gap-2 text-base font-semibold text-gray-100">
+        <p className="flex min-w-0 items-center gap-2 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">
           <Bookmark aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
           {collection.name}
         </p>
@@ -75,11 +86,11 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
             <Trash2 aria-hidden="true" className="h-4 w-4" />
           </button>
         ) : collection.author ? (
-          <span className="text-xs text-gray-500">{t('ui.thesisSocial.byAuthor', { name: collection.author })}</span>
+          <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">{t('ui.thesisSocial.byAuthor', { name: collection.author })}</span>
         ) : null}
       </div>
       {collection.description ? (
-        <p className="mt-1 text-sm text-gray-400">{collection.description}</p>
+        <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{collection.description}</p>
       ) : null}
       {collection.items.length === 0 ? (
         <p className="mt-2 text-sm text-gray-500">{t('ui.thesisSocial.emptyCollection')}</p>
@@ -137,17 +148,17 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
                   <Link
                     href={`/research/${encodeURIComponent(notification.ticker)}/tesis`}
                     prefetch={false}
-                    className="hover:text-teal-200"
+                    className="inline-flex min-h-11 items-center hover:text-teal-200 [overflow-wrap:anywhere]"
                   >
                     {notification.title}
                   </Link>
                 ) : notification.title}
-                <span className="ml-2 text-xs text-gray-500">
+                <span className="ml-2 text-sm text-gray-400">
                   {fmt.formatUserDateTime(notification.created_at)}
                 </span>
               </p>
               {notification.body ? (
-                <p className="mt-1 line-clamp-3 text-sm leading-6 text-gray-400">{notification.body}</p>
+                <p className="mt-1 line-clamp-3 text-sm leading-6 text-gray-400 [overflow-wrap:anywhere]">{notification.body}</p>
               ) : null}
             </li>
           ))}
