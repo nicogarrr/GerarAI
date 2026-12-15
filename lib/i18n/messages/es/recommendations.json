@@ -26,6 +26,8 @@
     "disclaimer": "Not financial advice — Esto es investigación, no asesoramiento financiero.",
     "empty": "Aún no sigues ninguna empresa.",
     "emptyHint": "Añade posiciones en tu cartera o empresas a tu watchlist y aquí verás qué estudiar primero.",
+    "funnelZero": "Por qué 0 para estudiar: {evaluated} evaluadas → {publishable} con valor publicable → {fresh} vigente → {plausible} plausible → {upside} con potencial ≥15 % → {score} con puntuación ≥65 → {confidence} con confianza ≥50 %.",
+    "loading": "Leyendo tu cartera y tu watchlist y puntuando cada empresa; en frío puede tardar hasta {seconds} s. Si pasa ese plazo verás el aviso con reintento, no un esqueleto sin fin.",
     "missingTickers": "Sin recomendación para {tickers}: el motor no conoce esos tickers.",
     "propicksNote": "Este ranking ordena solo tu cartera y tu watchlist. Para ideas nuevas de todo el mercado, la selección IA del embudo está en",
     "sourcePortfolio": "la cartera",
@@ -36,6 +38,8 @@
     "summaryWatch": "para vigilar",
     "title": "Recomendaciones",
     "unavailable": "El motor de recomendaciones no responde ahora mismo. Reinténtalo en unos segundos.",
+    "unavailableHint": "El lote no respondió dentro de su plazo. Reintenta: la lectura es de solo consulta y no se ha guardado ningún ranking parcial.",
+    "universeCounts": "Universo: {portfolio} en cartera · {watchlist} en watchlist · {universe} únicas · {requested} consultadas · {returned} con recomendación · {missing} sin empresa en el motor.",
     "universeIncomplete": "La lista puede estar incompleta: no se pudo leer",
     "universeTruncated": "Se muestran {shown} de {total} empresas: la consulta por lotes admite 60 como máximo."
   },
@@ -50,11 +54,12 @@
     "inWatchlist": "En watchlist",
     "mainGap": "Hueco principal",
     "noScore": "Sin puntuación",
+    "scoreLabel": "Puntuación {score}/{max}",
+    "valuationNotPublishable": "sin publicar",
+    "valuationStale": "desactualizada",
     "viewCompany": "Ver ficha",
     "viewThesis": "Ver tesis",
-    "vsFairValue": "potencial frente al valor justo",
-    "scoreLabel": "Puntuación {score}/{max}",
-    "valuationNotPublishable": "sin publicar"
+    "vsFairValue": "potencial frente al valor justo"
   },
   "scoreBlocks": {
     "analistas": "Analistas",
