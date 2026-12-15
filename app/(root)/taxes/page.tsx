@@ -89,19 +89,12 @@ export default async function TaxesPage({ searchParams }: PageProps) {
         (r) => r.error && isAuthError(r.error),
     )?.error;
     if (authError) throw authError;
-    // Los bloques del 720 son accesorios y no tumban la página, pero un
-    // 4xx ("sin datos para este ejercicio") no es lo mismo que un 5xx o un
-    // fallo de red ("indisponible"): el segundo se muestra como tal para no
-    // aparentar que el 720 no aplica.
+    // El chequeo 720 devuelve cobertura insuficiente como resultado válido.
+    // Si falla su lectura (también 404/429), no consta un chequeo sin generar.
+    // Se conserva el resto de la página y se marca solo este bloque.
     const thresholds720 = thresholdsRead.error ? null : thresholdsRead.value;
     const file720 = fileRead.error ? null : fileRead.value;
-    const thresholds720Unavailable = Boolean(
-        thresholdsRead.error &&
-        !isNotGeneratedYet(thresholdsRead.error) &&
-        isBackendUnavailableError(thresholdsRead.error)
-    ) || Boolean(
-        thresholdsRead.error && !isNotGeneratedYet(thresholdsRead.error)
-    );
+    const thresholds720Unavailable = thresholdsRead.error !== null;
 
     if (
         (holdingsError && isBackendUnavailableError(holdingsError)) ||

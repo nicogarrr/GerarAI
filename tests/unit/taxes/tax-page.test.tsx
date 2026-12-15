@@ -1,9 +1,9 @@
 /** Renderiza la página /taxes de verdad (mocks solo en los bordes de datos). */
-import { AuthenticationError } from '@/lib/types/errors';
+import { AppError, AuthenticationError } from '@/lib/types/errors';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown }));
+const h = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en', assistant: null as unknown, thresholds: {} as unknown }));
 
 vi.mock('@/lib/i18n/server', async () => {
   const { createTranslator } = await import('@/lib/i18n/translate');
@@ -11,11 +11,24 @@ vi.mock('@/lib/i18n/server', async () => {
 });
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/auth/sign-in-redirect', () => ({ redirectToSignIn: vi.fn() }));
-vi.mock('@/components/taxes/TaxesView', () => ({ default: () => <div data-testid="taxes-view" /> }));
+vi.mock('@/components/taxes/TaxesView', async () => {
+  // Keep the actual threshold card, mock the rest of the view.
+  const { Modelo720Section } = await import('@/components/taxes/FilingSections');
+  return { default: ({ initialThresholds720, initialThresholds720Unavailable }: {
+    initialThresholds720: Record<string, unknown> | null; initialThresholds720Unavailable: boolean;
+  }) => (
+    <div data-testid="taxes-view">
+      <Modelo720Section thresholds={initialThresholds720} file720={null} unavailable={initialThresholds720Unavailable} />
+    </div>
+  ) };
+});
 vi.mock('@/lib/actions/taxes.actions', () => ({
   getTaxHoldings: async () => [],
   getTaxReport: async () => ({}),
-  getModelo720Thresholds: async () => ({}),
+  getModelo720Thresholds: async () => {
+    if (h.thresholds instanceof Error) throw h.thresholds;
+    return h.thresholds;
+  },
   getModelo720File: async () => ({}),
   getTaxAssistant: async () => {
     if (h.assistant instanceof Error) throw h.assistant;
@@ -32,6 +45,7 @@ async function renderPage() {
 
 beforeEach(() => {
   h.locale = 'es';
+  h.thresholds = {};
   h.assistant = { fiscal_year: 2025, overall: 'ok', disclaimer: 'd', steps: [{ id: 'datos', status: 'ok', code: 'datos.ok', detail: 'DETALLE_BACKEND' }], review_queue: [{ source: 'ventas', kind: 'over_sell', ticker: 'AAA', reason: 'r' }] };
 });
 
@@ -85,5 +99,19 @@ describe('pagina /taxes', () => {
   it('una sesion caducada en el asistente se propaga, no se pinta como no disponible', async () => {
     h.assistant = new AuthenticationError();
     await expect(TaxesPage({ searchParams: Promise.resolve({ year: '2025' }) })).rejects.toBeInstanceOf(AuthenticationError);
+  });
+
+  it.each([429, 404])('un error HTTP %i leyendo el 720 no equivale a un chequeo sin generar', async (status) => {
+    h.thresholds = new AppError('stub', 'RESEARCH_API_ERROR', status);
+    await renderPage();
+    expect(screen.getByText(/El chequeo 720 no está disponible.*No significa que no te aplique/)).toBeInTheDocument();
+    expect(screen.getByTestId('tax-assistant')).toBeInTheDocument();
+  });
+
+  it('una respuesta válida de cobertura desconocida conserva su categoría y no se pinta como caída', async () => {
+    h.thresholds = { categories: { valores: { status: 'desconocido', total_base: null } } };
+    await renderPage();
+    expect(screen.getByText('N/D')).toBeInTheDocument();
+    expect(screen.queryByText(/El chequeo 720 no está disponible/)).not.toBeInTheDocument();
   });
 });
