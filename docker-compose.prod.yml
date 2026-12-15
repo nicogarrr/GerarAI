@@ -219,18 +219,19 @@ x-web-push-env: &web-push-env
   VAPID_SUBJECT: ${VAPID_SUBJECT:-}
   WEB_PUSH_TIMEOUT_SECONDS: ${WEB_PUSH_TIMEOUT_SECONDS:-10}
 
-# Configuracion LLM compartida por TODOS los procesos app: el validador
-# de config.py exige GEMINI_API_KEY+confirmacion en produccion cuando
-# LLM_PROVIDER=gemini, tambien en workers/scheduler que importan Settings
-# aunque no generen texto. Sin este merge, un recreate por compose (o el
-# clonador del swap forzando gemini) dejaba esos procesos sin clave y en
-# crash-loop, o revertidos al defecto opencode-go del codigo.
+# Configuracion LLM compartida por TODOS los procesos app: primario
+# OpenCode Go (deepseek-v4.1-flash) en chat/fondo/debate/tesis, con
+# OpenCode free y Gemini como respaldos gratuitos tras fallar Go. El
+# validador de config.py exige clave+modelo aprobado en produccion
+# tambien en workers/scheduler que importan Settings aunque no generen
+# texto; sin este merge, un recreate por compose dejaba esos procesos
+# sin clave y en crash-loop.
 x-llm-env: &llm-env
   LLM_ENABLED: ${LLM_ENABLED:-true}
-  # gemini = Gemini unico sin OpenCode Go (produccion desde 2026-12-15).
-  # Defecto gemini: un swap/clonado de env que pierda LLM_PROVIDER no debe
-  # revertir a OpenCode Go ni gastar su cuota hasta nuevo aviso del dueno.
-  LLM_PROVIDER: ${LLM_PROVIDER:-gemini}
+  # Primario OpenCode Go (orden del dueno 2026-12-16). Defecto
+  # opencode-go: un swap/clonado de env que pierda LLM_PROVIDER sigue en
+  # el primario aprobado; gemini queda como modo explicito Gemini unico.
+  LLM_PROVIDER: ${LLM_PROVIDER:-opencode-go}
   # Equipo de expertos (recopilador, mezcla de analistas, escéptico y tesis v2).
   # Apagado por defecto en el repo; producción lo enciende con EXPERT_TEAM_ENABLED=1.
   EXPERT_TEAM_ENABLED: ${EXPERT_TEAM_ENABLED:-0}
@@ -254,14 +255,23 @@ x-llm-env: &llm-env
   OPENCODE_GO_API_KEY: ${OPENCODE_GO_API_KEY:-}
   OPENCODE_GO_BASE_URL: ${OPENCODE_GO_BASE_URL:-https://opencode.ai/inference/go/openai/v1}
   OPENCODE_GO_MODEL: ${OPENCODE_GO_MODEL:-deepseek-v4.1-flash}
-  OPENCODE_GO_REASONING_EFFORT: ${OPENCODE_GO_REASONING_EFFORT:-high}
+  # Fondo/general eficiente (low medido); tesis profunda y cartera van
+  # en high por seccion (LLM_REASONING_EFFORT_DEFAULTS en config.py).
+  OPENCODE_GO_REASONING_EFFORT: ${OPENCODE_GO_REASONING_EFFORT:-low}
   OPENCODE_GO_REASONING_EFFORT_MODELS: ${OPENCODE_GO_REASONING_EFFORT_MODELS:-deepseek-v4.1-flash,deepseek-v4.1-flash-free,space-bunny-free}
-  OPENCODE_GO_CHAT_REASONING_EFFORT: ${OPENCODE_GO_CHAT_REASONING_EFFORT:-high}
+  # Chat equilibrado (low; cartera high por peticion).
+  OPENCODE_GO_CHAT_REASONING_EFFORT: ${OPENCODE_GO_CHAT_REASONING_EFFORT:-low}
+  LLM_REASONING_EFFORT_BY_SECTION: ${LLM_REASONING_EFFORT_BY_SECTION:-{}}
   OPENCODE_GO_FALLBACK_MODEL: ${OPENCODE_GO_FALLBACK_MODEL:-}
   OPENCODE_GO_ALLOW_UNVERIFIED_MODEL: ${OPENCODE_GO_ALLOW_UNVERIFIED_MODEL:-false}
   LLM_MODEL_OVERRIDES: ${LLM_MODEL_OVERRIDES:-{}}
   CHAT_GO_SUBSCRIPTION_ENABLED: ${CHAT_GO_SUBSCRIPTION_ENABLED:-true}
   CHAT_GO_SUBSCRIPTION_BASE_URL: ${CHAT_GO_SUBSCRIPTION_BASE_URL:-https://opencode.ai/inference/go/openai/v1}
+  # Respaldo OpenCode free tras Go (misma clave, gasto 0) y antes de
+  # Gemini; auto = activo con primario Go y clave. false lo apaga.
+  OPENCODE_FREE_CHAT_FALLBACK_ENABLED: ${OPENCODE_FREE_CHAT_FALLBACK_ENABLED:-auto}
+  OPENCODE_FREE_BASE_URL: ${OPENCODE_FREE_BASE_URL:-https://opencode.ai/zen/v1}
+  OPENCODE_FREE_MODEL: ${OPENCODE_FREE_MODEL:-deepseek-v4.1-flash-free}
   SECOND_ORDER_LLM_ENABLED: ${SECOND_ORDER_LLM_ENABLED:-0}
   ASTS_LLM_ENABLED: ${ASTS_LLM_ENABLED:-0}
   THESIS_NARRATIVE_LLM_ENABLED: ${THESIS_NARRATIVE_LLM_ENABLED:-0}
