@@ -1,8 +1,11 @@
 """Huella de los datos de cartera que alimentan un informe fiscal persistido.
 
 Un ``TaxReport`` guarda las cifras del momento en que se generó. Si después se
-añade, edita o borra una operación, un movimiento de caja o un dividendo, el
-informe guardado ya no describe la cartera actual. Esta huella permite
+añade, edita o borra una operación, un movimiento de caja, un dividendo, una
+conversión de divisa o un tipo de cambio BCE (o cambia la divisa base), el
+informe guardado ya no describe la cartera actual: un informe generado el
+18-oct no puede seguir leyéndose como vigente en diciembre porque el backfill
+de tipos BCE llegó después. Esta huella permite
 detectarlo al leer sin recalcular el informe y sin borrarlo: se guarda junto al
 ``TaxReport`` y se compara con la que producen los datos de hoy.
 
@@ -21,11 +24,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import CashBalance, Transaction
+from app.models import FXRate, CashBalance, FxConversion, Portfolio, Transaction
 
 #: Versión del formato de huella. Al cambiarlo, los informes guardados con una
 #: versión anterior se consideran desactualizados (nunca vigentes por error).
-FINGERPRINT_VERSION = 1
+FINGERPRINT_VERSION = 2
 
 #: Acciones que el informe fiscal trata como dividendo/retención. Se comparan
 #: por subcadena en el servicio; aquí se replica para separar el grupo visible.
@@ -80,6 +83,32 @@ def _transaction_payload(row) -> dict:
         "company_id": row.company_id,
         "external_id": row.external_id,
         "raw_payload": row.raw_payload or {},
+        "updated_at": _iso(row.updated_at),
+    }
+
+
+def _fx_conversion_payload(row) -> dict:
+    return {
+        "id": row.id,
+        "trade_date": _iso(row.trade_date),
+        "disposed_currency": row.disposed_currency,
+        "disposed_amount": row.disposed_amount,
+        "acquired_currency": row.acquired_currency,
+        "acquired_amount": row.acquired_amount,
+        "external_id": row.external_id,
+        "raw_payload": row.raw_payload or {},
+        "updated_at": _iso(row.updated_at),
+    }
+
+
+def _fx_rate_payload(row) -> dict:
+    return {
+        "id": row.id,
+        "base_currency": row.base_currency,
+        "quote_currency": row.quote_currency,
+        "rate": row.rate,
+        "rate_date": _iso(row.rate_date),
+        "source": row.source,
         "updated_at": _iso(row.updated_at),
     }
 
@@ -149,11 +178,57 @@ def data_fingerprint(db: Session, fiscal_year: int) -> dict:
     ).all()
     dividend_rows = [row for row in tx_rows if _is_dividend(row.action)]
     other_rows = [row for row in tx_rows if not _is_dividend(row.action)]
+    # Conversiones reales y tipos BCE: alimentan el libro de divisas y la
+    # conversión a EUR de cada operación. Sin ellos en la huella, un
+    # backfill de tipos posterior a la generación no marcaba stale.
+    fx_conversion_rows = db.execute(
+        select(
+            FxConversion.id,
+            FxConversion.trade_date,
+            FxConversion.disposed_currency,
+            FxConversion.disposed_amount,
+            FxConversion.acquired_currency,
+            FxConversion.acquired_amount,
+            FxConversion.external_id,
+            FxConversion.raw_payload,
+            FxConversion.updated_at,
+        )
+        .where(
+            FxConversion.trade_date <= end,
+            *tenant_filters(db, FxConversion),
+        )
+        .order_by(FxConversion.id)
+    ).all()
+    fx_rate_rows = db.execute(
+        select(
+            FXRate.id,
+            FXRate.base_currency,
+            FXRate.quote_currency,
+            FXRate.rate,
+            FXRate.rate_date,
+            FXRate.source,
+            FXRate.updated_at,
+        )
+        .where(
+            FXRate.rate_date <= end,
+            *tenant_filters(db, FXRate),
+        )
+        .order_by(FXRate.id)
+    ).all()
+    portfolio = db.scalar(
+        select(Portfolio)
+        .where(Portfolio.is_default.is_(True), *tenant_filters(db, Portfolio))
+        .order_by(Portfolio.id)
+        .limit(1)
+    )
     body = {
         "version": FINGERPRINT_VERSION,
         "transactions": _group(other_rows, _transaction_payload),
         "cash": _group(cash_rows, _cash_payload),
         "dividends": _group(dividend_rows, _transaction_payload),
+        "fx_conversions": _group(fx_conversion_rows, _fx_conversion_payload),
+        "fx_rates": _group(fx_rate_rows, _fx_rate_payload),
+        "base_currency": (portfolio.base_currency if portfolio else "EUR").upper(),
     }
     return {**body, "digest": _digest(body)}
 
@@ -162,7 +237,10 @@ def fingerprint_digest(fingerprint: Any) -> str | None:
     """``digest`` de una huella guardada, o None si no tiene el formato actual."""
     if not isinstance(fingerprint, dict):
         return None
-    if fingerprint.get("version") != FINGERPRINT_VERSION:
+    # Huellas de versiones anteriores se aceptan como digest guardado: al
+    # compararlas con la huella actual (otra versión, otro cuerpo) difieren
+    # y el informe queda stale, nunca vigente por error.
+    if fingerprint.get("version") not in (1, FINGERPRINT_VERSION):
         return None
     digest = fingerprint.get("digest")
     return digest if isinstance(digest, str) and digest else None
