@@ -65,7 +65,8 @@
     "removeFavorite": "Quitar {symbol} de favoritos",
     "asOf": "Valor justo a {date}",
     "stale": "Valor justo desactualizado",
-    "notPublishable": "Valor justo no publicable todavía"
+    "notPublishable": "Valor justo no publicable todavía",
+    "best": "Mejor"
   },
   "search": {
     "placeholder": "Buscar por nombre o símbolo",
@@ -296,5 +297,16 @@
       "yearOne": "hace {n} año",
       "yearOther": "hace {n} años"
     }
+  },
+  "savedViews": {
+    "copyLink": "Copiar enlace de esta vista",
+    "saveView": "Guardar vista",
+    "nameLabel": "Nombre de la vista",
+    "namePlaceholder": "Nombre de la vista",
+    "save": "Guardar",
+    "saved": "Vista guardada en este navegador.",
+    "copied": "Enlace copiado.",
+    "copyFailed": "No se pudo copiar el enlace.",
+    "delete": "Borrar la vista {name}"
   }
 }

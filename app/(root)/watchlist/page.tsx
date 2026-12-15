@@ -25,6 +25,7 @@ import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton'
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
+import SavedViewsBar from '@/components/share/SavedViewsBar';
 import ExportCsvButton from '@/components/ui/ExportCsvButton';
 import { toCsvTable } from '@/lib/export/download-csv';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
@@ -877,6 +878,10 @@ export default async function WatchlistPage({
                 </div>
             </div>
 
+            {/* Vista compartible/guardable: el orden ya vive en la URL
+                (?sort=&dir=&page=); la barra copia ese enlace y guarda
+                vistas con nombre en este navegador. */}
+            <SavedViewsBar scope="watchlist" />
             {!listUnavailable && watchlistItems.length > 0 ? (
                 <>
                     {overviewStreamEl}
