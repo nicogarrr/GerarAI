@@ -406,3 +406,75 @@ def test_comentarios_rechazan_datos_personales_enlaces_y_promesas(db):
     ok = service.create_comment(db, pub_id, "El PER de 8x me parece exigente.")
     assert ok["body"].startswith("El PER")
     assert len(service.list_comments(db, pub_id)["items"]) == 1
+
+
+def test_adopt_fork_sync_and_unadopt_with_v2_without_shared_inbox(db, monkeypatch, tmp_path):
+    from qdrant_client import QdrantClient
+
+    from app.core.config import Settings
+    from app.models.community_thesis import CommunityThesisAdoption
+    from app.models.knowledge_rag import KnowledgeRagSource
+    from app.services.knowledge_rag import runtime
+    from app.services.knowledge_rag.ingest import parent_resolver
+    from app.services.knowledge_rag.jobs import run_ingest_job
+    from app.services.knowledge_rag.retrieval import search_knowledge
+    from app.services.knowledge_rag.store import KnowledgeStore, SearchFilters
+    from app.workers.knowledge_rag_actors import ingest_knowledge_source
+    from tests.knowledge_rag_helpers import FakeEmbedder, fake_count
+
+    settings = Settings(_env_file=None, knowledge_rag_enabled=True, knowledge_rag_inbox_dir=tmp_path / "absent")
+    monkeypatch.setenv("KNOWLEDGE_RAG_ENABLED", "1")
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_INGEST", "0")
+    monkeypatch.setattr(runtime, "get_settings", lambda: settings)
+    sent = []
+    monkeypatch.setattr(ingest_knowledge_source, "send", lambda sid, **kwargs: sent.append((sid, kwargs)))
+    store = KnowledgeStore(QdrantClient(":memory:"), "copies")
+    monkeypatch.setattr(runtime, "make_store", lambda _: store)
+    embedder = FakeEmbedder()
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    service.adopt(db, pub_id)
+    adopted = db.scalar(select(CommunityThesisAdoption))
+    assert adopted is not None
+    adopted_id = adopted.copied_document_id
+    service.fork(db, pub_id)
+    assert len(sent) == 2
+    assert all(kwargs["tenant_id"] == 2 for _, kwargs in sent)
+    source_ids = [sid for sid, _ in sent]
+    for sid in source_ids:
+        result = run_ingest_job(db, sid, settings, store=store, embedder=embedder, counter=fake_count)
+        assert result["status"] == "ok", result
+    own = db.get(KnowledgeRagSource, source_ids[0])
+    forked = db.get(KnowledgeRagSource, source_ids[1])
+    assert own is not None and forked is not None
+    assert own.source_uri == f"legacy://knowledge/{adopted_id}"
+    assert own.rights == forked.rights == "private_use"
+    assert forked.source_uri != own.source_uri
+    assert not settings.knowledge_rag_inbox_dir.exists()
+
+    as_user(db, 1, "author", "luz")
+    publication = db.get(CommunityThesisPublication, pub_id)
+    assert publication is not None
+    source_chunk = db.scalar(select(KnowledgeChunk).where(KnowledgeChunk.knowledge_document_id == publication.document_id))
+    assert source_chunk is not None
+    source_chunk.content = "Banco sólido con liquidez récord y PER de 14x."
+    publication.version += 1
+    db.commit()
+    as_user(db, 2, "reader", "marco")
+    service.sync_adoption(db, pub_id)
+    assert len(sent) == 3 and db.get(KnowledgeRagSource, source_ids[0]) is None
+    current_id = sent[-1][0]
+    assert run_ingest_job(db, current_id, settings, store=store, embedder=embedder, counter=fake_count)["status"] == "ok"
+    citations = search_knowledge(
+        "Banco sólido liquidez", tenant_id=2, store=store, embedder=embedder,
+        resolve_parents=parent_resolver(db), filters=SearchFilters(source_ids=(current_id,)),
+    ).citations
+    assert any("liquidez récord" in c.quote and c.source_uri == f"legacy://knowledge/{adopted_id}" for c in citations)
+    # Reindex masivo vuelve a despachar fuentes indexadas tras perder Qdrant.
+    store.delete_source(2, current_id)
+    assert run_ingest_job(db, current_id, settings, store=store, embedder=embedder, counter=fake_count)["status"] == "ok"
+    points, _ = store.client.scroll("copies", limit=50, with_payload=True)
+    assert any(p.payload and p.payload["source_id"] == current_id for p in points)
+    service.unadopt(db, pub_id)
+    assert db.get(KnowledgeRagSource, current_id) is None
+    assert db.get(KnowledgeRagSource, source_ids[1]) is not None

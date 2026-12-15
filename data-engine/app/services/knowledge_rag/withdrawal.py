@@ -50,6 +50,10 @@ def detach_document(db: Session, document: KnowledgeDocument) -> list[int]:
     tenant_id = session_tenant_id(db)
     if tenant_id is None or document.tenant_id != tenant_id:
         return []
+    # Serializa la instantánea del worker con el reemplazo/borrado de chunks.
+    db.scalar(select(KnowledgeDocument.id).where(
+        KnowledgeDocument.id == document.id, KnowledgeDocument.tenant_id == tenant_id,
+    ).with_for_update())
     stable_uri = f"{LEGACY_SOURCE_PREFIX}{document.id}"
     conditions = [KnowledgeRagSource.source_uri == stable_uri]
     historical_uri = legacy_source_uri(document)

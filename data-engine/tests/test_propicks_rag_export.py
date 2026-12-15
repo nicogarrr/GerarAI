@@ -7,12 +7,12 @@ se registra con el pipeline existente.
 """
 
 from datetime import UTC, datetime
-from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import Company
 from app.models.entities import Base, ProPickCandidate, ProPickRun
 from app.models.knowledge_rag import KnowledgeRagSource
@@ -52,7 +52,8 @@ def db():
 
 
 def _settings(tmp_path, enabled=True):
-    return SimpleNamespace(
+    return Settings(
+        _env_file=None, knowledge_rag_min_free_gb=0,
         knowledge_rag_enabled=enabled,
         knowledge_rag_inbox_dir=tmp_path,
         knowledge_rag_max_file_mb=60,
@@ -170,10 +171,11 @@ def test_export_registra_y_despacha(db, tmp_path):
     )
     assert out["status"] == "queued" and out["dispatched"] is True
     assert sent == [(out["source_id"], 1)]
-    fichero = tmp_path / "propicks" / f"run-{run.id}.txt"
+    source = db.get(KnowledgeRagSource, out["source_id"])
+    assert source is not None
+    fichero = tmp_path / source.filename
     assert fichero.is_file()
     assert render_run_summary(db, run) == fichero.read_text(encoding="utf-8")
-    source = db.get(KnowledgeRagSource, out["source_id"])
     assert source.status == "queued"
     assert source.tenant_id == 1
     assert source.doc_type == "dataset"

@@ -542,6 +542,7 @@ async def upload_document(
             content=content,
             filename=file.filename or "knowledge-document.bin",
             content_type=file.content_type,
+            queue_verified_index=True,
         )
     except KnowledgeUploadDuplicateError as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from exc

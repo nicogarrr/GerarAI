@@ -190,8 +190,14 @@ qué vía creó una fuente; los derechos declarados por sí solos no prueban pro
 1. Migracion `0052_knowledge_rag`: **aplicada en prod** (`alembic upgrade head`, ya en 0059 head).
 2. Cola **`knowledge`**: la consume el servicio `worker-knowledge` de `docker-compose.prod.yml`
    (worker dedicado, 1 proceso / 1 hilo: Docling es pesado en RAM; 12 GB de VM). El inbox
-   (`./knowledge-inbox`) se monta `:ro` en backend y worker-knowledge; los pesos Docling/HF van
-   al volumen `duckdb_data` (`DOCLING_ARTIFACTS_PATH` / `HF_HOME`).
+   (`./knowledge-inbox`) se monta `:ro` en backend y worker-knowledge.
+   Las exportaciones privadas de tesis, ProPicks y Strategy Lab usan
+   `KNOWLEDGE_RAG_EXPORT_DIR=/data/knowledge-rag-exports` en productores y
+   consumidor, sobre el volumen `duckdb_data` ya compartido. Cada archivo
+   se escribe de forma atómica con ámbito de tenant y hash; no se registra
+   desde el API de operación. Los trabajos de archivos previos conservan su
+   resolución por el inbox original; no se mueven al actualizar el código.
+   Los pesos Docling/HF van también en `duckdb_data` (`DOCLING_ARTIFACTS_PATH` / `HF_HOME`).
 3. El encendido es un paso manual: `KNOWLEDGE_RAG_ENABLED` es `false` por
    defecto en codigo (`config.py`) y `0` en `docker-compose.prod.yml`
    (`${KNOWLEDGE_RAG_ENABLED:-0}`). Para encenderlo,
@@ -335,11 +341,15 @@ partir en shards con `--document-ids-file`; cada documento es idempotente y una
 fuente ya `indexed` se salta. Un fallo por documento se registra y no detiene el
 lote.
 
-La selección solo incluye documentos `ready` cuyo marcador de versión no
-indica que están superados. Por ahora las nuevas subidas quedan en Biblioteca
-legacy/SQL; el corpus v2 de Biblioteca se alimenta por el lote de migración
-revisado. No hacer doble escritura automática hasta conservar el vínculo
-fuente↔documento para retirada, cambio de visibilidad y nueva versión.
+La selección del lote solo incluye documentos `ready` cuyo marcador de versión
+no indica que están superados.
+
+Las nuevas subidas por `/api/knowledge/documents/upload` encolan un snapshot
+privado de sus fragmentos SQL después de guardar el documento y solo con RAG v2
+habilitado. No se copian al inbox. Al subir otra versión, la fuente y los
+padres anteriores se retiran en la misma transacción; los vectores se limpian
+después de confirmar. Si falla el despacho, se registra el fallo en el estado
+de la fuente sin deshacer la subida.
 
 La verificación exige un corpus no vacío y coteja padres SQL y puntos Qdrant
 por cada fuente del tenant. Un faltante y un duplicado en fuentes distintas

@@ -522,3 +522,47 @@ def test_thesis_exports_keep_separate_immutable_files(tmp_path: Path) -> None:
         body = (tmp_path / filename).read_bytes()
         assert body == text.encode()
         assert digest == sha256(body).hexdigest()
+
+
+def test_thesis_exports_stay_immutable_and_worker_uses_shared_storage(tmp_path: Path) -> None:
+    from hashlib import sha256
+
+    from qdrant_client import QdrantClient
+    from sqlalchemy.orm import sessionmaker
+
+    from app.services.knowledge_rag.jobs import run_ingest_job
+    from app.services.knowledge_rag.store import KnowledgeStore
+    from tests.knowledge_rag_helpers import FakeEmbedder, fake_count
+
+    manual_inbox = tmp_path / "manual-unwritable"
+    manual_inbox.write_text("El productor no tiene un inbox de operación escribible.")
+    shared = tmp_path / "shared-volume"
+    settings = Settings(
+        _env_file=None, knowledge_rag_enabled=True, knowledge_rag_inbox_dir=manual_inbox,
+        knowledge_rag_export_dir=shared, knowledge_rag_min_free_gb=0,
+    )
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    factory = sessionmaker(engine)
+    company = Company(ticker="AAPL")
+    exported = []
+    for tenant_id, text in ((1, "Tesis A con margen de seguridad."), (2, "Tesis B con liquidez."),
+                            (1, "Tesis A corregida con nuevos datos.")):
+        with factory(info={"tenant_id": tenant_id}) as db:
+            result = thesis_knowledge_sync._export_thesis_to_rag_v2(
+                db, company, ThesisVersion(tenant_id=tenant_id, version=3), text,
+                settings=settings, dispatch=lambda *args, **kwargs: None,
+            )
+            assert result["status"] == "queued", result
+            source = db.get(KnowledgeRagSource, result["source_id"])
+            assert source is not None and source.tenant_id == tenant_id
+            exported.append((source.id, source.filename, source.sha256, text, tenant_id))
+    assert len({filename for _, filename, _, _, _ in exported}) == 3
+    for _, filename, digest, text, _ in exported:
+        body = (shared / filename).read_bytes()
+        assert body == text.encode() and digest == sha256(body).hexdigest()
+    store = KnowledgeStore(QdrantClient(":memory:"), "internal-export-fixture")
+    for source_id, _, _, _, tenant_id in exported:
+        with factory(info={"tenant_id": tenant_id}) as db:
+            result = run_ingest_job(db, source_id, settings, store=store, embedder=FakeEmbedder(), counter=fake_count)
+            assert result["status"] == "ok", result

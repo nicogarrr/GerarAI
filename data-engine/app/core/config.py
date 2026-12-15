@@ -372,6 +372,8 @@ class Settings(BaseSettings):
     # Directorio (montado) del que el actor puede leer ficheros. La API NUNCA
     # acepta rutas absolutas ni sube bytes: solo nombres relativos a este dir.
     knowledge_rag_inbox_dir: Path = Path("./storage/knowledge_inbox")
+    # Staging de exportaciones internas; en prod va fuera del inbox manual RO.
+    knowledge_rag_export_dir: Path | None = None
     # Alta HTTP de ficheros reservada a operacion. Vacio: fallo cerrado.
     knowledge_rag_ingest_operator_token: SecretStr = SecretStr("")
     knowledge_rag_max_file_mb: int = Field(default=60, ge=1, le=500)

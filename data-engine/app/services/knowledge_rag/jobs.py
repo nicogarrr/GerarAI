@@ -18,6 +18,7 @@ from app.services.knowledge_rag.ingest import (
     mark_failed,
     resolve_inbox_path,
 )
+from app.services.knowledge_rag.internal_exports import registered_file_root
 from app.services.knowledge_rag.store import CollectionConfigError
 
 # Errores permanentes: reintentar no cambia nada (flag, disco, ruta, contenido).
@@ -44,13 +45,18 @@ def run_ingest_job(db: Session, source_id: int, settings: Settings, **deps: Any)
     db.rollback()
     try:
         runtime.require_enabled(settings)
-        check_disk(settings.knowledge_rag_inbox_dir, settings.knowledge_rag_min_free_gb)
+        from app.services.knowledge_rag.library_index import LIBRARY_SNAPSHOT_MARKER, index_library_document
+
         source = db.get(KnowledgeRagSource, source_id)
-        filename = source.filename if source is not None else ""
+        if source is None:
+            raise InboxPathError("source not found")
+        if source.filename.startswith(LIBRARY_SNAPSHOT_MARKER):
+            return index_library_document(db, source, settings, **deps)
+        filename = source.filename
+        root = registered_file_root(settings, source)
         db.rollback()
-        path = resolve_inbox_path(
-            settings.knowledge_rag_inbox_dir, filename, settings.knowledge_rag_max_file_mb
-        )
+        check_disk(root, settings.knowledge_rag_min_free_gb)
+        path = resolve_inbox_path(root, filename, settings.knowledge_rag_max_file_mb)
         return index_source(
             db,
             source_id,

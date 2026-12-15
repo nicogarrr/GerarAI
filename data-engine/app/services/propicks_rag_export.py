@@ -96,14 +96,13 @@ def export_run_summary(
         return {"status": "disabled"}
 
     from app.services.knowledge_rag.domain import DocType, SourceMetadata
-    from app.services.knowledge_rag.ingest import register_source, resolve_inbox_path
+    from app.services.knowledge_rag.ingest import register_source
+    from app.services.knowledge_rag.internal_exports import stage_internal_export
 
     text = render_run_summary(db, run)
-    relative = f"propicks/run-{run.id}.txt"
-    inbox = settings.knowledge_rag_inbox_dir
-    (inbox / "propicks").mkdir(parents=True, exist_ok=True)
-    (inbox / relative).write_text(text, encoding="utf-8")
-    path = resolve_inbox_path(inbox, relative, settings.knowledge_rag_max_file_mb)
+    path, relative = stage_internal_export(
+        db, settings, tenant_id=run.tenant_id, kind="propicks", text=text,
+    )
 
     meta = SourceMetadata(
         title=f"Resumen run ProPicks {run.as_of:%d/%m/%Y}",

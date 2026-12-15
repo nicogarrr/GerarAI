@@ -570,6 +570,7 @@ services:
       # v2 = e5-large (1024 dims), coherente con knowledge_rag_dense_dims.
       KNOWLEDGE_RAG_COLLECTION: ${KNOWLEDGE_RAG_COLLECTION:-knowledge_rag_v2}
       KNOWLEDGE_RAG_INBOX_DIR: /data/knowledge-inbox
+      KNOWLEDGE_RAG_EXPORT_DIR: /data/knowledge-rag-exports
       KNOWLEDGE_RAG_MAX_FILE_MB: ${KNOWLEDGE_RAG_MAX_FILE_MB:-60}
       KNOWLEDGE_RAG_MIN_FREE_GB: ${KNOWLEDGE_RAG_MIN_FREE_GB:-3}
       KNOWLEDGE_RAG_MIN_DENSE_SCORE: ${KNOWLEDGE_RAG_MIN_DENSE_SCORE:-0.12}
@@ -709,6 +710,11 @@ services:
       # en runtime ni fallback permanente a torch (worker a 103 % CPU y
       # 2,13 GiB RSS, medido por el piloto 5-nov-2026). Docling sigue en /data.
       DOCLING_ARTIFACTS_PATH: /data/docling-artifacts
+      # Exportaciones v2 de este productor al volumen compartido con worker-knowledge.
+      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-0}
+      KNOWLEDGE_RAG_EXPORT_DIR: /data/knowledge-rag-exports
+      KNOWLEDGE_RAG_MAX_FILE_MB: ${KNOWLEDGE_RAG_MAX_FILE_MB:-60}
+      KNOWLEDGE_RAG_MIN_FREE_GB: ${KNOWLEDGE_RAG_MIN_FREE_GB:-3}
     volumes:
       - duckdb_data:/data
       # rw (no :ro): refresh_esef_fundamentals (actor sin queue_name => cola default => este servicio)
@@ -1007,6 +1013,11 @@ services:
       SEC_HF_MIRROR_DATASET: ${SEC_HF_MIRROR_DATASET:-}
       ESEF_SNAPSHOT_DIR: ${ESEF_SNAPSHOT_DIR:-/data/esef-snapshots}
       RSS_FEEDS: ${RSS_FEEDS:-}
+      # Exportaciones v2 de este productor al volumen compartido con worker-knowledge.
+      KNOWLEDGE_RAG_ENABLED: ${KNOWLEDGE_RAG_ENABLED:-0}
+      KNOWLEDGE_RAG_EXPORT_DIR: /data/knowledge-rag-exports
+      KNOWLEDGE_RAG_MAX_FILE_MB: ${KNOWLEDGE_RAG_MAX_FILE_MB:-60}
+      KNOWLEDGE_RAG_MIN_FREE_GB: ${KNOWLEDGE_RAG_MIN_FREE_GB:-3}
     volumes:
       - duckdb_data:/data
       - ./data-esef-snapshots:/data/esef-snapshots:ro
@@ -1269,6 +1280,7 @@ services:
       # v2 = e5-large (1024 dims), coherente con knowledge_rag_dense_dims.
       KNOWLEDGE_RAG_COLLECTION: ${KNOWLEDGE_RAG_COLLECTION:-knowledge_rag_v2}
       KNOWLEDGE_RAG_INBOX_DIR: /data/knowledge-inbox
+      KNOWLEDGE_RAG_EXPORT_DIR: /data/knowledge-rag-exports
       KNOWLEDGE_RAG_MAX_FILE_MB: ${KNOWLEDGE_RAG_MAX_FILE_MB:-60}
       KNOWLEDGE_RAG_MIN_FREE_GB: ${KNOWLEDGE_RAG_MIN_FREE_GB:-3}
       KNOWLEDGE_RAG_MIN_DENSE_SCORE: ${KNOWLEDGE_RAG_MIN_DENSE_SCORE:-0.12}

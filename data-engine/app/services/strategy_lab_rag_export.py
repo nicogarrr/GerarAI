@@ -89,14 +89,13 @@ def export_verdict_summary(
         return {"status": "disabled"}
 
     from app.services.knowledge_rag.domain import DocType, SourceMetadata
-    from app.services.knowledge_rag.ingest import register_source, resolve_inbox_path
+    from app.services.knowledge_rag.ingest import register_source
+    from app.services.knowledge_rag.internal_exports import stage_internal_export
 
     text = render_verdict_summary(verdict)
-    relative = f"strategy-lab/verdict-{verdict.id}.txt"
-    inbox = settings.knowledge_rag_inbox_dir
-    (inbox / "strategy-lab").mkdir(parents=True, exist_ok=True)
-    (inbox / relative).write_text(text, encoding="utf-8")
-    path = resolve_inbox_path(inbox, relative, settings.knowledge_rag_max_file_mb)
+    path, relative = stage_internal_export(
+        db, settings, tenant_id=verdict.tenant_id, kind="strategy-lab", text=text,
+    )
 
     # Corpus dated exige as_of: si el run no tiene fecha, vale el created_at
     # de la fila (cuándo lo supimos); el texto declara la fecha del run N/D.
