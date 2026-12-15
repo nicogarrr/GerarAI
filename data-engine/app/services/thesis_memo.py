@@ -56,6 +56,26 @@ from app.valuation.margin_convention import (
 )
 
 
+def _footing_probabilities(thesis: ThesisVersion) -> dict:
+    """Probabilidades persistidas solo si cuadran con valores y esperado.
+
+    Las tesis generadas antes del arreglo UBER 2026-12-15 guardan
+    probabilidades del modelo a largo plazo junto a valores del motor de
+    valoración: su ponderado (144,16) no es el esperado publicado
+    (160,54). Esas probabilidades no se pintan junto a la tabla —saldría
+    una tercera versión del valor—; «pendiente» hasta regenerar.
+    """
+    from app.valuation.scenario_model import probabilities_foot_to_expected
+
+    probs = thesis.scenario_probabilities or {}
+    values = {
+        "bear": thesis.bear_value, "base": thesis.base_value, "bull": thesis.bull_value,
+    }
+    return probs if probabilities_foot_to_expected(
+        probs, values, thesis.expected_value
+    ) else {}
+
+
 def _fecha_hora_utc(value: datetime, *, en: bool = False) -> str:
     """«24 oct 2026, 09:41 UTC»: la fecha en la forma corta que usa la web.
 
@@ -1071,7 +1091,7 @@ def _pdf_metadata_comment(
     def num(value):
         return float(value) if value is not None else None
 
-    probs = thesis.scenario_probabilities or {}
+    probs = _footing_probabilities(thesis)
     # Misma base que la tabla de valoración del cuerpo: valores por unidad
     # cotizada (listed_share_values, p. ej. por ADR) y divisa declarada; la
     # portada no puede dar un esperado distinto al de la ficha.
@@ -1243,7 +1263,7 @@ def build_memo_markdown(
         )
     ) or len(evidence_rows)
 
-    probs = thesis.scenario_probabilities or {}
+    probs = _footing_probabilities(thesis)
     # Ingles (Ajustes): solo el andamiaje fijo del memo; el contenido persistido
     # (hipotesis, secciones, catalizadores...) sale en el idioma en que se genero.
     en = language == "en"

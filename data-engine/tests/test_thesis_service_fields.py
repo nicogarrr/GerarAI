@@ -155,19 +155,26 @@ def test_invalidation_criteria_honest_fallback():
 
 def test_scenario_probabilities_extracted_or_none():
     service = ThesisService()
-    model = {
-        "scenarios": {
-            "bear": {"probability": 0.2},
-            "base": {"probability": 0.55},
-            "bull": {"probability": 0.25},
-            "junk": {"no_probability": True},
-        }
+    # Probabilidades del motor (guardrails las deja en el resultado) que
+    # cuadran con valores y esperado: 0,2*50 + 0,55*100 + 0,25*160 = 105.
+    valuation = {
+        "bear_value": 50.0, "base_value": 100.0, "bull_value": 160.0,
+        "expected_value": 105.0,
+        "scenario_probabilities": {"bear": 0.2, "base": 0.55, "bull": 0.25},
     }
-    assert service._scenario_probabilities(model) == {
+    assert service._scenario_probabilities(valuation) == {
         "bear": 0.2, "base": 0.55, "bull": 0.25,
     }
+    # Las del modelo a largo plazo sin cuadre no se mezclan (UBER).
+    model = {"scenarios": {
+        "bear": {"probability": 0.2}, "base": {"probability": 0.55},
+        "bull": {"probability": 0.25}, "junk": {"no_probability": True},
+    }}
+    sin_motor = {k: v for k, v in valuation.items() if k != "scenario_probabilities"}
+    sin_motor["expected_value"] = 130.0
+    assert service._scenario_probabilities(sin_motor, model) is None
     assert service._scenario_probabilities({}) is None
-    assert service._scenario_probabilities({"scenarios": {"x": {}}}) is None
+    assert service._scenario_probabilities({"trace": {"scenarios": {"x": {}}}}) is None
 
 
 # -- rating -------------------------------------------------------------------------

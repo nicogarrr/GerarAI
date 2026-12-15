@@ -1658,7 +1658,7 @@ class ThesisService:
         invalidation_rules, rules_origin = rules_for_valuation(
             valuation, previous, derive=status in RULES_ALERT_STATUSES,
         )
-        scenario_probabilities = self._scenario_probabilities(long_term_model)
+        scenario_probabilities = self._scenario_probabilities(valuation, long_term_model)
 
         summary = self._card_summary(company, valuation, hypothesis, news_items, long_term_model)
         # El resumen conserva los datos deterministas; el LLM redacta el
@@ -2545,15 +2545,71 @@ class ThesisService:
             )
         return criteria
 
-    def _scenario_probabilities(self, long_term_model: dict) -> dict | None:
-        """Probabilidades por escenario persistidas por el motor de modelado."""
-        scenarios = (long_term_model or {}).get("scenarios") or {}
-        probabilities = {
-            name: scenario.get("probability")
-            for name, scenario in scenarios.items()
-            if isinstance(scenario, dict) and scenario.get("probability") is not None
-        }
-        return probabilities or None
+    def _scenario_probabilities(
+        self, valuation: dict, long_term_model: dict | None = None
+    ) -> dict | None:
+        """Probabilidades DEL MOTOR que produjo bear/base/bull/esperado.
+
+        Antes salían del modelo a largo plazo, que reparte con otra
+        fórmula (base 0,38+0,30·confianza frente a 0,40+0,24·confianza
+        del DCF): la tabla de la tesis mezclaba valores de un modelo con
+        probabilidades de otro y el esperado no cuadraba con su propia
+        tabla (UBER 2026-12-15: 40,08/132,25/330,73 al 28/53/19 % dan
+        144,16, pero el esperado publicado era 160,54). Ahora se leen de
+        la traza de la valoración y solo se persisten si Σ p·valor
+        reproduce el esperado; el modelo a largo plazo solo entra si
+        también cuadra (p. ej. valoración derivada de él). Sin cuadre,
+        None honesto («pendiente»), nunca una mezcla.
+        """
+        from app.valuation.scenario_model import probabilities_foot_to_expected
+
+        valuation = valuation or {}
+        trace = valuation.get("trace") or {}
+        candidates: list[dict] = []
+
+        def _add(raw: object) -> None:
+            if isinstance(raw, dict):
+                probabilities = {
+                    name: raw.get(name) for name in ("bear", "base", "bull")
+                }
+                if all(isinstance(p, (int, float)) and not isinstance(p, bool)
+                       for p in probabilities.values()):
+                    candidates.append(probabilities)
+
+        _add(valuation.get("scenario_probabilities"))
+        _add(trace.get("scenario_probabilities"))
+        _add(trace.get("probabilities"))
+        _add((trace.get("reconciliation") or {}).get("scenario_probabilities"))
+        trace_scenarios = trace.get("scenarios") or {}
+        if isinstance(trace_scenarios, dict):
+            _add({
+                name: ((trace_scenarios.get(name) or {}).get("definition") or {}).get("probability")
+                if isinstance(trace_scenarios.get(name), dict) else None
+                for name in ("bear", "base", "bull")
+            })
+            _add({
+                name: (trace_scenarios.get(name) or {}).get("probability")
+                if isinstance(trace_scenarios.get(name), dict) else None
+                for name in ("bear", "base", "bull")
+            })
+        model_scenarios = (long_term_model or {}).get("scenarios") or {}
+        if isinstance(model_scenarios, dict):
+            _add({
+                name: (model_scenarios.get(name) or {}).get("probability")
+                if isinstance(model_scenarios.get(name), dict) else None
+                for name in ("bear", "base", "bull")
+            })
+        values = {name: valuation.get(f"{name}_value") for name in ("bear", "base", "bull")}
+        for probabilities in candidates:
+            total = sum(probabilities.values())
+            if total <= 0 or not 0.98 <= total <= 1.02:
+                continue
+            normalized = {name: p / total for name, p in probabilities.items()}
+            if probabilities_foot_to_expected(
+                normalized, values, valuation.get("expected_value")
+            ):
+                return normalized
+        return None
 
     @staticmethod
     def _valuation_basis(valuation: dict) -> dict | None:
@@ -3766,13 +3822,13 @@ class ThesisService:
         scenario_probabilities = (
             scenario_probabilities
             if scenario_probabilities is not None
-            else self._scenario_probabilities(long_term_model)
+            else self._scenario_probabilities(valuation, long_term_model)
         )
         probabilities_line = (
-            "Probabilidades (modelo): "
+            "Probabilidades (motor de valoración): "
             + " · ".join(f"{name} {percent_es(prob, 0)}" for name, prob in scenario_probabilities.items())
             if scenario_probabilities
-            else "Probabilidades: pendiente (el modelo no las ha persistido)."
+            else "Probabilidades: pendiente (el motor no las ha persistido o no cuadran con el valor esperado)."
         )
         pendings_section = self._pendings_markdown(valuation, long_term_model, sources, fact_sources)
         provenance_section = self._provenance_markdown(build_inputs_provenance(long_term_model))

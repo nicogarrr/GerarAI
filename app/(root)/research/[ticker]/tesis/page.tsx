@@ -27,7 +27,7 @@ import { thesisMoney } from '@/lib/research/thesis-number-format';
 import { cleanThesisText } from '@/lib/research/thesis-text';
 import { readingSections } from '@/lib/research/thesis-reading-sections';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
-import { displayProbabilitiesPercent } from '@/lib/research/scenario-probabilities';
+import { displayProbabilitiesPercent, probabilitiesFootToExpected } from '@/lib/research/scenario-probabilities';
 import { isValidCurrencyCode } from '@/lib/format';
 import PrintButton from '@/components/research/PrintButton';
 import ThesisShareButton from '@/components/research/ThesisShareButton';
@@ -318,12 +318,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   // probabilidades: sin ellas seria un «N/D» triple que aparenta un dato
   // que no existe (regla de veracidad: no inventar ni insinuar datos).
   // Enteros que suman 100 exacto (mayor resto), no 13+64+24=101.
-  const displayProbabilities = displayProbabilitiesPercent(published?.scenario_probabilities);
-  const hasProbabilities = published
-    ? [published.scenario_probabilities?.bear,
-       published.scenario_probabilities?.base,
-       published.scenario_probabilities?.bull].some((p) => typeof p === 'number')
-    : false;
+  const rawProbabilities = published?.scenario_probabilities;
   // La base por acción puede ser ordinaria o ADR: se muestran los valores
   // listados persistidos y se etiqueta la base. Nunca se multiplica en cliente.
   const scenarioDisplay = published
@@ -338,6 +333,17 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
         locale,
       )
     : null;
+  // Solo probabilidades que cuadran con valores y esperado de ESTA tabla:
+  // las de otro modelo (UBER: ponderaban 144,16 frente a 160,54) se omiten
+  // y la columna no se pinta hasta regenerar la tesis.
+  const probabilities = scenarioDisplay && probabilitiesFootToExpected(
+    rawProbabilities, scenarioDisplay.values, scenarioDisplay.values.expected,
+  ) ? rawProbabilities : undefined;
+  const displayProbabilities = displayProbabilitiesPercent(probabilities);
+  const hasProbabilities = probabilities
+    ? [probabilities.bear, probabilities.base, probabilities.bull]
+        .some((p) => typeof p === 'number')
+    : false;
   const displayedCurrency =
     typeof (published?.valuation_basis as Record<string, unknown> | null | undefined)?.value_currency === 'string'
       ? ((published?.valuation_basis as Record<string, unknown>).value_currency as string)
@@ -538,9 +544,9 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                   </thead>
                   <tbody className="text-gray-200">
                     {([
-                      [t('research.thesisDoc.bear'), scenarioDisplay?.values.bear, displayProbabilities ? displayProbabilities.bear / 100 : published.scenario_probabilities?.bear],
-                      [t('research.thesisDoc.base'), scenarioDisplay?.values.base, displayProbabilities ? displayProbabilities.base / 100 : published.scenario_probabilities?.base],
-                      [t('research.thesisDoc.bull'), scenarioDisplay?.values.bull, displayProbabilities ? displayProbabilities.bull / 100 : published.scenario_probabilities?.bull],
+                      [t('research.thesisDoc.bear'), scenarioDisplay?.values.bear, displayProbabilities ? displayProbabilities.bear / 100 : probabilities?.bear],
+                      [t('research.thesisDoc.base'), scenarioDisplay?.values.base, displayProbabilities ? displayProbabilities.base / 100 : probabilities?.base],
+                      [t('research.thesisDoc.bull'), scenarioDisplay?.values.bull, displayProbabilities ? displayProbabilities.bull / 100 : probabilities?.bull],
                     ] as const).map(([label, value, probability]) => (
                       <tr key={label} className="border-b border-gray-800/70">
                         <th scope="row" className="py-2 pr-4 text-left font-normal text-gray-400">{label}</th>
