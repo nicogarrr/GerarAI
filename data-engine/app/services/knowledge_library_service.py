@@ -540,6 +540,7 @@ class KnowledgeLibraryService:
         visibility: str = "tenant_private",
         price_cents: int | None = None,
         reject_duplicate: bool = False,
+        queue_verified_index: bool = False,
     ) -> dict[str, Any]:
         normalized_ticker = normalize_knowledge_ticker(ticker)
         if not content:
@@ -720,6 +721,7 @@ class KnowledgeLibraryService:
                 "format": extension.lstrip("."),
             },
         }
+        withdrawn: list[int] = []
         if predecessor_id is not None:
             previous = db.scalar(
                 select(KnowledgeDocument).where(
@@ -738,6 +740,10 @@ class KnowledgeLibraryService:
                 })
                 prev_meta["upload"] = prev_upload
                 previous.metadata_ = prev_meta
+                if queue_verified_index:
+                    from app.services.knowledge_rag.withdrawal import detach_document
+
+                    withdrawn = detach_document(db, previous)
 
         chunks = self.parser._chunk_blocks(
             parsed.blocks,
@@ -787,7 +793,16 @@ class KnowledgeLibraryService:
             _sync_community_publication(
                 db, document, visibility=visibility, price_cents=price_cents,
                 predecessor_id=predecessor_id)
+        document_id = document.id
         db.commit()
+        if withdrawn:
+            from app.services.knowledge_rag.withdrawal import purge_vectors
+
+            purge_vectors(tenant_id, withdrawn)
+        if queue_verified_index:
+            from app.services.knowledge_rag.library_index import queue_library_document
+
+            queue_library_document(db, document_id)
         db.refresh(document)
         vector_index = {"status": "disabled", "chunks_indexed": 0}
         if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
@@ -2211,6 +2226,9 @@ class KnowledgeLibraryService:
             ))
         db.commit()
         db.refresh(document)
+        from app.services.knowledge_rag.library_index import queue_library_document
+
+        queue_library_document(db, document.id)
         vector_index = {"status": "disabled", "chunks_indexed": 0}
         if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
             from app.services.rag import RAGIndex
@@ -2281,6 +2299,10 @@ class KnowledgeLibraryService:
             .order_by(KnowledgeChunk.chunk_index)
             .execution_options(include_all_tenants=True)
         ).all()
+        from app.services.knowledge_rag.library_index import queue_library_document
+        from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+
+        withdrawn = detach_document(db, document)
         db.execute(delete(KnowledgeChunk).where(KnowledgeChunk.knowledge_document_id == document.id))
         for chunk in chunks:
             db.add(KnowledgeChunk(
@@ -2323,6 +2345,8 @@ class KnowledgeLibraryService:
         document.title = source.title
         document.ticker = source.ticker
         db.commit()
+        purge_vectors(session_tenant_id(db), withdrawn)
+        queue_library_document(db, document.id)
         if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") == "1":
             from app.services.rag import RAGIndex
 

@@ -379,3 +379,41 @@ def test_correcciones_viajan_al_adoptar_desde_biblioteca():
         again = KnowledgeLibraryService().adopt_document(db, doc_id, fork=True)
         assert again["status"] == "already_forked"
         assert again["knowledge_document_id"] == forked["knowledge_document_id"]
+
+
+def test_library_adopt_fork_and_sync_enqueue_distinct_private_v2_sources(monkeypatch):
+    from app.core.config import Settings
+    from app.models.knowledge_rag import KnowledgeRagSource
+    from app.services.knowledge_rag import runtime
+    from app.workers.knowledge_rag_actors import ingest_knowledge_source
+
+    settings = Settings(_env_file=None, knowledge_rag_enabled=True)
+    monkeypatch.setattr(runtime, "get_settings", lambda: settings)
+    sent = []
+    monkeypatch.setattr(ingest_knowledge_source, "send", lambda sid, **kwargs: sent.append((sid, kwargs)))
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_INGEST", "0")
+    engine, author_id, reader_id = _engine_with_tenants()
+    title = f"Tesis ACME {uuid4().hex}"
+    with Session(engine) as db:
+        v1 = _ingest(db, author_id, title=title, text="Rendimiento de mercado inferior al coste de capital.", visibility="community")
+    with Session(engine, info={"tenant_id": reader_id, "user_id": "lector"}) as db:
+        service = KnowledgeLibraryService()
+        adopted = service.adopt_document(db, v1["knowledge_document_id"])
+        forked = service.adopt_document(db, v1["knowledge_document_id"], fork=True)
+        assert len(sent) == 2
+        old_id, fork_id = [sid for sid, _ in sent]
+        copy = db.get(KnowledgeRagSource, old_id)
+        fork = db.get(KnowledgeRagSource, fork_id)
+        assert copy is not None and fork is not None
+        assert copy.rights == fork.rights == "private_use"
+        assert copy.source_uri == f"legacy://knowledge/{adopted['knowledge_document_id']}"
+        assert fork.source_uri == f"legacy://knowledge/{forked['knowledge_document_id']}"
+    with Session(engine) as db:
+        _ingest(db, author_id, title=title, text="Rendimiento de mercado superior al coste de capital tras la revisión.")
+    with Session(engine, info={"tenant_id": reader_id, "user_id": "lector"}) as db:
+        document = db.get(KnowledgeDocument, adopted["knowledge_document_id"])
+        assert document is not None
+        assert KnowledgeLibraryService().sync_subscription(db, document)["status"] == "synced"
+        assert len(sent) == 3 and db.get(KnowledgeRagSource, old_id) is None
+        assert db.get(KnowledgeRagSource, fork_id) is not None
+        assert all(kwargs["tenant_id"] == reader_id for _, kwargs in sent)

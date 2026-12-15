@@ -28,6 +28,7 @@ from typing import Any
 from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.core.tenancy import session_tenant_id
 from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
 from app.models.community_thesis import (
     CommunityThesisAdoption,
@@ -54,6 +55,7 @@ from app.services.knowledge_library_service import (
     normalize_knowledge_ticker,
     paid_theses_enabled,
 )
+from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
 
 _PER_METRIC_NAMES = ("pe_ratio", "per", "price_earnings", "price_to_earnings", "pe_ttm")
 _PRIVATE_NEWS_SOURCES = ("seed", "manual", "test", "dummy", "placeholder")
@@ -215,7 +217,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
 
 
 def _sync_document_visibility(db: Session, document_id: int, visibility: str,
-                              price_cents: int | None = None) -> None:
+                              price_cents: int | None = None, *, previously_public: bool = False) -> list[int]:
     """La visibilidad de la publicación manda también en Biblioteca.
 
     Sin esto, una tesis de pago (o privada) cuyo documento quedó
@@ -225,8 +227,10 @@ def _sync_document_visibility(db: Session, document_id: int, visibility: str,
     document = db.get(KnowledgeDocument, document_id,
                       execution_options={"include_all_tenants": True})
     if document is None:
-        return
+        return []
     meta = dict(document.metadata_ or {})
+    was_shared = previously_public or meta.get("visibility") == "community" or meta.get("public") is True
+    withdrawn = detach_document(db, document) if visibility != "public" and was_shared else []
     if visibility == "public":
         meta["visibility"] = "community"
         meta["public"] = True
@@ -246,6 +250,7 @@ def _sync_document_visibility(db: Session, document_id: int, visibility: str,
         "status": "preparado_sin_cobro" if visibility == "paid" else "gratis",
     }
     document.metadata_ = meta
+    return withdrawn
 
 
 def _reindex_copy(db: Session, document_id: int | None) -> None:
@@ -256,7 +261,12 @@ def _reindex_copy(db: Session, document_id: int | None) -> None:
     Best-effort: un fallo de Qdrant no rompe adoptar; el backfill
     ``--missing-only`` lo repara.
     """
-    if not document_id or os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") != "1":
+    if not document_id:
+        return
+    from app.services.knowledge_rag.library_index import queue_library_document
+
+    queue_library_document(db, document_id)
+    if os.getenv("CAVAAI_ENABLE_VECTOR_INGEST") != "1":
         return
     tenant_id = db.info.get("tenant_id")
     document = db.get(KnowledgeDocument, document_id)
@@ -470,12 +480,14 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         existing.title = title.strip()[:400]
         existing.ticker = normalized_ticker
         existing.summary = (summary or "").strip()[:2000]
+        previously_public = existing.visibility == "public"
         existing.visibility, existing.price_cents = vis, price
         existing.author_username = username or existing.author_username
         if vis != "private" and existing.published_at is None:
             existing.published_at = datetime.now(UTC)
-        _sync_document_visibility(db, document_id, vis, price)
+        withdrawn = _sync_document_visibility(db, document_id, vis, price, previously_public=previously_public)
         db.commit()
+        purge_vectors(tenant_id, withdrawn)
         db.refresh(existing)
         return _serialize(db, existing, tenant_id, user_id, full=True)
     pub = CommunityThesisPublication(
@@ -486,8 +498,9 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
         published_at=datetime.now(UTC) if vis != "private" else None,
     )
     db.add(pub)
-    _sync_document_visibility(db, document_id, vis, price)
+    withdrawn = _sync_document_visibility(db, document_id, vis, price)
     db.commit()
+    purge_vectors(tenant_id, withdrawn)
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
 
@@ -503,14 +516,16 @@ def update_visibility(db: Session, publication_id: int, *, visibility: str,
     except ValueError as exc:
         raise CommunityThesisError(422, str(exc)) from exc
     _require_username(username or pub.author_username, vis)
+    previously_public = pub.visibility == "public"
     pub.visibility, pub.price_cents = vis, price
     pub.author_username = username or pub.author_username
     if summary is not None:
         pub.summary = summary.strip()[:2000]
     if vis != "private" and pub.published_at is None:
         pub.published_at = datetime.now(UTC)
-    _sync_document_visibility(db, pub.document_id, vis, price)
+    withdrawn = _sync_document_visibility(db, pub.document_id, vis, price, previously_public=previously_public)
     db.commit()
+    purge_vectors(tenant_id, withdrawn)
     db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
 
@@ -556,7 +571,7 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
         # La ventana de noticias que invalidan arranca en esta versión.
         if pub.visibility != "private":
             pub.published_at = datetime.now(UTC)
-        _sync_document_visibility(db, pub.document_id, pub.visibility, pub.price_cents)
+        withdrawn = _sync_document_visibility(db, pub.document_id, pub.visibility, pub.price_cents)
         # La versión anterior deja de compartirse: si era pública quedaba
         # community en Biblioteca y se leía gratis aunque la tesis pasara
         # luego a privada o de pago. Solo si ninguna otra publicación la usa.
@@ -566,8 +581,11 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
                 CommunityThesisPublication.id != pub.id,
             ).execution_options(include_all_tenants=True))
         if still_used is None:
-            _sync_document_visibility(db, previous_document_id, "private")
+            withdrawn.extend(_sync_document_visibility(
+                db, previous_document_id, "private", previously_public=pub.visibility == "public",
+            ))
         db.commit()
+        purge_vectors(tenant_id, withdrawn)
         db.refresh(pub)
     return _serialize(db, pub, tenant_id, user_id, full=True)
 
@@ -609,9 +627,14 @@ def _copy_into_my_library(db: Session, pub: CommunityThesisPublication,
         )
         db.add(adoption)
         db.flush()
+    from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+
     copy = None
+    withdrawn = []
     if adoption.copied_document_id:
         copy = db.get(KnowledgeDocument, adoption.copied_document_id)
+    if copy is not None:
+        withdrawn = detach_document(db, copy)
     if copy is None:
         copy = KnowledgeDocument(
             title=pub.title, author=pub.author_username,
@@ -659,6 +682,7 @@ def _copy_into_my_library(db: Session, pub: CommunityThesisPublication,
     adoption.adopted_version = pub.version
     adoption.last_synced_at = datetime.now(UTC)
     db.commit()
+    purge_vectors(session_tenant_id(db), withdrawn)
     db.refresh(adoption)
     _reindex_copy(db, adoption.copied_document_id)
     return adoption
@@ -700,15 +724,21 @@ def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     adoption = _my_adoption(db, publication_id, tenant_id, user_id)
     if adoption is None:
         return {"adopted": False}
+    from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
+
+    withdrawn = []
     if adoption.copied_document_id:
+        copy = db.get(KnowledgeDocument, adoption.copied_document_id)
+        if copy is not None:
+            withdrawn = detach_document(db, copy)
         _delete_copy_points(db, tenant_id, adoption.copied_document_id)
         db.execute(delete(KnowledgeChunk).where(
             KnowledgeChunk.knowledge_document_id == adoption.copied_document_id))
-        copy = db.get(KnowledgeDocument, adoption.copied_document_id)
         if copy is not None:
             db.delete(copy)
     db.delete(adoption)
     db.commit()
+    purge_vectors(tenant_id, withdrawn)
     return {"adopted": False}
 
 
