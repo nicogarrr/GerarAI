@@ -23,6 +23,7 @@ import hashlib
 import hmac
 import logging
 import math
+import re
 import threading
 import time
 import uuid
@@ -87,6 +88,10 @@ EXPENSIVE_PATH_SUFFIXES = (
     "/dispatch",
 )
 
+_COMMUNITY_PROCESSING_PATH = re.compile(
+    r"/api/community-theses/(?:upload|[0-9]+/(?:version|fork|adopt|sync|corrections/check))"
+)
+
 EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
 
 
@@ -117,10 +122,12 @@ def _now() -> float:
     return time.time()
 
 
-def _tier_for(path: str) -> str:
+def _tier_for(path: str, method: str | None = None) -> str:
     """Tier del bucket: expensive y market cuentan aparte del estandar para
     que las rafagas de lecturas de mercado (una llamada por ticker) no
     estrangulen el resto de la navegacion, ni al reves."""
+    if method == "POST" and _COMMUNITY_PROCESSING_PATH.fullmatch(path.rstrip("/")):
+        return "community_processing"
     if any(marker in path for marker in EXPENSIVE_PATH_MARKERS):
         return "expensive"
     if path.rstrip("/").endswith(EXPENSIVE_PATH_SUFFIXES):
@@ -145,9 +152,9 @@ def is_news_translation_path(path: str) -> bool:
     )
 
 
-def _limit_for(settings, path: str) -> int:
-    tier = _tier_for(path)
-    if tier == "expensive":
+def _limit_for(settings, path: str, method: str | None = None) -> int:
+    tier = _tier_for(path, method)
+    if tier in {"expensive", "community_processing"}:
         limit = settings.rate_limit_expensive_requests_per_minute
     elif tier == "market":
         limit = getattr(
@@ -250,10 +257,11 @@ async def enforce_rate_limit(
     ):
         return
 
-    limit = _limit_for(settings, request.url.path)
+    tier = _tier_for(request.url.path, request.method)
+    limit = _limit_for(settings, request.url.path, request.method)
     identity = _rate_limit_identity(principal, request)
     digest = hashlib.sha256(
-        f"{identity}:{_tier_for(request.url.path)}".encode()
+        f"{identity}:{tier}".encode()
     ).hexdigest()
     key = f"cavaai:rate:{digest}"
     use_redis = not settings.is_local_environment
@@ -262,9 +270,8 @@ async def enforce_rate_limit(
     # escritura o una lectura cara (LLM, fan-out externo, refresh) sigue
     # fallando cerrado con 503, porque sin Redis no hay contador global
     # que proteja la cuota compartida ni el cambio de estado.
-    tier = _tier_for(request.url.path)
     degrade_to_local = (not settings.is_production) or (
-        request.method in {"GET", "HEAD"} and tier != "expensive"
+        request.method in {"GET", "HEAD"} and tier not in {"expensive", "community_processing"}
     )
     try:
         count, retry_after = await _record_hit(
@@ -286,7 +293,7 @@ async def enforce_rate_limit(
             request.method,
             request.url.path,
             ticker_from_path(request.url.path) or "-",
-            _tier_for(request.url.path),
+            tier,
             exc_summary(exc),
         )
         raise HTTPException(
@@ -301,9 +308,8 @@ async def enforce_rate_limit(
         )
     response.headers["X-RateLimit-Limit"] = str(limit)
     response.headers["X-RateLimit-Remaining"] = str(max(0, limit - count))
-    _tier = _tier_for(request.url.path)
     if (
-        _tier == "expensive"
+        tier == "expensive"
         and settings.new_account_quota_enabled
         # Generar tesis ya tiene su propio cupo (2/dia), mas estricto.
         and "/thesis/generate" not in request.url.path
