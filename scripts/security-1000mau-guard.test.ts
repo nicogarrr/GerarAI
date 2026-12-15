@@ -33,6 +33,9 @@ test('verify-totp y verify-backup-code tienen cupo estricto propio', () => {
     assert.deepEqual(rules?.['/sign-in/username'], { window: 10, max: 3 });
     // Sin regla propia para /sign-in/email: la integrada es más estricta.
     assert.equal(rules?.['/sign-in/email'], undefined);
+    // Alta acotada: cada signup crea cuenta pending y correo de aprobación;
+    // no puede heredar el cupo general de 100/min.
+    assert.deepEqual(rules?.['/sign-up/email'], { window: 60, max: 5 });
 });
 
 test('la política de sesión es explícita y la revocación es inmediata', () => {

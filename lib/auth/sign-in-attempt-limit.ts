@@ -1,6 +1,6 @@
 /**
  * Freno por CUENTA al credential stuffing (decisión de main/Nico): además del
- * límite por IP, /sign-in/email admite como mucho 10 intentos por email
+ * límite por IP, el acceso (email o username) admite como mucho 10 intentos por identificador
  * normalizado en una ventana deslizante de 15 minutos. Ventana corta, sin
  * bloqueo permanente: un atacante puede molestar a la víctima 15 min, no
  * bloquearla para siempre.
@@ -28,7 +28,15 @@ export function normalizeSignInEmail(email: unknown): string | null {
 
 /**
  * Registra un intento y devuelve true si DEBE rechazarse (429): ya hubo
- * MAX_ATTEMPTS en la ventana. El intento actual también cuenta.
+ * MAX_ATTEMPTS en la ventana.
+ *
+ * Un intento RECHAZADO no se registra. Antes sí: con IPs rotando (el límite
+ * por IP no frena a un atacante distribuido) el array de una víctima crecía
+ * sin cota durante 15 min —memoria del proceso a merced del atacante— y cada
+ * rechazo empujaba la ventana, así que seguir golpeando mantenía a la
+ * víctima bloqueada indefinidamente. Sin registrar rechazos el cupo sigue
+ * siendo el mismo (10 intentos admitidos por ventana) y el bloqueo caduca
+ * solo aunque el ataque continúe.
  */
 export function signInEmailLimited(email: string, now = Date.now()): boolean {
     // Limpieza acotada: sin ella un atacante con emails inventados infla el Map.
@@ -45,8 +53,13 @@ export function signInEmailLimited(email: string, now = Date.now()): boolean {
         }
     }
     const stamps = (attempts.get(email) ?? []).filter((t) => t > now - WINDOW_MS);
-    const limited = stamps.length >= MAX_ATTEMPTS;
+    if (stamps.length >= MAX_ATTEMPTS) {
+        // Rechazado: no se anota (ver cabecera). Se guarda la lista podada
+        // para que la entrada no conserve marcas ya caducadas.
+        attempts.set(email, stamps);
+        return true;
+    }
     stamps.push(now);
     attempts.set(email, stamps);
-    return limited;
+    return false;
 }

@@ -47,6 +47,8 @@ function mockDbWithUser(doc: unknown) {
 }
 
 beforeEach(() => {
+    // Sin rate limit por IP: estos tests miden el hook, no la regla 3/10 s.
+    delete process.env.AUTH_RATE_LIMIT_ENABLED;
     resetSignInEmailAttempts();
     records = { user: [], session: [], account: [], verification: [], rateLimit: [], twoFactor: [] };
     auth = createAuthInstance(memoryAdapter(records));
@@ -78,6 +80,69 @@ describe('lote 17: estado de cuenta en /sign-in/email (hook before)', () => {
         mockDbWithUser(null);
         const res = await post('/sign-in/email', { email: input.email, password: input.password });
         expect(res.status).toBe(401);
+    });
+});
+
+describe('gate de aprobacion tambien en /sign-in/username', () => {
+    // El plugin username expone /sign-in/username en /api/auth aunque la UI
+    // solo pida email: sin el mismo hook, una cuenta pending con username
+    // elegido en el alta obtenia sesion por esa puerta.
+    function mockDbCapturing(doc: unknown) {
+        const queries: Array<Record<string, unknown>> = [];
+        mocks.connect.mockResolvedValue({
+            connection: {
+                db: {
+                    collection: () => ({
+                        findOne: async (query: Record<string, unknown>) => {
+                            queries.push(query);
+                            return doc;
+                        },
+                    }),
+                },
+            },
+        });
+        return queries;
+    }
+
+    it('cuenta pending por username: 403 ACCOUNT_PENDING y sin sesion', async () => {
+        const queries = mockDbCapturing({ accountStatus: 'pending' });
+        const res = await post('/sign-in/username', { username: '  Lote17User ', password: input.password });
+        expect(res.status).toBe(403);
+        expect((await res.json()).code).toBe('ACCOUNT_PENDING');
+        // Busca por username normalizado, no por email.
+        expect(queries).toEqual([{ username: 'lote17user' }]);
+        expect(records.session).toHaveLength(0);
+    });
+
+    it('cuenta rejected por username: 403 ACCOUNT_REJECTED', async () => {
+        mockDbCapturing({ accountStatus: 'rejected' });
+        const res = await post('/sign-in/username', { username: 'lote17user', password: input.password });
+        expect(res.status).toBe(403);
+        expect((await res.json()).code).toBe('ACCOUNT_REJECTED');
+        expect(records.session).toHaveLength(0);
+    });
+
+    it('cuenta aprobada por username: el gate deja pasar (401 de credenciales sin usuario)', async () => {
+        mockDbCapturing({ accountStatus: 'approved' });
+        const res = await post('/sign-in/username', { username: 'lote17user', password: input.password });
+        expect(res.status).toBe(401);
+    });
+
+    it('username no-string (operador): no rompe el hook ni consulta por objeto', async () => {
+        const queries = mockDbCapturing({ accountStatus: 'pending' });
+        const res = await post('/sign-in/username', { username: { $ne: null }, password: input.password });
+        expect(res.status).not.toBe(403);
+        expect(queries).toHaveLength(0);
+    });
+
+    it('freno por cuenta tambien por username: el intento 11 recibe 429', async () => {
+        mockDbCapturing({ accountStatus: 'approved' });
+        const statuses: number[] = [];
+        for (let i = 0; i < 11; i += 1) {
+            statuses.push((await post('/sign-in/username', { username: 'victima_user', password: `intento-${i}` })).status);
+        }
+        expect(statuses.slice(0, 10)).toEqual(Array(10).fill(401));
+        expect(statuses[10]).toBe(429);
     });
 });
 
