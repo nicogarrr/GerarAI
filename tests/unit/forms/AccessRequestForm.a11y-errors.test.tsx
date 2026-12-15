@@ -7,15 +7,17 @@ vi.mock('@/lib/actions/access-request.actions', () => ({ requestAccess }));
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { LocaleProvider } from '@/lib/i18n/client';
 
-function submit() {
+function submit({ withOutsideLink = false, focusEmail = false }: { withOutsideLink?: boolean; focusEmail?: boolean } = {}) {
     render(
         <LocaleProvider locale="es">
             <AccessRequestForm />
+            {withOutsideLink ? <a href="/metodologia">Ver metodología</a> : null}
         </LocaleProvider>,
     );
     fireEvent.change(screen.getByLabelText('Nombre'), { target: { value: 'Nico' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'nico@example' } });
     fireEvent.click(screen.getByLabelText(/Términos de uso/));
+    if (focusEmail) screen.getByLabelText('Email').focus();
     fireEvent.submit(screen.getByRole('form', { name: 'Pedir acceso a GerarAI' }));
 }
 
@@ -72,5 +74,30 @@ describe('AccessRequestForm: errores de campo accesibles', () => {
         requestAccess.mockResolvedValueOnce({ ok: true, message: 'Solicitud recibida.' });
         fireEvent.submit(screen.getByRole('form', { name: 'Pedir acceso a GerarAI' }));
         expect(await screen.findByRole('status')).toHaveTextContent('Solicitud recibida.');
+    });
+});
+
+
+describe('AccessRequestForm: foco al confirmar la solicitud', () => {
+    beforeEach(() => requestAccess.mockReset());
+
+    it('tras desaparecer el campo enfocado, enfoca el estado de éxito', async () => {
+        requestAccess.mockResolvedValueOnce({ ok: true, message: 'Solicitud recibida.' });
+        submit({ focusEmail: true });
+        const status = await screen.findByRole('status');
+        expect(status).toHaveTextContent('Solicitud recibida.');
+        await waitFor(() => expect(status).toHaveFocus());
+        expect(status).toHaveAttribute('tabindex', '-1');
+    });
+
+    it('no roba el foco si la persona salió del formulario mientras esperaba', async () => {
+        let resolve!: (result: { ok: true; message: string }) => void;
+        requestAccess.mockReturnValueOnce(new Promise((done) => { resolve = done; }));
+        submit({ withOutsideLink: true, focusEmail: true });
+        const elsewhere = screen.getByRole('link', { name: 'Ver metodología' });
+        elsewhere.focus();
+        resolve({ ok: true, message: 'Solicitud recibida.' });
+        expect(await screen.findByRole('status')).toBeInTheDocument();
+        expect(elsewhere).toHaveFocus();
     });
 });

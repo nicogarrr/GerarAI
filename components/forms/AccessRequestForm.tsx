@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { requestAccess } from '@/lib/actions/access-request.actions';
 import { ACCESS_REQUEST_LIMITS } from '@/lib/access-request';
@@ -24,6 +24,11 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
     const [done, setDone] = useState<string | null>(null);
     const [error, setError] = useState<{ message: string; field?: string } | null>(null);
     const [accepted, setAccepted] = useState(false);
+    const confirmationRef = useRef<HTMLDivElement>(null);
+    const focusConfirmation = useRef(false);
+    useEffect(() => {
+        if (done && focusConfirmation.current) confirmationRef.current?.focus();
+    }, [done]);
     // Un error de campo lleva el foco al campo (el aviso queda enlazado con aria-describedby).
     useEffect(() => {
         const id = error?.field ? FIELD_IDS[error.field] : undefined;
@@ -36,7 +41,8 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
             setError({ message: t('auth.accessRequest.termsRequired') });
             return;
         }
-        const form = new FormData(event.currentTarget);
+        const formElement = event.currentTarget;
+        const form = new FormData(formElement);
         const note = String(form.get('note') ?? '');
         const plan = showPlanSelect ? String(form.get('plan') ?? defaultPlan) : null;
         const planLabel =
@@ -63,8 +69,15 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
                 note: noteWithPlan,
                 honeypot: form.get('website'),
             });
-            if (result.ok) setDone(result.message);
-            else setError({ message: result.message, field: result.field });
+            if (result.ok) {
+                // El formulario desaparece al confirmar. Devuelve un destino al
+                // foco, salvo si la persona ya se movió a otro control visible.
+                const active = document.activeElement;
+                focusConfirmation.current = !active || active === document.body || formElement.contains(active);
+                setDone(result.message);
+            } else {
+                setError({ message: result.message, field: result.field });
+            }
         } catch {
             setError({ message: t('auth.accessRequest.sendError') });
         } finally {
@@ -74,7 +87,7 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
 
     if (done) {
         return (
-            <div role="status" className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-4 text-sm leading-6 text-teal-100">
+            <div ref={confirmationRef} role="status" tabIndex={-1} className="rounded-lg border border-teal-900/60 bg-teal-950/20 p-4 text-sm leading-6 text-teal-100">
                 {done}
             </div>
         );
