@@ -438,7 +438,7 @@ PROVIDER_INVENTORY += (
         key="gdelt", name="GDELT Project",
         area="noticias", provides="Noticias globales (DOC 2.0) para universo y macro",
         quota_limit="sin clave; 429 por IP (throttling): se honra Retry-After, máx. 2 reintentos",
-        cadence_ttl="universo 6 h (~3 h/tenant con pacing); macro 1 h (13 consultas/tenant)",
+        cadence_ttl="seguidas 2 h y macro 6 h a goteo (sin barrido de universo: 429 casi siempre); cache entre tenants",
         fallback="Yahoo Finance RSS + Google News RSS (carril por ticker: GDELT "
         "devuelve 429 en la mayoría de las consultas)",
         fallback_automatic=True,
