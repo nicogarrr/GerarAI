@@ -1,3 +1,5 @@
+import Link from 'next/link';
+
 import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
@@ -11,6 +13,7 @@ import {
   checkCommunityThesisCorrections,
   checkoutCommunityThesis,
   getCommunityTheses,
+  getCommunityThesisDetail,
   syncCommunityThesis,
   unadoptCommunityThesis,
   updateCommunityThesisVisibility,
@@ -29,9 +32,12 @@ const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg borde
  * ajenas en tu Cerebro personal, con sus actualizaciones y correcciones
  * citadas al sincronizar.
  */
-export async function CommunityTheses({ query = '' }: { query?: string }) {
-  const [t, theses, notifications] = await Promise.all([
+export async function CommunityTheses(
+  { query = '', selectedId }: { query?: string; selectedId?: number },
+) {
+  const [t, theses, notifications, selected] = await Promise.all([
     getT(), getCommunityTheses(query), getCommunityNotifications(),
+    selectedId ? getCommunityThesisDetail(selectedId) : Promise.resolve(null),
   ]);
   const commentsByThesis = new Map<number, Awaited<ReturnType<typeof getCommunityThesisComments>>>();
   if (theses) {
@@ -224,6 +230,74 @@ export async function CommunityTheses({ query = '' }: { query?: string }) {
                   </MutationForm>
                 ) : null}
               </div>
+
+              {thesis.can_read_full ? (
+                <p className="mt-3">
+                  <Link
+                    className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                    href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${thesis.id}#community-theses-title`}
+                  >
+                    {t('research.fichaReadFullThesis')}
+                  </Link>
+                </p>
+              ) : null}
+
+              {selected && selected.id === thesis.id && selected.can_read_full ? (
+                <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
+                  {selected.corrections.length > 0 ? (
+                    <div className="mb-4 rounded-lg border border-amber-500/30 p-3">
+                      <h4 className="text-sm font-semibold text-amber-200">
+                        {t('research.communityTheses.corrections', { count: selected.corrections.length })}
+                      </h4>
+                      <ul className="mt-2 grid gap-3 text-sm text-gray-300">
+                        {selected.corrections.map((correction) => {
+                          const url = correction.citation.news_url;
+                          const safeUrl = url && /^https?:\/\//i.test(url) ? url : null;
+                          return (
+                            <li key={correction.id}>
+                              <p>{correction.correction}</p>
+                              {correction.claim_excerpt ? (
+                                <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400">
+                                  {correction.claim_excerpt}
+                                </blockquote>
+                              ) : null}
+                              <p className="mt-1 text-gray-400">
+                                {correction.citation.news_title ? (
+                                  safeUrl ? (
+                                    <a className="text-teal-300 underline" href={safeUrl} rel="noreferrer" target="_blank">
+                                      {correction.citation.news_title}
+                                    </a>
+                                  ) : correction.citation.news_title
+                                ) : null}
+                                {correction.citation.news_source ? ` · ${correction.citation.news_source}` : ''}
+                                {correction.citation.news_date ? ` · ${correction.citation.news_date.slice(0, 10)}` : ''}
+                                {correction.citation.actual_per != null
+                                  ? ` · PER ${correction.citation.claimed_per ?? ''} → ${correction.citation.actual_per.toFixed(1)}`
+                                  : ''}
+                                {correction.citation.updated_at ? ` · ${correction.citation.updated_at.slice(0, 10)}` : ''}
+                                {correction.citation.page_number ? ` · p. ${correction.citation.page_number}` : ''}
+                              </p>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ) : null}
+                  <div className="grid gap-3 text-sm leading-6 text-gray-200">
+                    {selected.chunks.map((chunk) => (
+                      <div key={chunk.chunk_index}>
+                        {chunk.section_title ? (
+                          <h4 className="font-semibold text-gray-100">{chunk.section_title}</h4>
+                        ) : null}
+                        <p className="whitespace-pre-wrap">{chunk.content}</p>
+                        {chunk.page_number ? (
+                          <p className="text-xs text-gray-500">p. {chunk.page_number}</p>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                </article>
+              ) : null}
 
               <div className="mt-4 border-t border-gray-800 pt-3">
                 <h4 className="text-sm font-semibold text-gray-200">
