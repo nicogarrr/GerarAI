@@ -127,7 +127,7 @@ export default async function DiscoverMarketBlock() {
                     <h2 id="discover-market-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}<InfoTip label={t('discover.market.title')}><p>{t('home.market.note')}</p></InfoTip></h2>
                     <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
                 </div>
-                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/screener">
+                <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/mercados">
                     {t('discover.market.open')}
                 </Link>
             </div>
