@@ -42,16 +42,16 @@ describe('Cuellos de botella en inglés: textos del backend sin castellano', () 
         for (const channel of channels) {
           const text = template.replace('{who}', who).replace('{EXPOSURES[exposure]}', exposure).replace('{CHANNELS[channel]}', channel);
           const en = bottleneckReasoningText(text, 'en');
-          expect(en, text).toMatch(/^Model hypothesis, not a fact: /);
+          expect(en, text).not.toMatch(/Hipótesis|Se infiere/);
           expect(en.replace(who, ''), text).not.toMatch(SPANISH);
           // En español se retira «del modelo» sin duplicar evidencias.
-          expect(bottleneckReasoningText(text, 'es')).toContain('Hipótesis inferida');
+          expect(bottleneckReasoningText(text, 'es')).not.toContain('Hipótesis del modelo');
           expect(bottleneckReasoningText(text, 'es')).not.toContain('del modelo');
         }
       }
     }
     expect(bottleneckReasoningText('Hipótesis del modelo, no un hecho: Una empresa aún sin identificar (N/D) podría resultar afectada por este cuello de botella porque ofrece una alternativa al recurso escaso. Se infiere de las evidencias citadas.', 'en'))
-      .toBe('Model hypothesis, not a fact: A company not yet identified (N/A) could be hurt by this bottleneck because it offers an alternative to the scarce resource. Inferred from the cited evidence.');
+      .toBe('A company not yet identified (N/A) could be hurt because it offers an alternative to the scarce resource.');
   });
 
   it('la nota antigua no duplica «a partir de evidencias»', () => {
@@ -81,7 +81,7 @@ describe('Cuellos: acentos de hipótesis guardadas sin acentuar', () => {
     expect(bottleneckReasoningText(
       'Hipotesis del modelo, no un hecho: ACME podria resultar beneficiada por este cuello de botella porque opera infraestructura o logistica ligada al cuello de botella. Se infiere de las evidencias citadas.',
       'es',
-    )).toContain('Hipótesis inferida, no un hecho: ACME podría resultar beneficiada');
+    )).toBe('ACME podría resultar beneficiada porque opera infraestructura o logística ligada al cuello de botella.');
     expect(bottleneckText('Extraccion determinista', 'es')).toBe('Extracción determinista');
   });
 });
