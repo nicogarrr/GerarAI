@@ -34,7 +34,10 @@ describe('Cartas de inversores en inglés', () => {
         expect(screen.getByRole('heading', { level: 1, name: 'Letters' })).toBeTruthy();
         expect(screen.getByText('Back to investors')).toBeTruthy();
         expect(screen.getByText('No author · 2 letters')).toBeTruthy();
-        expect(screen.getAllByText('Read')).toHaveLength(2);
+        // Un solo enlace por carta: el título abre el lector, sin «Read» duplicado.
+        expect(screen.queryByText('Read')).toBeNull();
+        expect(screen.getByRole('link', { name: 'Carta 1977' })).toHaveAttribute('href', '/inversores/cartas/1');
+        expect(screen.getByRole('link', { name: 'Otra 2001' })).toHaveAttribute('href', '/inversores/cartas/2');
         expect(screen.getByText('Original PDF')).toBeTruthy();
         expect(screen.getByText('No original PDF')).toBeTruthy();
         expect(screen.getByText(/Publication date not recorded · the title says 1977/)).toBeTruthy();

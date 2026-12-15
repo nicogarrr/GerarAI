@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import BackendOffline from '@/components/system/BackendOffline';
+import { InfoTip } from '@/components/ui/info-tip';
 import { getInvestors } from '@/lib/actions/investors.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -49,10 +50,33 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip">
             <header className="flex flex-col gap-3">
-                <h1 className="text-3xl font-semibold text-gray-100">{t('investors.hub.title')}</h1>
+                {/* Conteo junto al título y explicación tras la (i): sin esto
+                    un principiante solo veía «13F» sin saber qué es ni cuántos
+                    inversores hay (la descripción solo vivía en el meta). */}
+                <h1 className="flex items-center gap-1 text-3xl font-semibold text-gray-100">
+                    {t('investors.hub.title')}
+                    {data.investors.length > 0 ? (
+                        <span className="text-xl font-medium text-gray-400">
+                            ({formatNumber(data.investors.length, { maximumFractionDigits: 0 })})
+                        </span>
+                    ) : null}
+                    <InfoTip label={t('investors.hub.title')}><p>{t('investors.hub.description')}</p></InfoTip>
+                </h1>
             </header>
 
-            <InvestorSelector investors={data.investors} />
+            {data.investors.length === 0 ? (
+                <div className="flex flex-col items-center gap-4 rounded-2xl border border-gray-800 bg-surface-1 p-8 text-center">
+                    <p className="text-gray-300">{t('investors.hub.noneSynced')}</p>
+                    <Link
+                        className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200"
+                        href="/inversores/aprender"
+                    >
+                        {t('nav.items.aprender')}
+                    </Link>
+                </div>
+            ) : (
+                <InvestorSelector investors={data.investors} />
+            )}
 
             {noneSynced ? (
                 <div className="flex flex-col items-center gap-4 rounded-2xl border border-gray-800 bg-surface-1 p-8 text-center">
@@ -113,8 +137,7 @@ export default async function InvestorsPage({ searchParams }: PageProps) {
 
             <Pagination basePath="/inversores" page={paged.page} total={paged.total} />
 
-            <p className="text-xs text-gray-500">{t('investors.hub.photosNote')}</p>
-            <p className="text-xs text-gray-500">{t('investors.hub.sourceNote')}</p>
+            <p className="text-xs text-gray-500">{t('investors.hub.sourceNote')} {t('investors.hub.photosNote')}</p>
         </main>
     );
 }
