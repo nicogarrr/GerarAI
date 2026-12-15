@@ -3,7 +3,8 @@ import { notFound } from 'next/navigation';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const dynamic = 'force-dynamic';
@@ -33,14 +34,15 @@ const PLAN_FEATURES: Record<PlanId, TranslationKey[]> = {
 };
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Apagada no se indexa (responde 404); encendida es indexable.
+    return publicPageMetadata({
         title: t('landing.precios.metaTitle'),
         description: t('landing.precios.metaDescription'),
-        alternates: { canonical: '/precios' },
-        // Apagada no se indexa; encendida hereda el index del árbol público.
-        ...(isPricingPageEnabled() ? {} : { robots: { index: false, follow: false } }),
-    };
+        path: '/precios',
+        locale,
+        indexable: isPricingPageEnabled(),
+    });
 }
 
 export default async function PricingPage({
