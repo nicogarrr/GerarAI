@@ -9,7 +9,9 @@
     "title": "Corporate actions",
     "countOne": "{n} event",
     "count": "{n} events",
-    "scope": "{mine} in your portfolio · {total} in total"
+    "scope": "{mine} in your portfolio · {total} in total",
+    "scopeHistorical": "{visible} visible in your portfolio · {historical} historical hidden · {total} in total",
+    "countHistorical": "{visible} visible · {historical} historical hidden"
   },
   "backToTicker": "Back to {ticker}",
   "view": {
