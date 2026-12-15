@@ -1,6 +1,5 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
-import { headers } from 'next/headers';
 import {
   BookOpen,
   Calculator,
@@ -22,8 +21,7 @@ import MetodologiaToc from '@/components/landing/MetodologiaToc';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { Button } from '@/components/ui/button';
 import { getT } from '@/lib/i18n/server';
-import { readSessionWhenCookies } from '@/lib/anonymous-session';
-import { getAuth } from '@/lib/better-auth/auth';
+import { isPublicSignedIn } from '@/lib/auth/public-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,16 +40,7 @@ export default async function MetodologiaPage() {
   // Misma detección que Ayuda y el shell público: con sesión, esta página
   // no debe pedir crear cuenta ni avisar de que los enlaces exigen cuenta
   // (la cabecera ya decía «Ir a mi panel» y el cuerpo lo contradecía).
-  const browserTestBypass = process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
-  let signedIn = false;
-  if (!browserTestBypass) {
-    const requestHeaders = await headers();
-    const session = await readSessionWhenCookies(requestHeaders, async () => {
-      const auth = await getAuth().catch(() => null);
-      return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
-    });
-    signedIn = Boolean(session?.user);
-  }
+  const signedIn = await isPublicSignedIn();
 
   const sources = [
     {
@@ -520,8 +509,8 @@ export default async function MetodologiaPage() {
       </details>
 
       <section className="min-w-0 rounded-xl border border-teal-900/60 bg-teal-950/20 p-4 sm:p-5">
-        <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.cta.title')}</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-300">{t('landing.metodologia.cta.text')}</p>
+        <h2 className="text-lg font-semibold text-gray-100">{t(signedIn ? 'landing.metodologia.cta.signedInTitle' : 'landing.metodologia.cta.title')}</h2>
+        <p className="mt-2 text-sm leading-6 text-gray-300">{t(signedIn ? 'landing.metodologia.cta.signedInText' : 'landing.metodologia.cta.text')}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button asChild className="h-11">
             {signedIn ? (
