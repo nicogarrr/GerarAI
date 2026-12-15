@@ -49,10 +49,12 @@ test('shows Brier, reference and bins in Spanish, difference in points not retur
     const html=await render(payload);for(const word of ['0,1234','0,25','80','60','20 p.p.','50 % - 75 %','30','50','No es una rentabilidad'])assert.ok(html.includes(word),word);
     assert.doesNotMatch(html,/Muestra insuficiente/);
 });
-test('empty or tiny sample keeps warning and missing bins rates', async () => {
-    const html=await render({...payload,propuestas_llm:2,cerradas_con_resultado:2,muestra_insuficiente:true,aviso:'menos de 30 cerradas',brier:null,brier_referencia_sin_informacion:null,bins:[{rango:'0.00-0.50',cerradas:2,conviction_media:null,tasa_acierto:null,hueco:null,aviso:'menos de 5 cerradas: tasa N/D'}]});
-    assert.match(html,/Muestra insuficiente/);assert.match(html,/no validan la capacidad predictiva/);assert.match(html,/menos de 5 cerradas/);assert.doesNotMatch(html,/NaN|Infinity/);
-    assert.ok((html.match(/N\/D/g)??[]).length>=5);
+test('empty or tiny sample keeps warning and publishes no conviction metrics', async () => {
+    const html=await render({...payload,propuestas_llm:2,cerradas_con_resultado:2,muestra_insuficiente:true,aviso:'menos de 30 cerradas',brier:0.25,brier_referencia_sin_informacion:0.25,bins:[{rango:'0.00-0.50',cerradas:2,conviction_media:0.5,tasa_acierto:1,hueco:0.5,aviso:'menos de 5 cerradas: tasa N/D'}]});
+    assert.match(html,/Muestra insuficiente/);assert.match(html,/no validan la capacidad predictiva/);assert.doesNotMatch(html,/NaN|Infinity/);
+    // Stated conviction without matured outcomes is not evidence:
+    // no Brier, no conviction groups, no 50 % presented as a result.
+    assert.doesNotMatch(html,/Error Brier/);assert.doesNotMatch(html,/Grupos de convicción/);assert.doesNotMatch(html,/50 %/);
 });
 test('zero Brier remains a real zero, non-finite remains N/D', async () => {
     const html=await render({...payload,brier:0,brier_referencia_sin_informacion:Number.NaN});
