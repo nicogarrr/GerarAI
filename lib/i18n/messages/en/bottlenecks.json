@@ -20,8 +20,8 @@
     "insiderActivity": "Recent insider activity",
     "evidence": "Evidence",
     "discoveryMeta": "Hypothesis from {date} · last theme signal:",
-    "staleHypothesis": "Old hypothesis versus the latest signal: review it before relying on it",
-    "summary": "{detected} of {total} themes with a detected shortage",
+    "staleHypothesis": "Hypothesis from {days} days ago: review it before relying on it, it is not today’s reading",
+    "summary": "{detected} of {total} themes with a current shortage",
     "signalsAria": "Shortage signals",
     "candidates": "Inferred candidates",
     "searchCandidates": "Search inferred candidates",
@@ -38,7 +38,10 @@
     "pagerAria": "Candidates pagination",
     "prev": "Previous",
     "next": "Next",
-    "page": "Page {page}"
+    "page": "Page {page}",
+    "detectedStale": "Detected · old signal",
+    "evidenceNoDate": "no date",
+    "summaryStale": "and {stale} with an old signal."
   },
   "themeNames": {
     "semiconductors": "Semiconductors",
