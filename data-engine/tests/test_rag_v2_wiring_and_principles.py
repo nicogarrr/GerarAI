@@ -490,3 +490,35 @@ def test_principles_context_user_context_and_expert_tool_tenant_isolated() -> No
         assert "ecosistema iOS" not in out_t2.data["summary"]
     finally:
         db.close()
+
+
+def test_thesis_exports_keep_separate_immutable_files(tmp_path: Path) -> None:
+    from hashlib import sha256
+
+    from sqlalchemy.orm import sessionmaker
+
+    settings = Settings(
+        _env_file=None, knowledge_rag_enabled=True, knowledge_rag_inbox_dir=tmp_path,
+    )
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    # Dos sesiones con los mismos datos de empresa y versión que llegan al exportador.
+    session_factory = sessionmaker(engine)
+    company = Company(ticker="AAPL")
+    exported = []
+    for tenant_id, text in ((1, "Tesis A"), (2, "Tesis B"), (1, "Tesis A corregida")):
+        with session_factory(info={"tenant_id": tenant_id}) as db:
+            result = thesis_knowledge_sync._export_thesis_to_rag_v2(
+                db, company, ThesisVersion(tenant_id=tenant_id, version=3), text,
+                settings=settings, dispatch=lambda *args, **kwargs: None,
+            )
+            assert result["status"] == "queued", result
+            source = db.get(KnowledgeRagSource, result["source_id"])
+            assert source is not None
+            assert source.tenant_id == tenant_id
+            exported.append((source.filename, source.sha256, text))
+    assert len({filename for filename, _, _ in exported}) == 3
+    for filename, digest, text in exported:
+        body = (tmp_path / filename).read_bytes()
+        assert body == text.encode()
+        assert digest == sha256(body).hexdigest()
