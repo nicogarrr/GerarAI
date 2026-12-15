@@ -95,6 +95,23 @@ def select_backfill_batch(
     return selected
 
 
+def order_backfill_candidates(
+    candidates: list[tuple[str, int, int, int]],
+) -> list[tuple[str, int, int]]:
+    """Orden del backfill con criterio, no por id a ciegas.
+
+    Entrada ``(tipo, id, fragmentos_totales, fragmentos_pendientes)``.
+    Primero los que menos pendientes tienen: cada lote acotado completa
+    el mayor numero de documentos posible y el aviso baja de forma
+    visible; el libro de 998 fragmentos no bloquea a los demas ni queda
+    olvidado (el drenaje por lotes llega a el y entra solo en su lote).
+    Desempate determinista por totales y luego id. Nunca aprueba
+    principios ni toca estados: solo ordena la indexacion.
+    """
+    ordered = sorted(candidates, key=lambda c: (c[3], c[2], c[1], c[0]))
+    return [(kind, doc_id, total) for kind, doc_id, total, _missing in ordered]
+
+
 class RAGIndex:
     collection_name = "portfolio_research_documents"
     # Coleccion versionada e5-large (migracion W-G4): 1024 dims. La historica
@@ -703,7 +720,13 @@ class RAGIndex:
                     KnowledgeDocument,
                     KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
                 )
-                .where(KnowledgeDocument.tenant_id == tenant_id)
+                .where(
+                    KnowledgeDocument.tenant_id == tenant_id,
+                    # Solo documentos con texto extraido (ready): uno en
+                    # cola/en curso/fallido no se indexa en masa sin
+                    # criterio; su reparacion es la ingesta, no este lote.
+                    KnowledgeDocument.status == "ready",
+                )
                 .group_by(KnowledgeChunk.knowledge_document_id)
                 .having(
                     func.sum(
@@ -734,9 +757,16 @@ class RAGIndex:
                 )
                 .order_by(DocumentChunk.document_id)
             ).all()
-            candidates = [
-                ("knowledge", int(row[0]), int(row[1] or 0)) for row in knowledge_rows
-            ] + [("document", int(row[0]), int(row[1] or 0)) for row in document_rows]
+            candidates = order_backfill_candidates(
+                [
+                    ("knowledge", int(row[0]), int(row[1] or 0), int(row[2] or 0))
+                    for row in knowledge_rows
+                ]
+                + [
+                    ("document", int(row[0]), int(row[1] or 0), int(row[2] or 0))
+                    for row in document_rows
+                ]
+            )
             missing_chunks = sum(int(row[2] or 0) for row in knowledge_rows) + sum(
                 int(row[2] or 0) for row in document_rows
             )

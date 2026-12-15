@@ -33,8 +33,16 @@ def _prompt():
 
 
 _ENGLISH_MARK = re.compile(
-    r"\b(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in)\b",
+    r"\b(the|with|says|shares|stocks|earnings|reports|raises|falls|after|amid|outlook|growth|investors|market|billion|million|revenue|warns|cuts|for|and|as|to|in|unveils|launches|signs|wins|beats|misses|tops|plunges|soars|jumps|slides|drops|gains|rises|appoints|acquires|expands|agrees|deal|partnership|subsidiary|chief|executive|quarterly|forecast|guidance|dividend|buyback|stake|new)\b",
     re.IGNORECASE,
+)
+
+
+# «New York» y demás topónimos con New no son traducción parcial: se
+# retiran antes de buscar marcas («new» sí marca: «presenta new AI model»
+# se pintaba como titular en español, auditoría 2026-12-15).
+_NEW_PLACE = re.compile(
+    r"\bNew\s+(?:York|Jersey|Mexico|Hampshire|Orleans|Delhi|Zealand|England)\b"
 )
 
 
@@ -43,7 +51,7 @@ def translation_still_english(text: str) -> bool:
     earnings»). No se acepta ni se sirve como titular en español; el original
     se muestra etiquetado EN. Espejo de hasEnglishMarks (lib/news-language.ts).
     """
-    return bool(_ENGLISH_MARK.search(text or ""))
+    return bool(_ENGLISH_MARK.search(_NEW_PLACE.sub(" ", text or "")))
 
 
 def _needs_translation(text: str) -> bool:

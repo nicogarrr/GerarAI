@@ -29,6 +29,12 @@ describe('profileInputProblem', () => {
         expect(profileInputProblem({ name: 42 })).toBe('name');
     });
 
+    it('acepta el nivel de detalle y rechaza valores que no son texto', () => {
+        expect(profileInputProblem({ experienceMode: 'intermedio' })).toBeNull();
+        expect(profileInputProblem({ experienceMode: { $gt: '' } })).toBe('experienceMode');
+        expect(profileInputProblem({ experienceMode: 'x'.repeat(65) })).toBe('experienceMode');
+    });
+
     it('rechaza campos de perfil enormes, con saltos o que no son texto', () => {
         expect(profileInputProblem({ name: 'Ana', country: 'y'.repeat(100000) })).toBe('country');
         expect(profileInputProblem({ riskTolerance: 'alto\nX' })).toBe('riskTolerance');

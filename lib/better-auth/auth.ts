@@ -312,6 +312,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             preferredIndustry: { type: 'string', required: false },
             // Horizonte: intradia/corto/medio/largo (lib/profile/horizon).
             tradingHorizon: { type: 'string', required: false },
+            // Nivel de detalle: principiante (Simple)/intermedio/avanzado
+            // (Experto), lib/ui/experience-mode; sin campo, no ha elegido.
+            experienceMode: { type: 'string', required: false },
             // Referencia de comparación elegida (preset o custom:..., máx. 64).
             benchmarkPreference: { type: 'string', required: false },
             // Inicio configurable: spec v1:<vista>:<orden>:<ocultos>

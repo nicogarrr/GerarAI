@@ -15,7 +15,13 @@ from app.models.entities import (
     ValuationOutput,
 )
 from app.valuation.engines.standard_dcf import WACC_POLICY
-from app.valuation.relative_rank import MIN_PEERS, rank_against, rank_evidence
+from app.valuation.relative_rank import (
+    MIN_PEERS,
+    PEER_RATIO_BOUNDS,
+    rank_against,
+    rank_evidence,
+    value_ratio,
+)
 
 
 def test_quintile_one_is_the_cheapest_fifth():
@@ -140,3 +146,11 @@ def test_monitor_extreme_fair_value_gets_no_side_and_no_rank():
     assert items["CHEAP"]["valuation_side"] == "infravalorada"
     assert items["CHEAP"]["valuation_rank"]["quintile"] == 1
     db.close()
+
+
+def test_extreme_ratio_is_served_for_labelling_but_never_a_peer():
+    # 12x / 0,12x se sirven para etiquetarlos orientativos, pero no
+    # entran en el universo de comparables que fija los quintiles.
+    assert value_ratio(1200.0, 100.0) == 12.0
+    assert value_ratio(12.0, 100.0) == 0.12
+    assert PEER_RATIO_BOUNDS == (0.2, 5.0)

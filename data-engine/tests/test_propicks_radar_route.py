@@ -321,19 +321,20 @@ def test_quality_clear_filter(client, db_session):
                       params={"quality": "bogus"}).status_code == 422
 
 
-def test_quality_clear_no_esconde_todas_las_vigentes(client):
-    # Regresion: el filtro de calidad viene activado por defecto y sus
-    # inputs no cubren todo el universo; si excluye a las 25 vigentes la
-    # vista quedaba vacia pese a haber barrido vigente. Se listan con su
-    # veredicto (ninguna pasa) y el repliegue se declara.
+def test_quality_clear_que_excluye_a_todas_no_las_lista_igualmente(client):
+    # Regresion: con el filtro activado se listaban las 786 vigentes
+    # aunque ninguna superara calidad («filtro» que no filtraba). Ahora
+    # la lista queda vacia y los conteos explican por que; quitar el
+    # filtro sigue mostrando el barrido.
     clear = client.get("/api/propicks/radar/opportunities",
                        params={"quality": "clear"}).json()
     assert clear["coverage"]["ok"] == 25
-    assert clear["total"] == 25
-    assert len(clear["items"]) == 20
+    assert clear["total"] == 0
+    assert clear["items"] == []
     assert clear["excluded"] == {"quality": 25, "implausible": 0, "penny": 0,
-                                  "quality_fallback": True}
-    assert all(i["quality"]["passed"] is False for i in clear["items"])
+                                  "quality_fallback": False}
+    sin_filtro = client.get("/api/propicks/radar/opportunities").json()
+    assert sin_filtro["total"] == 25
 
 
 def test_quality_solo_se_calcula_para_la_pagina(client, monkeypatch):

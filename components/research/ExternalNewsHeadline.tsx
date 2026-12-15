@@ -82,9 +82,9 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
   const innerClassName = clamp ? `${clamp} break-words` : 'break-words';
   return <div ref={ref}>
     <div className={outerClassName}>{url
-      ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
+      ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-12 break-words py-1 hover:text-teal-200"><span className={innerClassName}>{text ?? headline}</span></a>
       : <span className={innerClassName}>{text ?? headline}</span>}</div>
-    {showOriginalLabel && <p className="mt-1 text-xs text-gray-400">{headlineLanguage(headline) === 'en' ? <span className="mr-1 rounded border border-gray-700/60 px-1 py-px text-xs font-semibold uppercase">EN</span> : null}{t('researchShared.translate.originalHeadline')}</p>}
-    {text && <details className="mt-1 text-xs text-gray-400"><summary className="relative z-10 min-h-11 cursor-pointer py-2 sm:min-h-10">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
+    {showOriginalLabel && <p className="mt-1 break-words text-sm leading-6 text-gray-300">{headlineLanguage(headline) === 'en' ? <span className="mr-1 rounded border border-gray-700/60 px-1 py-px text-xs font-semibold uppercase">EN</span> : null}{t('researchShared.translate.originalHeadline')}</p>}
+    {text && <details className="mt-1 break-words text-sm leading-6 text-gray-300"><summary className="relative z-10 flex min-h-12 cursor-pointer items-center py-2 text-base">{t('researchShared.translate.autoViewOriginal')}</summary><p className="relative z-10 mt-1 break-words">{url ? <a href={url} target="_blank" rel="noopener noreferrer" className="block min-h-11 hover:underline"><span className="break-words">{headline}</span></a> : headline}</p></details>}
   </div>;
 }

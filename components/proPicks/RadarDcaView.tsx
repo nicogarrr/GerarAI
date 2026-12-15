@@ -7,6 +7,7 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { InfoTip } from '@/components/ui/info-tip';
+import { AdvancedDetail, BeginnerNote, useExperienceMode } from '@/components/ui/experience-mode';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { dcaPrice } from '@/lib/dca/format';
 import { dcaEngineText } from '@/lib/dca/engine-text';
@@ -136,20 +137,25 @@ function readFilters(params: Pick<URLSearchParams, 'get'> | null) {
 
 function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
     const t = useT();
+    const mode = useExperienceMode();
     const locale = useLocale();
     const { formatMarketDate } = useFormat();
     // El radar evalúa cierres ajustados positivos, no efectivo ni precios en vivo.
     // La fecha del barrido y la de consulta no sustituyen al día de mercado.
     const price = typeof item.close === 'number' && Number.isFinite(item.close) && item.close > 0 ? dcaPrice(item.close, { currency: item.currency }, locale) : null;
     // Defensa en la vista: una caída >=95 % (o imposible) no se pinta como
-    // oportunidad aunque una respuesta vieja la trajera; el backend la excluye.
-    const drawdown = typeof item.drawdown === 'number' && Number.isFinite(item.drawdown) && item.drawdown > 0 && item.drawdown < 0.95 ? item.drawdown : null;
-    const smaGap = typeof item.sma_gap === 'number' && Number.isFinite(item.sma_gap) && item.sma_gap > 0 && item.sma_gap < 0.95 ? item.sma_gap : null;
+    // oportunidad aunque una respuesta vieja la trajera, y una del 90-95 %
+    // sin precio verificado tampoco luce como oportunidad: el backend las
+    // excluye y aquí no se enseñan su profundidad, margen ni importe.
+    const dubiousExtreme = item.price_verified !== true
+        && [item.drawdown, item.sma_gap].some((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0.90);
+    const drawdown = !dubiousExtreme && typeof item.drawdown === 'number' && Number.isFinite(item.drawdown) && item.drawdown > 0 && item.drawdown < 0.95 ? item.drawdown : null;
+    const smaGap = mode !== 'principiante' && !dubiousExtreme && typeof item.sma_gap === 'number' && Number.isFinite(item.sma_gap) && item.sma_gap > 0 && item.sma_gap < 0.95 ? item.sma_gap : null;
     const priceDay = formatMarketDate(item.price_date, undefined, '');
     const signalDay = formatMarketDate(item.signal_date, undefined, '');
     const pricedSignal = Boolean(price && priceDay && item.price_date === item.signal_date);
     const valuationDay = formatMarketDate(item.margin_as_of, undefined, '');
-    const margin = pricedSignal && valuationDay && item.margin_of_safety != null && Number.isFinite(item.margin_of_safety)
+    const margin = mode !== 'principiante' && !dubiousExtreme && pricedSignal && valuationDay && item.margin_of_safety != null && Number.isFinite(item.margin_of_safety)
         ? formatPct(item.margin_of_safety, locale)
         : null;
     return (
@@ -193,7 +199,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                 </div>
                 {(drawdown != null || smaGap != null
                     || margin
-                    || (item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0)) && (
+                    || (mode !== 'principiante' && !dubiousExtreme && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
                         {drawdown != null && (
                             <span>{t('propicks.radarDca.drawdown', { value: formatPct(drawdown, locale) })}</span>
@@ -208,7 +214,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                                 ? t('propicks.radarDca.margin', { value: margin })
                                 : t('propicks.radarDca.marginFrom', { value: margin, date: valuationDay })}</span>
                         )}
-                        {item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0 && (
+                        {mode !== 'principiante' && !dubiousExtreme && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0 && (
                             <span className="font-medium text-teal-300">
                                 {t('propicks.radarDca.suggested', {
                                     amount: dcaPrice(item.suggested_amount, { currency: item.suggested_currency }, locale) ?? '—',
@@ -224,6 +230,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
 
 export default function RadarDcaView() {
     const t = useT();
+    const mode = useExperienceMode();
     const locale = useLocale();
     const { formatMarketDate } = useFormat();
     const search = useSearchParams();
@@ -322,11 +329,11 @@ export default function RadarDcaView() {
     }, [page, level, sector, outsideTracked, qualityClear, queryKey]);
 
     return (
-        <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="space-y-4">
+        <section ref={region} tabIndex={-1} aria-label={t('propicks.radarDca.ariaLabel')} className="min-w-0 space-y-4 overflow-hidden">
             <div className="flex flex-wrap items-center gap-2">
                 <select
                     aria-label={t('propicks.radarDca.levelAria')}
-                    className="min-h-[44px] rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
+                    className="min-h-12 rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
                     value={level == null ? '' : String(level)}
                     onChange={(e) => updateFilters({ level: e.target.value === '' ? null : Number(e.target.value) })}
                 >
@@ -346,7 +353,7 @@ export default function RadarDcaView() {
                 {(sectorOptions.length > 1 || sector !== '') && (
                 <select
                     aria-label={t('propicks.radarDca.sectorAria')}
-                    className="min-h-[44px] max-w-full rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
+                    className="min-h-12 max-w-full rounded-md border border-gray-700 bg-gray-800 px-2 text-base text-gray-200 sm:text-sm"
                     value={sector}
                     onChange={(e) => updateFilters({ sector: e.target.value })}
                 >
@@ -356,7 +363,7 @@ export default function RadarDcaView() {
                     ))}
                 </select>
                 )}
-                <label className="flex min-h-[44px] items-center gap-2 text-sm text-gray-300">
+                <label className="flex min-h-12 items-center gap-2 text-sm text-gray-300">
                     <input
                         type="checkbox"
                         className="h-4 w-4 accent-teal-500"
@@ -365,7 +372,7 @@ export default function RadarDcaView() {
                     />
                     {t('propicks.radarDca.outsideTracked')}
                 </label>
-                <label className="flex min-h-[44px] items-center gap-2 text-sm text-gray-300">
+                <label className="flex min-h-12 items-center gap-2 text-sm text-gray-300">
                     <input
                         type="checkbox"
                         className="h-4 w-4 accent-teal-500"
@@ -376,6 +383,13 @@ export default function RadarDcaView() {
                 </label>
             </div>
 
+            <BeginnerNote className="text-base leading-7 text-gray-300">
+                {t('propicks.radarDca.beginnerSummary')}
+            </BeginnerNote>
+            <BeginnerNote className="text-base leading-7 text-gray-300">
+                {t('propicks.radarDca.beginnerNextStep')}
+            </BeginnerNote>
+
             {result && result.coverage.ok > 0 && distribution && (
                 <p className="text-sm text-gray-400">
                     {t('propicks.radarDca.distribution', { summary: distribution })}
@@ -383,48 +397,52 @@ export default function RadarDcaView() {
             )}
 
             {result && (
-                <p className="text-xs text-gray-500">
-                    {t('propicks.radarDca.coverage', {
-                        ok: result.coverage.ok,
-                        evaluated: result.coverage.evaluated,
-                        universe: result.coverage.universe,
-                        invalid: result.coverage.invalid,
-                        stale: result.coverage.stale,
-                        penny: result.coverage.penny ?? result.excluded?.penny ?? 0,
-                    })}
-                    {/* Hueco fechado: si hay antiguas, de cuándo es la
-                        última señal evaluada, no solo cuántas caducaron. */}
-                    {result.coverage.stale > 0 && result.coverage.latest_price_date
-                        ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
-                        : result.coverage.stale > 0 && result.coverage.latest_scan_date
-                            // Sin fecha de cierre (snapshots antiguos): se
-                            // fecha el último barrido, no se inventa el cierre.
-                            ? ` · ${t('propicks.radarDca.lastScan', { date: formatMarketDate(result.coverage.latest_scan_date, undefined, result.coverage.latest_scan_date) })}`
-                            : ''}
-                </p>
-            )}
+                <AdvancedDetail title={t('propicks.radarDca.scanDetail')} className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-1">
+                {result && (
+                    <p className="text-xs text-gray-500">
+                        {t('propicks.radarDca.coverage', {
+                            ok: result.coverage.ok,
+                            evaluated: result.coverage.evaluated,
+                            universe: result.coverage.universe,
+                            invalid: result.coverage.invalid,
+                            stale: result.coverage.stale,
+                            penny: result.coverage.penny ?? result.excluded?.penny ?? 0,
+                        })}
+                        {/* Hueco fechado: si hay antiguas, de cuándo es la
+                            última señal evaluada, no solo cuántas caducaron. */}
+                        {result.coverage.stale > 0 && result.coverage.latest_price_date
+                            ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
+                            : result.coverage.stale > 0 && result.coverage.latest_scan_date
+                                // Sin fecha de cierre (snapshots antiguos): se
+                                // fecha el último barrido, no se inventa el cierre.
+                                ? ` · ${t('propicks.radarDca.lastScan', { date: formatMarketDate(result.coverage.latest_scan_date, undefined, result.coverage.latest_scan_date) })}`
+                                : ''}
+                    </p>
+                )}
 
-            {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0 || (result.excluded.penny ?? 0) > 0) && (
-                <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
-                    <span>
-                        {result.excluded.quality == null || result.excluded.quality_fallback
-                            // Filtro de calidad apagado: no se aplicó, así que
-                            // no hay un «0 por calidad» que contar.
-                            ? t('propicks.radarDca.excludedImplausibleOnly', {
-                                implausible: result.excluded.implausible,
-                            })
-                            : t('propicks.radarDca.excluded', {
-                                quality: result.excluded.quality,
-                                implausible: result.excluded.implausible,
-                            })}
-                        {(result.excluded.penny ?? 0) > 0 && (
-                            <> {t('propicks.radarDca.excludedPenny', { penny: result.excluded.penny ?? 0 })}</>
-                        )}
-                    </span>
-                    <InfoTip label={t('propicks.radarDca.excludedLabel')}>
-                        <p>{t('propicks.radarDca.excludedHelp')}</p>
-                    </InfoTip>
-                </p>
+                {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0 || (result.excluded.penny ?? 0) > 0) && (
+                    <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
+                        <span>
+                            {result.excluded.quality == null
+                                // Filtro de calidad apagado: no se aplicó, así que
+                                // no hay un «0 por calidad» que contar.
+                                ? t('propicks.radarDca.excludedImplausibleOnly', {
+                                    implausible: result.excluded.implausible,
+                                })
+                                : t('propicks.radarDca.excluded', {
+                                    quality: result.excluded.quality,
+                                    implausible: result.excluded.implausible,
+                                })}
+                            {(result.excluded.penny ?? 0) > 0 && (
+                                <> {t('propicks.radarDca.excludedPenny', { penny: result.excluded.penny ?? 0 })}</>
+                            )}
+                        </span>
+                        <InfoTip label={t('propicks.radarDca.excludedLabel')}>
+                            <p>{t('propicks.radarDca.excludedHelp')}</p>
+                        </InfoTip>
+                    </p>
+                )}
+                </AdvancedDetail>
             )}
 
             {loading && (
@@ -440,16 +458,10 @@ export default function RadarDcaView() {
                         <AlertTriangle aria-hidden="true" className="h-5 w-5 flex-none" />
                         {error}
                     </span>
-                    <Button className="min-h-[44px]" variant="outline" onClick={() => { focusNext.current = ''; setRetryCycle((c) => c + 1); }}>
+                    <Button className="min-h-12" variant="outline" onClick={() => { focusNext.current = ''; setRetryCycle((c) => c + 1); }}>
                         {t('common.actions.retry')}
                     </Button>
                 </Card>
-            )}
-
-            {result?.excluded?.quality_fallback && result.items.length > 0 && (
-                <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-2 text-sm text-gray-300" data-testid="radar-dca-quality-fallback" role="status">
-                    {t('propicks.radarDca.qualityFallback', { quality: result.excluded.quality ?? result.total })}
-                </p>
             )}
 
             {!loading && !error && result && result.items.length === 0 && (
@@ -496,7 +508,7 @@ export default function RadarDcaView() {
                     </p>
                     {result.total > 0 ? (
                         <Button
-                            className="min-h-[44px] shrink-0"
+                            className="min-h-12 shrink-0"
                             variant="outline"
                             onClick={() => { updateFilters({ page: 1 }); setRetryCycle((c) => c + 1); }}
                         >
@@ -504,7 +516,7 @@ export default function RadarDcaView() {
                         </Button>
                     ) : (level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
                         <Button
-                            className="min-h-[44px] shrink-0"
+                            className="min-h-12 shrink-0"
                             variant="outline"
                             onClick={() => updateFilters({ level: null, sector: '', outsideTracked: false, qualityClear: false })}
                         >
@@ -528,7 +540,7 @@ export default function RadarDcaView() {
                         una página fuera de rango a la última con filas):
                         Anterior/Siguiente parten de ella, no de la pedida. */}
                     <Button
-                        className="min-h-[44px]"
+                        className="min-h-12"
                         disabled={result.page <= 1}
                         onClick={() => updateFilters({ page: result.page - 1 })}
                     >
@@ -538,7 +550,7 @@ export default function RadarDcaView() {
                         {t('propicks.radarDca.pageInfo', { page: result.page, size: result.page_size, total: result.total })}
                     </span>
                     <Button
-                        className="min-h-[44px]"
+                        className="min-h-12"
                         disabled={!result.has_more}
                         onClick={() => updateFilters({ page: result.page + 1 })}
                     >

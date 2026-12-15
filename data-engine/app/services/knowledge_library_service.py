@@ -11,7 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import delete, desc, exists, func, or_, select, update
+from sqlalchemy import case, delete, desc, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import session_tenant_id, tenant_filters
@@ -1199,18 +1199,27 @@ class KnowledgeLibraryService:
         ]
 
     @staticmethod
-    def library_index_totals(db: Session) -> dict[str, int]:
+    def library_index_totals(db: Session) -> dict[str, int | float]:
         """Totales de buscabilidad de TODA la biblioteca del tenant.
 
         La pagina solo ve 20 documentos: sin este agregado, 3.194
         fragmentos pendientes y 2 documentos sin texto (auditoria
         2026-12-14) quedaban invisibles salvo recorriendo paginas.
         Agregados con filtro de tenant explicito, como en la ruta.
+
+        Estados con criterio (auditoria 2026-12-15, 27 % no buscable):
+        solo un documento ``ready`` (texto extraido) puede estar «sin
+        texto» o pendiente de indexar; uno en cola/en curso aun no ha
+        terminado de extraer y contarlo como sin texto era falso. Se
+        separan no-buscable (0 indexados) de parcialmente buscable y se
+        publica el porcentaje buscable para que la UI no tenga que
+        derivarlo ni redondearlo distinto.
         """
         doc_filters = tenant_filters(db, KnowledgeDocument)
         documents = db.scalar(
             select(func.count()).select_from(KnowledgeDocument).where(*doc_filters)
         ) or 0
+        ready_filters = (*doc_filters, KnowledgeDocument.status == "ready")
         chunk_row = db.execute(
             select(
                 func.count(KnowledgeChunk.id),
@@ -1220,7 +1229,7 @@ class KnowledgeLibraryService:
                 KnowledgeDocument,
                 KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
             )
-            .where(*doc_filters)
+            .where(*ready_filters)
         ).one()
         chunks = int(chunk_row[0] or 0)
         indexed = int(chunk_row[1] or 0)
@@ -1228,7 +1237,7 @@ class KnowledgeLibraryService:
             select(func.count())
             .select_from(KnowledgeDocument)
             .where(
-                *doc_filters,
+                *ready_filters,
                 ~exists(
                     select(KnowledgeChunk.id).where(
                         KnowledgeChunk.knowledge_document_id == KnowledgeDocument.id
@@ -1236,21 +1245,54 @@ class KnowledgeLibraryService:
                 ),
             )
         ) or 0
-        not_fully = db.scalar(
-            select(func.count(func.distinct(KnowledgeChunk.knowledge_document_id)))
+        # Por documento ready con fragmentos: totalmente / parcialmente /
+        # nada buscable, en una sola pasada agrupada.
+        per_document = (
+            select(
+                KnowledgeChunk.knowledge_document_id.label("document_id"),
+                func.count(KnowledgeChunk.id).label("total"),
+                func.count(KnowledgeChunk.qdrant_point_id).label("indexed"),
+            )
             .join(
                 KnowledgeDocument,
                 KnowledgeDocument.id == KnowledgeChunk.knowledge_document_id,
             )
-            .where(*doc_filters, KnowledgeChunk.qdrant_point_id.is_(None))
-        ) or 0
+            .where(*ready_filters)
+            .group_by(KnowledgeChunk.knowledge_document_id)
+            .subquery()
+        )
+        state_row = db.execute(
+            select(
+                func.sum(case((per_document.c.indexed == 0, 1), else_=0)),
+                func.sum(
+                    case(
+                        (
+                            (per_document.c.indexed > 0)
+                            & (per_document.c.indexed < per_document.c.total),
+                            1,
+                        ),
+                        else_=0,
+                    )
+                ),
+                func.sum(
+                    case((per_document.c.indexed >= per_document.c.total, 1), else_=0)
+                ),
+            ).select_from(per_document)
+        ).one()
+        not_searchable = int(state_row[0] or 0)
+        partially = int(state_row[1] or 0)
+        fully = int(state_row[2] or 0)
         return {
             "documents": int(documents),
             "chunks": chunks,
             "indexed_chunks": indexed,
             "pending_chunks": max(chunks - indexed, 0),
+            "searchable_pct": round(100.0 * indexed / chunks, 1) if chunks else 100.0,
             "documents_without_text": int(without_text),
-            "documents_not_fully_searchable": int(not_fully),
+            "documents_not_fully_searchable": not_searchable + partially,
+            "documents_not_searchable": not_searchable,
+            "documents_partially_searchable": partially,
+            "documents_fully_searchable": fully,
         }
 
     @staticmethod

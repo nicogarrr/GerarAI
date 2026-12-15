@@ -110,16 +110,24 @@ export function fairValueReading(
     }
     const currency = monitor.currency ?? priceCurrency ?? null;
     const comparableMargin = rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency);
-    const ratio = rowRatio(price ?? null, priceCurrency ?? null, value, currency);
+    // Sin precio comparable en la fila manda el ratio del backend (ya
+    // resolvió divisa/unidad): antes un 8-12x o 0,12x sin precio local se
+    // leía «publicable» con aviso, y el potencial derivado lucía igual.
+    const backendRatio = typeof monitor.fair_value_ratio === 'number'
+        && Number.isFinite(monitor.fair_value_ratio) && monitor.fair_value_ratio > 0
+        ? monitor.fair_value_ratio : null;
+    const ratio = rowRatio(price ?? null, priceCurrency ?? null, value, currency) ?? backendRatio;
     const extreme = ratio !== null && (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9));
     return {
-        kind: monitor.fair_value_publishable ? 'publishable' : 'indicative',
+        // Extremo = orientativo siempre, aunque la fuente lo declare
+        // publicable: se enseña la cifra con aviso, sin margen ni potencial.
+        kind: monitor.fair_value_publishable && !extreme ? 'publishable' : 'indicative',
         value,
         currency,
         // No publicable = sin margen decisorio (misma regla que
         // safetyMargin en Investigación); la cifra orientativa se queda
         // etiquetada, el porcentaje derivado no.
-        margin: monitor.fair_value_publishable && monitor.fair_value_stale !== true ? comparableMargin : null,
+        margin: monitor.fair_value_publishable && !extreme && monitor.fair_value_stale !== true ? comparableMargin : null,
         ratio,
         sanity: ratio === null ? 'unknown' : extreme ? 'extreme' : ratio >= 2 || ratio <= 0.5 ? 'review' : 'ok',
         extreme,
@@ -196,11 +204,7 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         // nunca cuentan como sobre/infravalorados aunque el backend traiga
         // un lado heredado: su fila los pinta como orientación sin margen.
         const reading = fairValueReading(monitor, null, null);
-        const backendRatio = monitor && typeof monitor.fair_value_ratio === 'number'
-            && Number.isFinite(monitor.fair_value_ratio) && monitor.fair_value_ratio > 0
-            ? monitor.fair_value_ratio : null;
-        const extreme = reading.extreme
-            || (backendRatio !== null && (backendRatio < 0.2 * (1 - 1e-9) || backendRatio > 5 * (1 + 1e-9)));
+        const extreme = reading.extreme;
         if (reading.kind === 'none' || !monitor) {
             breakdown.unrated += 1;
             const reason = monitor?.fair_value_reason?.trim() || null;

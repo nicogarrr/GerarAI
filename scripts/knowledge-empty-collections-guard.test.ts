@@ -30,6 +30,10 @@ describe('knowledge empty collections guard', () => {
 
   it('las vacías conservan su botón de borrado dentro del desplegable', () => {
     const details = page.match(/<details className="mt-3">[\s\S]*?<\/details>/);
+    // La cifra principal de colecciones solo cuenta las que tienen
+    // documentos; las vacías van como nota, no compiten con lo útil.
+    assert.match(page, /value: collectionsWithCount\.nonEmpty\.length/);
+    assert.match(page, /min-h-12 cursor-pointer items-center break-words/);
     assert.ok(details, 'desplegable localizado');
     assert.match(details[0], /<DeleteCollectionButton collectionId=\{collection\.id\} name=\{collection\.name\} \/>/);
   });

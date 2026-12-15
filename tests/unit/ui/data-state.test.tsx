@@ -25,7 +25,7 @@ describe('DataState: carga, error, vacío y dato viejo no se confunden', () => {
     expect(screen.getByText(/no significa que no haya datos/)).toBeInTheDocument();
     screen.getByRole('button', { name: /Reintentar/ }).click();
     expect(onRetry).toHaveBeenCalledTimes(1);
-    // En avanzado no se repite la explicación básica.
+    // En experto no se repite la explicación básica.
     expect(screen.queryByText(/Un error de carga no es lo mismo/)).not.toBeInTheDocument();
   });
 
@@ -75,7 +75,7 @@ describe('ProvenanceLine', () => {
     expect(screen.getByText(/fecha futura/)).toBeInTheDocument();
   });
 
-  it('en principiante explica la etiqueta; en avanzado no', () => {
+  it('en principiante explica la etiqueta; en experto no', () => {
     const { unmount } = renderInMode(
       'principiante',
       <ProvenanceLine asOf="2026-12-14T11:00:00Z" explain now={NOW} provenance="INFERIDO" source="Cálculo propio" />,

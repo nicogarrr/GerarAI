@@ -23,6 +23,8 @@ from app.services.news_headline_translation import (
 from app.services.news_related_tickers import related_for_events
 from app.services.news_relevance import (
     company_is_relevant,
+    headline_cites_alias_term,
+    vinculo_alias_term,
     effective_materiality,
     headline_place_only,
     is_promotional_noise,
@@ -190,13 +192,21 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
         company.ticker, company.name, headline, aliases=_verified_aliases(company),
     ):
         return True
-    vinculo = metadata.get("vinculo") or {}
-    if isinstance(vinculo, dict) and vinculo.get("tipo") == "sobre":
+    # Vínculo «sobre» por alias: solo salta el gate si el término que
+    # vinculó en ingesta se cita en el TITULAR. Si solo aparecía de
+    # pasada en el resumen (Aston Martin etiquetada ONDS, auditoría
+    # 2026-12-15), manda la relevancia normal con ese término como
+    # alias: protagonista en el lead del resumen o fuera de la ficha.
+    alias_term = vinculo_alias_term(metadata)
+    if alias_term and headline_cites_alias_term(headline, alias_term):
         return False
+    aliases = _verified_aliases(company)
+    if alias_term and alias_term not in aliases:
+        aliases = (*aliases, alias_term)
     return not company_is_relevant(
         company.ticker, company.name,
         headline=headline, summary=event.summary,
-        aliases=_verified_aliases(company),
+        aliases=aliases,
     )
 
 
