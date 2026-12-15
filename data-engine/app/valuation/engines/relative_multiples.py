@@ -223,7 +223,9 @@ def _iso_date(value: str | None) -> date | None:
         return None
 
 
-def _fundamentals(db, company_id: int, *, cutoff: date | None = None) -> dict[str, float]:
+def _fundamentals(
+    db, company_id: int, *, cutoff: date | None = None, as_of: date | None = None,
+) -> dict[str, float]:
     """Latest usable fundamental per economic quantity, aliases resolved.
 
     One query per alias, then first-wins per canonical name. A company that
@@ -234,7 +236,7 @@ def _fundamentals(db, company_id: int, *, cutoff: date | None = None) -> dict[st
     # Una consulta por compañia en vez de una por alias (misma eleccion por
     # alias; ver latest_facts_multi): 8 peers pasan de ~150 SELECTs a 9.
     all_aliases = sorted({alias for aliases in FUNDAMENTAL_ALIASES.values() for alias in aliases})
-    found = latest_facts_multi(db, company_id, all_aliases, cutoff=cutoff)
+    found = latest_facts_multi(db, company_id, all_aliases, cutoff=cutoff, as_of=as_of)
     resolved: dict[str, float] = {}
     for canonical, aliases in FUNDAMENTAL_ALIASES.items():
         if canonical in resolved:
@@ -334,7 +336,9 @@ class RelativeMultiplesEngine(ValuationEngine):
                 extra_trace={"model_type": model_type, "engine": self.key},
             )
 
-        own_fundamentals = _fundamentals(context.db, company.id, cutoff=context_split_cutoff(context))
+        own_fundamentals = _fundamentals(
+            context.db, company.id, cutoff=context_split_cutoff(context), as_of=context.as_of,
+        )
         shares = own_fundamentals.get("shares_diluted")
         if shares is None or shares <= 0:
             return _insufficient(
@@ -670,7 +674,9 @@ class RelativeMultiplesEngine(ValuationEngine):
         }
         fundamentals: dict[int, dict[str, float]] = {
             # Cada par en la base de SU ultimo cierre (splits posteriores fuera).
-            peer.id: _fundamentals(context.db, peer.id, cutoff=_iso_date(prices[peer.id][1]))
+            peer.id: _fundamentals(
+                context.db, peer.id, cutoff=_iso_date(prices[peer.id][1]), as_of=context.as_of,
+            )
             for peer in peers
         }
         # The metric name embeds the ticker, so the lookup is keyed by the
@@ -920,6 +926,7 @@ class RelativeMultiplesEngine(ValuationEngine):
             context.db,
             context.company.id,
             sorted({alias for group in FUNDAMENTAL_ALIASES.values() for alias in group}),
+            cutoff=context_split_cutoff(context), as_of=context.as_of,
         )
         if not rows:
             return 0.0

@@ -56,6 +56,7 @@ from app.services.valuation_service import (
 )
 from app.valuation.engines.base import margin_of_safety
 from app.valuation.point_in_time import (
+    assert_filing_no_lookahead,
     assert_fiscal_year_no_lookahead,
     assert_no_lookahead,
     assert_period_no_lookahead,
@@ -265,6 +266,9 @@ class ThesisProjectionService:
             )
             if (row.fiscal_quarter or "").upper().startswith("Q"):
                 continue
+            assert_filing_no_lookahead(
+                as_of=as_of, filed=row.filed, label=f"FinancialFact {company.ticker} {row.metric}",
+            )
             # CADA fact que entra en la proyeccion (el ancla mas reciente y
             # los extremos del CAGR por igual) exige fuente no futura: un
             # restatement publicado despues del corte es lookahead aunque

@@ -74,6 +74,7 @@ class SourcedFact:
     # Recuento declarado en miles/millones y corregido (``share_scale``):
     # referencia y factor van a la traza. None = escala tal cual se declaro.
     share_scale: ShareScale | None = None
+    filed: date | None = None
 
     def as_trace(self) -> dict:
         trace = {
@@ -85,6 +86,8 @@ class SourcedFact:
             "source_type": self.source_type,
             "is_reported": self.is_reported,
         }
+        if self.filed is not None:
+            trace["filed"] = self.filed.isoformat()
         if self.split_factor != 1.0:
             trace["split_factor"] = self.split_factor
         if self.unit is not None:
@@ -133,15 +136,16 @@ def _to_sourced(fact: FinancialFact) -> SourcedFact | None:
         unit=fact.unit,
         fiscal_year=fact.fiscal_year,
         fiscal_quarter=fact.fiscal_quarter,
+        filed=fact.filed,
     )
 
 
 def latest_fact(
-    db: Session, company_id: int, *metrics: str, cutoff: date | None = None
+    db: Session, company_id: int, *metrics: str, cutoff: date | None = None, as_of: date | None = None
 ) -> SourcedFact | None:
     """Latest usable fact for any of ``metrics``, trying them in order."""
     for metric in metrics:
-        found = latest_facts(db, company_id, [metric], cutoff=cutoff).get(metric)
+        found = latest_facts(db, company_id, [metric], cutoff=cutoff, as_of=as_of).get(metric)
         if found is not None:
             return found
     return None
@@ -153,6 +157,7 @@ def latest_facts_multi(
     metrics: Sequence[str],
     *,
     cutoff: date | None = None,
+    as_of: date | None = None,
 ) -> dict[str, SourcedFact]:
     """Misma seleccion que ``latest_facts`` metrica a metrica, en UNA consulta.
 
@@ -161,18 +166,21 @@ def latest_facts_multi(
     global (fiscal_year DESC NULLS LAST, created_at DESC) restringida a una
     metrica es exactamente la de la consulta individual, asi que agrupar en
     Python elige la misma fila usable; el ajuste por split sigue por metrica.
+    ``as_of`` limita la fecha de publicación, no la fecha del split.
     """
     unique = sorted(set(metrics))
+    filed_condition = (FinancialFact.filed <= as_of,) if as_of is not None else ()
     rows = cached(
         db,
         "latest_facts_multi_rows",
-        (company_id, tuple(unique)),
+        (company_id, tuple(unique), as_of),
         lambda: list(
             db.scalars(
                 select(FinancialFact)
                 .where(
                     FinancialFact.company_id == company_id,
                     FinancialFact.metric.in_(unique),
+                    *filed_condition,
                 )
                 .order_by(
                     FinancialFact.fiscal_year.desc().nullslast(),
@@ -201,42 +209,52 @@ def latest_facts(
     metrics: Sequence[str],
     *,
     cutoff: date | None = None,
+    as_of: date | None = None,
 ) -> dict[str, SourcedFact]:
     """Latest usable fact per metric, in one query per metric.
 
     ``cutoff``: fecha del precio con el que se comparan acciones y magnitudes
     por accion (splits posteriores a esa fecha no cuentan); None = hoy.
+    ``as_of`` es la fecha de disponibilidad del dato y no depende del cierre
+    usado como precio. Con corte, un filing futuro o sin fecha no entra;
+    sin corte, se conserva la selección vigente.
 
     A single grouped query would be cheaper, but "latest" here means
     ``fiscal_year`` then ``created_at`` and the caller may ask for the same
     company for six metrics; six indexed lookups are cheaper than the
     window-function query that would express this portably.
     """
+    filed_condition = (FinancialFact.filed <= as_of,) if as_of is not None else ()
     resolved: dict[str, SourcedFact] = {}
     for metric in metrics:
         # Sin LIMIT 1: la fila mas reciente puede estar en cuarentena y la
         # usable es la anterior; el orden ya es "ultimo primero".
         # Un importe por accion con la escala rota (BPA x acciones = cientos
         # de veces el beneficio) tampoco es "el ultimo": se cae al anterior.
-        # La eleccion de fila no depende de ``cutoff`` (eso es el ajuste por
-        # split de despues): se cachea por llamada (app/valuation/call_cache.py).
+        # El contraste de escala también usa la base de splits y la fecha de
+        # publicación: ambas deben distinguirse en la caché de selección.
         row = cached(
             db,
             "latest_facts_row",
-            (company_id, metric),
+            (company_id, metric, as_of, cutoff),
             lambda metric=metric: next(
                 (
                     candidate
                     for candidate in db.scalars(
                         select(FinancialFact)
-                        .where(FinancialFact.company_id == company_id, FinancialFact.metric == metric)
+                        .where(
+                            FinancialFact.company_id == company_id, FinancialFact.metric == metric,
+                            *filed_condition,
+                        )
                         .order_by(
                             FinancialFact.fiscal_year.desc().nullslast(),
                             desc(FinancialFact.created_at),
                         )
                     ).all()
                     if usable_fact(candidate)
-                    and not per_share_fact_scale_is_wrong(db, company_id, candidate, cutoff=cutoff)
+                    and not per_share_fact_scale_is_wrong(
+                        db, company_id, candidate, cutoff=cutoff, filed_not_after=as_of,
+                    )
                 ),
                 None,
             ),
@@ -247,7 +265,7 @@ def latest_facts(
         if sourced is not None:
             resolved[metric] = _scale_adjusted(
                 db, company_id, row, _split_adjusted(db, company_id, row, sourced, cutoff=cutoff),
-                cutoff=cutoff,
+                cutoff=cutoff, filed_not_after=as_of,
             )
     return resolved
 
@@ -302,6 +320,10 @@ def _nearest_reference(
     return chosen
 
 
+def _filed_by(row: FinancialFact, cutoff: date | None) -> bool:
+    return cutoff is None or (row.filed is not None and row.filed <= cutoff)
+
+
 def detect_share_scale(
     db: Session,
     company_id: int,
@@ -325,7 +347,7 @@ def detect_share_scale(
         return None
     rows = [
         r for r in _share_count_rows(db, company_id)
-        if filed_not_after is None or r.filed is None or r.filed <= filed_not_after
+        if _filed_by(r, filed_not_after)
     ]
     reference = _nearest_reference(
         rows, end, max_days=SHARE_SCALE_REFERENCE_MAX_DAYS, exclude_id=row.id, prefer="shares_outstanding"
@@ -353,16 +375,18 @@ def _scale_adjusted(
     sourced: SourcedFact,
     *,
     cutoff: date | None = None,
+    filed_not_after: date | None = None,
 ) -> SourcedFact:
     """Recuento declarado en miles/millones -> acciones (``detect_share_scale``)."""
-    scale = detect_share_scale(db, company_id, row, cutoff=cutoff)
+    scale = detect_share_scale(db, company_id, row, cutoff=cutoff, filed_not_after=filed_not_after)
     if scale is None:
         return sourced
     return replace(sourced, value=sourced.value * scale.factor, share_scale=scale)
 
 
 def per_share_fact_scale_is_wrong(
-    db: Session, company_id: int, row: FinancialFact, *, cutoff: date | None = None
+    db: Session, company_id: int, row: FinancialFact, *, cutoff: date | None = None,
+    filed_not_after: date | None = None,
 ) -> bool:
     """BPA (o importe por accion de beneficio) con la escala rota.
 
@@ -387,16 +411,17 @@ def per_share_fact_scale_is_wrong(
             ).all()
         ),
     )
-    income = _nearest_income(income_rows, end)
+    income = _nearest_income((row for row in income_rows if _filed_by(row, filed_not_after)), end)
     if income is None:
         return False
     shares_row = _nearest_reference(
-        _share_count_rows(db, company_id), end, max_days=PER_SHARE_REFERENCE_MAX_DAYS, prefer="shares_diluted"
+        (row for row in _share_count_rows(db, company_id) if _filed_by(row, filed_not_after)),
+        end, max_days=PER_SHARE_REFERENCE_MAX_DAYS, prefer="shares_diluted",
     )
     if shares_row is None:
         return False
     shares = split_scaled_value(db, company_id, shares_row, cutoff=cutoff)
-    scale = detect_share_scale(db, company_id, shares_row, cutoff=cutoff)
+    scale = detect_share_scale(db, company_id, shares_row, cutoff=cutoff, filed_not_after=filed_not_after)
     if scale is not None:
         shares *= scale.factor
     per_share = split_scaled_value(db, company_id, row, cutoff=cutoff)
