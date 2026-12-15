@@ -97,7 +97,10 @@ describe('/cripto con Fear & Greed', () => {
         expect(container.textContent).toContain('50.266,20');
         expect(container.textContent).toContain('50.271,47');
         expect(container.textContent).toContain('Leído el');
-        expect(container.textContent).toContain('(UTC)');
+        // Hora del usuario (Madrid), no UTC forzado: la lectura de las
+        // 00:00 UTC se lee 01:00, como en Mercados/Hoy.
+        expect(container.textContent).not.toContain('(UTC)');
+        expect(container.textContent).toContain('01:00:00');
         expect(container.textContent).toContain('inferido');
         expect(screen.getByRole('link', { name: 'Fuente: Kraken' })).toHaveAttribute('href', 'https://www.kraken.com/prices');
         expect(screen.getByRole('link', { name: 'Contraste: Coinbase Exchange' })).toBeInTheDocument();

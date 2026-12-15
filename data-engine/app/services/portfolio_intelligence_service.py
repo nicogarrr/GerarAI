@@ -37,7 +37,7 @@ from app.services.portfolio_accounting_attribution import (
     PositionLedger,
     accounting_attribution,
 )
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
 from app.services.portfolio_reconstruction_service import (
@@ -1222,6 +1222,7 @@ class PortfolioIntelligenceService:
             quote_currencies={cash.currency for cash in cash_rows},
             base_currency=base,
             as_of=local_today(),
+            max_age_days=MAX_FX_AGE_DAYS,
         )
         if perspective == "account" and not cash_rows:
             # Con depositos registrados el valor final DEBE incluir la caja. Sin

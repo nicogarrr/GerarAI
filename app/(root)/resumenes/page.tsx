@@ -139,12 +139,12 @@ export default async function ResumenesPage() {
                         {pulso.lideres.length ? (
                             <p className="text-gray-300">
                                 {t('markets.hoy.lideres')}:{' '}
-                                {pulso.lideres.map((quote) => (
+                                {pulso.lideres.map((quote, index) => (
                                     <span key={quote.symbol} className="tabular-nums">
                                         {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
                                         <span className={changeToneClass(quote.changePercent)}>
                                             {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                        </span>{' · '}
+                                        </span>{index < pulso.lideres.length - 1 ? ' · ' : ''}
                                     </span>
                                 ))}
                             </p>
@@ -152,12 +152,12 @@ export default async function ResumenesPage() {
                         {pulso.rezagados.length ? (
                             <p className="text-gray-300">
                                 {t('markets.hoy.rezagados')}:{' '}
-                                {pulso.rezagados.map((quote) => (
+                                {pulso.rezagados.map((quote, index) => (
                                     <span key={quote.symbol} className="tabular-nums">
                                         {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
                                         <span className={changeToneClass(quote.changePercent)}>
                                             {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                        </span>{' · '}
+                                        </span>{index < pulso.rezagados.length - 1 ? ' · ' : ''}
                                     </span>
                                 ))}
                             </p>

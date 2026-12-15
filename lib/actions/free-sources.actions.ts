@@ -46,7 +46,11 @@ export async function getFreeIndicators(horizon?: unknown): Promise<{ enabled: b
         sources.has('treasury-fiscal') ? fetchJson(`${FISCAL}/debt_to_penny?sort=-record_date&page[size]=1`) : null,
         sources.has('frankfurter-ecb') ? fetchJson(FRANKFURTER_ECB_EURUSD) : null,
     ]);
-    const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), parseFrankfurterEurUsd(eurUsd)]
+    // Día de Madrid, no el UTC del servidor: la frescura del EUR/USD BCE
+    // se mide contra el día del usuario (misma ventana de 7 días que la
+    // conversión de cartera en el backend).
+    const madridToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+    const indicators = [parseFiscalAvgRate(avgRate), parseFiscalDebt(debt), parseFrankfurterEurUsd(eurUsd, madridToday)]
         .filter((item): item is FreeIndicator => item !== null);
     // Por plazo (R34): intradía no recibe fuentes diarias/mensuales.
     return { enabled: true, indicators: freeIndicatorsForHorizon(indicators, selectedHorizon) };

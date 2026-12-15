@@ -56,7 +56,7 @@ export default async function HoyPage() {
                 <>
                     <section aria-label={t('markets.hoy.metaTitle')} className="mt-6 rounded-xl border border-gray-800 bg-surface-1 p-4">
                         <p className="text-lg font-semibold text-gray-100">{t(`markets.hoy.tono.${pulso.tono}`)}</p>
-                        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
                             <div>
                                 <dt className="text-sm text-gray-400">{t('markets.hoy.amplitud')}</dt>
                                 <dd className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
@@ -79,6 +79,13 @@ export default async function HoyPage() {
                             <div>
                                 <dt className="text-sm text-gray-400">{t('markets.hoy.bajan')}</dt>
                                 <dd className="mt-1 text-xl font-semibold tabular-nums text-bad">{pulso.bajan}</dd>
+                            </div>
+                            {/* Sin cambio a la vista: suben + bajan no
+                                sumaban los medidos y el hueco parecía un
+                                error de conteo (en Resúmenes ya se dice). */}
+                            <div>
+                                <dt className="text-sm text-gray-400">{t('markets.hoy.planos')}</dt>
+                                <dd className="mt-1 text-xl font-semibold tabular-nums text-gray-100">{pulso.planos}</dd>
                             </div>
                         </dl>
                         {/* As-of único: sesión y dato más reciente en un solo
