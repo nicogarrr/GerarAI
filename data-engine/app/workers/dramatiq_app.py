@@ -2037,7 +2037,7 @@ def refresh_shorts_watchlist_daily(tenant_id: int | None = None, user_id: str | 
 def ingest_cnmv_oir(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Hechos relevantes CNMV (OIR) a news_events, cada 30 min tras flag.
 
-    Apagado por defecto (CNMV_OIR_INGESTION_ENABLED): sin flag devuelve
+    Encendido por defecto (CNMV_OIR_INGESTION_ENABLED, 2026-12-15): sin flag devuelve
     skipped sin tocar la red. Encendido: 1 GET por tenant y corrida
     (ventana de 3 días) vía pacer CNMV compartido; dedup idempotente por
     nº de registro. Alimenta alertas de seguimiento, RAG de noticias y
