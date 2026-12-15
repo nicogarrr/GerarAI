@@ -313,9 +313,10 @@ const TAB_TITLE_KEYS = {
 // etiqueta. Los enlaces viejos a ?tab=estrategia siguen aterrizando aquí.
 const TAB_ALIASES: Record<string, PortfolioTab> = { estrategia: 'factores' };
 
-// Etiqueta completa siempre (ver nota sobre TabsList), objetivo táctil de
-// 44 px y foco con anillo interior: el exterior lo recorta el overflow-x.
-const TAB_TRIGGER_CLASS = 'flex min-h-11 shrink-0 flex-none items-center gap-2 whitespace-nowrap px-3 py-2.5 text-sm focus-visible:ring-inset sm:px-4 sm:py-2';
+// Etiqueta completa siempre, objetivo táctil de 48 px y foco con anillo
+// interior. En móvil la tira envuelve (globals.css): las 8 pestañas se ven
+// sin desplazar en horizontal.
+const TAB_TRIGGER_CLASS = 'flex min-h-12 shrink-0 flex-none items-center gap-2 whitespace-nowrap px-4 py-2.5 text-base focus-visible:ring-inset sm:px-4 sm:py-2 sm:text-sm';
 
 function normalizeTab(value: string | null): PortfolioTab {
     if (value && value in TAB_ALIASES) return TAB_ALIASES[value];
@@ -426,14 +427,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
-                {/* Una sola tira desplazable (TabsList): scroll horizontal
-                    táctil, pestaña activa a la vista y flechas de Radix con
-                    teclado. Antes había además un envoltorio region
-                    enfocable que no desplazaba nada: un tab stop extra que
-                    no movía la tira (quien desplaza es la lista). Cada
-                    pestaña va flex-none/shrink-0 con etiqueta entera: el
-                    flex-1 del trigger base encogía Resumen/Historial/
-                    Posiciones por debajo de su texto en móvil. */}
+                {/* TabsList: en móvil envuelve en varias filas (sin scroll horizontal, las 8 pestañas a la vista); en pantallas anchas, fila única con la activa visible y flechas de Radix con teclado. */}
                 <TabsList aria-label={ti('portfolio.tabs.region')} className="mb-4 overscroll-x-contain scroll-px-3">
                     <TabsTrigger
                         value="resumen"
