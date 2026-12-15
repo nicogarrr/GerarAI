@@ -71,6 +71,20 @@ function isApplied(record: DataRecord): boolean {
     return typeof record.applied_at === 'string' && record.applied_at !== '';
 }
 
+/** Posición actual (cantidad > 0) según el backend. Sin `in_portfolio`
+ *  (payload anterior) se cae a `no_position`, el alcance previo. */
+function isInPortfolio(record: DataRecord): boolean {
+    if (typeof record.in_portfolio === 'boolean') return record.in_portfolio;
+    return record.no_position !== true;
+}
+
+/** Fecha de efecto descendente; sin fecha válida, al final. */
+function byEffectiveDateDesc(a: DataRecord, b: DataRecord): number {
+    const da = typeof a.effective_date === 'string' ? a.effective_date : '';
+    const db = typeof b.effective_date === 'string' ? b.effective_date : '';
+    return db.localeCompare(da);
+}
+
 export default function CorporateActionsView({ initialActions, emptyMessage, ticker }: CorporateActionsViewProps) {
     const ti = useT();
     const f = useFormat();
@@ -90,10 +104,13 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     const matchesTicker = (record: DataRecord): boolean =>
         !ticker || String(record.ticker ?? '').toUpperCase() === ticker;
     const matchesScope = (record: DataRecord): boolean =>
-        matchesTicker(record) && (!onlyMine || Boolean(ticker) || record.no_position !== true);
-    const visibleActions = actions.filter(matchesScope);
+        matchesTicker(record) && (!onlyMine || Boolean(ticker) || isInPortfolio(record));
+    // Orden por fecha también en cliente: los dividendos declarados
+    // llegaban al final de la lista sin importar su fecha ex.
+    const visibleActions = actions.filter(matchesScope).sort(byEffectiveDateDesc);
+    // Conteos que cuadran: visibles + ocultos = total declarado.
     const hiddenForeign = onlyMine && !ticker
-        ? actions.filter((record) => record.no_position === true).length
+        ? actions.length - visibleActions.length
         : 0;
 
     const handleApply = async (record: DataRecord, replace: ReplaceRecord) => {
@@ -131,9 +148,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                     />
                     {ti('corporateActions.filter.onlyMine')}
                 </label>
-                {hiddenForeign > 0 ? (
-                    <span className="text-gray-500">{ti(hiddenForeign === 1 ? 'corporateActions.filter.hiddenForeignOne' : 'corporateActions.filter.hiddenForeign', { n: hiddenForeign })}</span>
-                ) : null}
+                <span className="text-gray-500">{ti('corporateActions.filter.breakdown', { visible: visibleActions.length, hidden: hiddenForeign, total: actions.length })}</span>
             </div>
         ) : null}
         <RecordList
@@ -148,7 +163,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
             fetchRecords={async () => {
                 const fresh = await getCorporateActions() as DataRecord[];
                 setActions(fresh);
-                return fresh.filter(matchesScope);
+                return fresh.filter(matchesScope).sort(byEffectiveDateDesc);
             }}
             // Columnas que sí sirve GET /api/corporate-actions
             // (corporate_actions._payload). `status` no está en ese payload:
