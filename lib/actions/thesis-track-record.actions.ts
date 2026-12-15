@@ -21,7 +21,8 @@ export async function getThesisTrackRecord(ticker: string): Promise<ThesisTrackR
 /** Acierto agregado del tenant (6 y 12 meses), por empresa. */
 export async function getTenantTrackRecord(): Promise<TenantTrackRecord | null> {
   try {
-    return await researchRequest<TenantTrackRecord>('/api/thesis-track-record', { timeoutMs: 8_000 });
+    // Sin timeoutMs propio: el cliente da a esta ruta 20 s sin reintento (carga fría).
+    return await researchRequest<TenantTrackRecord>('/api/thesis-track-record');
   } catch {
     return null;
   }

@@ -75,6 +75,8 @@ export interface TrackRecordCohort {
 }
 
 export interface TrackRecordResponse {
+  /** Cuándo se calculó (caché fechada del backend, TTL 15 min); ausente en backends antiguos. */
+  generated_at?: string | null;
   snapshots_count: number;
   history_label: string;
   months: string[];
@@ -103,7 +105,8 @@ export interface TrackRecordResponse {
 /** Selecciones anteriores: track record vivo desde los snapshots mensuales congelados. */
 export async function getTrackRecord(): Promise<TrackRecordResponse | { error: string }> {
   try {
-    return await researchRequest<TrackRecordResponse>('/api/propicks/track-record', { fast: true });
+    // Sin fast: el cliente da a esta ruta su presupuesto frío (30 s, sin reintento).
+    return await researchRequest<TrackRecordResponse>('/api/propicks/track-record');
   } catch (error) {
     console.error('getTrackRecord error:', error);
     return { error: 'No se pudo cargar el histórico de selecciones.' };

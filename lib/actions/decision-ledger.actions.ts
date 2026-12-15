@@ -9,9 +9,8 @@ export type DecisionLedgerEntry = components['schemas']['DecisionLedgerEntryOut'
 /** Libro de decisiones (30/90/365 d); null si el backend no responde. */
 export async function getDecisionLedger(): Promise<DecisionLedger | null> {
   try {
-    return await researchRequest<DecisionLedger>('/api/decision-ledger?limit=50', {
-      timeoutMs: 8_000,
-    });
+    // Sin timeoutMs propio: el cliente da a esta ruta 20 s sin reintento (carga fría).
+    return await researchRequest<DecisionLedger>('/api/decision-ledger?limit=50');
   } catch {
     return null;
   }

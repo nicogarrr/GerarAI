@@ -101,6 +101,15 @@ export const RESEARCH_TIMEOUTS = {
   // RECOMMENDATIONS_TIMEOUT_MS en lib/research/recommendations.ts, que es
   // también el plazo del esqueleto de /recomendaciones.
   RECOMMENDATIONS_MS: RECOMMENDATIONS_TIMEOUT_MS,
+  // Track record ProPicks (855 selecciones): reconstruirlo en frío no cabe
+  // en el presupuesto fast de 8 s y el reintento apilaba una segunda
+  // reconstrucción completa sobre la primera (amplificador A11). 30 s una
+  // sola vez; el backend además sirve caché fechada de 15 min.
+  TRACK_RECORD_MS: 30_000,
+  // /track-record (tesis + libro de decisiones): el motor en frío tarda
+  // ~10 s en arrancar y cada lectura pedía 8 s con reintento = dos
+  // lecturas pesadas en paralelo por panel. 20 s una sola vez.
+  THESIS_TRACK_RECORD_MS: 20_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -144,6 +153,11 @@ const NO_TIMEOUT_RETRY_PATHS = [
   // Recomendaciones: lote pesado con presupuesto propio de 30 s; reintentar
   // apila un segundo lote completo sobre el primero (amplificador A11).
   /^\/api\/recommendations(\/|\?|$)/,
+  // Track record: reconstrucción completa de las selecciones; reintentar
+  // tras el timeout duplica el trabajo justo en carga fría.
+  /^\/api\/propicks\/track-record(\?|$)/,
+  /^\/api\/thesis-track-record(\?|$)/,
+  /^\/api\/decision-ledger(\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -189,6 +203,12 @@ export function researchTimeoutFor(
   }
   if (method.toUpperCase() === 'GET' && /^\/api\/watchlist\/dca-signals\/[^/]+\/backtest(\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.DCA_BACKTEST_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/api\/propicks\/track-record(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.TRACK_RECORD_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/(api\/thesis-track-record|api\/decision-ledger)(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
