@@ -281,7 +281,7 @@
   "adoptThesis": "Adoptar a mi Cerebro",
   "forkThesis": "Crear copia propia",
   "adoptedBadge": "Adoptada v{version}",
-  "forkedBadge": "Fork de v{version}",
+  "forkedBadge": "Copia de la v{version}",
   "updateAvailable": "Actualización v{version} disponible",
   "syncUpdate": "Actualizar",
   "reviewThesis": "Revisar con el Cerebro",
