@@ -270,10 +270,11 @@ function NavChartBody({ promise, chartPeriod, baseCurrency, currentValue, valued
             </p>
         ) : null}
         {realChartPoints.length >= 2 && gaps.length ? (
-            <p className="mt-2 text-sm text-gray-400" data-testid="nav-chart-gap">
+            <p role="note" className="mt-2 rounded-lg border border-gray-700/60 bg-gray-900/60 p-3 text-sm font-medium text-gray-200" data-testid="nav-chart-gap">
                 {gaps.map((gap) => ti('portfolio.tabs.chartGap', {
                     from: f.formatMarketDate(gap.from),
                     to: f.formatMarketDate(gap.to),
+                    days: gap.days,
                 })).join(' ')}
             </p>
         ) : null}
