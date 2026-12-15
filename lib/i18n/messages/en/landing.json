@@ -69,7 +69,7 @@
       },
       "alerts": {
         "title": "Alerts you understand",
-        "body": "Alerts for price moves, earnings, official filings and directors buying or selling, inside the app; no external alert channel is configured yet."
+        "body": "Alerts for price moves, earnings, official filings and directors buying or selling, inside the app and next to the evidence that triggered them."
       },
       "discovery": {
         "title": "Opportunity discovery",
@@ -77,7 +77,7 @@
       },
       "library": {
         "title": "Library and Brain",
-        "body": "Upload books, letters or notes and ask the Brain, powered by Gemini, with sources. Doctrine is kept separate from company data."
+        "body": "Upload books, letters or notes and ask the Brain: it answers with the sources behind each answer. Your documents are kept separate from company data."
       }
     },
     "transparency": {
@@ -107,7 +107,7 @@
     "features": {
       "community": {
         "title": "Thesis community",
-        "body": "Upload your thesis and choose private, public or paid; the paid option is prepared, with no charges yet. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about."
+        "body": "Upload your thesis and choose whether it is private or public; you decide who sees it. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about."
       },
       "publicPortfolio": {
         "title": "Public portfolio, only if you choose",
@@ -118,12 +118,12 @@
         "body": "Choose Simple, Intermediate or Expert when you create your account and change it from your profile: the same data at a different density. Text size is adjustable too, and it is saved."
       },
       "brain": {
-        "title": "Brain powered by Gemini",
-        "body": "Ask about your portfolio, your theses and your library and get the answer with its sources. The Brain uses Gemini as the platform provider."
+        "title": "Brain with sources",
+        "body": "Ask about your portfolio, your theses and your library and get the answer with the sources behind it, ready to open and check."
       },
       "developers": {
         "title": "API, MCP and CLI",
-        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a CLI for your terminal, available from the repository; it is not on npm yet.",
+        "body": "A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a CLI for your terminal that installs from the repository.",
         "cta": "Read the developer documentation"
       },
       "demo": {
@@ -230,14 +230,25 @@
     "faqTitle": "Frequently asked questions",
     "faq": {
       "q1": "When will I be charged?",
-      "a1": "Not yet. The beta is free and invitation-only. When paid access opens we will notify everyone on the list in advance.",
+      "a1": "The beta is free and invitation-only. When paid access opens we will notify everyone on the list in advance.",
       "q2": "Can I change or cancel?",
       "a2": "Yes. The planned plans are monthly or annual with no lock-in; you can change or cancel from your account.",
       "q3": "What happens to my data if I leave?",
       "a3": "You can export it and delete your account at any time. The privacy policy details retention periods and legal exceptions."
     },
     "requestTitle": "Join the beta list",
-    "requestBody": "Leave your email and the plan you are interested in. We will write when there is room."
+    "requestBody": "Leave your email and the plan you are interested in. We will write when there is room.",
+    "beta": {
+      "metaTitle": "Pricing: free beta",
+      "metaDescription": "GerarAI is in a free beta with manually approved access. No card and no charge: any future price will be announced before anything is charged.",
+      "eyebrow": "Free beta",
+      "h1": "Free today: we are in beta",
+      "lead": "GerarAI is free to use while the beta lasts. Access is approved manually, in batches, and we do not ask for a card.",
+      "noChargeTitle": "No charge and no card",
+      "noChargeBody": "There are no active paid plans and nothing is charged for using the beta. If there are prices in the future, they will be published on this page and announced in advance, before anyone is charged.",
+      "accessTitle": "How to get in",
+      "accessBody": "Request access with your email: we approve accounts manually, in batches and with no guaranteed timeframe, and we email you when yours is ready. In the meantime you can open the public demo without an account."
+    }
   },
   "metodologia": {
     "chartsAttribution": "Charts built with TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. ·",
