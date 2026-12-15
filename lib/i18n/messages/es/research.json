@@ -870,7 +870,10 @@
     "dcfReconciliationAbove": "El valor ponderado supera al escenario base en {amount}.",
     "dcfReconciliationBelow": "El valor ponderado queda {amount} por debajo del escenario base.",
     "dcfReconciliationBreakdown": "Desglose aproximado (cifras redondeadas): bajista {bear}; base {base}; alcista {bull}.",
-    "metricsHistorySummary": "Ver histórico de observaciones ({count})"
+    "metricsHistorySummary": "Ver histórico de observaciones ({count})",
+    "tamHint": "Estimación inferida del modelo, no una cifra reportada por la empresa.",
+    "samHint": "Parte del TAM que la empresa puede atender con su oferta actual; estimación inferida.",
+    "somHint": "Parte del SAM que el modelo ve obtenible; estimación inferida, no cuota actual."
   },
   "identity": {
     "metaDescription": "Research de {subject}: tesis versionada, financieros canónicos, modelo a largo plazo, valoración y evidencia con fuentes trazables.",
@@ -959,7 +962,8 @@
       "related": "Extractos relacionados, no conclusión",
       "against": "Evidencia en contra",
       "for": "Evidencia a favor",
-      "unclassified": "Relación sin clasificar"
+      "unclassified": "Relación sin clasificar",
+      "relatedCount": "Evidencia relacionada ({count})"
     },
     "method": {
       "label": "Método de puntuación del foso",
@@ -978,7 +982,10 @@
       "tamLowerBound": "TAM ≥ ingresos (cota inferior inferida; TAM N/D sin fuente de mercado)",
       "unevaluatedTitle": "Consideradas y no puntuadas",
       "version": "Método de evidencia v{version}",
-      "link": "Ver la política completa en Metodología"
+      "link": "Ver la política completa en Metodología",
+      "inferredTag": "Inferido",
+      "strength": "fortaleza {value}/100",
+      "reasonNoEvidence": "Sin evidencia suficiente"
     },
     "ranking": {
       "title": "Ranking de fosos",
@@ -1141,7 +1148,10 @@
     "fcfOutOfRange": "N/D: FCF derivado de un margen fuera de rango interpretable; la cifra no es usable.",
     "scenarioProbability": "Peso del modelo",
     "weightedValue": "Valor ponderado: {value} (Σ peso del modelo × valor/acción)",
-    "weightedValueIncomplete": "Valor ponderado: N/D. Requiere los tres valores por acción en una divisa conocida y pesos del modelo válidos que sumen 100 %."
+    "weightedValueIncomplete": "Valor ponderado: N/D. Requiere los tres valores por acción en una divisa conocida y pesos del modelo válidos que sumen 100 %.",
+    "fcfMarginYear": "Margen FCF {year}",
+    "marginGap": "El margen FCF terminal del escenario base ({terminal}) difiere del normalizado ({normalized}): el terminal ya incorpora la trayectoria del escenario, no es el supuesto de partida.",
+    "tamInferred": "estimación inferida"
   },
   "journal": {
     "title": "Diario de decisiones",
@@ -2344,7 +2354,11 @@
     "eps": "Beneficio por acción",
     "year": "Ejercicio",
     "unverifiedCurrency": "Divisa del emisor no verificada.",
-    "source": "Proyección del modelo {model} v{version}, corte {date}."
+    "source": "Proyección del modelo {model} v{version}, corte {date}.",
+    "inferred": "Inferido",
+    "official": "Oficial",
+    "derived": "Derivado",
+    "marginCoherence": "Coherencia: en {year} el margen FCF implícito (FCF/ingresos) no queda ordenado pesimista ≤ central ≤ optimista; se muestran los valores calculados, sin reordenar."
   },
   "thesisExport": {
     "readDownload": "Leer / Descargar",
@@ -2595,7 +2609,8 @@
     "net": "Margen neto",
     "change": "Δ vs anterior",
     "priorClose": "Anterior: {date}",
-    "noPrior": "Sin ejercicio anterior consecutivo"
+    "noPrior": "Sin ejercicio anterior consecutivo",
+    "note": "Margen = beneficio / ingresos del mismo cierre y la misma divisa. El cambio en puntos solo compara con el ejercicio anterior consecutivo; el beneficio neto es el atribuible a la dominante cuando la fuente lo separa."
   },
   "redFlags": {
     "title": "Red flags contables",
@@ -3517,5 +3532,6 @@
     "delete": "Borrar",
     "byDate": "para el {date}",
     "unavailable": "Los objetivos no están disponibles ahora."
-  }
+  },
+  "fichaMoatStrength": "fortaleza {value}/100"
 }
