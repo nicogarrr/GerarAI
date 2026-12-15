@@ -43,7 +43,11 @@ export function formatHoldingCell(
         const cost = record.cost_basis === null || record.cost_basis === undefined || record.cost_basis === ''
             ? null
             : Number(record.cost_basis);
-        const costUnknown = cost === null || Number.isNaN(cost) || (cost === 0 && quantity > 0);
+        // Coste negativo con cantidad positiva tampoco es una base válida
+        // (un corto lleva cantidad negativa): coste y plusvalía latente
+        // derivada son N/D, no una cifra negativa que luego no cuadra con
+        // valor de mercado menos coste en la misma fila fiscal.
+        const costUnknown = cost === null || !Number.isFinite(cost) || (cost <= 0 && quantity > 0);
         if (costUnknown) return naFor(locale);
     }
     return formatHoldingMoney(value, record.currency, locale);

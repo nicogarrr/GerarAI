@@ -74,7 +74,11 @@ export function deriveFactorScores(inputs: FactorScoreInputs): FactorScores {
                 : base;
         })()
         : null;
-    const growthRaw = finite(inputs.cumulative) ? clamp100(50 + inputs.cumulative * 200) : null;
+    // Acumulado < -100 % es imposible (no se pierde más de lo invertido en
+    // una cartera sin apalancar el retorno): mismo criterio de rango que
+    // winRate/drawdown, métrica ausente en vez de banda saturada a 0.
+    const growthRaw = finite(inputs.cumulative) && inputs.cumulative >= -1
+        ? clamp100(50 + inputs.cumulative * 200) : null;
     const valueRaw = maxDrawdown !== null ? clamp100(100 + maxDrawdown * 200) : null;
 
     const quality = shrink(qualityRaw);
