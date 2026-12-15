@@ -37,6 +37,11 @@ export type BackendStatusHistorySnapshot = {
     downChecks?: number;
     /** Comprobaciones incluidas en el desglose (<= checks). */
     splitChecks?: number;
+    /** Primera comprobación incluida en el desglose (ISO) o null si el
+     *  historial guardado es anterior a este campo: los porcentajes del
+     *  desglose son de ESA ventana (splitChecks desde splitSince), no de
+     *  checks desde since. Sin splitSince no se inventa el inicio. */
+    splitSince?: string | null;
     /** Cambios de estado, del más reciente al más antiguo. */
     transitions: StatusTransition[];
     /** true solo si el registro se está guardando en disco (volumen). */
@@ -86,6 +91,7 @@ export class BackendStatusHistory {
     private degradedChecks = 0;
     private downChecks = 0;
     private splitChecks = 0;
+    private splitSince: string | null = null;
     // Histéresis de transiciones: un solo sondeo caído entre degradados
     // (timeout transitorio) hacía alternar caído/degradado en el historial.
     // La transición se anota al segundo sondeo seguido en el nuevo estado;
@@ -130,6 +136,7 @@ export class BackendStatusHistory {
                 this.degradedChecks = data.degradedChecks as number;
                 this.downChecks = data.downChecks as number;
                 this.splitChecks = data.splitChecks as number;
+                this.splitSince = isIso(data.splitSince) ? data.splitSince : null;
             }
             this.transitions = transitions;
             this.persistent = true;
@@ -153,6 +160,7 @@ export class BackendStatusHistory {
                 degradedChecks: this.degradedChecks,
                 downChecks: this.downChecks,
                 splitChecks: this.splitChecks,
+                splitSince: this.splitSince,
                 transitions: this.transitions,
             }));
             renameSync(tmp, this.filePath);
@@ -171,6 +179,7 @@ export class BackendStatusHistory {
         this.since ??= iso;
         this.checkedAt = iso;
         this.checks += 1;
+        if (this.splitChecks === 0) this.splitSince = iso;
         this.splitChecks += 1;
         if (status === 'ok') this.okChecks += 1;
         else if (status === 'degraded') this.degradedChecks += 1;
@@ -210,6 +219,7 @@ export class BackendStatusHistory {
             degradedChecks: this.degradedChecks,
             downChecks: this.downChecks,
             splitChecks: this.splitChecks,
+            splitSince: this.splitSince,
             transitions: collapseStatusTransitions(this.transitions),
             persistent: this.persistent,
         };
