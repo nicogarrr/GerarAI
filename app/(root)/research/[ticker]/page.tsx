@@ -2161,7 +2161,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         {/* F249: las fichas enlazan a la fuente primaria cuando el
             documento tiene source_url (filings SEC la traen); sin URL la
             ficha queda como texto, nunca un enlace roto. */}
-        <Panel title={t('research.fichaDocuments')} actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
+        <Panel actions={<Link className="inline-flex min-h-11 items-center text-sm text-teal-300" href={`/research/${encodeURIComponent(ticker)}/filings`}>{t('research.fichaYearOverYearReport')}</Link>}>
           {docTitle || page > 1 || hasNext ? (
             <div className="mb-4 space-y-3">
               <form action="#documentos" className="flex flex-wrap gap-2">
@@ -2563,16 +2563,6 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </Suspense>
           <ChangesSinceVisit ticker={ticker} />
           {activeView === 'overview' ? <CompanyNovelties ticker={ticker} /> : null}
-          {/* Analistas/historial/DCA solo en Resumen y Finanzas: en el resto
-              de pestañas empujaban el contenido propio ~1588px abajo (medido
-              por Piloto en Tesis, móvil). La puerta vive en
-              FichaHeaderAnalystBlocks + showAnalystBlocks (testeables). */}
-          <FichaHeaderAnalystBlocks
-            activeView={activeView}
-            analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} initial={overviewAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
-            analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
-            dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
-          />
         </div>
         {sections.filter((section) => section.id && section.title).length > 1 ? (
           // Sumario local de la pestaña (anclas dentro de la página): nunca
@@ -2604,6 +2594,21 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
                   {section.node}
                 </ErrorBoundary>
               ) : section.node}
+              {section.id === 'valoracion' ? (
+                <>
+                  {/* Analistas/historial/DCA viven DENTRO de la pestaña
+                      Valoración, tras su sección: en la cabecera repetían
+                      el bloque de valoración justo encima de las pestañas
+                      y empujaban el contenido propio. La puerta sigue en
+                      FichaHeaderAnalystBlocks + showAnalystBlocks. */}
+                  <FichaHeaderAnalystBlocks
+                    activeView={activeView}
+                    analystTargets={<div className="scroll-mt-6" id="analistas"><MobileCollapse deferMount title={t('research.fichaAnalystTargetsTitle')}><DeferredAnalystTargets symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} currency={company.currency} initial={overviewAnalystsPromise} quote={headerQuotePromise} /></MobileCollapse></div>}
+                    analystHistory={<div className="scroll-mt-6" id="historial-analistas"><MobileCollapse deferMount title={t('research.fichaAnalystHistoryTitle')}><DeferredAnalystHistory symbol={quoteSymbolFor({ exchange: company.exchange ?? undefined, currency: company.currency ?? undefined }, ticker) ?? ticker} quote={headerQuotePromise} /></MobileCollapse></div>}
+                    dca={<MobileCollapse title={t('research.fichaDcaSignalsTitle')}><Suspense fallback={null}><DcaHitRatesSection ticker={ticker} /></Suspense></MobileCollapse>}
+                  />
+                </>
+              ) : null}
             </section>
           ) : (
             <div key={`principal-${index}`}>{section.node}</div>
