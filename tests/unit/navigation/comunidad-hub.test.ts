@@ -124,13 +124,21 @@ describe('hub de Comunidad', () => {
     expect(overview).toContain('home-portfolio-compact');
   });
 
-  it('biblioteca sin amarillo y foro sin username directo al ancla de Ajustes', () => {
+  it('biblioteca conserva el aviso neutro de indexado', () => {
     const knowledge = readFileSync(join(process.cwd(), 'app/(root)/knowledge/page.tsx'), 'utf8');
     expect(knowledge).not.toContain('amber');
     expect(knowledge).toContain('knowledge-index-pending');
+  });
+
+  it('el foro permite elegir el nombre de usuario sin salir ni publicar antes de guardarlo', () => {
     const forum = readFileSync(join(process.cwd(), 'components/research/CompanyForum.tsx'), 'utf8');
-    expect(forum).not.toContain('href="/settings/perfil"');
-    expect(forum.match(/\/settings\/perfil#username/g)).toHaveLength(2);
+    expect(forum).not.toMatch(/href="\/settings\/perfil(?:#username)?"/);
+    expect(forum).toContain('data-testid="forum-username-inline"');
+    expect(forum).toContain('<UsernameForm initial={null} onSaved={setUsername} />');
+    expect(forum).toContain('disabled={busy || !username || !draft.trim()}');
+  });
+
+  it('Comunidad no pinta el resumen de alertas a cero cuando no hay actividad', () => {
     const comunidad = readFileSync(join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8');
     expect(comunidad).toContain('noActivityAnywhere && activeAlerts === 0');
   });
