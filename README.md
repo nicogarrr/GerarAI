@@ -135,6 +135,7 @@ Compose inicia también las dependencias, incluido PostgreSQL. El [contenedor de
 | --- | --- |
 | Cotizaciones, noticias y documentos | [Fuentes disponibles](docs/providers/README.md), cobertura por mercado, fechas y condiciones de uso. Algunas fuentes requieren una clave. |
 | Tesis y preguntas con IA | Proveedor, modelo, cuota y documentos disponibles. Una configuración válida no garantiza que el proveedor responda. |
+| Inicio de sesión con Google, Apple o GitHub | Desactivado sin credenciales OAuth en el entorno; la cuenta nueva se crea automáticamente aprobada. Alta de credenciales y callbacks en [docs/auth/oauth.md](docs/auth/oauth.md). |
 | Alertas en Telegram | El [canal de Telegram](docs/TELEGRAM_BOT.md) está desactivado por defecto. Crear una alerta no lo activa. |
 | Fiscalidad española | Revisa la integridad de las operaciones importadas y los tipos de cambio. Los informes son borradores, no declaraciones presentadas. |
 
