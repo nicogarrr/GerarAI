@@ -52,16 +52,18 @@ describe('copy de acceso de la landing', () => {
     });
 
     it('precios sin cobro: beta gratuita honesta, sin planes ni cifras', () => {
-        // /precios responde la beta gratuita (agent-tools: «Free beta»);
-        // el precio sigue siendo decisión del dueño, así que la copy de
-        // beta no anuncia planes ni importes.
+        // /precios responde la beta gratuita (agent-tools: «Free beta»):
+        // decisión del dueño (15-dic-2026) no cobrar durante la beta y
+        // que la app final no sea open source; sin planes ni importes.
         expect(es.precios.beta.eyebrow).toBe('Beta gratuita');
         expect(en.precios.beta.eyebrow).toBe('Free beta');
         for (const beta of [es.precios.beta, en.precios.beta]) {
             expect(JSON.stringify(beta)).not.toMatch(/€|9,99|19,99|Núcleo|Core plan|Pro plan/);
         }
-        expect(es.precios.beta.noChargeBody).toMatch(/antes de cobrar a nadie/);
-        expect(en.precios.beta.noChargeBody).toMatch(/before anyone is charged/);
+        expect(es.precios.beta.noChargeBody).toMatch(/no cobraremos por usar la beta/);
+        expect(es.precios.beta.noChargeBody).toMatch(/app final tampoco será open source/);
+        expect(en.precios.beta.noChargeBody).toMatch(/will not charge for using the beta/);
+        expect(en.precios.beta.noChargeBody).toMatch(/final app launches it will not be open source/);
     });
 
     it('el inglés compacto conserva el CTA y la nota (paridad)', () => {
