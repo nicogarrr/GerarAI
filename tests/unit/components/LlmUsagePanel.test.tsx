@@ -71,7 +71,44 @@ describe('LlmUsagePanel', () => {
         // Gemini desactivado: no muestra contadores.
         const gemini = screen.getByTestId('llm-usage-gemini');
         expect(gemini.textContent).toContain('Desactivado');
-        expect(gemini.textContent).not.toContain('Hoy:');
+        expect(gemini.textContent).not.toContain('Hoy en tu cuenta');
+    });
+
+    it('Gemini único: sin patas Go/free y contador por modelo contra su tope', () => {
+        // Producción 2026-12-15: solo Gemini. Antes el subtítulo describía
+        // la cadena Go → free → Gemini y el tope pintado era el máximo
+        // (500/día), ocultando el de 20/día del segundo modelo.
+        const geminiOnly: LlmUsage = {
+            source: 'platform',
+            generated_at: usage.generated_at,
+            legs: [{
+                ...geminiLeg,
+                active: true,
+                state: 'ok',
+                model: 'gemini-3.5-flash-lite → gemini-3.8-flash',
+                today: { date: '2026-11-01', calls: 3, tokens: 22 },
+                today_by_model: {
+                    'gemini-3.5-flash-lite': { calls: 2, tokens: 15 },
+                    'gemini-3.8-flash': { calls: 1, tokens: 7 },
+                },
+                published_limits: {
+                    'gemini-3.5-flash-lite': { rpm: 15, rpd: 500 },
+                    'gemini-3.8-flash': { rpm: 5, rpd: 20 },
+                },
+            }],
+        };
+        render(<LlmUsagePanel usage={geminiOnly} />);
+        expect(screen.queryByTestId('llm-usage-opencode-go')).toBeNull();
+        expect(screen.queryByTestId('llm-usage-opencode-free')).toBeNull();
+        expect(screen.getByText(/solo Gemini/)).toBeTruthy();
+        const gemini = screen.getByTestId('llm-usage-gemini');
+        expect(gemini.textContent).toContain('Hoy en tu cuenta: 3 llamadas');
+        expect(gemini.textContent).toContain('gemini-3.5-flash-lite: 2 llamadas tuyas hoy');
+        expect(gemini.textContent).toContain('500/día');
+        expect(gemini.textContent).toContain('gemini-3.8-flash: 1 llamadas tuyas hoy');
+        expect(gemini.textContent).toContain('20/día');
+        expect(gemini.textContent).toContain('clave compartida');
+        expect(gemini.textContent).not.toContain('hasta 500');
     });
 
     it('con clave propia (tenant) explica que el consumo no se muestra', () => {

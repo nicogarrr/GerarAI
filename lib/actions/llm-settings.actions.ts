@@ -99,6 +99,8 @@ export type LlmUsageLeg = {
         monthly?: { percent?: number; resetsAt?: string } & Record<string, unknown>;
     } | null;
     today?: { date: string; calls: number; tokens: number } | null;
+    /** Contador propio de hoy por modelo (topes gratuitos por modelo). */
+    today_by_model?: Record<string, { calls: number; tokens: number }> | null;
     published_limits?: Record<string, { rpm?: number; rpd?: number; tpm?: number }> | null;
 };
 
@@ -109,7 +111,7 @@ export type LlmUsage = {
     message?: string | null;
 };
 
-/** GET /api/settings/llm/usage: cuota real de Go y contadores propios estimados. */
+/** GET /api/settings/llm/usage: en Gemini único solo la pata Gemini, con contador propio por modelo; en cadena, cuota real de Go y contadores estimados. */
 export async function getLlmUsage(): Promise<LlmUsage> {
     await requireAuthenticatedUser();
     return researchRequest<LlmUsage>('/api/settings/llm/usage', { cache: 'no-store' });
