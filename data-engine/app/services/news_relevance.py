@@ -143,6 +143,48 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    # Formas habituales que escapaban con materialidad alta (auditoría
+    # 2026-12-15, a05b9d3f): lista de analistas, «next Nvidia», predicción
+    # de precio y pregunta de compra a inversores.
+    (
+        "analysts_love_listicle",
+        re.compile(
+            r"\b\d{1,2}\s+(?:\w+\s+){0,2}(?:stocks|shares)\s+(?:analysts?|wall street)\s+"
+            r"(?:love|like|favor|are buying)\b"
+            r"|\bstocks?\s+analysts?\s+(?:love|are buying)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "next_big_thing_clickbait",
+        re.compile(
+            r"\bnext\s+(?:nvidia|apple|tesla|amazon|microsoft|meta|alphabet|google)\b"
+            r"|\b(?:la|el)\s+pr[oó]xim[oa]\s+(?:nvidia|apple|tesla|amazon|microsoft|meta)\b"
+            r"|\bunder[- ]the[- ]radar\s+stock\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "screaming_buy_clickbait",
+        re.compile(
+            r"\bscreaming\s+buy\b|\bno[- ]brainer\s+(?:buy|stock)\b"
+            r"|\bmust[- ]buy\s+stock\b|\bbuy\s+hand\s+over\s+fist\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "price_prediction_clickbait",
+        re.compile(
+            r"\bstock\s+price\s+prediction\b"
+            r"|\bprice\s+prediction\s+for\b[^.?!]{0,40}\b20\d{2}\b"
+            r"|\bpredicci[oó]n\s+del\s+precio\b[^.?!]{0,40}\b20\d{2}\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "should_investors_buy",
+        re.compile(r"\bshould\s+(?:investors|you)\s+(?:buy|sell)\b", re.IGNORECASE),
+    ),
     (
         "hazte_rico_hype",
         re.compile(
@@ -269,7 +311,17 @@ _US_STATES = (
     "Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|"
     "New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|"
     "Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|"
-    "Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia"
+    "Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|"
+    # Provincias canadienses: «Brookfield, Nova Scotia» también es lugar.
+    "Ontario|Quebec|Québec|British Columbia|Alberta|Manitoba|Saskatchewan|"
+    "Nova Scotia|New Brunswick|Newfoundland and Labrador|Prince Edward Island|"
+    "Yukon|Northwest Territories|Nunavut"
+)
+# Abreviaturas AP de estado tras coma: «Brookfield, Conn.», «…, Mass.».
+_AP_STATE_ABBR = (
+    "Ala|Ariz|Ark|Calif|Colo|Conn|Del|Fla|Ga|Ill|Ind|Kan|Ky|La|Mass|Md|"
+    "Mich|Minn|Miss|Mo|Mont|Neb|Nev|N\\.H|N\\.J|N\\.M|N\\.Y|N\\.C|N\\.D|"
+    "Okla|Ore|Pa|R\\.I|S\\.C|S\\.D|Tenn|Tex|Vt|Va|Wash|W\\.Va|Wis|Wisc|Wyo"
 )
 _US_STATE_ABBR = (
     "AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|"
@@ -281,6 +333,9 @@ _PLACE_SUFFIX = (
     r"fire department|mayor|town hall|city hall|high school|public library|"
     r"ayuntamiento|alcalde|polic[ií]a local|area|residents?|students?|voters?|"
     r"homeowners?|neighbou?rhood|community|schools?|downtown|"
+    # Lugar/institución local y persona local: «Brookfield Zoo»,
+    # «Brookfield man charged…», «Brookfield woman wins…» no citan a BN.
+    r"zoo|aquarium|museum|mall|man|woman|men|women|teen|boy|girl|couple|"
     r"vecinos|estudiantes|barrio|comunidad)"
 )
 
@@ -300,12 +355,33 @@ def _strip_place_mentions(text: str, terms: list[str]) -> str:
         # Formas locales habituales que escapaban: «Brookfield, Wis.»,
         # «Brookfield (Wisconsin)», «Brookfield, Waukesha County»,
         # «downtown Brookfield», «Brookfield residents/students/area».
-        out = re.sub(rf"\b{t}\s*,\s*(?:Wis|Wisc)\.?\b", " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s*,\s*(?:{_AP_STATE_ABBR})\.?\b", " ", out, flags=re.IGNORECASE)
         out = re.sub(rf"\b{t}\s*\(\s*(?:{_US_STATES})\s*\)", " ", out, flags=re.IGNORECASE)
         out = re.sub(rf"\b{t}\s*,\s*[A-Z][\w'-]+(?:\s+[A-Z][\w'-]+)?\s+County\b", " ", out)
         out = re.sub(rf"\bdowntown\s+{t}\b", " ", out, flags=re.IGNORECASE)
-        out = re.sub(rf"\b{t}(?:-area|\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
+        # Posesivo local: «Brookfield's mayor announces road repairs».
+        out = re.sub(rf"\b{t}(?:-area|(?:'s|’s)?\s+{_PLACE_SUFFIX})\b", " ", out, flags=re.IGNORECASE)
+        # Lugar al cierre: «New restaurant opens in Brookfield» (con
+        # continuación financiera —«shares in Brookfield rose»— no se toca).
+        out = re.sub(rf"\b(?:in|near|outside)\s+{t}\s*(?=[.!?]|$)", " ", out, flags=re.IGNORECASE)
     return out
+
+
+def headline_place_only(
+    ticker: str | None, name: str | None, headline: str | None,
+    aliases: tuple[str, ...] = (),
+) -> bool:
+    """El titular solo nombra a la empresa como topónimo (BN/Brookfield).
+
+    Para cerrar el bypass del vínculo «sobre» en lectura: un alias de
+    ingesta no convierte la noticia local en noticia de la empresa si la
+    única mención distintiva del titular es la forma de lugar.
+    """
+    terms = distinctive_terms(ticker, name, aliases)
+    text = headline or ""
+    if not terms or _count_mentions(terms, text) == 0:
+        return False
+    return _count_mentions(terms, _strip_place_mentions(text, terms)) == 0
 
 
 # --- Titular genérico de mercado: contexto, no hecho material ---
@@ -321,6 +397,17 @@ _GENERIC_MARKET = re.compile(
     r"|\b(?:dow|s&p(?:\s?500)?|nasdaq|ibex(?:\s?35)?|stocks?|shares?)\s+"
     r"(?:rises?|rose|falls?|fell|closes?|closed|opens?|opened|edges?|slips?|"
     r"gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b"
+    # Formas que escapaban (a05b9d3f): futuros, apertura europea y
+    # «Ibex 35 abre…» / «la bolsa española cierra…» con el 35 en medio.
+    r"|\b(?:dow|s&p(?:\s?500)?|nasdaq|stock|index)\s+futures\s+"
+    r"(?:rise|rose|fall|fell|edge|edges|slip|slips|gain|gains|drop|drops|"
+    r"climb|climbs|mixed|flat|higher|lower)\b"
+    r"|\b(?:european|asian|global)\s+stocks?\s+"
+    r"(?:open|opens|opened|close|closes|closed|rise|rose|fall|fell|edge|"
+    r"edges|higher|lower|mixed)\b"
+    r"|\bibex\s?35\s+(?:abre|abren|cierra|cierran|sube|suben|baja|bajan|cae|caen)\b"
+    r"|\b(?:la\s+)?bolsa(?:\s+espa[ñn]ola)?\s+"
+    r"(?:abre|abren|cierra|cierran|sube|suben|baja|bajan|cae|caen)\b"
     r"|\b(?:premarket|after[- ]hours|midday|morning)\s+(?:movers|wrap|recap)\b"
     r"|\bmarket\s+(?:movers|snapshot|summary)\b",
     re.IGNORECASE,
@@ -341,7 +428,10 @@ GENERIC_MARKET_MAX_MATERIALITY = 4.0
 
 def is_generic_market_headline(headline: str | None) -> bool:
     text = (headline or "").strip()
-    return bool(text and _GENERIC_MARKET.search(text) and not _MATERIAL_EVENT.search(text))
+    # «Earnings season» es calendario, no hecho material de una empresa:
+    # no rescata el titular genérico de apertura/cierre.
+    material_text = re.sub(r"\bearnings\s+season\b", " ", text, flags=re.IGNORECASE)
+    return bool(text and _GENERIC_MARKET.search(text) and not _MATERIAL_EVENT.search(material_text))
 
 
 def headline_cites_company(
