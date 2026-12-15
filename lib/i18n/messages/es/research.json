@@ -608,7 +608,7 @@
   "glance": {
     "title": "Vistazo rápido",
     "modelExplain": "Lo que valdría según el escenario central del modelo propio; no es el valor justo ni una promesa",
-    "roicExplain": "Rentabilidad del capital invertido frente a su coste (WACC): por encima del coste, crea valor",
+    "roicExplain": "Rentabilidad del capital invertido frente a su coste (WACC calculado, CAPM con fuentes): por encima del coste, crea valor. El DCF del valor justo descuenta con la banda por capitalización de la metodología (8,5 % desde 200.000 M$), una tasa distinta con otro uso.",
     "analystsExplain": "Precio medio que esperan los analistas; suelen llegar tarde a los cambios",
     "exDividendExplain": "Desde ese día la acción cotiza ya sin derecho a ese dividendo",
     "betaExplain": "1 = se mueve como el mercado; más de 1 amplifica, menos de 1 amortigua",
@@ -1171,7 +1171,12 @@
     "weightedValueIncomplete": "Valor ponderado: N/D. Requiere los tres valores por acción en una divisa conocida y pesos del modelo válidos que sumen 100 %.",
     "fcfMarginYear": "Margen FCF {year}",
     "marginGap": "El margen FCF terminal del escenario base ({terminal}) difiere del normalizado ({normalized}): el terminal ya incorpora la trayectoria del escenario, no es el supuesto de partida.",
-    "tamInferred": "estimación inferida"
+    "tamInferred": "estimación inferida",
+    "agreementCheap": "DCF y DCF inverso coinciden: el valor base supera el precio y el crecimiento exigido queda por debajo del supuesto base.",
+    "agreementExpensive": "DCF y DCF inverso coinciden: el valor base queda bajo el precio y el crecimiento exigido supera el supuesto base.",
+    "agreementInLine": "DCF y DCF inverso coinciden: precio y valor base están en línea con el crecimiento supuesto.",
+    "agreementConflict": "DCF y DCF inverso concluyen en direcciones opuestas: no parten de los mismos supuestos o precio, así que la confianza en la conclusión conjunta es baja hasta reconciliarlos.",
+    "waccBridge": "Este WACC es el coste de capital calculado (CAPM con fuentes) del modelo a largo plazo. El DCF del valor justo descuenta con la banda por capitalización de la metodología (8,5 % desde 200.000 M$; 9,5 % / 10,5 % / 11,5 % por debajo): son tasas distintas con usos distintos, no una discrepancia."
   },
   "journal": {
     "title": "Diario de decisiones",
@@ -1582,7 +1587,8 @@
     "debateNoTicker": "Debate no disponible sin ticker: recarga la ficha para contrastar la tesis.",
     "fullMemo": "Memorando completo",
     "scaleHigherBetter": "Mayor = mejor",
-    "scaleHigherWorse": "Mayor = más riesgo"
+    "scaleHigherWorse": "Mayor = más riesgo",
+    "probabilitySource": "Las probabilidades (p) son los pesos del modelo persistidos al generar esta versión de la tesis; otros motores (TIR del accionista) usan convenciones fijas distintas, declaradas en su tarjeta."
   },
   "thesisDoc": {
     "metaTitle": "Tesis de inversión",
@@ -2583,7 +2589,14 @@
     "probability": "Probabilidad {pct}",
     "statusInsufficient": "Datos insuficientes",
     "statusNotMeaningful": "No significativo",
-    "statusNotApplicable": "No aplicable"
+    "statusNotApplicable": "No aplicable",
+    "probabilitySource": "Probabilidades por convención fija de este motor ({choice}), no los pesos del modelo ni de la tesis.",
+    "probabilityChoice": {
+      "simetrico": "simétrica 25/50/25",
+      "uniforme": "uniforme 33/33/33",
+      "sesgo_bajista": "sesgo bajista 40/45/15",
+      "sesgo_alcista": "sesgo alcista 15/45/40"
+    }
   },
   "thesis5y": {
     "title": "Proyección a 5 años",
