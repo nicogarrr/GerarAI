@@ -71,6 +71,7 @@ export default function ScreenerBacktestPanel() {
     async function run() {
         setPending(true);
         setError(false);
+        setResult(null);
         try {
             const cost = Math.max(0, Number(costBps) || 0);
             setResult(
@@ -107,7 +108,11 @@ export default function ScreenerBacktestPanel() {
     return (
         <section className="space-y-5">
             <p className="max-w-3xl text-sm text-gray-400">{t('screener.backtest.intro')}</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <fieldset
+                className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"
+                disabled={pending}
+                onChange={() => { setResult(null); setError(false); }}
+            >
                 <label className={labelClass}>
                     {t('screener.backtest.metric')}
                     <select
@@ -149,7 +154,7 @@ export default function ScreenerBacktestPanel() {
                     {t('screener.backtest.years')}
                     <input className={inputClass} inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} />
                 </label>
-            </div>
+            </fieldset>
             <button
                 type="button"
                 onClick={run}
