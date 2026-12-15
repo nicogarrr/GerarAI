@@ -135,6 +135,20 @@ export const RESEARCH_TIMEOUTS = {
   // Mismo criterio que alertas: 30 s una sola vez, sin reintento
   // (NO_TIMEOUT_RETRY_PATHS).
   INVESTORS_MS: 30_000,
+  // Riesgo de cartera (GET /api/risk/dashboard) y nota de calidad/foso
+  // (GET /api/companies/{ticker}/metrics/calculated, de donde sale
+  // quality_moat_score_v2): lecturas ligeras de BD persistida, pero la
+  // primera pedía el presupuesto global (15 s + reintento de 8 s) y la
+  // segunda fast (8 s + reintento de 8 s, compitiendo con el resto de
+  // lecturas paralelas de la ficha). Con el motor en frío (~10 s de
+  // arranque, 23,2 s medidos en inversores) /risk declaraba «motor
+  // desconectado» y la nota cualitativa desaparecía como si no existiera
+  // evaluación, aunque el backend acababa respondiendo. Mismo criterio
+  // que alertas/inversores: 30 s una sola vez, sin reintento de timeout
+  // (NO_TIMEOUT_RETRY_PATHS); si aun así falla, la pantalla lo dice y
+  // ofrece reintento manual, sin inventar la nota.
+  RISK_DASHBOARD_MS: 30_000,
+  CALCULATED_METRICS_MS: 30_000,
 } as const;
 
 export type ResearchRequestInit = RequestInit & {
@@ -194,6 +208,11 @@ const NO_TIMEOUT_RETRY_PATHS = [
   // Inversores: presupuesto propio de 30 s (ver INVESTORS_MS); reintentar
   // tras el timeout duplica la lectura justo en carga fría.
   /^\/api\/investors(\/|\?|$)/,
+  // Riesgo y métricas calculadas: presupuesto propio de 30 s (ver
+  // RISK_DASHBOARD_MS/CALCULATED_METRICS_MS); reintentar tras el timeout
+  // duplica la lectura justo en carga fría.
+  /^\/api\/risk\/dashboard(\?|$)/,
+  /^\/api\/companies\/[^/]+\/metrics\/calculated(\?|$)/,
 ];
 const DIVIDENDS_SYNC_PATH = /^\/api\/portfolio\/dividends\/sync$/;
 
@@ -256,6 +275,14 @@ export function researchTimeoutFor(
   // Inversores: presupuesto propio aunque el caller pida fast (ver INVESTORS_MS).
   if (method.toUpperCase() === 'GET' && /^\/api\/investors(\/|\?|$)/.test(path)) {
     return RESEARCH_TIMEOUTS.INVESTORS_MS;
+  }
+  // Riesgo de cartera y nota de calidad: presupuesto propio aunque el
+  // caller pida fast (ver RISK_DASHBOARD_MS/CALCULATED_METRICS_MS).
+  if (method.toUpperCase() === 'GET' && /^\/api\/risk\/dashboard(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.RISK_DASHBOARD_MS;
+  }
+  if (method.toUpperCase() === 'GET' && /^\/api\/companies\/[^/]+\/metrics\/calculated(\?|$)/.test(path)) {
+    return RESEARCH_TIMEOUTS.CALCULATED_METRICS_MS;
   }
   const fastHomeOrPortfolioPath =
     path.startsWith('/api/portfolio/') ||
