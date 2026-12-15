@@ -69,6 +69,26 @@ describe('informe de cartera (markdown)', () => {
         expect(cells.slice(7, 9)).toEqual(['N/D', 'N/D']);
         expect(md.split('\n').find((l) => l.startsWith('| AAPL'))).not.toContain('| 0,00 |');
     });
+    it('no publica coste medio ni G/P como verificados durante la revisión del coste', () => {
+        const md = build(summary({
+            holdings: [holding({ costReviewMessage: 'Divisa del coste pendiente de conciliación' })],
+            totalCost: null, totalGain: null, totalGainPercent: null, totalsExcluded: 1,
+        }));
+        const row = md.split('\n').find((line) => line.startsWith('| AAPL'))!;
+        const cells = row.split('|').map((c) => c.trim());
+        expect(cells[3]).toBe('N/D');
+        expect(cells[4]).toBe('150,00');
+        expect(cells[6]).toMatch(/^1\.500,00\s?€$/);
+        expect(cells.slice(7, 9)).toEqual(['N/D', 'N/D']);
+        expect(cells[9]).toBe('Coste pendiente de revisión');
+    });
+    it('una marca de última venta no anuncia G/P estimada si el coste está en revisión', () => {
+        const row = build(summary({ holdings: [holding({
+            quoteMissing: true, pnlBasis: 'last_sell', costReviewMessage: 'Coste pendiente',
+        })] })).split('\n').find((line) => line.startsWith('| AAPL'))!;
+        const cells = row.split('|').map((c) => c.trim());
+        expect(cells.slice(7, 10)).toEqual(['N/D', 'N/D', 'Coste pendiente de revisión']);
+    });
     it('sin tipo de cambio la G/P es N/D aunque el número exista', () => {
         const row = build(summary({ holdings: [holding({ fxMissing: true })] })).split('\n').find((l) => l.startsWith('| AAPL'))!;
         const cells = row.split('|').map((c) => c.trim());
