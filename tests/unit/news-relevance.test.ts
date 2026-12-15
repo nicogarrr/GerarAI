@@ -125,3 +125,18 @@ describe('paridad con backend (auditoría a05b9d3f)', () => {
         expect(isFinanciallyRelevant({ headline: 'Microsoft president dies at 70', related: 'MSFT' })).toBe(true);
     });
 });
+
+describe('ruido consumo/deporte/tiempo (ronda 1215b, paridad backend)', () => {
+    it('no entra por related aunque su vocabulario active el rescate', () => {
+        expect(isFinanciallyRelevant({ headline: 'Weather forecast: rain this weekend', related: 'AAPL' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Best Black Friday deals on Apple Watch', summary: 'Sales start Friday.', related: 'AAPL' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Disney wins the championship game', related: 'DIS' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Vuelos baratos a Londres este verano', related: 'IAG' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Números ganadores de la lotería de Navidad', related: 'MSFT' })).toBe(false);
+    });
+
+    it('hecho duro de resultados sí entra', () => {
+        expect(isFinanciallyRelevant({ headline: 'Amazon Prime Day revenue jumps, guidance raised', related: 'AMZN' })).toBe(true);
+        expect(isFinanciallyRelevant({ headline: 'Nike shares rise after earnings beat', related: 'NKE' })).toBe(true);
+    });
+});

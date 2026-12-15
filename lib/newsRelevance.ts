@@ -42,12 +42,19 @@ const NONFINANCIAL_NOISE = /\b(review|rese[ñn]a|gameplay|walkthrough)\b[^.]{0,8
 // En el resumen solo rescata un hecho material específico; el boilerplate
 // genérico del agregador («shares», «analyst», «quarter») no rescata ruido.
 const MATERIAL_SUMMARY_SIGNAL = /\b(earnings|revenue|sales|profit|loss|guidance|dividend|buyback|units sold|subscribers?|market share|acquisition|merger|takeover|layoffs?|job cuts|lawsuit|antitrust|regulat\w*|investigat\w*|fine|recall|production|plant|factory|supply|shutdown|halt\w*|outage|breach|hack\w*|fed|federal reserve|inflation|interest rates?|resultados|ingresos|ventas|beneficio|dividendo|suscriptores|adquisici[oó]n|fusi[oó]n|despidos|demanda|multa|investigaci[oó]n|producci[oó]n|f[aá]brica|suministro|parada|brecha|regulaci[oó]n|inflaci[oó]n)\b/i;
+// Deporte/tiempo/lotería/consumo, como el espejo backend: su propio
+// vocabulario activaba el rescate («weather forecast», «Black Friday
+// sales»); solo rescata un hecho duro de resultados/operación.
+const CONSUMER_NOISE = /\b(wins?|won|beats?|defeats?|gana|gan[oó]|vence|venci[oó])\b[^.]{0,40}\b(championship|match|game|final|league|cup|partido|t[ií]tulo|liga|copa)\b|\b(scores?|scored|marca|marc[oó])\b[^.]{0,30}\b(goal|hat-trick|gol|goles)\b|\bweather forecast\b|\bpron[oó]stico del tiempo\b|\bprevisi[oó]n meteorol[oó]gica\b|\b(lottery|powerball|mega millions|euromillones)\b[^.]{0,40}\b(numbers?|jackpot|winner|ticket|n[uú]meros?|premio|ganador)\b|\bwinning (lottery )?numbers\b|\bn[uú]meros ganadores\b|\bloter[ií]a\b[^.]{0,40}\b(n[uú]meros?|premio|ganador|gordo)\b|\bbest (black friday |cyber monday )?deals\b|\bdeals on\b|\b\d{1,2}% off\b|\bdiscounts? on\b|\bcheap flights\b|\bflight deals\b|\bhotel deals\b|\bvuelos baratos\b|\bofertas de (vuelos|viajes|hoteles)\b|\bdescuentos en\b|\brebajas de\b|\b(home|house|apartment) for sale\b|\bhouse tour\b|\b(piso|casa|vivienda) en venta\b/i;
+const HARD_MATERIAL_SIGNAL = /\b(earnings|revenue|profit|guidance|dividend|buyback|acquisition|merger|layoffs?|lawsuit|antitrust|recall|production|shutdown|outage|resultados|ingresos|beneficio|dividendo|adquisici[oó]n|fusi[oó]n|despidos|demanda|producci[oó]n|parada)\b/i;
 const EXECUTIVE_SUBJECT = /\b(ceo|chief executive|founder|chair(?:man|woman)?|president|director general|fundador|presidente|consejero delegado)\b/i;
 const TRAGEDY_NOISE = /\b(dies|died|killed|dead|death|shooting|murder\w*|crash\w*|accident|fire|flood|tragedy|muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|tragedia)\b/i;
 
 export function isFinanciallyRelevant(article: { headline?: string; summary?: string; related?: string | null }): boolean {
     const headline = article.headline ?? '';
     const summary = article.summary ?? '';
+    if (CONSUMER_NOISE.test(`${headline} ${summary}`)
+        && !HARD_MATERIAL_SIGNAL.test(`${headline} ${summary}`)) return false;
     const rescued = STRONG_MARKET_SIGNAL.test(headline) || MATERIAL_SUMMARY_SIGNAL.test(summary);
     // El directivo solo rescata el suceso (su muerte sí es material);
     // no rescata la boda/receta del CEO, como en el espejo backend.

@@ -120,6 +120,23 @@ describe('Dividend calendar page', () => {
     await expect(DividendCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('petición mala');
   });
 
+  it('degradado y vacío no afirma «0 dividendos» en cabecera', async () => {
+    getDividendCalendar.mockResolvedValueOnce({ ...calendar, status: 'unavailable', count: 0 });
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.queryByText('dividendos')).not.toBeInTheDocument();
+    expect(screen.getByText('lista de dividendos')).toBeVisible();
+  });
+
+  it('degradado con eventos sí muestra el contador', async () => {
+    getDividendCalendar.mockResolvedValueOnce({ ...calendar, status: 'partial', count: 2 });
+
+    render(await DividendCalendarPage({ searchParams: Promise.resolve({}) }));
+
+    expect(screen.getByText('dividendos')).toBeVisible();
+  });
+
   it('la metadata sale del diccionario', async () => {
     const meta = await generateMetadata();
     expect(meta.title).toBe('Dividendos | Calendarios');

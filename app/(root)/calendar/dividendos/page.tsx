@@ -90,13 +90,16 @@ export default async function DividendCalendarPage({
             </CalendarInfoTip>
           </>
         )}
-        actions={
+        // Degradado y vacío: «0 dividendos» afirmaría un hecho que la
+        // fuente no confirma (paridad con catalizadores e IPOs, que ya
+        // ocultan el contador en ese estado); el cuerpo declara el vacío.
+        actions={calendar.status !== 'ok' && calendar.count === 0 ? undefined : (
           <div className="flex items-center gap-2 rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300">
             <CalendarDays aria-hidden="true" className="h-4 w-4 text-teal-300" />
             {f.formatNumber(calendar.count, { maximumFractionDigits: 0 })}{' '}
             {calendar.count === 1 ? ti('calendar.dividends.countSingular') : ti('calendar.dividends.countPlural')}
           </div>
-        }
+        )}
       />
 
       {range.invalid ? (
