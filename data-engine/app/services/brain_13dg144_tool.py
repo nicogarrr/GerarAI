@@ -29,8 +29,8 @@ from app.models import Company, Schedule13DGFiling
 from app.models.entities import Form144Notice
 from app.schemas import ChatResponse
 from app.services.brain_data_tools import _number, _source
-from app.services.cnmv_ps_positions import cnmv_ps_positions
 from app.services.brain_technical_tools import _companies_for_technical
+from app.services.cnmv_ps_positions import cnmv_ps_positions
 
 _MAX_ROWS = 5  # últimos filings mostrados por sección
 

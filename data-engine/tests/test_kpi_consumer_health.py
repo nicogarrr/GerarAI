@@ -84,7 +84,6 @@ def test_other_queue_heartbeat_cannot_admit_kpis(redis_client):
 
 
 def test_kpi_consumer_can_boot_with_empty_queue_and_then_admit(redis_client, tmp_path, monkeypatch):
-    from app.workers import kpi_consumer_health as health
     from app.workers.bounded_broker import BoundedRedisBroker
     from tests.test_bounded_broker import message
 
@@ -117,7 +116,6 @@ def test_non_kpi_consumer_also_publishes_its_lease(redis_client, tmp_path, monke
 
 
 def test_existing_backlog_over_cap_is_preserved_and_consumable(redis_client, tmp_path, monkeypatch):
-    from app.workers import kpi_consumer_health as health
     from app.workers.bounded_broker import BoundedRedisBroker, QueueCapacityError
     from tests.test_bounded_broker import message
 

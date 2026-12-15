@@ -1,18 +1,17 @@
 from datetime import UTC, datetime
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
-from app.models import CashBalance, Company, Position
 from app.core.local_date import local_today
+from app.models import CashBalance, Company, Position
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_scope import scope_declaration
 from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
 from app.valuation import calculate_portfolio_risk
 from app.valuation.currency import normalize_currency
-
 
 CENT = Decimal("0.01")
 

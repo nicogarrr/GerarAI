@@ -1,5 +1,5 @@
 """A20: variación diaria en el resumen solo si es comparable y completa."""
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest

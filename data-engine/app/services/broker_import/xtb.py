@@ -33,7 +33,13 @@ import io
 import re
 from decimal import Decimal, InvalidOperation
 
-from app.services.broker_import.common import SkipLedger, amount_matches, amount_mismatch, material_mismatch, mismatch_warning
+from app.services.broker_import.common import (
+    SkipLedger,
+    amount_matches,
+    amount_mismatch,
+    material_mismatch,
+    mismatch_warning,
+)
 from app.services.transaction_import_service import (
     _MAX_NUMERIC_20_6,
     _MIN_STORED_QUANTITY,

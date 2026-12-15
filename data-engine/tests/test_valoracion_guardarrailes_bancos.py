@@ -8,7 +8,6 @@ CET1 y comparables vacíos; moat/TAM no evaluable en megacap.
 from decimal import Decimal
 
 import pytest
-
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool

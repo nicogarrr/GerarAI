@@ -24,7 +24,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
-from app.models import CashBalance, FXRate, FxConversion, Portfolio, Transaction
+from app.models import CashBalance, FxConversion, FXRate, Portfolio, Transaction
 
 #: Versión del formato de huella. Al cambiarlo, los informes guardados con una
 #: versión anterior se consideran desactualizados (nunca vigentes por error).

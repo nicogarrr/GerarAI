@@ -339,6 +339,8 @@ def track_record_summary(db: Session = Depends(get_db)) -> dict:
     """
     from app.services.propicks_track_record_service import (
         build_track_record_cached,
+    )
+    from app.services.propicks_track_record_service import (
         track_record_summary as _summary,
     )
 

@@ -12,10 +12,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, Position, Tenant, Transaction, WatchItem, WorkflowRun
 from app.services.extended_quote_service import extended_quote_service
-from app.core.local_date import local_today
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_ledger_service import PortfolioLedgerService
 from app.services.price_units import price_in_currency

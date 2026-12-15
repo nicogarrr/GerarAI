@@ -23,8 +23,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
-from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.i18n import current_language
+from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.models import Company
 from app.services.company_resolver import resolve_company
 from app.services.recommendation_engine import recommend_for_companies, recommend_for_company

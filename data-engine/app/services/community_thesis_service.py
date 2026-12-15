@@ -32,11 +32,12 @@ from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocum
 from app.models.community_thesis import (
     CommunityThesisAdoption,
     CommunityThesisComment,
-    CommunityThesisLike,
     CommunityThesisCorrection,
     CommunityThesisEntitlement,
+    CommunityThesisLike,
     CommunityThesisPublication,
 )
+from app.services import thesis_comments as _thesis_comments
 from app.services.community_thesis_rules import (
     PAYWALL_PREPARED,
     can_read_full,
@@ -48,7 +49,6 @@ from app.services.community_thesis_rules import (
     validate_community_ticker,
     validate_visibility_price,
 )
-from app.services import thesis_comments as _thesis_comments
 from app.services.knowledge_library_service import (
     KnowledgeLibraryService,
     normalize_knowledge_ticker,
@@ -1153,7 +1153,9 @@ def _notify_author(db: Session, pub: CommunityThesisPublication, *,
         if channels["email"]:
             from app.models import UserEmailBinding
             from app.services.email_delivery import (
-                EmailContent, send_email, smtp_host_configured,
+                EmailContent,
+                send_email,
+                smtp_host_configured,
             )
 
             binding = db.scalar(

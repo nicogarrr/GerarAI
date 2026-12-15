@@ -23,7 +23,6 @@ from app.models.entities import (
     Base,
     Claim,
     ClaimEvidence,
-    Company,
     Document,
     FinancialFact,
     Tenant,

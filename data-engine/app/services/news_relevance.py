@@ -744,9 +744,7 @@ def effective_materiality(
     if score is None:
         return None
     result = float(score)
-    if is_promotional_noise(headline=headline, text=summary or "", source=source):
-        result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
-    elif nonfinancial_noise_reason(headline=headline, summary=summary):
+    if is_promotional_noise(headline=headline, text=summary or "", source=source) or nonfinancial_noise_reason(headline=headline, summary=summary):
         result = min(result, float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     elif is_generic_market_headline(headline):
         result = min(result, GENERIC_MARKET_MAX_MATERIALITY)

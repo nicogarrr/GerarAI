@@ -27,7 +27,6 @@ from app.valuation.relative_multiples import (
 )
 from app.valuation.shareholder_irr import irr
 
-
 # --- TIR -----------------------------------------------------------------
 
 def test_irr_sin_flujos_es_none_no_menos_99():

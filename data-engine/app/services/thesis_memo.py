@@ -43,11 +43,11 @@ from app.services.thesis_discovery_sweep import (
     discovery_sweep_lines,
 )
 from app.services.thesis_lean_seal import lean_seal_lines, lean_seal_of
+from app.services.thesis_pdf_readability import readability_enabled, readability_metadata
 from app.services.thesis_professional_standard import (
     professional_standard_enabled,
     standard_template_lines,
 )
-from app.services.thesis_pdf_readability import readability_enabled, readability_metadata
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
 from app.valuation.currency import normalize_currency
 from app.valuation.margin_convention import (
@@ -1648,11 +1648,10 @@ def build_memo_markdown(
         # Solo si hay hitos persistidos (flag encendido en su dia); si no, el
         # memo queda byte a byte como antes.
         try:
-            from app.services.thesis_watch import watch_appendix_markdown
-
             from sqlalchemy import select as _select
 
             from app.models.entities import ThesisWatchItem as _WatchItem
+            from app.services.thesis_watch import watch_appendix_markdown
 
             if db.scalar(_select(_WatchItem.id).where(_WatchItem.thesis_version_id == thesis.id)) is not None:
                 lines.append(watch_appendix_markdown(db, company, thesis))

@@ -22,7 +22,6 @@ from app.services.sim_vs_real_service import (
     llm_event_from_row,
     load_llm_events,
     load_real_events,
-    real_event_from_row,
     real_source_label,
 )
 

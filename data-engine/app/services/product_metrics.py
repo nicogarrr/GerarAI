@@ -48,9 +48,10 @@ from __future__ import annotations
 
 import hashlib
 from collections import defaultdict
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Iterable, NamedTuple
+from typing import NamedTuple
 
 from sqlalchemy.orm import Session
 
@@ -281,7 +282,7 @@ def summarize(rows: Iterable[EventRow], *, today: date) -> dict:
 
     # Activacion: ambas primeras veces; fecha = la mas tardia.
     activated_at: dict[str, date] = {}
-    funnel = {name: 0 for name in ACTIVATION_EVENTS}
+    funnel = dict.fromkeys(ACTIVATION_EVENTS, 0)
     for actor, seen in first_event.items():
         for name in ACTIVATION_EVENTS:
             if name in seen:

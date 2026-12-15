@@ -54,9 +54,10 @@ import time
 import urllib.parse
 import urllib.request
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any, Callable
+from typing import Any
 
 REGISTRY_KEY = "bde"
 FLAG_ENV = "GERARAI_BDE_MACRO_ENABLED"

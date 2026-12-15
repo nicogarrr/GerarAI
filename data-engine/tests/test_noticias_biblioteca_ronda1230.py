@@ -1,6 +1,8 @@
 """Ronda 2026-12-15 12:30: noticias sindicadas, vínculo ONDS, idioma y
 backfill de Biblioteca con criterio. Sin red ni BD de producción."""
 
+from datetime import UTC, datetime
+
 from app.services.news_headline_translation import translation_still_english
 from app.services.news_relevance import (
     company_is_relevant,
@@ -10,7 +12,6 @@ from app.services.news_relevance import (
 from app.services.news_story_cluster import exact_key, same_story, signature
 from app.services.public_headline_translation import needs_translation
 from app.services.rag import order_backfill_candidates
-from datetime import UTC, datetime
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
 BABA_TOKENS = {"baba", "alibaba"}

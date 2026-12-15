@@ -243,6 +243,7 @@ def test_incomplete_scenario_range_is_not_a_complete_range():
 ])
 def test_adr_never_falls_back_to_ordinary_amount(tags, ratio, listed):
     from types import SimpleNamespace
+
     from app.services.valuation_service import _attach_reconciliation_display
 
     company = SimpleNamespace(ticker="MOCK", factor_tags=tags)
@@ -274,6 +275,7 @@ def test_service_attaches_sourced_dcf_without_mutating_engine_values():
 ])
 def test_detail_uses_same_units_and_only_explains_reconciled_weights(weights, expected, breakdown):
     from types import SimpleNamespace
+
     from app.services.valuation_service import _attach_reconciliation_display
 
     company = SimpleNamespace(ticker="MOCK", factor_tags=["adr:8"])

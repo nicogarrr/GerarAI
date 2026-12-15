@@ -12,7 +12,13 @@ from app.core.config import get_settings
 from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
 from app.services.asts_llm_quota import reserve_quota
 from app.services.knowledge_rag.query_translation import _resolved_verified_free_model
-from app.services.news_headline_translation import NON_LATIN, QUOTA, fingerprint, headline_numbers_match, translation_still_english
+from app.services.news_headline_translation import (
+    NON_LATIN,
+    QUOTA,
+    fingerprint,
+    headline_numbers_match,
+    translation_still_english,
+)
 from app.services.prompt_registry import get_prompt
 
 _PROMPT = get_prompt("public_headline_translation", allow_remote=False)

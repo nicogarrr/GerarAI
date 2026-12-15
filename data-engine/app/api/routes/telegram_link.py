@@ -4,7 +4,8 @@ from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal, get_db
-from app.services import telegram_bot, telegram_link as service, telegram_preferences
+from app.services import telegram_bot, telegram_preferences
+from app.services import telegram_link as service
 
 router = APIRouter()
 relay_router = APIRouter()

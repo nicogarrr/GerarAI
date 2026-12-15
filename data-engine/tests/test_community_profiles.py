@@ -16,8 +16,16 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes.community_profiles import router
 from app.api.routes.shared_lists import router as lists_router
 from app.core import auth, database
-from app.models import (CashBalance, Company, Portfolio, Position, Tenant,
-                        ThesisInvestorFollow, ThesisVersion, WatchItem)
+from app.models import (
+    CashBalance,
+    Company,
+    Portfolio,
+    Position,
+    Tenant,
+    ThesisInvestorFollow,
+    ThesisVersion,
+    WatchItem,
+)
 from app.services import privacy_service as privacy
 from app.services import thesis_social
 from tests.auth_helpers import auth_settings, bound_headers

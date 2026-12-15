@@ -31,9 +31,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.entities import InsiderFiling, InsiderTransaction
+from app.services.cnmv_ps_positions import cnmv_ps_positions
 from app.services.investor_overlap import holders_by_ticker
 from app.services.investors import INVESTORS, Investor, _manager
-from app.services.cnmv_ps_positions import cnmv_ps_positions
 from app.services.manager_holding_ingestion_service import ManagerHoldingIngestionService
 from app.services.short_positions_service import read_shorts
 

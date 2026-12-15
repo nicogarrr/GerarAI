@@ -53,7 +53,7 @@ def test_drift_sin_plan_es_preview_con_cartera_real(db):
     """Sin plan, drift devuelve valor y pesos reales (vista previa de la
     página de Plan) sin objetivos, desviaciones ni cuota inventados."""
     service = InvestmentPlanService()
-    from app.models.entities import CashBalance, Company, Position, Portfolio
+    from app.models.entities import CashBalance, Company, Portfolio, Position
 
     db.add(Portfolio(name="Main", base_currency="EUR", is_default=True))
     company = Company(

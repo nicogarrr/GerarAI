@@ -304,8 +304,8 @@ def test_assets_comparison_withholds_marker_before_historical_dedupe(db, case):
     """Optional Node 22+ hook runs the real TS helper on this exact SQL payload."""
     import json
     import os
-    from pathlib import Path
     import subprocess
+    from pathlib import Path
 
     company = _company(db)
     company.cik = "1234"
