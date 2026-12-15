@@ -32,8 +32,8 @@ describe('CorporateActionsView (lote 42)', () => {
     it('estado aplicado: por applied=true y por applied_at con fecha; boton solo si no aplicada', () => {
         render(<CorporateActionsView initialActions={[
             split({ id: 1, applied: true }),
-            split({ id: 2, applied: null, applied_at: '2026-10-02T10:00:00Z' }),
-            split({ id: 3, applied: false }),
+            split({ id: 2, effective_date: '2026-09-01', applied: null, applied_at: '2026-10-02T10:00:00Z' }),
+            split({ id: 3, effective_date: '2026-08-01', applied: false }),
         ]} />);
         // Las aplicadas no ofrecen accion: solo queda una fila accionable
         // (la vista pinta tabla de escritorio y tarjetas moviles, x2 botones).
@@ -43,10 +43,12 @@ describe('CorporateActionsView (lote 42)', () => {
     it('split historico y sin posicion: badges sin boton de aplicar', () => {
         render(<CorporateActionsView initialActions={[
             split({ id: 1, historical: true }),
-            split({ id: 2, no_position: true }),
+            split({ id: 2, effective_date: '2026-09-01', no_position: true }),
         ]} />);
-        // Por defecto «solo mi cartera» oculta la sin posición: se revela.
+        // Por defecto «solo mi cartera» oculta la sin posición y el
+        // histórico ya reflejado va oculto: se revelan ambos.
         fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
+        fireEvent.click(screen.getByLabelText(/Mostrar histórico ya reflejado/));
         expect(screen.getAllByText('Histórico, ya reflejado').length).toBeGreaterThan(0);
         expect(screen.getAllByText('Sin posición: nada que ajustar').length).toBeGreaterThan(0);
         expect(screen.queryAllByRole('button', { name: /Aplicar/ }).length).toBe(0);
