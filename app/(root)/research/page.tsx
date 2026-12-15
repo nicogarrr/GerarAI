@@ -255,6 +255,12 @@ function buildRow(
     };
 }
 
+/** Antigüedad de la tesis en días; fecha ilegible = 0 (no se inventa aviso). */
+function thesisAgeDays(createdAt: string | null | undefined): number {
+    const parsed = createdAt ? Date.parse(createdAt) : Number.NaN;
+    return Number.isFinite(parsed) ? Math.floor((Date.now() - parsed) / 86_400_000) : 0;
+}
+
 /**
  * Una fila del índice: ticker, nombre, cobertura del research, valoración y
  * precio de sesión. Jerarquía de cifras: precio y margen mandan (text-lg /
@@ -363,6 +369,13 @@ function CompanyCard({
                                 {thesis ? (
                                     <span className="text-xs text-gray-500">
                                         v{formatNumber(thesis.version, undefined, undefined, locale)} · {formatDate(thesis.created_at, undefined, undefined, locale)}
+                                        {/* Frescura: pasada la vigencia del backend
+                                            (THESIS_MAX_AGE_DAYS = 180) la tesis ya no
+                                            es la cifra vigente; la fecha sola no lo
+                                            decía y el margen se leía como de hoy. */}
+                                        {thesisAgeDays(thesis.created_at) > 180 ? (
+                                            <span className="font-medium text-amber-300"> · {t('research.labels.stale')}</span>
+                                        ) : null}
                                     </span>
                                 ) : null}
                                 <Explained className="text-xs text-gray-500" explanation={t('research.layersTitle')}>
