@@ -3,7 +3,7 @@ import {
   researchIdentityHeaders,
 } from '@/lib/auth/research-identity';
 import { AppError, ExternalAPIError } from '@/lib/types/errors';
-import { researchErrorDetail, researchErrorFields } from '@/lib/research/error-detail';
+import { researchErrorCode, researchErrorDetail, researchErrorFields } from '@/lib/research/error-detail';
 import { researchRetryAfterSeconds } from '@/lib/research/rate-limit';
 import { RECOMMENDATIONS_TIMEOUT_MS } from '@/lib/research/recommendations';
 
@@ -319,18 +319,21 @@ export function requestSignal(external: AbortSignal | null | undefined, timeoutM
 async function responseError(response: Response, path: string): Promise<never> {
   let detail = `${response.status} ${response.statusText}`.trim();
   let validationFields: string[] = [];
+  let domainCode: string | null = null;
   try {
     const payload: unknown = await response.json();
     detail = researchErrorDetail(payload, detail);
     // Códigos pydantic crudos: el mensaje ya va traducido para la UI, así que
     // quien clasifique (ledgerRejection) no puede depender de él.
     validationFields = researchErrorFields(payload);
+    domainCode = researchErrorCode(payload);
   } catch {
     // Preserve the HTTP status when the backend did not return JSON.
   }
   const retryAfter = response.headers.get('Retry-After');
   throw new AppError(detail, 'RESEARCH_API_ERROR', response.status, {
     path,
+    ...(domainCode ? { domainCode } : {}),
     ...(validationFields.length ? { validationFields } : {}),
     ...(response.status === 429 || (response.status === 503 && retryAfter !== null)
       ? { retryAfter, retryAfterSeconds: researchRetryAfterSeconds(retryAfter) } : {}),

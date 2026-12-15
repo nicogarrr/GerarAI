@@ -68,6 +68,7 @@
     "other": "{count} empty collections"
   },
   "noCollections": "No collections.",
+  "duplicateUpload": "This document is already in your library. This upload did not apply the requested visibility or price. To change them, open the existing document.",
   "uploadSuccess": "Document ingested",
   "titleLabel": "Title",
   "titlePlaceholder": "Document title",

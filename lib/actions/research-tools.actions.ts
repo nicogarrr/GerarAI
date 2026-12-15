@@ -7,7 +7,8 @@ import { researchRequest } from '@/lib/research/client';
 import { AppError, ValidationError, isNextRedirectError } from '@/lib/types/errors';
 import { assertPositiveInt } from '@/lib/validation/pathParams';
 import { knowledgeTickerFormValue, libraryReadingsPath } from '@/lib/knowledge/document-ticker';
-import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
+import { createTranslator } from '@/lib/i18n/translate';
+import { backendMessageForRequest, requestLocale } from '@/lib/research/backend-error-locale';
 import { toUniversalSearchResponse } from '@/lib/research/universal-search';
 import type { UniversalSearchResponse, UniversalSearchWire } from '@/lib/research/universal-search';
 import type { components } from '@/lib/research/openapi.generated';
@@ -551,9 +552,20 @@ export async function uploadKnowledgeDocument(formData: FormData) {
   } else if (priceCents) {
     throw new ValidationError('El precio solo aplica si compartes con la comunidad.', 'price_eur');
   }
-  const result = await researchRequest<{ knowledge_document_id?: number }>(
-    '/api/knowledge/documents/upload', { method: 'POST', body: formData, timeoutMs: 50_000 },
-  );
+  let result: { knowledge_document_id?: number; status?: string };
+  try {
+    result = await researchRequest<typeof result>(
+      '/api/knowledge/documents/upload', { method: 'POST', body: formData, timeoutMs: 50_000 },
+    );
+  } catch (error) {
+    if (error instanceof AppError && error.code === 'RESEARCH_API_ERROR' && error.statusCode === 409
+      && (error.cause as { domainCode?: string } | undefined)?.domainCode === 'knowledge_upload_duplicate') {
+      throw new ValidationError('El documento ya existe', 'duplicate_upload');
+    }
+    throw error;
+  }
+  // Compatibilidad con motores que todavía confirman duplicados con 200.
+  if (result?.status === 'duplicate') throw new ValidationError('El documento ya existe', 'duplicate_upload');
   if (visibility === 'community' && priceCents && result?.knowledge_document_id) {
     await researchRequest(`/api/knowledge/documents/${result.knowledge_document_id}/visibility`, {
       method: 'PATCH',
@@ -604,7 +616,9 @@ async function formMutationResult(
 }
 
 export async function uploadKnowledgeDocumentResult(formData: FormData): Promise<KnowledgeMutationResult> {
+  const t = createTranslator(await requestLocale());
   return formMutationResult(() => uploadKnowledgeDocument(formData), {
+    duplicate_upload: t('knowledge.duplicateUpload'),
     file: 'Elige un documento para subir.',
     price_eur: 'El precio debe estar entre 0,01 € y 1.000 €, y solo si compartes con la comunidad.',
     share_confirm: 'Confirma que quieres compartirla con la comunidad.',

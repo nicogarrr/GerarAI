@@ -84,6 +84,14 @@ export function researchErrorFields(payload: unknown): string[] {
   return [...new Set(detail.map(fieldOf).filter((field): field is string => field !== null))];
 }
 
+/** Código de dominio del backend. Nunca se usa como texto de interfaz. */
+export function researchErrorCode(payload: unknown): string | null {
+  if (!payload || typeof payload !== 'object' || !('detail' in payload)) return null;
+  const detail = payload.detail;
+  if (!detail || typeof detail !== 'object' || !('code' in detail)) return null;
+  return typeof detail.code === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(detail.code) ? detail.code : null;
+}
+
 export function researchErrorDetail(payload: unknown, fallback: string): string {
   if (!payload || typeof payload !== 'object') return fallback;
   const { detail, message } = payload as { detail?: unknown; message?: unknown };

@@ -68,6 +68,7 @@
     "other": "{count} colecciones vacías"
   },
   "noCollections": "Sin colecciones.",
+  "duplicateUpload": "El documento ya existe en tu biblioteca. Esta subida no aplicó la visibilidad ni el precio solicitados. Para cambiarlos, abre el documento existente.",
   "uploadSuccess": "Documento ingerido",
   "titleLabel": "Título",
   "titlePlaceholder": "Título del documento",

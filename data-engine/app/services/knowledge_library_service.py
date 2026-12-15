@@ -270,6 +270,19 @@ class KnowledgeCollectionExistsError(ValueError):
     """Ya hay una coleccion con ese nombre (mismo slug) en el tenant."""
 
 
+class KnowledgeUploadDuplicateError(ValueError):
+    """El formulario no puede cambiar un documento existente al volver a subirlo."""
+
+    def __init__(self, document: KnowledgeDocument) -> None:
+        super().__init__("Knowledge document already exists")
+        self.detail = {
+            "code": "knowledge_upload_duplicate",
+            "knowledge_document_id": document.id,
+            "visibility": document_visibility(document),
+            "price_cents": _thesis_price_cents(document),
+        }
+
+
 def _slug(value: str) -> str:
     normalized = re.sub(r"[^a-z0-9]+", "-", value.strip().lower()).strip("-")
     if not normalized:
@@ -526,6 +539,7 @@ class KnowledgeLibraryService:
         version_of_document_id: int | None = None,
         visibility: str = "tenant_private",
         price_cents: int | None = None,
+        reject_duplicate: bool = False,
     ) -> dict[str, Any]:
         normalized_ticker = normalize_knowledge_ticker(ticker)
         if not content:
@@ -610,6 +624,8 @@ class KnowledgeLibraryService:
             )
         )
         if duplicate:
+            if reject_duplicate:
+                raise KnowledgeUploadDuplicateError(duplicate)
             dup_upload = upload_meta(duplicate)
             if document_visibility(duplicate) == "community" and not (extra_metadata or {}).get("community_thesis"):
                 _sync_community_publication(

@@ -28,6 +28,7 @@ from app.services.knowledge_library_service import (
     KNOWLEDGE_DOCUMENT_TYPES,
     KnowledgeCollectionExistsError,
     KnowledgeLibraryService,
+    KnowledgeUploadDuplicateError,
     normalize_knowledge_ticker,
 )
 from app.services.retrieval_diagnostics import log_route_outcome
@@ -537,10 +538,13 @@ async def upload_document(
             ticker=validated_ticker,
             version_of_document_id=version_of_document_id,
             visibility=visibility.strip().lower() or "tenant_private",
+            reject_duplicate=True,
             content=content,
             filename=file.filename or "knowledge-document.bin",
             content_type=file.content_type,
         )
+    except KnowledgeUploadDuplicateError as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
     except ValueError as exc:
         raise _ref_error(400, "Knowledge upload rejected", exc) from exc
     except Exception as exc:

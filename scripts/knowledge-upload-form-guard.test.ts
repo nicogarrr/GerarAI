@@ -63,3 +63,12 @@ describe('knowledge upload form guard (F142)', () => {
     assert.match(upload, /className="sr-only"/, 'input nativo oculto pero accesible');
   });
 });
+
+it('un duplicado se devuelve como aviso de validación, antes de cualquier cambio de precio', () => {
+  const actions = readFileSync('lib/actions/research-tools.actions.ts', 'utf8');
+  const uploadAction = actions.slice(actions.indexOf('export async function uploadKnowledgeDocument('), actions.indexOf('export type FormMutationResult'));
+  assert.match(uploadAction, /error\.statusCode === 409[\s\S]*?domainCode === 'knowledge_upload_duplicate'[\s\S]*?throw new ValidationError\([^\n]+, 'duplicate_upload'\)/);
+  assert.ok(uploadAction.indexOf("'duplicate_upload'") < uploadAction.indexOf("method: 'PATCH'"));
+  const resultAction = actions.slice(actions.indexOf('export async function uploadKnowledgeDocumentResult('));
+  assert.match(resultAction, /duplicate_upload: t\('knowledge\.duplicateUpload'\)/);
+});
