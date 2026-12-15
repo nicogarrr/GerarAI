@@ -596,7 +596,7 @@ export default async function WatchlistPage({
                     backend agrupado (top 3 + resto): la cobertura no es solo
                     un conteo. Sin motivo del servidor se dice así. */}
                 {data.stale || data.unavailable || (data.missing?.length ?? 0) > 0 ? (
-                    <p className="mt-2 text-sm text-amber-300" role="status">
+                    <p className="mt-2 text-sm text-gray-400" role="status">
                         {data.stale ? (data.staleAsOf ? t('watchlist.page.overview.staleDated', { datetime: formatUserDateTime(data.staleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('watchlist.page.overview.stale')) : t('watchlist.page.overview.partial', { count: data.missing?.length ?? 0 })}
                     </p>
                 ) : null}
@@ -856,7 +856,7 @@ export default async function WatchlistPage({
             ) : null}
 
             {unavailable && watchlistItems.length > 0 ? (
-                <p className="rounded-xl border border-amber-400/40 bg-surface-1 px-4 py-3 text-base text-amber-200" role="alert" data-testid="watchlist-stale">
+                <p className="rounded-xl border border-gray-700/60 bg-surface-1 px-4 py-3 text-sm text-gray-400" role="alert" data-testid="watchlist-stale">
                     {t(stateStale ? 'watchlist.page.staleList' : 'watchlist.page.unavailable')}
                 </p>
             ) : null}
@@ -1089,7 +1089,7 @@ export default async function WatchlistPage({
                                                     stale ? t('watchlist.page.sessionAge', { days: sessionAgeDays ?? 0 }) : null,
                                                     provenance,
                                                 ].filter(Boolean);
-                                                return parts.length ? <div className={`font-sans text-sm font-normal break-words ${stale ? 'text-amber-300' : 'text-gray-400'}`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
+                                                return parts.length ? <div className={`font-sans text-sm font-normal break-words text-gray-400`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
                                             })()}
                                             <ExtendedHoursLine symbol={stock.symbol} currency={stock.currency} />
                                         </TableCell>
@@ -1119,10 +1119,10 @@ export default async function WatchlistPage({
                                             return <TableCell data-testid="watchlist-fair-value" className="block font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
                                                 {reading.value === null ? emptyCell(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
-                                                    {extremeSide ? <span data-testid="watchlist-fair-value-capped" className="font-semibold text-amber-300">{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span>
+                                                    {extremeSide ? <span data-testid="watchlist-fair-value-capped" className="font-semibold text-gray-400">{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span>
                                                         : <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>}
                                                     {extremeDetail ? <span className="sr-only">{extremeDetail}</span> : null}
-                                                    {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-amber-400/50 text-amber-300'}`}>{sanityText}</span> : null}
+                                                    {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-gray-600/60 text-gray-400'}`}>{sanityText}</span> : null}
                                                     <span className="block font-sans text-sm text-gray-400">
                                                         {showMargin && bounded ? <span className={bounded.value > 0 ? 'text-good' : bounded.value < 0 ? 'text-bad' : undefined}>{formatPercent(bounded.value, { digits: 1, signDisplay: 'always' })}</span> : null}
                                                         {showMargin ? ' · ' : null}{sourceText}{reading.asOf ? ` · ${formatMarketDate(reading.asOf)}` : ''}
