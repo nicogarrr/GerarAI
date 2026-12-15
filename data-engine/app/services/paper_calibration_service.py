@@ -3,7 +3,10 @@
 Mide si la conviction declarada se corresponde con la tasa de acierto observada.
 Acierto = retorno bruto > 0 al cierre (el mismo criterio que hit_rate del
 scoreboard). Todo es INFERIDO: la conviction la declara el LLM. Sin muestra
-suficiente se devuelve N/D con aviso, nunca un 0 ni un porcentaje de 2 casos.
+suficiente (menos de MIN_CLOSED cerradas maduradas) se devuelve N/D con
+aviso, nunca un 0 ni un porcentaje de 2 casos: ni Brier ni tasas por grupo
+se publican como evidencia hasta alcanzar el mínimo. Solo se cuentan las
+cerradas por grupo, sin convicción media ni acierto que vender.
 """
 from collections import defaultdict
 from datetime import UTC, datetime
@@ -57,7 +60,7 @@ def calibration(rows: list[PaperTrade], now: datetime | None = None) -> dict:
         "muestra_insuficiente": n < MIN_CLOSED,
         "minimo_cerradas": MIN_CLOSED,
         "aviso": (
-            f"Muestra insuficiente ({n} cerradas, mínimo {MIN_CLOSED}): la calibración es orientativa"
+            f"Muestra insuficiente ({n} cerradas, mínimo {MIN_CLOSED}): sin Brier ni tasas como evidencia"
             if n < MIN_CLOSED
             else None
         ),
@@ -70,10 +73,11 @@ def calibration(rows: list[PaperTrade], now: datetime | None = None) -> dict:
     if not closed:
         return out
     hits = [(float(r.conviction), 1.0 if res > 0 else 0.0) for r, res in closed]
-    out["brier"] = sum((p - y) ** 2 for p, y in hits) / n
-    base_rate = sum(y for _, y in hits) / n
-    # Brier de predecir siempre la tasa media: referencia para saber si la conviction aporta.
-    out["brier_referencia_sin_informacion"] = sum((base_rate - y) ** 2 for _, y in hits) / n
+    if n >= MIN_CLOSED:
+        out["brier"] = sum((p - y) ** 2 for p, y in hits) / n
+        base_rate = sum(y for _, y in hits) / n
+        # Brier de predecir siempre la tasa media: referencia para saber si la conviction aporta.
+        out["brier_referencia_sin_informacion"] = sum((base_rate - y) ** 2 for _, y in hits) / n
 
     reasons: dict[str, int] = defaultdict(int)
     for row, _ in closed:
@@ -89,7 +93,9 @@ def calibration(rows: list[PaperTrade], now: datetime | None = None) -> dict:
             if low <= float(r.conviction) < high or (last and float(r.conviction) == high)
         ]
         size = len(sample)
-        enough = size >= MIN_BIN
+        # Grupo publicable solo con muestra global suficiente y bin mínimo:
+        # un 5/5 dentro de 6 cerradas totales no es calibración, es ruido.
+        enough = n >= MIN_CLOSED and size >= MIN_BIN
         mean_conviction = sum(float(r.conviction) for r, _ in sample) / size if size else None
         observed = sum(res > 0 for _, res in sample) / size if enough else None
         pnl_by_currency: dict[str, list[Decimal]] = defaultdict(list)

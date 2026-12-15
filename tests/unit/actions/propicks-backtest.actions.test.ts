@@ -82,6 +82,12 @@ describe('runWalkForwardBacktest', () => {
         expect(result.maxDD).toBeLessThanOrEqual(0);
         expect(result.snapshots).toHaveLength(1);
         expect(result.snapshots[0].symbols).toEqual(['AAPL']);
+        // Base declarada: USD sin FX, coste modelado y SPY sin costes;
+        // el bruto nunca se presenta como neto ni en euros.
+        expect(result.basis).toEqual({
+            currency: 'USD', fxApplied: false, costBpsPerLeg: 15,
+            benchmarkCostBps: 0, dividendsIncluded: false, taxesIncluded: false,
+        });
     });
 
     it('PROHIBIDO mirar el futuro: una subida entre cortes no influye en la selección', async () => {

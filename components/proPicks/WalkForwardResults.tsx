@@ -35,6 +35,7 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
     // completa (vivo A12: sin exportar en ninguna superficie de ProPicks).
     const csv = [
         toCsvRow([t('propicks.walkForward.title')]),
+        toCsvRow([t('propicks.walkForward.scopeWarning')]),
         toCsvRow([t('propicks.walkForward.netReturn'), fmtPct(result.retornoNeto)]),
         toCsvRow([t('propicks.walkForward.grossReturn'), fmtPct(result.retornoBruto)]),
         toCsvRow([t('propicks.walkForward.spySamePeriod'), fmtPct(result.spy)]),
@@ -105,7 +106,7 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3">
                 <Metric label={t('propicks.walkForward.netReturn')} value={fmtPct(result.retornoNeto)} footnote={t('propicks.walkForward.netReturnNote')} />
                 <Metric label={t('propicks.walkForward.grossReturn')} value={fmtPct(result.retornoBruto)} footnote={t('propicks.walkForward.grossReturnNote')} />
-                <Metric label={t('propicks.walkForward.spySamePeriod')} value={fmtPct(result.spy)} footnote="Buy & hold" />
+                <Metric label={t('propicks.walkForward.spySamePeriod')} value={fmtPct(result.spy)} footnote={t('propicks.factsheet.samePeriod')} />
                 <Metric
                     label="Sharpe"
                     value={formatNumber(result.sharpe, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

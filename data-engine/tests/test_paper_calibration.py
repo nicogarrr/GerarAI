@@ -39,12 +39,21 @@ def test_only_llm_closed_trades_with_pnl_count():
 
 
 def test_brier_value_and_reference():
+    # Con 2 cerradas no hay Brier que publicar: sería evidencia de ruido.
     rows = [closed_trade(0.8, 110), closed_trade(0.8, 90)]
     result = calibration(rows, NOW)
-    # (0.8-1)^2 y (0.8-0)^2 -> (0.04 + 0.64) / 2
+    assert result["brier"] is None
+    assert result["brier_referencia_sin_informacion"] is None
+    assert result["muestra_insuficiente"] is True and "sin Brier ni tasas como evidencia" in result["aviso"]
+    # Al alcanzar el mínimo, Brier y referencia se calculan de verdad:
+    # mitad aciertos con conviction 0.8 -> (0.04 + 0.64) / 2.
+    rows = [closed_trade(0.8, 110) for _ in range(MIN_CLOSED // 2)] + [
+        closed_trade(0.8, 90) for _ in range(MIN_CLOSED // 2)
+    ]
+    result = calibration(rows, NOW)
     assert result["brier"] == pytest.approx(0.34)
     assert result["brier_referencia_sin_informacion"] == pytest.approx(0.25)
-    assert result["muestra_insuficiente"] is True and "Muestra insuficiente" in result["aviso"]
+    assert result["muestra_insuficiente"] is False
 
 
 def test_small_bins_are_nd_and_large_bins_report_gap():
@@ -53,12 +62,21 @@ def test_small_bins_are_nd_and_large_bins_report_gap():
     by = {b["rango"]: b for b in result["bins"]}
     high = by["0.75-1.00"]
     assert high["cerradas"] == MIN_BIN - 1 and high["tasa_acierto"] is None and high["etiqueta"] == "N/D"
+    # Un bin con 5 dentro de solo 5 cerradas totales sigue sin publicar
+    # tasa: la muestra global no alcanza el mínimo de evidencia.
     rows = [closed_trade(0.8, 110) for _ in range(3)] + [closed_trade(0.8, 90) for _ in range(2)]
     high = {b["rango"]: b for b in calibration(rows, NOW)["bins"]}["0.75-1.00"]
     assert high["cerradas"] == 5
-    assert high["tasa_acierto"] == pytest.approx(0.6)
-    assert high["hueco"] == pytest.approx(0.6 - 0.8)
-    assert high["pnl_medio_por_divisa"] == {"USD": Decimal(2)}
+    assert high["tasa_acierto"] is None and high["conviction_media"] is None
+    assert high["hueco"] is None and high["etiqueta"] == "N/D"
+    # Con muestra global suficiente el mismo bin sí publica su hueco.
+    rows += [closed_trade(0.8, 110) for _ in range(MIN_CLOSED - 5)]
+    high = {b["rango"]: b for b in calibration(rows, NOW)["bins"]}["0.90-1.00"]
+    assert high["cerradas"] == 0  # 0.8 cae en 0.80-0.90 con 10 bins
+    high = {b["rango"]: b for b in calibration(rows, NOW)["bins"]}["0.80-0.90"]
+    assert high["cerradas"] == MIN_CLOSED
+    assert high["tasa_acierto"] == pytest.approx((MIN_CLOSED - 2) / MIN_CLOSED)
+    assert high["hueco"] == pytest.approx((MIN_CLOSED - 2) / MIN_CLOSED - 0.8)
 
 
 def test_pnl_never_sums_currencies_and_reports_close_reasons():

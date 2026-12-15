@@ -62,6 +62,20 @@ export interface WalkForwardBacktestResult {
     tablaMensual: WalkForwardMonthRow[];
     /** Semilla JSON para el futuro backtest con fundamentales reales. */
     snapshots: WalkForwardSnapshot[];
+    /**
+     * Base de medición declarada: universo y SPY cotizan en USD y NO se
+     * convierte a EUR (sin FX aplicado); el neto descuenta solo el coste
+     * modelado por pata de rotación y el bruto es antes de costes. Sin
+     * dividendos explícitos ni impuestos en ninguna de las dos cifras.
+     */
+    basis: {
+        currency: 'USD';
+        fxApplied: false;
+        costBpsPerLeg: number;
+        benchmarkCostBps: 0;
+        dividendsIncluded: false;
+        taxesIncluded: false;
+    };
 }
 
 /**
@@ -319,6 +333,14 @@ export async function runWalkForwardBacktest(
             maxDD: wfPct2(-maxDD),
             tablaMensual,
             snapshots,
+            basis: {
+                currency: 'USD',
+                fxApplied: false,
+                costBpsPerLeg: WF_COST_BPS_PER_LEG,
+                benchmarkCostBps: 0,
+                dividendsIncluded: false,
+                taxesIncluded: false,
+            },
         };
     } catch (error) {
         console.error('Error ejecutando backtest walk-forward:', error);

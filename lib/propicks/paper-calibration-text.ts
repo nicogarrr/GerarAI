@@ -9,7 +9,7 @@ import type { Locale } from '../i18n/locale';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createTranslator } from '../i18n/translate.ts';
 
-const INSUFFICIENT = /^Muestra insuficiente \((\d+) cerradas, mínimo (\d+)\): la calibración es orientativa$/;
+const INSUFFICIENT = /^Muestra insuficiente \((\d+) cerradas, mínimo (\d+)\): sin Brier ni tasas como evidencia$/;
 const FEW_IN_BIN = /^menos de (\d+) cerradas: tasa N\/D$/;
 
 export function paperCalibrationNotice(text: string, locale: Locale): string {
