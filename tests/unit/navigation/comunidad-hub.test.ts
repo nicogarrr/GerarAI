@@ -68,9 +68,11 @@ describe('hub de Comunidad', () => {
 
     // Los objetivos financieros viven en Estrategia, no en Comunidad.
     const estrategia = flattenNavItems().find((item) => item.href === '/propicks/estrategias');
-    expect(estrategia?.searchAliasKey).toBe('research.goals.title');
-    expect(navItemMatchesSearch([researchEs.goals.title], 'objetivos')).toBe(true);
-    expect(navItemMatchesSearch([researchEn.goals.title], 'goals')).toBe(true);
+    expect(estrategia?.searchAliasKey).toBe('nav.searchAliases.financialGoals');
+    expect(navEs.searchAliases.financialGoals).toBe(researchEs.goals.title);
+    expect(navEn.searchAliases.financialGoals).toBe(researchEn.goals.title);
+    expect(navItemMatchesSearch([navEs.searchAliases.financialGoals], 'objetivos')).toBe(true);
+    expect(navItemMatchesSearch([navEn.searchAliases.financialGoals], 'goals')).toBe(true);
   });
 
   it('watchlist vacía colapsada y objetivos fuera de Comunidad', () => {

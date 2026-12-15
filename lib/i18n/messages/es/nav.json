@@ -14,6 +14,8 @@
     "sistema": "Sistema"
   },
   "items": {
+    "hoy": "Hoy",
+    "resumenes": "Resúmenes de sesión",
     "inicio": "Inicio",
     "discover": "Explorar",
     "watchlist": "Watchlist",
@@ -56,6 +58,10 @@
     "operaciones": "Operaciones y movimientos",
     "ayudaStart": "Ayuda · Empieza aquí"
   },
+  "searchAliases": {
+    "financialGoals": "Objetivos financieros",
+    "personalNote": "Nota personal"
+  },
   "itemsPlain": {
     "screeners": "Buscadores de empresas",
     "watchlist": "Empresas que sigo",
@@ -73,6 +79,8 @@
     "cripto": "Criptomonedas"
   },
   "descriptions": {
+    "hoy": "Pulso del mercado de hoy: amplitud de los índices, mediana de la sesión y valores extremos.",
+    "resumenes": "Resumen del mercado antes de la apertura, a mediodía, al cierre y semanal, con el pulso de índices y redacción IA opcional.",
     "screener": "Explora empresas por sector y gestiona tus filtros guardados, con cobertura y ranking.",
     "panoramaMercado": "Índices, futuros, acciones, materias primas y divisas con la hora de cada cotización.",
     "watchlist": "Empresas que sigues: precio, valor justo, resultados y alertas sin tenerlas en cartera.",
