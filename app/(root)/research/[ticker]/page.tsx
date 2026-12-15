@@ -1321,7 +1321,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             )}
           <dl className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm">
             <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaPerTtm')}</dt><dd className="font-semibold tabular-nums text-gray-100">{per.value !== null ? `${fmt.formatNumber(per.value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}x` : fmt.na}</dd></div>
-            {snapshot.model_summary ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaModel')}</dt><dd className="font-semibold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{snapshot.model_summary.publishable ? t('research.fichaModelPublishable') : t('research.fichaModelBlocked')}</Link></dd></div> : null}
+            {snapshot.model_summary ? <div className="flex items-baseline gap-1.5"><dt className="text-gray-500">{t('research.fichaModel')}</dt><dd className="font-semibold text-gray-100"><Link className="inline-flex min-h-11 min-w-11 items-center underline decoration-gray-700 underline-offset-4 hover:text-teal-200" href={`/research/${encodeURIComponent(ticker)}?view=valoracion#modelo`}>{valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) ? t('research.fichaModelPublishable') : t('research.fichaModelBlocked')}</Link></dd></div> : null}
           </dl>
           {per.note ? <p className="mt-1 text-xs text-gray-500">{per.note}</p> : null}
           </Panel>
@@ -1539,7 +1539,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             latestStatus={data.thesis?.status ?? null}
             latestVersion={data.thesis?.version ?? null}
             riskNotes={[
-              ...(snapshot?.model_summary && !snapshot.model_summary.publishable ? [t('research.fichaRiskPartialValuation')] : []),
+              ...(snapshot?.model_summary && !valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) ? [t('research.fichaRiskPartialValuation')] : []),
               ...(data.thesis?.valuation_basis?.evidence_degraded === true ? [t('research.memo.evidenceDegraded')] : []),
               ...((data.thesis?.missing_inputs?.length ?? 0) > 0 ? [t('research.fichaRiskMissingInputs', { count: data.thesis?.missing_inputs?.length ?? 0 })] : []),
               ...(typeof data.thesis?.red_team_score === 'number' && data.thesis.red_team_score < 40 ? [t('research.fichaRiskRedTeam', { score: data.thesis.red_team_score })] : []),
@@ -1628,7 +1628,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <DecisionDefensibilityPanel
             claimsCount={data.claims.length}
             currency={company.currency}
-            modelPublishable={snapshot?.model_summary?.publishable}
+            modelPublishable={snapshot?.model_summary ? valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable) : undefined}
             ratingLabel={data.thesis.rating ? label(data.thesis.rating, t, locale) : t('research.notAvailable')}
             statusLabel={data.thesis.status ? label(data.thesis.status, t, locale) : t('research.notAvailable')}
             thesis={data.thesis as unknown as DefensibilityThesis}
@@ -1639,7 +1639,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {data.thesis ? (
             <Suspense fallback={null}>
               <ThesisLibrarySource read={readLibraryReadings} ticker={ticker} thesis={data.thesis} locale={locale}
-                publishable={snapshot?.model_summary?.publishable === true} />
+                publishable={!!snapshot?.model_summary && valuationIsPublishable(snapshot.model_summary.status, snapshot.model_summary.publishable)} />
             </Suspense>
           ) : null}
           {data.thesis ? (
