@@ -8,6 +8,7 @@ import {
   type SharedList,
 } from '@/lib/actions/shared-lists.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
+import { investorProfileHref } from '@/components/research/InvestorProfilePanel';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -29,7 +30,11 @@ function ListRow({ list, onRevoke }: {
             ? t('research.sharedLists.kindModelBadge')
             : t('research.sharedLists.kindWatchlistBadge')}
           {' · '}{t('research.sharedLists.itemsCount', { count: f.formatNumber(total) })}
-          {' · '}{t('research.sharedLists.byAuthor', { author: list.author })}
+          {' · '}
+          <Link href={investorProfileHref(list.author)} prefetch={false}
+            className="inline-flex min-h-11 items-center text-teal-300 hover:text-teal-200">
+            {t('research.sharedLists.byAuthor', { author: list.author })}
+          </Link>
         </span>
       </div>
       {list.description && (
