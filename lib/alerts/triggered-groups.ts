@@ -53,8 +53,17 @@ export function needsHeadlineReview(item: TriggeredGroupable): boolean {
  * Las alertas que no son de noticia (precio, cartera, resumen) conservan
  * su severidad: su evidencia es la propia condición disparada.
  */
+const GENERIC_TITLE = /^(revision necesaria|revisión necesaria|review needed|noticia material|material news|sin titular|untitled|alerta de revision|alerta de revisión)\b/i;
+
 export function displaySeverity(item: TriggeredGroupable): string {
-  if (!item.alert_type.includes('news')) return item.severity;
+  // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
+  // titular verificable tampoco encabeza: misma regla que alert_triage.
+  if (!item.alert_type.includes('news')) {
+    if ((item.severity === 'critical' || item.severity === 'high')
+      && GENERIC_TITLE.test((item.title ?? '').trim())
+      && !hasVerifiableHeadline(item)) return 'medium';
+    return item.severity;
+  }
   const headline = hasVerifiableHeadline(item);
   const declared = Boolean(item.sourceUrl?.trim() || item.sourceName?.trim());
   if (item.severity === 'critical') {
