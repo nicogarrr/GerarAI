@@ -12,6 +12,8 @@ const { getWatchlistEntryData, getWatchlistState, fetchDatedChanges, getFairValu
 vi.mock('@/lib/actions/watchlist.actions', () => ({ getWatchlistEntryData, getWatchlistState }));
 vi.mock('@/lib/actions/market-workspace.actions', () => ({ getResearchCompaniesBasics, getResearchCompanyBasics }));
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges }));
+// El sondeo cae al precio por símbolo sin usar la red ni una sesión real.
+vi.mock('@/lib/research/client', () => ({ researchRequest: async () => ({ quotes: {} }) }));
 vi.mock('@/lib/actions/screener.actions', () => ({ getFairValueReading, getScreenerStocksReal }));
 
 import { getHomeWatchlistPreview, getHomeOpportunities } from '@/lib/actions/home-overview.actions';
@@ -173,6 +175,18 @@ describe('getHomeWatchlistPreview', () => {
 
 describe('getHomeOpportunities', () => {
     const row = (symbol: string, has = true) => ({ symbol, has_fundamentals: has });
+
+    it('no propone una tesis caducada aunque aún figure como publicada y con un +80 %', async () => {
+        getScreenerStocksReal.mockResolvedValue([row('OLD'), row('NEW')]);
+        getWatchlistEntryData.mockResolvedValue({ price: 100, currency: 'USD' });
+        getFairValueReading.mockImplementation(async (sym) => ({
+            value: 180, publishable: true, source: 'tesis', label: 'Tesis', asOf: '2026-09-10',
+            stale: sym === 'OLD', currency: 'USD',
+        }));
+        const [old, current] = await getHomeOpportunities({ marketCapMoreThan: 0, limit: 50, candidateLimit: 2 });
+        expect(old).toEqual({ evaluated: true, opportunity: null });
+        expect(current.opportunity).toMatchObject({ symbol: 'NEW', upside: 80, stale: false });
+    });
 
     it('candidatas con fundamentales primero, acotadas a candidateLimit', async () => {
         getScreenerStocksReal.mockResolvedValue([row('SIN1', false), row('CON1'), row('CON2'), row('SIN2', false)]);

@@ -246,20 +246,12 @@ export async function getHomeOpportunities(params: {
             ]);
             const currentPrice = listing.price ?? 0;
             if (reading && currentPrice > 0) {
-                // Valor orientativo (no publicable): la candidata SÍ se
-                // evaluó, pero no hay potencial que mostrar ni oportunidad
-                // que rankear con él (misma regla que ficha/Watchlist).
-                if (!reading.publishable) {
+                // Una referencia histórica u orientativa sí se evaluó,
+                // pero no es una oportunidad que se pueda ordenar hoy.
+                if (!reading.publishable || reading.stale) {
                     return { evaluated: true, opportunity: null };
                 }
-                const upside = fairValueGapPercent(currentPrice, listing.currency, {
-                    value: reading.value,
-                    source: reading.source,
-                    label: reading.label,
-                    asOf: reading.asOf,
-                    currency: reading.currency,
-                    publishable: reading.publishable,
-                });
+                const upside = fairValueGapPercent(currentPrice, listing.currency, reading);
                 if (upside === null) {
                     return { evaluated: false, opportunity: null };
                 }
