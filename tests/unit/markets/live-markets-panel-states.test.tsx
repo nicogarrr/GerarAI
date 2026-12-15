@@ -116,13 +116,14 @@ describe('estados del panel de mercados en directo', () => {
         expect(container.textContent).toContain('acción');
     });
 
-    it('sin fecha del proveedor: ni precio ni cambio se pintan como actuales', async () => {
+    it.each([null, -12, 1_762_000_001, Number.POSITIVE_INFINITY])('fecha del proveedor no válida (%s): precio y cambio no disponibles, sin tono direccional', async (timestamp) => {
+        window.history.replaceState(null, '', '#divisa');
         const { container } = render(
             <LiveMarketsPanel
                 initial={panel([
                     quote('EURUSD=X', {
                         nameKey: 'eurusdx', kind: 'divisa', unit: 'cruz', decimals: 4,
-                        price: 1.0754, change: 0.0021, changePercent: 0.2, timestamp: null,
+                        price: 1.0754, change: 0.0021, changePercent: 0.2, timestamp,
                     }),
                 ], 'divisa')}
             />,
@@ -134,6 +135,33 @@ describe('estados del panel de mercados en directo', () => {
         // El precio sin as-of ya se ocultaba; el +0,20 % suelto no.
         expect(container.textContent).not.toContain('1,0754');
         expect(container.textContent).not.toContain('0,20');
-        expect(container.textContent).toContain('Sin fecha del proveedor');
+        const changeCell = screen.getByText(/Sin fecha del proveedor/).closest('tr')?.lastElementChild;
+        expect(changeCell).toHaveTextContent(/^N\/D$/);
+        expect(changeCell).toHaveClass('text-gray-500');
+        expect(changeCell).not.toHaveClass('text-good');
+        expect(changeCell).not.toHaveClass('text-bad');
+    });
+
+    it('con fecha válida conserva el tono direccional e invierte el del VIX', () => {
+        window.history.replaceState(null, '', '#indice');
+        render(<LiveMarketsPanel initial={panel([
+            quote('^GSPC'),
+            quote('^VIX', { nameKey: 'vix' }),
+        ])} />);
+
+        const index = screen.getByRole('row', { name: /^S&P 500/ }).lastElementChild;
+        const vix = screen.getByRole('row', { name: /^VIX/ }).lastElementChild;
+        expect(index).toHaveTextContent(/\+0,50\s*%/);
+        expect(vix).toHaveTextContent(/\+0,50\s*%/);
+        expect(index).toHaveClass('text-good');
+        expect(vix).toHaveClass('text-bad');
+    });
+
+    it('con fecha válida y sin importe de cambio pinta N/D neutro', () => {
+        window.history.replaceState(null, '', '#indice');
+        render(<LiveMarketsPanel initial={panel([quote('^GSPC', { change: null })])} />);
+        const changeCell = screen.getByRole('row', { name: /^S&P 500/ }).lastElementChild;
+        expect(changeCell).toHaveTextContent(/^N\/D$/);
+        expect(changeCell).toHaveClass('text-gray-500');
     });
 });
