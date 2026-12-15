@@ -237,12 +237,7 @@ export const COMMANDS = {
 
     async valuation(ctx, args) {
         const list = tickers(args, 'gerarai valuation NVDA MSFT');
-        if (hasKey(ctx)) {
-            const data = await valuationV1(ctx, list);
-            if (ctx.json) return printData(data, ctx);
-            ctx.out(renderTable(list.map((ticker) => valuationRow(ticker, data[ticker]))));
-            return;
-        }
+        if (hasKey(ctx)) return printValuationV1(ctx, list);
         const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
         if (ctx.json) return printData(data, ctx);
         const rows = list.map((ticker) => ({ ticker, ...(data?.[ticker] ?? { estado: 'sin datos' }) }));
@@ -359,12 +354,7 @@ export const COMMANDS = {
     async compare(ctx, args) {
         const list = tickers(args, 'gerarai compare NVDA MSFT GOOGL');
         if (list.length < 2) throw new CliError('Compara al menos dos tickers: gerarai compare NVDA MSFT');
-        if (hasKey(ctx)) {
-            const data = await valuationV1(ctx, list);
-            if (ctx.json) return printData(data, ctx);
-            ctx.out(renderTable(list.map((ticker) => valuationRow(ticker, data[ticker]))));
-            return;
-        }
+        if (hasKey(ctx)) return printValuationV1(ctx, list);
         const data = await ctx.client.getJson(`/api/valuation-summaries?symbols=${list.map(enc).join(',')}`);
         if (ctx.json) return printData(data, ctx);
         const metrics = [...new Set(list.flatMap((t) => Object.keys(data?.[t] ?? {})))];
@@ -379,6 +369,13 @@ export const COMMANDS = {
         ctx.out(renderTable(rows));
     },
 };
+
+async function printValuationV1(ctx, list) {
+    const data = await valuationV1(ctx, list);
+    if (ctx.json) printData(data, ctx);
+    else ctx.out(renderTable(list.map((ticker) => valuationRow(ticker, data[ticker]))));
+    return Object.values(data).some((value) => value?.error) ? 1 : 0;
+}
 
 async function valuationV1(ctx, list) {
     const entries = await Promise.all(
