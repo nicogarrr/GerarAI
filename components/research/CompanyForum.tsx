@@ -247,6 +247,31 @@ export function CompanyForum({ ticker, initial, username: initialUsername }: Pro
           {/* Vacío accionable: el editor está arriba, pero en móvil queda
               fuera de pantalla tras el estado vacío; este botón lleva a él
               (o a elegir username, sin el cual no se puede publicar). */}
+          {/* Plantillas de primer comentario: rellenan TU borrador para
+              editarlo; nada se publica solo ni en nombre de nadie. Solo
+              con el borrador vacio, para no pisar lo ya escrito. */}
+          {!parent && !draft.trim() && (
+            <div className="mt-3" data-testid="forum-debate-starters">
+              <p className="text-sm text-gray-400">{t('research.forum.starterTitle')}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {([
+                  ['research.forum.starterThesisLabel', 'research.forum.starterThesis'],
+                  ['research.forum.starterRiskLabel', 'research.forum.starterRisk'],
+                  ['research.forum.starterValuationLabel', 'research.forum.starterValuation'],
+                ] as const).map(([label, template]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                    disabled={busy}
+                    onClick={() => { setDraft(t(template, { ticker })); editor.current?.focus(); }}
+                  >
+                    {t(label)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {!parent && (username ? (
             <button
               type="button"
