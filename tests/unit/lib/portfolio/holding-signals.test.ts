@@ -107,6 +107,10 @@ describe('fairValueGapPercent', () => {
         expect(fairValueGapPercent(10, 'EUR', { ...fair, value: 50 })).toBeCloseTo(400);
         expect(fairValueGapPercent(50, 'EUR', { ...fair, value: 10 })).toBeCloseTo(-80);
     });
+    it('valor orientativo (no publicable): sin potencial, aunque la cifra exista', () => {
+        expect(fairValueGapPercent(5, 'EUR', { ...fair, publishable: false })).toBeNull();
+        expect(fairValueGapPercent(5, 'EUR', { ...fair, source: 'motor_orientativo', publishable: false })).toBeNull();
+    });
     it('sin valor justo o sin divisa del valor justo: null', () => {
         expect(fairValueGapPercent(5, 'EUR', null)).toBeNull();
         expect(fairValueGapPercent(5, 'EUR', { ...fair, currency: null })).toBeNull();
