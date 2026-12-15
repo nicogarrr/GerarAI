@@ -338,7 +338,10 @@
     "proScoreCriteria": "{scored}/{total} criterios",
     "noSavedTitle": "Aún no hay filtros guardados.",
     "noSavedBody": "Guarda un filtro y aquí verás sus coincidencias nuevas sin volver a construirlo.",
-    "noSavedCta": "Crear mi primer filtro"
+    "noSavedCta": "Crear mi primer filtro",
+    "universeLabel": "Universo",
+    "universeAll": "Todas las empresas",
+    "universeWatchlist": "Solo Seguimiento"
   },
   "tabs": {
     "aria": "Secciones del screener",
@@ -384,5 +387,11 @@
   "plainSummary": "En llano: empresas grandes del sector elegido, con su precio, cuánto se ha movido hoy y cuánto vale la empresa entera (capitalización). Siguiente paso: toca una empresa para ver su análisis; «Seguir» la añade a tu watchlist.",
   "expertDetail": "Detalle para quien ya conoce el tema",
   "expertText": "Precio y cambio salen de la misma sesión declarada en la cabecera de la tabla; las filas de otra sesión llevan su fecha. La capitalización declara fuente y fecha cuando constan. Si la lectura en frío vence su plazo se sirve la última copia buena con su fecha, nunca un vacío como si no hubiera empresas.",
-  "staleDated": "Mostrando la última lectura buena del {datetime}: la actualización tardó demasiado o falló."
+  "staleDated": "Mostrando la última lectura buena del {datetime}: la actualización tardó demasiado o falló.",
+  "tableSearchLabel": "Buscar en la tabla de empresas",
+  "tableSearchPlaceholder": "Ticker o nombre",
+  "tableSearchSubmit": "Buscar",
+  "tableSearchClear": "Limpiar búsqueda",
+  "tableSearchResults": "{shown} de {total} empresas cargadas coinciden con «{query}»",
+  "tableSearchNoMatch": "Ninguna empresa cargada del sector coincide con «{query}». Prueba con otro ticker o nombre, o cambia de sector."
 }
