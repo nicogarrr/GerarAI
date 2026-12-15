@@ -20,9 +20,12 @@ export async function getMoneyFlowThemes(): Promise<MoneyFlowThemeSummary[]> {
 
 export async function getMoneyFlow(themeId: string): Promise<MoneyFlow | null> {
   try {
+    // Detalle por tarjeta dentro de una <details> cerrada: 17 peticiones en
+    // paralelo con 60 s mantenían el documento en streaming hasta el flujo
+    // más lento. 8 s sin reintento: si no llega, la tarjeta dice N/D.
     const payload = await researchRequest<MoneyFlow>(
       `/api/market/flows/themes/${encodeURIComponent(themeId)}`,
-      { timeoutMs: 60_000 },
+      { timeoutMs: 8_000, retryOnTimeout: false },
     );
     if (!payload || !Array.isArray(payload.spenders)) return null;
     return payload;
