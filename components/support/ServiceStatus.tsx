@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
 import { useLocale, useT } from '@/lib/i18n/client';
+import { InfoTip } from '@/components/ui/info-tip';
 import type { BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import type {
     BackendStatus,
@@ -354,7 +355,7 @@ export default function ServiceStatus({
             ) : null}
             {initialHistory ? (
                 <div className="mt-6 border-t border-gray-700/50 pt-5">
-                    <h2 className="text-base font-semibold text-gray-200">{t('help.status.historyTitle')}</h2>
+                    <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">{t('help.status.historyTitle')}<InfoTip label={t('help.status.historyTitle')}>{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</InfoTip></h2>
                     {initialHistory.checks > 0 && initialHistory.since ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
                             {splitChecks >= 20
@@ -401,17 +402,18 @@ export default function ServiceStatus({
                             })}
                         </p>
                     ) : null}
-                    <p className="mt-1 text-sm leading-6 text-gray-500">{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</p>
                 </div>
             ) : null}
             <div className="mt-6 border-t border-gray-700/50 pt-5">
-                <h2 className="text-base font-semibold text-gray-200">{t('help.status.subscribeTitle')}</h2>
-                <p className="mt-2 text-sm leading-6 text-gray-400">
-                    {t('help.status.subscribeText')}{' '}
-                    <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
-                        {t('help.status.subscribeLink')}
-                    </Link>
-                </p>
+                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">
+                    {t('help.status.subscribeTitle')}
+                    <InfoTip label={t('help.status.subscribeTitle')}>
+                        <p>{t('help.status.subscribeText')}</p>
+                        <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                            {t('help.status.subscribeLink')}
+                        </Link>
+                    </InfoTip>
+                </h2>
             </div>
         </div>
     );
