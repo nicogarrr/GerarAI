@@ -9,13 +9,11 @@ declara `0.7.0` en `package.json`. Producción: `gerarai.es` (Oracle);
 al escribir `docs/RELEASE_0.7.md` servía `main-18cc190d` (#6732, 3-dic-2026) y
 el propio documento dice que el despliegue se re-verifica tras el merge: el
 commit desplegado hoy no se ha vuelto a verificar aquí (el endpoint
-`/api/health` responde `ok` pero no publica versión ni commit). **El backend
-`data-engine` sigue declarando `0.6.0`** (`main.py`, `pyproject.toml` y
-`openapi.json`): la versión del backend no se subió con la release; alinearla
-es trabajo pendiente, no un hecho. `main` ha seguido avanzando tras el tag
-(README, «New since v0.7.0», 3–5 dic 2026; cabeza local `26820ba`,
-7-dic-2026): nada de lo mergeado después del tag se presenta aquí como
-desplegado. Solo se crea una nueva etiqueta o release cuando Nico lo pida.
+`/api/health` responde `ok` pero no publica versión ni commit). En `main`,
+el backend `data-engine` también declara `0.7.0` en `main.py`,
+`pyproject.toml` y `openapi.json`. Esto confirma la versión del código, no
+qué commit está desplegado. Nada de lo integrado después del tag se
+presenta aquí como desplegado. Solo se crea una nueva etiqueta o release cuando Nico lo pida.
 
 **Histórico — 0.6.1, nunca etiquetada ni desplegada.** La versión anterior en
 preparación era **0.6.1**, sobre `main` = `c192ea94b` (19-nov-2026, 00:19 CET).
