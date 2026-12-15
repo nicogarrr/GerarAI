@@ -13,7 +13,7 @@ interface WalkForwardResultsProps {
     result: WalkForwardBacktestResult;
 }
 
-const signedClass = (v: number) => (v > 0 ? 'text-green-400' : 'text-red-400');
+const signedClass = (v: number | null) => (v === null ? 'text-gray-400' : v > 0 ? 'text-green-400' : 'text-red-400');
 
 function Metric({ label, value, footnote }: { label: string; value: string; footnote?: string }) {
     return (
@@ -29,8 +29,10 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
     const t = useT();
     const { formatMarketDate, formatNumber, formatPercent } = useFormat();
     /** El backtest entrega porcentajes ya multiplicados por 100 (puntos, no ratio). */
-    const fmtPct = (v: number, digits = 2) =>
-        formatPercent(v, { fromRatio: false, digits, signDisplay: 'always' });
+    const fmtPct = (v: number | null, digits = 2) =>
+        v === null
+            ? t('propicks.walkForward.spyNoData')
+            : formatPercent(v, { fromRatio: false, digits, signDisplay: 'always' });
     // Exportar CSV del backtest ya cargado: resumen + tabla mensual
     // completa (vivo A12: sin exportar en ninguna superficie de ProPicks).
     const csv = [
@@ -95,6 +97,16 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
                 <p className="mt-2 text-xs text-gray-500">
                     {t('propicks.walkForward.scopeWarning')}
                 </p>
+                {result.basis.coverage && (
+                    <p className="mt-2 text-xs text-gray-500">
+                        {t('propicks.walkForward.coverage', {
+                            compared: result.basis.coverage.monthsCompared,
+                            omitted: result.basis.coverage.monthsOmitted,
+                            priced: result.basis.coverage.picksPriced,
+                            total: result.basis.coverage.picksTotal,
+                        })}
+                    </p>
+                )}
                 {first && last && (
                     <p className="mt-2 text-xs text-gray-500">
                         {/* asOf es un instante UTC (fin de mes 23:59:59Z): en la zona del mercado sigue siendo ese dia; en la del usuario saltaba al dia siguiente. */}
