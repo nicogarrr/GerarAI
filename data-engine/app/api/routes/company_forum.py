@@ -56,6 +56,7 @@ class ForumPost(ForumPreview):
     reply_to: ForumPreview | None
     helpful: int
     voted: bool
+    followed: bool = False
     author_points: int
     author_level: str
     thesis_version: int | None = None
@@ -77,6 +78,11 @@ class ForumReportResult(BaseModel):
 class ForumVoteResult(BaseModel):
     helpful: int
     voted: bool
+
+
+class ForumFollowResult(BaseModel):
+    followed: bool
+    author: str | None = None
 
 
 class ForumLeader(BaseModel):
@@ -199,3 +205,13 @@ def forum_report(ticker: str, post_id: PostId, payload: ForumReportIn, db: Sessi
 @router.post("/{ticker}/posts/{post_id}/helpful", response_model=ForumVoteResult)
 def forum_vote_helpful(ticker: str, post_id: PostId, db: Session = Depends(get_db)) -> dict:
     return _run(forum.vote_helpful, db, ticker, post_id)
+
+
+@router.post("/{ticker}/posts/{post_id}/follow", response_model=ForumFollowResult)
+def forum_follow_author(ticker: str, post_id: PostId, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.follow_post_author, db, ticker, post_id)
+
+
+@router.delete("/{ticker}/posts/{post_id}/follow", response_model=ForumFollowResult)
+def forum_unfollow_author(ticker: str, post_id: PostId, db: Session = Depends(get_db)) -> dict:
+    return _run(forum.unfollow_post_author, db, ticker, post_id)
