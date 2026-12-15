@@ -286,11 +286,10 @@ def test_payload_no_spread_across_currencies():
 def test_api_detail_hides_incomplete_deals(monkeypatch):
     monkeypatch.setenv(svc.FLAG_ENV, "1")
     from fastapi import FastAPI
+    from sqlalchemy.pool import StaticPool
 
     from app.api.routes import public_deals as routes
     from app.core.database import get_db
-
-    from sqlalchemy.pool import StaticPool
 
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
