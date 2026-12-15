@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { CliError, sessionCookieFromHeaders } from './client.mjs';
-import { maskSecret, saveConfig, trimSlash } from './config.mjs';
+import { maskSecret, normalizeBaseUrl, saveConfig } from './config.mjs';
 import { cellText, findRows, printData, renderTable } from './format.mjs';
 
 const enc = encodeURIComponent;
@@ -46,7 +46,7 @@ export const COMMANDS = {
     async login(ctx, args, flags) {
         const email = flags.email || args[0] || (await ctx.prompt('Correo: '));
         if (!email) throw new CliError('Falta el correo. Uso: gerarai login --email tu@correo.es');
-        const password = process.env.GERARAI_PASSWORD || (await ctx.promptSecret('Contraseña: '));
+        const password = ctx.env.GERARAI_PASSWORD || (await ctx.promptSecret('Contraseña: '));
         if (!password) throw new CliError('Falta la contraseña.');
         const { headers, text } = await ctx.client.request('/api/auth/sign-in/email', {
             method: 'POST',
@@ -59,7 +59,10 @@ export const COMMANDS = {
             });
         }
         const user = safeJson(text)?.user ?? null;
-        const path = saveConfig({ sessionCookie: cookie, email, baseUrl: ctx.config.baseUrl }, ctx.env);
+        const path = saveConfig({
+            baseUrl: ctx.config.baseUrl,
+            sessionCookie: cookie, sessionOrigin: ctx.config.baseUrl, email,
+        }, ctx.env);
         if (ctx.json) return printData({ ok: true, email, user: user?.name ?? null, config: path }, ctx);
         ctx.out(`Sesión iniciada como ${email}. Configuración guardada en ${path} (0600).`);
     },
@@ -70,7 +73,7 @@ export const COMMANDS = {
         } catch {
             // Cerrar en local aunque el servidor no responda.
         }
-        saveConfig({ sessionCookie: null }, ctx.env);
+        saveConfig({ sessionCookie: null, sessionOrigin: null }, ctx.env);
         ctx.out(ctx.json ? JSON.stringify({ ok: true }) : 'Sesión cerrada y cookie borrada de la configuración.');
     },
 
@@ -90,7 +93,7 @@ export const COMMANDS = {
         const [action, value] = args;
         if (action === 'set') {
             if (!value) throw new CliError('Uso: gerarai key set <clave>');
-            const path = saveConfig({ apiKey: value }, ctx.env);
+            const path = saveConfig({ apiKey: value, apiKeyOrigin: ctx.config.baseUrl }, ctx.env);
             const formato = /^gerar_live_[0-9a-f]+\..+/.test(value)
                 ? 'Pruébala con «gerarai whoami» o «gerarai doctor».'
                 : 'Ojo: no tiene el formato gerar_live_<prefijo>.<secreto> de las claves de GerarAI.';
@@ -98,7 +101,7 @@ export const COMMANDS = {
             return;
         }
         if (action === 'clear') {
-            saveConfig({ apiKey: null }, ctx.env);
+            saveConfig({ apiKey: null, apiKeyOrigin: null }, ctx.env);
             ctx.out('API key borrada de la configuración.');
             return;
         }
@@ -115,10 +118,12 @@ export const COMMANDS = {
     async config(ctx, args) {
         const [action, name, value] = args;
         if (action === 'set' && name === 'base-url' && value) {
-            const baseUrl = trimSlash(value);
-            if (!/^https?:\/\//.test(baseUrl)) throw new CliError('La URL base debe empezar por http:// o https://');
+            const baseUrl = normalizeBaseUrl(value);
             saveConfig({ baseUrl }, ctx.env);
             ctx.out(`URL base: ${baseUrl}`);
+            if (ctx.config.needsApiKeyEntry || ctx.config.needsSessionEntry) {
+                ctx.out('Las credenciales antiguas sin origen siguen sin usarse. Guarda la clave o inicia sesión de nuevo en el origen de confianza.');
+            }
             return;
         }
         if (action === 'show' || action === undefined) {
@@ -139,9 +144,10 @@ export const COMMANDS = {
 
     async doctor(ctx) {
         const checks = [];
-        const probe = async (name, path) => {
+        const probe = async (name, path, valid = () => true) => {
             try {
                 const data = await ctx.client.getJson(path);
+                if (!valid(data)) throw new CliError('Respuesta inesperada del servidor.');
                 checks.push({ check: name, estado: 'ok', detalle: summarize(data) });
                 return data;
             } catch (error) {
@@ -152,15 +158,15 @@ export const COMMANDS = {
         await probe('salud (/api/health)', '/api/health');
         await probe('backend (/api/backend-status)', '/api/backend-status');
         const session = ctx.config.sessionCookie
-            ? await probe('sesión (/api/auth/get-session)', '/api/auth/get-session')
+            ? await probe('sesión (/api/auth/get-session)', '/api/auth/get-session', (data) => Boolean(data?.user))
             : null;
         const keyCheck = hasKey(ctx)
-            ? await probe('API key (/api/v1/me)', '/api/v1/me')
+            ? await probe('API key (/api/v1/me)', '/api/v1/me', (data) => Boolean(data?.key && Array.isArray(data.scopes)))
             : null;
         checks.push({
             check: 'configuración',
             estado: 'ok',
-            detalle: `${ctx.config.path} · base ${ctx.config.baseUrl} · sesión ${ctx.config.sessionCookie ? 'guardada' : 'ausente'} · apiKey ${ctx.config.apiKey ? 'definida' : 'ausente'}`,
+            detalle: `${ctx.config.path} · base ${ctx.config.baseUrl} · sesión ${ctx.config.sessionCookie ? 'guardada' : (ctx.config.needsSessionEntry ? 'requiere nuevo login' : 'ausente')} · apiKey ${ctx.config.apiKey ? 'definida' : (ctx.config.needsApiKeyEntry ? 'requiere guardar de nuevo' : 'ausente')}`,
         });
         if (ctx.json) {
             printData(
@@ -169,7 +175,7 @@ export const COMMANDS = {
             );
         } else {
             ctx.out(renderTable(checks));
-            if (!session?.user && !keyCheck) {
+            if (!ctx.config.sessionCookie && !hasKey(ctx)) {
                 ctx.out(
                     '\nSin sesión ni API key: usa «gerarai login» o crea una clave en Ajustes → Conexiones → API pública y «gerarai key set <clave>».',
                 );
