@@ -9,6 +9,7 @@ import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 import { DEFAULT_PAGE_SIZE, paginateItems } from '@/lib/ux/pagination';
 import {
     alertOriginCounts,
+    canEditAlert,
     filterAlerts,
     groupAlertEntries,
     groupRuleCount,
@@ -18,6 +19,7 @@ import {
     sortFiredFirst,
     type AlertListEntry,
     type AlertListFilter,
+    type AlertListKind,
 } from '@/lib/alerts/list-view';
 
 export type AlertListActions = {
@@ -153,16 +155,18 @@ function RowMenu({
                     aria-label={ti('alerts.view.menuEllipsis')}
                     className="absolute right-0 top-[calc(100%-8px)] z-20 w-56 rounded-lg border border-gray-700 bg-surface-2 p-1 shadow-lg"
                 >
-                    <button
-                        type="button"
-                        role="menuitem"
-                        className={item}
-                        aria-label={ti('alerts.list.editAria', { label })}
-                        onClick={run(actions.onEdit)}
-                    >
-                        <Pencil aria-hidden="true" className="h-4 w-4" />
-                        {ti('alerts.list.edit')}
-                    </button>
+                    {canEditAlert(alert) ? (
+                        <button
+                            type="button"
+                            role="menuitem"
+                            className={item}
+                            aria-label={ti('alerts.list.editAria', { label })}
+                            onClick={run(actions.onEdit)}
+                        >
+                            <Pencil aria-hidden="true" className="h-4 w-4" />
+                            {ti('alerts.list.edit')}
+                        </button>
+                    ) : null}
                     {snoozed ? (
                         <button
                             type="button"
@@ -308,6 +312,12 @@ export function AlertsList(props: Props) {
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
 
     const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
+    const typeLabels: Record<AlertListKind, string> = {
+        ...props.typeLabels,
+        thesis_invalidation: ti('alerts.view.filterThesis'),
+        ma_cross: ti('alerts.compound.modeCross'),
+        combined: ti('alerts.compound.modeCombined'),
+    };
     const origins = useMemo(() => alertOriginCounts(alerts), [alerts]);
     /**
      * Cabecera y pie comparten la misma base: `visible` son las reglas tras
@@ -434,7 +444,7 @@ export function AlertsList(props: Props) {
                 {chip('fired', ti('alerts.view.filterFired'))}
                 {chip('never_fired', ti('alerts.view.filterNeverFired'))}
                 {chip('snoozed', ti('alerts.view.filterSnoozed'))}
-                {types.map((type) => chip(type, type === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[type]))}
+                {types.map((type) => chip(type, typeLabels[type]))}
             </div>
             <div className="flex flex-wrap items-end gap-3">
                 <div className="min-w-0 flex-[1_1_10rem]">
@@ -601,7 +611,7 @@ export function AlertsList(props: Props) {
                                             <span id={`alert-group-summary-${entry.key}`} className="text-sm font-semibold text-gray-100">
                                                 {[
                                                     ti('alerts.view.groupTitle', { symbol: entry.symbol, count: groupRuleCount(entry) }),
-                                                    groupTypeCounts(entry).map(({ kind, count }) => `${kind === 'thesis_invalidation' ? ti('alerts.view.filterThesis') : props.typeLabels[kind]} ×${count}`).join(' · '),
+                                                    groupTypeCounts(entry).map(({ kind, count }) => `${typeLabels[kind]} ×${count}`).join(' · '),
                                                     groupCount(entry.alerts.filter(({ alert }) => isFiredAlert(alert)).length, ti('alerts.view.groupFiredOne', { count: 1 }), (n) => ti('alerts.view.groupFiredMany', { count: n })),
                                                     groupCount(entry.alerts.filter(({ alert }) => isSnoozed(alert)).length, ti('alerts.view.groupSnoozedOne', { count: 1 }), (n) => ti('alerts.view.groupSnoozedMany', { count: n })),
                                                 ]

@@ -14,7 +14,7 @@ import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, 
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
-import { ALERT_INBOX_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
@@ -719,9 +719,8 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         }
     };
 
-    loadPageRef.current = loadPage;
-
     useEffect(() => {
+        loadPageRef.current = loadPage;
         const refresh = () => {
             // Si el último cambio se guardó pero falló su lectura, la página
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
@@ -730,8 +729,15 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 void loadPage(target.offset, target.priorityOnly);
             }
         };
+        const refreshRules = () => {
+            if (activeMount.current && (cache?.active() ?? true)) void loadAlerts(true);
+        };
         window.addEventListener(ALERT_INBOX_REFRESH, refresh);
-        return () => window.removeEventListener(ALERT_INBOX_REFRESH, refresh);
+        window.addEventListener(ALERT_RULES_REFRESH, refreshRules);
+        return () => {
+            window.removeEventListener(ALERT_INBOX_REFRESH, refresh);
+            window.removeEventListener(ALERT_RULES_REFRESH, refreshRules);
+        };
     });
 
     useEffect(() => {

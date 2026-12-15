@@ -10,7 +10,7 @@
  */
 
 import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { ALERT_RULES_REFRESH } from '@/lib/alerts/inbox';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -196,7 +196,6 @@ function LeafFields({
 
 export default function CombinedAlertPanel() {
     const ti = useT();
-    const router = useRouter();
     const [mode, setMode] = useState<'cross' | 'combined'>('cross');
     const [symbol, setSymbol] = useState('');
     const [logic, setLogic] = useState<'all' | 'any'>('all');
@@ -240,10 +239,11 @@ export default function CombinedAlertPanel() {
             };
         setBusy(true);
         try {
-            const result = await createCompoundAlertResult({ symbol, spec });
+            const result = await createCompoundAlertResult({ symbol: cleanSymbol, spec });
             if (result.ok) {
                 setMessage(ti('alerts.compound.created'));
-                router.refresh();
+                // router.refresh conserva el estado local de la lista de reglas.
+                window.dispatchEvent(new Event(ALERT_RULES_REFRESH));
             } else {
                 setError(result.message);
             }
