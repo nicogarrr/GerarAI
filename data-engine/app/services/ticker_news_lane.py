@@ -270,6 +270,67 @@ def is_law_firm_solicitation(title: str | None, summary: str | None = None) -> b
     return bool(_LAW_FIRM_SOLICITATION.search(f"{title or ''} {summary or ''}"))
 
 
+# --- Ruido/duplicados de una ficha muy cubierta (UBER: 281 filas, auditoría
+# 2026-12-15). Dos géneros dominaban la lista sin ser hechos nuevos:
+# 1) notas de analistas del mismo día (cada casa sube/baja el precio objetivo
+#    y cada agregador lo republica: 5-10 filas por jornada de resultados);
+# 2) explicativos del movimiento («Why Uber stock is rising today», «what
+#    investors need to know», previa de resultados, actividad de opciones,
+#    short interest) que reescriben el hecho que ya cuenta la noticia real.
+# Las notas de analistas NO se borran ni se ocultan: se agrupan por empresa
+# y día en una fila con recuento y cobertura (como el boilerplate 13F), así
+# el lector ve «6 notas de analistas» y puede abrir cada fuente. El
+# explicativo sí sale del flujo: no aporta un hecho que no esté ya en la
+# noticia que explica, y era la mitad del ruido en fichas grandes.
+_ANALYST_ACTION = re.compile(
+    r"\b(?:price target|precio objetivo|target price)\b"
+    r"|\b(?:upgrades?|downgrades?|initiates?|reiterates?|maintains?)\b[^.?!]{0,60}"
+    r"\b(?:rating|coverage|overweight|underweight|outperform|underperform|"
+    r"neutral|buy|sell|hold)\b"
+    r"|\b(?:rating|coverage)\s+(?:upgrade|downgrade|initiated|reiterated)\b"
+    r"|\bPT\s+(?:raised|lowered|cut|hiked|trimmed)\b"
+    r"|\b(?:eleva|recorta|sube|baja|mantiene|reitera)\b[^.?!]{0,40}"
+    r"\b(?:precio objetivo|recomendaci[oó]n)\b",
+    re.IGNORECASE,
+)
+# Rescate: si la nota trae el hecho (resultados/guidance/operación), es la
+# noticia del hecho con color de analista, no boilerplate agrupable.
+_ANALYST_ACTION_RESCUE = re.compile(
+    r"\b(?:earnings|revenue|guidance|beats?|miss(?:es)?|acquisition|merger|"
+    r"lawsuit|antitrust|dividend|buyback|layoffs?|resultados|ingresos|"
+    r"beneficio|adquisici[oó]n|fusi[oó]n|demanda|dividendo|despidos)\b",
+    re.IGNORECASE,
+)
+
+
+def is_analyst_action_headline(title: str | None) -> bool:
+    """Nota de analista (precio objetivo/rating) sin hecho material propio."""
+    text = (title or "").strip()
+    return bool(text and _ANALYST_ACTION.search(text)
+                and not _ANALYST_ACTION_RESCUE.search(text))
+
+
+_STOCK_MOVE_EXPLAINER = re.compile(
+    r"^\s*why\b[^.?!]{0,80}\b(?:stock|shares)\b[^.?!]{0,40}"
+    r"\b(?:rising|falling|jumping|surging|dropping|sliding|climbing|"
+    r"soaring|plunging|moving|up|down|higher|lower)\b"
+    r"|\bwhat investors need to know\b"
+    r"|\bhere'?s what (?:investors|you) need to know\b"
+    r"|\bearnings preview\b|\bwhat to expect\b[^.?!]{0,40}\bearnings\b"
+    r"|\boptions activity\b|\bunusual options\b"
+    r"|\bshort interest\b[^.?!]{0,40}\b(?:update|report|rose|fell|rises|falls)\b"
+    r"|\bpor qu[eé]\b[^.?!]{0,60}\b(?:sube|baja|cae|repunta)\b[^.?!]{0,30}\bbolsa\b"
+    r"|\blo que (?:los inversores|debes) (?:deben|debes) saber\b",
+    re.IGNORECASE,
+)
+
+
+def is_stock_move_explainer(title: str | None) -> bool:
+    """Explicativo del movimiento/previa: reescribe un hecho ya contado."""
+    text = (title or "").strip()
+    return bool(text and _STOCK_MOVE_EXPLAINER.search(text))
+
+
 # Etiquetas de «medio» de Google News que en realidad son granjas de
 # contenido u organizaciones, verificadas en prod (ampliar solo con evidencia).
 JUNK_PUBLISHER_LABELS = {"bitcoin foundation"}

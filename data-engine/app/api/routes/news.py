@@ -24,6 +24,8 @@ from app.services.news_related_tickers import related_for_events
 from app.services.news_relevance import (
     company_is_relevant,
     headline_cites_alias_term,
+    headline_cites_company,
+    is_generic_market_headline,
     vinculo_alias_term,
     effective_materiality,
     headline_place_only,
@@ -50,8 +52,10 @@ from app.services.ticker_news_lane import (
     _only_ticker_prefix_mention,
     _verified_aliases,
     fails_strict_name,
+    is_analyst_action_headline,
     is_data_page_headline,
     is_law_firm_solicitation,
+    is_stock_move_explainer,
 )
 
 logger = logging.getLogger(__name__)
@@ -168,6 +172,25 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     if is_data_page_headline(headline) or is_law_firm_solicitation(headline, event.summary):
         return True
     if is_promotional_noise(headline=headline, text=event.summary or "", source=event.source):
+        return True
+    # Explicativo del movimiento / previa de resultados (UBER, auditoría
+    # 2026-12-15): reescribe el hecho que ya cuenta la noticia real y era
+    # la mitad del ruido de una ficha muy cubierta. Fuera del flujo; la
+    # fila no se borra.
+    if is_stock_move_explainer(headline):
+        return True
+    # Roundup genérico de mercado («Stock market today…», «stocks making
+    # the biggest moves») que no cita a ESTA empresa en el titular: en su
+    # ficha es ruido aunque el resumen la nombre tres veces de pasada en
+    # una lista. Si el titular la cita, sigue como contexto.
+    if (
+        company is not None
+        and is_generic_market_headline(headline)
+        and not headline_cites_company(
+            company.ticker, company.name, headline,
+            aliases=_verified_aliases(company),
+        )
+    ):
         return True
     # Lifestyle/suceso/reseña sin señal financiera: fuera aunque cite a la
     # empresa o el vínculo sea «sobre» (reseña de videojuego en ficha MSFT,
@@ -386,14 +409,32 @@ def news_events(
                 ):
                     continue
                 headline = original_headline(event)
+                # Boilerplate agrupable por empresa y día: movimientos 13F
+                # y notas de analistas (precio objetivo/rating). En una
+                # ficha muy cubierta (UBER: 281 filas) cada jornada de
+                # resultados dejaba 5-10 notas casi idénticas seguidas;
+                # ahora es una fila con recuento y la cobertura absorbida
+                # visible (fuente/URL/titular), sin borrar ninguna fila.
+                cluster_kind = None
                 if is_position_change_headline(headline):
-                    key = (company.id if company else None, event.date.date())
+                    cluster_kind = "position"
+                elif company is not None and is_analyst_action_headline(headline):
+                    cluster_kind = "analyst"
+                if cluster_kind is not None:
+                    key = (cluster_kind, company.id if company else None, event.date.date())
                     cluster = clusters.get(key)
                     if cluster is None:
-                        clusters[key] = {"event": event, "company": company, "count": 1}
+                        clusters[key] = {
+                            "event": event, "company": company, "count": 1,
+                            "kind": cluster_kind, "coverage": [],
+                        }
                         item = ("cluster", key)
                     else:
                         cluster["count"] += 1
+                        cluster["coverage"].append({
+                            "source": event.source, "url": event.url,
+                            "title": headline,
+                        })
                 elif (event.metadata_ or {}).get("news_lane") == "social":
                     # Conversación social sin verificar: nunca entra en los
                     # clústeres de historia ni en el recuento «N fuentes».
@@ -498,11 +539,16 @@ def news_events(
     related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)
     for item in rows:
         cluster_count = 0
+        cluster_kind = None
         story_coverage: list[dict] = []
         if isinstance(item[0], str) and item[0] == "cluster":
             cluster = clusters[item[1]]
             event, company = cluster["event"], cluster["company"]
             cluster_count = cluster["count"]
+            cluster_kind = cluster.get("kind")
+            # La cobertura absorbida se declara igual que en historias:
+            # «N fuentes» con fuente/URL/titular de cada nota agrupada.
+            story_coverage = cluster.get("coverage") or []
         elif isinstance(item[0], str) and item[0] == "story":
             group = story_groups[item[1]]
             event, company = group.event, group.company
@@ -524,7 +570,12 @@ def news_events(
                 "ticker": company.ticker if company else None,
                 "date": event.date.isoformat(),
                 "title": (
-                    position_change_cluster_title(
+                    (
+                        f"{cluster_count} notas de analistas"
+                        + (f" sobre {company.ticker}" if company else "")
+                    )
+                    if clustered and cluster_kind == "analyst"
+                    else position_change_cluster_title(
                         company.ticker if company else None, event.source, cluster_count
                     )
                     if clustered
