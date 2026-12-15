@@ -202,13 +202,23 @@ class RAGIndex:
             or "sentence-transformers/all-MiniLM-L6-v2"
         )
         cls = type(self)
-        from app.services.hybrid_retrieval import embed_dense, needs_e5_prefixes
+        from app.services.hybrid_retrieval import (
+            EmbeddingBusy,
+            embed_dense,
+            needs_e5_prefixes,
+        )
 
         if needs_e5_prefixes(model):
             texts = [f"passage: {text}" for text in texts]
         if backend.strip().lower() != "sentence-transformers" and cls._fastembed_error is None:
             try:
                 return embed_dense(texts, model)
+            except EmbeddingBusy:
+                # Saturacion transitoria de la puerta de inferencia: no
+                # disparar el breaker permanente ni caer al fallback ST
+                # (mas pesado: agravaria la saturacion). Esta peticion
+                # degrada y la siguiente reintenta fastembed.
+                raise
             except Exception as exc:
                 # Sin este freno, CADA lote reintentaba fastembed (con intento
                 # de descarga del modelo incluido) y caia al fallback ST:
@@ -959,7 +969,10 @@ class RAGIndex:
         if tenant_id is None and not include_public:
             return []
         try:
-            vector = self._dense_vectors([self._query_text(query)])[0]
+            from app.services.hybrid_retrieval import embedding_query_scope
+
+            with embedding_query_scope():
+                vector = self._dense_vectors([self._query_text(query)])[0]
             client = self.client()
             self._ensure_collection(client)
             query_filter = self._query_filter(
