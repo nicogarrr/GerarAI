@@ -25,7 +25,11 @@ from app.models import (
 from app.services.knowledge_chat import build_citation_deep_link
 from app.services.text_clip import clip_words
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
-from app.valuation.margin_convention import historical_margin_note
+from app.valuation.margin_convention import (
+    guarded_stored_margin,
+    historical_margin_note,
+    percent_sanity_reason_es,
+)
 
 
 def _url(value: str | None) -> str | None:
@@ -437,8 +441,16 @@ def _thesis_citations(db: Session, company: Company, tenant_id: int) -> list[dic
         if thesis.expected_value is not None:
             parts.append(f"Valor esperado {_money(thesis.expected_value, company.currency)}.")
         if thesis.margin_of_safety is not None:
-            parts.append(f"Margen de seguridad archivado {float(thesis.margin_of_safety) * 100:,.1f} %".replace(".", ",") + ". "
-                         + historical_margin_note(thesis.valuation_basis))
+            mos, mos_reason = guarded_stored_margin(thesis.margin_of_safety)
+            if mos is not None:
+                parts.append(f"Margen de seguridad archivado {mos * 100:,.1f} %".replace(".", ",") + ". "
+                             + historical_margin_note(thesis.valuation_basis))
+            else:
+                parts.append(
+                    "Margen de seguridad archivado: no calculable ("
+                    + (percent_sanity_reason_es(mos_reason) or "sin cifras comparables")
+                    + "). " + historical_margin_note(thesis.valuation_basis)
+                )
         if thesis.executive_summary:
             parts.append(clip_words(thesis.executive_summary.strip(), 300, ellipsis=""))
         return " ".join(parts)
