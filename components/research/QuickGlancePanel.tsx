@@ -78,13 +78,14 @@ function Row({ href, label, value, note, ariaLabel, explain }: { href?: string; 
  * «venta fuerte» (descartado explícitamente). Una fila sin dato real no se
  * pinta: nada de relleno.
  */
-export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, liveCurrency, ttm, shareCapital, credibility, moatScore, keyStats = null }: {
+export async function QuickGlancePanel({ ticker, currency, model, analysts, livePrice, liveCurrency, priceObservation, ttm, shareCapital, credibility, moatScore, keyStats = null }: {
   ticker: string;
   currency: string | null | undefined;
   model: ResearchLongTermModel | null;
   analysts: AnalystTargets | null;
   livePrice: number | null;
   liveCurrency?: string | null;
+  priceObservation?: string | null;
   ttm?: ResearchTtm | null;
   shareCapital: ShareCapital | null;
   credibility: ManagementCredibility | null;
@@ -217,10 +218,10 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     const lowExtended = range.extended && livePrice !== null && livePrice < storedRange.low;
     const highExtended = range.extended && livePrice !== null && livePrice > storedRange.high;
     const lowLabel = lowExtended
-      ? t('research.glance.range52wToday')
+      ? priceObservation ?? t('research.glance.quoteUndated')
       : storedRange.low_date ? formatMarketDate(storedRange.low_date) : null;
     const highLabel = highExtended
-      ? t('research.glance.range52wToday')
+      ? priceObservation ?? t('research.glance.quoteUndated')
       : storedRange.high_date ? formatMarketDate(storedRange.high_date) : null;
     const rangeNotes = [
       lowLabel !== null && highLabel !== null
@@ -302,6 +303,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     // rotula OFICIAL, pero tampoco se presenta como si el BPA lo fuera.
     const perNote = epsPeriodEnd
       ? t('research.glance.perSourceNote', { date: formatMarketDate(epsPeriodEnd) })
+        + (priceObservation ? ` · ${priceObservation}` : '')
         + (epsProvenance === 'INFERIDO' ? ` · ${t('research.glance.epsInferred')}` : '')
       : undefined;
     rows.push(
@@ -456,7 +458,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
     // clase de duplicado que «Resumen de decisión», QA 15-dic-2026).
     <div className="surface-card h-fit rounded-xl border border-gray-700/60 bg-surface-1 p-4">
       <h2 className="text-sm font-semibold text-gray-200">{t('research.glance.title')}</h2>
-      <FairValueCard compact liveCurrency={liveCurrency} livePrice={livePrice} locale={locale} reading={fairValue} ticker={ticker} />
+      <FairValueCard compact liveCurrency={liveCurrency} livePrice={livePrice} locale={locale} priceObservation={priceObservation} reading={fairValue} ticker={ticker} />
       {rows.length ? <ul className="mt-1">{rows}</ul> : null}
     </div>
   );

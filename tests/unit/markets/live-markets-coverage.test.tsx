@@ -68,6 +68,19 @@ describe('hora y cobertura por mercado', () => {
         expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/cada minuto|every minute/);
     });
 
+    it('solo identifica pre/post de una cotización fechada y no infiere cierre de la regular', () => {
+        render(<LiveMarketsPanel initial={snapshot(
+            { ...quote(0, now / 1000 - 45), session: 'post' },
+            { ...quote(1, null), session: 'pre' },
+            quote(2, now / 1000 - 600),
+            { ...quote(3, now / 1000 + 1), session: 'post' },
+        )} />);
+        expect(row(indices[0].symbol).getByText(/postmercado/)).toBeVisible();
+        expect(row(indices[1].symbol).queryByText(/premercado/)).toBeNull();
+        expect(row(indices[2].symbol).queryByText(/cierre/i)).toBeNull();
+        expect(row(indices[3].symbol).queryByText(/postmercado/)).toBeNull();
+    });
+
     it('mantiene el foco y limita el aviso al panel elegido con el teclado', async () => {
         render(<LiveMarketsPanel initial={snapshot(quote(0, now / 1000 - 45))} />);
         const indicesTab = screen.getByRole('tab', { name: 'Índices' });

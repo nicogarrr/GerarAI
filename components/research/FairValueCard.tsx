@@ -27,6 +27,7 @@ export function FairValueCard({
   compact = false,
   livePrice = null,
   liveCurrency = null,
+  priceObservation = null,
 }: {
   /** null = la lectura falló; no se pinta una tarjeta vacía que parezca «sin dato». */
   reading: CanonicalFairValue | null;
@@ -37,6 +38,7 @@ export function FairValueCard({
    *  unidad coinciden con las de la cifra (GBp ≠ GBP, ADR ≠ ordinaria). */
   livePrice?: number | null;
   liveCurrency?: string | null;
+  priceObservation?: string | null;
 }) {
   const t = createTranslator(locale);
   if (!reading) return null;
@@ -147,6 +149,7 @@ export function FairValueCard({
             price: money(livePrice),
             pct: `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value, { digits: 0, signDisplay: 'always' })}`,
           })}
+          {priceObservation ? <span className="block text-sm font-normal text-gray-400">{priceObservation}</span> : null}
         </p>
       ) : null}
 
