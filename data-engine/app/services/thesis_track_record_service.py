@@ -92,7 +92,9 @@ def _f(value: Any) -> float | None:
         out = float(value)
     except (TypeError, ValueError):
         return None
-    return out if out > 0 else None
+    # inf > 0 es True: sin isfinite un precio/valor infinito entraba en
+    # el acierto y la mediana salía infinita (extremo, no resultado).
+    return out if math.isfinite(out) and out > 0 else None
 
 
 def _round(value: float | None, digits: int = 6) -> float | None:
@@ -163,7 +165,18 @@ def score_version(
     ``consensus_at_issue`` es el consenso congelado al emitir (dict con
     ``mean`` o un número): nunca se consulta en vivo para una versión pasada.
     """
-    prices = sorted((p for p in prices if p.close and p.close > 0 and p.day <= today), key=lambda p: p.day)
+    # Función pura también ante extremos: inf/NaN no son precios ni un
+    # valor razonable; se leen ausentes, nunca como retorno infinito.
+    fair_value = _f(fair_value)
+    stored_price = _f(stored_price)
+    prices = sorted(
+        (
+            PriceRow(day=p.day, close=p.close, high=_f(p.high), low=_f(p.low), adj_close=_f(p.adj_close))
+            for p in prices
+            if _f(p.close) is not None and p.day <= today
+        ),
+        key=lambda p: p.day,
+    )
     consensus = _consensus_mean(consensus_at_issue)
     result: dict[str, Any] = {
         "entry_date": None,
@@ -339,11 +352,12 @@ def ineligibility_reason(version: ThesisVersion) -> str | None:
     if fair_value_of(version)[0] is None:
         return "sin_valor_razonable"
     basis = version.valuation_basis if isinstance(version.valuation_basis, dict) else {}
-    # Un borrador con valoración NO publicable es una orientación, no una
-    # llamada: no entra en el acierto. Las versiones antiguas sin el flag
-    # conservan el comportamiento anterior.
-    if version.status == "draft" and basis.get("valuation_publishable") is False:
-        return "borrador_no_publicable"
+    # Una valoración NO publicable es una orientación, no una llamada:
+    # no entra en el acierto sea borrador o haya llegado a otro estado
+    # (published/final/archived) con el flag en False. Las versiones
+    # antiguas sin el flag conservan el comportamiento anterior.
+    if basis.get("valuation_publishable") is False:
+        return "borrador_no_publicable" if version.status == "draft" else "no_publicable"
     return None
 
 
@@ -557,24 +571,35 @@ def refresh_track_record(db: Session, *, today: date | None = None) -> dict[str,
 # --------------------------------------------------------------------------- lectura
 
 
+def _finite(value: Any) -> float | None:
+    """Número finito de una muestra guardada; bool/texto/inf/NaN no cuentan."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    out = float(value)
+    return out if math.isfinite(out) else None
+
+
 def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
-    hits = [s for s in samples if s.get("direction_hit") is not None]
+    # Solo booleanos reales: un "false" de texto en el JSON guardado es
+    # truthy y contaba como acierto; inf/NaN envenenaban la mediana.
+    hits = [s for s in samples if isinstance(s.get("direction_hit"), bool)]
     n_hits = sum(1 for s in hits if s["direction_hit"])
-    abs_errors = [s["abs_error"] for s in samples if s.get("abs_error") is not None]
-    signed = [s["signed_error"] for s in samples if s.get("signed_error") is not None]
-    consensus_abs = [s["consensus_abs_error"] for s in samples if s.get("consensus_abs_error") is not None]
-    consensus_vs_realized = [s["consensus_abs_error_vs_realized"] for s in samples
-                             if s.get("consensus_abs_error_vs_realized") is not None]
-    consensus_signed = [s["consensus_signed_error"] for s in samples
-                        if s.get("consensus_signed_error") is not None]
-    closer = [s for s in samples if s.get("closer_than_consensus") is not None]
+    abs_errors = [v for s in samples if (v := _finite(s.get("abs_error"))) is not None and v >= 0]
+    signed = [v for s in samples if (v := _finite(s.get("signed_error"))) is not None and v >= -1]
+    consensus_abs = [v for s in samples
+                     if (v := _finite(s.get("consensus_abs_error"))) is not None and v >= 0]
+    consensus_vs_realized = [v for s in samples
+                             if (v := _finite(s.get("consensus_abs_error_vs_realized"))) is not None and v >= 0]
+    consensus_signed = [v for s in samples
+                        if (v := _finite(s.get("consensus_signed_error"))) is not None and v >= -1]
+    closer = [s for s in samples if isinstance(s.get("closer_than_consensus"), bool)]
     return {
         "samples": len(samples),
         "hits": n_hits,
         "hit_rate": round(n_hits / len(hits), 4) if hits else None,
         "median_abs_error": round(statistics.median(abs_errors), 4) if abs_errors else None,
         "median_signed_error": round(statistics.median(signed), 4) if signed else None,
-        "touched_rate": (round(sum(1 for s in samples if s.get("touched")) / len(samples), 4)
+        "touched_rate": (round(sum(1 for s in samples if s.get("touched") is True) / len(samples), 4)
                          if samples else None),
         "consensus_samples": len(consensus_abs),
         "beat_consensus_rate": (round(sum(1 for s in closer if s["closer_than_consensus"]) / len(closer), 4)
@@ -607,11 +632,18 @@ def calibration_buckets(samples: list[dict[str, Any]]) -> list[dict[str, Any]]:
     cuentan en ``unscored`` fuera de los cubos, no se descartan en silencio.
     """
     out: list[dict[str, Any]] = []
-    scored = [s for s in samples if s.get("expected_return") is not None and s.get("realized_return") is not None]
+    # NaN/inf no caen en ningún cubo: sin este filtro la muestra
+    # desaparecía de cubos y de unscored y los conteos no sumaban.
+    scored = [
+        s for s in samples
+        if _finite(s.get("expected_return")) is not None
+        and (realized := _finite(s.get("realized_return"))) is not None
+        and realized >= -1
+    ]
     for label, low, high in CALIBRATION_BUCKETS:
         rows = [s for s in scored
                 if (low is None or s["expected_return"] >= low) and (high is None or s["expected_return"] < high)]
-        hits = [s for s in rows if s.get("direction_hit") is not None]
+        hits = [s for s in rows if isinstance(s.get("direction_hit"), bool)]
         out.append({
             "bucket": label,
             "samples": len(rows),
@@ -641,21 +673,37 @@ def best_horizon(summaries: dict[str, dict[str, Any]]) -> tuple[str | None, str]
 def _daily_samples(rows: list[ThesisRealizedReturn]) -> dict[str, list[dict[str, Any]]]:
     """Una muestra por empresa y día (la última versión del día): regenerar la
     tesis cinco veces el mismo día no cuenta como cinco aciertos."""
-    latest: dict[tuple[int, date], ThesisRealizedReturn] = {}
+    latest: dict[tuple[str, date], ThesisRealizedReturn] = {}
     for row in rows:
         published = row.thesis_published_at
         if published.tzinfo is None:
             published = published.replace(tzinfo=UTC)
-        key = (row.company_id, published.astimezone(UTC).date())
+        # La misma empresa duplicada con otro company_id («asts»/«ASTS»
+        # en dos filas) es una llamada al día, no dos: la clave es el
+        # ticker normalizado y solo sin ticker se cae al company_id.
+        ticker = (row.ticker or "").strip().upper()
+        key = (ticker or f"company:{row.company_id}", published.astimezone(UTC).date())
         current = latest.get(key)
-        if current is None or (row.thesis_published_at, row.thesis_version_id) > (
-            current.thesis_published_at, current.thesis_version_id
+        current_published = current.thesis_published_at if current is not None else None
+        if current_published is not None and current_published.tzinfo is None:
+            current_published = current_published.replace(tzinfo=UTC)
+        if current is None or (published, row.thesis_version_id) > (
+            current_published, current.thesis_version_id
         ):
             latest[key] = row
     out: dict[str, list[dict[str, Any]]] = {label: [] for label, _ in HORIZONS}
     for row in latest.values():
+        seen_horizons: set[str] = set()
         for h in row.horizons or []:
-            if isinstance(h, dict) and h.get("status") == "matured" and h.get("horizon") in out:
+            # Un horizonte repetido dentro de la misma fila (JSON
+            # duplicado) cuenta una vez, no dos muestras.
+            if (
+                isinstance(h, dict)
+                and h.get("status") == "matured"
+                and h.get("horizon") in out
+                and h["horizon"] not in seen_horizons
+            ):
+                seen_horizons.add(h["horizon"])
                 out[h["horizon"]].append(h)
     return out
 
