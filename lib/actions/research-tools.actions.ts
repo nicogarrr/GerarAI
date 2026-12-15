@@ -299,8 +299,12 @@ export type KnowledgeIndexTotals = {
   chunks: number;
   indexed_chunks: number;
   pending_chunks: number;
+  searchable_pct?: number;
   documents_without_text: number;
   documents_not_fully_searchable: number;
+  documents_not_searchable?: number;
+  documents_partially_searchable?: number;
+  documents_fully_searchable?: number;
 };
 
 export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string } = {}) {
@@ -541,7 +545,7 @@ export async function reviseKnowledgePrincipleResult(principleId: number, formDa
 }
 
 export type LibraryIndexBackfillResult =
-  | { ok: true; documentsIndexed: number; chunksIndexed: number; chunksMissingAfter: number; errors: number }
+  | { ok: true; documentsIndexed: number; chunksIndexed: number; chunksMissingAfter: number; errors: number; failedIds: string[] }
   | { ok: false };
 
 /**
@@ -552,12 +556,16 @@ export type LibraryIndexBackfillResult =
  * global de 15 s el lote podía seguir en el motor mientras la UI ya
  * declaraba error y el reintento apilaba otro lote encima.
  */
-export async function backfillLibraryIndex(): Promise<LibraryIndexBackfillResult> {
+export async function backfillLibraryIndex(excludeIds: string[] = []): Promise<LibraryIndexBackfillResult> {
   try {
+    // Los que ya fallaron en esta pasada se apartan: sin eso encabezan
+    // cada lote y los documentos de detrás no se intentan nunca.
+    const exclude = excludeIds.filter((id) => /^(knowledge|document):\d+$/.test(id)).slice(0, 500);
+    const query = exclude.length ? `?exclude=${encodeURIComponent(exclude.join(','))}` : '';
     const result = await researchRequest<{
       documents_indexed: number; chunks_indexed: number;
-      chunks_missing_after: number; errors: number;
-    }>('/api/knowledge/index/backfill-missing', { method: 'POST', timeoutMs: 50_000 });
+      chunks_missing_after: number; errors: number; error_document_ids?: string[];
+    }>(`/api/knowledge/index/backfill-missing${query}`, { method: 'POST', timeoutMs: 50_000 });
     revalidatePath('/knowledge');
     return {
       ok: true,
@@ -565,6 +573,7 @@ export async function backfillLibraryIndex(): Promise<LibraryIndexBackfillResult
       chunksIndexed: result.chunks_indexed,
       chunksMissingAfter: result.chunks_missing_after,
       errors: result.errors,
+      failedIds: result.error_document_ids ?? [],
     };
   } catch (error) {
     console.error('backfillLibraryIndex error:', error);
