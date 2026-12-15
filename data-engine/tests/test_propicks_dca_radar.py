@@ -197,3 +197,28 @@ def test_implausible_gate_rejects_corrupt_metrics_and_zero_price():
     page = page_candidates(rows)
     assert [row['ticker'] for row in page['items']] == ['OKAY']
     assert page['total'] == 1
+
+
+def test_freshness_counts_business_days_not_weekend_days():
+    """Cierre de viernes: vigente martes y miércoles, antiguo el jueves.
+
+    Con días naturales caducaba el martes (4 días) y el radar pasaba a
+    0 vigentes / ~900 antiguas de golpe tras un fin de semana con la
+    ingesta del lunes perdida.
+    """
+    from app.services.propicks_dca_radar import business_days_between, is_fresh, snapshot_at
+
+    friday = date(2026, 12, 11)
+    assert friday.weekday() == 4
+    assert business_days_between(friday, date(2026, 12, 14)) == 1  # lunes
+    assert business_days_between(friday, date(2026, 12, 15)) == 2  # martes
+    assert is_fresh(friday, as_of=date(2026, 12, 16))  # miércoles: 3 sesiones
+    assert not is_fresh(friday, as_of=date(2026, 12, 17))  # jueves: 4
+    payload = {
+        "status": "ok", "price_date": "2026-12-11", "price_verified": True,
+        "current": {"signal_date": "2026-12-11", "status": "forming",
+                    "close_kind": "close", "close": 10.0, "level": 4},
+        "confirmed": None, "clear_price_signal": False,
+    }
+    assert snapshot_at(payload, scan_day=friday, as_of=date(2026, 12, 15))["status"] == "ok"
+    assert snapshot_at(payload, scan_day=friday, as_of=date(2026, 12, 17))["status"] == "stale"
