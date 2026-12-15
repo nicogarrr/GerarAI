@@ -281,7 +281,9 @@ describe('splits', () => {
     render(<CompanyEventsPanel data={hubWithSplits(SPLITS)} locale="es" ticker="NVDA" refreshSplitsAction={vi.fn(async () => {})} />);
     expect(screen.getByText(/10:1 · 2024-06-07/)).toBeInTheDocument();
     expect(screen.getByText(/1:10 · 2015-01-02 · split inverso/)).toBeInTheDocument();
-    expect(screen.getAllByText('yahoo').length).toBeGreaterThan(0);
+    const splits = within(screen.getByRole('region', { name: 'Splits' }));
+    expect(splits.getAllByText('Yahoo Finance')).toHaveLength(2);
+    expect(splits.queryByText('yahoo')).not.toBeInTheDocument();
     expect(screen.getByText(/Los splits registrados ajustan el PER y el BPA TTM/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Buscar splits' })).toBeInTheDocument();
   });
