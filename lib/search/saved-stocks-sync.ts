@@ -40,52 +40,62 @@ function applyLists(lists: SavedStocksLists): void {
     saveCompareStocks(stocksFromSymbols(lists.compare, loadCompareStocks()));
 }
 
-let applying = false;
-let pushTimer: ReturnType<typeof setTimeout> | null = null;
-let lastPushed = '';
-
-function pushSoon(): void {
-    if (applying) return;
-    if (pushTimer) clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => {
-        const spec = serializeSavedStocksSpec(localLists());
-        if (spec === lastPushed) return;
-        lastPushed = spec;
-        void updateSavedStocksSpec(spec).catch(() => {});
-    }, 800);
-}
-
 /** Arranca la sincronización; devuelve el unsubscribe. */
 export function startSavedStocksSync(): () => void {
     let cancelled = false;
+    let ready = false;
+    let pushTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastPushed: string | null = null;
+    let writing = false;
+    let writeAgain = false;
+
+    async function push(): Promise<void> {
+        if (cancelled || !ready) return;
+        if (writing) {
+            writeAgain = true;
+            return;
+        }
+        const spec = serializeSavedStocksSpec(localLists());
+        if (spec === lastPushed) return;
+        writing = true;
+        try {
+            if ((await updateSavedStocksSpec(spec)).ok) lastPushed = spec;
+        } catch {
+            // Local changes remain available even when the account cannot save.
+        } finally {
+            writing = false;
+            if (writeAgain) {
+                writeAgain = false;
+                void push();
+            }
+        }
+    }
+
+    function pushSoon(): void {
+        if (cancelled || !ready) return;
+        if (pushTimer !== null) clearTimeout(pushTimer);
+        pushTimer = setTimeout(() => { void push(); }, 800);
+    }
+
     void (async () => {
         const remote = await getSavedStocksSpec().catch(() => null);
-        if (cancelled) return;
-        const account = parseSavedStocksSpec(remote);
-        if (account) {
-            const merged = mergeSavedStocksLists(localLists(), account);
-            applying = true;
-            try {
-                applyLists(merged);
-            } finally {
-                applying = false;
-            }
-            const spec = serializeSavedStocksSpec(merged);
-            if (spec !== remote) {
-                lastPushed = spec;
-                void updateSavedStocksSpec(spec).catch(() => {});
-            } else {
-                lastPushed = spec;
-            }
-        } else {
-            // Sin spec en la cuenta: sube lo local tal cual (primera vez).
+        if (cancelled || !remote || remote.status === 'unavailable') return;
+        if (remote.status === 'loaded') {
+            const account = parseSavedStocksSpec(remote.spec);
+            if (!account) return;
+            lastPushed = remote.spec;
+            applyLists(mergeSavedStocksLists(localLists(), account));
+            ready = true;
+            void push();
+        } else if (remote.status === 'empty') {
+            ready = true;
             pushSoon();
         }
     })();
     const unsubscribe = subscribeSavedStocks(pushSoon);
     return () => {
         cancelled = true;
-        if (pushTimer) clearTimeout(pushTimer);
+        if (pushTimer !== null) clearTimeout(pushTimer);
         unsubscribe();
     };
 }
