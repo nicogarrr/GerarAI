@@ -6,7 +6,7 @@
 
 The full documentation is in Spanish: [README.md](README.md). The app interface is Spanish (es-ES) with English (en) at translation-key parity; code and APIs are in English.
 
-> **Status:** v0.7.0 in production at [gerarai.duckdns.org](https://gerarai.duckdns.org) (access by request). Last updated: 14 December 2026.
+> **Status:** v0.7.0 in production at [gerarai.es](https://gerarai.es) (access by request). Last updated: 14 December 2026.
 > **Not financial advice.**
 
 ## What it is
@@ -31,7 +31,7 @@ Principles: every figure carries provenance (official, inferred or unavailable),
 
 ## Stack and quick start
 
-Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Better Auth on MongoDB. Local Compose stores objects in MinIO. Production stores them in Garage on Nicolás's Oracle Cloud VM. Users open the Next.js app at [gerarai.duckdns.org](https://gerarai.duckdns.org).
+Next.js 16 + React 19 frontend; FastAPI + SQLAlchemy + Alembic backend (`data-engine/`, Python 3.12); PostgreSQL as source of truth, Redis/Dramatiq workers, Qdrant vector index, Better Auth on MongoDB. Local Compose stores objects in MinIO. Production stores them in Garage on Nicolás's Oracle Cloud VM. Users open the Next.js app at [gerarai.es](https://gerarai.es).
 
 Local development is the API and the web on the host, not a production image. Maintained steps: [docs/development-setup.md](docs/development-setup.md). Production deploy: [docs/oracle-setup.md](docs/oracle-setup.md) and [docs/deployment.md](docs/deployment.md).
 
