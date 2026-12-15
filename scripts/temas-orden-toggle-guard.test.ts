@@ -19,7 +19,7 @@ const toggleEs = JSON.parse(readFileSync('lib/i18n/messages/es/themes.json', 'ut
 describe('Temas: el conmutador YTD/1M es un grupo de botones con estado', () => {
   it('botones reales con aria-pressed en un grupo nombrado', () => {
     assert.match(toggle, /<button\s/);
-    assert.match(toggle, /aria-pressed=\{order === target\}/);
+    assert.match(toggle, /aria-pressed=\{shown === target\}/);
     assert.match(toggle, /role="group"\s+aria-label=\{t\('themes\.toggle\.ariaLabel'\)\}/);
     assert.equal(toggleEs.ariaLabel, 'Ordenar temas por rentabilidad');
   });
@@ -27,6 +27,15 @@ describe('Temas: el conmutador YTD/1M es un grupo de botones con estado', () => 
   it('el orden sigue en la URL sin perder el scroll', () => {
     assert.ok(toggle.includes("'/temas?orden=1m'"), 'la opción 1M tiene que mantener ?orden=1m');
     assert.match(toggle, /router\.replace\([^,]+, \{ scroll: false \}\)/);
+  });
+
+  it('el clic no parece muerto: estado optimista y Suspense con key por orden', () => {
+    // Auditoría 15-dic-2026: pulsar 1M no cambiaba nada a la vista. El
+    // botón marca el orden pedido al instante y la página remonta el
+    // cuerpo (esqueleto) en vez de conservar la lista anterior.
+    assert.match(toggle, /setRequested\(target\)/);
+    assert.match(toggle, /aria-busy=/);
+    assert.ok(pagina.includes('key={`${order}-${requestedPage}`}'), 'el Suspense necesita key por orden/página');
   });
 
   it('la cabecera usa el toggle, no enlaces sueltos', () => {
