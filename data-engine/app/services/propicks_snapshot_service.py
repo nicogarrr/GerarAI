@@ -74,6 +74,7 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
             MarketPrice.company_id.label("company_id"),
             MarketPrice.close.label("close"),
             MarketPrice.date.label("date"),
+            MarketPrice.quote_currency.label("quote_currency"),
             func.row_number()
             .over(
                 partition_by=MarketPrice.company_id,
@@ -87,7 +88,8 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
     prices = {
         row.company_id: row
         for row in db.execute(
-            select(latest.c.company_id, latest.c.close, latest.c.date).where(latest.c.rn == 1)
+            select(latest.c.company_id, latest.c.close, latest.c.date,
+                   latest.c.quote_currency).where(latest.c.rn == 1)
         )
     }
     picks = []
@@ -98,6 +100,19 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
         if c is None:
             continue  # su rank ex ante queda hueco: no se renumera la cohorte
         p = prices.get(r.company_id)
+        # La unidad del precio congelado es la de la fila de precio
+        # (quote_currency, p. ej. GBp en Londres), no solo la de la ficha:
+        # con la ficha sin divisa, 855 precios salian en N/D en el track
+        # record aunque el proveedor si declaraba la unidad.
+        from app.valuation.currency import canonical_currency_code, is_currency_code
+
+        declared = str(getattr(p, "quote_currency", "") or "").strip() if p else ""
+        company_ccy = (c.currency or "").strip()
+        currency = (
+            canonical_currency_code(declared) if declared and is_currency_code(declared)
+            else canonical_currency_code(company_ccy) if company_ccy and is_currency_code(company_ccy)
+            else None
+        )
         picks.append(
             {
                 # company_id + rank: identidad estable ante renombrados de
@@ -106,8 +121,8 @@ def freeze_monthly_snapshot(db: Session, *, now: datetime | None = None) -> Prop
                 "rank": ex_ante_rank,
                 "ticker": c.ticker,
                 "name": c.name,
-                "currency": (c.currency or "").strip() or None,
-                **({} if (c.currency or "").strip() else {"currency_note": "divisa no declarada"}),
+                "currency": currency,
+                **({} if currency else {"currency_note": "divisa no declarada"}),
                 "score": r.score,
                 "metrics": {k: v for k, v in r.metrics.items() if k != "rank"},
                 "price": float(p.close) if p is not None else None,
