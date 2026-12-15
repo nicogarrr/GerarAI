@@ -303,6 +303,38 @@ describe('LastGoodScreen', () => {
         }
     });
 
+    it('da su propio plazo a una recarga tardía y solo entonces muestra la copia', async () => {
+        vi.useFakeTimers();
+        try {
+            pathname = '/recomendaciones';
+            const rows = <main><p>{GOOD_TEXT} Filas confirmadas.</p></main>;
+            const refreshRows = <main aria-busy="true"><p>{GOOD_TEXT} Cargando de nuevo.</p></main>;
+            const advance = async (ms: number) => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+            };
+            const { rerender } = render(tree(rows));
+            await advance(1_600);
+            rerender(tree(refreshRows));
+            await advance(330);
+            rerender(tree(rows)); // Una carga breve no deja un vencimiento pendiente.
+            await advance(500);
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+
+            rerender(tree(refreshRows));
+            await advance(330); // 300 ms de observación + parte del plazo simulado de 60 ms.
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+            expect(screen.getByText(/Cargando de nuevo/)).toBeVisible();
+            await advance(100);
+            expect(screen.getByTestId('last-good-snapshot')).toHaveTextContent('Filas confirmadas.');
+            rerender(tree(rows));
+            await advance(500);
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+            expect(screen.getByText(/Filas confirmadas/)).toBeVisible();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('ruta excluida se pinta tal cual, sin envoltorio ni captura', () => {
         pathname = '/portfolio';
         const { container } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
