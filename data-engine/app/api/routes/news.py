@@ -9,8 +9,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import Select, desc, false, select
 from sqlalchemy.orm import Load, Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
-from app.models import Company, NewsEvent
+from app.models import Company, NewsEvent, Tenant
 from app.schemas import ManualNewsRequest, ManualNewsResponse, NewsIngestRequest, NewsIngestResponse
 from app.services.feed_ingestion_service import PRESS_WIRE_SOURCES
 from app.services.news_headline_translation import (
@@ -23,14 +24,14 @@ from app.services.news_headline_translation import (
 from app.services.news_related_tickers import related_for_events
 from app.services.news_relevance import (
     company_is_relevant,
+    effective_materiality,
     headline_cites_alias_term,
     headline_cites_company,
-    is_generic_market_headline,
-    vinculo_alias_term,
-    effective_materiality,
     headline_place_only,
+    is_generic_market_headline,
     is_promotional_noise,
     nonfinancial_noise_reason,
+    vinculo_alias_term,
 )
 from app.services.news_service import (
     NewsService,
@@ -250,9 +251,40 @@ def manual_news(payload: ManualNewsRequest, db: Session = Depends(get_db)) -> Ma
     return NewsService().analyze_manual_news(db, payload.text, payload.source, payload.url)
 
 
+# RM-01 (auditoria maestra 2026-12-15): la importacion masiva estaba
+# abierta a cualquier cuenta y publicaba entre tenants (is_public=True
+# con fuente libre, p. ej. «manual_feed» o incluso «SEC»). Solo el
+# propietario (GLOBAL_ALERT_OWNER_USER_ID, mismo par tenant+usuario que
+# la moderacion) ingiere como fuente publica. Cualquier otra cuenta
+# ingiere solo para su workspace: filas privadas, fuente forzada a
+# «manual» (sin suplantar SEC/RSS) y tanda acotada.
+_USER_INGEST_MAX_ITEMS = 20
+
+
+def _is_owner(db: Session) -> bool:
+    owner = str(get_settings().global_alert_owner_user_id or "").strip()
+    if not owner or str(db.info.get("user_id") or "") != owner:
+        return False
+    tenant_id = db.info.get("tenant_id")
+    tenant = (
+        db.get(Tenant, tenant_id, execution_options={"include_all_tenants": True})
+        if tenant_id is not None
+        else None
+    )
+    return tenant is not None and tenant.external_id == owner
+
+
 @router.post("/ingest", response_model=NewsIngestResponse)
 def ingest_news(payload: NewsIngestRequest, db: Session = Depends(get_db)) -> NewsIngestResponse:
-    return NewsService().ingest_news_items(db, payload.items, payload.source)
+    if _is_owner(db):
+        return NewsService().ingest_news_items(db, payload.items, payload.source)
+    if len(payload.items) > _USER_INGEST_MAX_ITEMS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"La importación admite como máximo {_USER_INGEST_MAX_ITEMS} noticias por tanda.",
+        )
+    items = [item.model_copy(update={"source": "manual"}) for item in payload.items]
+    return NewsService().ingest_news_items(db, items, "manual", is_public=False)
 
 
 def _related_tickers_for_rows(db: Session, rows: list, clusters: dict, story_groups: list) -> dict[int, list[dict]]:
