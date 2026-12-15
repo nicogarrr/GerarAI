@@ -33,7 +33,7 @@ vi.mock('@/lib/i18n/client', () => ({
 import PortfolioTearsheet from '@/components/portfolio/PortfolioTearsheet';
 import type { PortfolioTearsheet as Tearsheet } from '@/lib/actions/portfolio.actions';
 
-function tearsheetWith(n: number): Tearsheet {
+function tearsheetWith(n: number, snapshots = n): Tearsheet {
     return {
         metrics: {
             n_observations: n,
@@ -45,7 +45,7 @@ function tearsheetWith(n: number): Tearsheet {
             worst_day: -0.04,
         },
         exposure: null,
-        trace: { n_snapshots: n },
+        trace: { n_snapshots: snapshots },
     } as unknown as Tearsheet;
 }
 
@@ -64,6 +64,20 @@ describe('PortfolioTearsheet con historial insuficiente (#6870)', () => {
         expect(note).toHaveTextContent('portfolio.tearsheetExtra.insufficientNote');
         expect(note).toHaveTextContent(`"n":${n}`);
         expect(note).toHaveTextContent('"min":30');
+    });
+
+    it('con 30 valoraciones y 2 retornos muestra 2 de 30, no el progreso completo (#9069)', () => {
+        render(<PortfolioTearsheet tearsheet={tearsheetWith(2, 30)} />);
+
+        const progress = screen.getByRole('progressbar');
+        expect(progress).toHaveAttribute('aria-valuenow', '2');
+        expect(progress).toHaveAttribute('aria-valuemax', '30');
+        expect(progress).toHaveAccessibleName('portfolio.tearsheetExtra.historyProgress {"n":2,"min":30}');
+        expect(screen.getByTestId('tearsheet-history-progress')).toHaveTextContent(
+            'portfolio.tearsheetExtra.historyProgress {"n":2,"min":30}',
+        );
+        expect(screen.getByTestId('tearsheet-insufficient-history')).toHaveTextContent('"n":30,"returns":2,"min":30');
+        expect(screen.queryByText('Sharpe')).not.toBeInTheDocument();
     });
 
     it.each([30, 100])('con %i sesiones pinta las cifras y no hay nota', (n) => {
