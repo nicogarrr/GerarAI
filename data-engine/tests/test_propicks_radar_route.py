@@ -102,8 +102,10 @@ def test_pagination_20_per_page_and_counts(client):
     assert [i["level"] for i in page1["items"][:3]] == [4, 4, 4]
     assert page1["counts_by_level"] == {"4": 3, "3": 7, "1": 15}
     # Cobertura honesta: la inválida cuenta aparte; NOSNAP no está evaluada.
-    assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 1,
-                                        "stale": 0, "implausible": 0,
+    # La empresa 26 caducó en el barrido (invalid/reason=stale): cuenta
+    # como caducada, no como inválida.
+    assert page1["coverage"] == {"universe": 27, "evaluated": 26, "ok": 25, "invalid": 0,
+                                        "stale": 1, "implausible": 0,
                                         "latest_scan_date": "2026-10-30",
                                         "latest_price_date": "2026-10-29"}
     assert page1["excluded"] == {"quality": None, "implausible": 0}
@@ -186,8 +188,8 @@ def test_stale_scan_is_not_an_opportunity(client, db_session):
     res = client.get("/api/propicks/radar/opportunities").json()
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 25
-    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1,
-                               "stale": 1, "implausible": 0,
+    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
+                               "stale": 2, "implausible": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
 
@@ -200,7 +202,8 @@ def test_snapshot_at_three_days_is_still_fresh(client, db_session):
     db_session.commit()
     res = client.get("/api/propicks/radar/opportunities").json()
     assert "NOSNAP" in {i["ticker"] for i in res["items"]}
-    assert res["coverage"]["stale"] == 0
+    # Solo la caducada del fixture; NOSNAP a 3 sesiones sigue vigente.
+    assert res["coverage"]["stale"] == 1
 
 
 def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
@@ -210,8 +213,8 @@ def test_recent_scan_does_not_refresh_a_six_day_old_close(client, db_session):
     payload["price_date"] = payload["current"]["signal_date"] = "2026-10-25"
     save_snapshot(db_session, 99, payload, now=NOW - timedelta(days=2))
     res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
-    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 1,
-                               "stale": 1, "implausible": 0,
+    assert res["coverage"] == {"universe": 27, "evaluated": 27, "ok": 25, "invalid": 0,
+                               "stale": 2, "implausible": 0,
                                "latest_scan_date": "2026-10-30",
                                "latest_price_date": "2026-10-29"}
     assert res["total"] == res["counts_by_level"]["4"] == 3
@@ -231,7 +234,9 @@ def test_incoherent_snapshots_do_not_count_as_opportunities(client, db_session):
         payload["current"].update(close=close, signal_date=signal_day)
         save_snapshot(db_session, 99, payload, now=NOW)
         res = client.get("/api/propicks/radar/opportunities", params={"level": 4}).json()
-        assert res["coverage"]["invalid"] == 2, (close, price_day, signal_day)
+        # La incoherente es la única inválida; la del fixture es caducada.
+        assert res["coverage"]["invalid"] == 1, (close, price_day, signal_day)
+        assert res["coverage"]["stale"] == 1, (close, price_day, signal_day)
         assert res["total"] == res["counts_by_level"]["4"] == 3
         assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
 
@@ -391,3 +396,21 @@ def test_caida_extrema_precio_ajustado_dudoso_no_encabeza(client, db_session):
                        params={"quality": "clear"}).json()
     assert "NOSNAP" not in {i["ticker"] for i in clear["items"]}
     assert clear["excluded"]["implausible"] == 1
+
+
+def test_page_beyond_last_returns_last_page_not_empty(client):
+    # Página guardada/compartida fuera de rango con candidatos vigentes:
+    # se sirve la última página con filas, no un vacío que la vista
+    # atribuiría a los filtros.
+    res = client.get("/api/propicks/radar/opportunities", params={"page": 99}).json()
+    assert res["total"] == 25
+    assert res["page"] == 2
+    assert len(res["items"]) == 5
+    assert res["has_more"] is False
+
+
+def test_sector_filter_ignores_case_and_spaces(client):
+    res = client.get("/api/propicks/radar/opportunities",
+                     params={"sector": " technology "}).json()
+    assert res["total"] > 0
+    assert {i["sector"] for i in res["items"]} == {"Technology"}
