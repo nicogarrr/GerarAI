@@ -77,7 +77,7 @@ def test_migrated_services_use_registry_text():
         kpi_extraction_service,
     )
 
-    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v7"
+    assert chat_synthesis_service.PROMPT_VERSION == "source-aware-synthesis-v8"
     assert kpi_extraction_service.PROMPT_VERSION == "company-kpi-extraction-v1"
     assert (
         knowledge_library_service.PRINCIPLE_PROMPT_VERSION
@@ -305,20 +305,25 @@ def test_chat_prompts_carry_clean_format_contract():
     modelo emitía titulares #, tablas anchas y cifras en-US que la burbuja
     pintaba sucias. El contrato vive en el prompt, no en regex de limpieza."""
     general = prompt_registry.get_prompt("chat_general", allow_remote=False)
-    assert general.version == "chat-general-v5"
+    assert general.version == "chat-general-v6"
     for needle in ("FORMATO LIMPIO", "### Por qué", "### Qué lo invalidaría",
-                   "1.234,56", "12,5 %", "nada de titulares '#'"):
+                   "1.234,56", "12,5 %", "nada de titulares '#'",
+                   "son OBLIGATORIAS", "falsable",
+                   "nunca promedies cifras en conflicto"):
         assert needle in general.text, needle
     general_en = prompt_registry.get_prompt(
         "chat_general", allow_remote=False, lang="en")
     assert "CLEAN FORMAT" in general_en.text
     assert "### What would invalidate it" in general_en.text
+    assert "are MANDATORY" in general_en.text
+    assert "never average conflicting figures" in general_en.text
 
     synthesis = prompt_registry.get_prompt(
         "chat_source_synthesis", allow_remote=False)
-    assert synthesis.version == "source-aware-synthesis-v7"
+    assert synthesis.version == "source-aware-synthesis-v8"
     for needle in ("FIRST sentence answers", "es-ES", "no markdown tables",
-                   "Do not add a disclaimer"):
+                   "Do not add a disclaimer", "closing line is MANDATORY",
+                   "falsifiable fact", "never average conflicting figures"):
         assert needle in synthesis.text, needle
 
     knowledge = prompt_registry.get_prompt("knowledge_chat", allow_remote=False)

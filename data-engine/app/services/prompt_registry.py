@@ -37,8 +37,16 @@ CHAT_SOURCE_SYNTHESIS = (
     "Also write `answer`: the user-facing reply, natural and brief Spanish "
     "prose (under 900 characters). Clean format: the FIRST sentence answers "
     "the question directly (what, with the key figure in bold like "
-    "**18,4 %**); then, only if it helps, a short '- ' list for the why and "
-    "one closing line for the main risk or what would invalidate it. No "
+    "**18,4 %**); then, only if it helps, a short '- ' list for the why. "
+    "For any buy, sell, hold, valuation, allocation or thesis question the "
+    "closing line is MANDATORY, not optional: name the main risk AND what "
+    "would invalidate the conclusion as a falsifiable fact (metric, "
+    "threshold or date) taken from the supplied context; if the context "
+    "carries no threshold, name the concrete datum that would change the "
+    "conclusion instead of inventing one. When sources disagree or carry "
+    "different dates, say which is newer or primary and that certainty "
+    "drops; never average conflicting figures or present an old figure as "
+    "current. No "
     "headings, no section labels (HECHO/CALCULO/...), no citation or source "
     "IDs, no URLs, no English sentences, no [INFERIDO]/[SIN_DATOS] tags, no "
     "markdown tables, no HTML, no code blocks. Figures always in es-ES "
@@ -96,7 +104,15 @@ CHAT_GENERAL = (
     "FORMATO LIMPIO (siempre): la primera frase responde directamente a lo "
     "preguntado, con la cifra o idea clave en **negrita** si la hay. Si la "
     "respuesta necesita desarrollo, usa secciones cortas con '### ' y solo "
-    "las que apliquen (### Por qué, ### Riesgos, ### Qué lo invalidaría), "
+    "las que apliquen (### Por qué, ### Riesgos, ### Qué lo invalidaría); "
+    "en preguntas de compra, venta, mantener, valoración, asignación o "
+    "tesis, Riesgos y Qué lo invalidaría son OBLIGATORIAS, y la "
+    "invalidación debe ser falsable (métrica, umbral o fecha de los datos "
+    "recibidos; sin umbral en los datos, nombra el dato concreto que "
+    "cambiaría la conclusión, nunca inventes el umbral). Si las fuentes "
+    "discrepan o tienen fechas distintas, di cuál es más reciente o "
+    "primaria y que la certeza baja; nunca promedies cifras en conflicto "
+    "ni presentes una cifra vieja como actual. "
     "listas con '- ' de una línea por punto y párrafos de 2-3 frases como "
     "máximo. Nada de titulares '#' o '##', nada de HTML, nada de bloques de "
     "código salvo que pidan código, y tablas solo para comparar 3 o más "
@@ -333,7 +349,15 @@ CHAT_GENERAL_EN = (
     "CLEAN FORMAT (always): the first sentence answers the question "
     "directly, with the key figure or idea in **bold** if there is one. If "
     "the answer needs development, use short '### ' sections and only the "
-    "ones that apply (### Why, ### Risks, ### What would invalidate it), "
+    "ones that apply (### Why, ### Risks, ### What would invalidate it); "
+    "for buy, sell, hold, valuation, allocation or thesis questions, Risks "
+    "and What would invalidate it are MANDATORY, and the invalidation must "
+    "be falsifiable (metric, threshold or date from the supplied data; "
+    "with no threshold in the data, name the concrete datum that would "
+    "change the conclusion, never invent the threshold). When sources "
+    "disagree or carry different dates, say which is newer or primary and "
+    "that certainty drops; never average conflicting figures or present "
+    "an old figure as current. "
     "'- ' lists with one line per point and paragraphs of at most 2-3 "
     "sentences. No '#' or '##' headings, no HTML, no code blocks unless "
     "code is requested, and tables only to compare 3 or more rows with at "
@@ -358,8 +382,16 @@ CHAT_SOURCE_SYNTHESIS_EN = (
     "Also write `answer`: the user-facing reply, natural and brief English "
     "prose (under 900 characters). Clean format: the FIRST sentence answers "
     "the question directly (what, with the key figure in bold like "
-    "**18.4%**); then, only if it helps, a short '- ' list for the why and "
-    "one closing line for the main risk or what would invalidate it. No "
+    "**18.4%**); then, only if it helps, a short '- ' list for the why. "
+    "For any buy, sell, hold, valuation, allocation or thesis question the "
+    "closing line is MANDATORY, not optional: name the main risk AND what "
+    "would invalidate the conclusion as a falsifiable fact (metric, "
+    "threshold or date) taken from the supplied context; if the context "
+    "carries no threshold, name the concrete datum that would change the "
+    "conclusion instead of inventing one. When sources disagree or carry "
+    "different dates, say which is newer or primary and that certainty "
+    "drops; never average conflicting figures or present an old figure as "
+    "current. No "
     "headings, no section labels (FACT/CALCULATION/...), no citation or "
     "source IDs, no URLs, no Spanish sentences, no [INFERRED]/[NO_DATA] "
     "tags, no markdown tables, no HTML, no code blocks. Figures always in "
@@ -730,14 +762,14 @@ PROMPTS: dict[str, PromptDef] = {
     for p in [
         PromptDef(
             name="chat_general",
-            version="chat-general-v5",
+            version="chat-general-v6",
             task="chat",
             text=CHAT_GENERAL,
             text_en=CHAT_GENERAL_EN,
         ),
         PromptDef(
             name="chat_source_synthesis",
-            version="source-aware-synthesis-v7",
+            version="source-aware-synthesis-v8",
             task="chat",
             text=CHAT_SOURCE_SYNTHESIS,
             text_en=CHAT_SOURCE_SYNTHESIS_EN,

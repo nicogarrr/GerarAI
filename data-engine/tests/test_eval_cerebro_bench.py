@@ -12,7 +12,7 @@ from evals.cerebro import bench_grade as G
 
 DATA_ENGINE_ROOT = Path(__file__).resolve().parents[1]
 CASES = DATA_ENGINE_ROOT / "evals" / "cerebro" / "bench_v1" / "cases.jsonl"
-KNOWN_EXPECT = {"route_in", "route_not_in", "must_any", "must_not", "facts", "advice", "lang", "max_s"}
+KNOWN_EXPECT = {"route_in", "route_not_in", "must_any", "must_not", "facts", "advice", "calidad_consejo", "lang", "max_s"}
 CATEGORIES = {
     "cartera",
     "watchlist",
@@ -121,6 +121,30 @@ def test_grade_case_checks_route_facts_text_and_latency():
         "texto",
         "latencia",
     }
+
+
+def test_advice_quality_requires_risk_invalidation_and_backing():
+    case = {"id": "q", "category": "cartera", "q": "¿Vendo?",
+            "expect": {"advice": True, "calidad_consejo": True}}
+    bare = {"answer": "No vendería Tesla ahora: el margen de seguridad sigue amplio."}
+    r = G.grade_case(case, bare, latency_s=1.0, ground=[], fact_values={})
+    assert not r.checks["calidad_consejo"]
+    assert "invalidacion" in r.notes["calidad_consejo"]
+    full = {
+        "answer": ("No vendería Tesla ahora. El riesgo principal es la "
+                   "concentración. Lo invalidaría que el margen cayera por "
+                   "debajo del umbral de tu tesis."),
+        "sources": [{"type": "financial_fact"}],
+        "confidence": 0.6,
+        "risks": [],
+    }
+    r = G.grade_case(case, full, latency_s=1.0, ground=[], fact_values={})
+    assert r.checks["calidad_consejo"], r.notes
+    # Confianza sola no respalda; insuficiencia declarada sí.
+    assert "respaldo" in " ".join(
+        G.advice_quality_missing({"confidence": 0.99}, full["answer"]))
+    assert G.advice_quality_missing(
+        {}, full["answer"] + " Sin fuentes para el resto.") == []
 
 
 def test_usage_is_counted_once_per_response():
