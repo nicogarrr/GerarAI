@@ -485,9 +485,12 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
     (holding) => !holding.valueMissing && !holding.valuationHold && holding.value !== null,
   );
   const valuedTotal = valuedHoldings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
+  // Sin total valorado positivo (p. ej. cortos que superan a los largos) el
+  // peso no es 0,0 %: es desconocido y se pinta «—», como el resto de
+  // ausencias. Un 0 falso además agrupaba la fila como «diminuta».
   const weights = new Map(valuedHoldings.map((holding) => [
     holding,
-    valuedTotal > 0 ? ((holding.value ?? 0) / valuedTotal) * 100 : 0,
+    valuedTotal > 0 ? ((holding.value ?? 0) / valuedTotal) * 100 : undefined,
   ]));
   const weight = (holding: PortfolioHolding) => f.formatPercent(weights.get(holding), { fromRatio: false, digits: 1 }, ABSENCE_TOKEN);
   // Nivel DCA de tu fórmula + valor justo único (tesis o motor), una sola petición.
@@ -638,6 +641,10 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
             </p>
           ) : null}
         </div>
+        {/* Sin posiciones ni caja, las acciones de importación ya van en el
+            estado vacío de abajo: repetirlas en la cabecera (con «Actualizar»
+            deshabilitado) era el mismo bloque dos veces en la pantalla. */}
+        {openHoldings.length === 0 && !showCash ? null : (
         <div className="flex flex-wrap items-center gap-2">
         <ImportIBKRButton userId={userId} />
         <ImportBrokerButton />
@@ -655,6 +662,7 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
           {ti('portfolio.holdings.refresh')}
         </Button>
         </div>
+        )}
       </CardHeader>
       <CardContent>
         {reviewGroups.length > 0 ? (
