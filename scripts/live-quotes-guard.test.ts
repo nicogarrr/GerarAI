@@ -278,7 +278,9 @@ test('formatQuoteAge: explicita, sin aproximacion implicita', () => {
     assert.equal(formatQuoteAge(7140), 'hace 1 h 59 min');
     // Sin "2 h 0 min" redundante; edades largas conservan minutos reales.
     assert.equal(formatQuoteAge(7200), 'hace 2 h');
-    assert.equal(formatQuoteAge(180720), 'hace 50 h 12 min');
+    // Desde 48 h la edad va en días: «hace 4.320 h» ocultaba que un dato era
+    // de otra temporada (comentario en live-quotes.ts).
+    assert.equal(formatQuoteAge(180720), 'hace 2 días');
     // Segundos exactos; cero, negativos (futuro/desfase) y no finitos.
     assert.equal(formatQuoteAge(45), 'hace 45 s');
     assert.equal(formatQuoteAge(0), 'hace 0 s');

@@ -34,8 +34,10 @@ const TERMS = [
 
 // Baseline exacto a 2026-12-12: solo landing.json (es y en), página legal.
 const BASELINE = {
-  'en/landing.json': ['Garage', 'MinIO', 'MongoDB', 'Qdrant', 'TTL', 'tombstone'],
-  'es/landing.json': ['Garage', 'MinIO', 'MongoDB', 'Qdrant', 'TTL', 'tombstone'],
+  // La landing EN se limpió: TTL y tombstone ya no aparecen (fuera del baseline).
+  'en/landing.json': ['Garage', 'MinIO', 'MongoDB', 'Qdrant'],
+  // La landing ES también se limpió.
+  'es/landing.json': ['Garage', 'MinIO', 'MongoDB', 'Qdrant'],
 };
 
 function values(node, out = []) {
