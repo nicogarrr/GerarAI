@@ -78,7 +78,7 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
   const crossEngine = crossEngineReconciliation({
     canonicalValue: canonicalFairValue?.value,
     secondaryValue: data.weighted_value_per_share,
-    sameCurrencyAndBasis: !(irrCurrency && canonicalCurrency && irrCurrency !== canonicalCurrency),
+    sameCurrencyAndBasis: Boolean(irrCurrency && canonicalCurrency && irrCurrency === canonicalCurrency),
   });
   return (
     <div className="space-y-4">
