@@ -46,6 +46,13 @@ import {
     LEGAL_ACCEPTANCE_REQUIRED_CODE,
 } from '@/lib/auth/legal-acceptance';
 import { profileInputProblem } from "@/lib/auth/profile-input";
+import { buildSocialProviders, oauthTrustedOrigins } from "@/lib/better-auth/oauth";
+import {
+    oauthProviderFromCallback,
+    providerEmailVerified,
+    sanitizeOAuthName,
+} from "@/lib/auth/oauth-providers";
+import { ObjectId } from "mongodb";
 
 
 // Politica de alta compartida con las paginas de acceso (ver
@@ -75,7 +82,27 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
     // Convivencia de dominios (gerarai.es + www + legacy DuckDNS): el
     // login debe aceptarse desde cualquiera de los hosts de confianza,
     // no solo desde el canónico de BETTER_AUTH_URL.
-    trustedOrigins: trustedSiteOrigins(),
+    // Apple devuelve el callback con un POST cross-site desde
+    // appleid.apple.com: solo se confía en ese origen si Apple está
+    // configurado (lib/better-auth/oauth.ts).
+    trustedOrigins: [...trustedSiteOrigins(), ...oauthTrustedOrigins()],
+    // Google/Apple/GitHub solo si hay credenciales completas en el
+    // entorno; sin ellas el proveedor no se registra y la UI no pinta
+    // su botón. La cuenta nueva OAuth nace aprobada (databaseHooks) y
+    // la existente con el mismo email se vincula sin duplicarse.
+    socialProviders: buildSocialProviders(),
+    account: {
+        accountLinking: {
+            enabled: true,
+            // Sin proveedores de confianza: la vinculación implícita solo
+            // ocurre si el proveedor afirma email verificado Y la cuenta
+            // local también lo tiene verificado (requireLocalEmailVerified
+            // por defecto). Así nadie pre-registra el email de otra
+            // persona y captura su identidad OAuth al entrar ella.
+            trustedProviders: [],
+            allowDifferentEmails: false,
+        },
+    },
     emailAndPassword: {
         enabled: true,
         // P0: en producción el signup queda cerrado por defecto para evitar
@@ -182,6 +209,43 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
         user: {
             create: {
                 before: async (user, ctx) => {
+                    // Alta OAuth (Google/Apple/GitHub): la cuenta se crea
+                    // automáticamente y aprobada, sin aprobación manual
+                    // (orden de Nico 2026-12-15). Condiciones: email
+                    // verificado por el proveedor y política de alta no
+                    // cerrada (la escotilla ALLOW_PUBLIC_SIGNUP=false y la
+                    // lista de invitados siguen mandando). El texto bajo
+                    // los botones («Al continuar aceptas…») es la
+                    // aceptación legal que se sella aquí.
+                    const oauthProvider = oauthProviderFromCallback(
+                        ctx?.path,
+                        (ctx as { params?: Record<string, unknown> } | null | undefined)?.params,
+                    );
+                    if (oauthProvider) {
+                        const email = typeof user.email === 'string' ? user.email.trim().toLowerCase() : '';
+                        if (!email || !providerEmailVerified((user as { emailVerified?: unknown }).emailVerified)) {
+                            throw new APIError(403, {
+                                message: 'El proveedor no ha verificado este email.',
+                                code: 'OAUTH_EMAIL_NOT_VERIFIED',
+                            });
+                        }
+                        if (!isEmailAllowedToSignUp(email, signupPolicy)) {
+                            throw new APIError(403, {
+                                message: SIGNUP_NOT_INVITED_MESSAGE,
+                                code: SIGNUP_NOT_INVITED_CODE,
+                            });
+                        }
+                        return {
+                            data: {
+                                ...user,
+                                email,
+                                emailVerified: true,
+                                name: sanitizeOAuthName(user.name, email),
+                                accountStatus: 'approved' as const,
+                                ...legalAcceptanceStamp(),
+                            },
+                        };
+                    }
                     // Internal account creation is not evidence of acceptance.
                     // Only the explicit email signup can record it.
                     if (ctx?.path !== '/sign-up/email') return;
@@ -219,8 +283,11 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     }
                     return { data: { ...user, ...legalAcceptanceStamp(), ...chosen, ...accountStatus } };
                 },
-                after: async (createdUser: { id: string; email?: string | null; name?: string | null }) => {
+                after: async (createdUser: { id: string; email?: string | null; name?: string | null }, ctx?: { path?: string; params?: Record<string, unknown> }) => {
                     if (autoApprove) return;
+                    // Alta OAuth: ya nació aprobada; no se crea registro
+                    // de aprobación ni se avisa a Nico como pendiente.
+                    if (oauthProviderFromCallback(ctx?.path, ctx?.params)) return;
                     try {
                         const email = (createdUser.email ?? '').trim().toLowerCase();
                         const approvedByGate = await finishGate({
@@ -275,6 +342,35 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
                     userData as { username?: unknown } & Record<string, unknown>,
                     ctx as unknown as Parameters<typeof usernameUpdateBefore>[1],
                 ),
+            },
+        },
+        session: {
+            create: {
+                // Una cuenta pending/rejected nunca obtiene sesión, tampoco
+                // entrando por OAuth con una identidad ya vinculada (el
+                // alta OAuth nace aprobada, pero una cuenta creada por
+                // email y aún pendiente no se salta la aprobación
+                // vinculando Google después). Sin base de datos (build/
+                // tests con adapter en memoria) no se bloquea aquí: el
+                // gate central sigue en lib/auth/require-user.ts.
+                before: async (session) => {
+                    const userId = (session as { userId?: unknown }).userId;
+                    if (typeof userId !== 'string' || !userId) return;
+                    const mongoose = await connectToDatabase().catch(() => null);
+                    const db = mongoose?.connection?.db;
+                    if (!db) return;
+                    const existing = await db.collection('user').findOne(
+                        { _id: ObjectId.isValid(userId) ? new ObjectId(userId) : userId } as Record<string, unknown>,
+                        { projection: { accountStatus: 1 } },
+                    );
+                    const status = normalizeAccountStatus(existing?.accountStatus);
+                    if (status === 'pending') {
+                        throw new APIError(403, { message: ACCOUNT_PENDING_MESSAGE, code: ACCOUNT_PENDING_CODE });
+                    }
+                    if (status === 'rejected') {
+                        throw new APIError(403, { message: ACCOUNT_REJECTED_MESSAGE, code: ACCOUNT_REJECTED_CODE });
+                    }
+                },
             },
         },
     },
