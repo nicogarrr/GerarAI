@@ -90,6 +90,14 @@ describe('CorporateActionsView', () => {
         render(<CorporateActionsView initialActions={[historical]} />);
         expect(screen.getByText(/Sin eventos accionables\. Hay 1 históricos/)).toBeInTheDocument();
     });
+    it('con ticker, el desglose cuenta solo esa empresa y dice qué requiere acción', () => {
+        const mine = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-10-01', ratio: 2, in_portfolio: true };
+        const other = { id: 2, ticker: 'BBB', action_type: 'split', effective_date: '2026-10-01', ratio: 2, in_portfolio: true };
+        render(<CorporateActionsView initialActions={[mine, other]} ticker="AAA" />);
+        expect(screen.getByText(/1 visibles · 0 ocultos por filtro · 0 históricos ocultos · 1 en total/)).toBeInTheDocument();
+        expect(screen.getByText(/Qué requiere acción: 1 pendiente de aplicar/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Aplicar/ }).className).toContain('min-h-11');
+    });
     it('pagina la lista (25 eventos por página)', () => {
         const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticker: `T${i + 1}`, action_type: 'split', effective_date: '2026-10-01', ratio: 2 }));
         render(<CorporateActionsView initialActions={many} />);
