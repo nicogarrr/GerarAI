@@ -33,12 +33,21 @@ export default async function TrackRecordPage() {
     return true;
   }).map((item) => ({ ...item, ticker: item.ticker.trim().toUpperCase() }));
   const data = rawData ? { ...rawData, tickers } : rawData;
-  const saneStats = (stats: { samples: number; hits: number; hit_rate: number | null } | undefined) =>
-    Boolean(stats) &&
-    Number.isInteger(stats!.samples) && stats!.samples > 0 &&
-    Number.isInteger(stats!.hits) && stats!.hits >= 0 && stats!.hits <= stats!.samples &&
-    stats!.hit_rate !== null && Number.isFinite(stats!.hit_rate) &&
-    stats!.hit_rate >= 0 && stats!.hit_rate <= 1;
+  const saneStats = (stats: { samples: number; hits: number; hit_rate: number | null } | undefined) => {
+    if (!stats) return false;
+    if (!Number.isInteger(stats.samples) || stats.samples <= 0) return false;
+    if (!Number.isInteger(stats.hits) || stats.hits < 0 || stats.hits > stats.samples) return false;
+    if (stats.hit_rate === null || !Number.isFinite(stats.hit_rate)) return false;
+    if (stats.hit_rate < 0 || stats.hit_rate > 1) return false;
+    // La tasa debe poder salir de hits/denominador con denominador entero
+    // <= samples (el motor excluye muestras sin dirección): «90 % (1/10)»
+    // no cuadra con ningún denominador y se lee N/D, no como acierto.
+    if (stats.hits === 0) return stats.hit_rate === 0;
+    if (stats.hit_rate === 0) return false;
+    const denominator = stats.hits / stats.hit_rate;
+    return denominator <= stats.samples + 0.02 &&
+      Math.abs(denominator - Math.round(denominator)) <= 0.02;
+  };
 
   return (
     <TrackRecordMain>
@@ -62,7 +71,7 @@ export default async function TrackRecordPage() {
                   {t('research.trackRecordPage.pendingBody', { count: pending.length })}
                 </p>
                 <ul className="mt-3 flex flex-wrap gap-2">
-                  {pending.map((item) => (
+                  {pending.slice(0, 24).map((item) => (
                     <li key={item.ticker}>
                       <Link className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-200 hover:border-teal-500/40 hover:text-teal-200" href={`/research/${encodeURIComponent(item.ticker)}`}>
                         <span className="font-mono font-semibold">{item.ticker}</span>
@@ -72,6 +81,11 @@ export default async function TrackRecordPage() {
                       </Link>
                     </li>
                   ))}
+                  {pending.length > 24 ? (
+                    <li className="inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-sm text-gray-400">
+                      +{pending.length - 24}
+                    </li>
+                  ) : null}
                 </ul>
               </section>
             ) : null;
