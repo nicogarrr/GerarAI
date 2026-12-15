@@ -83,6 +83,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
             <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
                 {t('alerts.triggered.globalSummary', {
                     count: formatNumber(openCount.open),
+                    pending: formatNumber(pending),
                     summary: severitySummary(openCount, (level) => t(LABELS[level]), formatNumber),
                 })}
             </p>
