@@ -366,7 +366,7 @@ def test_thesis_ingest_enriches_payload_and_new_version_supersedes_older(tmp_pat
             store=store,
             embedder=FakeEmbedder(),
             resolve_parents=parent_resolver(db),
-            filters=SearchFilters(corpus="any", ticker="AAPL", entity_kind="thesis", is_latest=True),
+            filters=SearchFilters(corpus="any", ticker="AAPL", entity_kind="thesis"),
         )
         assert {c.title for c in res.citations} == {"Tesis AAPL v2 (publicada)"}
     finally:

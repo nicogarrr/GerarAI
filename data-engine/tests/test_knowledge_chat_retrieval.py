@@ -1,5 +1,6 @@
 """Recuperacion de doctrina: puente ES->EN y suelo de relevancia lexica."""
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -83,3 +84,35 @@ def test_frase_exacta_no_se_pierde_tras_120_fragmentos_genericos():
     db.info["tenant_id"] = 1
     rows, _ = retrieve(db, "¿Qué es el margen de seguridad?", scope="letters")
     assert any("margin of safety" in row[0].content for row in rows)
+
+
+@pytest.mark.parametrize("mode", ["own_lexical", "own_semantic", "shared_lexical", "shared_semantic"])
+def test_retrieval_excludes_superseded_documents(mode, monkeypatch):
+    from app.services.rag import RAGIndex
+
+    with Session(create_engine("sqlite://")) as db:
+        Base.metadata.create_all(db.get_bind())
+        owner = 2 if mode.startswith("shared") else 1
+        stale, current = [], []
+        for latest in (False, True, None):
+            metadata = {"public": True, "public_license": "CC0"}
+            if latest is not None:
+                metadata["upload"] = {"is_latest": latest}
+            doc = KnowledgeDocument(
+                tenant_id=owner, title="Doctrina", document_type="fund_letter", metadata_=metadata,
+            )
+            db.add(doc)
+            db.flush()
+            chunk = KnowledgeChunk(
+                tenant_id=owner, knowledge_document_id=doc.id, chunk_index=0,
+                content="El margen de seguridad protege al inversor.",
+            )
+            db.add(chunk)
+            db.flush()
+            (stale if latest is False else current).append(chunk.id)
+        db.commit()
+        db.info["tenant_id"] = 1
+        hits = [{"entity_id": cid} for cid in stale + current] if mode.endswith("semantic") else []
+        monkeypatch.setattr(RAGIndex, "search", lambda *args, **kwargs: hits)
+        rows, _ = retrieve(db, "margen de seguridad", scope="letters")
+        assert {chunk.id for chunk, _ in rows} == set(current)
