@@ -249,7 +249,7 @@ export default function DeliveryChannelsPanel() {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     {telegramConfigured === false ? null : (
-                    <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
+                    <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
                         {ti('alerts.deliveryLabels.channel.telegram')}:{' '}
                         {telegramReading || !telegramLoaded
                             ? ti('alerts.deliveryChannels.telegramReading')
@@ -282,7 +282,7 @@ export default function DeliveryChannelsPanel() {
                                     : ti('alerts.deliveryChannels.statusReady'),
                         },
                     ].filter((chip) => chip.status !== null).map((chip) => (
-                        <span key={chip.label} className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-xs text-gray-300">
+                        <span key={chip.label} className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
                             {chip.label}: {chip.status}
                         </span>
                     ))) : null}
