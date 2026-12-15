@@ -243,11 +243,15 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedgerData |
                 const counts = horizonCounts(days);
                 return (
                   <li key={days}>
+                    {/* Partición completa: verificadas + pendientes + no
+                        verificables = total. Sin las no verificables
+                        faltaban 13 de 780 sin explicación. */}
                     {t('research.decisionLedger.verifiedCounts', {
                       days,
                       verified: counts.verified,
                       total: counts.total,
                       pending: counts.pending,
+                      unverifiable: counts.unverifiable,
                     })}
                   </li>
                 );
