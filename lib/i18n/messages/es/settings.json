@@ -491,7 +491,7 @@
     "blocksText": "En las tarjetas de valoración de cartera, watchlist y screener tienes los botones API, Sheets, CSV, Copiar para LLM y JSON: el mismo dato que ves, con su fuente y su fecha, listo para pegar donde lo necesites.",
     "note": "Investigación, no asesoramiento financiero. Los datos pueden llevar retraso según la fuente.",
     "mcpTitle": "MCP para tu LLM",
-    "mcpText": "El mismo servidor, para clientes MCP: POST https://gerarai.es/api/mcp con tu misma clave de API como Bearer. Solo se anuncian las herramientas que tus permisos permiten (36 con todos los bloques; sin portfolio:read no hay cartera) y solo sobre los datos de tu cuenta. Solo lectura.",
+    "mcpText": "El mismo servidor, para clientes MCP: POST https://gerarai.es/api/mcp con tu misma clave de API como Bearer. Solo se anuncian las herramientas que tus permisos permiten (37 con todos los bloques; sin portfolio:read no hay cartera) y solo sobre los datos de tu cuenta. Solo lectura.",
     "mcpCodeTitle": "Listar herramientas"
   }
 }

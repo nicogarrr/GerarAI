@@ -95,10 +95,10 @@ describe('copy de acceso de la landing', () => {
         expect(esNew).toMatch(/Gemini/);
         expect(esNew).toMatch(/gerarai\.es/);
         expect(enNew).toMatch(/Gemini/);
-        // API/MCP/CLI: 36 herramientas y CLI aún no en npm.
-        expect(es.whatsNew.features.developers.body).toMatch(/36 herramientas/);
+        // API/MCP/CLI: 37 herramientas y CLI aún no en npm.
+        expect(es.whatsNew.features.developers.body).toMatch(/37 herramientas/);
         expect(es.whatsNew.features.developers.body).toMatch(/todavía no está en npm/);
-        expect(en.whatsNew.features.developers.body).toMatch(/36 tools/);
+        expect(en.whatsNew.features.developers.body).toMatch(/37 tools/);
         expect(en.whatsNew.features.developers.body).toMatch(/not on npm yet/);
         // Demo pública enlazada desde el hero y desde novedades.
         expect(es.hero.ctaDemo).toBe('Ver la demo pública');
@@ -113,7 +113,7 @@ describe('copy de acceso de la landing', () => {
         expect(en.product.features.alerts.body).toMatch(/no external alert channel is configured yet/);
         // La página /en dice lo mismo.
         const enPage = readFileSync('app/(public)/en/page.tsx', 'utf8');
-        expect(enPage).toContain('36 tools');
+        expect(enPage).toContain('37 tools');
         expect(enPage).toContain('not on npm yet');
         expect(enPage).toContain('no charges yet');
         expect(enPage).toContain('Gemini');

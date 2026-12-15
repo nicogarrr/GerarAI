@@ -64,7 +64,7 @@ const CATEGORIES = [
     },
     {
         title: 'API, MCP and CLI',
-        body: 'A public API at gerarai.es/api/v1, a read-only MCP server with 36 tools depending on your permissions, and a terminal CLI available from the repository; it is not on npm yet.',
+        body: 'A public API at gerarai.es/api/v1, a read-only MCP server with 37 tools depending on your permissions, and a terminal CLI available from the repository; it is not on npm yet.',
     },
 ] as const;
 
