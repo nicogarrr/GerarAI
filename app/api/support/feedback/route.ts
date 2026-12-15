@@ -50,7 +50,7 @@ export async function POST(request: Request) {
     // Sesión opcional: si la hay, su correo manda; si no, el declarado.
     const user = await requireAuthenticatedUser().catch(() => null);
     const smtp = smtpConfig(process.env);
-    if (!feedbackEnabled(process.env) || !smtp) {
+    if (!feedbackEnabled(process.env) || !smtp || !SUPPORT_EMAIL) {
         return NextResponse.json({ code: 'support_unavailable' }, { status: 503 });
     }
     const raw = await request.text().catch(() => '');

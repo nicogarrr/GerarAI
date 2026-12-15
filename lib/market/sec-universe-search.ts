@@ -98,9 +98,13 @@ async function loadUniverse(): Promise<SecUniverseRow[]> {
     // pasadas las 24 h y con sec.gov caído, cada búsqueda reintentaba la
     // descarga al momento (medido por el Auditor 2026-11-19).
     if (now - lastFailureAt < FAILURE_RETRY_MS) return cache?.rows ?? [];
+    // Sin contacto explícito no se llama a EDGAR: la política de la SEC exige
+    // un User-Agent con contacto real y ninguna dirección es implícita ya.
+    const contact = process.env.SEC_USER_AGENT?.trim() || (SUPPORT_EMAIL ? `GerarAI (${SUPPORT_EMAIL})` : '');
+    if (!contact) return cache?.rows ?? [];
     try {
         const response = await fetch(SEC_TICKERS_URL, {
-            headers: { 'User-Agent': `GerarAI (${SUPPORT_EMAIL})` },
+            headers: { 'User-Agent': contact },
             signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
         });
         if (!response.ok) throw new Error(`SEC tickers HTTP ${response.status}`);

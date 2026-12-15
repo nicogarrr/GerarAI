@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
 import { buildSecurityTxt } from '@/lib/security/security-txt';
 
 /**

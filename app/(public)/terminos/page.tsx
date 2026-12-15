@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { SUPPORT_EMAIL } from '@/lib/config/brand';
+import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/support-contact';
 import { getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata } from '@/lib/public/public-pages';
 
@@ -60,9 +60,13 @@ export default async function TermsPage() {
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.terminos.s1.title')}</h2>
                     <p>
                         {t('landing.terminos.s1.pPre')}{' '}
-                        <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL}`}>
-                            {SUPPORT_EMAIL}
-                        </a>
+                        {SUPPORT_EMAIL_DISPLAY ? (
+                            <a className="inline-flex min-h-11 items-center text-teal-300 underline" href={`mailto:${SUPPORT_EMAIL_DISPLAY}`}>
+                                {SUPPORT_EMAIL_DISPLAY}
+                            </a>
+                        ) : (
+                            <Link className="inline-flex min-h-11 items-center text-teal-300 underline" href="/help#contacto">{t('help.contactTitle')}</Link>
+                        )}
                         .
                     </p>
                 </section>
