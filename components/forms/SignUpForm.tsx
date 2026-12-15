@@ -15,6 +15,7 @@ import {afterSignUpRoute, cuentaPendienteHref, type PendingAccountState} from "@
 import {useRouter} from "next/navigation";
 import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
 import type { OAuthProviderId } from "@/lib/auth/oauth-providers";
+import { storeSignupIntent, type SignupIntent } from "@/lib/auth/signup-intent";
 import React from "react";
 
 /**
@@ -25,9 +26,9 @@ import React from "react";
  * `invitationsEnabled`: con el registro cerrado, enlaza al alta para invitados.
  */
 /** `formToken`: firmado por el servidor al renderizar la pagina (anti-bots, lib/auth/signup-gate.ts). */
-type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean; formToken?: string; oauthProviders?: readonly OAuthProviderId[] };
+type SignUpFormProps = { signUpOpen: boolean; inviteOnly?: boolean; invitationsEnabled?: boolean; formToken?: string; oauthProviders?: readonly OAuthProviderId[]; intent?: SignupIntent | null };
 
-const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '', oauthProviders = [] }: SignUpFormProps) => {
+const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false, formToken = '', oauthProviders = [], intent = null }: SignUpFormProps) => {
     const t = useT();
     const router = useRouter()
     const [registeredState, setRegisteredState] = React.useState<PendingAccountState | null>(null);
@@ -35,7 +36,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
     // URL (contraseña incluida). El botón nace deshabilitado hasta hidratar y el
     // form declara method="post" como segunda barrera.
     const [hydrated, setHydrated] = React.useState(false);
-    React.useEffect(() => { setHydrated(true); }, []);
+    React.useEffect(() => { setHydrated(true); storeSignupIntent(intent); }, [intent]);
     const honeypotRef = React.useRef<HTMLInputElement>(null);
     // El fallo se queda en pantalla como alerta (un toast desaparece antes de poder leerlo) y recibe el foco.
     const [formError, setFormError] = React.useState<{ title: string; description: string } | null>(null);
@@ -95,7 +96,11 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 // directo; el resto ve la pantalla de cuenta pendiente.
                 const route = afterSignUpRoute(result.accountStatus);
                 if (route === '/inicio') {
-                    router.push('/inicio');
+                    // Intención previa: volver a donde iba y dejar la
+                    // pregunta como borrador en el Cerebro (sin enviarla).
+                    const destination = intent?.next ?? '/inicio';
+                    // La pregunta la recoge el Cerebro al llegar (intent en localStorage).
+                    router.push(destination);
                     return;
                 }
                 setRegisteredState(route);
@@ -138,6 +143,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 ALLOW_PUBLIC_SIGNUP=true). Se dice ANTES de rellenar el
                 formulario en lugar de dejar que el usuario descubra el
                 rechazo al enviarlo. */}
+            {intent ? <p className="mb-7 -mt-4 text-sm leading-6 text-teal-200" data-testid="signup-intent-note">{t('auth.signUp.intentNote')}</p> : null}
             {!signUpOpen ? (
                 <div className="mb-6 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4">
                     <p className="text-sm font-semibold text-gray-300">{t('auth.signUp.closedTitle')}</p>
@@ -179,7 +185,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                 <AccessRequestForm />
                 <div className="mt-6"><FooterLink text={t('auth.signUp.haveAccount')} linkText={t('auth.signIn.submit')} href="/sign-in" /></div>
             </> : (<>
-            <SocialSignInButtons providers={oauthProviders} callbackURL="/inicio" />
+            <SocialSignInButtons providers={oauthProviders} callbackURL={intent?.next ?? "/inicio"} />
             <form method="post" onSubmit={(event) => { void handleSubmit(onSubmit, onInvalid)(event); }} className="space-y-5">
                 {/* Campo trampa: fuera de pantalla y fuera del orden de tabulacion. */}
                 <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">

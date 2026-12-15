@@ -1568,6 +1568,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             latestDraftVersion={data.historyDetail.history.filter((entry) => entry.status !== 'published').map((entry) => entry.version).reduce((a, b) => Math.max(a, b), 0) || null}
             sharedPublishedVersion={data.thesis?.shared && data.thesis.status === 'published' ? data.thesis.version : null}
             ticker={ticker}
+            exportRows={[
+              [t('research.thesisExport.fieldTicker'), company.ticker],
+              [t('research.thesisExport.fieldName'), company.name],
+              [t('research.thesisExport.fieldSector'), company.sector],
+              [t('research.thesisExport.fieldIndustry'), company.industry],
+              [t('research.thesisExport.fieldExchange'), company.exchange],
+              [t('research.thesisExport.fieldCurrency'), company.currency],
+              [t('research.thesisExport.fieldThesisStatus'), data.thesis?.status ?? null],
+              [t('research.thesisExport.fieldThesisVersion'), data.thesis?.version ?? null],
+              [t('research.thesisExport.fieldRating'), data.thesis?.rating ?? null],
+            ]}
           />
           <TranscriptPdfButton ticker={ticker} />
           {/* El informe tipo analista tenía contenido real (escenarios, TIR,
@@ -2370,7 +2381,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   const buildTerminalSection = async (): Promise<React.ReactNode> => {
     const terminal = await viewData('terminal');
     if (!terminal) return <EmptyState title={t('research.fichaTerminalEmpty')} />;
-    return <FinancialTerminalSection locale={locale} metrics={terminalQuery.metrics} periodicity={terminalQuery.periodicity} terminal={terminal} years={terminalQuery.years} />;
+    return <FinancialTerminalSection locale={locale} metrics={terminalQuery.metrics} periodicity={terminalQuery.periodicity} terminal={terminal} ticker={ticker} years={terminalQuery.years} />;
   };
   const buildCapitalSection = async (): Promise<React.ReactNode> => <ShareCapitalSection data={await viewData('capital')} locale={locale} ticker={ticker} />;
   const buildSupuestosSection = async (): Promise<React.ReactNode> => <DriverAssumptionsSection assumptions={await viewData('supuestos')} locale={locale} ticker={ticker} />;

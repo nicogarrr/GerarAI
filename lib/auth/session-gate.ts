@@ -44,6 +44,10 @@ const PUBLIC_PATHS = new Set([
     // Ejemplo público de research (QA 15-dic-2026): ficha de muestra con
     // datos SEC, fuente y fecha; sin sesión y sin datos de mercado en vivo.
     '/ejemplo',
+    // Landing en inglés y demo pública sin cuenta (directorios/agentes):
+    // mismo criterio que /ejemplo, datos de muestra etiquetados.
+    '/en',
+    '/demo',
     '/forgot-password',
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.
@@ -59,6 +63,10 @@ export function requiresSession(pathname: string): boolean {
     // enlace de lista compartida expulsaba a /sign-in a quien no tenía
     // cuenta, aunque la página vive en (public) y se anuncia como pública.
     if (pathname.startsWith('/t/') || pathname.startsWith('/l/')) return false;
+    // Fichas públicas de empresa (/empresa/[ticker]): solo existe el
+    // subconjunto curado de lib/public/public-companies.ts; un ticker no
+    // curado pasa al 404 de la página, sin abrir /research/[ticker].
+    if (pathname.startsWith('/empresa/')) return false;
     if (PUBLIC_PATHS.has(pathname)) return false;
     // Ruta inexistente: no es una página privada, es un 404. Dejarla pasar
     // para que Next responda app/not-found.tsx con su código real.

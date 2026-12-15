@@ -6,7 +6,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import mcp_readonly as routes
-from app.models import Company, MarketPrice, Position
+from app.models import (
+    CalculatedMetric,
+    CashBalance,
+    Company,
+    DcaSignalState,
+    MarketPrice,
+    MoatAssessment,
+    NewsEvent,
+    Position,
+    ThesisVersion,
+    ValuationLevelState,
+    WatchItem,
+)
 from tests.test_outbound_alerts import db  # noqa: F401
 
 TOKEN = "token-mcp-de-prueba-con-32-caracteres-minimo"
@@ -18,6 +30,8 @@ def client(db, monkeypatch, **overrides):
         mcp_solo_lectura_token=TOKEN,
         mcp_solo_lectura_cartera_enabled=False,
         mcp_solo_lectura_cartera_tenant_id=None,
+        mcp_solo_lectura_cuenta_enabled=False,
+        mcp_solo_lectura_cuenta_tenant_id=None,
         mcp_solo_lectura_rate_limit_per_minute=60,
         mcp_solo_lectura_allowed_origin=None,
     )
@@ -101,7 +115,14 @@ def test_initialize_y_lista_sin_cartera_por_defecto(db, monkeypatch):
     assert init["serverInfo"]["name"] == "gerarai-solo-lectura"
     assert "tools" in init["capabilities"]
     names = [t["name"] for t in call(c, "tools/list").json()["result"]["tools"]]
-    assert names == ["consultar_empresa", "consultar_empresas", "consultar_historico_precios", "consultar_ultimo_cierre"]
+    # Solo maestro: 11 herramientas, ninguna de cuenta ni de cartera.
+    assert names == [
+        "comparar_empresas", "consultar_bolsas", "consultar_empresa",
+        "consultar_empresas", "consultar_historico_precios",
+        "consultar_resultados_proximos", "consultar_sectores",
+        "consultar_ultimo_cierre", "consultar_variacion_precio",
+        "screener_empresas", "screener_lenguaje_natural",
+    ]
 
 
 def test_lectura_con_fecha_y_fuente_sin_campos_internos(db, monkeypatch):
@@ -168,3 +189,100 @@ def test_limite_de_ritmo_lote_y_solo_post(db, monkeypatch):
     assert batch.status_code == 400
     assert c.get("/api/mcp", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 405
     assert c.delete("/api/mcp", headers={"Authorization": f"Bearer {TOKEN}"}).status_code == 405
+
+
+def seed_cuenta(db, company):
+    db.add_all([
+        ThesisVersion(tenant_id=1, company_id=company.id, version=2,
+                      status="published", thesis_markdown="# SAN",
+                      executive_summary="Tesis SAN", rating="buy",
+                      bear_value=6, base_value=10, bull_value=13),
+        MoatAssessment(tenant_id=1, company_id=company.id,
+                       moat_type="cost_advantage", strength=3, trend="stable",
+                       persistence="high", confidence=0.7, status="ok"),
+        NewsEvent(tenant_id=1, company_id=company.id, title="SAN sube dividendo",
+                  materiality_score=80),
+        WatchItem(tenant_id=1, symbol="SAN", company="Banco Santander"),
+        ValuationLevelState(tenant_id=1, symbol="SAN", company_id=company.id,
+                            level=2, status="confirmed", period="2026-12",
+                            signal_date=date(2026, 12, 12), close=8.25,
+                            fair_value=10, margin=0.175,
+                            fair_value_source="tesis", params_version="v1",
+                            data_source="test"),
+        DcaSignalState(tenant_id=1, symbol="SAN", company_id=company.id,
+                       level=3, status="ok", period="2026-12",
+                       signal_date=date(2026, 12, 12), close=8.25,
+                       currency="EUR", params_version="v1", data_source="test"),
+        CalculatedMetric(tenant_id=1, company_id=company.id, metric="roic",
+                         value=0.16, unit="decimal", period="2025",
+                         fiscal_year=2025, formula="roic"),
+        CashBalance(tenant_id=1, currency="EUR", balance=1000,
+                    settled_cash=900, as_of=date(2026, 12, 12)),
+    ])
+    db.commit()
+    # Filas de otro tenant: se siembran sin contexto, como en seed().
+    db.info.pop("tenant_id", None)
+    db.add_all([
+        ThesisVersion(tenant_id=99, company_id=company.id, version=9,
+                      status="published", thesis_markdown="# ajena",
+                      executive_summary="Tesis ajena", rating="sell"),
+        WatchItem(tenant_id=99, symbol="AAPL", company="Apple"),
+    ])
+    db.commit()
+    db.info["tenant_id"] = 1
+
+
+def test_cuenta_solo_con_doble_permiso_y_36_herramientas(db, monkeypatch):
+    company = seed(db)
+    seed_cuenta(db, company)
+    # Sin permiso de cuenta: ni se anuncian ni responden.
+    c = client(db, monkeypatch)
+    for name in ("consultar_tesis", "consultar_valoracion", "consultar_watchlist"):
+        assert tool(c, name, {"ticker": "SAN"}).json()["error"]["code"] == -32602
+    # Flag sin tenant: sigue cerrado.
+    c = client(db, monkeypatch, mcp_solo_lectura_cuenta_enabled=True)
+    assert tool(c, "consultar_tesis", {"ticker": "SAN"}).json()["error"]["code"] == -32602
+    # Cuenta + cartera: 36 herramientas estilo ROIC.
+    c = client(
+        db, monkeypatch,
+        mcp_solo_lectura_cuenta_enabled=True, mcp_solo_lectura_cuenta_tenant_id=1,
+        mcp_solo_lectura_cartera_enabled=True, mcp_solo_lectura_cartera_tenant_id=1,
+    )
+    names = [t["name"] for t in call(c, "tools/list").json()["result"]["tools"]]
+    assert len(names) == 36, names
+    tesis = tool(c, "consultar_tesis", {"ticker": "SAN"}).json()["result"]["structuredContent"]
+    assert tesis["executive_summary"] == "Tesis SAN"  # no la del tenant 99
+    assert tesis["base_value"] == 10
+    valoracion = tool(c, "consultar_valoracion", {"ticker": "SAN"}).json()["result"]["structuredContent"]
+    assert valoracion["valuation_level"]["fair_value"] == 10
+    assert valoracion["thesis_scenarios"]["base_value"] == 10
+    watchlist = tool(c, "consultar_watchlist").json()["result"]["structuredContent"]
+    assert [w["ticker"] for w in watchlist["watchlist"]] == ["SAN"]
+    efectivo = tool(c, "consultar_efectivo").json()["result"]["structuredContent"]
+    assert efectivo["cash"][0]["balance"] == 1000
+    # Screening en lenguaje natural con metrica de la cuenta.
+    nl = tool(c, "screener_lenguaje_natural",
+              {"query": "bancos en euros con ROIC mayor del 12 %"}).json()
+    resultados = nl["result"]["structuredContent"]["results"]
+    assert [r["ticker"] for r in resultados] == ["SAN"]
+
+
+def test_clave_por_x_api_key_y_errores_claros(db, monkeypatch):
+    seed(db)
+    c = client(db, monkeypatch)
+    ok = c.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={"X-API-Key": TOKEN},
+    )
+    assert ok.status_code == 200
+    mal = c.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+        headers={"X-API-Key": "clave-mala"},
+    )
+    assert mal.status_code == 401
+    assert "X-API-Key" in mal.json()["detail"]
+    desconocida = tool(c, "consultar_empresa", {"ticker": "ZZZZ"}).json()
+    assert "no encontrada" in desconocida["error"]["message"]
+    assert "consultar_empresas" in desconocida["error"]["message"]

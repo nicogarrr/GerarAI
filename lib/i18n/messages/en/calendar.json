@@ -258,6 +258,7 @@
     "ecbSince": "In force since {date}",
     "ecbUnavailable": "No ECB data right now. No figure is shown.",
     "ecbNoValue": "The ECB publishes no value for this series. No figure is shown.",
+    "ecbDfr": "Deposit facility rate",
     "ecbMro": "Main refinancing operations rate",
     "ecbEuribor": "3-month Euribor (monthly average)",
     "ecbYield": "Euro AAA sovereign 10-year yield",

@@ -1984,7 +1984,18 @@
     "summaryCagrSign": "Crecimiento anual compuesto (TACC): no se calcula si el primer o el último ejercicio es ≤ 0",
     "summaryStats": "{years} ejercicios ({from}–{to}) · media {mean}",
     "summaryRange": "mín {min} ({minYear}) · máx {max} ({maxYear})",
-    "precedingAnnualCloses": "Último cierre anual publicado de la serie ({year}): {value} · media de los tres cierres anteriores ({first}–{last}): {mean}"
+    "overlay": {
+      "title": "Precio frente a fundamentales",
+      "baseNote": "Cada serie vale 100 en su primer ejercicio. El múltiplo es el PER derivado (cierre de fin de año entre BPA diluido). Toca una serie para mostrarla u ocultarla.",
+      "price": "Precio",
+      "revenue": "Ventas",
+      "fcf": "FCF",
+      "multiple": "Múltiplo (PER)",
+      "cagr": "CAGR {from}–{to}: {pct} %/año",
+      "ppChange": "{from}–{to}: {pp} pp",
+      "exportPng": "Exportar PNG",
+      "chartAria": "Gráfico anual de precio, ventas, FCF, margen y múltiplo de {ticker}, rebasado a 100"
+    }
   },
   "sectionLoadError": "No se pudo cargar {title}.",
   "companyPaper": {
@@ -2424,6 +2435,19 @@
     "marginCoherence": "Coherencia: en {year} el margen FCF implícito (FCF/ingresos) no queda ordenado pesimista ≤ central ≤ optimista; se muestran los valores calculados, sin reordenar."
   },
   "thesisExport": {
+      "csv": "Descargar CSV de la ficha",
+      "excel": "Descargar Excel de la ficha",
+      "field": "Campo",
+      "value": "Valor",
+      "fieldTicker": "Ticker",
+      "fieldName": "Nombre",
+      "fieldSector": "Sector",
+      "fieldIndustry": "Industria",
+      "fieldExchange": "Mercado",
+      "fieldCurrency": "Divisa",
+      "fieldThesisStatus": "Estado de la tesis",
+      "fieldThesisVersion": "Versión de la tesis",
+      "fieldRating": "Veredicto",
     "readDownload": "Leer / Descargar",
     "read": "Leer la tesis",
     "pdf": "Descargar PDF",

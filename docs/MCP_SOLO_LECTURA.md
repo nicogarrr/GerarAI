@@ -1,73 +1,219 @@
-# Servidor MCP de solo lectura
+# Servidor MCP de solo lectura (36 herramientas)
 
 GerarAI expone un servidor MCP (Model Context Protocol) de solo lectura en
-`POST /api/mcp`, en la línea de los servidores de OpenBB, Ghostfolio y
-Wealthfolio: un cliente MCP (asistente, editor o script) puede consultar el
-maestro de empresas y los cierres registrados, con fecha y fuente en cada
-precio. No existe ninguna herramienta de escritura ni de administración.
+`POST /api/mcp`, al estilo de ROIC: muchas herramientas de consulta, una
+sola clave API y ninguna vía de escritura. Un cliente MCP (Claude, Cursor,
+VS Code, Windsurf, un script) puede consultar el maestro de empresas,
+cierres con fecha y fuente, screener estructurado y en lenguaje natural y,
+si el operador lo habilita, la tesis, valoración, moat, noticias,
+watchlist, alertas, DCA, métricas y cartera de la cuenta autorizada.
 
-## Estado por defecto
+Investigación, no asesoramiento financiero.
+
+## Instalación en 1 clic
+
+Genera los enlaces y snippets para tu cliente (sin filtrar la clave salvo
+que pases `--con-clave`):
+
+```bash
+python3 data-engine/scripts/mcp_instalacion.py
+# Con la clave incrustada, solo para tu máquina:
+GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_instalacion.py --con-clave
+```
+
+Eso imprime:
+
+- **Cursor**: deep link `cursor://anysphere.cursor-deeplink/mcp/install?...`
+  (un clic y Cursor pide confirmar la instalación).
+- **VS Code**: deep link `vscode:mcp/install?...`.
+- **Claude Code**: un comando:
+
+  ```bash
+  claude mcp add --transport http gerarai https://gerarai.es/api/mcp \
+    --header "Authorization: Bearer <TU_CLAVE>"
+  ```
+
+- **Claude Desktop / Windsurf / Cursor (stdio)**: snippet para pegar en la
+  configuración MCP, usando el puente sin dependencias
+  `data-engine/scripts/mcp_stdio.py`:
+
+  ```json
+  {
+    "mcpServers": {
+      "gerarai": {
+        "command": "python3",
+        "args": ["/ruta/a/GerarAI/data-engine/scripts/mcp_stdio.py"],
+        "env": {
+          "GERARAI_MCP_URL": "https://gerarai.es/api/mcp",
+          "GERARAI_MCP_TOKEN": "<TU_CLAVE>"
+        }
+      }
+    }
+  }
+  ```
+
+- **Cliente con transporte HTTP**: snippet `{"type": "http", "url": ...,
+  "headers": {"Authorization": "Bearer <TU_CLAVE>"}}`.
+
+Comprobar la conexión sin abrir ningún cliente:
+
+```bash
+GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
+# GerarAI MCP en https://gerarai.es/api/mcp: 36 herramientas
+# - comparar_empresas: ...
+```
+
+## Estado por defecto y permisos (fail-closed)
 
 Apagado. Sin configuración, el endpoint responde 404 como si no existiera.
-Activarlo es una decisión del operador y exige token propio:
+Activarlo es decisión del operador y exige clave propia:
 
 ```bash
 MCP_SOLO_LECTURA_ENABLED=true
-MCP_SOLO_LECTURA_TOKEN=<token de al menos 32 caracteres>
+MCP_SOLO_LECTURA_TOKEN=<clave de al menos 32 caracteres>
 ```
 
-Con el flag encendido y sin token válido, el endpoint responde 503
-(fail-closed): nunca queda abierto por una configuración a medias.
+Con el flag encendido y sin clave válida, el endpoint responde 503: nunca
+queda abierto por una configuración a medias.
+
+Tres niveles de herramientas, cada uno con su permiso:
+
+| Nivel | Herramientas | Permiso extra |
+| --- | --- | --- |
+| Maestro | 11 | ninguno |
+| Cuenta | 23 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
+| Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
+
+Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
+ni responden. El cliente nunca elige cuenta: el tenant no es un argumento
+de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 
 ## Autenticación y límites
 
-- Token Bearer propio, distinto de cualquier otro secreto del sistema,
-  comparado en tiempo constante. Token ausente o incorrecto: 401.
-- Origen de navegador no declarado: 403. Si un cliente web legítimo lo
-  necesita, se declara con `MCP_SOLO_LECTURA_ALLOWED_ORIGIN`.
-- Límite de ritmo por IP y huella del token, 60 peticiones por minuto por
-  defecto (`MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE`, entre 1 y 600): 429 al
-  superarlo.
+- Clave API por cabecera `Authorization: Bearer <clave>` o `X-API-Key:
+  <clave>`, distinta de cualquier otro secreto, comparada en tiempo
+  constante. Clave ausente o incorrecta: 401 con el formato esperado.
+- Origen de navegador no declarado: 403. Un cliente web legítimo se
+  declara con `MCP_SOLO_LECTURA_ALLOWED_ORIGIN`.
+- Límite de ritmo por IP y huella de la clave, 60 peticiones/minuto por
+  defecto (`MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE`, 1–600): 429 con
+  `Retry-After`.
 - Cuerpo máximo de 64 KB, sin peticiones por lote, solo POST.
+- Protocolo negociado en `initialize`: 2024-11-05, 2025-03-26 o
+  2025-06-18, con instrucciones del servidor para el cliente.
+- Errores claros: empresa no encontrada sugiere `consultar_empresas`;
+  un filtro por métrica sin permiso de cuenta lo dice tal cual; cualquier
+  herramienta fuera de la lista —incluidos intentos de escritura— se
+  rechaza sin tocar la base de datos.
 
 ## Herramientas
 
+### Maestro (11)
+
 | Herramienta | Argumentos | Devuelve |
 | --- | --- | --- |
-| `consultar_empresas` | `query`, `limit` (máx. 20) | Empresas del maestro (ticker, nombre, bolsa, divisa, sector, industria) |
-| `consultar_empresa` | `ticker` | Ficha básica de la empresa |
-| `consultar_ultimo_cierre` | `ticker` | Último cierre registrado con fecha, fuente y hora de registro |
-| `consultar_historico_precios` | `ticker`, `limit` (máx. 60) | Cierres recientes con fecha y fuente |
-| `consultar_cartera` | — | Solo con el permiso de cartera descrito abajo |
+| `consultar_empresas` | `query`, `limit` ≤ 20 | Empresas por ticker o nombre |
+| `consultar_empresa` | `ticker` | Ficha + último cierre |
+| `consultar_ultimo_cierre` | `ticker` | Último cierre con fecha y fuente |
+| `consultar_historico_precios` | `ticker`, `limit` ≤ 60 | Cierres recientes |
+| `consultar_variacion_precio` | `ticker`, `days` ≤ 365 | Variación % del cierre |
+| `comparar_empresas` | `tickers` (2–5) | Ficha, cierre y variación 30d |
+| `screener_empresas` | `sector`, `exchange`, `currency`, `price_min/max`, `limit` | Screener estructurado |
+| `screener_lenguaje_natural` | `query`, `limit` | Screener en lenguaje natural |
+| `consultar_sectores` | — | Sectores con nº de empresas |
+| `consultar_bolsas` | — | Bolsas/divisas con nº de empresas |
+| `consultar_resultados_proximos` | `ticker?`, `days`, `limit` | Próximas fechas de resultados |
 
-Los campos devueltos son una lista blanca: no salen identificadores internos
-(ISIN, CIK), notas de listado, costes ni ningún secreto. Una fuente registrada
-sin nombre comercial catalogado se declara como «Fuente registrada».
+### Cuenta (23, con permiso de cuenta)
 
-Cualquier nombre de herramienta fuera de la lista —incluidos intentos de
-escritura o administración— se rechaza sin tocar la base de datos, igual que
-cualquier método JSON-RPC distinto de `initialize`, `ping`, `tools/list` y
-`tools/call`.
+| Herramienta | Argumentos |
+| --- | --- |
+| `consultar_valoracion` | `ticker` — nivel, valor justo, margen, escenarios |
+| `consultar_tesis` / `consultar_tesis_historial` | `ticker` |
+| `consultar_moat` | `ticker` — foso por tipo, fuerza y tendencia |
+| `consultar_noticias_empresa` / `consultar_noticias_recientes` | `ticker` / `min_materiality` |
+| `consultar_watchlist` | — |
+| `consultar_alertas` / `consultar_reglas_alerta` | `status?` / — |
+| `consultar_dca` / `consultar_dca_resumen` | `ticker?` / — |
+| `consultar_screens_guardados` / `consultar_screen_resultados` | — / `name` |
+| `consultar_metricas_empresa` / `consultar_metrica` | `ticker` / `ticker`+`metric` |
+| `consultar_financieros` | `ticker`, `metric?` |
+| `consultar_dividendos` | `ticker` |
+| `consultar_catalizadores` | `ticker` |
+| `consultar_promesas_directivos` | `ticker` |
+| `consultar_seguimiento_tesis` | `ticker` — cuellos de botella e hitos |
+| `consultar_pares` | `ticker` |
+| `consultar_insiders` | `ticker` — Form 4 registrados |
+| `consultar_plan_inversion` | — |
 
-## Cartera: segundo permiso
+### Cartera (2, con permiso de cartera)
 
-La cartera no forma parte de la superficie por defecto. Solo existe si el
-operador la habilita aparte y declara qué cuenta autoriza:
+| Herramienta | Devuelve |
+| --- | --- |
+| `consultar_cartera` | Posiciones y valor total, sin costes |
+| `consultar_efectivo` | Efectivo por divisa |
+
+Los campos devueltos son una lista blanca: no salen identificadores
+internos (ISIN, CIK), costes, ids de tenant ni ningún secreto. Una fuente
+registrada sin nombre comercial catalogado se declara «Fuente registrada».
+
+## Screener en lenguaje natural
+
+El mismo motor responde en el MCP y dentro del Cerebro (chat), sin LLM:
+parsea la frase a filtros y los ejecuta sobre datos registrados. Ejemplos:
+
+- «bancos en euros con precio menor de 10»
+- «tecnológicas en el NASDAQ con ROIC mayor del 15 % y PER menor de 15»
+  (las métricas exigen permiso de cuenta en el MCP; en el Cerebro usan tu
+  sesión)
+- «empresas de salud con margen neto mayor del 10 %, top 5»
+
+La respuesta dice qué filtros se entendieron, cuántas candidatas había y
+cuántas quedaron fuera por no tener la métrica registrada: sin dato, la
+empresa no entra ni se le inventa el valor. Los porcentajes se comparan
+contra la fracción (0,15) o contra el tanto por ciento (15) según la
+convención del valor guardado.
+
+Métricas entendidas: ROIC, ROE, ROA, PER, EV/EBITDA, margen
+neto/bruto/operativo/EBITDA, deuda/equity, FCF yield, rentabilidad por
+dividendo, crecimiento de ingresos/EPS, precio/ventas, precio/valor
+contable, ratio corriente y cobertura de intereses. Sectores, bolsas y
+divisas se entienden en español e inglés.
+
+## Traza de herramientas en el Cerebro
+
+Cada respuesta del chat del Cerebro lleva `tool_trace`: qué herramienta o
+ruta se llamó, con qué argumentos resumidos y qué salió. El panel lo
+muestra desplegable como «Herramientas usadas» bajo la respuesta y se
+conserva al recargar la conversación. Los secretos nunca salen por la
+traza: las claves sensibles se ocultan y los textos se acotan.
+
+## Ejemplos
 
 ```bash
-MCP_SOLO_LECTURA_CARTERA_ENABLED=true
-MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id de la cuenta autorizada>
-```
-
-Sin ambas condiciones la herramienta ni se anuncia en `tools/list` ni
-responde. El cliente no puede elegir cuenta: no es un argumento. El resumen
-incluye ticker, cantidad, valor en divisa base y fecha; no incluye costes.
-
-## Ejemplo
-
-```bash
-curl -s https://<tu-dominio>/api/mcp \
-  -H "Authorization: Bearer $MCP_SOLO_LECTURA_TOKEN" \
+# Último cierre
+curl -s https://gerarai.es/api/mcp \
+  -H "Authorization: Bearer $GERARAI_MCP_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"consultar_ultimo_cierre","arguments":{"ticker":"SAN"}}}'
+
+# Screener en lenguaje natural (con X-API-Key)
+curl -s https://gerarai.es/api/mcp \
+  -H "X-API-Key: $GERARAI_MCP_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"screener_lenguaje_natural","arguments":{"query":"bancos en euros con ROIC mayor del 12 %","limit":10}}}'
+
+# Lista de herramientas habilitadas
+curl -s https://gerarai.es/api/mcp \
+  -H "Authorization: Bearer $GERARAI_MCP_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":3,"method":"tools/list"}'
 ```
+
+Preguntas para tu cliente MCP una vez conectado:
+
+- «Compara SAN, BBVA y CABK: cierre, variación de 30 días y valoración.»
+- «Busca bancos en euros con ROIC mayor del 12 % y dime qué filtros has
+  entendido.»
+- «¿Qué dice mi tesis de AAPL y qué catalizadores tiene próximos?»
+- «¿Qué alertas abiertas tengo y cómo va mi DCA?»

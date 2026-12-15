@@ -7,7 +7,9 @@
  * se pinta el orden de siempre. Se persiste como spec compacta de una
  * línea (`v1:<vista>:<orden>:<ocultos>`, un código por bloque) para que
  * quepa en el límite de campos de perfil y se pueda validar entera antes
- * de guardarla: nada de JSON libre en el documento del usuario.
+ * de guardarla: nada de JSON libre en el documento del usuario. El quinto
+ * segmento (opcional) guarda los bloques a media anchura en pantallas
+ * grandes: sin él, la spec es byte a byte la de siempre.
  *
  * Módulo puro (sin alias `@/`): lo usan el servidor (validar al guardar,
  * resolver la sesión) y el cliente (panel de personalización).
@@ -54,6 +56,8 @@ export interface HomeLayout {
     /** Todos los bloques, visibles u ocultos, en el orden elegido. */
     order: HomeBlock[];
     hidden: HomeBlock[];
+    /** Bloques a media anchura (widget) en pantallas grandes; resto, completa. */
+    half?: HomeBlock[];
 }
 
 /**
@@ -67,6 +71,7 @@ export const DEFAULT_HOME_LAYOUT: HomeLayout = {
     view: 'minima',
     order: ['today', 'portfolio', 'alerts', 'watchlist', 'market', 'calendar', 'opportunities', 'news', 'attention', 'onboarding'],
     hidden: ['watchlist', 'market', 'calendar', 'opportunities', 'news', 'attention', 'onboarding'],
+    half: [],
 };
 
 const PRESETS: Record<HomePresetView, { order: HomeBlock[]; hidden: HomeBlock[] }> = {
@@ -91,7 +96,7 @@ const PRESETS: Record<HomePresetView, { order: HomeBlock[]; hidden: HomeBlock[] 
 
 export function homePresetLayout(view: HomePresetView): HomeLayout {
     const preset = PRESETS[view];
-    return { view, order: [...preset.order], hidden: [...preset.hidden] };
+    return { view, order: [...preset.order], hidden: [...preset.hidden], half: [] };
 }
 
 function sameBlocks(a: readonly HomeBlock[], b: readonly HomeBlock[]): boolean {
@@ -99,7 +104,9 @@ function sameBlocks(a: readonly HomeBlock[], b: readonly HomeBlock[]): boolean {
 }
 
 /** Si el orden/ocultos coinciden con un preset, la vista ES ese preset. */
-function viewFor(order: HomeBlock[], hidden: HomeBlock[]): HomeView {
+function viewFor(order: HomeBlock[], hidden: HomeBlock[], half: HomeBlock[]): HomeView {
+    // Un preset no tiene medias anchuras: tocar la anchura ya es personalizar.
+    if (half.length > 0) return 'personalizada';
     for (const view of Object.keys(PRESETS) as HomePresetView[]) {
         const preset = PRESETS[view];
         if (sameBlocks(order, preset.order) && sameBlocks(
@@ -110,7 +117,7 @@ function viewFor(order: HomeBlock[], hidden: HomeBlock[]): HomeView {
     return 'personalizada';
 }
 
-function normalize(order: HomeBlock[], hidden: HomeBlock[]): HomeLayout {
+function normalize(order: HomeBlock[], hidden: HomeBlock[], half: HomeBlock[] = []): HomeLayout {
     const seen = new Set<HomeBlock>();
     const fullOrder = [...order, ...HOME_BLOCKS].filter((block) => {
         if (seen.has(block)) return false;
@@ -121,13 +128,18 @@ function normalize(order: HomeBlock[], hidden: HomeBlock[]): HomeLayout {
     // Nunca todo oculto: un Inicio vacío sin salida no es una vista.
     if (fullOrder.every((block) => hiddenSet.has(block))) hiddenSet.delete(fullOrder[0]);
     const normalizedHidden = fullOrder.filter((block) => hiddenSet.has(block));
-    return { view: viewFor(fullOrder, normalizedHidden), order: fullOrder, hidden: normalizedHidden };
+    const halfSet = new Set(half);
+    const normalizedHalf = fullOrder.filter((block) => halfSet.has(block));
+    return { view: viewFor(fullOrder, normalizedHidden, normalizedHalf), order: fullOrder, hidden: normalizedHidden, half: normalizedHalf };
 }
 
 export function serializeHomeLayout(layout: HomeLayout): string {
-    const normalized = normalize(layout.order, layout.hidden);
+    const normalized = normalize(layout.order, layout.hidden, layout.half);
     const codes = (blocks: HomeBlock[]) => blocks.map((block) => BLOCK_CODES[block]).join('');
-    return `v1:${normalized.view}:${codes(normalized.order)}:${codes(normalized.hidden)}`;
+    const base = `v1:${normalized.view}:${codes(normalized.order)}:${codes(normalized.hidden)}`;
+    // Sin medias anchuras la spec no cambia: las guardadas antes se releen
+    // igual y una vuelta atrás del código no pierde la preferencia.
+    return normalized.half && normalized.half.length > 0 ? `${base}:${codes(normalized.half)}` : base;
 }
 
 /**
@@ -140,7 +152,7 @@ export function serializeHomeLayout(layout: HomeLayout): string {
 export function parseHomeLayout(spec: unknown): HomeLayout | null {
     if (typeof spec !== 'string') return null;
     const parts = spec.trim().split(':');
-    if (parts.length !== 4 || parts[0] !== 'v1') return null;
+    if ((parts.length !== 4 && parts.length !== 5) || parts[0] !== 'v1') return null;
     if (!(HOME_VIEWS as readonly string[]).includes(parts[1])) return null;
     const decode = (codes: string): HomeBlock[] | null => {
         const blocks: HomeBlock[] = [];
@@ -153,8 +165,9 @@ export function parseHomeLayout(spec: unknown): HomeLayout | null {
     };
     const order = decode(parts[2]);
     const hidden = decode(parts[3]);
-    if (!order || !hidden || order.length === 0) return null;
-    const layout = normalize(order, hidden);
+    const half = parts.length === 5 ? decode(parts[4]) : [];
+    if (!order || !hidden || !half || order.length === 0) return null;
+    const layout = normalize(order, hidden, half);
     // La vista guardada manda si es un preset y coincide; si el usuario
     // tocó algo, normalize ya la resolvió (preset coincidente o
     // personalizada). Una spec manipulada no puede declarar «completa»
@@ -165,7 +178,8 @@ export function parseHomeLayout(spec: unknown): HomeLayout | null {
 export function isDefaultHomeLayout(layout: HomeLayout): boolean {
     return layout.view === DEFAULT_HOME_LAYOUT.view
         && sameBlocks(layout.order, DEFAULT_HOME_LAYOUT.order)
-        && sameBlocks(layout.hidden, DEFAULT_HOME_LAYOUT.hidden);
+        && sameBlocks(layout.hidden, DEFAULT_HOME_LAYOUT.hidden)
+        && (layout.half ?? []).length === 0;
 }
 
 export function visibleHomeBlocks(layout: HomeLayout): HomeBlock[] {
@@ -182,7 +196,7 @@ export function toggleHomeBlock(layout: HomeLayout, block: HomeBlock): HomeLayou
         if (visibleHomeBlocks(layout).length <= 1) return layout;
         hidden.add(block);
     }
-    return normalize(layout.order, [...hidden]);
+    return normalize(layout.order, [...hidden], layout.half);
 }
 
 /**
@@ -203,5 +217,18 @@ export function moveHomeBlock(layout: HomeLayout, block: HomeBlock, direction: -
     if (target < 0 || target >= layout.order.length) return layout;
     const order = [...layout.order];
     [order[index], order[target]] = [order[target], order[index]];
-    return normalize(order, layout.hidden);
+    return normalize(order, layout.hidden, layout.half);
+}
+
+/** ¿El bloque va a media anchura (widget) en pantallas grandes? */
+export function isHomeBlockHalfWidth(layout: HomeLayout, block: HomeBlock): boolean {
+    return (layout.half ?? []).includes(block);
+}
+
+/** Alterna un bloque entre anchura completa y media anchura. */
+export function toggleHomeBlockWidth(layout: HomeLayout, block: HomeBlock): HomeLayout {
+    const half = new Set(layout.half ?? []);
+    if (half.has(block)) half.delete(block);
+    else half.add(block);
+    return normalize(layout.order, layout.hidden, [...half]);
 }

@@ -1983,7 +1983,19 @@
     "summaryCagrRatio": "CAGR: not applicable to ratios or margins",
     "summaryCagrSign": "CAGR: not computed when the first or last year is ≤ 0",
     "summaryStats": "{years} fiscal years ({from}–{to}) · mean {mean}",
-    "summaryRange": "min {min} ({minYear}) · max {max} ({maxYear})"
+    "summaryRange": "min {min} ({minYear}) · max {max} ({maxYear})",
+    "overlay": {
+      "title": "Price vs fundamentals",
+      "baseNote": "Each series is 100 in its first fiscal year. The multiple is derived P/E (year-end close over diluted EPS). Tap a series to show or hide it.",
+      "price": "Price",
+      "revenue": "Revenue",
+      "fcf": "FCF",
+      "multiple": "Multiple (P/E)",
+      "cagr": "CAGR {from}–{to}: {pct}%/yr",
+      "ppChange": "{from}–{to}: {pp} pp",
+      "exportPng": "Export PNG",
+      "chartAria": "Annual chart of price, revenue, FCF, margin and multiple for {ticker}, rebased to 100"
+    }
   },
   "sectionLoadError": "Couldn't load {title}.",
   "companyPaper": {
@@ -2423,6 +2435,19 @@
     "marginCoherence": "Coherence: in {year} the implied FCF margin (FCF/revenue) is not ordered bear ≤ base ≤ bull; the computed values are shown, not reordered."
   },
   "thesisExport": {
+      "csv": "Download company CSV",
+      "excel": "Download company Excel",
+      "field": "Field",
+      "value": "Value",
+      "fieldTicker": "Ticker",
+      "fieldName": "Name",
+      "fieldSector": "Sector",
+      "fieldIndustry": "Industry",
+      "fieldExchange": "Exchange",
+      "fieldCurrency": "Currency",
+      "fieldThesisStatus": "Thesis status",
+      "fieldThesisVersion": "Thesis version",
+      "fieldRating": "Rating",
     "readDownload": "Read / Download",
     "read": "Read the thesis",
     "pdf": "Download PDF",

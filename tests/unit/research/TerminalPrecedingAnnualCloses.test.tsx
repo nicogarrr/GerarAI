@@ -46,7 +46,7 @@ describe('comparison with the three preceding SEC annual closes', () => {
   it('adds a separate comparison without changing the existing all-years mean', () => {
     render(<FinancialTerminalSection locale="es" periodicity="annual" terminal={terminal(rows)} years={4} />);
     expect(screen.getByTestId('terminal-annual-summary')).toHaveTextContent(/4 ejercicios.*media 355/);
-    expect(screen.getByTestId('terminal-preceding-annual-closes')).toHaveTextContent(/\(2024\): 520.*media de los tres cierres anteriores \(2021–2023\): 300/);
+    expect(screen.getByTestId('terminal-preceding-annual-closes')).toHaveTextContent(/FY \(último ejercicio\) 2024: 520.*3 ejercicios \(2021–2023\) · media 300/);
   });
 
   it('does not render an unsupported comparison in English or for another series', () => {

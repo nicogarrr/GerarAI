@@ -367,7 +367,15 @@
     "statusError": "Load error",
     "presetNeedsChannels": "The channels have to load first: Telegram couldn’t be read.",
     "presetNextStep": "One step to enable a channel: {blockers}",
-    "serverAdminHint": "No channel can be enabled from your account: the server has no delivery configured. Only the administrator can set up a channel; until then, alerts are only recorded in the app."
+    "serverAdminHint": "No channel can be enabled from your account: the server has no delivery configured. Only the administrator can set up a channel; until then, alerts are only recorded in the app.",
+    "testTitle": "Check it arrives:",
+    "testButton": "Test {channel}",
+    "testSending": "Sending test…",
+    "testDelivered": "Test delivered via {channel}.",
+    "testNotConfigured": "{channel} is not configured on the server: nothing was sent.",
+    "testSkipped": "No verified own destination for {channel}: nothing was sent.",
+    "testCooldown": "A test via {channel} was sent recently; wait before repeating it.",
+    "testFailed": "The test via {channel} could not be delivered."
   },
   "view": {
     "total": "{total} rules",

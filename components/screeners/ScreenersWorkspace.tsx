@@ -30,11 +30,9 @@ import BackendOffline from '@/components/system/BackendOffline';
 import { BackendOfflineRetryScope } from '@/components/system/BackendOfflineAutoRetry';
 import { OverflowScrollRegion } from '@/components/ui/overflow-scroll-region';
 import { SubmitButton } from '@/components/screeners/SubmitButton';
-import ExportCsvButton from '@/components/ui/ExportCsvButton';
-import { toCsvTable } from '@/lib/export/download-csv';
+import { ExportTableButtons } from '@/components/ui/ExportCsvButton';
 import { SaveFilterForm } from '@/components/screeners/SaveFilterForm';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
-import SavedViewsBar from '@/components/share/SavedViewsBar';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getErrorMessage } from '@/lib/types/errors';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
@@ -81,8 +79,7 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   // visible (vivo A12: 425 resultados obligaban a paginar 17 paginas de
   // 25). Se construye en el servidor con los mismos formateadores que la
   // tabla, asi que el CSV dice lo mismo que la pantalla.
-  const csv = toCsvTable(
-    [
+  const exportHeaders = [
       t('screener.screens.colCompany'),
       t('screener.screens.colMatch'),
       t('screener.screens.colRanking'),
@@ -92,8 +89,8 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
       t('screener.screens.colLatest'),
       t('screener.screens.colOldest'),
       t('screener.screens.colMissing'),
-    ],
-    matchedRows.map((row) => [
+  ];
+  const exportRows = matchedRows.map((row) => [
       `${row.ticker} — ${row.name}`,
       row.criteria.map((criterion) => `${screenCriterionMetricLabel(criterion.left, fmt.locale)} ${formatScreenCriterionValue(criterion.left_value, criterion.left, fmt.locale, criterion.left_unit)} ${formatScreenOperator(criterion.operator)} ${formatScreenCriterionRight(criterion.right, criterion.left, fmt.locale)}${criterion.extraordinary ? ` · ${t('screener.extraordinaryValue')}` : ''}`).join(' | '),
       formatScreenRank(row.rank_value, result.ranking_formula, fmt.locale),
@@ -105,11 +102,10 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
       // frescura exportada era solo la del criterio más reciente.
       row.oldest_data_at ? formatDate(row.oldest_data_at) : NA,
       row.missing_fields.length ? screenMissingFieldsLabel(row.missing_fields, fmt.locale) : NA,
-    ]),
-  );
+  ]);
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportCsvButton csv={csv} filename="screener-results.csv" label={t('screener.screens.exportCsv')} /></div> : null}</div>
+      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportTableButtons title={t('screener.screens.resultsTitle')} headers={exportHeaders} rows={exportRows} filename="screener-results" labels={{ csv: t('screener.screens.exportCsv'), excel: t('screener.screens.exportExcel'), pdf: t('screener.screens.exportPdf') }} /></div> : null}</div>
       <p className="mb-3 max-w-prose text-sm text-gray-400">{t('screener.screens.scoreExplain')}</p>
       {matchedRows.length > 0 ? (
         <div className="mb-3">
@@ -349,7 +345,7 @@ async function WorkspaceSections({ query, operator, incompleteRun, metricsPromis
         <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 font-semibold text-gray-100"><Calculator aria-hidden="true" className="h-5 w-5 text-teal-300" />{t('screener.screens.customMetric')}<ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 text-gray-500" /></summary>
         <div className="mt-4">
           <MutationForm aria-label={t('screener.screens.metricFormAria')} action={createCustomMetricResult} resetOnSuccess successMessage={t('screener.screens.metricSaved')}>
-            <CustomMetricFields />
+            <CustomMetricFields availableMetrics={metricCoverage ?? undefined} customMetrics={metrics} />
             <Button className="mt-4" type="submit">{t('screener.screens.saveMetric')}</Button>
           </MutationForm>
         </div>
@@ -409,7 +405,6 @@ export async function ScreenersWorkspace({ searchParams }: { searchParams: Promi
           filtro en la URL la pestaña activa se queda en «Explorar»
           Sin filtro, la deduce la ruta. */}
       <ScreenerTabs active={attemptedRun || isPrefill || duplicateFilter ? 'explorar' : 'filtros'} />
-      <SavedViewsBar scope="screener" />
       <header className="border-b border-gray-800 pb-5"><p className="text-sm font-semibold uppercase text-teal-300">{t('screener.screens.eyebrow')}</p><h1 className="mt-1 text-3xl font-bold text-gray-100">{t('nav.screeners')}</h1></header>
 
       <section aria-labelledby="screener-presets-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">

@@ -14,6 +14,7 @@ import AccountStatusNotice from "@/components/auth/AccountStatusNotice";
 import {pendingStateFromSignInCode, type PendingAccountState} from "@/lib/auth/pending-account";
 import SocialSignInButtons from "@/components/auth/SocialSignInButtons";
 import type { OAuthProviderId } from "@/lib/auth/oauth-providers";
+import { peekSignupIntent, signUpHrefFor, signupIntentFromParams } from "@/lib/auth/signup-intent";
 
 type Props = {
     /** Solo se muestra el enlace de recuperación si el despliegue puede enviar correo. */
@@ -30,6 +31,17 @@ type Props = {
 const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirectTo = '/inicio', oauthProviders = [], oauthError }: Props) => {
     const t = useT();
     const router = useRouter()
+    // Primer login tras un alta pendiente: aplicar la intención guardada
+    // (destino + pregunta como borrador) una sola vez, salvo que el login
+    // ya traiga un destino explícito en ?next=.
+    const goAfterSignIn = () => {
+        // Solo se mira el destino; la pregunta la consume el Cerebro al
+        // llegar a esa ruta (peek/take en GlobalBrain), una sola vez.
+        const intent = redirectTo === '/inicio' ? peekSignupIntent() : null;
+        const destination = intent?.next ?? redirectTo;
+        router.push(destination);
+        router.refresh();
+    };
     const [twoFactorRequired, setTwoFactorRequired] = useState(false);
     const [accountNotice, setAccountNotice] = useState<PendingAccountState | null>(null);
     const [pendingCredentials, setPendingCredentials] = useState<{ email: string; password: string } | null>(null);
@@ -62,8 +74,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
         try {
             const result = await signInWithEmail(data);
             if (result.success) {
-                router.push(redirectTo);
-                router.refresh();
+                goAfterSignIn();
                 return;
             }
             if (result.twoFactorRequired) {
@@ -96,8 +107,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 totpCode,
             });
             if (result.success) {
-                router.push(redirectTo);
-                router.refresh();
+                goAfterSignIn();
                 return;
             }
             failWith(t('auth.twoFactor.failedTitle'), result.error ?? t('auth.twoFactor.invalidCode'), 'totpCode');
@@ -231,7 +241,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                     {isSubmitting ? t('auth.signIn.submitting') : t('auth.signIn.submit')}
                 </Button>
 
-                <FooterLink text={t('auth.signIn.noAccount')} linkText={publicSignUpOpen ? t('auth.signIn.createAccount') : t('auth.signIn.requestAccess')} href="/sign-up" />
+                <FooterLink text={t('auth.signIn.noAccount')} linkText={publicSignUpOpen ? t('auth.signIn.createAccount') : t('auth.signIn.requestAccess')} href={signUpHrefFor(signupIntentFromParams({ next: redirectTo }))} />
             </form>
         </React.Fragment>
     );

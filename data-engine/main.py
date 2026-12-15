@@ -526,6 +526,14 @@ from app.api.routes.mcp_readonly import router as mcp_readonly_router  # noqa: E
 
 app.include_router(mcp_readonly_router)
 
+# API publica v1 (claves por usuario, solo lectura): fuera de
+# private_dependencies como MCP/Asistenta; su auth es la clave Bearer del
+# usuario con scopes y limite por clave/IP (app/services/public_api.py).
+# La gestion de claves si va dentro del router privado (/settings/api-keys).
+from app.api.routes.public_api import public_router as public_api_router  # noqa: E402
+
+app.include_router(public_api_router)
+
 # Feed ICS publico (token en la URL, sin identidad firmada): fuera de
 # private_dependencies, con limite por IP. Las rutas /api/calendar/feed
 # GET/POST/DELETE siguen autenticadas dentro de research_api_router.

@@ -280,5 +280,20 @@
       "published": "Publicada",
       "pendingReview": "Pendiente de revisión"
     }
+  },
+  "blockActions": {
+    "api": "API",
+    "apiHint": "Copiar el curl de este bloque en la API pública",
+    "sheets": "Sheets",
+    "sheetsHint": "Copiar para pegar en Google Sheets o Excel",
+    "csv": "CSV",
+    "llm": "Copiar para LLM",
+    "llmHint": "Copiar en Markdown con fuente y fecha",
+    "json": "JSON",
+    "jsonHint": "Copiar en JSON con fuente y fecha",
+    "copied": "Copiado",
+    "copyFailed": "No se pudo copiar",
+    "metric": "Métrica",
+    "value": "Valor"
   }
 }

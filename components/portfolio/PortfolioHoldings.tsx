@@ -32,6 +32,7 @@ import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
 import ExportActivitiesButton from '@/components/portfolio/ExportActivitiesButton';
+import { ExportTableButtons } from '@/components/ui/ExportCsvButton';
 import { cn } from '@/lib/utils';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import { lazyToast as toast } from '@/lib/lazy-toast';
@@ -731,6 +732,15 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
         <ImportIBKRButton userId={userId} />
         <ImportBrokerButton />
         <ExportActivitiesButton />
+        {/* Posiciones tal como se ven: CSV/Excel/PDF sin pasar por /export.
+            Los null quedan vacíos, nunca un 0 inventado. */}
+        <ExportTableButtons
+          title={ti('portfolio.holdings.title')}
+          filename="cartera-posiciones"
+          labels={{ csv: ti('portfolio.holdings.exportCsv'), excel: ti('portfolio.holdings.exportExcel'), pdf: ti('portfolio.holdings.exportPdf') }}
+          headers={[ti('portfolio.holdings.colSymbol'), ti('portfolio.holdings.colName'), ti('portfolio.holdings.colQuantity'), ti('portfolio.holdings.colAverage'), ti('portfolio.holdings.colCurrent'), ti('portfolio.holdings.colValue'), ti('portfolio.holdings.colGain'), ti('portfolio.holdings.colGainPercent'), ti('portfolio.holdings.colCurrency'), ti('portfolio.holdings.colBaseCurrency'), ti('portfolio.holdings.colSince')]}
+          rows={openHoldings.map((holding) => [holding.symbol, holding.name ?? null, holding.quantity, holding.avgPrice, holding.currentPrice, holding.value, holding.gain, holding.gainPercent, holding.nativeCurrency, holding.baseCurrency, holding.firstBuyDate])}
+        />
         <ImportImageButton />
         <Button
           variant="outline"

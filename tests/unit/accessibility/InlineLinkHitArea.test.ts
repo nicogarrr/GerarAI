@@ -58,7 +58,9 @@ describe('zona táctil de enlaces inline', () => {
         // documentado antes:-inset-3.5 (48/44 px efectivos sin tocar el
         // layout, mismo de NewsHeadline/ThemeFlow). Vecinos no interactivos
         // (nombre, % cambio, fecha), no hay solape de objetivos.
-        for (const path of ['components/discover/DiscoverMarketBlock.tsx', 'components/discover/DiscoverIdeasBlock.tsx', 'components/discover/DiscoverWeekBlock.tsx']) {
+        // El enlace de los movers vive en la hoja cliente MoverName (el
+        // bloque lo compone, sin cambiar el patrón táctil).
+        for (const path of ['components/discover/MoverName.tsx', 'components/discover/DiscoverIdeasBlock.tsx', 'components/discover/DiscoverWeekBlock.tsx']) {
             const s = src(path);
             expect(s, path).toMatch(/relative text-(?:sm|base) font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3\.5 before:content-\[''\]/);
             expect(s, path).not.toMatch(/<Link className="text-(?:sm|base) font-semibold text-teal-300 hover:text-teal-200"/);

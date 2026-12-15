@@ -75,6 +75,10 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
         ...legalLinks,
         { href: '/cookies', label: t('landing.nav.cookies') },
         { href: '/estado', label: t('landing.nav.status') },
+        // Etiquetas neutras de idioma a propósito: «English» y «Demo» se
+        // entienden en es y en en sin clave i18n nueva.
+        { href: '/en', label: 'English' },
+        { href: '/demo', label: 'Demo' },
     ];
 
     const signUpOpen = isPublicSignUpOpen() && !signedIn;

@@ -7,6 +7,7 @@ import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { getMarketMoversResult, type MarketMover } from '@/lib/actions/market.actions';
 import { changeToneClass } from '@/lib/format';
 import { DiscoverPending } from './DiscoverPending';
+import { MoverName } from './MoverName';
 import { getFormat, getT } from '@/lib/i18n/server';
 
 function MoverList({
@@ -25,14 +26,9 @@ function MoverList({
         <ul className="mt-2 divide-y divide-gray-700/40">
             {rows.map((row) => (
                 <li key={row.ticker} className="flex items-center justify-between gap-3 py-2">
-                    <div className="min-w-0">
-                        <Link className="relative text-base font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${encodeURIComponent(row.ticker)}`}>
-                            {row.ticker}
-                        </Link>
-                        {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
-                            <p className="truncate text-sm text-gray-400" title={row.name}>{row.name}</p>
-                        ) : null}
-                    </div>
+                    {/* Hoja cliente: en Simple destaca el nombre de la empresa;
+                        en el servidor la fila no cambia ni espera lecturas. */}
+                    <MoverName name={row.name ?? null} ticker={row.ticker} />
                     <span className={`shrink-0 font-mono text-lg font-bold tabular-nums ${changeToneClass(row.change_pct)}`}>
                         {row.change_pct === null
                             ? fmt.na
