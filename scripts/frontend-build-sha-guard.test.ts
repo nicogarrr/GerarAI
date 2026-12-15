@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
@@ -12,6 +13,38 @@ const nextConfig = readFileSync('next.config.ts', 'utf8');
 
 test('next.config.ts lee APP_BUILD_SHA para el build del front', () => {
   assert.match(nextConfig, /APP_BUILD_SHA/);
+});
+
+const oracleSha = '1122334455667788990011223344556677889900';
+const vercelSha = '9988776655443322110099887766554433221100';
+
+function bakedBuildSha(vercel: string | undefined, oracle: string | undefined): string {
+  const env = { ...process.env };
+  delete env.VERCEL_GIT_COMMIT_SHA;
+  delete env.APP_BUILD_SHA;
+  if (vercel !== undefined) env.VERCEL_GIT_COMMIT_SHA = vercel;
+  if (oracle !== undefined) env.APP_BUILD_SHA = oracle;
+  const config = spawnSync(process.execPath, ['--input-type=module', '-e',
+    "import config from './next.config.ts'; process.stdout.write(config.env.NEXT_PUBLIC_BUILD_SHA);"],
+    { env, encoding: 'utf8' });
+  assert.equal(config.status, 0, config.stderr);
+  return config.stdout;
+}
+
+test('el SHA válido de Vercel conserva prioridad sobre el de Oracle', () => {
+  assert.equal(bakedBuildSha(vercelSha, oracleSha), vercelSha);
+});
+
+test('un SHA de Vercel vacío o inválido no oculta el SHA válido de Oracle', () => {
+  for (const invalid of ['', ' ', 'not-a-commit', `${vercelSha}0`]) {
+    assert.equal(bakedBuildSha(invalid, oracleSha), oracleSha, JSON.stringify(invalid));
+  }
+});
+
+test('sin un SHA válido de 40 caracteres, no se publica un build inventado', () => {
+  assert.equal(bakedBuildSha(undefined, undefined), '');
+  assert.equal(bakedBuildSha(undefined, `${oracleSha}0`), '');
+  assert.equal(bakedBuildSha('bad', '11223344'), '');
 });
 
 test('el Dockerfile declara ARG APP_BUILD_SHA y lo exporta antes de npm run build', () => {
