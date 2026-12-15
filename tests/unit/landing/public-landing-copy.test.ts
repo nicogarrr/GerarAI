@@ -74,4 +74,48 @@ describe('copy de acceso de la landing', () => {
         expect(ejemplo).toContain('<details');
         expect(ejemplo).not.toContain('text-[11px]');
     });
+
+    it('novedades: comunidad, cartera pública, niveles, Gemini, API/MCP/CLI y demo, con límites honestos', () => {
+        const esNew = JSON.stringify(es.whatsNew);
+        const enNew = JSON.stringify(en.whatsNew);
+        // Comunidad de tesis: pago preparado sin cobros, adopción, copia, social.
+        expect(es.whatsNew.features.community.body).toMatch(/privada, pública o de pago/);
+        expect(es.whatsNew.features.community.body).toMatch(/todavía sin cobros/);
+        expect(es.whatsNew.features.community.body).toMatch(/Adopta tesis/);
+        expect(es.whatsNew.features.community.body).toMatch(/copia propia, comenta, marca «me gusta» y sigue/);
+        expect(en.whatsNew.features.community.body).toMatch(/no charges yet/);
+        // Cartera pública opt-in: solo pesos, nunca importes, apagada por defecto.
+        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/solo el peso/);
+        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/nunca los importes/);
+        expect(es.whatsNew.features.publicPortfolio.body).toMatch(/desactivada por defecto/);
+        // Niveles y letra.
+        expect(es.whatsNew.features.levels.body).toMatch(/Simple, Intermedio o Experto/);
+        expect(es.whatsNew.features.levels.body).toMatch(/tamaño de letra/);
+        // Cerebro con Gemini y dominio.
+        expect(esNew).toMatch(/Gemini/);
+        expect(esNew).toMatch(/gerarai\.es/);
+        expect(enNew).toMatch(/Gemini/);
+        // API/MCP/CLI: 36 herramientas y CLI aún no en npm.
+        expect(es.whatsNew.features.developers.body).toMatch(/36 herramientas/);
+        expect(es.whatsNew.features.developers.body).toMatch(/todavía no está en npm/);
+        expect(en.whatsNew.features.developers.body).toMatch(/36 tools/);
+        expect(en.whatsNew.features.developers.body).toMatch(/not on npm yet/);
+        // Demo pública enlazada desde el hero y desde novedades.
+        expect(es.hero.ctaDemo).toBe('Ver la demo pública');
+        expect(en.hero.ctaDemo).toBe('See the public demo');
+        const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
+        expect(landing).toContain('id="landing-whats-new"');
+        expect(landing).toContain("href: '/developers'");
+        expect(landing).toContain("href: '/demo'");
+        // Alertas: sin prometer canal externo.
+        expect(es.product.features.alerts.body).toMatch(/canal externo de alertas aún no está configurado/);
+        expect(es.product.features.alerts.body).not.toMatch(/por email/);
+        expect(en.product.features.alerts.body).toMatch(/no external alert channel is configured yet/);
+        // La página /en dice lo mismo.
+        const enPage = readFileSync('app/(public)/en/page.tsx', 'utf8');
+        expect(enPage).toContain('36 tools');
+        expect(enPage).toContain('not on npm yet');
+        expect(enPage).toContain('no charges yet');
+        expect(enPage).toContain('Gemini');
+    });
 });
