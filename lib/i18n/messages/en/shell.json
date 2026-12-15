@@ -50,5 +50,25 @@
     "description": "GerarAI turns evidence, company-specific models and historical memory into traceable fundamental theses.",
     "shareDescription": "Evidence, models and historical memory turned into traceable fundamental theses.",
     "keywordFundamental": "fundamental analysis"
+  },
+  "accessibility": {
+    "title": "Reading and buttons",
+    "description": "Text size, contrast, motion and larger buttons. Applies immediately and is saved on this device.",
+    "textSize": "Text size",
+    "textSizeHint": "Makes all text in the app larger.",
+    "textNormal": "Normal",
+    "textLarge": "Large",
+    "textXlarge": "Extra large",
+    "contrast": "Contrast",
+    "contrastHint": "“More contrast” brightens secondary text and strengthens borders.",
+    "auto": "Match device",
+    "contrastMore": "More contrast",
+    "motion": "Motion",
+    "motionHint": "“Reduced” stops animations and smooth scrolling.",
+    "motionReduced": "Reduced",
+    "touch": "Button size",
+    "touchHint": "“Comfortable” makes buttons and tabs taller and more spaced out, easier to tap.",
+    "touchNormal": "Normal",
+    "touchComfortable": "Comfortable"
   }
 }
