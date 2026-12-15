@@ -20,7 +20,7 @@
     "insiderActivity": "Actividad insider reciente",
     "evidence": "Evidencia",
     "discoveryMeta": "Hipótesis del {date} · última señal del tema:",
-    "staleHypothesis": "Hipótesis antigua frente a la última señal: revísala antes de usarla",
+    "staleHypothesis": "Hipótesis de hace {days} días: revísala antes de usarla, no es una lectura actual",
     "summary": "{detected} de {total} temas con escasez detectada",
     "signalsAria": "Señales de escasez",
     "candidates": "Candidatos inferidos",
@@ -38,7 +38,8 @@
     "pagerAria": "Paginar candidatos",
     "prev": "Anterior",
     "next": "Siguiente",
-    "page": "Página {page}"
+    "page": "Página {page}",
+    "staleSignal": "Última señal hace {days} días: escasez sin confirmar recientemente"
   },
   "themeNames": {
     "semiconductors": "Semiconductores",
