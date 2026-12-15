@@ -116,6 +116,10 @@ def latest_public_signals(
         # contra hoy. Un registro roto no tumba la página ni inventa un cambio.
         previous = (snapshot_at(rows[1].payload, scan_day=rows[1].scan_date, as_of=rows[1].scan_date)
                     if len(rows) > 1 else None)
+        # price_date original aunque snapshot_at lo declare stale (su
+        # payload recortado lo pierde): la cobertura debe fechar el hueco.
+        raw_price_date = current.payload.get('price_date') if isinstance(current.payload, dict) else None
         result.append({'company_id': company_id, 'scan_date': current.scan_date.isoformat(),
+                       'price_date': raw_price_date if isinstance(raw_price_date, str) else None,
                        'payload': payload, 'change': signal_change(payload, previous)})
     return result
