@@ -15,24 +15,27 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { CATEGORY_KEYS, categoryNeutralNote, CATEGORY_NEUTRAL_CAUSE } from '../components/proPicks/category-display.ts';
+import { CATEGORY_KEYS, categoryNeutralNote, CATEGORY_CAUSE_KEYS } from '../components/proPicks/category-display.ts';
 // @ts-expect-error TS5097: idem.
 import { SCORE_NEUTRAL_FACT_FLAGS, MIN_SCORE_COVERAGE_RATIO } from '../lib/utils/propicksValidation.ts';
 
 import type { TranslateFn } from '../lib/i18n/translate';
 
-const props = JSON.parse(readFileSync('lib/i18n/messages/es/propicks.json', 'utf8')).content as Record<string, string>;
-const t: TranslateFn = (key, vars) => props[key.split('.').at(-1) ?? ''].replace(/\{(\w+)\}/g, (_, token: string) => String(vars?.[token] ?? ''));
+const dict = JSON.parse(readFileSync('lib/i18n/messages/es/propicks.json', 'utf8'));
+const t: TranslateFn = (key, vars) => {
+  const value = key.split('.').slice(1).reduce((node: unknown, part) => (node as Record<string, unknown>)?.[part], dict) as string;
+  return value.replace(/\{(\w+)\}/g, (_, token: string) => String(vars?.[token] ?? ''));
+};
 
 const cards = readFileSync('components/proPicks/EnhancedProPicksContent.tsx', 'utf8');
 
 describe('copy de cobertura de la selección visible', () => {
   it('sin picks no se afirma nada', () => {
-    assert.equal(categoryNeutralNote({}, 0, 'es', t), null);
+    assert.equal(categoryNeutralNote({}, 0, t), null);
   });
 
   it('solo con cobertura completa se afirman las seis categorías', () => {
-    const note = categoryNeutralNote({}, 12, 'es', t);
+    const note = categoryNeutralNote({}, 12, t);
     assert.ok(note);
     assert.equal(note.marker, '✓');
     assert.deepEqual(note.missingKeys, []);
@@ -40,7 +43,7 @@ describe('copy de cobertura de la selección visible', () => {
   });
 
   it('cuenta faltantes por categoría y distingue entradas ausentes de un 50 medido', () => {
-    const note = categoryNeutralNote({ value: 4, momentum: 20 }, 20, 'es', t);
+    const note = categoryNeutralNote({ value: 4, momentum: 20 }, 20, t);
     assert.ok(note);
     assert.equal(note.marker, '~');
     assert.deepEqual(note.missingKeys, ['value', 'momentum']);
@@ -53,9 +56,9 @@ describe('copy de cobertura de la selección visible', () => {
   it('las seis causas son las métricas que el embudo lee de verdad', () => {
     assert.equal(CATEGORY_KEYS.length, 6);
     for (const key of CATEGORY_KEYS) {
-      assert.ok(CATEGORY_NEUTRAL_CAUSE[key].length > 0, `${key} sin causa declarada`);
+      assert.ok(t(CATEGORY_CAUSE_KEYS[key]).length > 0, `${key} sin causa declarada`);
     }
-    assert.match(categoryNeutralNote({ debtLiquidity: 5 }, 5, 'es', t)?.text ?? '', /no aplica a bancos/);
+    assert.match(categoryNeutralNote({ debtLiquidity: 5 }, 5, t)?.text ?? '', /no aplica a bancos/);
   });
 
   it('los flags sin-datos del score coinciden con los de la tarjeta y el mínimo es 60 %', () => {
@@ -72,7 +75,7 @@ describe('copy de cobertura de la selección visible', () => {
 
   it('la línea medida deriva la cobertura de los marcadores de las tarjetas', () => {
     assert.match(cards, /picks\.filter\(\(pick\) => categoryDisplay\(pick, key\)\.kind === 'neutral'\)\.length/);
-    assert.match(cards, /categoryNeutralNote\(missingByCategory, picks\.length, locale, t\)/);
+    assert.match(cards, /categoryNeutralNote\(missingByCategory, picks\.length, t\)/);
     assert.match(cards, /\{neutralNote\.marker\} \{neutralNote\.text\}/);
   });
 });
