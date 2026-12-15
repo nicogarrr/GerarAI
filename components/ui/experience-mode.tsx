@@ -1,11 +1,10 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
+import Link from 'next/link';
 
-import {
-  DEFAULT_EXPERIENCE_MODE,
-  type ExperienceMode,
-} from '@/lib/ui/experience-mode';
+import { useT } from '@/lib/i18n/client';
+import type { ExperienceMode } from '@/lib/ui/experience-mode';
 
 /**
  * Nivel de detalle en cliente (Simple/Intermedio/Experto). Lo monta el
@@ -13,9 +12,10 @@ import {
  * cookie de este navegador), así el primer render ya es el del nivel
  * elegido (sin parpadeo ni salto de contenido). Fuera del layout
  * (páginas públicas, tests) el defecto es «avanzado» (Experto), el
- * comportamiento histórico de la app.
+ * comportamiento histórico de la app; dentro, el layout resuelve
+ * cuenta > cookie > Simple y ese es el nivel que se ve y se marca.
  */
-const ExperienceModeContext = createContext<ExperienceMode>(DEFAULT_EXPERIENCE_MODE);
+const ExperienceModeContext = createContext<ExperienceMode>('avanzado');
 
 export function ExperienceModeProvider({
   mode,
@@ -122,4 +122,26 @@ export function NextStep({
   const mode = useExperienceMode();
   if (mode === 'avanzado') return null;
   return <p className={className}>{children}</p>;
+}
+
+/**
+ * Acceso visible al nivel desde la propia pantalla (Inicio, ficha):
+ * dice el nivel efectivo y lleva a Ajustes > Perfil, donde el selector
+ * lo muestra marcado. Objetivo táctil de 44 px.
+ */
+export function ExperienceLevelLink({ className = '' }: { className?: string }) {
+  const mode = useExperienceMode();
+  const t = useT();
+  return (
+    <Link
+      href="/settings/perfil#nivel"
+      data-testid="experience-level-link"
+      data-experience-mode={mode}
+      aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`}
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200 ${className}`}
+    >
+      <span className="text-gray-500">{t('settings.experience.title')}</span>
+      <span className="font-semibold text-teal-200">{t(`settings.experience.options.${mode}`)}</span>
+    </Link>
+  );
 }
