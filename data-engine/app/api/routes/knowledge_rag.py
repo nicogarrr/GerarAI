@@ -94,9 +94,17 @@ def _source(row: KnowledgeRagSource) -> dict:
     }
 
 
+def _require_tenant_id(db: Session) -> int:
+    tenant_id = db.info.get("tenant_id")
+    if type(tenant_id) is not int or tenant_id <= 0:
+        raise HTTPException(status_code=401, detail="Se requiere una sesión con tenant")
+    return tenant_id
+
+
 @router.get("/sources")
 def list_sources(db: Session = Depends(get_db)) -> list[dict]:
     _enabled()
+    _require_tenant_id(db)
     rows = db.scalars(select(KnowledgeRagSource).order_by(KnowledgeRagSource.id.desc()).limit(200))
     return [_source(r) for r in rows]
 
@@ -104,6 +112,7 @@ def list_sources(db: Session = Depends(get_db)) -> list[dict]:
 @router.get("/sources/{source_id}")
 def get_source(source_id: int, db: Session = Depends(get_db)) -> dict:
     _enabled()
+    _require_tenant_id(db)
     row = db.get(KnowledgeRagSource, source_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Source not found")
@@ -195,7 +204,7 @@ def _dispatch(db: Session, source: KnowledgeRagSource) -> KnowledgeRagSource:
 @router.post("/query")
 async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
     settings = _enabled()
-    tenant_id = db.info.get("tenant_id")
+    tenant_id = _require_tenant_id(db)
     tenant_info = dict(db.info)
     worker_bind = db.get_bind()
     db.rollback()  # libera la conexion (lookup de tenant de get_db) antes de embeddings/Qdrant
