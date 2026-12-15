@@ -134,5 +134,14 @@ def availability(feature: Feature, settings=None):
             # función diverge según cuándo se fijó cada breaker.
             seconds = max(seconds, _global_quota_wait_seconds())
         return {**result, 'state': 'paused', 'reason': reason, 'retry_after_seconds': seconds}
+    quota_open = [s for s in open_states if s[1] in ('quota', 'payment')]
+    if quota_open:
+        # Degradado por cuota con respaldo: el motivo y la espera viajan
+        # igual que en pausa. Sin esto el panel solo decía «degradado»
+        # genérico y no avisaba de la cuota agotada ni de su renovación
+        # (el endpoint adjunta resets_at sobre este estado).
+        seconds = max(max(s[0] for s in quota_open), _global_quota_wait_seconds())
+        return {**result, 'state': 'degraded', 'can_start': True,
+                'reason': quota_open[0][1], 'retry_after_seconds': seconds}
     return {**result, 'state': 'degraded' if open_states else 'unverified',
             'can_start': True, 'reason': 'fallback' if open_states else 'not_probed'}
