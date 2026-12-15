@@ -1,5 +1,6 @@
 import Link from 'next/link';
 
+import { ABSENCE_TOKEN } from '@/lib/absence';
 import { changeToneClass } from '@/lib/format';
 import type { Formatters } from '@/lib/format';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -102,7 +103,7 @@ export function MarketSnapshotGrid({
                                     </span>
                                 </p>
                             ) : (
-                                <p className="mt-0.5 text-[15px] font-semibold text-gray-500 tabular-nums">{fmt.na}</p>
+                                <p className="mt-0.5 text-[15px] font-semibold text-gray-500 tabular-nums"><span aria-hidden="true">{ABSENCE_TOKEN}</span><span className="sr-only">{fmt.na}</span></p>
                             )}
                             {quoteTime ? (
                                 <p className="mt-0.5 wrap-anywhere text-xs tabular-nums text-gray-500" data-testid="market-row-freshness">
