@@ -13,7 +13,11 @@
  *  - R3 (números mostrados): currentPrice/targetPrice/upsidePotential son
  *    coherentes con `facts` (upside = (target-price)/price*100 ± 0.5).
  *  - R4 (score): el score general reproduce la fórmula documentada en
- *    SCORING_WEIGHTS con tolerancia ±1 (redondeo).
+ *    SCORING_WEIGHTS con tolerancia ±1 (redondeo). CRITERIO ÚNICO de datos
+ *    ausentes (mismo que el embudo backend): la categoría sin datos NO vale
+ *    50 neutro; se excluye y los pesos se renormalizan sobre las categorías
+ *    con datos, declarando la cobertura. Por debajo del mínimo de cobertura
+ *    el score no es comparable y debe declararse insuficiente en facts.
  *  - R5 (overlays): cada overlay externo vuelca su valor en `facts` como
  *    `ov_<metric>` (mismo valor ±0.51) y su `detail` contiene el valor,
  *    para que lo mostrado sea verificable.
@@ -28,6 +32,77 @@ export const PROPICKS_SCORING_WEIGHTS = {
     momentum: 0.10,
     debtLiquidity: 0.15,
 } as const;
+
+export type ScoreCategoryKey = keyof typeof PROPICKS_SCORING_WEIGHTS;
+
+/**
+ * Cobertura mínima (fracción del peso total con datos) para que un score
+ * renormalizado sea comparable con uno de cobertura completa. Mismo umbral
+ * que el embudo backend (MIN_SCORE_COVERAGE_RATIO en
+ * propicks_funnel_service.py): por debajo, el score se declara insuficiente
+ * y no sostiene confianza ni ranking comparable.
+ */
+export const MIN_SCORE_COVERAGE_RATIO = 0.6;
+
+/**
+ * Flags en `facts` que marcan una categoría sin datos (espejo de
+ * NEUTRAL_FACT_FLAGS en lib/propicks/category-display.ts; el guard
+ * propicks-category-neutral-copy-guard exige que coincidan). La categoría
+ * marcada se muestra n/d y queda FUERA del score general: su 50 interno es
+ * solo un placeholder de forma, nunca un dato ni un neutro que puntúe.
+ */
+export const SCORE_NEUTRAL_FACT_FLAGS: Record<ScoreCategoryKey, string[]> = {
+    value: ['valoracion_neutral_sin_datos'],
+    growth: ['crecimiento_neutral_sin_datos'],
+    profitability: ['moat_neutral_sin_datos'],
+    cashFlow: ['fcf_neutral_sin_datos'],
+    momentum: ['momentum_neutral_sin_datos'],
+    debtLiquidity: ['deuda_neutral_sin_datos', 'deuda_neutral_banco'],
+};
+
+/** Categorías sin datos según los flags declarados en facts. */
+export function missingScoreCategories(
+    facts: Record<string, number | string>,
+): ScoreCategoryKey[] {
+    return (Object.keys(PROPICKS_SCORING_WEIGHTS) as ScoreCategoryKey[])
+        .filter((key) => SCORE_NEUTRAL_FACT_FLAGS[key].some((flag) => facts[flag] === 'si'));
+}
+
+export interface RenormalizedScore {
+    /** Score 0-100 renormalizado; 0 si ninguna categoría tiene datos. */
+    score: number;
+    /** Fracción del peso total cubierta por categorías con datos (0-1). */
+    coveredWeight: number;
+    /** coveredWeight >= MIN_SCORE_COVERAGE_RATIO. */
+    sufficient: boolean;
+    presentCategories: ScoreCategoryKey[];
+    missingCategories: ScoreCategoryKey[];
+}
+
+/**
+ * Score general con el criterio único: renormalizar los pesos sobre las
+ * categorías con datos (nunca imputar 50 a la ausente, que premiaría a una
+ * empresa floja y castigaría a una buena según el resto, inventando un dato).
+ */
+export function renormalizedCategoryScore(
+    categoryScores: Record<ScoreCategoryKey, number>,
+    missingCategories: readonly ScoreCategoryKey[],
+): RenormalizedScore {
+    const missing = new Set(missingCategories);
+    const keys = Object.keys(PROPICKS_SCORING_WEIGHTS) as ScoreCategoryKey[];
+    const presentCategories = keys.filter((key) => !missing.has(key));
+    const coveredWeight = presentCategories
+        .reduce((sum, key) => sum + PROPICKS_SCORING_WEIGHTS[key], 0);
+    const weighted = presentCategories
+        .reduce((sum, key) => sum + categoryScores[key] * PROPICKS_SCORING_WEIGHTS[key], 0);
+    return {
+        score: coveredWeight > 0 ? Math.round(weighted / coveredWeight) : 0,
+        coveredWeight: Math.round(coveredWeight * 1000) / 1000,
+        sufficient: coveredWeight >= MIN_SCORE_COVERAGE_RATIO,
+        presentCategories,
+        missingCategories: keys.filter((key) => missing.has(key)),
+    };
+}
 
 export interface ConfidenceReasonLike {
     text: string;
@@ -183,25 +258,40 @@ export function validateNumbersTraceable(pick: PickLike): PickIssue[] {
     return issues;
 }
 
-/** R4: el score reproduce la fórmula documentada (pesos canónicos, ±1 por redondeo). */
+/**
+ * R4: el score reproduce la fórmula documentada (pesos canónicos, ±1 por
+ * redondeo) renormalizada sobre las categorías con datos: las marcadas sin
+ * datos en facts no entran (su 50 placeholder no puntúa). Con cobertura por
+ * debajo del mínimo, la insuficiencia debe venir declarada en facts.
+ */
 export function validateScoreFormula(pick: PickLike): PickIssue[] {
-    const w = PROPICKS_SCORING_WEIGHTS;
     const c = pick.categoryScores;
-    const keys = Object.keys(w) as Array<keyof typeof w>;
+    const keys = Object.keys(PROPICKS_SCORING_WEIGHTS) as ScoreCategoryKey[];
     for (const key of keys) {
         if (typeof c[key] !== 'number' || !Number.isFinite(c[key])) {
             return [{ symbol: pick.symbol, rule: 'R4-score', message: `categoría "${key}" sin puntuación numérica` }];
         }
     }
-    const expected = Math.round(keys.reduce((sum, key) => sum + c[key] * w[key], 0));
-    if (Math.abs(pick.score - expected) > 1) {
-        return [{
+    const result = renormalizedCategoryScore(
+        c as Record<ScoreCategoryKey, number>,
+        missingScoreCategories(pick.facts),
+    );
+    const issues: PickIssue[] = [];
+    if (Math.abs(pick.score - result.score) > 1) {
+        issues.push({
             symbol: pick.symbol,
             rule: 'R4-score',
-            message: `score (${pick.score}) ≠ fórmula documentada (${expected}): pesos o cálculo divergentes`,
-        }];
+            message: `score (${pick.score}) ≠ fórmula renormalizada documentada (${result.score}, cobertura ${result.coveredWeight}): pesos o cálculo divergentes`,
+        });
     }
-    return [];
+    if (!result.sufficient && pick.facts['cobertura_score_insuficiente'] !== 'si') {
+        issues.push({
+            symbol: pick.symbol,
+            rule: 'R4-score',
+            message: `cobertura del score (${result.coveredWeight}) por debajo del mínimo ${MIN_SCORE_COVERAGE_RATIO} sin declarar cobertura_score_insuficiente en facts`,
+        });
+    }
+    return issues;
 }
 
 /** R5: cada overlay externo vuelca su valor en facts (clave `ov_<metric>`, sin duplicar el prefijo si la métrica ya lo trae) y lo muestra en `detail`. */
