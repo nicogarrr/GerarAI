@@ -14,6 +14,8 @@ from starlette.concurrency import run_in_threadpool
 from app.core.cache import (
     DCA_SCHEDULE_PREFIX,
     DCA_SCHEDULE_TTL,
+    MARKET_DATA_PREFIX,
+    MARKET_DATA_TTL,
     cached,
     invalidate_dca_cache,
     tenant_from_first_db_arg,
@@ -728,6 +730,24 @@ def _live_per_eps(eps: float | None, price_row: MarketPrice | None, company: Com
 
 @router.get("/metrics/{symbol}", response_model=WatchlistMetricsOut)
 def watchlist_metrics(symbol: str, db: Session = Depends(get_db)) -> dict:
+    # Medido en producción (2026-12-15): 5-9 s por ticker y la lista los pide
+    # todos en paralelo en cada carga, sin caché: decenas de hilos del
+    # threadpool y conexiones del pool repitiendo las mismas consultas de
+    # capitalización/PER, que solo cambian con el cierre diario. El payload
+    # va cacheado en Redis 5 min por tenant y símbolo con el singleflight
+    # existente (un cálculo por clave; el resto relee), y declara su fecha
+    # (market_cap_as_of / per_price_date), así que servirlo 5 min no finge
+    # frescura. Sin Redis o sin tenant, fail-open: se calcula como antes.
+    return _watchlist_metrics_payload(db, symbol.upper())
+
+
+@cached(
+    prefix=f"{MARKET_DATA_PREFIX}:watchlist_metrics",
+    ttl=MARKET_DATA_TTL,
+    category="market_data",
+    extract_tenant=tenant_from_first_db_arg,
+)
+def _watchlist_metrics_payload(db: Session, symbol: str) -> dict:
     """Market cap y PER de respaldo para emisoras sin cobertura del
     proveedor US (QA AENA/ASML): market_cap del proveedor o derivado
     (precio x acciones, servicio derived_market_cap) y PER canónico =
