@@ -236,7 +236,7 @@
     "formAria": "Configuración del modelo de IA",
     "billingTenant": "La clave y el coste son tuyos",
     "billingPlatform": "Coste de GerarAI",
-    "byokPitch": "Tu IA, tu clave: para no depender del límite semanal compartido de la plataforma, añade tu propia clave API. Elige proveedor (Claude vía OpenRouter, OpenAI, Gemini, Groq, OpenCode Go u otro compatible con OpenAI), escribe el modelo y pega la clave abajo. La clave y el coste son tuyos: GerarAI no asume tu consumo.",
+    "byokPitch": "Tu IA, tu clave: para no depender del límite compartido de la plataforma, añade tu propia clave API. Elige proveedor (Claude vía OpenRouter, OpenAI, Gemini, Groq, OpenCode Go u otro compatible con OpenAI), escribe el modelo y pega la clave abajo. La clave y el coste son tuyos: GerarAI no asume tu consumo.",
     "noEncryptionBody": "El cifrado no está configurado en el servidor. Puedes elegir proveedor y modelo, pero no guardar una clave API propia.",
     "provider": "Proveedor",
     "providerPlaceholder": "Elige proveedor",
@@ -266,6 +266,7 @@
     "test": "Probar conexión",
     "usage": {
       "subtitle": "Cadena de IA de la plataforma: OpenCode Go, luego OpenCode free y por último Gemini. Sin coste por uso.",
+      "subtitleGeminiOnly": "IA de la plataforma: solo Gemini (Flash-Lite y, si se agota, Flash), en su capa gratuita. Sin coste por uso.",
       "state": {
         "ok": "Operativo",
         "limited": "Cuota agotada",
@@ -277,8 +278,10 @@
       "weekly": "Semanal",
       "monthly": "Mensual",
       "resetsAt": "se renueva {date}",
-      "today": "Hoy: {calls} llamadas · {tokens} tokens",
+      "today": "Hoy en tu cuenta: {calls} llamadas · {tokens} tokens",
       "publishedLimits": "Tope gratuito publicado: hasta {rpd} solicitudes/día según el modelo",
+      "publishedLimitsPerModel": "{model}: {calls} llamadas tuyas hoy · tope gratuito publicado {rpd}/día",
+      "publishedLimitsSharedNote": "El tope es de la clave compartida de la plataforma y Google no expone su consumo real: tu contador es solo de tu cuenta.",
       "tenant": "Usas tu propia clave: tu consumo lo gestiona tu proveedor y no aparece aquí.",
       "generatedAt": "Actualizado {date}"
     },

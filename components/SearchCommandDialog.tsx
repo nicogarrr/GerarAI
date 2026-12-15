@@ -4,7 +4,7 @@ import { formatCompanyName } from '@/lib/format';
 import { useEffect, useState, useCallback, useMemo, useRef } from "react"
 import { useRouter } from "next/navigation"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command"
-import { BookOpen, CornerDownLeft, Loader2, Scale, Star, Terminal, TrendingUp } from "lucide-react";
+import { BookOpen, CornerDownLeft, Loader2, Scale, Star, Terminal, TrendingUp, X } from "lucide-react";
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
@@ -514,7 +514,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     aria-label={t(isFavorite ? 'ui.command.removeFavorite' : 'ui.command.addFavorite', { symbol: stock.symbol })}
                     onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => { event.stopPropagation(); toggleFavorite(stock); }}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-400"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-gray-400"
                 >
                     <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? 'fill-gray-400 text-gray-400' : ''}`} />
                 </button>
@@ -524,7 +524,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                     aria-label={t(inCompare ? 'ui.command.removeCompare' : 'ui.command.addCompare', { symbol: stock.symbol })}
                     onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }}
                     onClick={(event) => { event.stopPropagation(); toggleCompare(stock); }}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
                 >
                     <Scale aria-hidden="true" className={`h-4 w-4 ${inCompare ? 'text-teal-300' : ''}`} />
                 </button>
@@ -599,7 +599,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                 title={t('ui.command.title')}
                 description={t('ui.command.subtitle')}
             >
-                <div className="search-field">
+                <div className={searchTerm ? "search-field pr-28" : "search-field"}>
                     {!searchTerm ? (
                         <span aria-hidden="true" className="pointer-events-none absolute left-11 right-16 top-1/2 -translate-y-1/2 truncate text-base text-gray-500 sm:hidden">
                             {t('ui.search.stocksPlaceholder')}
@@ -636,6 +636,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             }
                         }}
                         autoCapitalize="none"
+                        autoComplete="off"
                         autoCorrect="off"
                         spellCheck={false}
                         enterKeyHint="search"
@@ -643,7 +644,33 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                         aria-label={t('ui.command.inputAria')}
                         className="search-input"
                     />
-                    {loading && <Loader2 aria-hidden="true" className="search-loader" />}
+                    {searchTerm ? (
+                        <button
+                            type="button"
+                            aria-label={t('ui.command.clearSearch')}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={(event) => {
+                                // Mismo reset que vaciar a mano: sin consulta
+                                // ni resultados de la anterior, y el foco de
+                                // vuelta al campo para seguir escribiendo sin
+                                // otro toque (en móvil, borrar letra a letra
+                                // con el teclado abierto es el gesto lento).
+                                abortControllerRef.current?.abort();
+                                setSearchTerm("");
+                                setStocks([]);
+                                setSearchError(false);
+                                setSettledQuery("");
+                                setSelectedValue("");
+                                setLoading(false);
+                                event.currentTarget.closest('[role="dialog"]')
+                                    ?.querySelector<HTMLInputElement>('input')?.focus();
+                            }}
+                            className="absolute right-12 top-1/2 inline-flex size-11 -translate-y-1/2 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-100"
+                        >
+                            <X aria-hidden="true" className="h-5 w-5" />
+                        </button>
+                    ) : null}
+                    {loading && <Loader2 aria-hidden="true" className={searchTerm ? "search-loader right-24" : "search-loader"} />}
                 </div>
                 <CommandList label={t('ui.command.title')} className="search-list" style={listMaxHeight ? { maxHeight: listMaxHeight } : undefined}>
                     {/* El comando exacto NO depende del proveedor de busqueda:

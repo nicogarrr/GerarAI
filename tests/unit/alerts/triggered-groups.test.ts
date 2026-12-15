@@ -267,9 +267,11 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({
       eventHeadline: 'Company chief executive dies after a long illness', sourceUrl: url,
     }))).toBe('critical');
+    // Ingresos récord es hecho positivo material: alta, nunca crítica
+    // (mismo techo que alert_triage; antes la vista lo pintaba crítica).
     expect(displaySeverity(news({
       eventHeadline: 'NVDA anuncia resultados e ingresos récord del trimestre', sourceUrl: url,
-    }))).toBe('critical');
+    }))).toBe('high');
   });
   it('crítica genérica de revisión sin titular tampoco encabeza', () => {
     const generic = { ...alert(9, 'critical', 'NVDA', 'thesis_invalidation'), title: 'Revisión necesaria: cambio de tesis', sourceUrl: 'https://example.com/x' };
@@ -562,5 +564,34 @@ describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', ()
       { ...news('UnitedHealth misses estimates and cuts guidance'), id: 4, triggeredAt: '2026-12-14T08:00:00Z' },
     ], now);
     expect(adverse.item?.id).toBe(4);
+  });
+});
+
+describe('positivo nunca crítica: sinónimos y titular amplio', () => {
+  const news = (headline: string, over: Record<string, unknown> = {}) => ({
+    ...alert(1, 'critical', 'NVDA', 'tracked_news'),
+    title: `Noticia sobre NVDA: ${headline}`,
+    sourceUrl: 'https://example.com/noticia', eventForm: null,
+    eventHeadline: headline, publicSourceHeadline: headline,
+    eventDate: '2026-12-14T09:00:00Z', status: 'open', ...over,
+  });
+
+  it.each([
+    'Nvidia wins a major contract with a cloud provider',
+    'FDA approves the new drug for wider patient use',
+    'Nvidia gana un contrato marco con un proveedor cloud',
+    'El beneficio de Nvidia crece con fuerza este trimestre',
+  ])('titular positivo amplio capa a alta: %s', (headline) => {
+    expect(displaySeverity(news(headline))).toBe('high');
+  });
+
+  it.each(['bullish', 'favorable', 'alcista', 'positiva'])(
+    'dirección %s capa a alta aunque el titular no lo diga', (impactDirection) => {
+      expect(displaySeverity(news('Nvidia anuncia cambios en su consejo', { impactDirection }))).toBe('high');
+    });
+
+  it('adverso amplio sigue crítica', () => {
+    expect(displaySeverity(news('Nvidia pierde un contrato marco relevante'))).toBe('critical');
+    expect(displaySeverity(news('FDA rejects the new drug application'))).toBe('critical');
   });
 });

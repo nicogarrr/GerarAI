@@ -371,8 +371,8 @@
         "text": "Finnhub (capa gratuita con clave), Yahoo Finance (sin clave), SEC EDGAR (acceso público) y el resto de fuentes listadas arriba se usan sin cuota de pago."
       },
       "llm": {
-        "title": "Modelos LLM: por uso",
-        "text": "Los modelos de lenguaje usan OpenCode Go como proveedor principal; el chat tiene como respaldo Groq y Gemini cuando están configurados, en su capa gratuita. El coste se registra por modelo: si no se conoce, se dice «desconocido» en lugar de poner un 0."
+        "title": "Modelos LLM: Gemini, capa gratuita",
+        "text": "Los modelos de lenguaje son solo Gemini de Google (gemini-3.5-flash-lite y, si se agota su cuota, gemini-3.8-flash), en su capa gratuita y sin coste por uso. El consumo se registra por modelo en tu cuenta; Google no expone el consumo real de la clave compartida, así que el contador de Ajustes es el propio, marcado como estimado."
       },
       "infra": {
         "title": "Infraestructura: autoalojada",
@@ -450,7 +450,7 @@
       "title": "4. Proveedores y subencargados",
       "intro": "El servicio se apoya en los siguientes proveedores:",
       "llmStrong": "Modelos de lenguaje",
-      "llmRest": ": OpenCode (modelos DeepSeek), Groq, Google (Gemini) y OpenRouter, según la configuración de proveedores. Intervienen en las funciones con IA y reciben el contexto enviado por esas funciones, que puede incluir datos de investigación y de cartera.",
+      "llmRest": ": Google (Gemini) como proveedor de la plataforma. Interviene en las funciones con IA y recibe el contexto enviado por esas funciones, que puede incluir datos de investigación y de cartera. Si configuras tu propia clave de otro proveedor, ese proveedor recibe ese mismo contexto según sus condiciones.",
       "marketStrong": "Proveedores de datos de mercado",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT y otras fuentes gratuitas configuradas. Estas consultas se hacen por ticker y no incluyen tus datos personales.",
       "hostingStrong": "Hosting y bases de datos",

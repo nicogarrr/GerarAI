@@ -69,6 +69,18 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
     const limits = leg.published_limits
         ? Object.values(leg.published_limits).map((l) => l.rpd).filter((v): v is number => typeof v === 'number')
         : [];
+    // Topes por modelo con el contador propio de CADA modelo: el máximo
+    // (500/día) ocultaba el tope del segundo modelo (20/día) y el contador
+    // sumado no era comparable con ninguno de los dos.
+    const perModelLimits = leg.published_limits && leg.today_by_model
+        ? Object.entries(leg.published_limits)
+            .filter(([, limit]) => typeof limit.rpd === 'number')
+            .map(([model, limit]) => ({
+                model,
+                rpd: limit.rpd as number,
+                calls: leg.today_by_model?.[model]?.calls ?? 0,
+            }))
+        : [];
 
     return (
         <div className="rounded-lg border border-gray-800 bg-gray-900/40 p-4" data-testid={`llm-usage-${leg.id}`}>
@@ -110,7 +122,22 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
                     {t('settings.llm.usage.today', { calls: formatNumber(leg.today.calls, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(leg.today.tokens, { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
             ) : null}
-            {leg.active && limits.length > 0 ? (
+            {leg.active && perModelLimits.length > 0 ? (
+                <>
+                    {perModelLimits.map(({ model, rpd, calls }) => (
+                        <p key={model} className="mt-1 text-xs text-gray-500">
+                            {t('settings.llm.usage.publishedLimitsPerModel', {
+                                model,
+                                calls: formatNumber(calls, { maximumFractionDigits: 0 }, undefined, locale),
+                                rpd: formatNumber(rpd, { maximumFractionDigits: 0 }, undefined, locale),
+                            })}
+                        </p>
+                    ))}
+                    <p className="mt-1 text-xs text-gray-500">
+                        {t('settings.llm.usage.publishedLimitsSharedNote')}
+                    </p>
+                </>
+            ) : leg.active && limits.length > 0 ? (
                 <p className="mt-1 text-xs text-gray-500">
                     {t('settings.llm.usage.publishedLimits', { rpd: formatNumber(Math.max(...limits), { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
@@ -125,9 +152,14 @@ export default function LlmUsagePanel({ usage }: { usage: LlmUsage }) {
     if (usage.source === 'tenant') {
         return <p className="text-sm text-gray-400">{t('settings.llm.usage.tenant')}</p>;
     }
+    // Gemini único: el backend solo devuelve la pata Gemini; el subtítulo
+    // de cadena (Go → free → Gemini) ya no describe quién responde.
+    const geminiOnly = usage.legs.length === 1 && usage.legs[0]?.id === 'gemini';
     return (
         <div className="flex flex-col gap-3">
-            <p className="text-sm text-gray-400">{t('settings.llm.usage.subtitle')}</p>
+            <p className="text-sm text-gray-400">
+                {geminiOnly ? t('settings.llm.usage.subtitleGeminiOnly') : t('settings.llm.usage.subtitle')}
+            </p>
             {usage.legs.map((leg) => (
                 <LegCard key={leg.id} leg={leg} t={t} locale={locale} />
             ))}
