@@ -1,16 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { callAuthEndpoint, isPasswordResetEmailConfigured, requireAuthenticatedUser } = vi.hoisted(() => ({
+const { callAuthEndpoint, isPasswordResetEmailConfigured, requireAuthenticatedUser, getCredentialState, setPasswordApi } = vi.hoisted(() => ({
     callAuthEndpoint: vi.fn(),
     isPasswordResetEmailConfigured: vi.fn(),
     requireAuthenticatedUser: vi.fn(),
+    getCredentialState: vi.fn(),
+    setPasswordApi: vi.fn(),
 }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint }));
 vi.mock('@/lib/auth/email', () => ({ isPasswordResetEmailConfigured }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
+vi.mock('@/lib/auth/credential-account', () => ({ getCredentialState }));
+vi.mock('@/lib/better-auth/auth', () => ({ getAuth: async () => ({ api: { setPassword: setPasswordApi } }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 
 import { AppError } from '@/lib/types/errors';
-import { requestPasswordReset, resetPasswordWithToken, changePassword } from '@/lib/actions/password.actions';
+import { requestPasswordReset, resetPasswordWithToken, changePassword, setPassword } from '@/lib/actions/password.actions';
 
 const ENV_KEYS = ['NEXT_PUBLIC_SITE_URL', 'BETTER_AUTH_URL', 'VERCEL_URL'] as const;
 
@@ -19,6 +24,8 @@ beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     isPasswordResetEmailConfigured.mockReturnValue(true);
     requireAuthenticatedUser.mockResolvedValue({ id: 'tenant-one' });
+    getCredentialState.mockResolvedValue({ hasPassword: true, providers: ['credential'], sessionFresh: true });
+    setPasswordApi.mockResolvedValue({});
     for (const key of ENV_KEYS) delete process.env[key];
 });
 
@@ -141,5 +148,40 @@ describe('changePassword', () => {
         expect((await changePassword(base)).message).toBe('No se pudo cambiar la contraseña. Revisa que la actual sea correcta.');
         callAuthEndpoint.mockRejectedValue(new AppError('boom', 'AUTH_ENDPOINT_ERROR', 500));
         expect((await changePassword(base)).message).toBe('No se pudo cambiar la contraseña. Inténtalo de nuevo.');
+    });
+});
+
+
+describe('setPassword (PAS-01, cuenta OAuth-only)', () => {
+    const base = { newPassword: 'nueva-secreta', confirmPassword: 'nueva-secreta' };
+
+    it('OAuth-only con sesión fresca: crea la contraseña vía setPassword server-side', async () => {
+        getCredentialState.mockResolvedValue({ hasPassword: false, providers: ['google'], sessionFresh: true });
+        const result = await setPassword(base);
+        expect(result.success).toBe(true);
+        expect(setPasswordApi).toHaveBeenCalledWith({ body: { newPassword: 'nueva-secreta' }, headers: expect.any(Headers) });
+    });
+
+    it('OAuth-only con sesión vieja: exige reautenticarse con el proveedor y no crea nada', async () => {
+        getCredentialState.mockResolvedValue({ hasPassword: false, providers: ['github'], sessionFresh: false });
+        const result = await setPassword(base);
+        expect(result.success).toBe(false);
+        expect(result.message).toContain('vuelve a entrar con tu proveedor');
+        expect(setPasswordApi).not.toHaveBeenCalled();
+    });
+
+    it('con contraseña ya creada: manda al cambio con la actual', async () => {
+        const result = await setPassword(base);
+        expect(result.success).toBe(false);
+        expect(result.message).toContain('ya tiene contraseña');
+        expect(setPasswordApi).not.toHaveBeenCalled();
+    });
+
+    it('changePassword en OAuth-only guía a crearla primero', async () => {
+        getCredentialState.mockResolvedValue({ hasPassword: false, providers: ['google'], sessionFresh: true });
+        const result = await changePassword({ currentPassword: 'x', newPassword: 'nueva-secreta', confirmPassword: 'nueva-secreta' });
+        expect(result.success).toBe(false);
+        expect(result.message).toContain('créala primero');
+        expect(callAuthEndpoint).not.toHaveBeenCalled();
     });
 });

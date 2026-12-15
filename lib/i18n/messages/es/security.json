@@ -42,7 +42,8 @@
     "disable": "Desactivar 2FA",
     "enableFormAria": "Activar la verificación en dos pasos",
     "activateFormAria": "Confirmar el código de verificación",
-    "disableFormAria": "Desactivar la verificación en dos pasos"
+    "disableFormAria": "Desactivar la verificación en dos pasos",
+    "setPasswordFirst": "Tu cuenta entra con un proveedor externo y aún no tiene contraseña propia. Crea primero una contraseña en esta misma página y después podrás activar la verificación en dos pasos."
   },
   "privacy": {
     "exported": "Exportación descargada",
@@ -64,7 +65,8 @@
     "understood": "Entiendo que esta acción es irreversible y que no se puede deshacer.",
     "deleting": "Borrando cuenta…",
     "deleteButton": "Borrar cuenta y todos mis datos",
-    "deleteFormAria": "Borrar mi cuenta"
+    "deleteFormAria": "Borrar mi cuenta",
+    "oauthDeleteNote": "Tu cuenta no tiene contraseña propia: la reautenticación es tu inicio de sesión reciente con el proveedor. Si hace más de 15 minutos que entraste, cierra sesión, vuelve a entrar y repite el borrado."
   },
   "page": {
     "metaTitle": "Seguridad",
@@ -81,7 +83,8 @@
     "sessionsTitle": "Sesiones y dispositivos",
     "sessionsDescription": "Dónde está abierta tu cuenta. Cierra las sesiones que no reconozcas; la actual se termina cerrando sesión.",
     "journalExportNote": "¿Buscas solo el diario de decisiones de un año o tus tesis para Obsidian?",
-    "journalExportLink": "Eso está en Exportación de diario y tesis"
+    "journalExportLink": "Eso está en Exportación de diario y tesis",
+    "passwordDescriptionOauth": "Crea una contraseña propia para tu cuenta de proveedor externo."
   },
   "password": {
     "currentLabel": "Contraseña actual",
@@ -107,7 +110,16 @@
     "tooManyAttempts": "Demasiados intentos. Espera un momento antes de volver a intentarlo.",
     "checkCurrent": "No se pudo cambiar la contraseña. Revisa que la actual sea correcta.",
     "changeFailed": "No se pudo cambiar la contraseña. Inténtalo de nuevo.",
-    "formAria": "Cambiar contraseña"
+    "formAria": "Cambiar contraseña",
+    "oauthOnlyNote": "Tu cuenta entra con un proveedor externo y aún no tiene contraseña propia. Crea una aquí: te servirá para entrar con email, activar la verificación en dos pasos y confirmar el borrado de la cuenta. Por seguridad, solo puedes crearla justo después de iniciar sesión con tu proveedor.",
+    "setSubmit": "Crear contraseña",
+    "setSubmitting": "Creando…",
+    "setDone": "Contraseña creada. Ya puedes entrar también con tu email y activar la verificación en dos pasos.",
+    "setFailed": "No se pudo crear la contraseña. Inténtalo de nuevo.",
+    "alreadyHasPassword": "Tu cuenta ya tiene contraseña: usa el cambio de contraseña con la actual.",
+    "reauthRequired": "Por seguridad, cierra sesión, vuelve a entrar con tu proveedor y crea la contraseña justo después.",
+    "setFirst": "Tu cuenta aún no tiene contraseña propia: créala primero en Seguridad y luego podrás usarla aquí.",
+    "formAriaSet": "Crear contraseña"
   },
   "sessions": {
     "loading": "Cargando sesiones…",

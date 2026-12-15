@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireAuthenticatedUser } from "@/lib/auth/require-user";
 import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import { getTwoFactorStatus } from "@/lib/actions/auth.actions";
+import { getCredentialState } from "@/lib/auth/credential-account";
 import { isPasswordResetEmailConfigured } from "@/lib/auth/email";
 import TwoFactorSettings from "@/components/security/TwoFactorSettings";
 import ChangePassword from "@/components/security/ChangePassword";
@@ -31,6 +32,11 @@ export default async function SecurityPage() {
 
     const t = await getT();
     const status = await getTwoFactorStatus();
+    // Cuenta OAuth-only (PAS-01): sin credential, la UI crea contraseña y
+    // no pide una imposible para 2FA/borrado. Si no se puede saber, se
+    // comporta como hasta ahora (hasPassword=true).
+    const credential = await getCredentialState();
+    const hasPassword = credential?.hasPassword ?? true;
     const emailResetAvailable = isPasswordResetEmailConfigured();
 
     return (
@@ -43,7 +49,7 @@ export default async function SecurityPage() {
             </div>
 
             {status.success ? (
-                <TwoFactorSettings initiallyEnabled={Boolean(status.enabled)} />
+                <TwoFactorSettings initiallyEnabled={Boolean(status.enabled)} hasPassword={hasPassword} />
             ) : (
                 <section
                     role="alert"
@@ -54,10 +60,10 @@ export default async function SecurityPage() {
                 </section>
             )}
 
-            <Panel title={t('security.page.passwordTitle')} description={t('security.page.passwordDescription')}>
+            <Panel title={t('security.page.passwordTitle')} description={t(hasPassword ? 'security.page.passwordDescription' : 'security.page.passwordDescriptionOauth')}>
                 <div className="space-y-4">
-                    <ChangePassword />
-                    {emailResetAvailable ? (
+                    <ChangePassword hasPassword={hasPassword} />
+                    {hasPassword && emailResetAvailable ? (
                         <>
                             <p className="text-sm text-gray-400">
                                 {t('security.page.forgotBefore')}
@@ -69,11 +75,11 @@ export default async function SecurityPage() {
                                 .
                             </p>
                         </>
-                    ) : (
+                    ) : hasPassword ? (
                         <p className="text-sm text-gray-300">
                             {t('security.page.noSmtp')}
                         </p>
-                    )}
+                    ) : null}
                 </div>
             </Panel>
 
@@ -88,7 +94,7 @@ export default async function SecurityPage() {
                 title={t('security.page.dataTitle')}
                 description={t('security.page.dataDescription')}
             >
-                <PrivacySettings email={user.email ?? ''} />
+                <PrivacySettings email={user.email ?? ''} hasPassword={hasPassword} />
                 <div className="mt-8 border-t border-gray-800 pt-6">
                     <AnalyticsOptOut />
                 </div>

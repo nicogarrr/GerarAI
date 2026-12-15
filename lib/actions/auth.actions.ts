@@ -1,5 +1,6 @@
 'use server';
 
+import { getCredentialState } from '@/lib/auth/credential-account';
 import { hasLegalAcceptance } from '@/lib/auth/legal-acceptance';
 import { validateUsername } from '@/lib/auth/username-policy';
 import { getAuth } from "@/lib/better-auth/auth";
@@ -149,6 +150,12 @@ export const verifyTwoFactorTotp = async ({ email, password, totpCode }: { email
 
 export const enableTwoFactorTotp = async ({ password }: { password: string }): Promise<{ success: boolean; data?: { totpURI?: string; backupCodes?: string[] }; error?: string }> => {
     const t = await getT();
+    // Cuenta OAuth-only: el plugin 2FA exige contraseña; sin credential
+    // hay que crearla primero (PAS-01), no pedir una imposible.
+    const credential = await getCredentialState();
+    if (credential && !credential.hasPassword) {
+        return { success: false, error: t('security.password.setFirst') };
+    }
     try {
         const auth = await getAuth();
         if (!auth) {
@@ -197,6 +204,12 @@ export const activateTwoFactorTotp = async ({ totpCode }: { totpCode: string }):
 
 export const disableTwoFactor = async ({ password }: { password: string }): Promise<{ success: boolean; error?: string }> => {
     const t = await getT();
+    // Cuenta OAuth-only: el plugin 2FA exige contraseña; sin credential
+    // hay que crearla primero (PAS-01), no pedir una imposible.
+    const credential = await getCredentialState();
+    if (credential && !credential.hasPassword) {
+        return { success: false, error: t('security.password.setFirst') };
+    }
     try {
         const auth = await getAuth();
         if (!auth) {

@@ -24,6 +24,8 @@ const QRCodeSVG = dynamic(loadQrCode, {
 
 type Props = {
     initiallyEnabled: boolean;
+    /** false en cuentas OAuth-only: 2FA exige contraseña, hay que crearla antes (PAS-01). */
+    hasPassword?: boolean;
 };
 
 type PasswordForm = { password: string };
@@ -41,7 +43,7 @@ function totpSecretFromUri(uri: string): string | null {
     }
 }
 
-export default function TwoFactorSettings({ initiallyEnabled }: Props) {
+export default function TwoFactorSettings({ initiallyEnabled, hasPassword = true }: Props) {
     const t = useT();
     const [enabled, setEnabled] = useState(initiallyEnabled);
     const [setup, setSetup] = useState<{ totpURI: string; backupCodes: string[] } | null>(null);
@@ -150,7 +152,13 @@ export default function TwoFactorSettings({ initiallyEnabled }: Props) {
                 </div>
             )}
 
-            {!enabled && !setup && (
+            {!enabled && !setup && !hasPassword && (
+                <div className="rounded-lg border border-gray-800 p-5" role="note">
+                    <p className="text-sm leading-6 text-gray-300">{t('security.twoFactor.setPasswordFirst')}</p>
+                </div>
+            )}
+
+            {!enabled && !setup && hasPassword && (
                 <form method="post" onSubmit={passwordForm.handleSubmit(handleEnable)} className="space-y-4 rounded-lg border border-gray-800 p-5" aria-label={t('security.twoFactor.enableFormAria')}>
                     <p className="text-sm text-gray-300">{t('security.twoFactor.confirmToEnable')}</p>
                     <InputField

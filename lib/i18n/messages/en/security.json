@@ -42,7 +42,8 @@
     "disable": "Turn off 2FA",
     "enableFormAria": "Turn on two-step verification",
     "activateFormAria": "Confirm the verification code",
-    "disableFormAria": "Turn off two-step verification"
+    "disableFormAria": "Turn off two-step verification",
+    "setPasswordFirst": "Your account signs in with an external provider and has no password of its own yet. First create a password on this same page and then you can enable two-factor verification."
   },
   "privacy": {
     "exported": "Export downloaded",
@@ -64,7 +65,8 @@
     "understood": "I understand that this action is irreversible and cannot be undone.",
     "deleting": "Deleting account…",
     "deleteButton": "Delete account and all my data",
-    "deleteFormAria": "Delete my account"
+    "deleteFormAria": "Delete my account",
+    "oauthDeleteNote": "Your account has no password of its own: re-authentication is your recent sign-in with the provider. If you signed in more than 15 minutes ago, sign out, sign back in and repeat the deletion."
   },
   "page": {
     "metaTitle": "Security",
@@ -81,7 +83,8 @@
     "sessionsTitle": "Sessions and devices",
     "sessionsDescription": "Where your account is signed in. Close any session you do not recognise; the current one ends by signing out.",
     "journalExportNote": "Looking only for one year of your decision journal or your theses for Obsidian?",
-    "journalExportLink": "That lives in Journal and thesis export"
+    "journalExportLink": "That lives in Journal and thesis export",
+    "passwordDescriptionOauth": "Create a password of your own for your external-provider account."
   },
   "password": {
     "currentLabel": "Current password",
@@ -107,7 +110,16 @@
     "tooManyAttempts": "Too many attempts. Wait a moment before trying again.",
     "checkCurrent": "Couldn't change the password. Check that your current password is correct.",
     "changeFailed": "Couldn't change the password. Please try again.",
-    "formAria": "Change password"
+    "formAria": "Change password",
+    "oauthOnlyNote": "Your account signs in with an external provider and has no password of its own yet. Create one here: it lets you sign in with email, enable two-factor verification and confirm account deletion. For security, you can only create it right after signing in with your provider.",
+    "setSubmit": "Create password",
+    "setSubmitting": "Creating…",
+    "setDone": "Password created. You can now also sign in with your email and enable two-factor verification.",
+    "setFailed": "The password could not be created. Please try again.",
+    "alreadyHasPassword": "Your account already has a password: use the password change with your current one.",
+    "reauthRequired": "For security, sign out, sign back in with your provider and create the password right after.",
+    "setFirst": "Your account has no password of its own yet: create one first in Security and then you can use it here.",
+    "formAriaSet": "Create password"
   },
   "sessions": {
     "loading": "Loading sessions…",
