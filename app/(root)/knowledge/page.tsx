@@ -42,6 +42,7 @@ import { DocumentFreshness } from '@/components/knowledge/DocumentFreshness';
 import { KnowledgeDocumentsFilter } from '@/components/knowledge/KnowledgeDocumentsFilter';
 import { LibrarySearchForm } from '@/components/knowledge/LibrarySearchForm';
 import { LibraryIndexBackfillButton } from '@/components/knowledge/LibraryIndexBackfillButton';
+import { AdvancedDetail, NextStep, PlainSummary } from '@/components/ui/experience-mode';
 import { GroupedSearchResults } from '@/components/knowledge/GroupedSearchResults';
 import { LibraryPagination } from '@/components/knowledge/LibraryPagination';
 import { LIBRARY_PAGE_SIZE } from '@/lib/knowledge/library-search';
@@ -436,14 +437,22 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           </div>
         </section>
       ) : null}
-      {/* Tres cifras en una fila también en móvil: apiladas ocupaban ~300 px y
-          empujaban el buscador y la lista fuera de la primera pantalla. */}
-      <section aria-label={t('knowledge.statsAria')} className="grid grid-cols-3 gap-2 sm:gap-4">
+      {/* En móvil estrecho las cifras se apilan (texto grande, sin scroll
+          horizontal ni columnas apretadas para quien usa poco el móvil);
+          desde 480 px vuelven a la fila de tres. */}
+      <section aria-label={t('knowledge.statsAria')} className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-3 sm:gap-4">
         {[
           {
             label: t('knowledge.stats.collections'),
-            value: collections.length,
-            caption: library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null,
+            // Solo cuentan las que tienen documentos; las vacías (9 de 14
+            // en la auditoría) van como nota y plegadas abajo, no como
+            // cifra principal que compite con lo útil.
+            value: collectionsWithCount.nonEmpty.length,
+            caption: collectionsWithCount.empty.length
+              ? (collectionsWithCount.empty.length === 1
+                ? t('knowledge.emptyCollections.one', { count: collectionsWithCount.empty.length })
+                : t('knowledge.emptyCollections.other', { count: collectionsWithCount.empty.length }))
+              : (library.scope === 'shared' ? t('knowledge.stats.ownScopeCaption') : null),
             href: '#colecciones',
           },
           {
@@ -483,14 +492,18 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
 
       {library.indexTotals && (library.indexTotals.pending_chunks > 0 || library.indexTotals.documents_without_text > 0 || library.indexTotals.documents_not_fully_searchable > 0) ? (
         <section role="status" data-testid="knowledge-index-pending" className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-200">
-          <div className="font-semibold">{t('knowledge.indexPendingTitle')}</div>
+          <div className="text-base font-semibold">{t('knowledge.indexPendingTitle')}</div>
+          <PlainSummary className="mt-2 text-base leading-7 text-gray-200">{t('knowledge.indexPlainSummary')}</PlainSummary>
+          <NextStep className="mt-1 text-base leading-7 text-gray-300">{t('knowledge.indexNextStep')}</NextStep>
           {/* Denominador y afectados sin doble conteo (auditoría
               9fb0e4cc): miles de fragmentos pendientes sin total no
               decían cuánto falta. documents_not_fully_searchable tiene
               fragmentos pendientes y documents_without_text no tiene
               ninguno: son conjuntos disjuntos y se suman. Estado
               honesto, sin prometer fecha de indexado. */}
-          <p className="mt-1 text-gray-400">{t('knowledge.indexPendingBody', {
+          <AdvancedDetail title={t('knowledge.indexTechnicalDetail')} className="mt-2">
+          <p className="mt-1 break-words text-base leading-7 text-gray-300">{t('knowledge.indexPendingBody', {
+            pct: formatNumber(library.indexTotals.chunks > 0 ? Math.round(1000 * library.indexTotals.indexed_chunks / library.indexTotals.chunks) / 10 : 100, { maximumFractionDigits: 1 }, undefined, locale),
             indexed: formatNumber(library.indexTotals.indexed_chunks, { maximumFractionDigits: 0 }, undefined, locale),
             chunks: formatNumber(library.indexTotals.chunks, { maximumFractionDigits: 0 }, undefined, locale),
             pending: formatNumber(library.indexTotals.pending_chunks, { maximumFractionDigits: 0 }, undefined, locale),
@@ -499,6 +512,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             affected: formatNumber(Math.min(library.indexTotals.documents_not_fully_searchable + library.indexTotals.documents_without_text, library.indexTotals.documents), { maximumFractionDigits: 0 }, undefined, locale),
             totalDocuments: formatNumber(library.indexTotals.documents, { maximumFractionDigits: 0 }, undefined, locale),
           })}</p>
+          </AdvancedDetail>
           {/* Salida del aviso: sin boton, los pendientes solo se
               reparaban con un script de operador. Solo con fragmentos
               pendientes; los documentos sin texto no se indexan aqui. */}
@@ -629,7 +643,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       ) : null}
       <LibraryPagination offset={documentOffset} count={documents.length} total={library.documentSearch?.total ?? library.documentTotal} pageSize={KNOWLEDGE_PAGE_SIZE} href={(next) => `/knowledge?${new URLSearchParams({ tab: 'biblioteca', ...(next > 0 ? { documentOffset: String(next) } : {}), ...(searchQuery ? { q: searchQuery } : {}) })}`} ariaLabel={t('knowledge.pagesDocuments')} t={t} />
 
-      <section className="surface-card scroll-mt-24 rounded-xl border border-gray-700/60 bg-surface-1 p-5" id="colecciones">
+      <section className="surface-card min-w-0 scroll-mt-24 rounded-xl border border-gray-700/60 bg-surface-1 p-4 sm:p-5" id="colecciones">
         <h2 className="mb-3 font-semibold tracking-tight text-gray-100">{t('knowledge.stats.collections')}</h2>
         {/*
           Las vacías (p. ej. las 10 instaladas por defecto antes de subir
@@ -652,7 +666,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
             ) : <p className="text-sm text-gray-500">{t('knowledge.noCollectionsWithDocs')}</p>}
             {collectionsWithCount.empty.length ? (
               <details className="mt-3">
-                <summary className="inline-flex min-h-[44px] cursor-pointer items-center text-sm text-gray-500">
+                <summary className="inline-flex min-h-12 cursor-pointer items-center break-words py-2 text-base text-gray-400">
                   {collectionsWithCount.empty.length === 1 ? t('knowledge.emptyCollections.one', { count: collectionsWithCount.empty.length }) : t('knowledge.emptyCollections.other', { count: collectionsWithCount.empty.length })}
                 </summary>
                 <ul className="grid gap-2 sm:grid-cols-2">

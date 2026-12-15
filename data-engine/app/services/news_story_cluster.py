@@ -74,6 +74,64 @@ _GENERIC_FINANCE = {
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
+# Ruido de sindicación: la misma nota de agencia sale en cada medio con su
+# coletilla («- Reuters», «| Yahoo Finance»), el paréntesis bursátil
+# («(NYSE: BABA)»), el cashtag y prefijos de redacción («UPDATE 2-»,
+# «BREAKING:»). Sin retirarlo, la firma de cada copia difiere en esos
+# tokens y el Jaccard caía bajo el umbral: BABA salía duplicada en
+# portada (auditoría 2026-12-15). Solo se retira la coletilla cuando el
+# segmento final es un medio conocido o lleva vocabulario de medio; un
+# subtítulo real tras el guion se conserva.
+_PUBLISHER_SUFFIX = re.compile(
+    r"\s*(?:[-|–—:]\s*)(?:reuters|bloomberg|associated press|ap news|afp|efe|"
+    r"yahoo finance|yahoo|marketwatch|barrons|cnbc|wsj|wall street journal|"
+    r"financial times|ft\.com|investing\.com|seeking alpha|motley fool|"
+    r"benzinga|globenewswire|business wire|pr newswire|accesswire|"
+    r"marketbeat|zacks|tipranks|stocktwits|tradingview|moomoo|"
+    r"marketscreener|europa press|expansion|cinco dias|el economista|"
+    r"[\w. ]{0,30}\b(?:news|finance|journal|times|post|wire|press|media)\b)"
+    r"\s*$",
+    re.IGNORECASE,
+)
+_EXCHANGE_PAREN = re.compile(
+    r"\(\s*(?:NYSE|NASDAQ|AMEX|BME|LSE|EPA|ETR|MCE)\s*:\s*[A-Z0-9.\-]{1,10}\s*\)",
+    re.IGNORECASE,
+)
+_CASHTAG = re.compile(r"\$[A-Za-z]{1,6}(?:\.[A-Za-z]{1,2})?\b")
+_EDITORIAL_PREFIX = re.compile(
+    r"^\s*(?:update\s*\d*|breaking|exclusive|urgent|alert|flash)\s*[-:–—]\s*",
+    re.IGNORECASE,
+)
+_SYNDICATION_TOKENS = {
+    "reuters", "bloomberg", "nyse", "nasdaq", "amex", "update", "updated",
+    "breaking", "exclusive", "percent", "pct",
+}
+
+
+def strip_syndication_noise(text: str) -> str:
+    """Titular sin coletilla de medio, paréntesis bursátil ni prefijo editorial."""
+    out = _EDITORIAL_PREFIX.sub("", text or "")
+    out = _EXCHANGE_PAREN.sub(" ", out)
+    out = _CASHTAG.sub(" ", out)
+    # Dos pasadas: «... - Reuters - Yahoo Finance» (agregador sobre agencia).
+    for _ in range(2):
+        stripped = _PUBLISHER_SUFFIX.sub("", out).strip()
+        if stripped == out.strip():
+            break
+        out = stripped
+    return out
+
+
+def _stem(token: str) -> str:
+    """Plural ligero para reescrituras sindicadas (jumps/jump, beats/beat).
+
+    Solo la -s final de tokens largos que no acaban en -ss/-us/-is
+    (business, status, analysis no se tocan)."""
+    if len(token) > 4 and token.endswith("s") and not token.endswith(("ss", "us", "is")):
+        return token[:-1]
+    return token
+
+
 
 def _normalize(text: str) -> str:
     folded = unicodedata.normalize("NFD", text.casefold())
@@ -103,9 +161,10 @@ def best_text(event: NewsEvent) -> str:
 def signature(text: str, company_tokens: set[str]) -> set[str]:
     """Tokens de contenido del titular: sin stopwords ni tokens de la empresa."""
     return {
-        token
-        for token in _TOKEN_RE.findall(_normalize(text))
-        if token not in _STOPWORDS and token not in company_tokens and len(token) > 1
+        _stem(token)
+        for token in _TOKEN_RE.findall(_normalize(strip_syndication_noise(text)))
+        if token not in _STOPWORDS and token not in company_tokens
+        and token not in _SYNDICATION_TOKENS and len(token) > 1
     }
 
 
@@ -145,7 +204,11 @@ def exact_key(text: str) -> str:
     aunque la firma tenga menos de MIN_SIGNATURE_TOKENS tokens (titulares de
     una o dos palabras, donde la regla de solape no aplica).
     """
-    return " ".join(_TOKEN_RE.findall(_normalize(text)))
+    return " ".join(
+        _stem(token)
+        for token in _TOKEN_RE.findall(_normalize(strip_syndication_noise(text)))
+        if token not in _SYNDICATION_TOKENS
+    )
 
 
 @dataclass

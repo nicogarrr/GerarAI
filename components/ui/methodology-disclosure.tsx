@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 /**
  * Muro de metodología colapsado (quick win UX 2): la página abre con el
  * contenido y la explicación queda a un toque. <details> nativo, cerrado
- * por defecto en principiante y abierto en avanzado (P2.7: el detalle
+ * en principiante e intermedio y abierto en experto (el detalle
  * técnico se pliega según el modo, no según el horizonte). Es client
  * desde la i18n ES/EN: el
  * título se resuelve con useT() (hay consumidores client, p. ej.
@@ -25,8 +25,8 @@ export function MethodologyDisclosure({
     const mode = useExperienceMode();
     const resolvedTitle = title ?? t('ui.methodologyDisclosure');
     return (
-        <details open={mode !== 'principiante'} className="group rounded-xl border border-gray-800 bg-surface-1 px-4 py-1">
-            <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
+        <details open={mode === 'avanzado'} className="group rounded-xl border border-gray-800 bg-surface-1 px-4 py-1">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
                 <Info aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
                 {resolvedTitle}
                 <ChevronDown aria-hidden="true" className="ml-auto h-4 w-4 shrink-0 text-gray-500 transition-transform group-open:rotate-180" />

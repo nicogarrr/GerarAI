@@ -254,9 +254,12 @@
   "indexPendingTitle": "Parte de la biblioteca aún no está indexada",
   "indexBackfill": "Indexar ahora",
   "indexBackfilling": "Indexando…",
-  "indexBackfillHint": "Indexa un lote acotado sin borrar lo ya buscable; si quedan pendientes, pulsa de nuevo. Los documentos sin texto necesitan otra reparación.",
+  "indexBackfillHint": "Indexa por lotes acotados sin borrar lo ya buscable, empezando por los documentos que antes se completan. Los documentos sin texto necesitan otra reparación.",
   "indexBackfillDone": "{indexed} fragmentos indexados; quedan {remaining} pendientes.",
   "indexBackfillError": "No se pudo indexar ahora. Lo ya buscable no se ha tocado; inténtalo de nuevo.",
-  "indexPendingBody": "{indexed} de {chunks} fragmentos buscables; {pending} pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto (sin fragmentos). En total, {affected} de {totalDocuments} documentos aún no están completos en el índice que responde a las preguntas. No hay fecha prometida: hasta que se indexen, esos fragmentos no aparecen en esas respuestas.",
-  "moreActions": "Más acciones"
+  "indexPendingBody": "{pct} % buscable: {indexed} de {chunks} fragmentos; {pending} pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto (sin fragmentos). En total, {affected} de {totalDocuments} documentos aún no están completos en el índice que responde a las preguntas. No hay fecha prometida: hasta que se indexen, esos fragmentos no aparecen en esas respuestas.",
+  "moreActions": "Más acciones",
+  "indexPlainSummary": "Parte de tus documentos todavía no se puede encontrar al preguntar. No se ha perdido nada: falta indexarlos.",
+  "indexNextStep": "Siguiente paso: pulsa «Indexar ahora». Se hace por lotes, sin borrar lo que ya funciona y sin aprobar nada por ti.",
+  "indexTechnicalDetail": "Ver el detalle de fragmentos"
 }

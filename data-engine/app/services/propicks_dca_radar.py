@@ -50,10 +50,14 @@ def is_fresh(day: date, *, as_of: date) -> bool:
 # una oportunidad DCA defendible. No se publica como oportunidad; se cuenta
 # como excluida por precio ajustado no plausible.
 MAX_PLAUSIBLE_DRAWDOWN = 0.95
+# Entre el 90 % y el 95 % la caída puede ser real (valor destruido) o un
+# ajuste dudoso: solo se publica como oportunidad con precio verificado
+# contra una referencia independiente de la misma sesión. Sin verificar,
+# encabezaba el radar como «oportunidad» con precios dudosos.
+EXTREME_DRAWDOWN_REQUIRES_VERIFIED = 0.90
 # Suelo penny stock, mismo criterio que los rankings de Movers
 # (docs/features/MOVERS_LIQUIDITY_FILTER.md): cierre < 5 en la divisa del
-# valor. Sin él, al apagar el filtro de calidad (o en su repliegue cuando
-# excluye a todas) encabezaban el radar valores de céntimos con caídas
+# valor. Sin él, al apagar el filtro de calidad encabezaban el radar valores de céntimos con caídas
 # del 90 % que no son una oportunidad DCA operable: unos céntimos de
 # ruido mueven el nivel y el spread se come la aportación. En unidades
 # menores de cotización (GBp/ZAc/ILA y variantes) el suelo es 500.
@@ -96,6 +100,9 @@ def implausible_adjusted_price(row: dict) -> bool:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return True
         if not math.isfinite(value) or value >= MAX_PLAUSIBLE_DRAWDOWN:
+            return True
+        if (value >= EXTREME_DRAWDOWN_REQUIRES_VERIFIED
+                and row.get('price_verified') is not True):
             return True
         # La caída desde el máximo vive en [0, 1): un valor negativo es
         # imposible con precios positivos (sma_gap sí puede ser negativo:

@@ -14,7 +14,7 @@ import LanguageForm from '@/components/settings/LanguageForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import HorizonForm from '@/components/settings/HorizonForm';
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
-import { EXPERIENCE_MODE_COOKIE } from '@/lib/ui/experience-mode';
+import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice } from '@/lib/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,8 +25,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SettingsProfilePage() {
+  let accountExperienceMode: string | null = null;
   try {
-    await requireAuthenticatedUser();
+    accountExperienceMode = (await requireAuthenticatedUser()).experienceMode ?? null;
   } catch {
     return redirectToSignIn();
   }
@@ -41,7 +42,11 @@ export default async function SettingsProfilePage() {
   // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
   // SectionRetry. La sesión (auth local) no lleva techo: no va al backend.
   const currency = await withSettingsTimeout(getPortfolioCurrencySettings().catch(() => null));
-  const experienceMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
+  // Nivel guardado: manda la cuenta; la cookie es el respaldo local.
+  // Sin elección en ninguno, null: ningún nivel va preseleccionado.
+  const cookieExperienceMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value ?? null;
+  const experienceMode = parseExperienceModeChoice(accountExperienceMode)
+    ?? parseExperienceModeChoice(cookieExperienceMode);
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">

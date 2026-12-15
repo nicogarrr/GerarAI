@@ -49,21 +49,21 @@ export function LibraryIndexBackfillButton() {
     }
 
     return (
-        <span className="mt-3 flex flex-wrap items-center gap-3">
+        <span className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
             <button
                 type="button"
                 onClick={run}
                 disabled={running}
                 aria-busy={running}
                 data-testid="library-index-backfill"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-500/15 px-4 text-sm font-medium text-teal-200 ring-1 ring-inset ring-teal-500/40 transition hover:bg-teal-500/25 disabled:cursor-wait disabled:opacity-70"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-teal-500/15 px-5 py-3 text-base font-medium text-teal-200 ring-1 ring-inset ring-teal-500/40 transition hover:bg-teal-500/25 disabled:cursor-wait disabled:opacity-70 sm:w-auto"
             >
                 {running
                     ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
                     : <Play aria-hidden="true" className="h-4 w-4" />}
                 {running ? t('knowledge.indexBackfilling') : t('knowledge.indexBackfill')}
             </button>
-            <span className="min-w-0 flex-1 text-sm text-gray-400">
+            <span className="min-w-0 flex-1 break-words text-base leading-7 text-gray-300">
                 {message ?? t('knowledge.indexBackfillHint')}
             </span>
             {message ? <span aria-live="polite" className="sr-only" role="status">{message}</span> : null}

@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 
 import { getAuth } from '@/lib/better-auth/auth';
 import { isTradingHorizon, type TradingHorizon } from '@/lib/profile/horizon';
+import { parseExperienceModeChoice, type ExperienceMode } from '@/lib/ui/experience-mode';
 import { parseBenchmarkSpec } from '@/lib/portfolio/benchmark-catalog';
 import { parseHomeLayout, serializeHomeLayout } from '@/lib/home/home-layout';
 import { AppError, AuthenticationError } from '@/lib/types/errors';
@@ -23,6 +24,9 @@ export type AuthenticatedUser = {
   username: string | null;
   /** Horizonte guardado (intradia/corto/medio/largo); null si no eligió. */
   tradingHorizon: TradingHorizon | null;
+  /** Nivel de detalle guardado en la cuenta; null/ausente si no eligió
+   *  (el onboarding le ofrece elegir; la cookie es el respaldo local). */
+  experienceMode?: ExperienceMode | null;
   /** Referencia de comparación guardada (preset o custom:...); null si no eligió. */
   benchmarkPreference: string | null;
   /** Inicio configurable guardado (spec canónica); null = orden por defecto. */
@@ -73,6 +77,7 @@ const resolveSessionUser = cache(async (): Promise<AuthenticatedUser> => {
     name: user.name,
     username: typeof username === 'string' && username.length > 0 ? username : null,
     tradingHorizon: isTradingHorizon((user as { tradingHorizon?: unknown }).tradingHorizon) ? (user as { tradingHorizon: TradingHorizon }).tradingHorizon : null,
+    experienceMode: parseExperienceModeChoice((user as { experienceMode?: unknown }).experienceMode),
     benchmarkPreference: parseBenchmarkSpec((user as { benchmarkPreference?: unknown }).benchmarkPreference)?.spec ?? null,
     homeLayout: (() => {
       const layout = parseHomeLayout((user as { homeLayout?: unknown }).homeLayout);
@@ -94,7 +99,7 @@ export async function requireAuthenticatedUser(): Promise<AuthenticatedUser> {
     process.env.NODE_ENV !== 'production' &&
     process.env.APP_ENV === 'test'
   ) {
-    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst', tradingHorizon: null, benchmarkPreference: null, homeLayout: null };
+    return { id: 'e2e-browser-user', email: 'browser@gerarai.test', name: 'Browser Analyst', username: 'browser_analyst', tradingHorizon: null, experienceMode: null, benchmarkPreference: null, homeLayout: null };
   }
   return resolveSessionUser();
 }

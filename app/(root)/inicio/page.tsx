@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { after } from 'next/server';
+import { cookies } from 'next/headers';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
@@ -9,6 +10,7 @@ import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { PortfolioNews } from './PortfolioNews';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { EXPERIENCE_MODE_COOKIE, hasExperienceModeChoice } from '@/lib/ui/experience-mode';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getT } from '@/lib/i18n/server';
 import { getFollowedEarnings } from '@/lib/actions/catalysts.actions';
@@ -47,6 +49,13 @@ export default async function Home() {
     const earningsCalendar = getFollowedEarnings().catch(() => null);
     const user = await getUser();
     const userId = user.id;
+    // Primer uso: si no eligió nivel de detalle ni en la cuenta ni en
+    // este navegador, «Primeros pasos» le ofrece elegirlo (Simple /
+    // Intermedio / Experto) antes de seguir con la puesta en marcha.
+    const experienceChosen = hasExperienceModeChoice(
+        user.experienceMode,
+        (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value,
+    );
     // Medición de recurrencia propia (sin trackers): una apertura de Inicio
     // por visita, tras responder para no pagar latencia en el primer pintado.
     after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
@@ -68,6 +77,7 @@ export default async function Home() {
             <PersonalizedOverview
                 userId={userId}
                 initialLayout={user.homeLayout}
+                experienceChosen={experienceChosen}
                 earningsCalendar={earningsCalendar}
                 afterToday={(
                     /* El contexto de mercado va tras «Qué ha cambiado», no

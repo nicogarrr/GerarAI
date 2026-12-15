@@ -362,22 +362,28 @@
     "invalid": "Horizonte no válido."
   },
   "experience": {
-    "failed": "No se pudo guardar el modo. Comprueba los permisos de cookies e inténtalo de nuevo.",
-    "title": "Modo de experiencia",
-    "description": "Principiante explica cada dato en lenguaje llano con su siguiente paso. Intermedio resume y pliega el detalle. Experto lo muestra todo de entrada.",
+    "failed": "No se pudo guardar el nivel. Comprueba tu conexión y los permisos de cookies e inténtalo de nuevo.",
+    "title": "Nivel de detalle",
+    "description": "Simple: resumen llano y siguiente paso. Intermedio: densidad media, resumen breve y detalle a un toque. Experto: todo el detalle de entrada. Misma pantalla en los tres; puedes cambiarlo cuando quieras.",
     "options": {
-      "principiante": "Principiante",
+      "principiante": "Simple",
       "intermedio": "Intermedio",
       "avanzado": "Experto"
     },
     "hints": {
-      "principiante": "Verás explicaciones sencillas junto a cada dato, con su fuente y su fecha, y el detalle técnico quedará a un toque.",
-      "intermedio": "Verás un resumen sencillo de cada dato y el detalle técnico quedará a un toque grande.",
-      "avanzado": "Verás el detalle técnico de entrada, sin explicaciones básicas repetidas."
+      "principiante": "Verás un resumen en lenguaje llano y el siguiente paso junto a cada dato, con botones grandes; el detalle técnico quedará plegado tras un toque grande.",
+      "intermedio": "Densidad media: resumen sencillo de cada dato, sin la explicación básica en cada pantalla, y el detalle técnico a un toque grande.",
+      "avanzado": "Todo el detalle técnico de entrada, sin explicaciones básicas."
     },
-    "note": "Ningún modo oculta módulos, datos ni cifras: solo cambia cuánto contexto acompaña a cada dato. Se guarda en este navegador.",
+    "note": "Ningún nivel oculta ni cambia módulos, datos ni cifras: son las mismas en los tres y en la misma pantalla. Solo cambia cuánto contexto las acompaña y si el detalle viene abierto o plegado. Tu elección se guarda en tu cuenta.",
     "applying": "Aplicando…",
-    "saved": "Modo guardado."
+    "saved": "Nivel guardado en tu cuenta.",
+    "savedBrowserOnly": "Guardado solo en este navegador: no se pudo guardar en tu cuenta. Al entrar desde otro dispositivo tendrás que elegirlo otra vez.",
+    "invalid": "Nivel no válido.",
+    "onboardingTitle": "¿Cómo quieres ver la información?",
+    "onboardingBody": "Elige un nivel para empezar. No cambia los datos ni las cifras, solo cuánto se explica cada cosa.",
+    "onboardingSaved": "Nivel {level} guardado.",
+    "changeLater": "Puedes cambiarlo cuando quieras en Ajustes > Perfil."
   },
   "sourcesHealth": {
     "link": "Fuentes",

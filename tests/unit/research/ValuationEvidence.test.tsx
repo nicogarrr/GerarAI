@@ -18,7 +18,7 @@ const trace = {
 };
 
 describe('ValuationEvidence', () => {
-  it.each(['principiante', 'avanzado'] as const)('mantiene visibles avisos y origen del WACC al plegar o abrir en %s', (mode) => {
+  it.each(['principiante', 'intermedio', 'avanzado'] as const)('mantiene visibles avisos y origen del WACC al plegar o abrir en %s', (mode) => {
     render(
       <ExperienceModeProvider mode={mode}>
         <ValuationEvidence trace={trace} locale="es">
@@ -39,7 +39,7 @@ describe('ValuationEvidence', () => {
     expect(detail.closest('details')?.open).toBe(mode === 'avanzado');
     check();
     fireEvent.click(toggle);
-    expect(detail.closest('details')?.open).toBe(mode === 'principiante');
+    expect(detail.closest('details')?.open).toBe(mode !== 'avanzado');
     check();
   });
 

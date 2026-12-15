@@ -131,6 +131,18 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(extreme.extreme).toBe(true);
         expect(extreme.ratio).toBeCloseTo(27);
         expect(extreme.sanity).toBe('extreme');
+        // Extremo = orientativo aunque la fuente lo declare publicable.
+        expect(extreme.kind).toBe('indicative');
+        // Sin precio local manda el ratio del backend: 0,12x no se lee
+        // publicable ni con margen/potencial.
+        const low = fairValueReading(
+            { ...base, fair_value: 12, fair_value_publishable: true, fair_value_source: 'motor', fair_value_ratio: 0.12 },
+            null, null,
+        );
+        expect(low.extreme).toBe(true);
+        expect(low.kind).toBe('indicative');
+        expect(low.margin).toBeNull();
+        expect(low.ratio).toBeCloseTo(0.12);
         const fx = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'EUR');
         expect(fx.margin).toBeNull();
         expect(fx.ratio).toBeNull();
@@ -195,7 +207,9 @@ describe('valuationBreakdown extremos y caducados (cabecera = fila = tarjeta)', 
         ]);
         expect(breakdown.overvalued).toBe(0);
         expect(breakdown.undervalued).toBe(1);
-        expect(breakdown.valuedNoSide).toBe(3);
+        // Los dos extremos cuentan como orientativos, no como juicio.
+        expect(breakdown.indicative).toBe(2);
+        expect(breakdown.valuedNoSide).toBe(1);
         expect(breakdown.extreme).toBe(2);
         expect(breakdown.stale).toBe(1);
         expect(breakdown.covered).toBe(4);

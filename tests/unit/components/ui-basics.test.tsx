@@ -19,13 +19,27 @@ describe('Skeleton', () => {
 });
 
 describe('MethodologyDisclosure', () => {
-    it('en avanzado (defecto) el detalle técnico va abierto (P2.7)', () => {
-        render(<MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>);
+    it('en intermedio el detalle va plegado; en experto, abierto', () => {
+        render(
+            <ExperienceModeProvider mode="intermedio">
+                <MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>
+            </ExperienceModeProvider>,
+        );
         const details = screen.getByText('Metodología y límites').closest('details')!;
-        expect(details).toHaveAttribute('open');
+        expect(details).not.toHaveAttribute('open');
         expect(screen.getByText('Contenido metodológico')).toBeInTheDocument();
     });
-    it('en principiante el detalle técnico va plegado a un toque (P2.7)', () => {
+    it('en experto el detalle técnico va abierto de entrada', () => {
+        render(
+            <ExperienceModeProvider mode="avanzado">
+                <MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>
+                <AdvancedDetail title="Detalle técnico">Cifras crudas</AdvancedDetail>
+            </ExperienceModeProvider>,
+        );
+        expect(screen.getByText('Metodología y límites').closest('details')).toHaveAttribute('open');
+        expect(screen.getByText('Cifras crudas').closest('details')).toBeNull();
+    });
+    it('en principiante el detalle técnico va plegado a un toque', () => {
         render(
             <ExperienceModeProvider mode="principiante">
                 <MethodologyDisclosure>Contenido metodológico</MethodologyDisclosure>

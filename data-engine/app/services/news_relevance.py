@@ -749,3 +749,30 @@ def news_display_rank_key(
     hour_bucket = int(stamp // 3600)
     score = float(materiality) if materiality is not None else 0.0
     return (hour_bucket, score, stamp, event_id)
+
+
+# --- Verificación del vínculo «sobre» en lectura (auditoría 2026-12-15) ---
+# La ingesta guarda en metadata.vinculo el término que vinculó la noticia
+# («alias:BlueBird», «nombre:AST SpaceMobile»). El gate de lectura lo
+# aceptaba sin comprobarlo: una noticia de Aston Martin etiquetada ONDS
+# por un alias que solo aparecía de pasada en el resumen salía como
+# noticia de Ondas. El término debe citarse en el TITULAR para saltar el
+# gate; si solo está en el resumen, manda company_is_relevant con el
+# término como alias (protagonista en el lead o fuera).
+def vinculo_alias_term(metadata: dict | None) -> str | None:
+    """Término del vínculo «sobre» guardado en ingesta, o None."""
+    vinculo = (metadata or {}).get("vinculo") or {}
+    if not isinstance(vinculo, dict) or vinculo.get("tipo") != "sobre":
+        return None
+    via = str(vinculo.get("via") or "")
+    term = via.split(":", 1)[1].strip() if ":" in via else ""
+    return term or None
+
+
+def headline_cites_alias_term(headline: str | None, term: str | None) -> bool:
+    """El titular cita el término del alias (grafía exacta si es una
+    palabra, como alias_hit; sin distinguir mayúsculas si son varias)."""
+    if not headline or not term:
+        return False
+    flags = 0 if len(term.split()) == 1 else re.IGNORECASE
+    return bool(re.search(rf"(?<![\w$]){re.escape(term)}(?![\w])", headline, flags))
