@@ -347,6 +347,11 @@ describe('KnowledgeGraphCanvas: exportar y copiar enlace', () => {
         URL.revokeObjectURL = vi.fn();
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clicks.push({ download: this.download }); });
     });
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    afterEach(() => {
+        if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+        else Reflect.deleteProperty(navigator, 'clipboard');
+    });
     it('exporta SVG y JSON del grafo COMPLETO con el recuento en el nombre del fichero', async () => {
         const many = Array.from({ length: 120 }, (_, i) => node(i + 1));
         render(<KnowledgeGraphCanvas graph={graph(many, [])} />);
@@ -386,6 +391,42 @@ describe('KnowledgeGraphCanvas: exportar y copiar enlace', () => {
         search = 'focus=3';
         rerender(<KnowledgeGraphCanvas graph={small()} />);
         expect(container.querySelector('code')).toBeNull();
+    });
+    it.each(['success', 'failure'] as const)('no atribuye una copia tardía (%s) a otro nodo ni solapa escrituras', async (outcome) => {
+        search = 'focus=2&scope=x';
+        const old = Promise.withResolvers<void>();
+        const writeText = vi.fn().mockReturnValueOnce(old.promise).mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const view = render(<KnowledgeGraphCanvas graph={small()} />);
+        fireEvent.click(screen.getByTestId('kg-copy-link'));
+        search = 'focus=3&scope=x';
+        view.rerender(<KnowledgeGraphCanvas graph={small()} />);
+        const pendingControl = screen.getByTestId('kg-copy-link');
+        expect(pendingControl).toHaveAttribute('aria-busy', 'true');
+        fireEvent.click(pendingControl);
+        expect(writeText).toHaveBeenCalledOnce();
+        await act(async () => {
+            if (outcome === 'success') old.resolve();
+            else old.reject(new Error('denied'));
+        });
+        expect(screen.queryByText('Enlace copiado al portapapeles.')).not.toBeInTheDocument();
+        expect(view.container.querySelector('code')).toBeNull();
+        expect(screen.getByTestId('kg-copy-link')).not.toBeDisabled();
+        fireEvent.click(screen.getByTestId('kg-copy-link'));
+        expect(await screen.findByText('Enlace copiado al portapapeles.')).toBeInTheDocument();
+        expect(writeText).toHaveBeenLastCalledWith(expect.stringMatching(/focus=3&scope=x$/));
+    });
+
+    it('al cambiar el ámbito del mismo nodo no conserva la confirmación de la URL anterior', async () => {
+        search = 'focus=2&scope=x';
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+        const view = render(<KnowledgeGraphCanvas graph={small()} />);
+        fireEvent.click(screen.getByTestId('kg-copy-link'));
+        expect(await screen.findByText('Enlace copiado al portapapeles.')).toBeInTheDocument();
+        search = 'focus=2&scope=y';
+        view.rerender(<KnowledgeGraphCanvas graph={small()} />);
+        expect(screen.queryByText('Enlace copiado al portapapeles.')).not.toBeInTheDocument();
     });
 });
 

@@ -176,22 +176,35 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
      * botón copia la URL absoluta al portapapeles; sin Clipboard API (contexto
      * no seguro) lo dice y enseña el enlace para copiarlo a mano.
      */
-    const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
-    // Reset al cambiar de nodo: ajuste durante el render (reset al cambiar un
-    // valor), no efecto con setState síncrono.
-    const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
-    if (prevSelectedId !== selectedId) {
-        setPrevSelectedId(selectedId);
-        setCopyState('idle');
+    const [copyAttempt, setCopyAttempt] = useState<{ token: symbol; state: 'pending' | 'copied' | 'failed' } | null>(null);
+    const [clipboardBusy, setClipboardBusy] = useState(false);
+    const clipboardInFlight = useRef(false);
+    const [previousShareHref, setPreviousShareHref] = useState(shareHref);
+    if (previousShareHref !== shareHref) {
+        setPreviousShareHref(shareHref);
+        setCopyAttempt(null);
     }
+    const copyState = copyAttempt?.state;
     const copyShareLink = useCallback(async () => {
-        const absolute = new URL(shareHref, window.location.href).toString();
+        // No solapar escrituras: una antigua podría terminar la última y
+        // dejar en el portapapeles una URL distinta de la que se confirmó.
+        if (clipboardInFlight.current) return;
+        clipboardInFlight.current = true;
+        setClipboardBusy(true);
+        const token = Symbol();
+        setCopyAttempt({ token, state: 'pending' });
+        const complete = (state: 'copied' | 'failed') =>
+            setCopyAttempt((current) => current?.token === token ? { token, state } : current);
         try {
+            const absolute = new URL(shareHref, window.location.href).toString();
             if (!navigator.clipboard?.writeText) throw new Error('Clipboard API no disponible');
             await navigator.clipboard.writeText(absolute);
-            setCopyState('copied');
+            complete('copied');
         } catch {
-            setCopyState('failed');
+            complete('failed');
+        } finally {
+            clipboardInFlight.current = false;
+            setClipboardBusy(false);
         }
     }, [shareHref]);
 
@@ -810,7 +823,7 @@ export default function KnowledgeGraphCanvas({ graph }: Props) {
                                     {t('knowledgeGraph.detail.scopeLink')}
                                 </Link>
                             </Button>
-                        <Button className="w-full min-h-11 md:min-h-9" data-testid="kg-copy-link" onClick={() => void copyShareLink()} size="sm" type="button" variant="ghost">
+                        <Button className="w-full min-h-11 md:min-h-9" aria-busy={clipboardBusy || undefined} data-testid="kg-copy-link" disabled={clipboardBusy} onClick={() => void copyShareLink()} size="sm" type="button" variant="ghost">
                             {t('knowledgeGraph.detail.shareLink')}
                         </Button>
                         <p aria-live="polite" className="text-xs text-gray-500" role="status">
