@@ -492,6 +492,7 @@
   "fichaViewMoatEval": "Ver la evaluación del foso",
   "fichaFinancialQuality": "Calidad financiera según la empresa",
   "fichaNoQualityEval": "Sin evaluación de calidad generada todavía: aparece con el refresco de las métricas financieras de la empresa.",
+  "fichaQualityLoadError": "No se pudo cargar la evaluación de calidad ahora mismo. Reintenta en unos segundos.",
   "fichaNextModel": "Modelo a largo plazo",
   "fichaNextOpportunity": "Oportunidad de mercado",
   "fichaNextPeers": "Comparables",
