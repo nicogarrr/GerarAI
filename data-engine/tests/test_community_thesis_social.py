@@ -347,3 +347,21 @@ def test_correccion_per_se_refresca_sin_duplicarse(db):
     assert second["corrections_created"] == 0
     assert len(second["corrections"]) == 1
     assert "24.0x" in second["corrections"][0]["correction"]
+
+
+def test_comentarios_rechazan_datos_personales_enlaces_y_promesas(db):
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    for body in (
+        "Escribeme a marco@example.com y lo vemos",
+        "Mi telefono es 612 345 678, llamame",
+        "Entra en www.captacion.example y duplica",
+        "Rentabilidad garantizada del 20 por ciento",
+    ):
+        with pytest.raises(service.CommunityThesisError) as exc:
+            service.create_comment(db, pub_id, body)
+        assert exc.value.status == 422
+    # La discusion legitima sigue entrando.
+    ok = service.create_comment(db, pub_id, "El PER de 8x me parece exigente.")
+    assert ok["body"].startswith("El PER")
+    assert len(service.list_comments(db, pub_id)["items"]) == 1
