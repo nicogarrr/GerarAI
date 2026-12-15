@@ -132,6 +132,25 @@ describe('dedupeTriggeredAlerts', () => {
     expect(syndicated[0].groupedCount).toBe(1);
   });
 
+  it('ASTS: pliega copias con companyId distinto y sufijo de medio', () => {
+    const base = {
+      alert_type: 'tracked_news', eventForm: null,
+      title: 'Noticia sobre ASTS: ASTS recorta su previsión anual de ingresos',
+      eventHeadline: 'ASTS recorta su previsión anual de ingresos',
+      eventDate: '2026-12-14',
+    };
+    const result = dedupeTriggeredAlerts([
+      { ...full(1, { ...base, companyId: 41, sourceUrl: 'https://medio-a.example/asts' }) },
+      { ...full(2, { ...base, companyId: null,
+        eventHeadline: 'ASTS recorta su previsión anual de ingresos - Reuters',
+        sourceUrl: 'https://medio-b.example/copia-asts' }) },
+      { ...full(3, { ...base, alert_type: 'news_potential_invalidation', companyId: 99,
+        sourceUrl: 'https://medio-a.example/asts' }) },
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0].groupedCount).toBe(2);
+  });
+
   it('sin URL fuente no fusiona por parecido', () => {
     const result = dedupeTriggeredAlerts([
       full(1, { sourceUrl: null, eventForm: null, eventDate: null }),
@@ -184,19 +203,19 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
   });
   it('conserva la severidad con titular o formulario SEC', () => {
     const url = 'https://example.com/noticia';
-    expect(displaySeverity(news({ eventHeadline: 'Titular real', sourceUrl: url }))).toBe('critical');
-    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público', sourceUrl: url }))).toBe('critical');
+    expect(displaySeverity(news({ eventHeadline: 'Titular real verificable', sourceUrl: url }))).toBe('critical');
+    expect(displaySeverity(news({ publicSourceHeadline: 'Titular público verificable', sourceUrl: url }))).toBe('critical');
     expect(displaySeverity(news({ eventForm: '8-K', sourceUrl: url }))).toBe('critical');
-    expect(displaySeverity({ ...news({ sourceUrl: url }), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados' })).toBe('critical');
+    expect(displaySeverity({ ...news({ sourceUrl: url }), alert_type: 'tracked_news', title: 'Noticia sobre NVDA: resultados trimestrales publicados' })).toBe('critical');
   });
   it('misma regla de fuente que el servidor: sin URL no hay crítica y sin fuente no hay alta', () => {
     // Titular + fuente declarada sin enlace: alta, como alert_triage.
-    expect(displaySeverity(news({ eventHeadline: 'Titular real', sourceName: 'Reuters' }))).toBe('high');
-    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real', sourceName: 'Reuters' }))).toBe('high');
+    expect(displaySeverity(news({ eventHeadline: 'Titular real verificable', sourceName: 'Reuters' }))).toBe('high');
+    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real verificable', sourceName: 'Reuters' }))).toBe('high');
     // Titular sin ninguna fuente: media, no encabeza ni cuenta accionable.
-    expect(displaySeverity(news({ eventHeadline: 'Titular real' }))).toBe('medium');
-    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real' }))).toBe('medium');
-    expect(countActionableTriggered([news({ eventHeadline: 'Titular real', status: 'open' })])).toBe(0);
+    expect(displaySeverity(news({ eventHeadline: 'Titular real verificable' }))).toBe('medium');
+    expect(displaySeverity(news({ severity: 'high', eventHeadline: 'Titular real verificable' }))).toBe('medium');
+    expect(countActionableTriggered([news({ eventHeadline: 'Titular real verificable', status: 'open' })])).toBe(0);
   });
   it('crítica solo con titular, fuente del hecho y fecha: portada o fecha futura no encabezan', () => {
     const now = Date.parse('2026-12-15T12:00:00Z');
@@ -228,6 +247,24 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     const generic = { ...alert(9, 'critical', 'NVDA', 'thesis_invalidation'), title: 'Revisión necesaria: cambio de tesis', sourceUrl: 'https://example.com/x' };
     expect(displaySeverity(generic)).toBe('medium');
     expect(countActionableTriggered([{ ...generic, status: 'open' }])).toBe(0);
+  });
+  it('titular corto o plantilla no sostiene crítica/alta, como la campana', () => {
+    const url = 'https://example.com/noticia';
+    expect(displaySeverity(news({ eventHeadline: 'Titular real', sourceUrl: url }))).toBe('medium');
+    expect(displaySeverity(news({
+      eventHeadline: 'Revisión necesaria: cambio de tesis', sourceUrl: url,
+    }))).toBe('medium');
+  });
+  it('invalidación de tesis con titular y fuente conserva su severidad', () => {
+    const item = {
+      ...alert(8, 'high', 'ASTS', 'thesis_invalidation'),
+      title: 'Revisión necesaria: cambio de tesis',
+      eventHeadline: 'ASTS recorta su previsión anual de ingresos',
+      sourceUrl: 'https://example.com/asts-guidance', eventForm: null,
+      publicSourceHeadline: null,
+    };
+    expect(hasVerifiableHeadline(item)).toBe(true);
+    expect(displaySeverity(item)).toBe('high');
   });
   it('no degrada alertas que no son de noticia ni severidades bajas', () => {
     expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');
