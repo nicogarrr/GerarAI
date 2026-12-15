@@ -347,16 +347,46 @@ def run_workflow(
             items = [NewsFeedItem.model_validate(item) for item in news_items]
         except ValidationError as exc:
             raise _params_422(exc, context="DailyResearchWorkflow params.news_items") from exc
+        # RM-01: la rama HTTP del workflow sigue la misma política que
+        # POST /api/news/ingest (ambas bajo autenticación ordinaria).
+        # Cualquier cuenta que no sea el propietario ingiere solo para su
+        # workspace: filas privadas y fuente forzada a «manual», sin
+        # suplantar un conector (SEC/GDELT/RSS). La tanda se acota ANTES de
+        # open_envelope: un 422 aquí no puede dejar un run «running»
+        # colgado que la repetición idempotente devolvería como estado.
+        from app.api.routes.news import _USER_INGEST_MAX_ITEMS, _is_owner
+
+        owner_ingest = _is_owner(db)
+        # Paridad con NewsIngestRequest (max_length=100) para el
+        # propietario; el tope de usuario ordinario es el del POST.
+        max_items = 100 if owner_ingest else _USER_INGEST_MAX_ITEMS
+        if len(items) > max_items:
+            raise HTTPException(
+                status_code=422,
+                detail=f"La importación admite como máximo {max_items} noticias por tanda.",
+            )
         envelope = open_envelope({"ticker": payload.ticker, "params": payload.params})
         if envelope.replayed:
             return _replay_response(envelope, workflow, payload.ticker)
 
         def ingest() -> dict:
-            result = NewsService().ingest_news_items(
-                db,
-                items,
-                payload.params.get("source", "daily_research_feed"),
-            )
+            if owner_ingest:
+                # Publicación AUTORIZADA: el propietario (par tenant+usuario
+                # de moderación) sí ingiere como fuente pública, con el
+                # source declarado del payload. Explícito, no el default.
+                result = NewsService().ingest_news_items(
+                    db,
+                    items,
+                    payload.params.get("source", "daily_research_feed"),
+                    is_public=True,
+                )
+            else:
+                result = NewsService().ingest_news_items(
+                    db,
+                    [item.model_copy(update={"source": "manual"}) for item in items],
+                    "manual",
+                    is_public=False,
+                )
             return result.model_dump(mode="json")
 
         result = envelope.record_step(1, "ingest_news_items", ingest)
