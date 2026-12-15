@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
-import { GET } from '@/app/api/v1/[...path]/route';
+import { GET, POST } from '@/app/api/v1/[...path]/route';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,4 +36,66 @@ it.each(['.', '..'])('rejects the non-canonical segment %s without forwarding', 
     expect((await response.json()).error.code).toBe('invalid_path');
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('identifies each local outage without exposing implementation details', async () => {
+    const fetcher = vi.fn().mockRejectedValue(new Error('synthetic engine detail'));
+    vi.stubGlobal('fetch', fetcher);
+    const ids = new Set<string>();
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await GET(new Request('https://fixture.invalid/api/v1/companies'), {
+            params: Promise.resolve({ path: ['companies'] }),
+        });
+        expect(response.status).toBe(502);
+        const { error } = await response.json();
+        expect(error.code).toBe('engine_unavailable');
+        expect(error.message).not.toContain('synthetic engine detail');
+        expect(error.request_id).toMatch(/^[a-f0-9]{16}$/);
+        expect(response.headers.get('x-request-id')).toBe(error.request_id);
+        expect(response.headers.get('cache-control')).toBe('no-store');
+        expect(response.headers.has('x-ratelimit-remaining')).toBe(false);
+        ids.add(error.request_id);
+    }
+    expect(ids.size).toBe(2);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it('also identifies a local method error without losing Allow', async () => {
+    const response = POST();
+    const { error } = await response.json();
+    expect(response.status).toBe(405);
+    expect(response.headers.get('allow')).toBe('GET, HEAD');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(error.code).toBe('method_not_allowed');
+    expect(error.request_id).toMatch(/^[a-f0-9]{16}$/);
+    expect(response.headers.get('x-request-id')).toBe(error.request_id);
+});
+
+it.each([
+    [401, 'unauthorized'],
+    [429, 'rate_limited'],
+    [503, 'engine_unavailable'],
+] as const)('preserves the engine error %i, its ID and measured limits', async (status, code) => {
+    const body = JSON.stringify({ error: { code, message: 'Fixture', request_id: 'engine-id' } });
+    const headers: Record<string, string> = {
+        'X-Request-Id': 'engine-id',
+        'X-RateLimit-Limit': '60',
+        'X-RateLimit-Remaining': status === 429 ? '0' : '41',
+        'X-RateLimit-Reset': '1900000000',
+    };
+    if (status === 401) headers['WWW-Authenticate'] = 'Bearer';
+    else headers['Retry-After'] = '12';
+    const fetcher = vi.fn(async () => new Response(body, { status, headers }));
+    vi.stubGlobal('fetch', fetcher);
+
+    const response = await GET(new Request('https://fixture.invalid/api/v1/companies'), {
+        params: Promise.resolve({ path: ['companies'] }),
+    });
+    expect(response.status).toBe(status);
+    expect(await response.text()).toBe(body);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    for (const [name, value] of Object.entries(headers)) {
+        expect(response.headers.get(name)).toBe(value);
+    }
+    expect(fetcher).toHaveBeenCalledTimes(1);
 });
