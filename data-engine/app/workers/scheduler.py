@@ -1236,9 +1236,150 @@ def _install_termination_handlers(scheduler) -> None:
             pass
 
 
+
+# --- Singleton: un solo scheduler dispara ---------------------------------
+# Nada en codigo impedia dos schedulers a la vez (solape viejo/nuevo en un
+# deploy, replica accidental, WORKERS_ENABLED=true en el backend ademas del
+# contenedor dedicado): cada tick se encolaba dos veces y solo lo absorbian
+# los actores con politica de coalescencia. Lease en Redis con renovacion:
+# quien no lo tiene espera en standby (no dispara nada) y si el titular
+# muere, el lease caduca y el standby toma el relevo solo. Redis caido es
+# fail-open (se arranca igual, con aviso): sin Redis tampoco hay broker al
+# que encolar, y frenar el scheduler solo alargaria la caida.
+SINGLETON_KEY = "scheduler:singleton"
+SINGLETON_TTL_SECONDS = 90
+SINGLETON_RENEW_SECONDS = 30
+SINGLETON_STANDBY_POLL_SECONDS = 15
+
+_RENEW_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then"
+    " return redis.call('expire', KEYS[1], ARGV[2]) else return 0 end"
+)
+_RELEASE_LUA = (
+    "if redis.call('get', KEYS[1]) == ARGV[1] then"
+    " return redis.call('del', KEYS[1]) else return 0 end"
+)
+
+
+def _singleton_client(redis_url: str):
+    """Cliente Redis del lease (mismo patron que scheduler_heartbeat)."""
+    import redis as _redis
+
+    from app.core.redis_retry import no_retry
+
+    return _redis.from_url(
+        redis_url, socket_connect_timeout=2, socket_timeout=2, retry=no_retry()
+    )
+
+
+class _SingletonLease:
+    """Lease renovable; ``lost`` se activa si otro proceso toma el relevo."""
+
+    def __init__(self, client, token: str) -> None:
+        self._client = client
+        self._token = token
+        self.lost = False
+        self._stop = None
+        self._thread = None
+
+    def renew_once(self) -> bool:
+        """True si seguimos siendo titulares; False si el lease es de otro."""
+        try:
+            ok = bool(
+                self._client.eval(
+                    _RENEW_LUA, 1, SINGLETON_KEY, self._token, SINGLETON_TTL_SECONDS
+                )
+            )
+        except Exception:  # noqa: BLE001 - Redis caido: fail-open, se reintenta
+            logger.warning("scheduler singleton: renovacion fallida", exc_info=True)
+            return True
+        if not ok:
+            self.lost = True
+        return ok
+
+    def start_renewal(self, on_lost) -> None:
+        import threading
+
+        self._stop = threading.Event()
+
+        def _loop() -> None:
+            while not self._stop.wait(SINGLETON_RENEW_SECONDS):
+                if not self.renew_once():
+                    logger.error(
+                        "scheduler singleton: lease perdido, otro scheduler "
+                        "dispara; este se apaga para no duplicar ticks"
+                    )
+                    on_lost()
+                    return
+
+        self._thread = threading.Thread(
+            target=_loop, name="scheduler-singleton-renew", daemon=True
+        )
+        self._thread.start()
+
+    def release(self) -> None:
+        if self._stop is not None:
+            self._stop.set()
+        try:
+            self._client.eval(_RELEASE_LUA, 1, SINGLETON_KEY, self._token)
+        except Exception:  # noqa: BLE001 - caduca solo por TTL
+            pass
+
+
+def _acquire_singleton_lease(client=None, *, sleep=None) -> _SingletonLease | None:
+    """Espera en standby hasta ser el unico scheduler; None = fail-open."""
+    import time
+    import uuid
+
+    if client is None:
+        try:
+            client = _singleton_client(get_settings().redis_url)
+        except Exception:  # noqa: BLE001 - fail-open documentado arriba
+            logger.warning(
+                "scheduler singleton: sin cliente Redis, arranco sin lease",
+                exc_info=True,
+            )
+            return None
+    token = uuid.uuid4().hex
+    wait = sleep or time.sleep
+    while True:
+        try:
+            claimed = bool(
+                client.set(SINGLETON_KEY, token, nx=True, ex=SINGLETON_TTL_SECONDS)
+            )
+        except Exception:  # noqa: BLE001 - fail-open documentado arriba
+            logger.warning(
+                "scheduler singleton: Redis no responde, arranco sin lease",
+                exc_info=True,
+            )
+            return None
+        if claimed:
+            logger.info("scheduler singleton: lease adquirido, este proceso dispara")
+            return _SingletonLease(client, token)
+        logger.warning(
+            "scheduler singleton: otro scheduler tiene el lease; standby "
+            "(sin disparar) y reintento en %ss",
+            SINGLETON_STANDBY_POLL_SECONDS,
+        )
+        wait(SINGLETON_STANDBY_POLL_SECONDS)
+
+
 def main() -> None:
+    # Sin basicConfig el contenedor era mudo (0 lineas en produccion el
+    # 2026-12-15): ni catch-ups ni jobs perdidos dejaban rastro visible.
+    logging.basicConfig(
+        level=logging.INFO,
+        format="[%(asctime)s] [%(name)s] [%(levelname)s] %(message)s",
+    )
+    # El lease solo donde puede haber dos schedulers (produccion/staging);
+    # en local/test hay un proceso y esperar en standby solo colgaria tests.
+    lease = None
+    if get_settings().app_env.lower() not in {"local", "test", "ci", "dev", "development"}:
+        lease = _acquire_singleton_lease()
     scheduler = build_scheduler(background=False)
     _install_termination_handlers(scheduler)
+    if lease is not None:
+        lease.start_renewal(on_lost=lambda: scheduler.shutdown(wait=False))
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
@@ -1246,6 +1387,9 @@ def main() -> None:
             scheduler.shutdown(wait=False)
         except Exception:  # noqa: BLE001 - el handler ya lo apago
             pass
+    finally:
+        if lease is not None:
+            lease.release()
 
 
 if __name__ == "__main__":
