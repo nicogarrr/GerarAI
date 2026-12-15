@@ -341,7 +341,12 @@
     "emptyHint": "Type a username to save.",
     "unchangedHint": "That's the username you already have: type a different one to save.",
     "save": "Save",
-    "saved": "Username saved."
+    "saved": "Username saved.",
+    "checking": "Checking availability…",
+    "available": "It's available.",
+    "taken": "Already taken: choose another.",
+    "invalid": "That username isn't valid.",
+    "unavailable": "Couldn't check availability; you can still save."
   },
   "horizon": {
     "title": "Your horizon",

@@ -3,8 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import UsernameForm from '@/components/settings/UsernameForm';
 
-const { updateUsername } = vi.hoisted(() => ({ updateUsername: vi.fn() }));
-vi.mock('@/lib/actions/username.actions', () => ({ updateUsername }));
+const { updateUsername, checkUsernameAvailability } = vi.hoisted(() => ({ updateUsername: vi.fn(), checkUsernameAvailability: vi.fn() }));
+vi.mock('@/lib/actions/username.actions', () => ({ updateUsername, checkUsernameAvailability }));
 
 const show = (initial: string | null = 'viejo_nombre') =>
     render(<LocaleProvider locale="es"><UsernameForm initial={initial} /></LocaleProvider>);
@@ -15,6 +15,7 @@ const save = () => screen.getByTestId('username-save');
 beforeEach(() => {
     vi.clearAllMocks();
     updateUsername.mockResolvedValue({ ok: true, username: 'nuevo_nombre' });
+    checkUsernameAvailability.mockResolvedValue('free');
 });
 
 describe('Ajustes > nombre: placeholder y Guardar explicado (auditoría 6, hallazgo 12)', () => {
@@ -34,6 +35,13 @@ describe('Ajustes > nombre: placeholder y Guardar explicado (auditoría 6, halla
         show('viejo_nombre');
         expect(save()).toBeDisabled();
         expect(screen.getByText(/Es el mismo nombre que ya tienes/)).toBeInTheDocument();
+    });
+
+    it('la disponibilidad se lee en español, no como clave i18n en bruto', async () => {
+        show(null);
+        fireEvent.change(input(), { target: { value: 'nombre_libre' } });
+        expect(await screen.findByText('Está libre.', {}, { timeout: 2000 })).toBeInTheDocument();
+        expect(screen.queryByText(/settings\.username\./)).not.toBeInTheDocument();
     });
 
     it('al escribir un nombre distinto, la explicación desaparece y Guardar se habilita', () => {

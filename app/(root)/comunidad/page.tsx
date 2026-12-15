@@ -4,6 +4,7 @@ import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
+import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
@@ -177,16 +178,19 @@ export default async function CommunityHubPage() {
         {/* La identidad va ANTES del buscador: debajo, el desplegable de
             sugerencias la tapaba al escribir. Sin username (cuenta antigua)
             se elige en Ajustes: el foro no tiene un alias aparte. */}
-        <p className="mt-2 text-sm text-gray-400">
-          {publicUsername
-            ? t('research.forum.identity', { name: publicUsername })
-            : (<>
-                {t('research.forum.usernameHint')}{' '}
-                <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/settings/perfil#username" prefetch={false}>
-                  {t('research.forum.chooseUsername')}
-                </Link>
-              </>)}
-        </p>
+        {publicUsername ? (
+          <p className="mt-2 text-sm text-gray-400">
+            {t('research.forum.identity', { name: publicUsername })}
+          </p>
+        ) : (
+          /* Sin username no se puede publicar: elegirlo aqui mismo, sin
+             mandar a Ajustes y perder el hilo. Mismo formulario y misma
+             accion que en Ajustes > Perfil (sin alias de foro). */
+          <div className="mt-2" data-testid="community-username-inline">
+            <p className="text-sm text-gray-400">{t('research.forum.usernameHint')}</p>
+            <UsernameForm initial={null} />
+          </div>
+        )}
         <div className="mt-3">
           <CommunityHubJump />
         </div>

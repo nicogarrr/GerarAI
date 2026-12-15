@@ -115,13 +115,17 @@ export default async function EstrategiasPage() {
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
-            {coverage ? <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p> : null}
+            {coverage || !panel ? <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p> : null}
             {/* Una sola siguiente accion, en chip a todo el ancho en
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes
                 junto al texto. */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-                {coverage && runAvailability === true ? <StrategyAuditRunButton /> : null}
+                {/* Sin panel (respuesta incompleta) tampoco callejon: el
+                    servidor confirma que se puede ejecutar y el lote
+                    declara datos_pendientes si faltan series. Con faltas
+                    declaradas no se ofrece. */}
+                {(coverage || !panel) && runAvailability === true ? <StrategyAuditRunButton /> : null}
                 <Link className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100" href="/propicks?tab=backtest" prefetch={false}>
                     {t('propicks.audit.emptyBacktest')}
                 </Link>

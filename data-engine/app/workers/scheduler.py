@@ -97,6 +97,7 @@ from app.workers.dramatiq_app import (
     tenant_contexts,
 )
 from app.workers.recommendation_history_actors import refresh_recommendation_history
+from app.workers.strategy_lab_actors import ejecutar_lote_lab
 from app.workers.thesis_track_record_actors import refresh_thesis_track_record
 
 logger = logging.getLogger(__name__)
@@ -411,6 +412,18 @@ def enqueue_for_all_tenants(actor, **kwargs) -> dict:
     return {"actor": actor.actor_name, "queued": queued}
 
 
+def enqueue_strategy_lab() -> dict:
+    """Lote semanal de Estrategia: flag antes de enumerar tenants o tocar la cola.
+
+    Sin esta corrida los veredictos solo existian si alguien pulsaba el
+    boton de la pagina (nunca ejecutado en produccion). El lote es
+    idempotente por huella del panel y por tenant, como el POST /runs.
+    """
+    if os.getenv("CAVAAI_ENABLE_STRATEGY_LAB") != "1":
+        return {"actor": ejecutar_lote_lab.actor_name, "queued": [], "reason": "flag_apagado"}
+    return enqueue_for_all_tenants(ejecutar_lote_lab)
+
+
 def enqueue_research_precompute() -> dict:
     """Check the release flag before enumerating tenants or touching the queue."""
     if not get_settings().research_precompute_enabled:
@@ -714,6 +727,11 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     # Validación histórica de recomendaciones (P0): foto diaria de la señal
     # compuesta + relleno de horizontes, tras «Nuestro acierto» y con los
     # cierres de la noche ya dentro. Nunca se persiste en el GET.
+    # Estrategia (Strategy Lab): lote semanal tras la ingesta DTB3 del
+    # lunes 22:45 UTC. Sin programarlo, /propicks/estrategias nunca tenia
+    # veredictos salvo clic manual; idempotente por huella del panel.
+    _register(scheduler, enqueue_strategy_lab, "cron", job_id="strategy_lab_weekly",
+              day_of_week="tue", hour=8, minute=10, jitter=600)
     _register(
         scheduler,
         partial(enqueue_for_all_tenants, refresh_recommendation_history),

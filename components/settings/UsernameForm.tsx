@@ -8,8 +8,9 @@ import { USERNAME_MAX, validateUsername } from '@/lib/auth/username-policy';
 
 /**
  * Nombre de usuario público (fase 3): se ve en los comentarios y enlaza tus
- * comentarios entre empresas. Solo la tesis exige posición. Un cambio cada 30
- * días (lo impone la acción de servidor, que también cierra la unicidad).
+ * comentarios entre empresas. Solo la tesis exige posición. Se puede cambiar
+ * cuando se quiera si el nuevo está libre (la acción de servidor cierra la
+ * unicidad). También se usa en línea en Comunidad para no mandar a Ajustes.
  */
 export default function UsernameForm({ initial, onSaved }: { initial: string | null; onSaved?: (username: string) => void }) {
   const t = useT();
@@ -111,9 +112,13 @@ export default function UsernameForm({ initial, onSaved }: { initial: string | n
         </button>
       </div>
       {saveHint ? <p id="username-save-hint" className="mt-2 text-xs text-gray-400">{saveHint}</p> : null}
-      {availability === 'checking' || availability === 'free' || availability === 'taken' ? (
-        <p role="status" data-testid="username-availability" className={`mt-2 text-sm ${availability === 'taken' ? 'text-red-300' : 'text-teal-300'}`}>
-          {t(availability === 'checking' ? 'settings.username.checking' : availability === 'free' ? 'settings.username.available' : 'settings.username.taken')}
+      {availability && availability !== 'current' ? (
+        <p role="status" data-testid="username-availability" className={`mt-2 text-sm ${availability === 'taken' || availability === 'invalid' ? 'text-red-300' : availability === 'free' ? 'text-teal-300' : 'text-gray-400'}`}>
+          {t(availability === 'checking' ? 'settings.username.checking'
+            : availability === 'free' ? 'settings.username.available'
+            : availability === 'taken' ? 'settings.username.taken'
+            : availability === 'invalid' ? 'settings.username.invalid'
+            : 'settings.username.unavailable')}
         </p>
       ) : null}
       <p className="mt-1 text-xs leading-5 text-gray-500">{t('auth.signUp.usernameHint')}</p>
