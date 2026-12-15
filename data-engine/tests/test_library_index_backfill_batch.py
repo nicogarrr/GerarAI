@@ -44,3 +44,21 @@ def test_limites_invalidos_rechazados():
         select_backfill_batch(CANDIDATES, limit_documents=0)
     with pytest.raises(ValueError):
         select_backfill_batch(CANDIDATES, limit_chunks=0)
+
+
+def test_el_que_no_cabe_se_salta_y_entra_uno_menor_detras():
+    # Antes el lote cortaba en el primer documento que no cabía y el
+    # presupuesto quedaba sin usar aunque detrás hubiera uno pequeño.
+    candidates = [("knowledge", 1, 120), ("knowledge", 2, 150), ("knowledge", 3, 50)]
+    assert select_backfill_batch(candidates, limit_chunks=200) == [candidates[0], candidates[2]]
+
+
+def test_parse_exclude_aparta_solo_pares_validos():
+    from app.api.routes.knowledge import _parse_backfill_exclude
+
+    assert _parse_backfill_exclude("knowledge:12,document:3") == {
+        ("knowledge", 12),
+        ("document", 3),
+    }
+    assert _parse_backfill_exclude("basura,knowledge:x,otro:1,knowledge:") == set()
+    assert _parse_backfill_exclude("") == set()

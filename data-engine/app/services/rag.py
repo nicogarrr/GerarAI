@@ -76,7 +76,9 @@ def select_backfill_batch(
     primer candidato entra siempre aunque supere el tope de fragmentos:
     sin eso, un documento grande (998 fragmentos) bloquearia el lote para
     siempre y el boton no haria progreso nunca. Con el primero dentro, el
-    resto solo entra si cabe entero en el presupuesto.
+    resto solo entra si cabe entero en el presupuesto; el que no cabe se
+    salta (no corta el lote): detras puede haber documentos pequenos que
+    si caben, y el grande entrara solo cuando encabece la cola.
     """
     if limit_documents is not None and limit_documents < 1:
         raise ValueError("limit_documents must be >= 1")
@@ -89,7 +91,7 @@ def select_backfill_batch(
             break
         total = max(int(candidate[2]), 0)
         if selected and limit_chunks is not None and spent + total > limit_chunks:
-            break
+            continue
         selected.append(candidate)
         spent += total
     return selected
@@ -675,6 +677,7 @@ class RAGIndex:
         limit_documents: int | None = None,
         limit_chunks: int | None = None,
         dry_run: bool = False,
+        exclude: set[tuple[str, int]] | None = None,
     ) -> dict:
         """Indexa solo los documentos con chunks sin punto en Qdrant.
 
@@ -689,6 +692,10 @@ class RAGIndex:
         salta porque su documento no aparece en la seleccion) y acotado al
         tenant de la sesion. ``dry_run`` solo cuenta, sin embeber ni tocar
         Qdrant. Un documento que falla se registra y no detiene el lote.
+        ``exclude`` aparta documentos que ya fallaron en esta pasada de
+        drenaje: sin eso, diez documentos que siempre fallan encabezan
+        cada lote (orden por pendientes) y los de detras no se intentan
+        nunca. Los conteos de pendientes siguen siendo los totales.
         """
         from sqlalchemy import case, func, select
 
@@ -792,8 +799,9 @@ class RAGIndex:
         if dry_run:
             return result
 
+        excluded = exclude or set()
         batch = select_backfill_batch(
-            candidates,
+            [c for c in candidates if (c[0], c[1]) not in excluded],
             limit_documents=limit_documents,
             limit_chunks=limit_chunks,
         )

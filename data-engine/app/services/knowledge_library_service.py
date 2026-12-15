@@ -1287,7 +1287,14 @@ class KnowledgeLibraryService:
             "chunks": chunks,
             "indexed_chunks": indexed,
             "pending_chunks": max(chunks - indexed, 0),
-            "searchable_pct": round(100.0 * indexed / chunks, 1) if chunks else 100.0,
+            # Sin fragmentos pero con documentos sin texto no es «100 %
+            # buscable»: no hay nada que buscar. 100 solo si tampoco hay
+            # documentos ready esperando texto.
+            "searchable_pct": (
+                round(100.0 * indexed / chunks, 1)
+                if chunks
+                else (0.0 if without_text else 100.0)
+            ),
             "documents_without_text": int(without_text),
             "documents_not_fully_searchable": not_searchable + partially,
             "documents_not_searchable": not_searchable,
