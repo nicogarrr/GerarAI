@@ -2696,6 +2696,9 @@ class ScreenerSavedScreenOut(BaseModel):
     active: bool
     last_run_at: datetime | None
     created_at: datetime
+    # Universo guardado: "all" (todo el motor) o "watchlist" (solo
+    # Seguimiento). Default para filtros anteriores a la opción.
+    universe: Literal["all", "watchlist"] = "all"
     # Empresas que entraron en el screener hoy (primera entrada del dia, en
     # hora de Madrid): el badge de la pagina de screeners. 0 por defecto para
     # que las cargas que no lo calculan sigan validando.
