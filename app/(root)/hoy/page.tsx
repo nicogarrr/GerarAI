@@ -81,25 +81,30 @@ export default async function HoyPage() {
                                 <dd className="mt-1 text-xl font-semibold tabular-nums text-bad">{pulso.bajan}</dd>
                             </div>
                         </dl>
-                        {pulso.fechaSesion !== null ? (
+                        {/* As-of único: sesión y dato más reciente en un solo
+                            bloque, no dos párrafos de fecha seguidos. */}
+                        {pulso.fechaSesion !== null || pulso.actualizadoEn !== null ? (
                             <p className="mt-4 text-sm text-gray-400">
-                                {t('markets.hoy.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
-                                {pulso.excluidosOtraSesion > 0
-                                    ? <> · {t('markets.hoy.otraSesion', { count: pulso.excluidosOtraSesion })}</>
+                                {pulso.fechaSesion !== null ? (
+                                    <>
+                                        {t('markets.hoy.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
+                                        {pulso.excluidosOtraSesion > 0
+                                            ? <> · {t('markets.hoy.otraSesion', { count: pulso.excluidosOtraSesion })}</>
+                                            : null}
+                                    </>
+                                ) : null}
+                                {pulso.fechaSesion !== null && pulso.actualizadoEn !== null ? '. ' : null}
+                                {pulso.actualizadoEn !== null
+                                    ? t('markets.hoy.actualizado', {
+                                        time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000, {
+                                            day: 'numeric',
+                                            month: 'short',
+                                            year: 'numeric',
+                                            hour: '2-digit',
+                                            minute: '2-digit',
+                                        }),
+                                    })
                                     : null}
-                            </p>
-                        ) : null}
-                        {pulso.actualizadoEn !== null ? (
-                            <p className="mt-4 text-sm text-gray-400">
-                                {t('markets.hoy.actualizado', {
-                                    time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000, {
-                                        day: 'numeric',
-                                        month: 'short',
-                                        year: 'numeric',
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                    }),
-                                })}
                             </p>
                         ) : null}
                     </section>
