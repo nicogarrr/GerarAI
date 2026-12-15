@@ -16,6 +16,13 @@
  *   aparte para mostrarlo con su propio contexto.
  * - El tono resume amplitud y mediana, nunca una sola cifra: un índice
  *   extremo no pinta el día entero.
+ * - Una sola sesión: la mañana de Madrid, Asia ya cerró hoy y EE. UU.
+ *   aún trae el cierre de ayer; mezclarlos en una mediana fabrica un
+ *   «hoy» que no existió en ninguna plaza. Solo entran los índices cuya
+ *   hora del proveedor cae en la fecha (Madrid) más reciente entre los
+ *   medibles; los de otra sesión —o sin hora, sesión no demostrable— se
+ *   cuentan aparte y la página lo declara. En fin de semana la fecha
+ *   ancla es la del último cierre, común a todas las plazas.
  *
  * Módulo puro, sin imports de servidor: se prueba con vitest.
  */
@@ -43,6 +50,10 @@ export interface PulsoHoy {
     vix: LiveQuote | null;
     /** Hora del proveedor más reciente entre los índices medidos (epoch s). */
     actualizadoEn: number | null;
+    /** Fecha de la sesión agregada (YYYY-MM-DD, Madrid); null sin datos. */
+    fechaSesion: string | null;
+    /** Índices medibles excluidos por ser de otra sesión o no llevar hora. */
+    excluidosOtraSesion: number;
 }
 
 const VIX_SYMBOL = '^VIX';
@@ -57,15 +68,36 @@ function mediana(valores: number[]): number {
         : (ordenados[mitad - 1] + ordenados[mitad]) / 2;
 }
 
+const FECHA_MADRID = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+});
+
+/** Fecha (Madrid) de la hora del proveedor; null si no hay hora usable. */
+function fechaSesionDe(quote: LiveQuote): string | null {
+    if (typeof quote.timestamp !== 'number' || !Number.isFinite(quote.timestamp)) return null;
+    return FECHA_MADRID.format(new Date(quote.timestamp * 1000));
+}
+
 export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
-    const vix = quotes.find((q): q is LiveQuote => q !== null && q.symbol === VIX_SYMBOL) ?? null;
-    const medidos = quotes.filter(
+    const vixBruto = quotes.find((q): q is LiveQuote => q !== null && q.symbol === VIX_SYMBOL) ?? null;
+    const medibles = quotes.filter(
         (q): q is LiveQuote =>
             q !== null
             && q.symbol !== VIX_SYMBOL
             && typeof q.changePercent === 'number'
             && Number.isFinite(q.changePercent),
     );
+    // Sesión ancla: la fecha más reciente entre los medibles con hora.
+    const fechas = medibles.map(fechaSesionDe).filter((f): f is string => f !== null);
+    const fechaSesion = fechas.length ? fechas.sort().at(-1) as string : null;
+    const medidos = fechaSesion === null
+        ? []
+        : medibles.filter((q) => fechaSesionDe(q) === fechaSesion);
+    const excluidosOtraSesion = medibles.length - medidos.length;
+    // El VIX solo acompaña si es de la misma sesión que el pulso.
+    const vix = vixBruto !== null && fechaSesion !== null && fechaSesionDe(vixBruto) === fechaSesion
+        ? vixBruto
+        : null;
     if (medidos.length === 0) {
         return {
             tono: 'sin_datos',
@@ -79,6 +111,8 @@ export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
             rezagados: [],
             vix,
             actualizadoEn: null,
+            fechaSesion,
+            excluidosOtraSesion,
         };
     }
     const cambios = medidos.map((q) => q.changePercent as number);
@@ -113,5 +147,7 @@ export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
             .reverse(),
         vix,
         actualizadoEn: horas.length ? Math.max(...horas) : null,
+        fechaSesion,
+        excluidosOtraSesion,
     };
 }
