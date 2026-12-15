@@ -6,6 +6,9 @@ import { DegradedState, TimedFallback } from '@/components/ui/degraded-state';
 
 import { RecommendationsHistoryPanel } from '@/components/research/RecommendationsHistoryPanel';
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
+import { RecommendationsCacheWriter } from '@/components/research/RecommendationsCacheWriter';
+import { RecommendationsCachedView } from '@/components/research/RecommendationsCachedView';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getRecommendations, getRecommendationsHistory } from '@/lib/actions/recommendations.actions';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { getT } from '@/lib/i18n/server';
@@ -94,31 +97,46 @@ function RankingSkeleton({ t }: { t: Translator }) {
 }
 
 async function RankingStream({ t }: { t: Translator }) {
+  // Clave de la copia guardada (por usuario). La sesión ya la resolvió el
+  // layout (React cache), así que no añade lecturas; si aun así falla, sin
+  // copia y con el error honesto de siempre, nunca una pantalla en blanco.
+  const userId = await requireAuthenticatedUser().then(
+    (user) => user.id,
+    () => null,
+  );
   // Plazo duro del servidor: si el universo o el lote se cuelgan (motor
   // caído, lecturas paginadas sin fin), el Suspense se sustituye por el
   // error visible con reintento aunque el temporizador cliente del
   // esqueleto no llegue a hidratar. Nada de esqueleto infinito hasta
   // recargar a mano.
   const outcome = await withRecommendationsDeadline(
-    () => RankingContent({ t }),
+    () => RankingContent({ t, userId }),
     RECOMMENDATIONS_SERVER_DEADLINE_MS,
   );
   if (outcome.status !== 'ok') {
     if (outcome.status === 'error') console.error('RankingStream error:', outcome.error);
+    // Motor caído o plazo vencido: el ranking guardado con su fecha antes
+    // que el error a secas; sin copia, el DegradedState de siempre. Ambos
+    // con reintento manual y automático con espera creciente.
     return (
-      <div className="mt-4" data-testid="recommendations-unavailable">
-        <DegradedState
-          description={t('recommendations.page.unavailableHint')}
-          retryLabel={t('common.actions.retry')}
-          title={t('recommendations.page.unavailable')}
-        />
-      </div>
+      <RecommendationsCachedView
+        userId={userId}
+        fallback={
+          <div className="mt-4" data-testid="recommendations-unavailable">
+            <DegradedState
+              description={t('recommendations.page.unavailableHint')}
+              retryLabel={t('common.actions.retry')}
+              title={t('recommendations.page.unavailable')}
+            />
+          </div>
+        }
+      />
     );
   }
   return outcome.value;
 }
 
-async function RankingContent({ t }: { t: Translator }) {
+async function RankingContent({ t, userId }: { t: Translator; userId: string | null }) {
   const ctx = await getTickerContext();
   // La API por lotes admite 60 tickers como máximo: si el universo es mayor
   // se recorta aquí y se dice en pantalla. Es un aviso distinto del de
@@ -174,13 +192,18 @@ async function RankingContent({ t }: { t: Translator }) {
         </p>
       ) : null}
       {batch.unavailable ? (
-        <div className="mt-4" data-testid="recommendations-unavailable">
-          <DegradedState
-            description={`${t('recommendations.page.unavailableHint')} ${universeCounts}`}
-            retryLabel={t('common.actions.retry')}
-            title={t('recommendations.page.unavailable')}
-          />
-        </div>
+        <RecommendationsCachedView
+          userId={userId}
+          fallback={
+            <div className="mt-4" data-testid="recommendations-unavailable">
+              <DegradedState
+                description={`${t('recommendations.page.unavailableHint')} ${universeCounts}`}
+                retryLabel={t('common.actions.retry')}
+                title={t('recommendations.page.unavailable')}
+              />
+            </div>
+          }
+        />
       ) : tickers.length === 0 || items.length === 0 ? (
         <div className="mt-4 rounded-lg border border-gray-800 bg-gray-900/60 p-4">
           <p className="text-sm font-medium text-gray-50">{t('recommendations.page.empty')}</p>
@@ -222,6 +245,17 @@ async function RankingContent({ t }: { t: Translator }) {
                 confidence: funnel.confidence,
               })}
             </p>
+          ) : null}
+          {incompleteSources.length === 0 ? (
+            <RecommendationsCacheWriter
+              userId={userId}
+              snapshot={{
+                items: rankedItems,
+                origins,
+                missing: batch.missing,
+                fetchedAt: new Date().toISOString(),
+              }}
+            />
           ) : null}
           <RecommendationsRanking items={rankedItems} origins={origins} />
           {batch.missing.length > 0 ? (
