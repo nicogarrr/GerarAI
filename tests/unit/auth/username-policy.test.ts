@@ -29,6 +29,8 @@ describe('política de nombre de usuario', () => {
   it('reservados y ofensivos, exactos y sin distinguir mayúsculas', () => {
     expect(validateUsername('Admin')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('soporte')).toMatchObject({ ok: false, reason: 'reserved' });
+    // Colisiona con la ruta de seguidos del perfil inversor.
+    expect(validateUsername('following')).toMatchObject({ ok: false, reason: 'reserved' });
     expect(validateUsername('MIERDA')).toMatchObject({ ok: false, reason: 'offensive' });
     // Sin falso positivo por subcadena: el filtro es de palabra exacta.
     expect(validateUsername('supporteam')).toMatchObject({ ok: true });
