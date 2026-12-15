@@ -32,6 +32,8 @@
     "notAdvice": "Not investment advice.",
     "consistency": "Consistency: {v} positive months (worst month {worst})",
     "comparison": "Strategy comparison",
+    "counts": "{strategies} strategies · {runs} recent audits",
+    "history": "Earlier audits ({count})",
     "comparisonIntro": "Latest verdict per strategy, ordered by risk-adjusted return. No metrics goes last; not a recommendation.",
     "colStrategy": "Strategy",
     "colSharpe": "Sharpe",
