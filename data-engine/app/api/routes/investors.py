@@ -11,7 +11,6 @@ from app.schemas.api import (
     MostBoughtOut,
     PortfolioOverlapOut,
 )
-from app.services.investor_videos import investor_videos
 from app.services.investors import investor_detail, list_investors, most_bought
 from app.services.manager_holding_ingestion_service import ManagerHoldingIngestionService
 
@@ -67,5 +66,9 @@ def investor(slug: str, db: Session = Depends(get_db)) -> dict:
         raise HTTPException(status_code=404, detail="investor not found")
     if detail["cik"]:
         detail["changes"] = ManagerHoldingIngestionService().changes(db, cik=detail["cik"])
-    detail["videos"] = investor_videos(slug)
+    # La superficie de vídeos se retiró de la UI (2026-12-13) y ningún
+    # cliente pinta este campo: no se descarga el RSS de YouTube (red
+    # externa con timeout de 5 s) en el camino crítico de la ficha.
+    # El campo se conserva vacío por contrato aditivo.
+    detail["videos"] = []
     return detail
