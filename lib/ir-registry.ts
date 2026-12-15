@@ -275,6 +275,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'presentacion', url: 'https://s25.q4cdn.com/525061491/files/content_files/3Q-26-Earnings-Supplemental_FINAL.pdf', source: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q3-2026-Earnings-Call-2026-bhoMhuFrO0/default.aspx' },
                 ],
             },
+            {
+                // Pagina oficial del evento (leida con navegador el 2026-12-15): fecha "August 4,
+                // 2026", enlaza Webcast, Press Release y Presentation. Presentacion verificada por
+                // contenido: "Supplemental 2Q'26 Earnings Presentation". Webcast de streaming sin
+                // evidencia de reproduccion vigente: no se enlaza.
+                date: '2026-08-04',
+                period: 'T2 2026',
+                url: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q2-2026-Earnings-Call/default.aspx',
+                assets: [
+                    { kind: 'presentacion', url: 'https://s25.q4cdn.com/525061491/files/doc_events/2026/08/1/2Q-26-Earnings-Supplemental_Final-1.pdf', source: 'https://www.investors.zetaglobal.com/events-and-presentations/event-details/2026/Zeta-Q2-2026-Earnings-Call/default.aspx' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -532,6 +544,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'webcast', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/ir-calendar/detail/4846/third-quarter-2026-earnings-conference-call' },
                     // La nota oficial: "The conference call will also be broadcast live and available for replay here..."
                     { kind: 'grabacion', url: 'https://event.choruscall.com/mediaframe/webcast.html?webcastid=p2HHvXFF', source: 'https://ir.ondas.com/press-releases/detail/341/ondas-posts-record-q3-2026-revenue-of-167-5-million-on' },
+                ],
+            },
+            {
+                // Pagina oficial del evento (leida con navegador el 2026-12-15): nota fechada el
+                // 2026-08-13 y "Conference Call Presentation" (portada "Second Quarter 2026").
+                // El webcast choruscall no tiene reproduccion demostrable ya: no se enlaza.
+                date: '2026-08-13',
+                period: 'T2 2026',
+                url: 'https://ir.ondas.com/ir-calendar/detail/4834/second-quarter-2026-earnings-conference-call',
+                assets: [
+                    { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_56b650216d0b56d088724b60b908c537/ondas/db/603/4833/conference_call_presentation/Q2+2026+ER+Presentation+ONDS.pdf', source: 'https://ir.ondas.com/ir-calendar/detail/4834/second-quarter-2026-earnings-conference-call' },
                 ],
             },
         ],
@@ -938,6 +961,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'transcripcion', url: 'https://cdn.investorcloud.net/gcc/InformacionFinanciera/InformacionTrimestral/ConferenceCall/GCC-Q3-2026-Call-Transcript-.pdf', source: 'https://www.gcc.investorcloud.net/en/financiera/overview/trimestrales' },
                 ],
             },
+            {
+                // Misma pagina trimestral oficial: la presentacion del 2T26 abre con "JULY 29,
+                // 2026" y la transcripcion es la oficial de la llamada (contenido verificado el
+                // 2026-12-15).
+                date: '2026-07-29',
+                period: 'T2 2026',
+                url: 'https://www.gcc.investorcloud.net/en/financiera/overview/trimestrales',
+                assets: [
+                    { kind: 'presentacion', url: 'https://cdn.investorcloud.net/gcc/InformacionFinanciera/Presentaciones/GCC-Q2-2026-Conference-Call.pdf', source: 'https://www.gcc.investorcloud.net/en/financiera/overview/trimestrales' },
+                    { kind: 'transcripcion', url: 'https://cdn.investorcloud.net/gcc/InformacionFinanciera/InformacionTrimestral/ConferenceCall/GCC-Q2-2026-Call-Transcript-.pdf', source: 'https://www.gcc.investorcloud.net/en/financiera/overview/trimestrales' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -1012,6 +1047,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'presentacion', url: 'https://investors.sagicor.com/image/SFC+Results+Presentation+Q3+2026.pdf', source: 'https://investors.sagicor.com/' },
                     // La portada IR enlaza "Q3 2026 Earnings Webcast" a este mp3 (grabacion de la llamada).
                     { kind: 'grabacion', url: 'https://investors.sagicor.com/image/61971-261112163046.mp3', source: 'https://investors.sagicor.com/' },
+                ],
+            },
+            {
+                // Nota oficial "Sagicor Financial Reports Second Quarter 2026 Results" (12 ago
+                // 2026, pagina verificada el 2026-12-15) y presentacion "Results Presentation Q2
+                // 2026" verificada por contenido.
+                date: '2026-08-12',
+                period: 'T2 2026',
+                url: 'https://investors.sagicor.com/2026-08-12-Sagicor-Financial-Reports-Second-Quarter-2026-Results',
+                assets: [
+                    { kind: 'presentacion', url: 'https://investors.sagicor.com/image/SFC+Results+Presentation+Q2+2026.pdf', source: 'https://investors.sagicor.com/2026-08-12-Sagicor-Financial-Reports-Second-Quarter-2026-Results' },
                 ],
             },
         ],

@@ -337,6 +337,33 @@ describe('LatestIrResults', () => {
     expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación', 'Transcripción']);
   });
 
+  it('historial lote 3: GCC.MX, SFC.TO, ONDS y ZETA muestran su T2 2026 verificado', () => {
+    const gcc = render(<LatestIrResults ticker="GCC.MX" today="2026-12-15" />);
+    let item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    // La pagina trimestral es compartida entre periodos: etiqueta generica existente.
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Relación con inversores', 'Presentación', 'Transcripción']);
+    gcc.unmount();
+    const sfc = render(<LatestIrResults ticker="SFC.TO" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    sfc.unmount();
+    const onds = render(<LatestIrResults ticker="ONDS" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    onds.unmount();
+    render(<LatestIrResults ticker="ZETA" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    expect(within(item).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      IR_REGISTRY.ZETA.events[1].url,
+      'https://s25.q4cdn.com/525061491/files/doc_events/2026/08/1/2Q-26-Earnings-Supplemental_Final-1.pdf',
+    ]);
+  });
+
   it('la ficha lo monta en la seccion de eventos, junto al panel de eventos', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
     expect(page).toMatch(/optionalSection\('eventos'[^\n]*<CompanyEventsSources[\s\S]{0,350}Europe\/Madrid/);
