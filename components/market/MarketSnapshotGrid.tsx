@@ -61,7 +61,7 @@ export function MarketSnapshotGrid({
     const fetchedAt = snapshot.fetchedAt;
     const validCut = Number.isFinite(fetchedAt) && fetchedAt > 0 && Number.isFinite(new Date(fetchedAt).getTime());
     const source = validCut
-        ? t('home.market.sourceCut', { time: timeFormatter.format(fetchedAt) })
+        ? t('home.market.sourceCut', { date: dayFormatter.format(fetchedAt), time: timeFormatter.format(fetchedAt) })
         : t('home.market.source');
     return (
         <div className="min-w-0">
@@ -95,7 +95,7 @@ export function MarketSnapshotGrid({
                                     <span className="min-w-0 wrap-anywhere text-[15px] font-semibold tracking-tight text-gray-100 tabular-nums">
                                         {fmt.formatNumber(quote.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('screener.indexPoints')}
                                     </span>
-                                    <span className={`text-xs font-medium tabular-nums ${changeToneClass(changePercent)}`}>
+                                    <span className={`text-xs font-medium tabular-nums ${changeToneClass(changePercent, /VIX/i.test(spec!.symbol))}`}>
                                         {changePercent === null
                                             ? t('home.market.changeMissing')
                                             : fmt.formatPercent(changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
