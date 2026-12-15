@@ -20,8 +20,11 @@ void test('el aviso de canales se define una vez y las tarjetas no repiten el en
         'cada fila sin canales repetía «sin canales» enlazando al panel');
     assert.match(manager, /inactiveReasons\.map\(\(entry\) =>/);
     assert.match(manager, /entry\.step\.href/);
-    // La tarjeta sin canales externos dice su canal real: en la app.
-    assert.match(manager, /item\.channels\.length === 0[\s\S]{0,900}etiquetaCanal\('in_app', ti\)/);
+    // Canal por tarjeta solo si la entrega falló (con motivo visible): el
+    // estado general ya va una vez arriba; repetir «En la app» por fila era
+    // la fila de ruido que la ronda r61 quita.
+    assert.match(manager, /item\.deliveries\[channel\]\?\.status === 'failed'/);
+    assert.doesNotMatch(manager, /item\.channels\.length === 0/);
 });
 
 void test('los pasos solo apuntan a vinculación/panel ya existentes', () => {
@@ -41,4 +44,12 @@ void test('badge y lista prioritaria cuentan lo mismo: crítica+alta abiertas', 
     const inbox = source('lib/alerts/inbox.ts');
     assert.match(badge, /return count\.critical \+ count\.high;/);
     assert.match(inbox, /page\.priorityOnly \? actionableCount\(page\.openCount\) : page\.total/);
+});
+
+void test('la línea que reconcilia badge y lista es corta y con las dos cifras', () => {
+    const es = JSON.parse(source('lib/i18n/messages/es/alerts.json'));
+    const line = es.triggered.globalSummary;
+    assert.match(line, /\{count\}/);
+    assert.match(line, /por revisar \{pending\}/);
+    assert.ok(line.length < 80, `globalSummary volvió a ser un párrafo: ${line}`);
 });
