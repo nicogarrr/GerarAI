@@ -1,4 +1,4 @@
-# Servidor MCP de solo lectura (36 herramientas)
+# Servidor MCP de solo lectura (37 herramientas)
 
 GerarAI expone un servidor MCP (Model Context Protocol) de solo lectura en
 `POST /api/mcp`, al estilo de ROIC: muchas herramientas de consulta, una
@@ -72,7 +72,7 @@ Comprobar la conexión sin abrir ningún cliente:
 
 ```bash
 GERARAI_MCP_TOKEN=<clave> python3 data-engine/scripts/mcp_stdio.py --check
-# GerarAI MCP en https://gerarai.es/api/mcp: 36 herramientas
+# GerarAI MCP en https://gerarai.es/api/mcp: 37 herramientas
 # - comparar_empresas: ...
 ```
 
@@ -137,7 +137,7 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_bolsas` | — | Bolsas/divisas con nº de empresas |
 | `consultar_resultados_proximos` | `ticker?`, `days`, `limit` | Próximas fechas de resultados |
 
-### Cuenta (23, con permiso de cuenta)
+### Cuenta (24, con permiso de cuenta)
 
 | Herramienta | Argumentos |
 | --- | --- |
@@ -157,6 +157,7 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_seguimiento_tesis` | `ticker` — cuellos de botella e hitos |
 | `consultar_pares` | `ticker` |
 | `consultar_insiders` | `ticker` — Form 4 registrados |
+| `consultar_propicks` | `limit?` (1–100, por defecto 20) — selección ProPicks vigente, mismo payload que `GET /api/v1/propicks` |
 | `consultar_plan_inversion` | — |
 
 ### Cartera (2, con permiso de cartera)
