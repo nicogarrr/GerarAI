@@ -62,14 +62,15 @@ export function AlertChannelSummary({
         );
     }
 
+    // Una línea por canal y sin etiqueta duplicada: el texto de estado ya
+    // nombra el canal («Telegram: te llegará…», «El correo no está…»), así
+    // que anteponer «Telegram:» pintaba «Telegram: Telegram: …» en cada fila.
     const channelRow = (
-        label: string,
         info: AlertChannelInfo,
         text: string,
         fix?: ReactNode,
     ) => (
         <li className="flex flex-wrap items-baseline gap-x-2 text-sm">
-            <span className="font-medium text-gray-300">{label}:</span>
             <span className={info.state === 'on' ? 'text-teal-300' : 'text-gray-400'}>{text}</span>
             {info.state !== 'on' && fix ? <span>{fix}</span> : null}
         </li>
@@ -123,11 +124,10 @@ export function AlertChannelSummary({
     ));
 
     return (
-        <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 p-3">
+        <div id={id} className="rounded-lg border border-gray-700/60 bg-surface-2/40 px-3 py-2.5">
             <p className="text-sm font-medium text-gray-200">{ti('alerts.form.channelsTitle')}</p>
-            <ul className="mt-2 space-y-1.5">
+            <ul className="mt-1.5 space-y-1">
                 {channelRow(
-                    ti('alerts.deliveryLabels.channel.inApp'),
                     summary.inApp,
                     ti('alerts.form.channelInAppOn'),
                 )}
@@ -136,7 +136,6 @@ export function AlertChannelSummary({
                 ) : (
                     <>
                         {channelRow(
-                            ti('alerts.deliveryLabels.channel.telegram'),
                             summary.telegram,
                             telegramText,
                             summary.telegram.reason === 'unlinked' ? (
@@ -149,12 +148,10 @@ export function AlertChannelSummary({
                             ) : null,
                         )}
                         {channelRow(
-                            ti('alerts.deliveryLabels.channel.email'),
                             summary.email,
                             emailText,
                         )}
                         {channelRow(
-                            ti('alerts.deliveryLabels.channel.push'),
                             summary.push,
                             pushText,
                         )}
@@ -162,11 +159,11 @@ export function AlertChannelSummary({
                 )}
             </ul>
             {loadError && !summary.typeOnlyApp ? <p role="status" className="mt-2 text-sm text-gray-300">{ti('alerts.form.channelsError')}</p> : null}
-            <p className="mt-2 text-sm text-gray-400">
+            <p className="mt-1.5 text-sm text-gray-400">
                 {isPriceType ? ti('alerts.form.repeatPrice') : ti('alerts.form.repeatEvent')}
             </p>
             {warnNoChannel ? (
-                <div className="mt-3 rounded-md border border-gray-600/40 bg-gray-500/10 px-3 py-2" role="alert">
+                <div className="mt-2 rounded-md border border-gray-600/40 bg-gray-500/10 px-3 py-2" role="alert">
                     <p className="text-sm text-gray-300">
                         {summary.allServerOff ? ti('alerts.form.noChannelServer') : ti('alerts.form.noChannel')}
                     </p>
