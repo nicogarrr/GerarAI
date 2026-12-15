@@ -364,6 +364,7 @@
   "experience": {
     "failed": "Could not save this level. Check your connection and cookie permissions and try again.",
     "title": "Detail level",
+    "technicalDetail": "Technical detail",
     "description": "Simple: plain summary and next step. Intermediate: medium density, short summary and detail one tap away. Expert: all the detail up front. Same screen in all three; change it whenever you like.",
     "options": {
       "principiante": "Simple",
