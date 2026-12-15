@@ -122,6 +122,9 @@ def test_margin_breakdown_separates_positive_cash_and_debt(db):
     result = RiskService().dashboard(db)
     assert result["cash_assets_base"] == 8000
     assert result["margin_debt_base"] == 18000
+    assert result["margin"]["debt"] == 18000
+    assert result["debt_pct_net"] == pytest.approx(18000 / 8000)
+    assert result["scenarios"][0]["debt_pct_net_after"] == pytest.approx(18000 / 4400)
     assert result["cash"] == {"EUR": -10000}
     assert result["equity_value"] == 18000
     assert result["total_value"] == 8000

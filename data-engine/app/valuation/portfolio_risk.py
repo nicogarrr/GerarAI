@@ -33,16 +33,18 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     # Varias cuentas en la misma divisa SUMAN: el dict por divisa pisaba el
     # saldo anterior y el total/pesos salían de una sola cuenta.
     cash_by_currency: dict[str, float] = defaultdict(float)
+    cash_assets = margin_debt = 0.0
     for item in cash:
-        cash_by_currency[item["currency"]] += _to_float(item["balance"])
+        amount = _to_float(item["balance"])
+        cash_by_currency[item["currency"]] += amount
+        cash_assets += max(amount, 0.0)
+        margin_debt += max(-amount, 0.0)
     cash_by_currency = dict(cash_by_currency)
-    cash_net = sum(cash_by_currency.values())
-    total_value = equity_value + cash_net
-    # Con caja neta negativa (margen) el total es menor que la cartera y los pesos
-    # superaban el 100 % (173 %). Entonces se pesa sobre el valor bruto de las
-    # posiciones, que es la base de la tabla de Cartera.
-    gross_basis = cash_net < 0 and equity_value > 0
-    weight_base = equity_value if gross_basis else total_value
+    total_value = equity_value + cash_assets - margin_debt
+    # La caja disponible puede compensar el saldo neto, no borrar la deuda.
+    # Los pesos de reparto usan la exposición bruta cuando hay margen.
+    gross_basis = margin_debt > 0 and equity_value > 0
+    weight_base = gross_exposure if gross_basis else total_value
     # Riesgo sobre el patrimonio NETO (auditoría 2026-12-15): el peso
     # bruto esconde el apalancamiento — ASTS salía como 61,2 % de la
     # cartera cuando era ~106 % del patrimonio neto y la exposición
@@ -135,6 +137,15 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
                 }
             )
 
+    if margin_debt > 0 and all(balance >= 0 for balance in cash_by_currency.values()):
+        alerts.append({
+            "severity": "high",
+            "ticker": None,
+            "message": "Hay deuda de margen aunque el saldo neto de caja no sea negativo",
+            "metric_value": margin_debt,
+            "threshold": 0,
+        })
+
     sorted_positions = sorted(position_rows, key=lambda row: abs(row["weight"]), reverse=True)
     top_1 = abs(sorted_positions[0]["weight"]) if sorted_positions else 0
     top_5 = sum(abs(row["weight"]) for row in sorted_positions[:5])
@@ -151,13 +162,14 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     scenarios = []
     for shock in SCENARIO_SHOCKS:
         delta = equity_value * shock
-        net_after = total_value + delta
+        net_after = equity_value + delta + cash_assets - margin_debt
         scenarios.append(
             {
                 "shock_pct": shock,
                 "delta_value": delta,
                 "net_after": net_after,
                 "net_change_pct": net_ratio(delta),
+                "debt_pct_net_after": margin_debt / net_after if net_after > 0 else None,
                 "gross_exposure_pct_net_after": (
                     gross_exposure * (1 + shock) / net_after if net_after > 0 else None
                 ),
@@ -171,7 +183,6 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
         -total_value / equity_value if net_positive and equity_value > 0 else None
     )
 
-    margin_debt = max(-cash_net, 0.0)
     return {
         "total_value": total_value,
         "weight_basis": "gross_equity" if gross_basis else "total_with_cash",
