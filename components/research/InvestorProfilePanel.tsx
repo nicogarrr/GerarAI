@@ -120,21 +120,21 @@ function ProfileRow({ profile, onToggle }: {
     <li className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2">
       <Link
         href={investorProfileHref(profile.username)} prefetch={false}
-        className="inline-flex min-h-11 items-center font-semibold text-teal-300 hover:text-teal-200"
+        className="inline-flex min-h-11 min-w-0 items-center font-semibold text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
       >
         @{profile.username}
       </Link>
       {profile.mine && (
-        <span className="text-xs text-gray-400">
+        <span className="text-sm text-gray-400">
           {t('research.investorProfile.you')}
         </span>
       )}
       {profile.portfolio_public && (
-        <span className="text-xs text-gray-400">
+        <span className="text-sm text-gray-400">
           {t('research.investorProfile.publicPortfolioBadge')}
         </span>
       )}
-      <span className="min-w-0 flex-1 text-sm text-gray-400">
+      <span className="min-w-0 flex-1 text-sm text-gray-400 [overflow-wrap:anywhere]">
         {profile.bio}
         {profile.bio ? ' · ' : ''}
         {t('research.investorProfile.followers', {
@@ -155,8 +155,11 @@ function ProfileRow({ profile, onToggle }: {
 /** Descubrir inversores con perfil abierto y los que ya sigues. */
 export function InvestorDiscoverPanel() {
   const t = useT();
-  const [discover, setDiscover] = useState<ProfileSummary[] | null>(null);
-  const [following, setFollowing] = useState<ProfileSummary[] | null>(null);
+  // undefined = cargando, null = no disponible, [] = vacio de verdad.
+  // Antes null servia para los tres: al cargar la seccion no existia y
+  // un fallo se pintaba como «todavia nadie ha abierto su perfil».
+  const [discover, setDiscover] = useState<ProfileSummary[] | null | undefined>(undefined);
+  const [following, setFollowing] = useState<ProfileSummary[] | null | undefined>(undefined);
 
   async function refresh() {
     const [discoverResult, followingResult] = await Promise.all([
@@ -174,16 +177,29 @@ export function InvestorDiscoverPanel() {
     if (result.ok) void refresh();
   }
 
-  if (discover === null && following === null) return null;
+  if (discover === undefined && following === undefined) {
+    return (
+      <section aria-labelledby="investor-discover-title" data-testid="investor-discover-loading">
+        <h2 id="investor-discover-title" className="text-base font-semibold text-gray-100">
+          {t('research.investorProfile.discoverTitle')}
+        </h2>
+        <p className="mt-2 text-sm text-gray-400" role="status">{t('common.states.loading')}</p>
+      </section>
+    );
+  }
   return (
     <section aria-labelledby="investor-discover-title" className="space-y-4">
       <div>
         <h2 id="investor-discover-title" className="text-base font-semibold text-gray-100">
           {t('research.investorProfile.discoverTitle')}
         </h2>
-        {discover === null || discover.length === 0 ? (
+        {discover === null ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">
+            {t('research.investorProfile.unavailable')}
+          </p>
+        ) : discover === undefined || discover.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
-            {t('research.investorProfile.discoverEmpty')}
+            {discover === undefined ? t('common.states.loading') : t('research.investorProfile.discoverEmpty')}
           </p>
         ) : (
           <ul className="mt-3 grid gap-3">
@@ -200,9 +216,13 @@ export function InvestorDiscoverPanel() {
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.investorProfile.followingTitle')}
         </h3>
-        {following === null || following.length === 0 ? (
+        {following === null ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">
+            {t('research.investorProfile.unavailable')}
+          </p>
+        ) : following === undefined || following.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">
-            {t('research.investorProfile.followingEmpty')}
+            {following === undefined ? t('common.states.loading') : t('research.investorProfile.followingEmpty')}
           </p>
         ) : (
           <ul className="mt-2 grid gap-3">
