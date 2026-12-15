@@ -7,6 +7,10 @@
     "term": "WACC (weighted average cost of capital)",
     "short": "The discount rate: what shareholders and lenders together require for financing the company, weighted by its capital structure. More risk or costlier debt means a higher WACC and a lower present value. Over long horizons, one point of WACC moves the value a lot."
   },
+  "cfroi": {
+    "term": "CFROI (cash flow return on investment)",
+    "short": "How much cash the company generates for every euro invested in the business, adjusted for inflation and the useful life of its assets. Compare it with WACC (what its financing costs): a CFROI that stays above it creates value; below it, the company destroys value even if accounting profit grows. The “approximate” version uses total assets as a stand-in for invested capital: fine for comparing companies here, not with the original Credit Suisse CFROI."
+  },
   "reverse_dcf": {
     "term": "Reverse DCF",
     "short": "Turns the DCF around: instead of estimating value, it starts from today's price and works out what growth or margin the market is already pricing in. If what the price requires is implausible against your base case, the stock is expensive (or cheap). It is the most honest way to test your assumptions against the price."
