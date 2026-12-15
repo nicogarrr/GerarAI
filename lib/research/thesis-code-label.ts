@@ -19,6 +19,25 @@ export function thesisCodeLabel(value: string): string {
     traceable_wacc: 'WACC trazable', draft: 'borrador',
     draft_failed_audit: 'borrador sin auditoría superada',
     estimacion_llm: 'estimación del modelo',
+    // Códigos de publicación/confianza del motor: nunca en crudo en la ficha.
+    not_publishable: 'valoración no publicable aún',
+    valuation_not_publishable: 'valoración no publicable aún',
+    thesis_not_publishable: 'tesis no publicable aún',
+    model_not_publishable: 'modelo no publicable aún',
+    thesis_not_published: 'tesis sin publicar',
+    no_thesis: 'sin tesis',
+    no_fair_value: 'sin valor justo',
+    stale_fair_value: 'valor justo desactualizado',
+    fair_value_not_plausible: 'valor justo fuera de rango plausible',
+    not_plausible: 'fuera de rango plausible',
+    model_discrepancy: 'los modelos no coinciden',
+    wide_scenario_range: 'rango de escenarios muy amplio',
+    model_warnings: 'avisos del modelo',
+    estimated_inputs: 'datos estimados',
+    currency_mismatch: 'divisas no comparables',
+    upside_out_of_band: 'potencial fuera de rango',
+    incoherent: 'señales incoherentes',
+    publishable: 'publicable',
   };
   if (!/^[a-z][a-z0-9_/]*$/.test(value)) return value;
   return (Object.hasOwn(labels, value) ? labels[value] : null) ?? (Object.hasOwn(METRIC_LABELS, value) ? METRIC_LABELS[value] : null) ?? frameworkTerm(value) ?? value;
