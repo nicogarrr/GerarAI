@@ -1744,6 +1744,14 @@ class PortfolioBenchmarkOut(BaseModel):
     #: Componentes sin serie cuando status=missing_benchmark; nunca se
     #: renormaliza la mezcla sin ellos.
     missing_components: list[str] = Field(default_factory=list)
+    #: Definición de divisa de la comparativa: base del usuario, divisas
+    #: nativas de los componentes y si los retornos de la referencia están
+    #: convertidos a la base (FX point-in-time por precio). Sin conversión
+    #: alpha/tracking_error/information_ratio viajan a null.
+    base_currency: str | None = None
+    native_currencies: list[str] = Field(default_factory=list)
+    currency_converted: bool = False
+    missing_fx_currencies: list[str] = Field(default_factory=list)
     methodology: str = ""
     benchmark_twr: float | None
     benchmark_annualized: float | None
