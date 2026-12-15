@@ -449,7 +449,9 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         "active": go_active,
         "state": go_state,
         "estimated": False,
-        "limited_until": go_until,
+        # Inactivo (Gemini unico): un breaker viejo de Go no se pinta como
+        # limite vigente de la cadena que responde.
+        "limited_until": go_until if go_active else None,
         "quota": quota,
         "today": _tenant_usage_today(db, tenant_id, [app_settings.opencode_go_model]),
     })
@@ -465,7 +467,7 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         "active": free_active,
         "state": "off" if not free_active else ("limited" if free_until else "ok"),
         "estimated": True,
-        "limited_until": free_until,
+        "limited_until": free_until if free_active else None,
         "today": _tenant_usage_today(db, tenant_id, [free_model]) if free_model else None,
     })
 
@@ -479,7 +481,7 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         "active": gemini_active,
         "state": "off" if not gemini_active else ("limited" if gemini_until else "ok"),
         "estimated": True,
-        "limited_until": gemini_until,
+        "limited_until": gemini_until if gemini_active else None,
         "today": _tenant_usage_today(db, tenant_id, [GEMINI_MODEL, GEMINI_MODEL_2]),
         "published_limits": GEMINI_FREE_PUBLISHED_LIMITS,
     })
@@ -593,12 +595,18 @@ def settings(db: Session = Depends(get_db)) -> dict:
     provider = create_llm_provider(app_settings)
     tenant = current_tenant_llm_config()
     llm_status: dict = {
-        "provider": provider.name,
+        # Gemini unico: el proveedor activo real es Gemini, no la cascada
+        # ni el modelo de OpenCode Go que ya no se llama.
+        "provider": "gemini" if app_settings.gemini_only and provider.name != "disabled" else provider.name,
         "configured": provider.name != "disabled",
         # Model only when active; the API key is never exposed here.
-        "model": app_settings.opencode_go_model if provider.name != "disabled" else None,
+        "model": (
+            GEMINI_MODEL
+            if app_settings.gemini_only and provider.name != "disabled"
+            else app_settings.opencode_go_model if provider.name != "disabled" else None
+        ),
     }
-    if tenant is not None:
+    if tenant is not None and not app_settings.gemini_only:
         llm_status.update(
             {
                 "provider": tenant.provider,
@@ -634,8 +642,10 @@ def settings(db: Session = Depends(get_db)) -> dict:
     # los miembros en orden (sin claves ni URLs).
     members = getattr(provider, "member_names", None)
     if members:
-        llm_status["model"] = None
-        llm_status["members"] = members
+        if not app_settings.gemini_only:
+            llm_status["model"] = None
+        # Sin duplicados: Gemini unico son dos modelos del mismo proveedor.
+        llm_status["members"] = list(dict.fromkeys(members))
     if provider.name == "disabled":
         llm_status["reason"] = getattr(provider, "reason", "disabled")
     return {
