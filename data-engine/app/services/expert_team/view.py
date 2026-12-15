@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import WorkflowRun
@@ -145,6 +145,64 @@ def latest_expert_thesis(db: Session, ticker: str) -> tuple[WorkflowRun, dict[st
     """Última corrida COMPLETADA del equipo para este ticker y este tenant."""
     found = expert_thesis_runs(db, ticker, 1)
     return found[0] if found else None
+
+
+def latest_expert_theses(
+    db: Session, tickers: list[str]
+) -> dict[str, tuple[WorkflowRun, dict[str, Any]]]:
+    """Última corrida completada por ticker, en DOS consultas para todo el lote.
+
+    Misma semántica que ``latest_expert_thesis`` por ticker (escaneo de las
+    ``_LATEST_SCAN`` corridas completadas más recientes de cada ticker,
+    primera con resultado válido y del tenant), pero sin el N+1: el lote de
+    recomendaciones (hasta 60 tickers) pagaba una consulta con extracción
+    JSON y la hidratación de hasta 20 payloads completos por ticker. Aquí
+    la primera consulta solo trae ids (ventana por ticker, tope en SQL) y
+    la segunda hidrata únicamente esos candidatos. Sin corrida válida, el
+    ticker no aparece en el dict (ausencia, nunca un veredicto inventado).
+    """
+    symbols = list(dict.fromkeys(t.strip().upper() for t in tickers if t and t.strip()))
+    if not symbols:
+        return {}
+    tenant = db.info.get("tenant_id")
+    ticker_expr = WorkflowRun.input_payload["ticker"].as_string()
+    ranked = (
+        select(
+            WorkflowRun.id.label("run_id"),
+            func.row_number()
+            .over(partition_by=ticker_expr, order_by=desc(WorkflowRun.id))
+            .label("rn"),
+        )
+        .where(
+            WorkflowRun.workflow_name == WORKFLOW_NAME,
+            WorkflowRun.status == "completed",
+            ticker_expr.in_(symbols),
+        )
+        .subquery()
+    )
+    candidate_ids = list(
+        db.scalars(select(ranked.c.run_id).where(ranked.c.rn <= _LATEST_SCAN))
+    )
+    if not candidate_ids:
+        return {}
+    runs = db.scalars(
+        select(WorkflowRun)
+        .where(WorkflowRun.id.in_(candidate_ids))
+        .order_by(desc(WorkflowRun.id))
+    ).all()
+    found: dict[str, tuple[WorkflowRun, dict[str, Any]]] = {}
+    for run in runs:
+        symbol = str((run.input_payload or {}).get("ticker") or "").strip().upper()
+        if symbol not in symbols or symbol in found:
+            continue
+        result = _result_of(run)
+        if result is None:
+            continue
+        owner = (result.get("context") or {}).get("tenant_id")
+        if tenant is not None and owner is not None and str(owner) != str(tenant):
+            continue
+        found[symbol] = (run, result)
+    return found
 
 
 def _valid_claims(report: dict[str, Any]) -> list[dict[str, Any]]:
