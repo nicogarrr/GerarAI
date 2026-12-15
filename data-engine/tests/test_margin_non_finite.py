@@ -42,3 +42,12 @@ def test_fair_value_candidate_rejects_non_finite(raw):
 
 def test_fair_value_candidate_keeps_positive_numbers():
     assert _positive("42.5") == 42.5
+
+
+@pytest.mark.parametrize("ratio,expected", [(0.05, None), (10, None), (0.2, -4), (5, 0.8)])
+def test_engine_margin_band_keeps_inclusive_edges(ratio, expected):
+    margin = base.margin_of_safety(ratio * 100, 100)
+    if expected is None:
+        assert margin is None
+    else:
+        assert margin == pytest.approx(expected)

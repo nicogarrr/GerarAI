@@ -18,6 +18,7 @@ from app.services.inferred_input_service import InferredInputService, pick_rate_
 from app.valuation.adr_ratios import table_adr_ratio
 from app.valuation.financial_snapshot import FinancialSnapshot, FinancialSnapshotBuilder
 from app.valuation.guardrails import apply_valuation_guardrails
+from app.valuation.margin_convention import guarded_margin_of_safety
 from app.valuation.moat_framework import empty_moat_framework
 from app.valuation.scenario_definitions import ScenarioDefinition
 
@@ -568,18 +569,10 @@ def margin_of_safety(expected_value: float | None, current_price: float | None) 
     potencial de revalorización V/P − 1, que la versión anterior calculaba
     con el mismo nombre: con V = 130 y P = 100, el margen es 23,1 % y el
     potencial 30 %. El signo coincide en los dos (V > P ⇔ margen > 0), así
-    que el veredicto atractivo/caro no cambia de lado. Con V ≤ 0 el cociente
-    no tiene lectura y se devuelve None (N/D).
+    que el veredicto atractivo/caro no cambia de lado. Sin cifras comparables
+    o fuera de 0,2x–5x el porcentaje es None (N/D); el valor no se recorta.
     """
-    if expected_value is None or current_price is None:
-        return None
-    # NaN/inf (un 0/0 de pandas, un "Infinity" en un JSON) no son cifras: N/D,
-    # nunca un margen NaN que pasa los filtros "> 0" en silencio.
-    if not (math.isfinite(expected_value) and math.isfinite(current_price)):
-        return None
-    if current_price <= 0 or expected_value <= 0:
-        return None
-    return (expected_value - current_price) / expected_value
+    return guarded_margin_of_safety(expected_value, current_price)[0]
 
 
 def upside_from_margin_of_safety(margin: float) -> float:

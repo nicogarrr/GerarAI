@@ -583,3 +583,20 @@ def test_future_close_never_reaches_model_price_mos_or_trace(db, monkeypatch, ha
         assert result["trace"]["price_as_of"] is None
         assert result["trace"]["price_currency"] is None
         assert result["trace"]["price_status"] == "missing_market_price"
+
+
+@pytest.mark.parametrize("close", ["1", "3000"])
+def test_extreme_margin_is_nd_but_adr_value_and_price_are_preserved(db, close):
+    company = _company(db, "BABA")
+    _facts(
+        db, company, currency="CNY", revenue=996_000_000_000,
+        fcf=152_000_000_000, shares=19_000_000_000, period="2025-03-31:FY",
+    )
+    _close(db, company, close, quote_currency="USD")
+    _ecb(db, {"USD": "1.10", "CNY": "7.70"})
+    result = _value(db, company)
+
+    assert result["current_price"] == float(close)
+    assert result["listed_share_values"]["expected"] == pytest.approx(137.142857)
+    assert result["margin_of_safety"] is None
+    assert result["trace"]["margin_of_safety_unavailable_reason"] == "ratio_out_of_band"

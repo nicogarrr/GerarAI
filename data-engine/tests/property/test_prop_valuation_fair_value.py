@@ -28,8 +28,11 @@ pos = st.floats(min_value=1e-3, max_value=1e6, allow_nan=False, allow_infinity=F
 @S
 @given(pos, pos)
 def test_margin_and_upside_are_bounded_for_positive_value_and_price(value, price):
-    assume(1e-4 <= value / price <= 1e4)  # fuera de ahí 1/(1-m) pierde precisión float
+    ratio = value / price
     m = margin_of_safety(value, price)
+    if ratio < 0.2 * (1 - 1e-9) or ratio > 5 * (1 + 1e-9):
+        assert m is None
+        return
     assert m is not None and m < 1
     upside = upside_from_margin_of_safety(m)
     assert upside > -1
