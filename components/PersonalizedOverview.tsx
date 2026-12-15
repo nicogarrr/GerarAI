@@ -34,6 +34,7 @@ import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, 
 const ExperienceModeForm = dynamic(() => import('@/components/settings/ExperienceModeForm'), { ssr: false });
 import { importBrokerHref } from '@/lib/portfolio/add-dialog-link';
 import { useHomeSections, MIN_MARKET_CAP, type VisitState } from '@/lib/home/use-home-sections';
+import { companyTickerLabel } from '@/lib/home/company-label';
 import HomeAlertRuleLabel from '@/components/home/HomeAlertRuleLabel';
 import { InfoTip } from '@/components/ui/info-tip';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
@@ -633,6 +634,8 @@ function TodayPriority({
         opportunityRow = {
             icon: ChartNoAxesCombined,
             label: t('home.opportunities.title'),
+            // Oportunidad conserva el ticker: su productor (home-overview)
+            // pone name=symbol, no hay nombre real que mostrar.
             text: `${op.symbol} · ${t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}`,
             href: `/research/${op.symbol}?view=valoracion`,
             external: false,
@@ -660,7 +663,11 @@ function TodayPriority({
                 label: t('home.changes.watchlistMover'),
                 text: t(mover.priceKind === 'live' && !watchlistStaleAt
                     ? 'home.changes.watchlistMoverText' : 'home.changes.watchlistMoverSnapshot', {
-                    symbol: mover.symbol,
+                    // Nombre (TICKER) solo cuando el dato trae un nombre
+                    // sano: el flag nameUnavailable manda (una copia de
+                    // caché antigua puede traer nombre y flag discordantes)
+                    // y el helper exige string y descarta nombres rotos.
+                    symbol: companyTickerLabel(mover.nameUnavailable ? null : mover.name, mover.symbol),
                     value: formatPercent(mover.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                 }),
                 href: `/research/${mover.symbol}`,
@@ -724,7 +731,14 @@ function TodayPriority({
     let earningsRow: TodayRow | null = null;
     if (earningsToday) {
         const events = earningsToday.events;
-        const shown = events.slice(0, 3).map((event) => event.ticker).join(' · ');
+        // Con un solo evento la fila nombra la empresa («NVIDIA (NVDA)»):
+        // es la lectura de quien empieza. Con varios se conservan los
+        // tickers: una lista de nombres desborda la fila en móvil. El
+        // `company` puede venir crudo del master: el helper descarta los
+        // nombres rotos con la guarda compartida.
+        const shown = events.length === 1
+            ? companyTickerLabel(events[0].company, events[0].ticker)
+            : events.slice(0, 3).map((event) => event.ticker).join(' · ');
         const held = events.filter((event) => event.origin === 'cartera').length;
         const watched = events.length - held;
         const sessions = new Set(events.map((event) => event.session));
