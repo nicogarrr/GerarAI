@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
@@ -27,6 +27,25 @@ describe('públicas: códigos de estado reales, sin soft-404', () => {
         expect(publicCompanyCanonicalRedirect('/empresa/msft')).toBe('/empresa/MSFT');
         expect(publicCompanyCanonicalRedirect('/empresa/MsFt')).toBe('/empresa/MSFT');
         expect(publicCompanyCanonicalRedirect('/empresa/MSFT')).toBeNull();
+    });
+
+    it('el 404 público renderiza su contenido, sin shell estático vacío', () => {
+        // Retest 2026-12-15: /empresa/XXXX y /precios devolvían 404 sin
+        // contenido en el HTML inicial. La ficha ya no se prerenderiza
+        // (dynamicParams/generateStaticParams con layout dinámico dejaban
+        // la carcasa vacía) y el límite (public)/not-found es un
+        // componente explícito con el contenido, no un re-export.
+        const empresa = readFileSync('app/(public)/empresa/[ticker]/page.tsx', 'utf8');
+        expect(empresa).not.toContain('dynamicParams');
+        expect(empresa).not.toContain('generateStaticParams');
+        expect(empresa).toContain("export const dynamic = 'force-dynamic'");
+        const notFound = readFileSync('app/(public)/not-found.tsx', 'utf8');
+        expect(notFound).toContain('NotFoundContent');
+        expect(notFound).not.toContain('export { default }');
+        // /precios ya no es un 404: sin cobro activo sirve la beta gratuita.
+        const precios = readFileSync('app/(public)/precios/page.tsx', 'utf8');
+        expect(precios).not.toContain('notFound()');
+        expect(precios).toContain('BetaPricingPage');
     });
 
     it('un ticker no curado no redirige: su 404 lo decide la página', () => {
