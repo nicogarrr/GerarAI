@@ -1,8 +1,10 @@
 """Bounded owner-approved debate chain.
 
-Orden: modelo Go aprobado (si la suscripcion esta confirmada) y su fallback
-explicito -> OpenCode free (deepseek, /zen/v1) -> AI Studio solo con
-GEMINI_CHAT_FALLBACK_ENABLED=true. Los free reales solo entran cuando el
+Orden: modelo Go aprobado deepseek-v4.1-flash (si la suscripcion esta
+confirmada) y su fallback explicito -> OpenCode free (deepseek, /zen/v1)
+-> Gemini solo como respaldo gratuito confirmado (auto con clave y plan
+gratuito confirmado, o GEMINI_CHAT_FALLBACK_ENABLED=true). Los free
+reales solo entran cuando el
 modelo configurado es free (bridge legacy).
 Con clave propia del tenant se usa su proveedor, sin respaldos.
 Nunca usa la cascada generica Gemini/OpenRouter ni overrides de pago.
@@ -64,7 +66,7 @@ class FreeInteractiveProvider(CascadeProvider):
 def create_free_interactive_provider(settings: Settings | None = None, *, client: httpx.AsyncClient | None = None):
     settings = settings or get_settings()
     if settings.gemini_only:
-        # Debate Gemini unico: ni Go ni OpenCode free ni BYOK.
+        # Modo explicito Gemini unico en debate: ni Go ni free ni BYOK.
         if not settings.llm_enabled:
             raise FreeLLMUnavailable()
         members = []
@@ -113,8 +115,14 @@ def create_free_interactive_provider(settings: Settings | None = None, *, client
         })
         members.append(_opencode_go(pinned, client=client, max_retries=0,
                                     timeout_seconds=12, total_timeout_seconds=14,
+                                    # Debate interactivo (12 s/miembro): la
+                                    # tabla por seccion manda (low medido
+                                    # igual de bueno y 1,5-2,7x mas rapido);
+                                    # high aqui solo quemaba el plazo y
+                                    # empujaba al respaldo.
                                     reasoning_effort=(
-                                        "high" if model in GO_SUBSCRIPTION_MODELS else "low"
+                                        settings.reasoning_effort_for("debate")
+                                        if model in GO_SUBSCRIPTION_MODELS else "low"
                                     )))
     for member in members:
         member.interactive_quota_breaker = True
