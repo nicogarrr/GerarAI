@@ -5,6 +5,7 @@ import { after } from 'next/server';
 import { cookies } from 'next/headers';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
+import SavedViewsBar from '@/components/share/SavedViewsBar';
 // «Empieza aquí» solo se descarga en la primera entrada (sin nivel
 // elegido): el panel de siempre no paga su JS ni el del selector.
 const FirstRunGuide = nextDynamic(() => import('@/components/onboarding/FirstRunGuide'));
@@ -92,6 +93,7 @@ export default async function Home({
             */}
             {/* El calendario (logos grandes, lectura rápida) va entre Alertas y
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
+            <SavedViewsBar scope="dashboard" />
             <PersonalizedOverview
                 userId={userId}
                 initialLayout={user.homeLayout}
