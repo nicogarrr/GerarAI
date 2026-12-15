@@ -260,6 +260,30 @@ describe('RadarDcaView', () => {
             expect.objectContaining({ level: null, sector: null, outsideTracked: false, qualityClear: false })));
     });
 
+    it('página sin filas pero con total: no culpa a los filtros y vuelve a la primera', async () => {
+        // URL guardada/compartida o barrido encogido: hay candidatos con
+        // estos filtros, la página pedida es la que ya no tiene filas.
+        mockGet.mockResolvedValue({ ...RESULT, total: 25, page: 9, items: [] });
+        render(<RadarDcaView />);
+        const empty = await screen.findByTestId('radar-dca-empty');
+        expect(empty).toHaveTextContent(/Hay 25 oportunidades con estos filtros, pero esta página ya no tiene filas/);
+        expect(screen.queryByRole('button', { name: 'Quitar filtros' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Ver primera página' }));
+        await waitFor(() => expect(mockGet).toHaveBeenLastCalledWith(
+            expect.objectContaining({ page: 1 })));
+    });
+
+    it('vacío por calidad con otro filtro activo: cuenta las excluidas sin prometer que quitar solo calidad baste', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 2 } });
+        render(<RadarDcaView />);
+        await screen.findByTestId('radar-dca-empty');
+        fireEvent.change(screen.getByRole('combobox', { name: 'Nivel' }), { target: { value: '4' } });
+        const empty = await screen.findByTestId('radar-dca-empty');
+        await waitFor(() => expect(empty).toHaveTextContent(/25 valores quedaron fuera por calidad\/liquidez/));
+        await waitFor(() => expect(empty).toHaveTextContent(/Además hay otros filtros activos/));
+        expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
+    });
+
     it('el error de carga distingue vacío de fallo y ofrece reintentar', async () => {
         mockGet.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(RESULT);
         render(<RadarDcaView />);
