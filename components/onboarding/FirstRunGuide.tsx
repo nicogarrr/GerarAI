@@ -68,17 +68,17 @@ export default function FirstRunGuide() {
                         </span>
                         <div className="min-w-0">
                             <p className="text-base font-medium leading-7 text-gray-100">
-                                {t(`home.firstRun.steps.${step.key}.title`)}
+                                {t(step.titleKey)}
                             </p>
                             <p className="text-base leading-7 text-gray-400">
-                                {t(`home.firstRun.steps.${step.key}.body`)}
+                                {t(step.bodyKey)}
                             </p>
                         </div>
                         <Link
                             href={step.href}
                             className="col-start-2 inline-flex min-h-11 min-w-11 items-center justify-self-start text-base font-medium text-teal-300 hover:text-teal-200 sm:col-start-auto"
                         >
-                            {t(`home.firstRun.steps.${step.key}.cta`)}
+                            {t(step.ctaKey)}
                         </Link>
                     </li>
                 ))}

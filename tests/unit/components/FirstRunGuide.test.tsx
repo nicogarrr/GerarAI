@@ -1,7 +1,8 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import FirstRunGuide from '@/components/onboarding/FirstRunGuide';
+import home from '@/lib/i18n/messages/es/home.json';
 
 // ExperienceModeForm usa useRouter (refresh tras elegir nivel); en el
 // test no se elige nada, solo se comprueba el estado inicial.
@@ -30,6 +31,17 @@ describe('FirstRunGuide (primera entrada del principiante)', () => {
         expect(options).toHaveLength(3);
         for (const option of options) {
             expect(option.getAttribute('aria-pressed')).toBe('false');
+        }
+    });
+
+    it('mantiene el título, el texto y el enlace de cada paso del diccionario', () => {
+        render(<FirstRunGuide />);
+        const steps = within(screen.getByText(home.firstRun.routeTitle).nextElementSibling as HTMLElement).getAllByRole('listitem');
+        for (const [index, key] of (['follow', 'read', 'alert'] as const).entries()) {
+            const copy = home.firstRun.steps[key];
+            expect(within(steps[index]).getByText(copy.title)).toBeInTheDocument();
+            expect(within(steps[index]).getByText(copy.body)).toBeInTheDocument();
+            expect(within(steps[index]).getByRole('link', { name: copy.cta })).toBeInTheDocument();
         }
     });
 
