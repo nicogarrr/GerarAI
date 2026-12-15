@@ -79,13 +79,18 @@ export function InvestorProfileSettings() {
       <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
         <input
           type="checkbox" checked={profilePublic}
-          onChange={(event) => setProfilePublic(event.target.checked)}
+          onChange={(event) => {
+            setProfilePublic(event.target.checked);
+            // Cerrar el perfil cierra también la cartera: sin opt-in
+            // latente que exponga los pesos al reabrirlo después.
+            if (!event.target.checked) setPortfolioPublic(false);
+          }}
         />
         {t('research.investorProfile.profilePublic')}
       </label>
       <label className="flex min-h-11 items-center gap-2 text-sm text-gray-300">
         <input
-          type="checkbox" checked={portfolioPublic}
+          type="checkbox" checked={portfolioPublic} disabled={!profilePublic}
           onChange={(event) => setPortfolioPublic(event.target.checked)}
         />
         {t('research.investorProfile.portfolioPublic')}
