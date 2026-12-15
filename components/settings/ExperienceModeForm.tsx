@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
 import { updateExperienceMode } from '@/lib/actions/experience-mode.actions';
+import { useSetExperienceMode } from '@/components/ui/experience-mode';
 import {
   EXPERIENCE_MODES,
   EXPERIENCE_MODE_COOKIE,
@@ -65,6 +66,7 @@ export default function ExperienceModeForm({
 }) {
   const t = useT();
   const router = useRouter();
+  const setExperienceMode = useSetExperienceMode();
   const initialChoice = parseExperienceModeChoice(initial);
   const [current, setCurrent] = useState<ExperienceMode | null>(() => initialChoice);
   // El nivel marcado sigue al valor confirmado por el servidor (ajuste
@@ -123,6 +125,8 @@ export default function ExperienceModeForm({
       return;
     }
     setCurrent(next);
+    // Cabecera y densidad de la app al momento, sin esperar al refresh.
+    setExperienceMode(next);
     setSaveState(accountSaved ? 'saved' : 'saved-browser-only');
     startTransition(() => router.refresh());
   };

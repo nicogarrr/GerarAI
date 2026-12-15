@@ -1,10 +1,11 @@
 'use server';
 
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
+import { revalidatePath } from 'next/cache';
 
 import { getAuth } from '@/lib/better-auth/auth';
 import { callAuthEndpoint } from '@/lib/auth/endpoint';
-import { parseExperienceModeChoice, type ExperienceMode } from '@/lib/ui/experience-mode';
+import { EXPERIENCE_MODE_COOKIE, parseExperienceModeChoice, type ExperienceMode } from '@/lib/ui/experience-mode';
 import { getT } from '@/lib/i18n/server';
 import { AppError } from '@/lib/types/errors';
 
@@ -34,5 +35,14 @@ export async function updateExperienceMode(raw: string): Promise<ExperienceModeU
     }
     return { ok: false, message: t('settings.experience.invalid') };
   }
+  // Reflejo en cookie desde el servidor y layout revalidado: la
+  // cabecera del siguiente render ya lee el nivel recién guardado,
+  // aunque la sesión cacheada aún traiga el anterior (la cookie del
+  // cliente podía no llegar si estaba bloqueada).
+  const store = await cookies();
+  store.set(EXPERIENCE_MODE_COOKIE, mode, {
+    path: '/', maxAge: 31536000, sameSite: 'lax',
+  });
+  revalidatePath('/', 'layout');
   return { ok: true, mode };
 }

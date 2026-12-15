@@ -171,6 +171,36 @@ describe('sonda de estado publico', () => {
         expect(body.status).toBe('down');
     });
 
+    it('health caido pero readiness ok: degradado con componentes de readiness, no motor caido 1/15', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (String(url).endsWith('/health/ready')) {
+                return { status: 200, json: async () => readiness() };
+            }
+            throw new Error('timeout');
+        }));
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(200);
+        expect(body.status).toBe('degraded');
+        expect(body.reason).toBe('health');
+        const components = body.components as Record<string, string>;
+        expect(components.engine).toBe('degraded');
+        expect(components.database).toBe('ok');
+        expect(components.redis).toBe('ok');
+        expect(components.llm).toBe('ok');
+        // Lo que solo health observa sigue sin comprobar, no inventado.
+        expect(components.news).toBe('unknown');
+    });
+
+    it('health y readiness caidos: motor caido con internos sin comprobar', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('down'); }));
+        const { status, body } = await getBackendStatusProbe();
+        expect(status).toBe(503);
+        expect(body.status).toBe('down');
+        const components = body.components as Record<string, string>;
+        expect(components.engine).toBe('down');
+        expect(components.database).toBe('unknown');
+    });
+
     it('backend anterior sin frescura no sale operativo por omision', async () => {
         const legacy = health();
         delete (legacy as Record<string, unknown>).freshness;

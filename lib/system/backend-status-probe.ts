@@ -275,10 +275,34 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   const versionField = version ? { version } : {};
   const ready = readinessComponents(readiness);
 
-  // Motor caído o con HTTP de error (p. ej. el 502 del proxy cuando el
-  // contenedor no está): down, y los componentes internos quedan
-  // `unknown` porque desde fuera no se pueden observar.
+  // Health caído/lento pero readiness responde: el motor NO está caído
+  // (readiness acaba de sondear BD/Redis/Qdrant/...). Antes esta rama
+  // descartaba readiness y /estado decía «motor caído» con 1/15
+  // componentes en ok mientras /api/readiness decía ready y la app
+  // servía: la inconsistencia que vio la auditoría. Se pinta lo que
+  // readiness sí observó, el motor como degradado (su health no
+  // responde en 3 s) y el agregado degradado —o caído solo si
+  // readiness declara la BD caída con 503, como en el camino normal—.
   if (!health || health.status < 200 || health.status >= 300) {
+    if (ready) {
+      const components: ServiceComponents = {
+        ...baseComponents('degraded'),
+        ...ready.components,
+      };
+      const databaseDown = readiness?.status === 503 && components.database !== 'ok';
+      return {
+        status: databaseDown ? 503 : 200,
+        body: {
+          status: databaseDown ? 'down' : 'degraded',
+          ...versionField,
+          reason: databaseDown ? (ready.failing ?? 'readiness') : 'health',
+          components,
+        },
+      };
+    }
+    // Ni health ni readiness responden (p. ej. el 502 del proxy cuando
+    // el contenedor no está): down, y los componentes internos quedan
+    // `unknown` porque desde fuera no se pueden observar.
     return {
       status: 503,
       body: {

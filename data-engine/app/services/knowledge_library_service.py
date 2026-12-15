@@ -1105,6 +1105,8 @@ class KnowledgeLibraryService:
         db: Session,
         *,
         document_type: str | None = None,
+        document_types: tuple[str, ...] | None = None,
+        language: str | None = None,
         status: str | None = None,
         ticker: str | None = None,
         extra_conditions: list[Any] | None = None,
@@ -1119,6 +1121,10 @@ class KnowledgeLibraryService:
         )
         if document_type is not None:
             statement = statement.where(KnowledgeDocument.document_type == document_type)
+        if document_types:
+            statement = statement.where(KnowledgeDocument.document_type.in_(document_types))
+        if language:
+            statement = statement.where(func.lower(KnowledgeDocument.language) == language.lower())
         if status is not None:
             statement = statement.where(KnowledgeDocument.status == status)
         if ticker is not None and ticker.strip():
@@ -1140,6 +1146,8 @@ class KnowledgeLibraryService:
         *,
         collection_id: int | None = None,
         document_type: str | None = None,
+        document_types: tuple[str, ...] | None = None,
+        language: str | None = None,
         status: str | None = None,
         ticker: str | None = None,
     ) -> list[Any]:
@@ -1148,6 +1156,10 @@ class KnowledgeLibraryService:
             filters.append(KnowledgeDocument.collection_id == collection_id)
         if document_type is not None:
             filters.append(KnowledgeDocument.document_type == document_type)
+        if document_types:
+            filters.append(KnowledgeDocument.document_type.in_(document_types))
+        if language:
+            filters.append(func.lower(KnowledgeDocument.language) == language.lower())
         if status is not None:
             filters.append(KnowledgeDocument.status == status)
         if ticker is not None and ticker.strip():
@@ -1157,12 +1169,16 @@ class KnowledgeLibraryService:
     @staticmethod
     def list_documents(
         db: Session, *, collection_id: int | None = None, limit: int = 200,
-        offset: int = 0, document_type: str | None = None, status: str | None = None,
+        offset: int = 0, document_type: str | None = None,
+        document_types: tuple[str, ...] | None = None,
+        language: str | None = None, status: str | None = None,
         ticker: str | None = None,
     ) -> list[dict]:
         filters = KnowledgeLibraryService._document_filters(
             collection_id=collection_id,
             document_type=document_type,
+            document_types=document_types,
+            language=language,
             status=status,
             ticker=ticker,
         )
@@ -1181,15 +1197,20 @@ class KnowledgeLibraryService:
             ]
         if collection_id is not None or session_tenant_id(db) is None:
             return []
-        own_total = db.scalar(
+        # El catálogo compartido solo sustituye a una biblioteca propia
+        # VACÍA, no a un filtro sin resultados: filtrar «Libros» sin
+        # libros propios no puede enseñar libros compartidos como si
+        # fueran de la biblioteca (antes own_total llevaba el filtro).
+        own_library_total = db.scalar(
             select(func.count())
             .select_from(KnowledgeDocument)
-            .where(*tenant_filters(db, KnowledgeDocument), *filters)
+            .where(*tenant_filters(db, KnowledgeDocument))
         ) or 0
-        if own_total > 0:
+        if own_library_total > 0:
             return []
         shared = KnowledgeLibraryService._shared_public_documents(
-            db, document_type=document_type, status=status, ticker=ticker
+            db, document_type=document_type, document_types=document_types,
+            language=language, status=status, ticker=ticker,
         )
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
@@ -1303,8 +1324,14 @@ class KnowledgeLibraryService:
         }
 
     @staticmethod
-    def shared_documents_page(db: Session, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
-        shared = KnowledgeLibraryService._shared_public_documents(db)
+    def shared_documents_page(
+        db: Session, *, limit: int = 50, offset: int = 0,
+        document_types: tuple[str, ...] | None = None,
+        language: str | None = None,
+    ) -> dict[str, Any]:
+        shared = KnowledgeLibraryService._shared_public_documents(
+            db, document_types=document_types, language=language,
+        )
         if not shared:
             return {"items": [], "total": 0, "collection_counts": {}, "index_totals": None}
         page = shared[offset : offset + limit]
@@ -1315,6 +1342,7 @@ class KnowledgeLibraryService:
                 for document in page
             ],
             "total": len(shared),
+            "library_total": len(shared),
             "collection_counts": {},
             "index_totals": None,
             "scope": "shared",
@@ -1353,6 +1381,8 @@ class KnowledgeLibraryService:
     @staticmethod
     def search_documents(
         db: Session, query: str, *, limit: int = 50, offset: int = 0,
+        document_types: tuple[str, ...] | None = None,
+        language: str | None = None,
     ) -> dict[str, Any]:
         """Busca documentos del tenant por titulo, autor, ticker o texto de sus fragmentos (o catalogo publico verificado si el tenant no tiene documentos).
 
@@ -1368,7 +1398,12 @@ class KnowledgeLibraryService:
         conditions = [
             KnowledgeLibraryService._search_term_condition(db, term) for term in terms
         ]
-        where = [*tenant_filters(db, KnowledgeDocument), *conditions]
+        where = [
+            *tenant_filters(db, KnowledgeDocument), *conditions,
+            *KnowledgeLibraryService._document_filters(
+                document_types=document_types, language=language,
+            ),
+        ]
         total = db.scalar(select(func.count()).select_from(KnowledgeDocument).where(*where)) or 0
         joined_query = " ".join(terms)
         if total > 0 or session_tenant_id(db) is None:
@@ -1402,7 +1437,10 @@ class KnowledgeLibraryService:
             KnowledgeLibraryService._search_term_condition(db, term, include_all_tenants=True)
             for term in terms
         ]
-        shared = KnowledgeLibraryService._shared_public_documents(db, extra_conditions=shared_conditions)
+        shared = KnowledgeLibraryService._shared_public_documents(
+            db, document_types=document_types, language=language,
+            extra_conditions=shared_conditions,
+        )
         page = shared[offset : offset + limit]
         freshness = KnowledgeLibraryService._documents_freshness(db, page, shared=True)
         return {

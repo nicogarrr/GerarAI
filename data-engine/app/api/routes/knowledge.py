@@ -411,25 +411,63 @@ def update_document_ticker(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
+def _document_type_filter(raw: str | None) -> tuple[str, ...] | None:
+    """Tipos separados por comas (p. ej. own_thesis,third_party_thesis).
+
+    Solo claves con forma de tipo conocido: cualquier otra cosa se
+    descarta en vez de llegar a la consulta como texto libre.
+    """
+    if not raw:
+        return None
+    types = tuple(
+        part.strip() for part in raw.split(",")
+        if part.strip().replace("_", "").isalnum() and len(part.strip()) <= 80
+    )[:10]
+    return types or None
+
+
 @router.get("/documents/page")
 def documents_page(
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    document_type: Annotated[str | None, Query(max_length=200)] = None,
+    language: Annotated[str | None, Query(max_length=20)] = None,
     db: Session = Depends(get_db),
 ) -> dict:
+    # Filtro por tipo/idioma en servidor sobre TODA la biblioteca: el
+    # filtro anterior solo miraba la página visible de 20 y decía «sin
+    # resultados» habiendo libros en la página siguiente. `total` es el
+    # total filtrado (paginación) y `library_total` el de la biblioteca
+    # entera (cifra principal); colecciones e indexación no se filtran.
+    document_types = _document_type_filter(document_type)
+    lang = language.strip().lower() if language and language.strip() else None
     # Aggregates require explicit tenant predicates, unlike ORM entity loads.
-    total = db.scalar(select(func.count()).select_from(KnowledgeDocument)
+    library_total = db.scalar(select(func.count()).select_from(KnowledgeDocument)
                       .where(*tenant_filters(db, KnowledgeDocument))) or 0
-    if total == 0 and session_tenant_id(db) is not None:
-        return KnowledgeLibraryService.shared_documents_page(db, limit=limit, offset=offset)
+    if library_total == 0 and session_tenant_id(db) is not None:
+        return KnowledgeLibraryService.shared_documents_page(
+            db, limit=limit, offset=offset,
+            document_types=document_types, language=lang,
+        )
+    filters = KnowledgeLibraryService._document_filters(
+        document_types=document_types, language=lang,
+    )
+    total = db.scalar(
+        select(func.count()).select_from(KnowledgeDocument)
+        .where(*tenant_filters(db, KnowledgeDocument), *filters)
+    ) or 0
     counts = db.execute(
         select(KnowledgeDocument.collection_id, func.count())
         .where(*tenant_filters(db, KnowledgeDocument))
         .group_by(KnowledgeDocument.collection_id)
     ).all()
     return {
-        "items": KnowledgeLibraryService.list_documents(db, limit=limit, offset=offset),
+        "items": KnowledgeLibraryService.list_documents(
+            db, limit=limit, offset=offset,
+            document_types=document_types, language=lang,
+        ),
         "total": total,
+        "library_total": library_total,
         "collection_counts": {str(key): count for key, count in counts if key is not None},
         "index_totals": KnowledgeLibraryService.library_index_totals(db),
     }
@@ -440,10 +478,16 @@ def search_documents(
     q: Annotated[str, Query(max_length=200)] = "",
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    document_type: Annotated[str | None, Query(max_length=200)] = None,
+    language: Annotated[str | None, Query(max_length=20)] = None,
     db: Session = Depends(get_db),
 ) -> dict:
     """Búsqueda de la Biblioteca por título, autor, ticker o texto de los fragmentos (sólo del tenant)."""
-    return KnowledgeLibraryService.search_documents(db, q, limit=limit, offset=offset)
+    return KnowledgeLibraryService.search_documents(
+        db, q, limit=limit, offset=offset,
+        document_types=_document_type_filter(document_type),
+        language=language.strip().lower() if language and language.strip() else None,
+    )
 
 
 @router.get("/documents/{document_id}")

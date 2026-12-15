@@ -231,7 +231,7 @@
     "allLangs": "All languages",
     "langEs": "ES",
     "langEn": "EN",
-    "emptyFiltered": "No document on this page matches the selected filters.",
+    "emptyFiltered": "No document in the library matches the selected filters.",
     "clearFilters": "Clear filters"
   },
   "freshnessChunks": {

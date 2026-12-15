@@ -231,7 +231,7 @@
     "allLangs": "Todos los idiomas",
     "langEs": "ES",
     "langEn": "EN",
-    "emptyFiltered": "Ningún documento en esta página coincide con los filtros seleccionados.",
+    "emptyFiltered": "Ningún documento de la biblioteca coincide con los filtros seleccionados.",
     "clearFilters": "Quitar filtros"
   },
   "freshnessChunks": {

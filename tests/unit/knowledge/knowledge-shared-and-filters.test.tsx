@@ -76,7 +76,7 @@ describe('Knowledge library · ámbito compartido y filtros locales', () => {
     expect(within(table).getByText('Value Classics')).toBeInTheDocument();
   });
 
-  it('filtra por tipo de documento e idioma en cliente y permite limpiar filtros', async () => {
+  it('filtros tipo/idioma son enlaces de servidor sobre toda la biblioteca (no solo la página)', async () => {
     library.mockResolvedValue({
       collections: [],
       documents: [
@@ -99,19 +99,42 @@ describe('Knowledge library · ámbito compartido y filtros locales', () => {
     expect(within(table).getByText('Libro ES')).toBeInTheDocument();
     expect(within(table).getByText('Tesis ES')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Libros' }));
-    expect(within(table).getByText('Libro ES')).toBeInTheDocument();
-    expect(within(table).queryByText('Carta 2024')).toBeNull();
-    expect(within(table).queryByText('Tesis ES')).toBeNull();
+    // Las píldoras navegan con ?docType=&docLang= y sin offset: el
+    // backend filtra antes de paginar, así un libro de la página 2
+    // aparece al filtrar desde la página 1.
+    expect(screen.getByRole('link', { name: 'Libros' })).toHaveAttribute(
+      'href', '/knowledge?tab=biblioteca&docType=books#documentos',
+    );
+    expect(screen.getByRole('link', { name: 'EN' })).toHaveAttribute(
+      'href', '/knowledge?tab=biblioteca&docLang=en#documentos',
+    );
+    expect(library).toHaveBeenCalledWith(expect.objectContaining({ docType: 'all', docLang: 'all' }));
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: 'EN' }));
-    expect(screen.getByText('Ningún documento en esta página coincide con los filtros seleccionados.')).toBeInTheDocument();
+  it('con filtro activo sin resultados en toda la biblioteca ofrece quitar filtros', async () => {
+    library.mockResolvedValue({
+      collections: [],
+      documents: [],
+      documentTotal: 3,
+      documentFilteredTotal: 0,
+      collectionCounts: {},
+      principles: [],
+      principleTotal: 0,
+      proposedTotal: 0,
+      jobs: [],
+      scope: 'tenant',
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
-    const restoredTable = screen.getByRole('table');
-    expect(within(restoredTable).getByText('Carta 2024')).toBeInTheDocument();
-    expect(within(restoredTable).getByText('Libro ES')).toBeInTheDocument();
-    expect(within(restoredTable).getByText('Tesis ES')).toBeInTheDocument();
+    render(await Knowledge({ searchParams: Promise.resolve({ docType: 'books', docLang: 'en' }) }));
+    expect(library).toHaveBeenCalledWith(expect.objectContaining({ docType: 'books', docLang: 'en' }));
+    expect(screen.getByText('Ningún documento de la biblioteca coincide con los filtros seleccionados.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Quitar filtros' })).toHaveAttribute(
+      'href', '/knowledge?tab=biblioteca#documentos',
+    );
+    // El filtro activo se conserva al cambiar solo el idioma.
+    expect(screen.getByRole('link', { name: 'ES' })).toHaveAttribute(
+      'href', '/knowledge?tab=biblioteca&docType=books&docLang=es#documentos',
+    );
   });
 
   it('pestaña Principios vacía en ámbito compartido explica la extracción y enlaza a Subir', async () => {
