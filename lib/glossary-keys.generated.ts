@@ -23,6 +23,7 @@ export const GLOSSARY_KEYS = {
     "bpa": { term: 'glossary.bpa.term', short: 'glossary.bpa.short', source: 'glossary.bpa.source' },
     "bull": { term: 'glossary.bull.term', short: 'glossary.bull.short' },
     "capitalizacion": { term: 'glossary.capitalizacion.term', short: 'glossary.capitalizacion.short', source: 'glossary.capitalizacion.source' },
+    "cfroi": { term: 'glossary.cfroi.term', short: 'glossary.cfroi.short' },
     "dcf": { term: 'glossary.dcf.term', short: 'glossary.dcf.short' },
     "deuda_neta": { term: 'glossary.deuda_neta.term', short: 'glossary.deuda_neta.short', source: 'glossary.deuda_neta.source' },
     "dividend_yield": { term: 'glossary.dividend_yield.term', short: 'glossary.dividend_yield.short', source: 'glossary.dividend_yield.source' },

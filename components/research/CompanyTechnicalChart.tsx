@@ -182,7 +182,7 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const technicalDetail = (
         <>
 
-                            <dl className="grid grid-cols-3 gap-2">
+                            <dl className="grid grid-cols-2 gap-2 min-[480px]:grid-cols-3">
                                 <Metric label={t('research.chart.structure')} value={t(TREND_KEYS[trend])} detail={t('research.chart.structureDetail')} />
                                 <Metric label={t('research.chart.shortTerm')} value={shortTerm} detail={slope ?? t('research.chart.needs50Sessions')} />
                                 <Metric label={t('research.chart.strength')} value={strength == null ? t('research.chart.noData') : `${formatNumber(strength, { maximumFractionDigits: 1 })} ADX`} detail={strength == null ? t('research.chart.needsOhlc') : strength >= 25 ? t('research.chart.strongTrend') : t('research.chart.weakTrend')} />

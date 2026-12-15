@@ -350,12 +350,12 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
                                     {visibleTransactions.map((tx, index) => {
                                         const note = trancheNote(t, f, tx.tranches);
                                         return (
-                                            <TableRow className="grid grid-cols-2 gap-x-3 gap-y-1 break-words rounded-lg border border-gray-800 bg-gray-900/50 p-3 md:table-row md:gap-0 md:rounded-none md:border-0 md:border-t md:border-gray-900 md:bg-transparent md:p-0" key={`${tx.accession_number}-${index}`}>
+                                            <TableRow className="grid grid-cols-2 gap-x-3 gap-y-1 break-words rounded-lg border border-gray-800 bg-gray-900/50 p-3 max-md:[content-visibility:auto] max-md:[contain-intrinsic-size:auto_150px] md:table-row md:gap-0 md:rounded-none md:border-0 md:border-t md:border-gray-900 md:bg-transparent md:p-0" key={`${tx.accession_number}-${index}`}>
                                                 <TableCell className="p-0 font-semibold md:table-cell md:py-2 md:pr-3">
                                                     <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200" href={`/insider?ticker=${tx.ticker}`}>
                                                         {tx.ticker}
                                                     </Link>
-                                                    {issuerDisplayName(tx.ticker, tx.issuer_name) ? <span className="block max-w-44 truncate text-xs font-normal text-gray-400" title={issuerDisplayName(tx.ticker, tx.issuer_name) ?? undefined}>{issuerDisplayName(tx.ticker, tx.issuer_name)}</span> : null}
+                                                    {issuerDisplayName(tx.ticker, tx.issuer_name) ? <span className="block max-w-56 break-words text-xs font-normal leading-5 text-gray-400" title={issuerDisplayName(tx.ticker, tx.issuer_name) ?? undefined}>{issuerDisplayName(tx.ticker, tx.issuer_name)}</span> : null}
                                                     {tx.form === 'PDMR' ? <span className="block text-xs font-normal text-gray-500">{t('insider.feed.pdmrBadge')}</span> : null}
                                                     {tx.form === 'CA-INSIDER' ? <span className="block text-xs font-normal text-gray-500">{t('insider.feed.canadaBadge')}</span> : null}
                                                 </TableCell>

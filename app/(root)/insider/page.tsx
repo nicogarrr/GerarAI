@@ -20,6 +20,7 @@ import {
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { isAppError, isAuthError } from '@/lib/types/errors';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { PlainSummary } from '@/components/ui/experience-mode';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -140,6 +141,7 @@ export default async function InsiderPage({ searchParams }: PageProps) {
             <header className="border-b border-gray-800 pb-4">
                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{t('insider.header.title')}</h1>
             </header>
+            <PlainSummary>{t('nav.descriptionsPlain.insider')}</PlainSummary>
             {futureNotice ? (
                 <p role="status" className="-mt-3 text-sm text-gray-400">{futureNotice}</p>
             ) : null}

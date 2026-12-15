@@ -1065,3 +1065,23 @@ html[data-touch="comfortable"] [data-slot="tabs-list"] {
         min-height: 48px;
     }
 }
+
+/*
+ * chips-movil (frente móvil/Simple/50 años): las tiras de chips/pestañas con
+ * scroll horizontal escondían opciones fuera de pantalla a 360-390 px y el
+ * último chip salía recortado sin pista de scroll. En móvil envuelven en
+ * varias filas (todas visibles, objetivo de 48 px con dedo vía puntero
+ * grueso); el scroll horizontal queda solo para tablas de datos con su
+ * affordance. Con letra al 125 % los títulos largos parten palabra antes
+ * que desbordar la tarjeta.
+ */
+@media (max-width: 639.98px) {
+    [data-slot="tabs-list"] [data-slot="tabs-trigger"] {
+        white-space: normal;
+        text-align: center;
+    }
+    html[data-text-size="muy-grande"] h1,
+    html[data-text-size="muy-grande"] h2 {
+        overflow-wrap: anywhere;
+    }
+}

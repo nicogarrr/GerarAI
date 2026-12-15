@@ -7,6 +7,10 @@
     "term": "WACC (coste medio ponderado de capital)",
     "short": "La tasa de descuento: lo que exigen conjuntamente accionistas y prestamistas por financiar la empresa, ponderado por su estructura de capital. A mayor riesgo o deuda más cara, mayor WACC y menor valor presente. En horizontes largos, un punto de WACC mueve el valor de forma notable."
   },
+  "cfroi": {
+    "term": "CFROI (rentabilidad del capital en caja)",
+    "short": "Cuánto dinero en caja genera la empresa por cada euro invertido en el negocio, ajustado por la inflación y la vida útil de sus activos. Compáralo con el WACC (lo que cuesta financiarla): si el CFROI se mantiene por encima, crea valor; por debajo, lo destruye aunque el beneficio contable crezca. La versión «aproximada» usa los activos totales como sustituto del capital invertido: sirve para comparar empresas entre sí aquí, no con el CFROI original de Credit Suisse."
+  },
   "reverse_dcf": {
     "term": "Reverse DCF",
     "short": "Da la vuelta al DCF: en vez de estimar el valor, parte del precio actual y calcula qué crecimiento o margen está descontando ya el mercado. Si lo que exige el precio es inverosímil frente a tu escenario base, la acción está cara (o barata). Es la forma más honesta de contrastar tus supuestos contra el precio."

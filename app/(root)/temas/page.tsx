@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { TrendingDown, TrendingUp } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PlainSummary } from '@/components/ui/experience-mode';
 
 import BackendOffline from '@/components/system/BackendOffline';
 import { MarketThemesRefreshing } from './_components/MarketThemesRefreshing';
@@ -109,9 +110,9 @@ function ThemeCard({
   );
   const Arrow = tone === 'down' ? TrendingDown : TrendingUp;
   return (
-    <li className={`rounded-xl border ${TONE_CARD[tone]}`}>
+    <li className={`rounded-xl border [content-visibility:auto] [contain-intrinsic-size:auto_220px] ${TONE_CARD[tone]}`}>
       <details className="group">
-        <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-3 p-4 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-12 cursor-pointer list-none flex-col gap-3 p-4 [&::-webkit-details-marker]:hidden">
           <div className="flex items-start justify-between gap-2">
             <p className="text-xs font-semibold text-gray-500">{rank === null ? NA : `#${rank}`}</p>
             {badge ? (
@@ -454,6 +455,7 @@ export default async function TemasPage({ searchParams }: PageProps) {
         <h1 className="text-3xl font-bold text-gray-100">{t('themes.page.title')}</h1>
         <ThemeOrderToggle order={order} />
       </header>
+      <PlainSummary>{t('nav.descriptionsPlain.temas')}</PlainSummary>
       {/* key por orden/página: sin ella, al pulsar 1M React conservaba la
           lista YTD en pantalla mientras el servidor recalculaba y el clic
           parecía muerto (auditoría 15-dic-2026). Con key, el esqueleto
