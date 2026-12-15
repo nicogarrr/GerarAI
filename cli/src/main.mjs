@@ -31,6 +31,7 @@ Datos (API key o sesión)
   news <ticker> [--days 1-30]   Novedades de la empresa
   watchlist [--limit N]         Tu watchlist
   portfolio                     Resumen de tu cartera
+  propicks [--limit N]          Selección ProPicks vigente (API key, research:read)
   alerts                        Alertas y canales de entrega
 
 Opciones globales: --json (salida JSON), --help, --version
@@ -41,7 +42,8 @@ Ejemplos:
   gerarai compare NVDA MSFT GOOGL
   gerarai thesis NVDA --out tesis-nvda.md
   gerarai screener --sector Technology --limit 10
-  gerarai screens && gerarai screen 1 --limit 20`
+  gerarai screens && gerarai screen 1 --limit 20
+  gerarai propicks --limit 10`
 
 /** Separa argumentos posicionales y flags --nombre [valor]. */
 export function parseArgs(argv) {
