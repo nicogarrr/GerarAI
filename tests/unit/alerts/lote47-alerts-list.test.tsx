@@ -158,7 +158,8 @@ describe('AlertsList (lote 47)', () => {
             mk('a5', 'ASTS', { snoozedUntil: '2026-12-21T00:00:00Z', condition: { operator: '>', value: 500 } }),
         ]);
         const group = screen.getByTestId('alert-group');
-        expect(group.textContent).toMatch(/ASTS · 5.alertas · 2.disparadas · 2.silenciadas/);
+        // El resumen nombra la condición compartida antes del recuento (copia actual).
+        expect(group.textContent).toMatch(/ASTS · 5.alertas · Precio por encima ×5.· 2.disparadas · 2.silenciadas/);
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 5 alertas de ASTS' }));
         fireEvent.click(screen.getAllByRole('button', { name: /Ver detalle de ASTS/ })[0]);
         expect(screen.getByText('detalle ASTS')).toBeTruthy();
