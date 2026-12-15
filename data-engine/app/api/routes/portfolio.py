@@ -1615,28 +1615,7 @@ def create_transaction(
             # Venta manual desde la ficha/cartera: el efectivo entra en la
             # misma transacción. Antes la posición desaparecía, la caja seguía
             # en 0 y el patrimonio caía como si el dinero se hubiera perdido.
-            proceeds = (payload.quantity * payload.price - payload.fees).quantize(
-                Decimal("0.01"), rounding=ROUND_HALF_UP
-            )
-            cash_row = _apply_cash_delta(
-                db,
-                currency=payload.currency,
-                delta=proceeds,
-                as_of=payload.trade_date,
-                source="sale",
-            )
-            record_audit_event(
-                db,
-                action="portfolio_cash_updated",
-                resource_type="cash_balance",
-                resource_id=str(cash_row.id),
-                after_state={
-                    "currency": cash_row.currency,
-                    "balance": float(cash_row.balance),
-                    "as_of": cash_row.as_of.isoformat() if cash_row.as_of else None,
-                    "source": "sale",
-                },
-            )
+            _credit_sale_cash(db, transaction)
         db.commit()
         db.refresh(transaction)
         if payload.action == "sell" and payload.credit_cash:
@@ -1822,6 +1801,7 @@ def create_transaction_batch(
                     price=tx_input.price,
                     fees=tx_input.fees,
                     currency=canonical_currency_code(tx_input.currency),
+                    credit_cash=normalized_action == "sell" and tx_input.credit_cash,
                     external_id=f"manual-{uuid4().hex}",
                     raw_payload=(
                         {"notes": tx_input.notes, "notes_author": "user"}
@@ -1858,6 +1838,14 @@ def create_transaction_batch(
         for company_id in company_ids_for_rebuild:
             service.rebuild_position(db, company_id)
         
+        # Tras validar/reconstruir todas las posiciones, acredita el neto en
+        # la misma transacción de BD. El flag persistido permite revertirlo.
+        credited = False
+        for transaction, _ in created_transactions:
+            if transaction.credit_cash:
+                _credit_sale_cash(db, transaction)
+                credited = True
+
         # Enqueue fundamentals seed for new companies
         from app.services.fundamentals_seed_service import enqueue_fundamentals_seed
         for transaction, company in created_transactions:
@@ -1874,6 +1862,8 @@ def create_transaction_batch(
         
         # Commit the batch
         db.commit()
+        if credited:
+            invalidate_portfolio_cache(db=db)
         
         # Step 4: Refresh all created transactions
         for transaction, _ in created_transactions:
@@ -2238,6 +2228,23 @@ def _sale_cash_net(transaction: Transaction) -> Decimal:
     """Neto que una venta manual acreditó (o acreditaría) a la caja."""
     return (transaction.quantity * transaction.price - transaction.fees).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
+    )
+
+
+def _credit_sale_cash(db: Session, transaction: Transaction) -> None:
+    cash_row = _apply_cash_delta(
+        db, currency=transaction.currency, delta=_sale_cash_net(transaction),
+        as_of=transaction.trade_date, source="sale",
+    )
+    record_audit_event(
+        db, action="portfolio_cash_updated", resource_type="cash_balance",
+        resource_id=str(cash_row.id),
+        after_state={
+            "currency": cash_row.currency,
+            "balance": float(cash_row.balance),
+            "as_of": cash_row.as_of.isoformat() if cash_row.as_of else None,
+            "source": "sale",
+        },
     )
 
 

@@ -764,3 +764,18 @@ def test_run_persists_company_profile_in_reasoning(db):
     row = db.scalar(select(svc.BottleneckDiscovery).where(svc.BottleneckDiscovery.ticker == "NVDA"))
     assert "NVIDIA Corp. · Semiconductors" in row.reasoning
     # Los demas (nombre = ticker, industria Unknown) conservan el texto anterior.
+
+
+def test_shared_evidence_requires_public_provenance_for_other_tenant_news(db):
+    db.info["tenant_id"] = 2
+    for row_id, source, metadata in (
+        (9001, "manual", None), (9002, "rss", {}),
+        (9003, "rss", {"public": True}), (9004, "rss", {"public": True, "visibility": "tenant_private"}),
+    ):
+        db.add(NewsEvent(id=row_id, title="Synthetic evidence", source=source, metadata_=metadata,
+                         date=datetime(2026, 10, 3, tzinfo=UTC)))
+    db.commit()
+    assert "news_event:9001" in svc.resolve_evidence(db, ["news_event:9001"])
+    db.info["tenant_id"] = 1
+    ids = [f"news_event:{i}" for i in range(9001, 9005)]
+    assert set(svc.resolve_evidence(db, ids, allow_shared_public=True)) == {"news_event:9003"}

@@ -114,17 +114,12 @@ def _position(db, ticker):
 
 def _committing_backfill(db, currencies, start, end):
     """Simula una descarga BCE con exito: escribe el tipo y COMMITEA."""
-    db.add(
-        FXRate(
-            base_currency="EUR",
-            quote_currency="USD",
-            rate=Decimal("0.92"),
-            rate_date=end,
-            source="ecb",
-        )
-    )
+    assert not db.in_nested_transaction()
+    for day in sorted({start + timedelta(days=10), end}):
+        db.add(FXRate(base_currency="EUR", quote_currency="USD", rate=Decimal("0.92"),
+                      rate_date=day, source="ecb"))
     db.commit()
-    return {"source": "ecb", "written": {"USD": 1}, "not_published": []}
+    return {"source": "ecb", "written": {"USD": 2}, "not_published": []}
 
 
 def test_successful_ecb_backfill_does_not_break_csv_import(db, monkeypatch):
@@ -140,7 +135,7 @@ def test_successful_ecb_backfill_does_not_break_csv_import(db, monkeypatch):
         (10.0, 100.50, date(2025, 1, 6)),
     ]
     # El tipo descargado persiste (esa era la intencion del backfill).
-    assert db.query(FXRate).count() == 1
+    assert db.query(FXRate).count() == 2
 
 
 def test_rows_before_and_after_backfill_keep_their_own_data(db, monkeypatch):
@@ -182,8 +177,8 @@ def test_failed_warmup_degrades_and_later_retry_is_safe(db, monkeypatch):
 
     def flaky(db, currencies, start, end):
         calls.append({"start": start, "nested": db.in_nested_transaction()})
-        if len(calls) == 1:
-            raise ConnectionError("BCE inalcanzable")
+        if start == date(2024, 12, 27):
+            raise ConnectionError("BCE inalcanzable para AAA")
         for code in currencies:
             for rate_date in sorted({start + timedelta(days=10), end}):
                 db.add(
@@ -201,10 +196,11 @@ def test_failed_warmup_degrades_and_later_retry_is_safe(db, monkeypatch):
     _inject_backfill(monkeypatch, flaky)
     result = IBKRImportService().import_ibkr_csv(db, CSV_TWO_SYMBOLS)
     assert result["trades_imported"] == 2
-    # 1) calentamiento fuera del savepoint (falla); 2) reintento de la fecha
-    # de BBB dentro del bucle (ya no puede tumbar la sesion del importador).
+    # 1) calentamiento fuera del savepoint; 2) AAA sigue sin tipo tras el
+    # reintento; 3) BBB se recupera, sin tumbar la sesion del importador.
     assert calls == [
         {"start": date(2024, 12, 27), "nested": False},
+        {"start": date(2024, 12, 27), "nested": True},
         {"start": date(2025, 1, 24), "nested": True},
     ]
     assert _position(db, "AAA").cost_basis_base is None  # degradada, sin tipo

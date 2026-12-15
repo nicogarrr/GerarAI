@@ -1,7 +1,7 @@
 """Venta con credit_cash y GET /cash agregado por divisa.
 
 Fija: la venta suma al efectivo previo (100 -> 399), con filas duplicadas suma
-TODAS y deja una sola; sin credit_cash (o por lote) la caja no se toca; la
+TODAS y deja una sola; sin credit_cash la caja no se toca; la
 cache se invalida tras la venta; GET /cash suma duplicados por divisa.
 """
 
@@ -81,16 +81,25 @@ def test_sell_without_credit_cash_leaves_cash_unchanged(monkeypatch):
     assert row.balance == Decimal("100.00") and row.source == "ibkr"
 
 
-def test_batch_with_credit_cash_flag_does_not_duplicate_cash(monkeypatch):
+def test_batch_credits_only_opted_in_sales_and_delete_reverses(monkeypatch):
     client, tenant, user = _client(monkeypatch)
     tid = _tenant_id(tenant)
     _seed(tid, "USD", "100.00", "100.00")
+    calls = []
+    monkeypatch.setattr(portfolio_route, "invalidate_portfolio_cache", lambda *a, **k: calls.append(k))
     base = {"ticker": "AAPL", "trade_date": "2026-11-30", "currency": "USD"}
     res = signed_request(client, SECRET, tenant, user, "POST", TX + "/batch", json_body={"transactions": [
         {**base, "action": "buy", "quantity": 5, "price": 100},
         {**base, "action": "sell", "quantity": 2, "price": 150, "fees": 1, "credit_cash": True},
+        {**base, "action": "sell", "quantity": 1, "price": 200, "credit_cash": False},
     ]})
     assert res.status_code == 201, res.text
+    (row,) = _rows(tid, "USD")
+    assert row.balance == Decimal("399.00") and row.settled_cash == Decimal("399.00")
+    assert len(calls) == 1
+    credited_id = res.json()["transaction_ids"][1]
+    deleted = signed_request(client, SECRET, tenant, user, "DELETE", f"{TX}/{credited_id}")
+    assert deleted.status_code < 300, deleted.text
     (row,) = _rows(tid, "USD")
     assert row.balance == Decimal("100.00")
 
@@ -128,3 +137,19 @@ def test_get_cash_sums_duplicates_per_currency(monkeypatch):
     assert by["EUR"]["balance"] == 7.0
     assert set(by["USD"]) == {"currency", "balance", "settled_cash", "interest_rate", "source", "as_of"}
 
+
+
+
+def test_batch_oversell_keeps_cash_unchanged(monkeypatch):
+    client, tenant, user = _client(monkeypatch)
+    tid = _tenant_id(tenant)
+    _seed(tid, "USD", "100.00", "100.00")
+    _buy(client, tenant, user)
+    base = {"ticker": "AAPL", "trade_date": "2026-11-30", "currency": "USD", "action": "sell",
+            "price": 150, "credit_cash": True}
+    res = signed_request(client, SECRET, tenant, user, "POST", TX + "/batch", json_body={"transactions": [
+        {**base, "quantity": 2}, {**base, "quantity": 100},
+    ]})
+    assert res.status_code == 409, res.text
+    (row,) = _rows(tid, "USD")
+    assert row.balance == Decimal("100.00")

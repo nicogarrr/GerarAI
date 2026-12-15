@@ -143,3 +143,32 @@ def test_invalid_ratio_and_unknown_ticker_rejected(db):
             db, ticker="NOPE", action_type="split",
             effective_date=date(2026, 6, 1), ratio=Decimal("2"),
         )
+
+
+def test_apply_rechecks_current_row_instead_of_cached_unapplied_action(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'actions.sqlite'}")
+    Base.metadata.create_all(engine)
+    service = CorporateActionService()
+    with Session(engine) as creator:
+        creator.info["tenant_id"] = 1
+        company_id = _company(creator).id
+        action = CorporateAction(
+            tenant_id=1, company_id=company_id, action_type="split", effective_date=date(2025, 1, 1),
+            ratio=Decimal("2"), applied=False,
+        )
+        creator.add(action)
+        creator.commit()
+        action_id = action.id
+    with Session(engine, info={"tenant_id": 1}) as cached:
+        stale = cached.get(CorporateAction, action_id)
+        assert stale is not None and not stale.applied
+        with Session(engine, info={"tenant_id": 1}) as previous:
+            row = previous.get(CorporateAction, action_id)
+            assert row is not None
+            row.applied = True
+            previous.commit()
+        touched = []
+        monkeypatch.setattr(service, "_apply_in_txn", lambda *_args, **_kwargs: touched.append(True))
+        result = service.apply_action(cached, action_id)
+        assert result.applied is True
+        assert touched == []

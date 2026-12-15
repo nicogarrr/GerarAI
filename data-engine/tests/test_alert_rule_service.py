@@ -683,3 +683,19 @@ def test_one_rule_raising_does_not_abort_the_evaluation_pass(db, monkeypatch):
     stored = db.get(AlertRule, poison.id)
     assert stored.last_result["status"] == "error"
     assert stored.last_evaluated_at is not None
+
+
+@pytest.mark.parametrize("value", ["0", "-1"])
+def test_nonpositive_position_price_does_not_trigger_a_price_alert(db, value):
+    from app.models.entities import Position
+
+    company = _company(db)
+    db.add(Position(company_id=company.id, quantity=Decimal("2"),
+                    market_price=Decimal(value), currency="USD", source="ibkr_flex"))
+    db.commit()
+    service = AlertRuleService()
+    rule = service.create(db, company, rule_type="price_below", operator="<", value=10)
+    result = service.evaluate(db, rule)
+    assert result["matched"] is False
+    assert result["observation"]["status"] == "missing"
+    assert db.query(ResearchAlert).count() == 0

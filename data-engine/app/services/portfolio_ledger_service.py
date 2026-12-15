@@ -3,9 +3,12 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import time
+from collections import OrderedDict
 from collections.abc import Callable
 from datetime import date, timedelta
 from decimal import Decimal
+from threading import Lock
 from uuid import uuid4
 
 from sqlalchemy import delete, select, text
@@ -25,9 +28,13 @@ _UNSET = object()
 
 logger = logging.getLogger(__name__)
 
-#: Divisas/fecha de inicio ya intentadas en este proceso: si el BCE no responde
-#: o no publica la divisa, no se reintenta en cada reconstruccion.
-_ECB_BACKFILL_TRIED: set[tuple[str, date]] = set()
+# Cooldown de respuestas completadas (también cuando el BCE no tiene serie).
+# No guarda tipos ni errores. Su alcance es el tenant y rango exacto, y la
+# consulta a la tabla oficial sigue siendo la fuente para valorar cada fecha.
+_ECB_BACKFILL_COOLDOWN_S = 15 * 60
+_ECB_BACKFILL_CACHE_SIZE = 2048
+_ECB_BACKFILL_TRIED: OrderedDict[tuple[int | str | None, str, date, date], float] = OrderedDict()
+_ECB_BACKFILL_LOCK = Lock()
 
 
 def _lock_ledger_company(db: Session, company_id: int) -> None:
@@ -208,7 +215,6 @@ class PortfolioLedgerService:
             code
             for code in currencies
             if code.upper() != "EUR"
-            and (code.upper(), since) not in _ECB_BACKFILL_TRIED
             and any(
                 self.fx.rate_from_table(
                     table,
@@ -223,14 +229,20 @@ class PortfolioLedgerService:
         }
         if not missing:
             return None
-        for code in missing:
-            _ECB_BACKFILL_TRIED.add((code.upper(), since))
         # Unos dias antes: si la operacion cae en fin de semana o festivo
         # TARGET, el tipo valido es el del ultimo dia publicado. El rango se
         # cierra en la ultima fecha relevante (no en hoy): el hueco puede estar
         # al final del libro (un tipo de 2024 no cubre una operacion de 2026).
         start = since - timedelta(days=10)
         end = through or max(check_dates)
+        tenant = db.info.get("tenant_id")
+        keys = {code: (tenant, currency_key(code), start, end) for code in missing}
+        now = time.monotonic()
+        with _ECB_BACKFILL_LOCK:
+            missing = {code for code, key in keys.items()
+                       if _ECB_BACKFILL_TRIED.get(key, float("-inf")) <= now}
+        if not missing:
+            return None
         try:
             summary = self._fx_backfill(db, missing, start, end)
         except Exception as exc:  # red, BCE caido, CSV raro: se degrada, no se rompe
@@ -241,6 +253,15 @@ class PortfolioLedgerService:
                 type(exc).__name__,
             )
             return None
+        if summary is not None:
+            expires_at = time.monotonic() + _ECB_BACKFILL_COOLDOWN_S
+            with _ECB_BACKFILL_LOCK:
+                for code in missing:
+                    key = keys[code]
+                    _ECB_BACKFILL_TRIED[key] = expires_at
+                    _ECB_BACKFILL_TRIED.move_to_end(key)
+                while len(_ECB_BACKFILL_TRIED) > _ECB_BACKFILL_CACHE_SIZE:
+                    _ECB_BACKFILL_TRIED.popitem(last=False)
         logger.info(
             "fx.ecb_backfill currencies=%s since=%s written=%s",
             sorted(missing),

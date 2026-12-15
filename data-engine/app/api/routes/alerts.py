@@ -29,7 +29,7 @@ from app.schemas import (
     ResearchAlertChannels,
     ResearchAlertOut,
 )
-from app.services.alert_backlog import ARCHIVE_MIN_AGE, backlog_summary, is_archive_candidate
+from app.services.alert_backlog import ARCHIVE_MIN_AGE, ARCHIVE_STATUSES, backlog_summary, is_archive_candidate
 from app.services.alert_rule_service import AlertRuleService
 from app.services.alert_triage import (
     OPPORTUNITY_PREFIXES,
@@ -1759,10 +1759,10 @@ def archive_alert_backlog(
     # aunque se pulsara archivar cada día. ``limit`` acota cuántas se
     # archivan por llamada, no cuántas se miran.
     base = _visible_alerts(db, now).where(
-        ResearchAlert.status.in_(("open", "acknowledged")),
+        ResearchAlert.status.in_(ARCHIVE_STATUSES),
         func.coalesce(
             ResearchAlert.last_triggered_at, ResearchAlert.created_at
-        ) < cutoff,
+        ) <= cutoff,
     ).order_by(
         func.coalesce(
             ResearchAlert.last_triggered_at, ResearchAlert.created_at

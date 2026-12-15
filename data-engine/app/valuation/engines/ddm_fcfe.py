@@ -70,6 +70,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from app.valuation.currency import to_major_units
 from app.valuation.dividend_equity import (
     MIN_COST_OF_EQUITY_SPREAD,
     DdmInputError,
@@ -258,19 +259,42 @@ def _stage1_years(rows: dict[str, SourcedFact]) -> tuple[int, str]:
 
 
 def _derive_payout(
-    rows: dict[str, SourcedFact], *, dividend: float | None, net_income: float | None
+    rows: dict[str, SourcedFact], *, dividend_per_share: float | None = None,
+    dividend_basis: SourcedFact | None = None,
 ) -> tuple[float | None, str]:
-    """Verifiable payout: the fact, or dividends / net income when both exist.
-
-    A derived payout is weaker than a stated one (the dividend per share and
-    the net income may not cover the same period), which is why it carries a
-    publication blocker instead of being treated as a fact.
-    """
+    """Use a stated payout, or compare aligned per-share monetary amounts."""
     stated = rows.get("payout_ratio")
     if stated is not None:
         return stated.value, "financial_facts"
-    if dividend is not None and net_income is not None and net_income > 0 and dividend > 0:
-        return dividend / net_income, "derived_dividend_over_net_income"
+    if dividend_per_share is None or dividend_per_share <= 0 or dividend_basis is None:
+        return None, "unavailable"
+
+    def aligned(fact: SourcedFact | None) -> bool:
+        return fact is not None and bool(
+            (dividend_basis.fiscal_year is not None and fact.fiscal_year is not None)
+            or (dividend_basis.period and fact.period)
+        ) and _same_fiscal_period(dividend_basis, fact)
+
+    def amount(value: float, fact: SourcedFact):
+        return to_major_units(value, (fact.unit or "").split("/", 1)[0])
+
+    dividends = amount(dividend_per_share, dividend_basis)
+    if dividends is None:
+        return None, "unavailable"
+
+    eps = rows.get("eps")
+    if eps is not None and aligned(eps) and eps.value > 0:
+        earnings = amount(eps.value, eps)
+        if earnings is not None and earnings.currency == dividends.currency:
+            return dividends.value / earnings.value, "derived_dps_over_eps"
+
+    income = rows.get("net_income")
+    shares = rows.get("shares_diluted")
+    if (income is not None and shares is not None and aligned(income) and aligned(shares)
+            and income.value > 0 and shares.value > 0):
+        earnings = amount(income.value, income)
+        if earnings is not None and earnings.currency == dividends.currency:
+            return dividends.value / (earnings.value / shares.value), "derived_dps_over_eps_from_income"
     return None, "unavailable"
 
 
@@ -634,7 +658,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
                 extra_trace={
                     "dividend_input_contract": {
                         "dividend_per_share": "last declared annual dividend, per ordinary share",
-                        "or": "net_income + payout_ratio (or dividend_per_share + net_income)",
+                        "or": "declared payout or same-period DPS / EPS",
                         "cost_of_equity": "sourced cost of equity; tag default is flagged",
                         "dividend_growth": "explicit d1 and g2 (aliases: book_value_growth)",
                     },
@@ -655,7 +679,7 @@ class DividendDiscountEngine(_EquityMethodEngine):
         net_income_fact = rows.get("net_income")
         net_income = float(net_income_fact.value) if net_income_fact else None
         payout, payout_source = _derive_payout(
-            rows, dividend=dividend, net_income=net_income
+            rows, dividend_per_share=dividend, dividend_basis=dividend_fact or total_dividends_fact
         )
         eps, eps_source = _eps(rows, net_income=net_income, shares=shares)
         roe_fact = rows.get("roe")
@@ -946,7 +970,7 @@ class FreeCashFlowToEquityEngine(_EquityMethodEngine):
         years, years_source = _stage1_years(rows)
 
         retention_fact = rows.get("retention_ratio")
-        payout, payout_source = _derive_payout(rows, dividend=None, net_income=net_income)
+        payout, payout_source = _derive_payout(rows)
         if retention_fact is not None:
             retention = float(retention_fact.value)
             retention_source = "financial_facts"

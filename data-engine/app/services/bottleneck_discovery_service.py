@@ -370,9 +370,16 @@ def resolve_evidence(
         else:
             news_stmt = news_stmt.where(NewsEvent.tenant_id == tenant)
         for news in db.scalars(news_stmt):
-            meta = getattr(news, "metadata_", None)
-            if news.tenant_id != tenant and isinstance(meta, dict):
-                if meta.get("public") is False or str(meta.get("visibility") or "").strip().lower() == "tenant_private":
+            if news.tenant_id != tenant:
+                meta = news.metadata_ if isinstance(news.metadata_, dict) else {}
+                if (
+                    (news.source or "").strip().lower() == "manual"
+                    or meta.get("public") is False
+                    or str(meta.get("visibility") or "").strip().lower() == "tenant_private"
+                    # Las filas globales son del catálogo de sistema. Para un
+                    # titular de otro tenant no basta que falte el flag privado.
+                    or (news.tenant_id is not None and meta.get("public") is not True)
+                ):
                     continue
             key = f"news_event:{news.id}"
             out[key] = ResolvedEvidence(key, news.title, news.title, _real_url(news.url), _utc(news.date))

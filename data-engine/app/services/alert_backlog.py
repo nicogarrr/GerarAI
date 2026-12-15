@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from app.services.alert_triage import OPPORTUNITY_PREFIXES, SEVERITIES, TriageRow, is_open
 
 ARCHIVE_MIN_AGE = timedelta(days=30)
+ARCHIVE_STATUSES = ("open", "acknowledged")
 
 # Familias informativas podables cuando ya son baja/info y viejas.
 _ARCHIVABLE_PREFIXES = (
@@ -56,15 +57,19 @@ def is_archive_candidate(row: TriageRow, now: datetime) -> bool:
     """¿Se puede archivar en bloque sin perder una crítica real?"""
     if row.effective_severity not in ("low", "info"):
         return False
-    if row.status not in ("open", "acknowledged") and not is_open(row, now):
+    if row.status not in ARCHIVE_STATUSES:
         return False
     alert_type = (row.alert_type or "").lower()
     if alert_type in _NEVER_BULK:
         return False
     if not alert_type.startswith(_ARCHIVABLE_PREFIXES):
         return False
-    age = row_age(row, now)
-    return age is not None and age >= ARCHIVE_MIN_AGE
+    # Same timestamp as coalesce(last_triggered_at, created_at) in the
+    # archive scan. An older linked event does not pre-age a new alert.
+    at = row.triggered_at or row.created_at
+    if at is None:
+        return False
+    return now - (at if at.tzinfo is not None else at.replace(tzinfo=UTC)) >= ARCHIVE_MIN_AGE
 
 
 def backlog_summary(representatives: list[TriageRow], now: datetime) -> dict:
