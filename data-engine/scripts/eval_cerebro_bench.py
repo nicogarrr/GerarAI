@@ -280,6 +280,8 @@ async def cmd_run(args) -> int:
                 "model": js.get("model"),
                 "llm_trace": js.get("llm_trace"),
                 "sources": js.get("sources"),
+                "confidence": js.get("confidence"),
+                "risks": js.get("risks"),
                 "prompts": list(_CAPTURE["prompts"]),
                 "usage": usage,
                 "llm_requests_constructed": len(_CAPTURE["prompts"]),
@@ -314,6 +316,9 @@ def grade_dir(run_dir: Path, cases_path: Path = CASES) -> dict:
             "answer": rec.get("answer") or "",
             "llm_trace": rec.get("llm_trace") or {},
             "model": rec.get("model"),
+            "sources": rec.get("sources") or [],
+            "confidence": rec.get("confidence"),
+            "risks": rec.get("risks") or [],
         }
         hist = " ".join(t["content"] for t in case.get("history", []))
         src_vals = [s.get("value") for s in (rec.get("sources") or []) if isinstance(s, dict)]
