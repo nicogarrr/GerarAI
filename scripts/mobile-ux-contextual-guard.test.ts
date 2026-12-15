@@ -38,10 +38,11 @@ describe('UX móvil: 5 destinos, menú contextual, tablas y gráficos', () => {
 
     it('carga y error del gráfico técnico miden lo mismo que el lienzo', () => {
         const chart = read('components/research/CompanyTechnicalChart.tsx');
-        const canvas = chart.match(/h-\[(\d+)px\] w-full rounded-lg[^"]*sm:h-\[(\d+)px\]/);
+        const canvas = chart.match(/h-\[(\d+)px\] w-full rounded-lg[^"]*?sm:h-\[(\d+)px\]/);
         assert.ok(canvas, 'lienzo del gráfico');
         for (const role of ['status', 'alert']) {
-            const box = chart.match(new RegExp(`grid h-\\[(\\d+)px\\][^"]*sm:h-\\[(\\d+)px\\]" role="${role}"`));
+            // Forma vigente: las cajas ganaron variante xl.
+            const box = chart.match(new RegExp(`grid h-\\[(\\d+)px\\][^"]*?sm:h-\\[(\\d+)px\\][^"]*" role="${role}"`));
             assert.ok(box, `caja ${role}`);
             assert.deepEqual([box[1], box[2]], [canvas[1], canvas[2]], role);
         }

@@ -157,6 +157,8 @@ describe('página /temas', () => {
     assert.equal(flattenNavItems().find((item) => item.href === '/temas')?.hub, '/discover');
     assert.equal(JSON.parse(source('lib/i18n/messages/es/nav.json')).items.temas, 'Temas');
     assert.ok(source('app/(root)/discover/page.tsx').includes('HubChildren'));
-    assert.ok(source('app/robots.ts').includes("'/temas'"));
+    // Forma vigente: robots.ts lee la lista compartida de rutas públicas.
+    assert.ok(source('app/robots.ts').includes('ROBOTS_ALLOWED_PUBLIC_ROUTES'));
+    assert.ok(source('lib/public/public-pages.ts').includes("'/temas'"));
   });
 });
