@@ -3959,6 +3959,35 @@ class SharedList(TenantOwnedMixin, Base, TimestampMixin):
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class CommunityProfile(TenantOwnedMixin, Base, TimestampMixin):
+    """Perfil inversor opt-in: privado por defecto, sin fila no hay perfil.
+
+    La fila solo nace cuando el titular guarda sus ajustes de perfil y
+    ambos interruptores nacen apagados: ``profile_public`` abre la pagina
+    ``/comunidad/inversor/<username>`` (tesis publicadas y listas de
+    comunidad enlazadas) y ``portfolio_public`` abre ademas la cartera en
+    vivo reducida a simbolos y pesos en porcentaje, nunca importes,
+    cantidades ni costes. Apagar cualquiera lo cierra al instante: la
+    lectura exige el interruptor encendido en cada peticion. El username
+    es el nombre publico firmado, congelado al guardar; si cambia, el
+    siguiente guardado lo actualiza y el nombre anterior deja de resolver.
+    """
+    __tablename__ = "community_profiles"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_community_profile_owner"),
+        UniqueConstraint("username", name="uq_community_profile_username"),
+        Index("ix_community_profiles_public", "profile_public", "updated_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    username: Mapped[str] = mapped_column(String(20), index=True)
+    bio: Mapped[str] = mapped_column(String(280), default="")
+    profile_public: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False)
+    portfolio_public: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False)
+
+
 class FinancialGoal(TenantOwnedMixin, Base, TimestampMixin):
     """Objetivo financiero con progreso declarado (P6).
 
