@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream';
 import { Suspense } from 'react';
 import { renderToPipeableStream } from 'react-dom/server.node';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -11,14 +11,20 @@ const mocks = vi.hoisted(() => ({
     unified: null as unknown,
     calendar: null as unknown,
     weekThrows: false,
+    refresh: vi.fn(),
     propicks: null as unknown,
     propicksThrows: false,
 }));
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: mocks.locale }) }), headers: async () => new Headers() }));
+vi.mock('@/lib/actions/live-quotes.actions', () => ({
+    getLiveMarketGroup: vi.fn(async () => {
+        if (mocks.indices instanceof Error) throw mocks.indices;
+        return mocks.indices;
+    }),
+}));
 vi.mock('@/lib/actions/market.actions', () => ({
-    getMarketIndicesResult: vi.fn(async () => mocks.indices),
     getMarketMoversResult: vi.fn(async () => mocks.movers),
 }));
 vi.mock('@/lib/actions/propicks-unified.actions', () => ({ getUnifiedProPicks: async () => mocks.unified }));
@@ -36,7 +42,9 @@ vi.mock('@/lib/actions/catalysts.actions', () => ({
 }));
 
 import { DEGRADED_TIMEOUT_MS } from '@/lib/ui/degraded-timeout';
-import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
+import type { LiveMarketsResult, LiveQuote } from '@/lib/market/live-quotes';
+import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { getMarketMoversResult } from '@/lib/actions/market.actions';
 import type { ProPick } from '@/lib/actions/proPicks.actions';
 import DiscoverIdeasBlock from '@/components/discover/DiscoverIdeasBlock';
 import DiscoverMarketBlock from '@/components/discover/DiscoverMarketBlock';
@@ -54,14 +62,20 @@ function retryLink(name: string): string | null {
     return link.getAttribute('href');
 }
 
-const index = {
+const index: LiveQuote = {
     symbol: '^GSPC',
-    name: 'S&P 500',
+    nameKey: 'gspc',
+    kind: 'indice',
+    decimals: 2,
     price: 5500.12,
     change: 67.8,
     changePercent: 1.25,
     unit: 'index' as const,
-    priceAsOf: 1733000000,
+    timestamp: 1733000000,
+    currency: 'USD',
+    session: 'regular',
+    exchangeName: null,
+    instrumentType: 'INDEX',
 };
 
 const mover = {
@@ -75,7 +89,10 @@ const mover = {
     date: '2026-11-28',
 };
 
-const indicators = (data: unknown[] = [index], error: unknown = null) => ({ data, error });
+const indicators = (): LiveMarketsResult => ({
+    fetchedAt: 1733000000000,
+    groups: [{ key: 'indice', quotes: [index] }],
+});
 const movers = (gainers: unknown[] = [mover], losers: unknown[] = [{ ...mover, ticker: 'LOSS', change_pct: -4.2 }], error: unknown = null) => ({
     data: { as_of: '2026-11-28', universe: 100, gainers, losers, most_active: [] },
     error,
@@ -181,6 +198,7 @@ beforeEach(() => {
     mocks.unified = unified([pick('IDEA1', 0.3, 80), pick('IDEA2', 0.2, 70)]);
     mocks.calendar = calendar([event('ACME', 'earnings', 'Resultados de ACME')]);
     mocks.weekThrows = false;
+    mocks.refresh.mockClear();
     mocks.propicks = propicksResult([topPick('ASTS', 96), topPick('MSFT', 86, 'Media', 'Score 86/100 con confianza media')]);
     mocks.propicksThrows = false;
 });
@@ -196,7 +214,7 @@ describe('DiscoverMarketBlock', () => {
     ] as const)('sirve el dato listo aunque $slow siga pendiente ($locale)', async ({ locale, slow, first, last }) => {
         mocks.locale = locale;
         let release!: () => void;
-        vi.mocked(getMarketIndicesResult).mockClear();
+        vi.mocked(getLiveMarketGroup).mockClear();
         vi.mocked(getMarketMoversResult).mockClear();
         const result = mocks[slow];
         mocks[slow] = new Promise(resolve => { release = () => resolve(result); });
@@ -212,15 +230,15 @@ describe('DiscoverMarketBlock', () => {
         try {
             await vi.waitFor(() => expect(html).toContain(first));
             expect(html).not.toContain(last);
-            expect(html).toContain('href="/screener"');
+            expect(html).toContain('href="/mercados"');
             expect(html).toContain('aria-busy="true"');
             expect(html).not.toContain(messages.moversEmpty);
-            expect(html).not.toContain(messages.indicesEmpty);
+            if (slow === 'indices') expect(html).not.toContain('market-row-freshness');
             expect(html).not.toContain(messages.moversUnavailable);
             expect(html).not.toContain(messages.indicesUnavailable);
             release();
             await vi.waitFor(() => expect(html).toContain(last));
-            expect(getMarketIndicesResult).toHaveBeenCalledTimes(1);
+            expect(getLiveMarketGroup).toHaveBeenCalledExactlyOnceWith('indice');
             expect(getMarketMoversResult).toHaveBeenCalledExactlyOnceWith(5);
         } finally {
             release();
@@ -237,7 +255,7 @@ describe('DiscoverMarketBlock', () => {
             await renderMarket();
             const ticker = screen.getByRole('link', { name: 'ACME' });
             ticker.focus();
-            expect(screen.getByRole('status')).toHaveTextContent('Índices');
+            expect(screen.getByRole('status', { busy: true })).toHaveTextContent('Índices');
             await act(async () => { await vi.advanceTimersByTimeAsync(DEGRADED_TIMEOUT_MS); });
             expect(screen.getByRole('alert')).toHaveTextContent('Índices');
             expect(screen.getByRole('button', { name: 'Reintentar' })).toBeVisible();
@@ -263,7 +281,7 @@ describe('DiscoverMarketBlock', () => {
     });
 
     it('un fallo de índices no oculta los movers', async () => {
-        mocks.indices = indicators([], new Error('sin índices'));
+        mocks.indices = new Error('sin índices');
         await renderMarket();
 
         expect(screen.getByText(esDiscover.market.indicesUnavailable)).toBeTruthy();
@@ -312,7 +330,7 @@ describe('DiscoverMarketBlock', () => {
         ], []);
         await renderMarket();
 
-        const na = screen.getByText('N/D');
+        const na = within(screen.getByText('SINVAR').closest('li')!).getByText('N/D');
         expect(na.className.split(/\s+/)).toContain('text-gray-500');
         expect(screen.getByText('Sinvar Holdings')).toBeTruthy();
         expect(document.querySelector('p[title=" mismo "]')).toBeNull();
@@ -372,7 +390,7 @@ describe('DiscoverIdeasBlock', () => {
         mocks.unified = unified([{ ...pick('OUT', 0.4, 90), eligibility: { state: 'excluded' } }]);
         render(await DiscoverIdeasBlock());
 
-        expect(screen.getByText(esDiscover.ideas.empty)).toBeTruthy();
+        expect(screen.getByText(esDiscover.ideas.empty.replace('{date}', '15 nov 2026'))).toBeTruthy();
         expect(screen.queryByText('OUT')).toBeNull();
     });
 
@@ -398,7 +416,7 @@ describe('DiscoverIdeasBlock', () => {
     });
 
     it('un margen no declarado ordena como el peor, nunca como 0', async () => {
-        const noMargin = pick('NOMARGEN', 0.5, 99) as Record<string, any>;
+        const noMargin = pick('NOMARGEN', 0.5, 99);
         noMargin.valuation.marginOfSafety = datum(null);
         mocks.unified = unified([noMargin, pick('CONMARGEN', 0.0, 10)]);
         render(await DiscoverIdeasBlock());
@@ -408,7 +426,7 @@ describe('DiscoverIdeasBlock', () => {
     });
 
     it('un margen ausente a la izquierda tambien ordena como el peor', async () => {
-        const noMargin = pick('NOMARGEN', 0.5, 99) as Record<string, any>;
+        const noMargin = pick('NOMARGEN', 0.5, 99);
         noMargin.valuation.marginOfSafety = datum(null);
         mocks.unified = unified([pick('CONMARGEN', 0.0, 10), noMargin]);
         render(await DiscoverIdeasBlock());
@@ -421,7 +439,7 @@ describe('DiscoverIdeasBlock', () => {
         ['sin calidad primero', 0],
         ['sin calidad despues', 1],
     ] as const)('a igual margen, la calidad ausente ordena como la peor (%s)', async (_label, nullFirst) => {
-        const noQuality = pick('SINCALIDAD', 0.2, 50) as Record<string, any>;
+        const noQuality = pick('SINCALIDAD', 0.2, 50);
         noQuality.quality.score = datum(null);
         const withQuality = pick('CONCALIDAD', 0.2, 50);
         const items = nullFirst === 0 ? [noQuality, withQuality] : [withQuality, noQuality];
@@ -438,7 +456,7 @@ describe('DiscoverIdeasBlock', () => {
     ] as const)('a igual margen, calidad ausente ordena peor que calidad 0 declarada (%s)', async (_label, nullFirst) => {
         // La null lleva el ticker alfabeticamente primero: si el comparador la
         // tratara como 0, el desempate alfabetico la pondria delante.
-        const noQuality = pick('AAA', 0.2, 90) as Record<string, any>;
+        const noQuality = pick('AAA', 0.2, 90);
         noQuality.quality.score = datum(null);
         const zeroQuality = pick('BBB', 0.2, 0);
         const items = nullFirst === 0 ? [noQuality, zeroQuality] : [zeroQuality, noQuality];
@@ -450,7 +468,7 @@ describe('DiscoverIdeasBlock', () => {
     });
 
     it('una cifra no declarada se pinta ausente y el nombre igual al ticker no se repite', async () => {
-        const row = pick('AAA', 0.2, 70) as Record<string, any>;
+        const row = pick('AAA', 0.2, 70);
         row.valuation.marginOfSafety = datum(null);
         row.quality.score = datum(null);
         row.listing.name = 'AAA';
@@ -463,6 +481,54 @@ describe('DiscoverIdeasBlock', () => {
 });
 
 describe('DiscoverWeekBlock', () => {
+    function expectWeekRetry() {
+        // El bloque vive en Inicio, no en Explorar. Hay que refrescar la
+        // ruta actual para conservar también la entrada /inicio?panel=1.
+        const button = screen.getByRole('button', { name: esDiscover.week.retry });
+        expect(button).toHaveClass('min-h-11');
+        fireEvent.click(button);
+        expect(mocks.refresh).toHaveBeenCalledTimes(1);
+    }
+
+    it('al faltar la lista no rompe Inicio ni afirma que la semana está vacía', async () => {
+        mocks.calendar = calendar([], { events: null });
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getByText(esDiscover.week.unavailable)).toBeVisible();
+        expect(screen.queryByText(esDiscover.week.empty)).toBeNull();
+        expectWeekRetry();
+    });
+
+    it('la misma cita en dos listas ocupa una sola plaza antes del recorte, con prioridad de cartera', async () => {
+        mocks.calendar = calendar([
+            { ...event('ACME', 'earnings', 'RESULTADOS DE ACME.'), origin: 'watchlist' },
+            event('ACME', 'earnings', 'Resultados de Acme'),
+            ...Array.from({ length: 5 }, (_, i) => event(`EV${i}`, 'earnings', `Resultados ${i}`, `2026-12-0${i + 2}`)),
+        ]);
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getAllByText('ACME')).toHaveLength(1);
+        expect(screen.getByText('1 dic 2026 · Resultados · cartera')).toBeVisible();
+        expect(screen.queryByText(/watchlist$/)).toBeNull();
+        expect(screen.getByRole('link', { name: 'EV4' })).toHaveAttribute('href', '/research/EV4');
+        expect(screen.queryByText(/más en el calendario/)).toBeNull();
+    });
+
+    it('cuenta solo hechos adicionales y conserva dos pagos distintos del mismo día', async () => {
+        const first = event('DIV', 'dividend_payment', 'Dividendo ordinario');
+        mocks.calendar = calendar([
+            first, { ...first },
+            event('DIV', 'dividend_payment', 'Dividendo especial'),
+            ...Array.from({ length: 5 }, (_, i) => event(`EV${i}`, 'earnings', `Resultados ${i}`, `2026-12-0${i + 2}`)),
+        ]);
+        render(await DiscoverWeekBlock());
+
+        expect(screen.getAllByText('DIV')).toHaveLength(2);
+        expect(screen.getByText('Dividendo especial')).toBeVisible();
+        expect(screen.getByText('Dividendo ordinario')).toBeVisible();
+        expect(screen.getByRole('link', { name: '1 más en el calendario' })).toHaveAttribute('href', '/calendar');
+    });
+
     it('muestra resultados y dividendos y excluye plazos de presentación', async () => {
         mocks.calendar = calendar([
             event('ACME', 'earnings', 'Resultados de ACME', '2026-12-01'),
@@ -482,7 +548,7 @@ describe('DiscoverWeekBlock', () => {
         render(await DiscoverWeekBlock());
 
         expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
-        expect(retryLink(esDiscover.week.retry)).toBe('/discover');
+        expectWeekRetry();
     });
 
     it('un calendario parcial avisa y conserva los eventos', async () => {
@@ -576,7 +642,7 @@ describe('DiscoverWeekBlock', () => {
 
         expect(screen.getByText(esDiscover.week.unavailable)).toBeTruthy();
         expect(screen.queryByText(esDiscover.week.empty)).toBeNull();
-        expect(retryLink(esDiscover.week.retry)).toBe('/discover');
+        expectWeekRetry();
     });
 
     it('datos desde copia guardada (stale) se avisan con los días exactos aunque el status sea ok', async () => {
@@ -602,7 +668,7 @@ describe('DiscoverWeekBlock', () => {
 });
 
 describe('DiscoverRecommendations', () => {
-    it('pinta el Top 20 en orden con el porqué, la confianza y la fecha del dato', async () => {
+    it('pinta las propuestas en orden con el porqué, la confianza y la fecha del dato', async () => {
         render(await DiscoverRecommendations());
 
         expect(screen.getByText(esPropicks.page.title)).toBeTruthy();
@@ -635,7 +701,7 @@ describe('DiscoverRecommendations', () => {
         mocks.propicks = propicksResult([], null);
         render(await DiscoverRecommendations());
 
-        expect(screen.getByText(esDiscover.ideas.empty)).toBeTruthy();
+        expect(screen.getByText(esDiscover.recommendations.empty)).toBeTruthy();
         expect(screen.queryByText('ASTS')).toBeNull();
         expect(screen.queryByText(/Corte de datos/)).toBeNull();
         expect(screen.getByRole('link', { name: esDiscover.recommendations.open })).toHaveAttribute('href', '/propicks');
@@ -650,8 +716,8 @@ describe('DiscoverRecommendations', () => {
     });
 
     it.each([
-        ['es', 'Fuerza de la señal (heurística): N/D', 'Fuerza de la señal (heurística): Alta (90/100)'],
-        ['en', 'Signal strength (heuristic): N/A', 'Signal strength (heuristic): High (90/100)'],
+        ['es', 'Fuerza de la señal (0-100, no es una probabilidad): N/D', 'Fuerza de la señal (0-100, no es una probabilidad): Alta (90/100)'],
+        ['en', 'Signal strength (0-100, not a probability): N/A', 'Signal strength (0-100, not a probability): High (90/100)'],
     ] as const)('muestra confianza disponible y cobertura incompleta en %s', async (locale, absent, known) => {
         mocks.locale = locale;
         mocks.propicks = propicksResult([
@@ -674,10 +740,10 @@ describe('DiscoverRecommendations', () => {
         const why = screen.getByText('Score 96/100');
         expect(why).toHaveClass('whitespace-normal', 'wrap-anywhere');
         expect(why).not.toHaveClass('truncate');
-        expect(screen.getByText(/Signal strength \(heuristic\): High \(90\/100\)/)).toBeTruthy();
-        expect(screen.getByText(/Signal strength \(heuristic\): Medium \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText(/Signal strength \(0-100, not a probability\): High \(90\/100\)/)).toBeTruthy();
+        expect(screen.getByText(/Signal strength \(0-100, not a probability\): Medium \(90\/100\)/)).toBeTruthy();
         expect(screen.queryByText(/Confidence: Alta/)).not.toBeInTheDocument();
-        expect(screen.getAllByText(/Data as of Dec 10, 2026/)).toHaveLength(2);
+        expect(screen.getAllByText(/Company data: Dec 10, 2026/)).toHaveLength(2);
     });
 });
 
