@@ -593,7 +593,7 @@ export default function ThesisMemo({
           {t('research.memo.debate')}
         </h3>
         {ticker ? (
-          <ThesisDebatePanel ticker={ticker} initialVerdict={debateBody ?? null} />
+          <ThesisDebatePanel ticker={ticker} thesisVersionId={thesis.id} initialVerdict={debateBody ?? null} />
         ) : (
           <p className="text-sm text-gray-500">
             {t('research.memo.debateNoTicker')}
