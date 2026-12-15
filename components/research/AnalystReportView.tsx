@@ -102,7 +102,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
           <div>
             <p className="text-xs text-gray-500" data-testid="informe-price-label">{priceLabel}</p>
             <p className="mt-1 text-lg font-semibold text-gray-100" data-testid="informe-price">{money(price, priceCurrency)}</p>
-            <p className="text-xs text-gray-400">{[priceIsClose || !priceDate ? null : fmt.formatMarketDate(priceDate), publishableFair?.value != null && price ? t('research.informe.fairVsPrice', { pct: pct(reportVsPrice(publishableFair.value, fairCurrency, price, priceCurrency)) }) : null].filter(Boolean).join(' · ')}</p>
+            <p className="text-xs text-gray-400">{[priceIsClose || !priceDate ? null : fmt.formatMarketDate(priceDate), publishableFair?.value != null && !publishableFair.stale && price ? t('research.informe.fairVsPrice', { pct: pct(reportVsPrice(publishableFair.value, fairCurrency, price, priceCurrency)) }) : null].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
         <p className="mt-3 text-xs text-gray-500">{t('research.informe.notARating')}</p>

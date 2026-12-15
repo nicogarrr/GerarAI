@@ -74,6 +74,8 @@ export type ReportFairValue = {
   label: string;
   as_of: string | null;
   publishable: boolean;
+  /** Publicable como dato histórico, sin comparación actual con el precio. */
+  stale?: boolean;
   reason?: string | null;
 };
 
