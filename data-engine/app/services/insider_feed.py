@@ -425,6 +425,20 @@ def build_feed(
     clusters = [s for s in signals if s["signal"] == "cluster_buy"]
     c_suite = [s for s in signals if s["signal"] == "c_suite_buy"]
     big_buys = [s for s in signals if s["signal"] == "big_buy"]
+    # La misma compra no cuenta dos veces por calificar en dos secciones:
+    # si ya es «gran compra», sale de CEO/CFO en el origen (la UI ya lo
+    # tapaba, pero los conteos de la API seguían duplicándola).
+    def _signal_identity(signal: dict) -> tuple:
+        return (
+            str(signal.get("ticker") or "").upper(),
+            str(signal.get("insider") or "").strip().casefold(),
+            str(signal.get("date") or "")[:10],
+            signal.get("value"),
+            str(signal.get("accession_number") or ""),
+        )
+
+    big_identities = {_signal_identity(s) for s in big_buys}
+    c_suite = [s for s in c_suite if _signal_identity(s) not in big_identities]
     c_suite.sort(key=lambda s: str(s.get("date") or ""), reverse=True)
     clusters.sort(key=lambda s: str(s.get("window_start") or ""), reverse=True)
     big_buys.sort(key=lambda s: float(s.get("value") or 0), reverse=True)
@@ -524,8 +538,20 @@ def build_feed(
         )
         or 0
     )
+    # Frescura sobre TODAS las filas deduplicadas de la ventana, antes del
+    # filtro por lado, del agrupado en tramos y del límite de filas: derivarla
+    # en la UI de las secciones visibles (capadas a 10/20/100) declaraba una
+    # fecha más antigua que la real. Operación y filing son fechas distintas:
+    # la primera dice cuándo se operó, la segunda cuándo se supo.
+    def _latest(field: str) -> str | None:
+        dates = [str(t[field])[:10] for t in txs if t.get(field)]
+        return max(dates) if dates else None
+
     return {
         "status": "ok",
+        "as_of": today.isoformat(),
+        "latest_transaction_date": _latest("date"),
+        "latest_filing_date": _latest("filing_date"),
         "days": days,
         "side": side,
         "ticker": wanted,
@@ -542,6 +568,11 @@ def build_feed(
             # Copias de la misma operación retiradas antes de sumar: se
             # declara, no se oculta (totales = filas deduplicadas).
             "duplicates_removed": duplicates_removed,
+            # Conteos de señales ANTES de capar las listas (10/20/10): la
+            # cabecera no puede decir «10 clusters» si hay 14.
+            "clusters_count": len(clusters),
+            "c_suite_buys_count": len(c_suite),
+            "big_buys_count": len(big_buys),
         },
         "proposed_sales": proposed_sales[:50],
         "clusters": clusters[:10],
