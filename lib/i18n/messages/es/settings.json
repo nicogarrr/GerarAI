@@ -474,7 +474,7 @@
     "createKeyText": "En Ajustes → Conexiones → API pública eliges qué puede leer cada clave (empresas, valoración, tesis, cartera, watchlist o screener) y cuándo caduca. El secreto se enseña una sola vez; en GerarAI solo guardamos su huella. Puedes revocarla en cualquier momento.",
     "createKeyCta": "Crear mi clave",
     "authTitle": "2. Autentícate",
-    "authText": "Envía la clave como Bearer o en la cabecera X-API-Key. Nunca la pongas en una URL ni la compartas: quien la tenga puede leer los bloques que le diste, incluida tu cartera si marcaste ese permiso.",
+    "authText": "Envía la clave como Bearer o o en la cabecera X-API-Key. Nunca la pongas en una URL ni la compartas: quien la tenga puede leer los bloques que le diste, incluida tu cartera si marcaste ese permiso.",
     "endpointsTitle": "3. Endpoints",
     "endpointsText": "Todo es GET y responde {data, meta.request_id}. Los errores son {error: {code, message, request_id}} con códigos estables: unauthorized, forbidden_scope, not_found, rate_limited y validation_error.",
     "openapiCta": "Ver el OpenAPI completo",
@@ -485,10 +485,13 @@
     "jsTitle": "JavaScript",
     "pythonTitle": "Python",
     "cliTitle": "CLI en tu terminal",
-    "cliText": "El CLI oficial usa tu misma clave de API: cartera, watchlist, valoración, tesis, screeners guardados y alertas sin abrir el navegador, con --json para scripts. Hoy se instala desde el repositorio (Node 20 o superior, cero dependencias); la publicación en npm como @gerarai/cli está preparada y pendiente de la cuenta del propietario.",
+    "cliText": "El CLI oficial usa tu misma clave de API: cartera, watchlist, valoración, tesis y screeners guardados sin abrir el navegador, con --json para scripts (alertas, noticias y foso van con tu sesión). Hoy se instala desde el repositorio (Node 20 o superior, cero dependencias); la publicación en npm como @gerarai/cli está preparada y pendiente de la cuenta del propietario.",
     "cliCodeTitle": "Instalar y primeros comandos",
-    "blocksTitle": "Bloques en la ficha",
-    "blocksText": "En cada bloque de datos de la ficha y la valoración tienes los botones API, Sheets, CSV y Copiar para LLM: el mismo dato que ves, con su fuente y su fecha, listo para pegar donde lo necesites.",
-    "note": "Investigación, no asesoramiento financiero. Los datos pueden llevar retraso según la fuente."
+    "blocksTitle": "Bloques de valoración",
+    "blocksText": "En las tarjetas de valoración de cartera, watchlist y screener tienes los botones API, Sheets, CSV, Copiar para LLM y JSON: el mismo dato que ves, con su fuente y su fecha, listo para pegar donde lo necesites.",
+    "note": "Investigación, no asesoramiento financiero. Los datos pueden llevar retraso según la fuente.",
+    "mcpTitle": "MCP para tu LLM",
+    "mcpText": "El mismo servidor, para clientes MCP: POST https://gerarai.es/api/mcp con tu misma clave de API como Bearer. Solo se anuncian las herramientas que tus permisos permiten (36 con todos los bloques; sin portfolio:read no hay cartera) y solo sobre los datos de tu cuenta. Solo lectura.",
+    "mcpCodeTitle": "Listar herramientas"
   }
 }
