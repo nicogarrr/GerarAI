@@ -202,7 +202,7 @@ describe('RadarDcaView', () => {
         mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [], excluded: { quality: 25, implausible: 0 } });
         render(<RadarDcaView />);
         await waitFor(() => expect(screen.getByTestId('radar-dca-empty')).toBeInTheDocument());
-        expect(screen.getByText(/Sin oportunidades con estos filtros/)).toBeInTheDocument();
+        expect(screen.getByText(/Sin oportunidades con estos filtros: 25 valores quedaron fuera por calidad\/liquidez/)).toBeInTheDocument();
         expect(screen.getByTestId('radar-dca-excluded')).toHaveTextContent(/25 por calidad\/liquidez/);
         expect(screen.getByRole('button', { name: 'Quitar filtros' })).toBeInTheDocument();
     });
