@@ -16,7 +16,6 @@ from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.financial_ingestion_service import SOURCE_PRIORITY, _is_bank_like
 from app.services.metric_calculation_service import METRIC_DEFINITIONS
-from app.services.split_adjustment import fact_split_factor, split_events_by_company
 from app.services.shared_public_fundamentals import (
     PRIVATE_DOCUMENT_SOURCE_TYPES,
     _filter_private_calculated_metrics,
@@ -25,6 +24,7 @@ from app.services.shared_public_fundamentals import (
     select_donor_tenant_for_facts,
     tenant_has_company_rows,
 )
+from app.services.split_adjustment import fact_split_factor, split_events_by_company
 
 DEFAULT_TERMINAL_METRICS = (
     "revenue",
