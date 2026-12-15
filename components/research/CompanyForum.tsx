@@ -186,7 +186,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
           {username ? <p className="mb-2 text-sm text-gray-300">{t('research.forum.identity', { name: username })}</p> : (
             <p className="mb-4 text-sm text-gray-200">
               {t('research.forum.usernameHint')}{' '}
-              <Link className="text-teal-300 underline hover:text-teal-200" href="/settings/perfil" prefetch={false}>
+              <Link className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200" href="/settings/perfil#username" prefetch={false}>
                 {t('research.forum.chooseUsername')}
               </Link>
             </p>
@@ -257,7 +257,7 @@ export function CompanyForum({ ticker, initial, username }: Props) {
             <Link
               className={`${primary} mt-3 w-full sm:w-auto`}
               data-testid="forum-first-post-action"
-              href="/settings/perfil"
+              href="/settings/perfil#username"
               prefetch={false}
             >
               {t('research.forum.chooseUsername')}
