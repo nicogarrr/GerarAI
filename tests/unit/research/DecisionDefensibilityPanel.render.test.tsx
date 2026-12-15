@@ -99,6 +99,35 @@ describe('DecisionDefensibilityPanel: el veredicto se pinta con texto real, no c
         expect(screen.queryByText(/margen_seguridad_pct/)).toBeNull();
     });
 
+    it('catalizadores pasados (jul/abr 2026) no se mezclan entre los próximos ni cuentan', async () => {
+        await show({
+            catalysts: [
+                { label: 'Resultados de julio', date: '2026-07-01', source: 'earnings_calendar' },
+                { label: 'Informe de abril', date: '2026-04-01', source: 'sec_filing_cadence', estimated: true },
+                { label: 'Próximos resultados', date: '2999-01-27', source: 'earnings_calendar' },
+            ],
+        }, true);
+        expect(screen.queryByText('Resultados de julio')).toBeNull();
+        expect(screen.queryByText('Informe de abril')).toBeNull();
+        expect(screen.getByText('Próximos resultados')).toBeInTheDocument();
+        expect(screen.getByText(/Catalizadores reales/)).toHaveTextContent('(1)');
+        expect(screen.getByText(/Catalizadores inferidos/)).toHaveTextContent('(0)');
+    });
+
+    it('fuentes de cadencia y datos que faltan se traducen, sin clave inglesa cruda', async () => {
+        await show({
+            catalysts: [
+                { label: 'Próximo informe periódico', date: '2999-01-27', source: 'sec_filing_cadence', estimated: true },
+                { label: 'Dividendo', date: '2999-02-01', source: 'dividend_cadence', estimated: true },
+            ],
+            missing_inputs: ['shares_diluted'],
+        }, true);
+        expect(screen.getByText(/cadencia de informes SEC/)).toBeInTheDocument();
+        expect(screen.getByText(/cadencia de dividendos/)).toBeInTheDocument();
+        expect(screen.queryByText(/sec_filing_cadence|dividend_cadence|shares_diluted/)).toBeNull();
+        expect(screen.getByText(/Acciones diluidas/)).toBeInTheDocument();
+    });
+
     it('las 6 claves del veredicto existen en es y en (se leen por lookup literal)', () => {
         for (const messages of [esResearch, enResearch]) {
             const d = messages.defensibility as Record<string, string>;
