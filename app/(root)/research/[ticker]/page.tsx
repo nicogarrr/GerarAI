@@ -16,6 +16,7 @@ import { ConsensusWarningNotice } from '@/components/research/ConsensusWarningNo
 import { DecisionDefensibilityPanel, type DefensibilityThesis } from '@/components/research/DecisionDefensibilityPanel';
 import { ThesisLibrarySource } from '@/components/research/ThesisLibrarySource';
 import { ThesisSummary } from '@/components/research/ThesisSummary';
+import { CompanyPlainSummary } from '@/components/research/CompanyPlainSummary';
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
 import { LiveThesisDecisionCard } from '@/components/research/LiveThesisDecisionCard';
 import { CompanyNavigation } from '@/components/research/CompanyNavigation';
@@ -1241,6 +1242,10 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     const overviewThesis = await overviewThesisPromise;
     const mobileDecisionFirst = overviewThesis.state === 'ok';
     return (
+      <div className="space-y-6">
+        {overviewThesis.state === 'ok' ? (
+          <CompanyPlainSummary thesis={overviewThesis.thesis} model={snapshot.model_summary} locale={locale} />
+        ) : null}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
         <div className={`min-w-0 ${mobileDecisionFirst ? 'order-2' : 'order-1'} xl:order-2`}>
           <Suspense fallback={<div aria-busy="true" className="h-80 space-y-3 rounded-xl border border-gray-800 bg-surface-1 p-4" role="status"><p className="text-sm text-gray-400">{t('common.states.loading')}</p>{[0, 1, 2, 3, 4].map((i) => <div aria-hidden="true" className="h-4 animate-pulse rounded bg-gray-800" key={i} style={{ width: `${92 - i * 11}%` }} />)}</div>}>
@@ -1470,6 +1475,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         <OwnershipSignalsPanel locale={locale} signals={ownershipSignals} ticker={ticker} />
         {/* Price chart lives once in the company header, across all views. */}
         </div>
+      </div>
       </div>
     );
   };
@@ -2380,6 +2386,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   // vive junto al h2, visible en móvil y escritorio, nunca en un title= de
   // hover. Clave por id de sección; sin clave no se pinta nada.
   const SECTION_INTRO_KEYS: Record<string, TranslationKey> = {
+    resumen: 'research.fichaSecIntro.resumen',
     'tesis-actual': 'research.fichaSecIntro.tesisActual',
     oportunidad: 'research.fichaSecIntro.oportunidad',
     comparables: 'research.fichaSecIntro.comparables',
@@ -2425,7 +2432,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
   let sections: TabSection[];
   if (activeView === 'overview') {
     sections = [
-      { node: <DeferredResearchSection build={buildOverviewContent} /> },
+      { id: 'resumen', title: t('research.fichaSecResumen'), node: <DeferredResearchSection build={buildOverviewContent} /> },
       await optionalSection('tesis-actual', t('research.fichaSecTesis'), buildThesisContent),
       await optionalSection('oportunidad', t('research.fichaSecOportunidad'), buildMarketOpportunitySection),
       await optionalSection('comparables', t('research.fichaSecComparables'), buildPeersSection),
