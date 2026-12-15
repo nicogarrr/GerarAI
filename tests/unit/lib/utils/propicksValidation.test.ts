@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-    validateNoFutureData, validateNumbersTraceable, validateOverlays, validatePicks,
-    validateReasonsTraceable, validateScoreFormula, valueTextVariants, type PickLike,
+    renormalizedCategoryScore, validateNoFutureData, validateNumbersTraceable,
+    validateOverlays, validatePicks, validateReasonsTraceable,
+    validateScoreFormula, valueTextVariants, type PickLike,
 } from '@/lib/utils/propicksValidation';
 
 const NOW = new Date('2026-10-27T12:00:00Z');
@@ -109,6 +110,34 @@ describe('R4: fórmula del score', () => {
         const pick = validPick();
         pick.categoryScores = { ...pick.categoryScores, momentum: 'alto' as never };
         expect(validateScoreFormula(pick)[0].message).toContain('"momentum"');
+    });
+    it('categoría sin datos: fuera del score y pesos renormalizados, nunca 50 neutro', () => {
+        const pick = validPick();
+        pick.facts = { ...pick.facts, momentum_neutral_sin_datos: 'si' };
+        pick.categoryScores = { ...pick.categoryScores, momentum: 50 };
+        // (82 - 60·0,10) / 0,90 = 84,4 -> 84; con 50 neutro saldría 81.
+        pick.score = 84;
+        expect(validateScoreFormula(pick)).toEqual([]);
+        pick.score = 81;
+        expect(validateScoreFormula(pick)[0].rule).toBe('R4-score');
+    });
+    it('cobertura bajo el mínimo sin declarar es issue; declarada, pasa', () => {
+        const pick = validPick();
+        pick.facts = {
+            ...pick.facts,
+            valoracion_neutral_sin_datos: 'si', crecimiento_neutral_sin_datos: 'si',
+            momentum_neutral_sin_datos: 'si',
+        };
+        // Cubierto: profitability+cashFlow+debtLiquidity = 0,55 < 0,60.
+        const r = renormalizedCategoryScore(
+            pick.categoryScores as never, ['value', 'growth', 'momentum'],
+        );
+        expect(r.coveredWeight).toBe(0.55);
+        expect(r.sufficient).toBe(false);
+        pick.score = r.score;
+        expect(validateScoreFormula(pick).some((i) => i.message.includes('cobertura_score_insuficiente'))).toBe(true);
+        pick.facts = { ...pick.facts, cobertura_score_insuficiente: 'si' };
+        expect(validateScoreFormula(pick)).toEqual([]);
     });
 });
 
