@@ -275,7 +275,32 @@
     "value": "Valor",
     "weight": "Peso en cartera",
     "shares": "Acciones",
-    "ownership": "Participación en emisor"
+    "ownership": "Participación en emisor",
+    "actions": {
+      "compra": "Compra",
+      "venta": "Venta",
+      "nueva": "Nueva",
+      "cerrada": "Cerrada",
+      "aumento": "Aumento",
+      "reduccion": "Reducción",
+      "donacion": "Donación",
+      "alta": "Alta",
+      "otro": "Otro",
+      "sin_datos": "Sin datos",
+      "concesion": "Concesión",
+      "ejercicio": "Ejercicio",
+      "retencion": "Retención",
+      "conversion": "Conversión de derivado",
+      "disposicion_emisor": "Disposición al emisor",
+      "expiracion": "Expiración de derivado",
+      "discrecional": "Transacción discrecional",
+      "swap": "Swap de equity",
+      "adquisicion_menor": "Adquisición menor",
+      "opa": "Disposición por OPA",
+      "declaracion_anticipada": "Declaración anticipada voluntaria",
+      "herencia": "Herencia",
+      "fideicomiso_voto": "Fideicomiso de voto"
+    }
   },
   "publicProfile": {
     "start": "Inicio {date}",
