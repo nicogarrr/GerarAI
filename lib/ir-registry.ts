@@ -823,6 +823,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'grabacion', url: 'https://events.q4inc.com/attendee/238759897/guest', source: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/381/rexford-industrial-announces-third-quarter-2026-financial-results' },
                 ],
             },
+            {
+                // Nota oficial "Rexford Industrial Announces Second Quarter 2026 Financial Results"
+                // (pagina verificada con navegador el 2026-12-15, fecha "July 23, 2026"): enlaza el
+                // "Earnings Presentation PDF". Webcast/replay q4inc sin evidencia de reproduccion
+                // vigente: no se enlaza.
+                date: '2026-07-23',
+                period: 'T2 2026',
+                url: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/376/rexford-industrial-announces-second-quarter-2026-financial-results',
+                assets: [
+                    { kind: 'presentacion', url: 'https://d1io3yog0oux5.cloudfront.net/_2e60b8f9a5b854d8357d75bccf0b72c6/rexfordindustrial/db/944/9725/earnings_presentation/Earnings+Deck+Q2+2026+vF.pdf', source: 'https://ir.rexfordindustrial.com/news-events/press-releases/detail/376/rexford-industrial-announces-second-quarter-2026-financial-results' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },

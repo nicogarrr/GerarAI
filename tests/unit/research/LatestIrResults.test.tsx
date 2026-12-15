@@ -364,6 +364,17 @@ describe('LatestIrResults', () => {
     ]);
   });
 
+  it('historial lote 4: REXR muestra su T2 2026 verificado', () => {
+    render(<LatestIrResults ticker="REXR" today="2026-12-15" />);
+    const item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    expect(within(item).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      IR_REGISTRY.REXR.events[1].url,
+      'https://d1io3yog0oux5.cloudfront.net/_2e60b8f9a5b854d8357d75bccf0b72c6/rexfordindustrial/db/944/9725/earnings_presentation/Earnings+Deck+Q2+2026+vF.pdf',
+    ]);
+  });
+
   it('la ficha lo monta en la seccion de eventos, junto al panel de eventos', () => {
     const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
     expect(page).toMatch(/optionalSection\('eventos'[^\n]*<CompanyEventsSources[\s\S]{0,350}Europe\/Madrid/);
