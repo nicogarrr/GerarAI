@@ -21,16 +21,16 @@ from app.models import Tenant
 from app.models.entities import (
     Base,
     Company,
+    DecisionJournalEntry,
     DividendRecord,
     EarningsDate,
     InsiderFiling,
     InsiderTransaction,
-    DecisionJournalEntry,
     NewsEvent,
     Portfolio,
+    Position,
     ThesisChange,
     ThesisVersion,
-    Position,
     Transaction,
 )
 from app.services.company_events_service import TIMELINE_MAX_EVENTS, stored_holding, stored_timeline_events
