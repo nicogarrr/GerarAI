@@ -1,6 +1,10 @@
 'use server';
 
+import { headers } from 'next/headers';
+
+import { getCredentialState } from '@/lib/auth/credential-account';
 import { callAuthEndpoint } from '@/lib/auth/endpoint';
+import { getAuth } from '@/lib/better-auth/auth';
 import { isPasswordResetEmailConfigured } from '@/lib/auth/email';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getLocale } from '@/lib/i18n/server';
@@ -108,6 +112,12 @@ export async function changePassword(input: {
 }): Promise<PasswordActionResult> {
     await requireAuthenticatedUser();
     const t = await requestT();
+    // Cuenta OAuth-only: no hay contraseña actual que verificar; el camino
+    // es crearla (setPassword), no este cambio (PAS-01).
+    const state = await getCredentialState();
+    if (state && !state.hasPassword) {
+        return { success: false, message: t('security.password.setFirst') };
+    }
     if (!input.currentPassword) {
         return { success: false, message: t('security.password.currentRequired') };
     }
@@ -145,5 +155,49 @@ export async function changePassword(input: {
                     ? t('security.password.checkCurrent')
                     : t('security.password.changeFailed'),
         };
+    }
+}
+
+/**
+ * Crear la primera contraseña en una cuenta OAuth-only (PAS-01).
+ *
+ * `auth.api.setPassword` es server-only en better-auth y basta la sesión,
+ * así que la prueba de identidad la pone esta acción: solo con una sesión
+ * creada hace <=15 min por el proveedor (reautenticación OAuth) y solo si
+ * la cuenta aún no tiene credential. Con contraseña ya creada manda
+ * changePassword, que verifica la actual.
+ */
+export async function setPassword(input: {
+    newPassword: string;
+    confirmPassword: string;
+}): Promise<PasswordActionResult> {
+    await requireAuthenticatedUser();
+    const t = await requestT();
+    if (input.newPassword.length < 8 || input.newPassword.length > 128) {
+        return { success: false, message: t('security.password.newLengthError') };
+    }
+    if (input.newPassword !== input.confirmPassword) {
+        return { success: false, message: t('security.password.newMismatch') };
+    }
+    const state = await getCredentialState();
+    if (!state) {
+        return { success: false, message: t('security.password.sessionUnavailable') };
+    }
+    if (state.hasPassword) {
+        return { success: false, message: t('security.password.alreadyHasPassword') };
+    }
+    if (!state.sessionFresh) {
+        return { success: false, message: t('security.password.reauthRequired') };
+    }
+    try {
+        const auth = await getAuth();
+        await auth.api.setPassword({
+            body: { newPassword: input.newPassword },
+            headers: await headers(),
+        });
+        return { success: true, message: t('security.password.setDone') };
+    } catch (error: unknown) {
+        console.error('Set password failed:', toAppError(error).code);
+        return { success: false, message: t('security.password.setFailed') };
     }
 }
