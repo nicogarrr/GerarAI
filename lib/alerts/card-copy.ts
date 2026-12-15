@@ -111,7 +111,7 @@ export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'aler
  *  queda sin traducir. */
 const ENGLISH_TEMPLATE = /^(?:review needed|review required|material news|news about|new news|claim classified|price (?:above|below|change)|earnings (?:in|on|reminder)|rule matched|thesis (?:invalidation|update)|daily digest|session briefing)\b/i;
 
-function looksEnglishTemplate(text: string): boolean {
+export function looksEnglishTemplate(text: string): boolean {
     return ENGLISH_TEMPLATE.test(text.trim())
         || /\b(?:requires? (?:thesis )?review|no structural thesis|sufficient confidence|observed value|for rule)\b/i.test(text);
 }

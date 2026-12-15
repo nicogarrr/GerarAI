@@ -1,5 +1,5 @@
 // @ts-expect-error TS5097: extensión explícita para los guards de node --experimental-strip-types.
-import { alertSourceForm, alertSourceHeadline } from './card-copy.ts';
+import { alertSourceForm, alertSourceHeadline, looksEnglishTemplate } from './card-copy.ts';
 
 /**
  * Alertas disparadas agrupadas por importancia y contexto (P6).
@@ -181,6 +181,15 @@ function isArticleUrl(value: string | null | undefined): boolean {
   } catch {
     return false;
   }
+}
+
+/** Titular atribuido a una fuente concreta, solo para el texto de revisión de Inicio.
+ * No altera el mínimo de palabras, el triaje ni la alerta elegida. */
+export function pendingReviewPublicHeadline(item: TriggeredGroupable): string | null {
+  if (typeof item.publicSourceHeadline !== 'string') return null;
+  const headline = item.publicSourceHeadline.trim();
+  return headline && !GENERIC_HEADLINE.test(headline) && !looksEnglishTemplate(headline) && isArticleUrl(item.sourceUrl)
+    ? headline : null;
 }
 
 /** Fecha afirmable del hecho, mismo orden que alert_triage._age
