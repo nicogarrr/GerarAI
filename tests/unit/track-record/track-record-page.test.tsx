@@ -91,6 +91,24 @@ describe('/track-record', () => {
         expect(cta![0]).toContain('min-h-11');
     });
 
+    it('empresa totalmente pendiente: cuenta en la muestra pendiente y va N/D por empresa, no estado vacío', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            status: 'pending',
+            horizons: { '6M': stats(0), '12M': stats(0) },
+            tickers: [
+                { ticker: 'PEND', best_horizon_reason: 'insufficient_samples', horizons: { '6M': stats(0), '12M': stats(0) } },
+            ],
+        });
+        const markup = await html();
+        expect(markup).toContain('track-record-pending-sample');
+        expect(markup).toContain('1 empresas aún no cumplen 6 o 12 meses');
+        expect(markup).toContain('Por empresa');
+        expect(markup).toContain('6M: N/D');
+        expect(markup).toContain('12M: N/D');
+        expect(markup).not.toContain('Aún no hay tesis con 6 o 12 meses cumplidos.');
+    });
+
     it('los links de ticker y «volver» son objetivo táctil de 44px (tokens exactos)', async () => {
         const markup = await html();
         for (const href of ['/research/ASTS', '/research']) {
