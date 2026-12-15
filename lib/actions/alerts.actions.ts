@@ -289,8 +289,10 @@ async function alertCacheKeys(): Promise<{ user: string; active: string; recent:
 /** Toda mutacion de reglas invalida el listado y el historial reciente. */
 async function invalidateAlertCaches(): Promise<void> {
     const keys = await alertCacheKeys();
-    requestCache.invalidate(keys.active);
-    for (const limit of [3, 10, 20, 30]) requestCache.invalidate(keys.recent(limit));
+    // Todo lo del usuario cae junto: reglas, muestra, páginas de bandeja
+    // y campana. Invalidar solo reglas/muestra dejaba la bandeja y el
+    // badge con el total anterior a la acción hasta caducar su TTL.
+    requestCache.invalidatePrefix(`alerts:user:${keys.user}:`);
 }
 
 // User alerts are a short-lived read: mutations explicitly invalidate the keys.
@@ -483,10 +485,26 @@ export async function getRecentTriggeredAlerts(limit = 20): Promise<TriggeredAle
 
 /** Página fresca: totales y filas provienen de la misma proyección, sin cachés independientes. */
 export async function getAlertInbox(offset = 0, priorityOnly = true): Promise<AlertInbox> {
-    await requireAuthenticatedUser();
+    const keys = await alertCacheKeys();
     if (!Number.isSafeInteger(offset) || offset < 0 || typeof priorityOnly !== 'boolean') {
         throw new ValidationError('Página de alertas no válida', 'offset');
     }
+    // La proyección exacta tria todas las abiertas (534 hechos con 741
+    // reglas): sin single-flight, cada foco/minuto/reintento lanzaba otra
+    // proyección completa contra el motor y la bandeja quedaba en
+    // «Calculando el total…» compitiendo consigo misma. Caché corta por
+    // usuario y página (15 s, como reglas y muestra), invalidada entera
+    // al actuar sobre una alerta o una regla; el fallback de motor
+    // anterior (page null) no se cachea.
+    return cachedFetch(
+        `alerts:user:${keys.user}:inbox:${offset}:${priorityOnly}`,
+        () => fetchAlertInboxPage(offset, priorityOnly),
+        15,
+        { validate: (data) => data.page !== null },
+    );
+}
+
+async function fetchAlertInboxPage(offset: number, priorityOnly: boolean): Promise<AlertInbox> {
     const query = `limit=${INBOX_PAGE_SIZE}&offset=${offset}&priority_only=${priorityOnly}`;
     try {
         const response = await researchRequest<{ items: ResearchAlertRow[] }>(`/api/alerts/inbox?${query}`);
