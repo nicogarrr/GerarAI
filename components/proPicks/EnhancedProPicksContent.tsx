@@ -16,6 +16,7 @@ import { reasonDisplayText } from './monthlyRebalance';
 import { addToWatchlist, removeFromWatchlist } from '@/lib/actions/watchlist.actions';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { etiquetaSector } from '@/lib/labels';
+import { companyDisplayName } from '@/lib/company-display';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { toast } from 'sonner';
 
@@ -74,7 +75,7 @@ interface EnhancedProPicksContentProps {
 export default function EnhancedProPicksContent({ initialPicks, generatedAt, initialPassedCount = null, initialUniverseSize = null, initialFollowedSymbols = [], onRunUpdated }: EnhancedProPicksContentProps) {
     const t = useT();
     const locale = useLocale();
-    const { formatCompanyName, formatNumber, formatPercent, formatPrice, formatUserDate, formatUserDateTime } = useFormat();
+    const { formatNumber, formatPercent, formatPrice, formatUserDate, formatUserDateTime } = useFormat();
     const sectorLabel = (sector: string) => (locale === 'en' ? sector : etiquetaSector(sector));
     const [picks, setPicks] = useState<ProPick[]>(initialPicks);
     const [loading, setLoading] = useState(false);
@@ -326,7 +327,8 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                     </div>
                     {picks.length > 0 ? (
                         <>
-                            <p className="text-sm text-gray-400">
+                            <p className="max-w-prose text-sm text-gray-300">{t('propicks.content.researchLine')}</p>
+                            <p className="mt-1 text-sm text-gray-400">
                                 {t('propicks.content.appliedSummary', { score: appliedFilters.minScore, sort: t(SORT_LABEL_KEYS[appliedFilters.sortBy]) })}
                             </p>
                             {/* Corte explicado (auditoría 9fb0e4cc): se pedían
@@ -410,7 +412,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         {picks.map((pick, index) => (
                             <Card
                                 key={pick.symbol}
-                                className="flex h-full min-w-0 flex-col p-4 transition-all duration-200 group hover:bg-gray-800 sm:p-5"
+                                className="flex h-full min-w-0 flex-col p-4 transition-all duration-200 group [content-visibility:auto] [contain-intrinsic-size:auto_420px] hover:bg-gray-800 sm:p-5"
                             >
                                 <Link
                                     href={`/research/${pick.symbol}`}
@@ -436,7 +438,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className="line-clamp-1 min-w-0 break-words text-sm text-gray-400">{formatCompanyName(pick.company)}</p>
+                                            <p className="line-clamp-1 min-w-0 break-words text-sm text-gray-400" title={companyDisplayName(pick.company, pick.symbol, locale)}>{companyDisplayName(pick.company, pick.symbol, locale)}</p>
                                             {pick.sector && (
                                                 <p className="mt-1 break-words text-sm text-gray-400">{sectorLabel(pick.sector)}</p>
                                             )}
