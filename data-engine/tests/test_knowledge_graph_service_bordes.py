@@ -265,7 +265,8 @@ def test_graph_con_filtro_company_id(db):
     KnowledgeGraphService().sync(db)
     payload = KnowledgeGraphService().graph(db, company_id=empresa_a.id, limit=500)
     assert payload["nodes"]
-    assert {n["company_id"] for n in payload["nodes"]} == {empresa_a.id}
+    assert {n["company_id"] for n in payload["nodes"]} == {empresa_a.id, None}
+    assert payload["edge_count"] > 0
     assert payload["total_node_count"] == len(payload["nodes"])
     sin_filtro = KnowledgeGraphService().graph(db, limit=500)
     assert sin_filtro["total_node_count"] > payload["total_node_count"]
