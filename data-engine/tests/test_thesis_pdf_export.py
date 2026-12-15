@@ -27,7 +27,15 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes.portfolio import router as portfolio_router
 from app.api.routes.thesis import router as thesis_router
 from app.core.database import Base, get_db
-from app.models.entities import Company, FundamentalModelVersion, Portfolio, Position, Tenant, ThesisSection, ThesisVersion
+from app.models.entities import (
+    Company,
+    FundamentalModelVersion,
+    Portfolio,
+    Position,
+    Tenant,
+    ThesisSection,
+    ThesisVersion,
+)
 from app.services.thesis_pdf_service import (
     HoldingItem,
     PdfSection,
