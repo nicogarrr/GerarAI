@@ -8,10 +8,11 @@ import {
 } from '@/lib/ui/experience-mode';
 
 /**
- * Modo de experiencia en cliente. Lo monta el layout autenticado con el
- * valor leído de la cookie en el servidor, así el primer render ya es el
- * del modo elegido (sin parpadeo ni salto de contenido). Fuera del
- * layout (páginas públicas, tests) el defecto es «avanzado», el
+ * Nivel de detalle en cliente (Simple/Intermedio/Experto). Lo monta el
+ * layout autenticado con el valor resuelto en el servidor (cuenta, o
+ * cookie de este navegador), así el primer render ya es el del nivel
+ * elegido (sin parpadeo ni salto de contenido). Fuera del layout
+ * (páginas públicas, tests) el defecto es «avanzado» (Experto), el
  * comportamiento histórico de la app.
  */
 const ExperienceModeContext = createContext<ExperienceMode>(DEFAULT_EXPERIENCE_MODE);
@@ -33,14 +34,11 @@ export function useExperienceMode(): ExperienceMode {
 }
 
 /**
- * Explicación en lenguaje llano: solo se pinta en modo principiante.
- * En avanzado no ocupa sitio ni se repite en cada visita.
- */
-/**
- * Detalle técnico por sección (P2.7): en principiante va plegado tras
- * un resumen a un toque (no se borra ni se esconde del DOM: sigue
- * accesible y buscable); en avanzado se pinta abierto, como siempre.
- * Independiente del horizonte de inversión: solo manda el modo.
+ * Detalle técnico por sección (P2.7): en Simple e Intermedio va plegado
+ * tras un resumen a un toque grande (48 px; no se borra ni se esconde
+ * del DOM: sigue accesible y buscable, es el mismo dato); en Experto se
+ * pinta abierto, como siempre. Independiente del horizonte de
+ * inversión: solo manda el nivel de detalle.
  */
 export function AdvancedDetail({
   title,
@@ -52,12 +50,12 @@ export function AdvancedDetail({
   className?: string;
 }) {
   const mode = useExperienceMode();
-  if (mode !== 'principiante') {
+  if (mode === 'avanzado') {
     return <div className={className}>{children}</div>;
   }
   return (
     <details className={className}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 break-words py-2 text-base font-medium text-gray-200 [&::-webkit-details-marker]:hidden">
         {title}
       </summary>
       <div className="space-y-2 pb-3">{children}</div>
@@ -65,9 +63,14 @@ export function AdvancedDetail({
   );
 }
 
+/**
+ * Explicación en lenguaje llano: solo se pinta en Simple. En Intermedio
+ * y Experto no ocupa sitio ni se repite en cada visita; el dato que
+ * acompaña es el mismo en los tres niveles.
+ */
 export function BeginnerNote({
   children,
-  className = 'text-sm leading-6 text-gray-400',
+  className = 'text-base leading-7 text-gray-300',
 }: {
   children: ReactNode;
   className?: string;
