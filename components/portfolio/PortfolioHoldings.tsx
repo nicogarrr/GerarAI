@@ -316,7 +316,7 @@ const HoldingCard = memo(function HoldingCard({ holding, weightLabel, signals, d
         {hideAverage ? null : <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colAverage')}</dt><dd className="text-gray-200"><AvgCostValue holding={holding} format={format} ti={ti} /></dd></div>}
         <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colCurrent')}</dt><dd className="text-right font-medium text-gray-200">{holding.currentPrice === null ? ABSENCE_TOKEN : format(holding.currentPrice, holding.nativeCurrency)}<PriceAsOfLine holding={holding} ti={ti} f={f} /></dd></div>
         <div className="-mt-1 flex justify-end"><ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} /></div>
-        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd data-private-amount className="font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : format(holding.value, holding.baseCurrency)}</dd></div>
+        <div className="flex justify-between gap-2"><dt className="text-gray-500">{ti('portfolio.holdings.colValue')}</dt><dd data-private-amount className="text-right font-semibold text-gray-100">{holding.valuationHold ? valuationHoldLabel(holding.valuationHold, locale) : holding.valueMissing ? (holding.fxMissing ? ti('portfolio.holdings.valueNoConversion') : ABSENCE_TOKEN) : format(holding.value, holding.baseCurrency)}</dd></div>
         <div className="flex justify-between gap-2"><dt className="text-gray-500"><GlossaryTerm k="peso_cartera">{ti('portfolio.holdings.colWeight')}</GlossaryTerm></dt><dd className="font-semibold text-gray-100">{weightLabel}</dd></div>
         {hideGain ? null : <div className="flex items-center justify-between gap-2">
           <dt className="text-gray-500"><GlossaryTerm k="ganancia_perdida">{ti('portfolio.holdings.colGain')}</GlossaryTerm></dt>
@@ -435,7 +435,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
         <ExtendedHoursLine symbol={holding.symbol} currency={holding.nativeCurrency} />
       </TableCell>
       <TableCell data-private-amount className="text-right font-semibold text-gray-100">
-        {holding.valuationHold ? <Badge variant="outline">{valuationHoldLabel(holding.valuationHold, locale)}</Badge> : holding.costReviewMessage ? (holding.valueMissing ? ABSENCE_TOKEN : format(holding.value, holding.baseCurrency)) : holding.fxMissing ? <Badge variant="outline">{ti('portfolio.holdings.valueNoConversion')}</Badge> : format(holding.value, holding.baseCurrency)}
+        {holding.valuationHold ? <Badge variant="outline">{valuationHoldLabel(holding.valuationHold, locale)}</Badge> : holding.valueMissing ? (holding.fxMissing ? <Badge variant="outline">{ti('portfolio.holdings.valueNoConversion')}</Badge> : ABSENCE_TOKEN) : format(holding.value, holding.baseCurrency)}
       </TableCell>
       <TableCell className="text-right font-semibold text-gray-100">{weightLabel}</TableCell>
       {hideGain ? null : <TableCell className="text-right">
@@ -489,10 +489,7 @@ const HoldingRow = memo(function HoldingRow({ holding, weightLabel, signals, del
 });
 
 export function sortHoldings(holdings: PortfolioHolding[], sort: HoldingSort, locale: string = 'es'): PortfolioHolding[] {
-  // «Mayor valor» ordena por VALOR conocido: fxMissing también es true cuando
-  // falta el coste (revisión IBKR) aunque el valor en base exista y se pinte;
-  // usarlo hundía posiciones grandes al final como si no tuvieran valor (A22,
-  // navegador real). Mismo subconjunto que los pesos: valor conocido sin
+  // «Mayor valor» usa el mismo subconjunto que los pesos: valor conocido sin
   // suspensión. La G/P sí exige coste (holdingGainKnown).
   const valueKnown = (h: PortfolioHolding) => !h.valueMissing && !h.valuationHold && h.value !== null;
   const gainKnown = (h: PortfolioHolding) => valueKnown(h) && holdingGainKnown(h);

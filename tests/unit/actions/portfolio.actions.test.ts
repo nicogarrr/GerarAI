@@ -234,12 +234,13 @@ describe('getPortfolioSummary: dinero y suspensión de valoración', () => {
         expect(summary.totalGain).toBe(450);
     });
 
-    it('valoración en suspensión: currentPrice null y fxMissing declarado, nunca un precio rancio', async () => {
+    it('valoración en suspensión: motivo propio, nunca un precio rancio', async () => {
         seedSummary([position({ valuation_hold: { reason: 'split sin verificar', effective_date: '2026-10-01', since: null } })]);
         const [h] = (await getPortfolioSummary('tenant-one')).holdings;
         expect(h.currentPrice).toBeNull();
         expect(h.valuationHold).toEqual({ reason: 'split sin verificar', effectiveDate: '2026-10-01' });
-        expect(h.fxMissing).toBe(true);
+        expect(h.fxMissing).toBe(false);
+        expect(h.valueMissing).toBe(true);
     });
 
     it('coste y rendimiento solo con posiciones valoradas: una sin precio no diluye el % (cuadra con /inicio)', async () => {
@@ -283,6 +284,20 @@ describe('getPortfolioSummary: dinero y suspensión de valoración', () => {
         expect(summary.totalCost).toBeNull();
         expect(summary.totalGain).toBeNull();
         expect(summary.totalGainPercent).toBeNull();
+    });
+
+    it('distingue un valor convertido válido sin coste de un valor pendiente de FX', async () => {
+        seedSummary([
+            position({ ticker: 'SINCOSTE', market_value_base: 1350, cost_basis_base: null, unrealized_pnl_base: null }),
+            position({ ticker: 'SINCAMBIO', market_value_base: null, cost_basis_base: null }),
+            position({ ticker: 'SINPRECIO', market_value_base: null, market_value_native: null, quote_missing: true }),
+            position({ ticker: 'MISMAUNIDAD', market_value_base: null, native_currency: 'GBp', base_currency: 'GBP' }),
+        ]);
+        const holdings = (await getPortfolioSummary('tenant-one')).holdings;
+        expect(holdings.find((h) => h.symbol === 'SINCOSTE')).toMatchObject({ value: 1350, fxMissing: false, valueMissing: false, cost: null, gainPercent: null });
+        expect(holdings.find((h) => h.symbol === 'SINCAMBIO')).toMatchObject({ value: null, fxMissing: true, valueMissing: true });
+        expect(holdings.find((h) => h.symbol === 'SINPRECIO')).toMatchObject({ value: null, fxMissing: false, valueMissing: true });
+        expect(holdings.find((h) => h.symbol === 'MISMAUNIDAD')).toMatchObject({ value: null, fxMissing: false, valueMissing: true });
     });
 
     it('una posición sin valor ordena al final, no como si valiera 0', async () => {

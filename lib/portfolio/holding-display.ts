@@ -34,7 +34,7 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     // gainPercent no finito (NaN/Infinity de un cálculo roto) no es G/P:
     // Inicio lo pintaba como rentabilidad en vez de caer al valor/N/D,
     // mientras Cartera (holdingGainKnown) sí exige Number.isFinite.
-    if (h.cost !== null && Number.isFinite(h.cost) && h.cost > 0 && h.gainPercent !== null && (h.gainPercent === undefined || Number.isFinite(h.gainPercent)) && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
+    if (h.cost !== null && Number.isFinite(h.cost) && h.cost > 0 && h.gainPercent !== null && (h.gainPercent === undefined || Number.isFinite(h.gainPercent)) && !h.valueMissing && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
     if (!h.valueMissing && h.value !== null && h.value > 0) return 'value';
     return 'na';
 }
@@ -54,7 +54,7 @@ export function holdingGainKnown(h: PortfolioHolding): boolean {
   // traiga coste/ganancia (average_cost presente con estado no-ok). Inicio
   // (holdingDisplayMode) y los totales ya la excluían; la fila la pintaba
   // en verde/rojo como verificada, cifra distinta en la misma cartera.
-  return !h.costReviewMessage && !h.valuationHold && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
+  return !h.costReviewMessage && !h.valuationHold && !h.valueMissing && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && h.cost !== null && h.cost > 0 && h.gain !== null && Number.isFinite(h.gain) && h.gainPercent !== null && Number.isFinite(h.gainPercent);
 }
 
 /** Texto visible de una valoración en suspensión: motivo y fecha, nunca un 0 como cotización. */
