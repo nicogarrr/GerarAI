@@ -7,6 +7,14 @@ import { scenarioCoherenceText, scenarioNameText, scenarioReasonText } from '@/l
 import type { ScenarioKey, ScenarioMetric, ThesisScenarios } from '@/lib/actions/thesis-scenarios.actions';
 
 const KEYS: ScenarioKey[] = ['bear', 'base', 'bull'];
+/** Etiqueta de procedencia de celda: nunca el token crudo del backend. */
+function etiquetaText(etiqueta: string | null | undefined, t: TranslateFn): string | null {
+  if (!etiqueta || etiqueta === 'N/D') return null;
+  if (etiqueta === 'INFERIDO') return t('research.scenarios.inferred');
+  if (etiqueta === 'OFICIAL') return t('research.scenarios.official');
+  if (etiqueta === 'DERIVADO') return t('research.scenarios.derived');
+  return null;
+}
 const METRICS: { key: ScenarioMetric; label: (t: TranslateFn) => string; digits: number }[] = [
   { key: 'ingresos', label: (t) => t('research.scenarios.revenue'), digits: 1 },
   { key: 'fcf', label: (t) => t('research.scenarios.fcf'), digits: 1 },
@@ -52,7 +60,7 @@ export function ThesisScenariosPanel({
                           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                             <dt className="text-sm text-gray-400 [overflow-wrap:anywhere]">{scenarioNameText(data.escenarios[key].nombre, locale)}</dt>
                             <dd className="text-sm tabular-nums text-gray-200 [overflow-wrap:anywhere]">
-                              {text ?? (cell?.etiqueta && cell.etiqueta !== 'INFERIDO' && cell.etiqueta !== 'N/D' ? cell.etiqueta : NA)}
+                              {text ?? etiquetaText(cell?.etiqueta, t) ?? NA}
                             </dd>
                           </div>
                           {reason ? <p className="mt-1 text-xs leading-5 text-gray-400 [overflow-wrap:anywhere]">{reason}</p> : null}
@@ -84,7 +92,7 @@ export function ThesisScenariosPanel({
                       const reason = cell?.motivo ? scenarioReasonText(cell.motivo, locale) : (cell?.valor != null && !text ? t('research.scenarios.unverifiedCurrency') : null);
                       return (
                         <td className="px-3 py-1 text-right tabular-nums text-gray-200" key={key} title={reason ?? undefined}>
-                          {text ?? (cell?.etiqueta && cell.etiqueta !== 'INFERIDO' && cell.etiqueta !== 'N/D' ? cell.etiqueta : NA)}
+                          {text ?? etiquetaText(cell?.etiqueta, t) ?? NA}
                           {reason ? <span className="sr-only"> {reason}</span> : null}
                         </td>
                       );
@@ -98,6 +106,21 @@ export function ThesisScenariosPanel({
         ))}
       </div>
       {data.aviso_coherencia ? <p className="mt-3 text-xs text-gray-400">{scenarioCoherenceText(data.aviso_coherencia, locale)}</p> : null}
+      {(() => {
+        // Margen FCF implícito (FCF/ingresos) del último ejercicio: si el
+        // pesimista implica más margen que el central, se avisa en vez de
+        // dejar dos tablas que se contradicen sin decirlo.
+        const lastYear = years[years.length - 1];
+        const margin = (key: ScenarioKey) => {
+          const row = data.escenarios[key].proyecciones.find((r) => r.ejercicio === lastYear);
+          const rev = row?.ingresos?.valor; const fcf = row?.fcf?.valor;
+          return typeof rev === 'number' && rev > 0 && typeof fcf === 'number' ? fcf / rev : null;
+        };
+        const bear = margin('bear'); const base = margin('base'); const bull = margin('bull');
+        const unordered = (bear !== null && base !== null && bear > base + 0.005)
+          || (base !== null && bull !== null && base > bull + 0.005);
+        return unordered ? <p className="mt-3 text-xs text-gray-400">{t('research.scenarios.marginCoherence', { year: lastYear })}</p> : null;
+      })()}
       <p className="mt-3 text-xs text-gray-500">
         {t('research.scenarios.source', { model: data.fuente.modelo ?? NA, version: data.fuente.version ?? NA, date: data.fuente.fecha ?? NA })}
       </p>
