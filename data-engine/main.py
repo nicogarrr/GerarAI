@@ -91,6 +91,32 @@ def _start_pdf_warmup() -> None:
     threading.Thread(target=_run, name="pdf-matplotlib-warmup", daemon=True).start()
 
 
+# Warmups no criticos para la primera pantalla, escalonados tras el arranque:
+# medido 2026-12-15 tras un swap, embedder + matplotlib (reconstruye la cache
+# de fuentes en /tmp en cada contenedor: HOME no escribible) + themes +
+# common_sessions + rutas arrancaban a la vez en t=0 y el primer
+# /health/ready tardo 9,3 s compitiendo con ellos. Lo del camino de peticion
+# (embedder, common_sessions, rutas) sigue inmediato; PDF y themes esperan.
+_PDF_WARMUP_DELAY_SECONDS = 45.0
+_THEMES_WARMUP_DELAY_SECONDS = 25.0
+
+
+def _start_delayed(delay_seconds: float, fn, name: str) -> threading.Timer:
+    """Ejecuta ``fn`` tras ``delay_seconds`` en un Timer daemon (fail-open)."""
+
+    def _run() -> None:
+        try:
+            fn()
+        except Exception:  # noqa: BLE001 - un warmup jamas rompe el proceso
+            logging.getLogger(__name__).warning("Warmup diferido %s fallido", name, exc_info=True)
+
+    timer = threading.Timer(delay_seconds, _run)
+    timer.name = name
+    timer.daemon = True
+    timer.start()
+    return timer
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     from app.core.db_admission import request_gate
@@ -139,7 +165,7 @@ async def lifespan(_: FastAPI):
 
     if settings.app_env.lower() == "production":
         _start_embedder_warmup(settings)
-        _start_pdf_warmup()
+        _start_delayed(_PDF_WARMUP_DELAY_SECONDS, _start_pdf_warmup, "pdf-warmup-delay")
         if settings.cache_prewarm_top_n > 0:
             from app.core.cache_prewarm import start_cache_prewarm
 
@@ -152,7 +178,7 @@ async def lifespan(_: FastAPI):
         # el primer usuario no paga las descargas tras reiniciar un proceso.
         from app.api.routes.market import start_themes_warmup
 
-        start_themes_warmup()
+        _start_delayed(_THEMES_WARMUP_DELAY_SECONDS, start_themes_warmup, "themes-warmup-delay")
         # common_sessions (market_prices GROUP BY date, 0,8-11 s en frio) la
         # comparten /api/news, /api/market/changes y quotes_for: un calculo en
         # hilo al arrancar, con statement_timeout; fallo = solo log.
