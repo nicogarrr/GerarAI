@@ -12,7 +12,9 @@ describe('reparto de la aportación por nivel DCA', () => {
     assert.equal(isContributionSplit({ plan_exists: true }), true);
     assert.equal(isContributionSplit({ detail: 'Not Found' }), false);
     assert.equal(levelTone(null), 'text-gray-500');
-    assert.equal(levelTone(-1), 'text-amber-300');
+    // Nivel sin avance: neutro desde #8830; el acento queda para niveles positivos.
+    assert.equal(levelTone(-1), 'text-gray-400');
+    assert.equal(levelTone(0), 'text-gray-400');
     assert.equal(levelTone(4), 'text-teal-300');
   });
 });

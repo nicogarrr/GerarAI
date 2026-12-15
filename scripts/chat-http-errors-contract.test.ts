@@ -42,7 +42,7 @@ test('cuota agotada conocida: fail-fast sin llamar al chat ni al proveedor', asy
         const url = String(input);
         if (url.includes('/api/settings/llm/availability')) {
             return new Response(JSON.stringify({
-                feature: 'chat', state: 'degraded', can_start: true, reason: 'fallback',
+                feature: 'chat', state: 'paused', can_start: false, reason: 'quota',
                 retry_after_seconds: 11 * 86400, resets_at: '2999-12-25T00:00:00Z',
             }), { status: 200, headers: { 'Content-Type': 'application/json' } });
         }
@@ -56,4 +56,25 @@ test('cuota agotada conocida: fail-fast sin llamar al chat ni al proveedor', asy
     assert.equal(result.quotaExhausted, true);
     assert.equal(result.quotaResetsAt, '2999-12-25T00:00:00Z');
     assert.match(result.message, /Cuota del proveedor de IA agotada/);
+});
+
+test('respaldo disponible: la cuota del proveedor anterior no bloquea el chat', async () => {
+    let chatCalls = 0;
+    globalThis.fetch = (async (input: unknown) => {
+        const url = String(input);
+        if (url.includes('/api/settings/llm/availability')) {
+            return Response.json({
+                feature: 'chat', state: 'degraded', can_start: true, reason: 'fallback',
+                retry_after_seconds: 11 * 86400, resets_at: '2999-12-25T00:00:00Z',
+            });
+        }
+        assert.match(url, /\/api\/.*chat/);
+        chatCalls += 1;
+        return Response.json({ answer: 'Respuesta de prueba', blocked: false, proposed_actions: [], sources: [] });
+    }) as typeof fetch;
+    const result = await chatWithPortfolio('Que es el PER?', 'contract-test-user');
+    assert.equal(chatCalls, 1);
+    assert.equal(result.success, true);
+    assert.equal(result.quotaExhausted, false);
+    assert.equal(result.message, 'Respuesta de prueba');
 });
