@@ -504,7 +504,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   { key: 'name', label: t('screener.colName') },
                   { key: 'price', label: t('screener.colPrice'), priority: true },
                   { key: 'change', label: t('screener.colChange'), priority: true },
-                  { key: 'mktcap', label: t('screener.colMarketCap') },
+                  // priority: el resumen en llano promete la capitalización; sin
+                  // priority nacía oculta en móvil y la columna prometida no
+                  // aparecía (auditoría 15-dic-2026).
+                  { key: 'mktcap', label: t('screener.colMarketCap'), priority: true },
                 ]}
                 labels={{ button: t('ui.colToggle.button'), reset: t('ui.colToggle.reset') }}
               >
