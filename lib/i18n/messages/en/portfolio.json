@@ -56,7 +56,8 @@
     "colAverage": "Average",
     "colCurrent": "Current",
     "colValue": "Value",
-    "colWeight": "Weight",
+    "colWeight": "Weight (positions)",
+    "weightNet": "{pct} of net",
     "colGain": "P/L",
     "estimatedGainNote": "P/L estimated at the last sale price ({date}); it is not a current quote.",
     "colSymbol": "Symbol",
@@ -970,7 +971,7 @@
   },
   "allocationTooltip": {
     "value": "Value",
-    "weight": "Weight",
+    "weight": "Weight across positions",
     "pnl": "P&L"
   },
   "moves": {
