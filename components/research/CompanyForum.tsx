@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
 
