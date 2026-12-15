@@ -1,0 +1,168 @@
+"""API pública v1: claves hasheadas, scopes, revocación, aislamiento y OpenAPI."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core.database import Base
+from app.models.api_key import ApiKey
+from app.models.entities import (
+    Company,
+    Position,
+    SavedScreen,
+    SavedScreenMatch,
+    Tenant,
+    ThesisVersion,
+    ValuationModel,
+    ValuationOutput,
+    WatchItem,
+)
+from app.services import public_api as service
+from app.services.public_api import PublicApiError
+
+TABLES = [
+    Tenant.__table__, Company.__table__, ApiKey.__table__, WatchItem.__table__,
+    SavedScreen.__table__, SavedScreenMatch.__table__, ThesisVersion.__table__,
+    ValuationModel.__table__, ValuationOutput.__table__, Position.__table__,
+]
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine("sqlite://")
+    Base.metadata.create_all(engine, tables=TABLES)
+    session = sessionmaker(bind=engine)()
+    session.add_all([
+        Tenant(id=1, external_id="tenant-uno", name="Uno"),
+        Tenant(id=2, external_id="tenant-dos", name="Dos"),
+        Company(id=1, ticker="ACME", name="Acme Corp", exchange="NASDAQ",
+                currency="USD", sector="Tech", industry="Software",
+                company_type="operating", valuation_model="dcf"),
+    ])
+    session.commit()
+    yield session
+    session.close()
+
+
+def _key(db, tenant=1, scopes=None, **kwargs):
+    return service.create_key(
+        db, tenant_id=tenant, user_id=f"user-{tenant}", name="Test",
+        scopes=scopes, **kwargs,
+    )
+
+
+def test_clave_solo_se_guarda_hasheada_y_autentica(db):
+    key, plain = _key(db)
+    assert plain.startswith("gerar_live_")
+    assert key.key_hash == service.hash_key(plain)
+    assert plain not in (key.key_hash, key.prefix)
+    assert "secret" not in service.key_out(key)
+    assert service.authenticate(db, plain).id == key.id
+    assert db.info["tenant_id"] == 1
+
+
+def test_clave_invalida_revocada_o_caducada_es_401(db):
+    key, plain = _key(db)
+    with pytest.raises(PublicApiError) as exc:
+        service.authenticate(db, plain + "x")
+    assert (exc.value.status, exc.value.code) == (401, "unauthorized")
+    key.revoked_at = datetime.now(UTC)
+    db.commit()
+    with pytest.raises(PublicApiError):
+        service.authenticate(db, plain)
+    key2, plain2 = _key(db, expires_in_days=1)
+    key2.expires_at = datetime.now(UTC) - timedelta(days=1)
+    db.commit()
+    with pytest.raises(PublicApiError):
+        service.authenticate(db, plain2)
+
+
+def test_scopes_por_defecto_sin_cartera_y_validacion(db):
+    key, _ = _key(db)
+    assert "portfolio:read" not in key.scopes
+    assert "research:read" in key.scopes
+    with pytest.raises(PublicApiError) as exc:
+        service.require_scope(key, "portfolio:read")
+    assert (exc.value.status, exc.value.code) == (403, "forbidden_scope")
+    with pytest.raises(PublicApiError):
+        service.validate_scopes(["admin:write"])
+    with pytest.raises(PublicApiError):
+        _key(db, rate_limit_per_minute=service.MAX_RATE_LIMIT + 1)
+
+
+def test_limite_de_claves_activas(db):
+    for _ in range(service.MAX_ACTIVE_KEYS):
+        _key(db)
+    with pytest.raises(PublicApiError) as exc:
+        _key(db)
+    assert exc.value.status == 409
+
+
+def test_watchlist_y_screener_solo_del_dueno(db):
+    db.add_all([
+        WatchItem(tenant_id=1, symbol="ACME", company="Acme Corp"),
+        WatchItem(tenant_id=2, symbol="OTRA", company="Otra SA"),
+        SavedScreen(id=1, tenant_id=1, name="Baratas", criteria=[]),
+        SavedScreen(id=2, tenant_id=2, name="Ajenas", criteria=[]),
+    ])
+    db.commit()
+    assert [i["symbol"] for i in service.watchlist_payload(db, 1)["items"]] == ["ACME"]
+    assert [s["name"] for s in service.screener_screens_payload(db, 1)["screens"]] == ["Baratas"]
+    with pytest.raises(PublicApiError) as exc:
+        service.screener_matches_payload(db, 1, 2, 10)
+    assert exc.value.status == 404
+
+
+def test_valoracion_y_tesis_solo_publicadas_del_dueno(db):
+    db.add_all([
+        ThesisVersion(tenant_id=1, company_id=1, version=2, status="published",
+                      thesis_markdown="# Tesis", executive_summary="Resumen",
+                      rating="buy", base_value=120, margin_of_safety=0.2),
+        ThesisVersion(tenant_id=2, company_id=1, version=1, status="published",
+                      thesis_markdown="# Ajena", executive_summary="Ajena",
+                      rating="sell", base_value=10),
+        ThesisVersion(tenant_id=1, company_id=1, version=3, status="draft",
+                      thesis_markdown="# Borrador", executive_summary="Borrador",
+                      rating="watch", base_value=999),
+    ])
+    db.commit()
+    company = service.find_company(db, "acme")
+    assert service.valuation_payload(db, 1, company)["thesis"]["base_value"] == 120.0
+    thesis = service.thesis_payload(db, 1, company, include_markdown=False)
+    assert thesis["executive_summary"] == "Resumen"
+    assert "markdown" not in thesis
+    assert service.thesis_payload(db, 1, company, True)["markdown"] == "# Tesis"
+    with pytest.raises(PublicApiError):
+        service.find_company(db, "NOPE")
+
+
+def test_openapi_documenta_todas_las_rutas_v1():
+    from app.api.routes.public_api import public_router
+
+    doc = service.openapi_document()
+    assert doc["openapi"] == "3.1.0"
+    assert doc["servers"][0]["url"] == "https://gerarai.es"
+    routed = {route.path for route in public_router.routes}
+    assert routed == set(doc["paths"])
+    for path, operations in doc["paths"].items():
+        if path.endswith("openapi.json"):
+            continue
+        assert operations["get"].get("x-required-scope") in service.SCOPES or path == "/api/v1/me"
+    assert doc["x-scopes"] == list(service.SCOPES)
+
+
+def test_error_estandar_y_envoltorio():
+    import json
+
+    exc = PublicApiError(429, "rate_limited", "Límite superado.",
+                         headers={"Retry-After": "12"})
+    response = service.error_response(exc, "req123")
+    body = json.loads(response.body)
+    assert response.status_code == 429
+    assert body == {"error": {"code": "rate_limited",
+                              "message": "Límite superado.",
+                              "request_id": "req123"}}
+    assert response.headers["retry-after"] == "12"
+    ok = service.ok_response({"a": 1}, "req123")
+    assert json.loads(ok.body) == {"data": {"a": 1}, "meta": {"request_id": "req123"}}
