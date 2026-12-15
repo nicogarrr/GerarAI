@@ -38,6 +38,19 @@ usuario):
   la empresa nunca es critical/high aunque traiga titular y URL
   (auditoría 2026-12-15: genéricas «críticas» inflaban la campana,
   que cambió de 40 a 59 sin hechos nuevos que lo explicaran).
+- Un hecho rutinario de empresa (seminario/webinar/congreso, campaña
+  antifraude, nombramiento, lanzamiento de producto, premio o
+  patrocinio) tampoco es critical/high: es información, no una
+  urgencia que exija revisar hoy la tesis (auditoría 2026-12-15:
+  seminarios antifraude, nombramientos y lanzamientos pintados como
+  «crítica» entre 70 crítica/alta). Solo deja de ser rutinario si el
+  mismo titular trae el hecho grave (dimisión/despido, investigación
+  o acusación contra la empresa, retraso/cancelación/retirada del
+  lanzamiento, resultados, fusión, quiebra…).
+- La identidad de empresa para dedup y para el cupo accionable ignora
+  el sufijo de bolsa (SAN y SAN.MC son la misma empresa): dos copias
+  del mismo hecho con distinto sufijo contaban dos veces en la
+  campana y ocupaban dos huecos de la lista.
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado el mismo
   día aunque cada medio enlace su copia) se pliega
@@ -146,9 +159,9 @@ _GENERIC_NEWS = re.compile(
 _MATERIAL_EVENT = re.compile(
     r"\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|"
     r"lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|"
-    r"investigat\w*|resign\w*|appoint\w*|contract|resultados|ingresos|"
+    r"investigat\w*|resign\w*|contract|resultados|ingresos|"
     r"beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|"
-    r"dimite|dimisi[oó]n|nombramiento|contrato|multa|investigaci[oó]n|"
+    r"dimite|dimisi[oó]n|contrato|multa|investigaci[oó]n|"
     r"fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|"
     r"inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|"
     r"inflaci[oó]n|aranceles|recesi[oó]n)\b",
@@ -172,6 +185,72 @@ def _generic_news(row: TriageRow) -> bool:
     ) and re.search(r"\b(?:dies|died|death|muere|fallece)\b", text, re.IGNORECASE):
         return False
     return True
+
+
+# Hecho rutinario de empresa: información, no urgencia. El productor
+# (materialidad LLM o regla de noticias) lo puntuaba como cualquier
+# titular con palabras «graves» —un seminario ANTIFRAUDE heredaba la
+# gravedad de «fraude»— y la proyección lo dejaba critical/high si
+# traía titular y URL. Aquí se capa a medium en lectura, igual que la
+# genérica, sin tocar la fila ni la regla.
+_ROUTINE_NEWS = re.compile(
+    r"\b(?:seminar|webinar|conference|congress|symposium|summit|workshop|"
+    r"seminario|congreso|jornada|jornadas|conferencia|foro|simposio|cumbre|"
+    r"anti[- ]?fraud (?:awareness|campaign|seminar|webinar|conference|week)|"
+    r"campaña antifraude|semana antifraude|"
+    r"appoint(?:s|ed|ment|ments)?|names? .{0,40} as (?:the )?(?:new )?"
+    r"(?:ceo|chief|cfo|coo|president|chair|director|head)|"
+    r"nombramiento|nombra(?:do|da|miento)?|designa(?:do|da|ción)?|"
+    r"launch(?:es|ed|ing)?|lanzamiento|lanza|presenta (?:su |el |la )?"
+    r"(?:nuevo|nueva)|unveil(?:s|ed)?|introduc(?:es|ed|ing)|"
+    r"award(?:s|ed)?|premio|galardón|sponsor(?:s|ed|ship)?|patrocin\w*|"
+    r"anniversary|aniversario|inaugur\w*)\b",
+    re.IGNORECASE,
+)
+# El mismo titular deja de ser rutinario si trae el hecho grave: la
+# dimisión que provoca el nombramiento, la investigación/acusación
+# contra la empresa (no el seminario SOBRE fraude), el retraso o la
+# retirada del lanzamiento, o un hecho financiero de primer orden.
+_ROUTINE_OVERRIDE = re.compile(
+    r"\b(?:resign\w*|dimite|dimisi[oó]n|fired|sacked|despid\w*|"
+    r"under investigation|investigation into|investigated for|"
+    r"investigada? por|acusad\w*|charged with|indicted|fraud charges?|"
+    r"lawsuit|demanda|delay(?:s|ed)?|retras\w*|cancel\w*|recall|"
+    r"retirada|banned|prohib\w*|earnings|guidance|merger|acquisition|"
+    r"takeover|bankruptcy|quiebra|fusi[oó]n|adquisici[oó]n|resultados|"
+    r"dividend|dividendo|layoffs?|multa|fine[ds]?|sanción|"
+    r"dies|died|death|muere|fallece)\b",
+    re.IGNORECASE,
+)
+
+
+def _routine_news(row: TriageRow) -> bool:
+    if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
+        return False
+    text = _evidence_headline(row)
+    if not text or not _ROUTINE_NEWS.search(text):
+        return False
+    return not _ROUTINE_OVERRIDE.search(text)
+
+
+# Sufijos de bolsa frecuentes: SAN.MC y SAN son la misma empresa a
+# efectos de hecho y de cupo. No se toca la clase de acción (BRK.B:
+# «B» no es sufijo de bolsa de esta lista).
+_EXCHANGE_SUFFIXES = frozenset({
+    "MC", "L", "DE", "PA", "AS", "MI", "SW", "VI", "BR", "LS", "IR",
+    "HE", "OL", "ST", "CO", "TO", "AX", "HK", "T", "KS", "SA", "MX",
+    "BA", "SN", "F", "BE", "MU", "SG", "DU", "HA", "PR", "WA", "AT",
+})
+
+
+def _company_key(row: TriageRow):
+    ticker = (row.ticker or "").strip().upper().lstrip("$")
+    if ticker:
+        base, dot, suffix = ticker.rpartition(".")
+        if dot and base and suffix in _EXCHANGE_SUFFIXES:
+            ticker = base
+        return ticker
+    return row.company_id or ""
 
 
 @dataclass
@@ -353,9 +432,12 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
-    if _RANK[severity] < _RANK["medium"] and (row.promotional or _generic_news(row)):
-        # Clickbait, genérica de mercado o lifestyle: visible, pero
-        # nunca encabeza la bandeja ni alimenta el badge como crítica/alta.
+    if _RANK[severity] < _RANK["medium"] and (
+        row.promotional or _generic_news(row) or _routine_news(row)
+    ):
+        # Clickbait, genérica de mercado, lifestyle o hecho rutinario
+        # (seminario, nombramiento, lanzamiento): visible, pero nunca
+        # encabeza la bandeja ni alimenta el badge como crítica/alta.
         severity = _cap(severity, "medium")
     actionable = row.status == "acknowledged" or is_open(row, now)
     age = _age(row, now)
@@ -477,7 +559,7 @@ def dedup_key(row: TriageRow) -> tuple:
     # del mismo ticker (copias por tenant/ingesta) son la misma empresa
     # a efectos de hecho; con company_id primero no deduplicaban y la
     # campana contaba el mismo aviso dos veces.
-    company = (row.ticker or "").strip().upper() or row.company_id or ""
+    company = _company_key(row)
     family = _family(row.alert_type)
     # El evento enlazado manda sobre la URL: varias reglas sobre la
     # misma noticia pueden guardar source_url distintas (agregador,
@@ -547,7 +629,7 @@ def dedup_keys(row: TriageRow) -> tuple[tuple, ...]:
     """
     if _family(row.alert_type) != "news":
         return (dedup_key(row),)
-    company = (row.ticker or "").strip().upper() or row.company_id or ""
+    company = _company_key(row)
     keys: list[tuple] = []
     if row.news_event_id is not None:
         keys.append((company, "news", row.news_event_id))
@@ -626,7 +708,7 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     for row in result:
         if row.effective_severity not in ("critical", "high") or not is_open(row, now):
             continue
-        company = (row.ticker or "").strip().upper() or row.company_id or f"row:{row.id}"
+        company = _company_key(row) or f"row:{row.id}"
         if row.effective_severity == "critical":
             if company in seen_critical:
                 row.effective_severity = "high"
