@@ -59,6 +59,32 @@ function componentLabel(
     }[component];
 }
 
+/** Pantallas que dependen de cada componente: un componente degradado
+ *  sin decir qué pantalla toca no le sirve a nadie para saber si lo
+ *  suyo funciona. Claves literales, como componentLabel. */
+function componentAffected(
+    t: ReturnType<typeof useT>,
+    component: ServiceComponent,
+): string {
+    return {
+        web: t('help.status.affected.web'),
+        engine: t('help.status.affected.engine'),
+        database: t('help.status.affected.database'),
+        schema: t('help.status.affected.schema'),
+        scheduler: t('help.status.affected.scheduler'),
+        redis: t('help.status.affected.redis'),
+        search: t('help.status.affected.search'),
+        storage: t('help.status.affected.storage'),
+        pool: t('help.status.affected.pool'),
+        queues: t('help.status.affected.queues'),
+        news: t('help.status.affected.news'),
+        notifications: t('help.status.affected.notifications'),
+        providers: t('help.status.affected.providers'),
+        embeddings: t('help.status.affected.embeddings'),
+        llm: t('help.status.affected.llm'),
+    }[component];
+}
+
 function componentStateLabel(
     t: ReturnType<typeof useT>,
     state: ComponentStatus,
@@ -207,8 +233,17 @@ export default function ServiceStatus({
                     {t('help.status.checkedAt', { when: formatWhen(initialHistory.checkedAt) })}
                 </p>
             ) : null}
-            {components && components.llm !== 'ok' ? (
-                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.llmNote')}</p>
+            {/* IA sin comprobar no es IA caída, y «el resto sigue
+                disponible» solo se dice si el resto está comprobado ok:
+                con otro componente degradado era falso. */}
+            {components && components.llm === 'unknown' ? (
+                <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.llmUnknownNote')}</p>
+            ) : components && components.llm !== 'ok' ? (
+                <p className="mt-2 text-sm leading-6 text-gray-300">
+                    {t(COMPONENT_ORDER.every((component) => component === 'llm' || components[component] === 'ok')
+                        ? 'help.status.llmNote'
+                        : 'help.status.llmNotePartial')}
+                </p>
             ) : null}
             {components && components.scheduler !== 'ok' ? (
                 <p className="mt-2 text-sm leading-6 text-gray-300">{t('help.status.schedulerNote')}</p>
@@ -235,6 +270,13 @@ export default function ServiceStatus({
                             {lastRunAt ? (
                                 <span className="block text-xs text-gray-500">
                                     {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
+                                </span>
+                            ) : null}
+                            {components && components[component] !== 'ok' ? (
+                                <span className="block text-xs text-gray-500">
+                                    {t(components[component] === 'unknown'
+                                        ? 'help.status.affectedUnknown'
+                                        : 'help.status.affectedLabel', { screens: componentAffected(t, component) })}
                                 </span>
                             ) : null}
                         </span>
