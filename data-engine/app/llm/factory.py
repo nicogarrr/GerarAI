@@ -108,8 +108,9 @@ def create_llm_provider(
     """
     settings = settings or get_settings()
     if settings.gemini_only:
-        # Orden del dueno: Gemini unico. Gana a free-only, Hy4 y BYOK del
-        # tenant para que ninguna ruta gaste cuota OpenCode Go.
+        # Modo explicito Gemini unico (LLM_PROVIDER=gemini). Gana a
+        # free-only, Hy4 y BYOK del tenant para que ninguna ruta gaste
+        # cuota OpenCode Go mientras el operador lo tenga puesto.
         if not settings.llm_enabled:
             return DisabledProvider("disabled_by_configuration")
         return _gemini_only(
@@ -227,7 +228,7 @@ def _tenant_provider(
         headers["x-opencode-session"] = settings.opencode_go_session
         if effort is None:
             # "Sin especificar" en Ajustes = el nivel por defecto del despliegue
-            # (OPENCODE_GO_REASONING_EFFORT, `high`), igual que la ruta global.
+            # (OPENCODE_GO_REASONING_EFFORT, `low`), igual que la ruta global.
             effort = settings.opencode_go_reasoning_effort
     if config.provider == "anthropic":
         try:
