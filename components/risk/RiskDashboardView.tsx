@@ -15,6 +15,7 @@ import { riskAlertText } from '@/lib/risk/alert-text';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { getRiskDashboard } from '@/lib/actions/risk.actions';
+import { portfolioScopeLabel, type PortfolioScopeDeclaration } from '@/lib/portfolio-scope';
 
 interface RiskDashboardViewProps {
     initialDashboard: DataRecord | null;
@@ -96,6 +97,7 @@ const RISK_LABEL_KEYS: Record<string, string> = {
     fx_rates: 'risk.labels.fxRates',
     valuation_dates_differ: 'risk.labels.valuationDatesDiffer',
     valuation_hold: 'risk.labels.valuationHold',
+    portfolio_scope: 'risk.labels.portfolioScope',
 };
 
 function riskStatusLabels(t: TFunction): Record<string, string> {
@@ -160,6 +162,14 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
         // Instante técnico del cálculo: la fecha visible ya va en
         // data_as_of; sin etiqueta propia salía «COMPUTED AT» en crudo.
         if (key === 'computed_at') continue;
+        // Ámbito declarado del total: enum del backend (all_tenant,
+        // account_included…) que caía al else y se pintaba en crudo como
+        // objeto. Se humaniza entero; sin valor conocido no se pinta.
+        if (key === 'portfolio_scope') {
+            const scopeText = portfolioScopeLabel(value as PortfolioScopeDeclaration, f.locale);
+            if (scopeText) display[humanizeRiskKey(t, key)] = scopeText;
+            continue;
+        }
         const label = humanizeRiskKey(t, key);
         if (key === 'total_value' || key === 'equity_value') {
             display[label] = value === null || value === undefined
