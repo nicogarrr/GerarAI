@@ -65,6 +65,7 @@
     "reasonCostUnknown": "coste heredado de una venta descubierta: {tickers}",
     "reasonAmbiguousCash": "revisión manual: fila de caja ambigua",
     "reasonMissingFx": "faltan tipos de cambio",
+    "reasonNotComputed": "no se pudo calcular con los datos de este informe; regenéralo para recalcularlo",
     "reasonJoin": " y ",
     "zeroCostDefault": "Coste 0 (regalo / spin-off): revisar",
     "onTheFlyNote": "Informe calculado al vuelo, aún no guardado",

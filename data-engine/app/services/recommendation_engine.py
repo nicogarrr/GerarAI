@@ -393,6 +393,12 @@ class Recommendation:
             "upside_pct": self.upside_pct,
             "fair_value": self.fair_value,
             "price": self.price,
+            # Fechas que la vista ya sabe pintar (precio a fecha de sesión,
+            # tesis a su fecha): se guardaban en el objeto pero to_dict no
+            # las serializaba y la fila siempre decía «sin fecha declarada».
+            # Ausente = null explícito, nunca una fecha inventada.
+            "price_as_of": self.price_as_of or None,
+            "thesis_as_of": self.thesis_as_of or None,
             "what": self.what,
             "why": self.why,
             "risks": self.risks,
