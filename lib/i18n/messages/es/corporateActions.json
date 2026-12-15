@@ -60,9 +60,7 @@
   },
   "filter": {
     "onlyMine": "Solo mi cartera",
-    "hiddenForeign": "{n} eventos de empresas sin posición ocultos",
     "emptyMine": "Sin eventos de tu cartera. Hay {n} fuera de tu cartera: desmarca «Solo mi cartera» para verlos.",
-    "hiddenForeignOne": "1 evento de una empresa sin posición oculto",
     "breakdown": "{visible} visibles · {foreign} ocultos por filtro · {historical} históricos ocultos · {total} en total",
     "showHistorical": "Mostrar histórico ya reflejado",
     "emptyHistorical": "Sin eventos accionables. Hay {n} históricos ya reflejados: marca «Mostrar histórico ya reflejado» para verlos."
