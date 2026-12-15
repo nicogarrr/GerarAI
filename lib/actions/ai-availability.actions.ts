@@ -17,5 +17,14 @@ export type AiAvailability = {
 
 export async function getAiAvailability(feature: AiFeature): Promise<AiAvailability> {
     await requireAuthenticatedUser();
-    return researchRequest<AiAvailability>(`/api/settings/llm/availability?feature=${encodeURIComponent(feature)}`, { cache: 'no-store' });
+    // Sonda de estado, no una generación: presupuesto corto (8 s) y sin
+    // reintento de timeout. Sin esto heredaba el global del motor
+    // (15 s + 1 s + reintento de 8 s = hasta 24 s) y bloqueaba páginas
+    // que solo querían declarar la pausa al entrar (p. ej. /resumenes).
+    // Reintentar tampoco ayuda: el backend no cancela el intento
+    // abortado y se apilaría una segunda sonda sobre un motor lento.
+    return researchRequest<AiAvailability>(
+        `/api/settings/llm/availability?feature=${encodeURIComponent(feature)}`,
+        { cache: 'no-store', fast: true, retryOnTimeout: false },
+    );
 }

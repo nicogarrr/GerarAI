@@ -6,7 +6,13 @@ import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { isResumenesSesionEnabled } from '@/lib/config/hoy-resumenes';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { pulsoHoy } from '@/lib/market/pulso-hoy';
-import { RESUMENES_HORARIO, resumenMomento } from '@/lib/market/resumenes-sesion';
+import {
+    RESUMENES_DISPONIBILIDAD_PLAZO_MS,
+    RESUMENES_HORARIO,
+    RESUMENES_PULSO_PLAZO_MS,
+    conPlazo,
+    resumenMomento,
+} from '@/lib/market/resumenes-sesion';
 import { changeToneClass } from '@/lib/format';
 import { PageHeader } from '@/components/ui/page-header';
 import { ResumenIA } from '@/components/markets/ResumenIA';
@@ -32,16 +38,23 @@ export default async function ResumenesPage() {
     const [t, fmt, snapshot, disponibilidad] = await Promise.all([
         getT(),
         getFormat(),
-        getLiveMarketGroup('indice').catch(() => null),
+        // Carga fría acotada: en caliente la caché fechada responde al
+        // instante; en frío no se espera a las ~40 cotizaciones (peor
+        // caso ~56 s). Vencido el plazo, vacío honesto con reintento y
+        // la carga sigue en segundo plano poblando la caché, así que
+        // reintentar ya encuentra la foto buena.
+        conPlazo(getLiveMarketGroup('indice'), RESUMENES_PULSO_PLAZO_MS, null),
         // Sonda sin gasto de cuota: si la IA está degradada/en pausa se
-        // declara al entrar, no tras pulsar «generar». Si la sonda falla
-        // (null) no se afirma nada y el botón sigue disponible.
-        getAiAvailability('analysis').catch(() => null),
+        // declara al entrar, no tras pulsar «generar». Si la sonda
+        // falla o vence su plazo (null) no se afirma nada y el botón
+        // sigue disponible; nunca bloquea la página.
+        conPlazo(getAiAvailability('analysis'), RESUMENES_DISPONIBILIDAD_PLAZO_MS, null),
     ]);
     const pausaInicial = disponibilidad && !disponibilidad.can_start
         ? { resetsAt: disponibilidad.resets_at }
         : null;
     const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
+    const fotoEnMs = pulso.actualizadoEn !== null ? pulso.actualizadoEn * 1000 : snapshot?.fetchedAt ?? null;
     const momento = resumenMomento(new Date());
     const vigente = momento.vigente ?? 'preapertura';
 
@@ -84,7 +97,18 @@ export default async function ResumenesPage() {
             <section aria-label={t('markets.resumenes.datosTitulo')} className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
                 <h2 className="text-sm font-semibold text-gray-200">{t('markets.resumenes.datosTitulo')}</h2>
                 {pulso.tono === 'sin_datos' ? (
-                    <p className="mt-3 text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
+                    <div className="mt-3">
+                        <p className="text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
+                        {/* Reintento manual acotado: si la carga fría venció
+                            su plazo, sigue en segundo plano y esta recarga
+                            ya lee la caché fechada; sin bucle automático. */}
+                        <Link
+                            href="/resumenes"
+                            className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                        >
+                            {t('common.actions.retry')}
+                        </Link>
+                    </div>
                 ) : (
                     <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-gray-200">
                         <p>
@@ -149,10 +173,13 @@ export default async function ResumenesPage() {
                                 </span>
                             </p>
                         ) : null}
-                        {pulso.actualizadoEn !== null ? (
+                        {/* Fecha siempre a la vista, también con foto stale
+                            de caché: hora del proveedor si la hay; si no,
+                            cuándo se tomó la foto (fetchedAt). */}
+                        {fotoEnMs !== null ? (
                             <p className="text-gray-400">
                                 {t('markets.hoy.actualizado', {
-                                    time: fmt.formatUserDateTime(pulso.actualizadoEn * 1000),
+                                    time: fmt.formatUserDateTime(fotoEnMs),
                                 })}
                             </p>
                         ) : null}

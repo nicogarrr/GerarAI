@@ -39,6 +39,49 @@ export function isResumenSlot(value: unknown): value is ResumenSlot {
     return value === 'preapertura' || value === 'mediodia' || value === 'cierre' || value === 'semanal';
 }
 
+/**
+ * Plazos de espera de /resumenes (carga fría): la página no puede quedar
+ * bloqueada tras el pulso ni tras la sonda de IA.
+ *
+ * - Pulso: en caliente la caché de live-quotes responde al instante
+ *   (TTL 55 s + stale-while-revalidate 600 s, con su fecha a la vista).
+ *   En frío son ~40 símbolos a Yahoo con concurrencia 6 y 8 s por
+ *   símbolo: el peor caso ronda los 56 s esperando a la última oleada.
+ *   Pasados 3 s se pinta el vacío honesto con reintento manual; la
+ *   carga NO se cancela, sigue en segundo plano y puebla la caché, así
+ *   que el reintento (o la siguiente visita) ya encuentra la foto.
+ * - Disponibilidad IA: es solo una sonda para declarar la pausa al
+ *   entrar; sin plazo heredaba el presupuesto global del motor
+ *   (15 s + reintento de timeout = hasta 24 s) bloqueando una página
+ *   cuyo contenido útil (horario + pulso) no depende de ella. A los
+ *   1,5 s se sigue sin afirmar nada, como cuando la sonda falla.
+ */
+export const RESUMENES_PULSO_PLAZO_MS = 3_000;
+export const RESUMENES_DISPONIBILIDAD_PLAZO_MS = 1_500;
+
+/**
+ * Espera `promesa` como mucho `plazoMs`; si vence el plazo o la promesa
+ * rechaza, devuelve `respaldo`. La promesa subyacente no se cancela
+ * (su resultado tardío puede poblar la caché compartida) y su rechazo
+ * tardío queda absorbido: nunca un unhandled rejection por dejar de
+ * esperar. Un plazo no positivo o no finito espera sin límite.
+ */
+export async function conPlazo<T>(promesa: Promise<T>, plazoMs: number, respaldo: T): Promise<T> {
+    const segura = promesa.catch(() => respaldo);
+    if (!Number.isFinite(plazoMs) || plazoMs <= 0) return segura;
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    try {
+        return await Promise.race([
+            segura,
+            new Promise<T>((resolve) => {
+                temporizador = setTimeout(() => resolve(respaldo), plazoMs);
+            }),
+        ]);
+    } finally {
+        if (temporizador !== undefined) clearTimeout(temporizador);
+    }
+}
+
 interface MadridAhora {
     /** 0 = domingo … 6 = sábado, en Madrid. */
     diaSemana: number;
