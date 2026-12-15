@@ -395,7 +395,7 @@ export default function ThesisMemo({
         )}
         {hideFigures ? (
           <p className="text-sm text-gray-400">
-            {t('research.memo.withheldFigures', { reason: withheldReason })}
+            {hideText ? t('research.memo.withheldFigures', { reason: withheldReason }) : t('research.thesisDoc.noFigures')}
           </p>
         ) : (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
