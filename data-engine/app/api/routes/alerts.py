@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.database import get_db
+from app.core.database import SessionLocal, get_db
 from app.core.ui_errors import ui_error
 from app.models import AlertDelivery, AlertRule, Company, NewsEvent, ResearchAlert
 from app.models.entities import InsiderFiling, InsiderTransaction
@@ -29,7 +29,20 @@ from app.schemas import (
     ResearchAlertOut,
 )
 from app.services.alert_rule_service import AlertRuleService
-from app.services.alert_triage import OPPORTUNITY_PREFIXES, SEVERITIES, is_open, triage
+from app.services.alert_triage import (
+    OPPORTUNITY_PREFIXES,
+    SEVERITIES,
+    TRIAGED_NEWS_TYPES,
+    TriageRow,
+    is_open,
+    price_rule_event,
+    triage,
+)
+from app.services.news_relevance import (
+    is_generic_market_headline,
+    is_promotional_noise,
+    nonfinancial_noise_reason,
+)
 
 logger = logging.getLogger(__name__)
 from app.services.company_resolver import resolve_company
@@ -427,12 +440,14 @@ def _source_evidence(alert, event, source_url):
     metadata = alert.metadata_ or {}
     event_metadata = (event.metadata_ or {}) if event else {}
     source_headline = event_metadata.get("source_headline")
+    if not _is_news_family(alert.alert_type):
+        # El formulario solo alimenta el triaje de noticias; buscarlo en
+        # las ~38.000 abiertas de otras familias era regex tirada.
+        return None, None, None
     form = None
     if isinstance(source_headline, str):
         match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", source_headline, re.IGNORECASE)
         form = match.group(1).upper() if match else None
-    if not _is_news_family(alert.alert_type):
-        return None, None, form
     candidates = (
         event.title if event else None,
         metadata.get("event_headline"),
@@ -476,7 +491,6 @@ def _valuation_ratio(metadata):
 
 def _triage_row(alert, company, event):
     """Evidencia de una alerta para el triaje (ver services/alert_triage)."""
-    from app.services.alert_triage import TriageRow, price_rule_event
 
     metadata = alert.metadata_ or {}
     observation = metadata.get("observation") if isinstance(metadata.get("observation"), dict) else {}
@@ -506,22 +520,20 @@ def _triage_row(alert, company, event):
         )
         if not (isinstance(headline, str) and headline.strip()) and event:
             headline = event.title
-    from app.services.news_relevance import (
-        is_generic_market_headline,
-        is_promotional_noise,
-        nonfinancial_noise_reason,
-    )
-
     # Ruido que nunca crea crítica/alta (auditoría 2026-12-15): no solo
     # clickbait — también genérica de mercado y lifestyle/suceso sin
     # señal financiera, aunque la fila traiga titular y URL. El triaje
     # aplica el mismo criterio sobre el titular; aquí se aporta además
-    # el resumen del evento enlazado.
+    # el resumen del evento enlazado. Solo se evalúa si la severidad
+    # guardada puede bajar desde critical/high: el cap a medium es un
+    # no-op para medium/low/info, y correr tres regex por cada una de
+    # las ~38.000 abiertas era parte de los 11 s de la campana.
     _headline_text = headline.strip() if isinstance(headline, str) else ""
     _summary_text = event.summary if event and isinstance(event.summary, str) else None
     return TriageRow(
         promotional=bool(
             _headline_text
+            and alert.severity in ("critical", "high")
             and (
                 is_promotional_noise(headline=_headline_text, text="")
                 or is_generic_market_headline(_headline_text)
@@ -581,7 +593,6 @@ def _alert_relations(db, alerts, companies=None, events=None):
 
 def _triage_rows(alerts, companies, events, relevance=None):
     """Descartar noticias ajenas antes de contar y paginar."""
-    from app.services.alert_triage import TRIAGED_NEWS_TYPES
 
     relevance = {} if relevance is None else relevance
     rows = []
@@ -758,7 +769,7 @@ def _compute_alert_projection(db, statement, now):
 # TODAS en Python: 11 s en vacío, 105 s bajo contención, con el único proceso
 # uvicorn al 101 % de CPU y /health/ready tardando 9,3 s. La campana sondea
 # en bucle y cada sondeo concurrente repetía el escaneo entero (stampede
-# sobre el GIL y el pool). La campana ya cachea su conteo 60 s
+# sobre el GIL y el pool). La campana ya cachea su conteo (SWR, ver abajo)
 # (_SingleFlightTTLCache), pero la bandeja prioritaria seguía pagando el
 # escaneo entero en cada carga y el recálculo de la campana no compartía
 # nada con ella. Ahora la proyección canónica «open» se calcula
@@ -767,7 +778,7 @@ def _compute_alert_projection(db, statement, now):
 #   ~54 ms medidos en prod frente a 11 s): cualquier alta/baja/ack/snooze
 #   cambia la huella y la siguiente lectura recalcula; no hay ventana en la
 #   que la campana cuente un conjunto ya distinto.
-# - TTL de 60 s solo acota lo que la huella no ve (severidad efectiva por
+# - TTL de 120 s solo acota lo que la huella no ve (severidad efectiva por
 #   edad, titular editado en la noticia enlazada).
 # - Singleflight: un hilo recalcula; el resto sirve la copia anterior
 #   (stale-while-revalidate) o, en frío sin copia, espera soltando antes su
@@ -775,7 +786,7 @@ def _compute_alert_projection(db, statement, now):
 #   convertir la espera en presión sobre el pool.
 # Solo se cachean los representantes (dataclasses planas, sin sesión); las
 # relaciones ORM de la página elegida se cargan frescas en cada lectura.
-_PROJECTION_TTL_S = 60.0
+_PROJECTION_TTL_S = 120.0
 _projection_cache: dict = {}
 _projection_locks: dict = {}
 _projection_guard = threading.Lock()
@@ -874,36 +885,128 @@ def _ordered_inbox(representatives, now, ticker):
 
 
 class _SingleFlightTTLCache:
-    """Cache TTL con un solo calculo en vuelo por clave.
+    """Cache TTL stale-while-revalidate con un solo calculo en vuelo.
 
-    /open-count proyecta y tria TODAS las alertas abiertas (51.685 en
-    produccion el 2026-12-15): cada sondeo de la campana retenia una
-    conexion del pool 50-107 s en idle-in-transaction mientras Python
-    triaba (backend al 101 % de CPU, Postgres al 0,01 %), y los
-    sondeos se apilaban (39 peticiones lentas en 20 min, 6-10
-    conexiones fuera, readiness en pool_pressure). Con singleflight
-    solo un sondeo por tenant y TTL paga la proyeccion; los demas
-    esperan SIN sacar conexion (get_db ya solto la de preflight y el
-    handler no consulta hasta ser lider) o leen el valor cacheado.
+    Diagnostico 2026-12-15 (post #9184/#9188): la campana sondea cada
+    ~60 s (n=5/300 s en logs) y el TTL era tambien 60 s, asi que casi
+    cada sondeo llegaba con la entrada vencida: el lider pagaba la
+    proyeccion entera (38.000 abiertas, 10,8-11,7 s) EN la request y
+    los demas esperaban su evento. La huella count/max/sum(id) de la
+    proyeccion cambia con cualquier alta/ack (churn constante de los
+    workers), asi que tampoco habia reutilizacion entre TTLs: 15
+    peticiones lentas en 28 min pese a singleflight+huella.
+
+    Semantica declarada ahora:
+    - Fresco 120 s (2x el sondeo): se sirve de memoria.
+    - Vencido con copia: se sirve la copia AL INSTANTE y un unico hilo
+      de fondo refresca con su propia sesion; ninguna request en
+      caliente espera al triaje. La campana puede ir por detras de la
+      bandeja (exacta al abrir, huella) como mucho TTL+refresco.
+    - Frio sin copia (arranque): singleflight bloqueante, una vez.
+    - invalidate() (accion del usuario) no borra: marca vencida y el
+      siguiente sondeo sirve la copia mientras refresca en fondo; el
+      badge converge al terminar el refresco, sin 11 s en request.
+      Una generacion por clave impide que un refresco anterior a la
+      accion marque fresco un conteo previo a ella.
+    - Fallo de refresco: se conserva la copia y se reintenta tras
+      ``retry_s``; nunca se sirve un cero inventado ni se envenena.
     """
 
-    def __init__(self, ttl_s: float = 60.0, clock=time.monotonic) -> None:
+    def __init__(self, ttl_s: float = 120.0, clock=time.monotonic,
+                 retry_s: float = 30.0, spawn=None) -> None:
         self._ttl_s = ttl_s
         self._clock = clock
+        self._retry_s = retry_s
+        self._spawn = spawn or self._spawn_thread
         self._lock = threading.Lock()
         self._entries: dict = {}
         self._inflight: dict = {}
+        self._retry_after: dict = {}
+        self._generations: dict = {}
 
-    def get_or_compute(self, key, compute):
+    @staticmethod
+    def _spawn_thread(target) -> None:
+        threading.Thread(
+            target=target, daemon=True, name="alerts-open-count-refresh",
+        ).start()
+
+    def _store(self, key, value, generation) -> None:
+        with self._lock:
+            if len(self._entries) > 64 and key not in self._entries:
+                self._entries.clear()
+            # Si hubo invalidate() durante el calculo, el valor puede ser
+            # previo a la accion: se guarda pero ya vencido, para que el
+            # siguiente sondeo dispare otro refresco en fondo.
+            fresh_until = (
+                self._clock() + self._ttl_s
+                if self._generations.get(key, 0) == generation
+                else self._clock()
+            )
+            self._entries[key] = (fresh_until, value)
+            self._retry_after.pop(key, None)
+
+    def _refresh_in_background(self, key, event, generation, refresh) -> None:
+        started = time.monotonic()
+        try:
+            value = refresh()
+        except BaseException:
+            logger.warning("open-count refresh failed; serving stale", exc_info=True)
+            with self._lock:
+                self._retry_after[key] = self._clock() + self._retry_s
+        else:
+            self._store(key, value, generation)
+            logger.info(
+                "open-count refreshed in %.2fs", time.monotonic() - started,
+            )
+        finally:
+            with self._lock:
+                if self._inflight.get(key) is event:
+                    self._inflight.pop(key, None)
+            event.set()
+
+    def get_or_compute(self, key, compute, refresh=None):
         while True:
+            pending_refresh = None
             with self._lock:
                 entry = self._entries.get(key)
                 if entry is not None and entry[0] > self._clock():
                     return entry[1]
                 event = self._inflight.get(key)
+                if entry is not None:
+                    # Stale-while-revalidate: servir ya, refrescar detras.
+                    if event is None and self._clock() >= self._retry_after.get(key, 0.0):
+                        event = threading.Event()
+                        self._inflight[key] = event
+                        generation = self._generations.get(key, 0)
+                        pending_refresh = (event, generation)
+                    stale = entry[1]
+            if pending_refresh is not None:
+                event, generation = pending_refresh
+                # Fuera del lock: el hilo refresca y vuelve a tomarlo al
+                # guardar; lanzarlo dentro lo bloquearia (o deadlock si
+                # el spawn ejecutara en linea).
+                try:
+                    self._spawn(lambda: self._refresh_in_background(
+                        key, event, generation, refresh or compute,
+                    ))
+                except BaseException:
+                    logger.warning("open-count refresh spawn failed", exc_info=True)
+                    with self._lock:
+                        if self._inflight.get(key) is event:
+                            self._inflight.pop(key, None)
+                        self._retry_after[key] = self._clock() + self._retry_s
+                    event.set()
+            if entry is not None:
+                return stale
+            with self._lock:
+                entry = self._entries.get(key)
+                if entry is not None:
+                    continue
+                event = self._inflight.get(key)
                 if event is None:
                     event = threading.Event()
                     self._inflight[key] = event
+                    generation = self._generations.get(key, 0)
                     leader = True
                 else:
                     leader = False
@@ -914,23 +1017,27 @@ class _SingleFlightTTLCache:
                 value = compute()
             except BaseException:
                 with self._lock:
-                    self._inflight.pop(key, None)
+                    if self._inflight.get(key) is event:
+                        self._inflight.pop(key, None)
                 event.set()
                 raise
+            self._store(key, value, generation)
             with self._lock:
-                if len(self._entries) > 64:
-                    self._entries.clear()
-                self._entries[key] = (self._clock() + self._ttl_s, value)
-                self._inflight.pop(key, None)
+                if self._inflight.get(key) is event:
+                    self._inflight.pop(key, None)
             event.set()
             return value
 
     def invalidate(self, key) -> None:
         with self._lock:
-            self._entries.pop(key, None)
+            self._generations[key] = self._generations.get(key, 0) + 1
+            self._retry_after.pop(key, None)
+            entry = self._entries.get(key)
+            if entry is not None:
+                self._entries[key] = (self._clock(), entry[1])
 
 
-_OPEN_COUNT_CACHE = _SingleFlightTTLCache(ttl_s=60.0)
+_OPEN_COUNT_CACHE = _SingleFlightTTLCache(ttl_s=120.0)
 
 
 @router.get("/open-count", response_model=OpenAlertsCountOut)
@@ -938,23 +1045,38 @@ def open_alerts_count(db: Session = Depends(get_db)) -> OpenAlertsCountOut:
     """Abiertas por severidad efectiva antes de paginar la bandeja.
 
     Un hecho por empresa y documento; sin operativas internas ni copias
-    resueltas. Los silencios caducados cuentan como abiertos. Cacheado
-    60 s por tenant con singleflight (ver _SingleFlightTTLCache); una
-    accion sobre una alerta invalida la entrada de su tenant.
+    resueltas. Los silencios caducados cuentan como abiertos. Mismo
+    triaje que la bandeja (badge=lista), servido stale-while-revalidate:
+    fresco 120 s, vencido se sirve la copia y se refresca en un hilo con
+    sesion propia (ver _SingleFlightTTLCache); solo el primer sondeo en
+    frio paga la proyeccion en la request.
     """
 
-    def _compute() -> OpenAlertsCountOut:
+    def _count(session) -> OpenAlertsCountOut:
         now = datetime.now(UTC)
-        statement = _visible_alerts(db, now, status="open")
-        representatives, _, _ = _alert_projection(db, statement, now, cache_scope="open")
+        statement = _visible_alerts(session, now, status="open")
+        representatives, _, _ = _alert_projection(
+            session, statement, now, cache_scope="open",
+        )
         return _open_counts(representatives, now)
 
     tenant_id = db.info.get("tenant_id")
     if tenant_id is None:
         # Sin tenant (dev/tests sin identidad) no se cachea: la clave
         # compartida mezclaria alcances distintos.
-        return _compute()
-    return _OPEN_COUNT_CACHE.get_or_compute(tenant_id, _compute)
+        return _count(db)
+
+    def _refresh() -> OpenAlertsCountOut:
+        # Sesion propia: la de la request muere al responder y una Session
+        # no es thread-safe. El alcance de tenant viaja en info, igual que
+        # lo pone get_db, asi que el triaje ve exactamente las mismas filas.
+        with SessionLocal() as session:
+            session.info["tenant_id"] = tenant_id
+            return _count(session)
+
+    return _OPEN_COUNT_CACHE.get_or_compute(
+        tenant_id, lambda: _count(db), refresh=_refresh,
+    )
 
 
 @router.get("/inbox", response_model=AlertInboxPageOut)
