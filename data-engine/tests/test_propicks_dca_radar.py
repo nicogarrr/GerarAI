@@ -285,3 +285,31 @@ def test_penny_stock_floor_excludes_sub5_and_minor_units():
     page = page_candidates(rows)
     assert [r['ticker'] for r in page['items']] == ['OKAY']
     assert page['total'] == 1
+
+
+def test_extreme_verified_fall_does_not_head_the_radar():
+    """Guardarraíl extremo: una caída verificada del 92 % se lista, pero no
+    encabeza su nivel por haber caído más que una oportunidad del 60 %."""
+    from app.services.propicks_dca_radar import page_candidates
+    rows = [
+        {'ticker': 'DESTRUIDA', 'level': 4, 'drawdown': 0.92, 'sma_gap': 0.90,
+         'price_verified': True, 'close': 8.0},
+        {'ticker': 'SANA', 'level': 4, 'drawdown': 0.60, 'sma_gap': 0.40,
+         'price_verified': True, 'close': 40.0},
+        {'ticker': 'LEVE', 'level': 4, 'drawdown': 0.10, 'sma_gap': 0.05,
+         'price_verified': True, 'close': 90.0},
+    ]
+    ordered = [row['ticker'] for row in page_candidates(rows)['items']]
+    assert ordered == ['SANA', 'LEVE', 'DESTRUIDA']
+
+
+def test_rank_depth_saturates_beyond_eighty_percent():
+    """Pasar del 80 % de caída no suma puestos: 81 % y 89 % empatan en
+    profundidad de orden y desempata el ticker, no el desplome mayor."""
+    from app.services.propicks_dca_radar import page_candidates
+    rows = [
+        {'ticker': 'ZZZ', 'level': 4, 'drawdown': 0.89, 'price_verified': True, 'close': 11.0},
+        {'ticker': 'AAA', 'level': 4, 'drawdown': 0.81, 'price_verified': True, 'close': 19.0},
+    ]
+    ordered = [row['ticker'] for row in page_candidates(rows)['items']]
+    assert ordered == ['AAA', 'ZZZ']
