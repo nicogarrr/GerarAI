@@ -27,9 +27,12 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
     const review = pending === 1
         ? t('alerts.triggered.actionableOne')
         : t('alerts.triggered.actionableCount', { count: formatNumber(pending) });
+    // Sin cifra en el botón: «Historial completo (4.661)» abrumaba antes
+    // de leer nada (auditoría 2026-12-15); el total exacto se ve en el
+    // rango de página cuando el usuario entra al historial.
     const history = priorityOnly
         ? t('alerts.triggered.showHistory')
-        : t('alerts.triggered.allCount', { count: formatNumber(total) });
+        : t('alerts.triggered.allCount');
     const size = inboxSize(page);
     const end = Math.min(offset + limit, size);
     return <>
@@ -79,12 +82,16 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                 </nav>
             ) : null}
         </div>
-        {openCount.open > 0 ? (
+        {openCount.open > 0 && pending > 0 ? (
             <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
                 {t('alerts.triggered.globalSummary', {
-                    count: formatNumber(openCount.open),
                     pending: formatNumber(pending),
-                    summary: severitySummary(openCount, (level) => t(LABELS[level]), formatNumber),
+                    // Solo el desglose accionable: contar también media/
+                    // baja/info (miles) convertía el resumen en el ruido
+                    // que la bandeja ya pliega tras el historial.
+                    summary: severitySummary(
+                        { ...openCount, medium: 0, low: 0, info: 0 },
+                        (level) => t(LABELS[level]), formatNumber),
                 })}
             </p>
         ) : null}
