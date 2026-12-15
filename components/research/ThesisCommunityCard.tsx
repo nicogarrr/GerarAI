@@ -224,23 +224,23 @@ export function ThesisCommunityCard({
               {t('ui.thesisCommunity.voteCount', { count: voteState.vote_count, holders: voteState.holder_vote_count })}
             </p>
           </div>
-          <p className="mt-1 text-xs text-gray-500">{t('ui.thesisCommunity.votesLabel')}</p>
+          <p className="mt-1 text-sm text-gray-500">{t('ui.thesisCommunity.votesLabel')}</p>
           {voteState.few_votes ? (
-            <p className="mt-1 text-xs text-gray-400/90" data-testid="thesis-vote-few">{t('ui.thesisCommunity.fewVotes')}</p>
+            <p className="mt-1 text-sm text-gray-400/90" data-testid="thesis-vote-few">{t('ui.thesisCommunity.fewVotes')}</p>
           ) : null}
         </div>
       ) : null}
 
       {validComments ? (
         <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-comments">
-          <p className="text-xs text-gray-500">{t('ui.thesisCommunity.commentsLabel')}</p>
+          <p className="text-sm text-gray-500">{t('ui.thesisCommunity.commentsLabel')}</p>
           {items.length === 0 ? (
             <p className="mt-2 text-sm text-gray-400" data-testid="thesis-comments-empty">{t('ui.thesisCommunity.empty')}</p>
           ) : (
             <ul className="mt-2 space-y-3" data-testid="thesis-comment-list">
               {items.map((item) => (
                 <li key={item.id} className="rounded-lg border border-gray-800/70 p-3" data-testid={`thesis-comment-${item.id}`}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-xs text-gray-500">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm text-gray-500">
                     <span className="font-medium text-gray-400">{item.author}</span>
                     <span>
                       {fmt.formatMarketDate(item.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' })}
@@ -249,7 +249,7 @@ export function ThesisCommunityCard({
                   </div>
                   <p className="mt-1 whitespace-pre-line text-sm text-gray-200">{item.body}</p>
                   {item.mine && item.status === 'hidden' ? (
-                    <p className="mt-1 text-xs text-gray-400/90" data-testid="thesis-comment-hidden">{t('ui.thesisCommunity.hiddenMine')}</p>
+                    <p className="mt-1 text-sm text-gray-400/90" data-testid="thesis-comment-hidden">{t('ui.thesisCommunity.hiddenMine')}</p>
                   ) : null}
                   {item.mine ? (
                     <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -260,7 +260,7 @@ export function ThesisCommunityCard({
                       ) : null}
                       {confirmingDelete ? (
                         <>
-                          <span className="text-xs text-gray-400">{t('ui.thesisCommunity.deleteConfirm')}</span>
+                          <span className="text-sm text-gray-400">{t('ui.thesisCommunity.deleteConfirm')}</span>
                           <button
                             type="button"
                             disabled={pending}
@@ -304,10 +304,10 @@ export function ThesisCommunityCard({
                       )}
                     </div>
                   ) : reportedIds.includes(item.id) ? (
-                    <p className="mt-2 text-xs text-gray-500" data-testid={`thesis-comment-reported-${item.id}`}>{t('ui.thesisCommunity.reported')}</p>
+                    <p className="mt-2 text-sm text-gray-500" data-testid={`thesis-comment-reported-${item.id}`}>{t('ui.thesisCommunity.reported')}</p>
                   ) : reportingId === item.id ? (
                     <div className="mt-2" data-testid={`thesis-comment-report-reasons-${item.id}`}>
-                      <p className="text-xs text-gray-400">{t('ui.thesisCommunity.reportQuestion')}</p>
+                      <p className="text-sm text-gray-400">{t('ui.thesisCommunity.reportQuestion')}</p>
                       <div className="mt-1 flex flex-wrap gap-2">
                         {REASONS.map((reason) => (
                           <button
@@ -401,7 +401,7 @@ export function ThesisCommunityCard({
                 className="mt-2 w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
                 data-testid="thesis-username-input"
               />
-              <p className="mt-1 text-xs text-gray-500" data-testid="thesis-username-hint">{t('auth.signUp.usernameHint')}</p>
+              <p className="mt-1 text-sm text-gray-500" data-testid="thesis-username-hint">{t('auth.signUp.usernameHint')}</p>
               <div className="mt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -437,7 +437,7 @@ export function ThesisCommunityCard({
               className="w-full rounded-lg border border-gray-700 bg-transparent p-3 text-base text-gray-100 placeholder:text-gray-500 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
             />
             <div className="mt-1 flex items-center justify-between gap-3">
-              <p className="text-xs text-gray-500">
+              <p className="text-sm text-gray-500">
                 {t('ui.thesisCommunity.onlyHolders')}
                 <span className="ml-2 tabular-nums" data-testid="thesis-comment-counter">{draft.trim().length}/{MAX_LEN}</span>
               </p>

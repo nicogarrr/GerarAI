@@ -166,7 +166,7 @@ export function ThesisSocialPanel({
       </div>
 
       <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-collections">
-        <p className="text-xs text-gray-500">{t('ui.thesisSocial.collections')}</p>
+        <p className="text-sm text-gray-400">{t('ui.thesisSocial.collections')}</p>
         {collections.length === 0 ? (
           <p className="mt-2 text-sm text-gray-400">{t('ui.thesisSocial.noCollections')}</p>
         ) : (
@@ -181,7 +181,7 @@ export function ThesisSocialPanel({
                   : `${t('ui.thesisSocial.saveTo')} ${collection.name}`}
                 disabled={pending}
                 onClick={() => toggleCollection(collection.id, collection.contains)}
-                className={`${CHIP} ${collection.contains ? CHIP_ON : CHIP_OFF}`}
+                className={`${CHIP} max-w-full [overflow-wrap:anywhere] ${collection.contains ? CHIP_ON : CHIP_OFF}`}
                 data-testid={`thesis-social-collection-${collection.id}`}
               >
                 {collection.contains
@@ -231,7 +231,7 @@ export function ThesisSocialPanel({
       </div>
 
       <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-proposals">
-        <p className="flex items-center gap-2 text-xs text-gray-500">
+        <p className="flex items-center gap-2 text-sm text-gray-400">
           <Lightbulb aria-hidden="true" className="h-4 w-4" />
           {t('ui.thesisSocial.proposals')}
         </p>
@@ -239,15 +239,15 @@ export function ThesisSocialPanel({
           <ul className="mt-2 space-y-3">
             {proposals.map((proposal) => (
               <li key={proposal.id} className="rounded-lg border border-gray-800/70 p-3" data-testid={`thesis-proposal-${proposal.id}`}>
-                <p className="text-sm font-medium text-gray-100">
+                <p className="text-sm font-medium text-gray-100 [overflow-wrap:anywhere]">
                   {proposal.title}
-                  <span className="ml-2 text-xs text-gray-400">
+                  <span className="ml-2 text-sm text-gray-400">
                     {statusLabel(proposal.status)} · {proposal.author}
                   </span>
                 </p>
-                <p className="mt-1 whitespace-pre-line text-sm text-gray-300">{proposal.body}</p>
+                <p className="mt-1 whitespace-pre-line text-sm text-gray-300 [overflow-wrap:anywhere]">{proposal.body}</p>
                 {proposal.decision_note ? (
-                  <p className="mt-1 text-xs text-gray-500">{proposal.decision_note}</p>
+                  <p className="mt-1 text-sm text-gray-400">{proposal.decision_note}</p>
                 ) : null}
                 {proposal.can_decide && proposal.status === 'pending' ? (
                   <div className="mt-2 flex flex-wrap gap-2">
@@ -312,20 +312,20 @@ export function ThesisSocialPanel({
 
       {state.history.length > 0 ? (
         <div className="mt-4 border-t border-gray-800 pt-3" data-testid="thesis-social-history">
-          <p className="flex items-center gap-2 text-xs text-gray-500">
+          <p className="flex items-center gap-2 text-sm text-gray-400">
             <History aria-hidden="true" className="h-4 w-4" />
             {t('ui.thesisSocial.history')}
           </p>
           <ul className="mt-2 space-y-1">
             {state.history.map((row) => (
-              <li key={row.thesis_version_id} className="flex flex-wrap items-baseline gap-x-2 text-sm text-gray-300">
+              <li key={row.thesis_version_id} className="flex flex-wrap items-baseline gap-x-2 text-sm text-gray-300 [overflow-wrap:anywhere]">
                 <span>
                   {t('ui.thesisSocial.historyRow', {
                     version: row.version, votes: row.votes, comments: row.comments,
                     forks: row.forks, proposals: row.proposals,
                   })}
                 </span>
-                <span className="text-xs text-gray-500">
+                <span className="text-sm text-gray-400">
                   {fmt.formatMarketDate(row.created_at, { day: '2-digit', month: '2-digit', year: 'numeric' })}
                   {row.current ? ` · ${t('ui.thesisSocial.current')}` : ''}
                 </span>

@@ -1029,6 +1029,12 @@ def toggle_like(db: Session, publication_id: int) -> dict[str, Any]:
         db.delete(row)
         db.commit()
         liked = False
+    elif _is_owner(pub, tenant_id, user_id):
+        # El contador de likes es señal de otros lectores: el autor no
+        # puede inflar el de su propia tesis (un like propio antiguo sí
+        # se puede retirar por la rama de arriba).
+        raise CommunityThesisError(
+            422, "No puedes dar me gusta a tu propia tesis.")
     else:
         db.add(CommunityThesisLike(
             user_id=user_id, author_username=username, publication_id=pub.id))
