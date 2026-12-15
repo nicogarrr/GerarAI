@@ -97,3 +97,13 @@ it('un rechazo no finge una suscripción ni impide repetirla', async () => {
   expect(subscribe).toHaveAttribute('aria-pressed', 'false');
   expect(subscribe).toBeEnabled();
 });
+
+
+it('el enlace de notificación siempre se distingue, incluso sin hover ni color', () => {
+  render(<ThesisSocialInbox overview={{ ...overview, notifications: [
+    { id: 1, kind: 'author_forum_post', title: 'Nuevo comentario en NVDA', body: '', ticker: 'NVDA', thesis_version_id: null, read: true, created_at: '2026-12-15T10:30:00Z' },
+  ] }} />);
+  const link = screen.getByRole('link', { name: 'Nuevo comentario en NVDA' });
+  expect(link).toHaveAttribute('href', '/research/NVDA/foro');
+  expect(link).toHaveClass('min-h-11', 'underline', 'text-teal-300');
+});
