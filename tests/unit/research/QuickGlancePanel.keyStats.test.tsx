@@ -51,7 +51,9 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.getByText('Con los cierres diarios guardados')).toBeVisible();
         expect(screen.getByText('Beta')).toBeVisible();
         // La jerga lleva explicación en lenguaje llano (glosario, enfocable).
-        expect(screen.getByText('Beta').closest('[tabindex]')).not.toBeNull();
+        // El disparador es un <button> real desde A24-2 (antes span con tabindex:
+        // no recibía foco fiable al tocar en móvil); button ya es enfocable.
+        expect(screen.getByText('Beta').closest('button')).not.toBeNull();
         expect(screen.getByText('1,23')).toBeVisible();
         // Filas informativas: no enlazan a ninguna sección.
         expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
@@ -119,7 +121,8 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         }));
         expect(screen.getByText('Capitalización')).toBeVisible();
         for (const jerga of ['Capitalización', 'PER (TTM)', 'BPA (TTM)', 'Rentabilidad por dividendo']) {
-            expect(screen.getByText(jerga).closest('[tabindex]'), jerga).not.toBeNull();
+            // Mismo motivo que arriba: glosario con disparador <button> (A24-2).
+            expect(screen.getByText(jerga).closest('button'), jerga).not.toBeNull();
         }
         expect(screen.getByText('PER (TTM)')).toBeVisible();
         expect(screen.getByText('10,0x')).toBeVisible();
@@ -128,7 +131,9 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.queryByText('39,4x')).toBeNull();
         expect(screen.getByText('BPA (TTM)')).toBeVisible();
         // El BPA lleva cierre y procedencia como en el panel TTM (A15-6).
-        expect(screen.getByText('Cierre 30 sept 2026 · OFICIAL')).toBeVisible();
+        // La etiqueta visible es la llana «oficial» (research.ttm.provOfficial);
+        // el valor upstream sigue siendo OFICIAL.
+        expect(screen.getByText('Cierre 30 sept 2026 · oficial')).toBeVisible();
         expect(screen.getByText('Rentabilidad por dividendo')).toBeVisible();
         expect(screen.getByText(/0,44\s*%/)).toBeVisible();
         // Payout canónico DPS/BPA TTM = 0,44/10 = 4,4 %; el provider_payout_ratio
@@ -258,13 +263,14 @@ describe('QuickGlancePanel: filas opcionales sin relleno', () => {
 });
 
 describe('QuickGlancePanel · BPA inferido (A15-6)', () => {
-    it('marca el BPA INFERIDO en su fila y en la nota del PER', async () => {
+    it('marca el BPA estimado (provenance INFERIDO) en su fila y en la nota del PER', async () => {
         const inferred: ResearchTtm = {
             ...ttm,
             metrics: [{ ...ttm.metrics[0], provenance: 'INFERIDO' }],
         };
         render(await QuickGlancePanel({ ...base, ttm: inferred, livePrice: 100, liveCurrency: 'USD', keyStats: stats() }));
-        expect(screen.getByText('Cierre 30 sept 2026 · INFERIDO')).toBeVisible();
+        // La UI marca «estimado» en llano; el valor upstream sigue siendo INFERIDO.
+        expect(screen.getByText('Cierre 30 sept 2026 · estimado')).toBeVisible();
         expect(screen.getByText('Cotización de la ficha / BPA TTM · cierre 30 sept 2026 · BPA estimado')).toBeVisible();
     });
 });
