@@ -1,0 +1,191 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { Bell, Bookmark, Trash2 } from 'lucide-react';
+import { useFormat, useT } from '@/lib/i18n/client';
+import {
+  deleteThesisCollection,
+  markThesisNotificationsRead,
+  type ThesisCollection,
+  type ThesisSocialOverview,
+} from '@/lib/actions/thesis-social.actions';
+
+/**
+ * Bandeja social de tesis en Comunidad: notificaciones de actualizaciones
+ * y autores seguidos, mis colecciones, colecciones publicas y tesis que
+ * sigo. Sin datos del backend no se pinta nada: el hub no cae por esto.
+ */
+export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview | null }) {
+  const t = useT();
+  const fmt = useFormat();
+  const [notifications, setNotifications] = useState(overview?.notifications ?? []);
+  const [unread, setUnread] = useState(overview?.unread ?? 0);
+  const [collections, setCollections] = useState<ThesisCollection[]>(overview?.collections ?? []);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!overview || !Array.isArray(overview.notifications) || !Array.isArray(overview.collections)) {
+    return null;
+  }
+
+  const markRead = async () => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    const result = await markThesisNotificationsRead();
+    if (result.ok) {
+      setNotifications((prev) => prev.map((row) => ({ ...row, read: true })));
+      setUnread(0);
+    } else {
+      setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
+    }
+    setPending(false);
+  };
+
+  const removeCollection = async (id: number) => {
+    if (pending) return;
+    setPending(true);
+    setError(null);
+    const result = await deleteThesisCollection(id);
+    if (result.ok) {
+      setCollections((prev) => prev.filter((row) => row.id !== id));
+    } else {
+      setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
+    }
+    setPending(false);
+  };
+
+  const collectionCard = (collection: ThesisCollection) => (
+    <li key={collection.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-collection-${collection.id}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <p className="flex items-center gap-2 text-base font-semibold text-gray-100">
+          <Bookmark aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+          {collection.name}
+        </p>
+        {collection.mine ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={() => removeCollection(collection.id)}
+            aria-label={t('ui.thesisSocial.deleteCollection')}
+            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-500 hover:text-red-300 disabled:opacity-50"
+            data-testid={`thesis-collection-delete-${collection.id}`}
+          >
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+          </button>
+        ) : collection.author ? (
+          <span className="text-xs text-gray-500">{t('ui.thesisSocial.byAuthor', { name: collection.author })}</span>
+        ) : null}
+      </div>
+      {collection.description ? (
+        <p className="mt-1 text-sm text-gray-400">{collection.description}</p>
+      ) : null}
+      {collection.items.length === 0 ? (
+        <p className="mt-2 text-sm text-gray-500">{t('ui.thesisSocial.emptyCollection')}</p>
+      ) : (
+        <div className="mt-2 flex flex-wrap gap-2">
+          {collection.items.map((item) => (
+            <Link
+              key={item.company_id}
+              href={`/research/${encodeURIComponent(item.ticker)}/tesis`}
+              prefetch={false}
+              aria-label={t('ui.thesisSocial.openThesis', { ticker: item.ticker })}
+              className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:border-teal-500/40 hover:text-teal-200"
+            >
+              {item.ticker} · v{item.saved_version}
+            </Link>
+          ))}
+        </div>
+      )}
+    </li>
+  );
+
+  return (
+    <section aria-labelledby="thesis-social-inbox-title" data-testid="thesis-social-inbox">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="thesis-social-inbox-title" className="flex items-center gap-2 text-base font-semibold text-gray-100">
+          <Bell aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
+          {t('ui.thesisSocial.notifications')}
+          {unread > 0 ? (
+            <span className="text-sm font-medium text-teal-300">
+              {t('ui.thesisSocial.unread', { count: unread })}
+            </span>
+          ) : null}
+        </h2>
+        {unread > 0 ? (
+          <button
+            type="button"
+            disabled={pending}
+            onClick={markRead}
+            className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:border-gray-500 disabled:opacity-50"
+            data-testid="thesis-notifications-mark-read"
+          >
+            {t('ui.thesisSocial.markRead')}
+          </button>
+        ) : null}
+      </div>
+      {error ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
+      {notifications.length === 0 ? (
+        <p className="mt-3 text-sm text-gray-400">{t('ui.thesisSocial.noNotifications')}</p>
+      ) : (
+        <ul className="mt-3 flex flex-col gap-3">
+          {notifications.map((notification) => (
+            <li key={notification.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-notification-${notification.id}`}>
+              <p className={`text-sm ${notification.read ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
+                {notification.ticker ? (
+                  <Link
+                    href={`/research/${encodeURIComponent(notification.ticker)}/tesis`}
+                    prefetch={false}
+                    className="hover:text-teal-200"
+                  >
+                    {notification.title}
+                  </Link>
+                ) : notification.title}
+                <span className="ml-2 text-xs text-gray-500">
+                  {fmt.formatUserDateTime(notification.created_at)}
+                </span>
+              </p>
+              {notification.body ? (
+                <p className="mt-1 line-clamp-3 text-sm leading-6 text-gray-400">{notification.body}</p>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {overview.subscriptions.length > 0 ? (
+        <>
+          <h3 className="mt-5 text-base font-semibold text-gray-100">{t('ui.thesisSocial.followedTheses')}</h3>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {overview.subscriptions.map((subscription) => (
+              <Link
+                key={subscription.company_id}
+                href={`/research/${encodeURIComponent(subscription.ticker)}/tesis`}
+                prefetch={false}
+                aria-label={t('ui.thesisSocial.openThesis', { ticker: subscription.ticker })}
+                className="inline-flex min-h-11 items-center rounded-lg border border-teal-600 bg-teal-950/40 px-3 text-sm font-medium text-teal-200 hover:border-teal-400"
+              >
+                {subscription.ticker} · v{subscription.baseline_version}
+              </Link>
+            ))}
+          </div>
+        </>
+      ) : null}
+
+      {collections.length > 0 ? (
+        <>
+          <h3 className="mt-5 text-base font-semibold text-gray-100">{t('ui.thesisSocial.myCollections')}</h3>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">{collections.map(collectionCard)}</ul>
+        </>
+      ) : null}
+
+      {overview.public_collections.length > 0 ? (
+        <>
+          <h3 className="mt-5 text-base font-semibold text-gray-100">{t('ui.thesisSocial.publicCollections')}</h3>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">{overview.public_collections.map(collectionCard)}</ul>
+        </>
+      ) : null}
+    </section>
+  );
+}
