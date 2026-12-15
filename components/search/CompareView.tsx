@@ -167,7 +167,10 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
             case "health": {
                 const p = summary?.health.piotroski;
                 if (!p) return noData;
-                return p.score == null ? `${p.evaluated}/9` : `${p.score}/9`;
+                // Mismo formato X/9 que la ficha: sin nota no se pinta el recuento
+                // de evaluados como si fuera la nota, y con nota parcial se
+                // declara cuántos criterios se evaluaron.
+                return p.score == null ? `— (${p.evaluated}/9)` : p.partial ? `${p.score}/9 · ${p.evaluated}/9` : `${p.score}/9`;
             }
             case "reverseDcf": {
                 const r = summary?.reverse_dcf;
