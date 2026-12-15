@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from qdrant_client import QdrantClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -56,7 +57,7 @@ def db():
     engine = create_engine("sqlite:///:memory:")
     Base.metadata.create_all(engine)
     session = Session(engine)
-    session.info["tenant_id"] = 1
+    session.info.update(tenant_id=1, user_id="test-reader")
     yield session
     session.close()
 
@@ -361,11 +362,16 @@ def _client(db, monkeypatch, tmp_path: Path, *, translation: bool = True):
         _env_file=None,
         knowledge_rag_enabled=True,
         knowledge_rag_inbox_dir=tmp_path,
+        knowledge_rag_query_operator_token=SecretStr("q" * 32),
         knowledge_rag_min_free_gb=0.0,
         knowledge_rag_query_translation=translation,
     )
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr("app.services.knowledge_rag.runtime.get_settings", lambda: settings)
+    # These are routing tests. Do not initialize a remote client or load models.
+    monkeypatch.setattr(route_module.runtime, "make_store", lambda _: object())
+    monkeypatch.setattr(route_module.runtime, "make_embedder", lambda _: object())
+    monkeypatch.setattr(route_module.runtime, "make_postprocessors", lambda *_: [])
     captured: dict = {}
 
     def fake_search(query, **kwargs):
@@ -380,7 +386,7 @@ def _client(db, monkeypatch, tmp_path: Path, *, translation: bool = True):
         yield db
 
     app.dependency_overrides[get_db] = _override
-    return TestClient(app), captured
+    return TestClient(app, headers={"X-Knowledge-Query-Token": "q" * 32}), captured
 
 
 def test_route_searches_with_translation_variant(db, monkeypatch, tmp_path) -> None:

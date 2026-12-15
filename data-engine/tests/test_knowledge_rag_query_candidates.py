@@ -7,10 +7,12 @@ de pasar el setting o si el default baja de 100.
 """
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -26,7 +28,7 @@ def db():
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     session = Session(engine)
-    session.info["tenant_id"] = 1
+    session.info.update(tenant_id=1, user_id="test-reader")
     yield session
     session.close()
 
@@ -44,6 +46,8 @@ def _client(
     settings = Settings(
         _env_file=None,
         knowledge_rag_enabled=True,
+        knowledge_rag_query_operator_token=SecretStr("q" * 32),
+        knowledge_rag_query_translation=False,
         knowledge_rag_inbox_dir=tmp_path,
         knowledge_rag_min_free_gb=0.0,
         knowledge_rag_candidates=candidates,
@@ -75,7 +79,25 @@ def _client(
         yield db
 
     app.dependency_overrides[get_db] = _override
-    return TestClient(app), captured
+    return TestClient(app, headers={"X-Knowledge-Query-Token": "q" * 32}), captured
+
+
+@pytest.mark.parametrize(
+    "configured,supplied,principal",
+    [("", "", "reader"), ("q" * 31, "q" * 31, "reader"), ("q" * 32, "", "reader"),
+     ("q" * 32, "i" * 32, "reader"), ("i" * 32, "i" * 32, "reader"), ("q" * 32, "q" * 32, None)],
+)
+def test_direct_query_requires_its_own_operator_credential(configured, supplied, principal):
+    settings = Settings(
+        _env_file=None, knowledge_rag_query_operator_token=SecretStr(configured),
+        knowledge_rag_ingest_operator_token=SecretStr("i" * 32),
+    )
+    db = SimpleNamespace(info={"tenant_id": 1, "user_id": principal})
+    request = SimpleNamespace(headers={"X-Knowledge-Query-Token": supplied})
+    with pytest.raises(HTTPException) as exc:
+        route_module._require_query_operator(db, request, settings)
+    assert exc.value.status_code == 403
+    assert exc.value.detail == "Consulta técnica reservada a operación"
 
 
 def test_route_passes_configured_candidates(db, monkeypatch, tmp_path) -> None:
@@ -84,6 +106,7 @@ def test_route_passes_configured_candidates(db, monkeypatch, tmp_path) -> None:
     assert res.status_code == 200
     assert res.json()["abstain"] is True
     assert captured["candidates"] == 77
+    assert captured["tenant_id"] == 1
 
 
 def test_default_candidates_is_100() -> None:

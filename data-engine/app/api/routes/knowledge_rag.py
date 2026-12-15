@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.database import SessionLocal, get_db
 from app.models.knowledge_rag import KnowledgeRagSource
 from app.services.knowledge_rag import query_translation, runtime
@@ -213,10 +213,28 @@ def _dispatch(db: Session, source: KnowledgeRagSource) -> KnowledgeRagSource:
     return refreshed if refreshed is not None else source
 
 
-@router.post("/query")
-async def query(payload: QueryRequest, db: Session = Depends(get_db)) -> dict:
-    settings = _enabled()
+def _require_query_operator(db: Session, request: Request, settings: Settings) -> int:
+    """A signed tenant session alone does not grant direct access to raw passages."""
     tenant_id = _require_tenant_id(db)
+    user_id = db.info.get("user_id")
+    token = settings.knowledge_rag_query_operator_token.get_secret_value()
+    ingest = settings.knowledge_rag_ingest_operator_token.get_secret_value()
+    supplied = request.headers.get("X-Knowledge-Query-Token", "")
+    if (
+        not isinstance(user_id, str)
+        or not user_id.strip()
+        or len(token.strip()) < 32
+        or hmac.compare_digest(token.encode(), ingest.encode())
+        or not hmac.compare_digest(token.encode(), supplied.encode())
+    ):
+        raise HTTPException(status_code=403, detail="Consulta técnica reservada a operación")
+    return tenant_id
+
+
+@router.post("/query")
+async def query(payload: QueryRequest, request: Request, db: Session = Depends(get_db)) -> dict:
+    settings = _enabled()
+    tenant_id = _require_query_operator(db, request, settings)
     tenant_info = dict(db.info)
     worker_bind = db.get_bind()
     db.rollback()  # libera la conexion (lookup de tenant de get_db) antes de embeddings/Qdrant
