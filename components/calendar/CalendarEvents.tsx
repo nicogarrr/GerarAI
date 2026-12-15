@@ -150,7 +150,7 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                     {groups.map(([day, events]) => (
                         <li key={day} className="rounded-lg border border-gray-800 bg-surface-1 p-3">
                             <h2 className="text-sm font-semibold text-gray-200 first-letter:uppercase">
-                                {f.formatMarketDate(day, { weekday: 'long', day: 'numeric', month: 'long' })}
+                                {f.formatMarketDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
                             </h2>
                             <ul className="mt-2 flex flex-col gap-2">
                                 {events.map((event, index) => {
