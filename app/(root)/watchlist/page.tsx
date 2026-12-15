@@ -27,7 +27,7 @@ import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
-import { contextualTags, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { contextualTags, extremeRatioSide, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
@@ -1102,18 +1102,26 @@ export default async function WatchlistPage({
                                             // sin un «≤ -100 %» que se lee como dato roto.
                                             const showMargin = bounded !== null && !bounded.capped;
                                             const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
-                                            const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
+                                            // Extremo fuera de banda: titular capado (>5x / <0,2x),
+                                            // nunca el valor preciso en negrita como si fuera fiable;
+                                            // el bruto del motor va en el detalle (title + sr-only).
+                                            const extremeSide = reading.sanity === 'extreme' ? extremeRatioSide(reading.ratio) : null;
+                                            const sanityText = extremeSide ? t('watchlist.page.fairValue.extreme')
                                                 : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
                                             const sourceText = reading.stale
                                                 ? t('watchlist.page.fairValue.stale')
                                                 : reading.kind === 'indicative' || reading.sanity === 'extreme'
                                                 ? t('watchlist.page.fairValue.indicative')
                                                 : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
-                                            const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
+                                            const extremeDetail = extremeSide && reading.value !== null && ratioText
+                                                ? `${formatPriceCell(reading.value, reading.currency)} · ${ratioText}× · ${t('watchlist.page.fairValue.extreme')}` : null;
+                                            const detail = [extremeDetail, reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
                                             return <TableCell data-testid="watchlist-fair-value" className="block font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
                                                 {reading.value === null ? emptyCell(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
-                                                    <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>
+                                                    {extremeSide ? <span data-testid="watchlist-fair-value-capped" className="font-semibold text-amber-300">{extremeSide === 'above' ? `>${formatNumber(5, { maximumFractionDigits: 0 })}×` : `<${formatNumber(0.2, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}×`}</span>
+                                                        : <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>}
+                                                    {extremeDetail ? <span className="sr-only">{extremeDetail}</span> : null}
                                                     {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-amber-400/50 text-amber-300'}`}>{sanityText}</span> : null}
                                                     <span className="block font-sans text-sm text-gray-400">
                                                         {showMargin && bounded ? <span className={bounded.value > 0 ? 'text-good' : bounded.value < 0 ? 'text-bad' : undefined}>{formatPercent(bounded.value, { digits: 1, signDisplay: 'always' })}</span> : null}
