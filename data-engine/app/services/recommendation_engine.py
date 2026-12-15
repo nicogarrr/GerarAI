@@ -79,16 +79,33 @@ Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md`
 
 Confianza (0–1): fracción de los 10 bloques de datos presentes, con tope
 0,6 si el valor justo está desactualizado (``stale``) y 0,5 si no es
-publicable. Sin valor justo no hay recomendación: el veredicto es
+publicable. La discrepancia entre modelos también topa: si la cifra
+canónica cae fuera de su propio rango de escenarios (la misma
+discrepancia que la ficha declara en ``model-coherence``), tope 0,5 y
+veredicto máximo ``vigilar``; un rango muy ancho (>100 % de la cifra),
+avisos del modelo o inputs estimados topan a 0,6. Antes la lectura
+canónica traía ``scenario_range``/``warnings``/``estimated_inputs`` y el
+motor los descartaba: NVDA podía salir «estudiar» con confianza alta
+mientras la ficha declaraba los modelos incoherentes. Sin valor justo no hay recomendación: el veredicto es
 ``sin_base`` y la puntuación es ``None``. El bloque «tesis publicada» solo
 cuenta si la tesis está publicada (un borrador no es una tesis publicada).
 
 Veredictos (acciones de investigación, nunca órdenes):
 
-* ``estudiar``: puntuación >= 65, confianza >= 0,5 y upside >= 15 %, con un
-  valor justo vigente, publicable y dentro de la banda de plausibilidad.
-  Si el valor justo está desactualizado, no es publicable o cae fuera de
-  banda, el tope es ``vigilar`` y la recomendación lo avisa.
+* ``estudiar``: puntuación >= 50, corroboración >= 15 puntos fuera del
+  bloque de valoración, confianza >= 0,5 y upside >= 15 %, con un valor
+  justo vigente, publicable, dentro de la banda de plausibilidad y sin
+  discrepancia con su rango de escenarios. El umbral anterior (65)
+  suponía los 10 bloques cableados, pero analistas (10) e institucional
+  (5) no lo están en el adaptador y cartera (5) solo suma si se tiene:
+  el techo real de una watchlist era 80 y un caso corroborado típico
+  (valoración 26-30 + tesis 10 + noticias/catalizadores) quedaba en
+  50-60, así que salían 0 para estudiar pese a potenciales altos. La
+  corroboración impide que la valoración sola (máx. 35) más presencia
+  suelta baste: hacen falta señales de otros bloques.
+  Si el valor justo está desactualizado, no es publicable, cae fuera de
+  banda o discrepa de su rango, el tope es ``vigilar`` y la
+  recomendación lo avisa.
 * ``vigilar``: puntuación >= 40.
 * ``no_prioritaria``: resto.
 * ``sin_base``: sin valor justo (``SIN_DATOS``).
@@ -149,7 +166,7 @@ BLOCK_LABELS_ES = {
 
 #: Versión de pesos/reglas del motor. La foto diaria la congela: si cambian
 #: los pesos, se sube la versión y la validación histórica no mezcla épocas.
-ENGINE_VERSION = "rec-v2"
+ENGINE_VERSION = "rec-v3"
 
 VERDICTS = ("estudiar", "vigilar", "no_prioritaria", "sin_base")
 
@@ -476,6 +493,59 @@ def _count_points(n: int) -> int:
     return _COUNT_POINTS[min(max(n, 0), len(_COUNT_POINTS) - 1)]
 
 
+#: Umbrales de «estudiar» (rec-v3, ver cabecera): puntuación total y
+#: corroboración mínima fuera de valoración. Espejo en
+#: ``lib/research/recommendations.ts`` (STUDY_SCORE_MIN /
+#: STUDY_CORROBORATION_MIN); si cambian aquí, cambian allí y en el embudo.
+STUDY_SCORE_MIN = 50
+STUDY_CORROBORATION_MIN = 15
+
+#: Rango de escenarios «muy ancho»: (alto-bajo) supera la propia cifra.
+#: Mismo umbral que ``WIDE_RANGE_PCT`` de ``lib/research/model-coherence.ts``.
+WIDE_RANGE_RATIO = 1.0
+
+
+def _model_coherence(fair: dict[str, Any] | None) -> dict[str, Any]:
+    """Discrepancia entre la cifra canónica y su rango de escenarios.
+
+    La lectura de ``fair_value_service`` ya trae ``scenario_range``,
+    ``warnings`` y ``estimated_inputs``; el motor los descartaba y la
+    recomendación no bajaba confianza aunque la ficha declarara los
+    modelos incoherentes. Aquí se valida el rango (extremos finitos,
+    positivos y ordenados) y se declara, no se promedia ni se corrige
+    la cifra: manda la canónica, con la discrepancia a la vista.
+    """
+    out: dict[str, Any] = {
+        "scenario_range": None,
+        "discrepancy": False,
+        "wide_range": False,
+        "warnings": [],
+        "estimated_inputs": [],
+    }
+    if not isinstance(fair, dict):
+        return out
+    for key in ("warnings", "estimated_inputs"):
+        raw = fair.get(key)
+        if isinstance(raw, (list, tuple)):
+            out[key] = [str(item) for item in raw if str(item).strip()]
+    value = fair.get("value")
+    rng = fair.get("scenario_range")
+    if not isinstance(rng, dict):
+        return out
+    try:
+        low, high, number = float(rng.get("low")), float(rng.get("high")), float(value)
+    except (TypeError, ValueError):
+        return out
+    if not (math.isfinite(low) and math.isfinite(high) and math.isfinite(number)):
+        return out
+    if low <= 0 or high <= low or number <= 0:
+        return out
+    out["scenario_range"] = {"low": low, "high": high}
+    out["discrepancy"] = number < low or number > high
+    out["wide_range"] = (high - low) / number > WIDE_RANGE_RATIO
+    return out
+
+
 #: Recomendaciones de analistas que no son una señal positiva (es/en).
 NEGATIVE_ANALYST_TERMS = (
     "vender",
@@ -655,6 +725,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     invalidators: list[str] = []
 
     fair = inp.fair_value
+    coherence = _model_coherence(fair)
     fair_value = None
     if fair is not None and fair.get("value") is not None:
         fair_value = {
@@ -668,6 +739,10 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             "thesis_version": fair.get("thesis_version"),
             "reason": fair.get("reason"),
             "plausible": inp.fair_value_plausible,
+            # El rango viaja con la cifra: sin él la vista no podía saber
+            # que los modelos discrepan (la ficha sí lo declara).
+            "scenario_range": coherence["scenario_range"],
+            "model_discrepancy": coherence["discrepancy"],
         }
         fv_label = (
             f"Valor justo {fair_value['value']} {fair_value.get('currency') or ''} "
@@ -713,6 +788,38 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 "El valor justo no es publicable (orientativo): no debe leerse como precio objetivo."
                 if not english
                 else "The fair value is not publishable (indicative): do not read it as a price target."
+            )
+        if coherence["discrepancy"]:
+            rng = coherence["scenario_range"]
+            risks.append(
+                f"Discrepancia entre modelos: la cifra canónica ({fair_value['value']}) cae fuera de su "
+                f"propio rango de escenarios ({rng['low']}–{rng['high']}); manda la cifra canónica, el "
+                "rango queda como referencia y el veredicto se limita a vigilar."
+                if not english
+                else f"Model discrepancy: the canonical figure ({fair_value['value']}) falls outside its "
+                f"own scenario range ({rng['low']}–{rng['high']}); the canonical figure rules, the range "
+                "stays as reference and the verdict is capped at watch."
+            )
+        elif coherence["wide_range"]:
+            rng = coherence["scenario_range"]
+            risks.append(
+                f"Rango de escenarios muy ancho ({rng['low']}–{rng['high']}): la incertidumbre del "
+                "modelo es alta y la confianza se topa."
+                if not english
+                else f"Very wide scenario range ({rng['low']}–{rng['high']}): model uncertainty is "
+                "high and confidence is capped."
+            )
+        if coherence["warnings"]:
+            risks.append(
+                "El modelo de valoración declara avisos: la confianza se topa hasta resolverlos."
+                if not english
+                else "The valuation model declares warnings: confidence is capped until they are resolved."
+            )
+        if coherence["estimated_inputs"]:
+            risks.append(
+                "Parte de los inputs de valoración son estimados, no observados: la confianza se topa."
+                if not english
+                else "Some valuation inputs are estimated, not observed: confidence is capped."
             )
 
     if inp.price is not None:
@@ -966,20 +1073,32 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     # como probabilidad de acierto.
     confidence_cap: float | None = None
     confidence_cap_reason: str | None = None
+
+    def _apply_cap(cap: float, reason: str) -> None:
+        # Gana el tope más estricto; a igualdad, el primer motivo (el más
+        # grave en el orden de aplicación) no se pisa. El motivo viaja
+        # aunque la confianza ya estuviera bajo el tope: sin él la vista
+        # no podía explicar la puerta cerrada.
+        nonlocal confidence, confidence_cap, confidence_cap_reason
+        confidence = min(confidence, cap)
+        if confidence_cap is None or cap < confidence_cap:
+            confidence_cap, confidence_cap_reason = cap, reason
+
     if fair_value is not None:
-        if fair_value["stale"]:
-            confidence = min(confidence, 0.6)
-            confidence_cap, confidence_cap_reason = 0.6, "stale_fair_value"
         if not fair_value["publishable"]:
-            confidence = min(confidence, 0.5)
-            confidence_cap, confidence_cap_reason = 0.5, "not_publishable"
+            _apply_cap(0.5, "not_publishable")
         if fair_value.get("plausible") is False:
-            # El motivo viaja aunque la confianza ya estuviera bajo el
-            # tope: sin él la vista no podía explicar la puerta cerrada.
-            # No pisa el motivo más estricto de no publicable.
-            confidence = min(confidence, 0.5)
-            if confidence_cap_reason != "not_publishable":
-                confidence_cap, confidence_cap_reason = 0.5, "fair_value_not_plausible"
+            _apply_cap(0.5, "fair_value_not_plausible")
+        if coherence["discrepancy"]:
+            _apply_cap(0.5, "model_discrepancy")
+        if fair_value["stale"]:
+            _apply_cap(0.6, "stale_fair_value")
+        if coherence["wide_range"] and not coherence["discrepancy"]:
+            _apply_cap(0.6, "wide_scenario_range")
+        if coherence["warnings"]:
+            _apply_cap(0.6, "model_warnings")
+        if coherence["estimated_inputs"]:
+            _apply_cap(0.6, "estimated_inputs")
     components = _score_components(inp)
     present_blocks = [b for b in DATA_BLOCKS if b in present]
 
@@ -1025,13 +1144,25 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     # Un valor justo desactualizado, no publicable o fuera de la banda de
     # plausibilidad nunca permite «estudiar»: el tope es «vigilar», con aviso.
     fair_value_capped = bool(
-        fair_value["stale"] or not inp.fair_value_publishable or fair_value.get("plausible") is False
+        fair_value["stale"]
+        or not inp.fair_value_publishable
+        or fair_value.get("plausible") is False
+        or coherence["discrepancy"]
     )
     capped_from_study = False
+    # Corroboración: puntos que no vienen de la valoración. Sin ella, un
+    # potencial alto solo (35) más presencia suelta llegaba a «estudiar»
+    # por completitud; con ella hacen falta señales de otros bloques.
+    corroboration = sum(
+        points for block, points in components.items() if block != "valoracion"
+    )
     # Detrás de la puerta el upside es None por diseño: el aviso de tope
     # debe salir igual si puntuación/confianza habrían dado «estudiar».
-    if score >= 65 and confidence >= 0.5 and (
-        (upside is not None and upside >= 0.15) or fair_value_capped
+    if (
+        score >= STUDY_SCORE_MIN
+        and corroboration >= STUDY_CORROBORATION_MIN
+        and confidence >= 0.5
+        and ((upside is not None and upside >= 0.15) or fair_value_capped)
     ):
         if fair_value_capped:
             verdict = "vigilar"
@@ -1066,9 +1197,9 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
 
     if capped_from_study:
         what += (
-            " Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad, así que el veredicto se limita a vigilar."
+            " Aviso: el valor justo está desactualizado, no es publicable o cae fuera de la banda de plausibilidad, o discrepa de su propio rango de escenarios, así que el veredicto se limita a vigilar."
             if not english
-            else " Notice: the fair value is stale, not publishable or outside the plausibility band, so the verdict is capped at watch."
+            else " Notice: the fair value is stale, not publishable or outside the plausibility band, or it disagrees with its own scenario range, so the verdict is capped at watch."
         )
 
     return Recommendation(
