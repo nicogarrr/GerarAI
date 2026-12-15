@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Scale, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import {
@@ -24,6 +24,7 @@ import { startViewPrefsSync } from "@/lib/ui/view-prefs-sync";
  */
 export default function CompareTray() {
     const t = useT();
+    const compareHintId = useId();
     const pathname = usePathname();
     const [stocks, setStocks] = useState<SavedStock[]>([]);
     const trayRef = useRef<HTMLDivElement>(null);
@@ -94,7 +95,7 @@ export default function CompareTray() {
                 ))}
             </ul>
             {stocks.length < 2 ? (
-                <span className="text-sm text-gray-400">{t("ui.compare.trayHint")}</span>
+                <span id={compareHintId} className="min-w-0 basis-full text-sm text-gray-400 md:basis-auto">{t("ui.compare.trayHint")}</span>
             ) : null}
             <button
                 type="button"
@@ -103,17 +104,23 @@ export default function CompareTray() {
             >
                 {t("ui.compare.clear")}
             </button>
-            <Link
-                href={`/comparador?symbols=${encodeURIComponent(stocks.map((s) => s.symbol).join(","))}`}
-                aria-disabled={stocks.length < 2}
-                className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold transition-colors ${
-                    stocks.length < 2
-                        ? "pointer-events-none bg-surface-2 text-gray-500"
-                        : "bg-teal-500 text-gray-950 hover:bg-teal-400"
-                }`}
-            >
-                {t("ui.compare.trayOpen", { n: stocks.length })}
-            </Link>
+            {stocks.length < 2 ? (
+                <button
+                    type="button"
+                    disabled
+                    aria-describedby={compareHintId}
+                    className="inline-flex min-h-11 items-center rounded-lg bg-surface-2 px-3 text-sm font-semibold text-gray-500"
+                >
+                    {t("ui.compare.trayOpen", { n: stocks.length })}
+                </button>
+            ) : (
+                <Link
+                    href={`/comparador?symbols=${encodeURIComponent(stocks.map((s) => s.symbol).join(","))}`}
+                    className="inline-flex min-h-11 items-center rounded-lg bg-teal-500 px-3 text-sm font-semibold text-gray-950 transition-colors hover:bg-teal-400"
+                >
+                    {t("ui.compare.trayOpen", { n: stocks.length })}
+                </Link>
+            )}
         </div>
     );
 }
