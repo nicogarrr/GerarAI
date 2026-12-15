@@ -30,6 +30,8 @@ export type TriggeredGroupable = {
   eventDate?: string | null;
   eventHeadline?: string | null;
   publicSourceHeadline?: string | null;
+  /** Dirección del hecho (positive/negative/neutral/mixed) cuando consta. */
+  impactDirection?: string | null;
 };
 
 /** Para destacar un aviso exigimos el hecho que la tarjeta puede enseñar:
@@ -125,6 +127,30 @@ function capMedium(severity: string): string {
   return severity === 'critical' || severity === 'high' ? 'medium' : severity;
 }
 
+function capHigh(severity: string): string {
+  return severity === 'critical' ? 'high' : severity;
+}
+
+// Dirección manda sobre materialidad (espejo de
+// alert_triage._direction_cap; auditoría 2026-12-15: desestimación
+// favorable a UNH pintada «Crítica»): crítica es riesgo adverso de hoy,
+// no «noticia importante». Positiva material como mucho alta; neutra
+// como mucho media; mixta como mucho alta hasta confirmar el lado
+// adverso; resolución favorable que cierra el riesgo (demanda
+// desestimada, cargos retirados, investigación sin cargos) como mucho
+// media, también sin dirección declarada si el titular es inequívoco.
+const FAVORABLE_RESOLUTION = /\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|favorable (?:ruling|decision)|fallo favorable|sentencia favorable|investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|no charges? (?:filed|brought)|sin cargos|archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b/i;
+
+function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 'medium' | null {
+  if (triggeredFamily(item.alert_type) !== 'news') return null;
+  if (FAVORABLE_RESOLUTION.test(headlineText)) return 'medium';
+  const direction = (item.impactDirection ?? '').trim().toLowerCase();
+  if (item.alert_type.toLowerCase() === 'news_material_positive' || direction === 'positive') return 'high';
+  if (direction === 'neutral') return 'medium';
+  if (direction === 'mixed') return 'high';
+  return null;
+}
+
 /** Espejo de alert_triage._article_url: la portada del medio o un host
  *  local no verifican ningún titular concreto; crítica exige el
  *  documento/artículo, no solo un dominio enlazado. Sin esto la vista
@@ -163,9 +189,12 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
     return capMedium(item.severity);
   }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
+  const cap = directionCap(item, headlineText);
+  const capped = cap === 'medium' ? capMedium(item.severity)
+    : cap === 'high' ? capHigh(item.severity) : item.severity;
   if (triggeredFamily(item.alert_type) === 'news'
     && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
-    return capMedium(item.severity);
+    return capMedium(capped);
   }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
   // titular verificable tampoco encabeza: misma regla que alert_triage.
@@ -176,20 +205,20 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   // aunque su tipo no contenga «news»: con titular y fuente conserva su
   // severidad como en el servidor; sin ellos se degrada igual.
   if (triggeredFamily(item.alert_type) !== 'news') {
-    if ((item.severity === 'critical' || item.severity === 'high') && !dated) return 'medium';
-    if ((item.severity === 'critical' || item.severity === 'high')
+    if ((capped === 'critical' || capped === 'high') && !dated) return 'medium';
+    if ((capped === 'critical' || capped === 'high')
       && GENERIC_TITLE.test((item.title ?? '').trim())
       && !hasVerifiableHeadline(item)) return 'medium';
-    return item.severity;
+    return capped;
   }
   const headline = hasVerifiableHeadline(item);
   const declared = Boolean(item.sourceUrl?.trim() || item.sourceName?.trim());
-  if (item.severity === 'critical') {
+  if (capped === 'critical') {
     if (headline && dated && isArticleUrl(item.sourceUrl)) return 'critical';
     return headline && declared && dated ? 'high' : 'medium';
   }
-  if (item.severity === 'high' && !(headline && declared && dated)) return 'medium';
-  return item.severity;
+  if (capped === 'high' && !(headline && declared && dated)) return 'medium';
+  return capped;
 }
 
 /**
