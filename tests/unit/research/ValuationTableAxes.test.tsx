@@ -5,7 +5,7 @@ import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
 import { ThesisProjectionPanel } from '@/components/research/ThesisProjectionPanel';
 import type { ValuationHistoryResponse } from '@/lib/research/valuation-history';
 import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
-import type { ProjectionRate, ThesisProjectionResponse } from '@/lib/research/thesis-5y';
+import type { ProjectionRate, ProjectionTarget, ThesisProjectionResponse } from '@/lib/research/thesis-5y';
 
 const stats = { median: 7.5, percentile_10: null, percentile_25: null, percentile_75: null, percentile_90: null };
 const historyData: ValuationHistoryResponse = {
@@ -93,4 +93,40 @@ describe.each(['es', 'en'] as const)('Valoración: ejes al desplazar la tabla (%
     expect(screen.queryByRole('region')).toBeNull();
     expect(screen.queryByRole('table')).toBeNull();
   });
+  const priceLabel = es ? 'Precio actual' : 'Current price';
+  const mosLabel = es ? 'Margen de seguridad' : 'Margin of safety';
+  const accepted: ProjectionTarget = { ...projections.escenarios.bear.precio_objetivo_5y, mos: 0, valor: 30 };
+  function withBearTarget(target: ProjectionTarget) {
+    // Keep the other axis fixtures undated so this exercise asserts only the tested scenario.
+    const noPrice = { ...projections.escenarios.base, precio_objetivo_5y: {
+      ...projections.escenarios.base.precio_objetivo_5y, precio_actual: null, precio_fecha: null,
+    } };
+    return { ...projections, escenarios: { bear: { ...projections.escenarios.bear, precio_objetivo_5y: target }, base: noPrice, bull: noPrice } };
+  }
+
+  it.each([null, 'garbage', '2026-02-30', '2026-03-11', '0'])('does not show a price or safety margin with an unusable date (%s)', priceDate => {
+    render(<ThesisProjectionPanel data={withBearTarget({ ...accepted, mos: 0.15, precio_fecha: priceDate })} locale={locale} />);
+    expect(screen.queryByText(new RegExp(priceLabel))).not.toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(mosLabel))).not.toBeInTheDocument();
+    const targetLabel = es ? 'Precio objetivo a 5 años' : '5-year target price';
+    expect(screen.getAllByText(new RegExp(`${targetLabel}: ${es ? 'N/D' : 'N/A'}$`))).toHaveLength(3);
+  });
+
+  it('preserves a genuine zero margin and the quoted calendar day', () => {
+    render(<ThesisProjectionPanel data={withBearTarget(accepted)} locale={locale} />);
+    expect(screen.getByText(new RegExp(`${priceLabel}.*(?:10 mar|Mar 10).*2026`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`${mosLabel} ${es ? '0,00' : '0[.]00'} %`))).toBeInTheDocument();
+  });
+
+  it('does not draw the safety margin if the quoted price is zero', () => {
+    render(<ThesisProjectionPanel data={withBearTarget({ ...accepted, precio_actual: 0 })} locale={locale} />);
+    expect(screen.queryByText(new RegExp(mosLabel))).not.toBeInTheDocument();
+  });
+
+  it('retains the saved version without rendering empty date parentheses', () => {
+    const data = { ...projections, persistido: { valuation_model_id: 2, version: 3, status: 'saved', created_at: 'bad date' } };
+    render(<ThesisProjectionPanel data={data} locale={locale} />);
+    expect(screen.getByText(es ? 'Proyección guardada v3 (N/D)' : 'Saved projection v3 (N/A)')).toBeInTheDocument();
+  });
+
 });
