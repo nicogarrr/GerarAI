@@ -2,10 +2,10 @@
 
 Idea originada en TauricResearch/TradingAgents
 ``tradingagents/dataflows/fred.py`` (Apache-2.0): la clave gratuita se lee de
-``FRED_API_KEY`` y, si falta, el conector se degrada a "no disponible" en vez
-de romper el flujo. Implementacion propia para GerarAI: ``httpx`` asincrono con
+``FRED_API_KEY`` y, si falta, se usa el fredgraph.csv publico sin clave
+(la misma via que WACC/DTB3) en vez de degradar a "no disponible". Implementacion propia para GerarAI: ``httpx`` asincrono con
 User-Agent de navegador, alias legibles -> series FRED, y funciones de modulo
-que devuelven ``None`` sin clave.
+que degradan a ``None`` solo si la fuente falla.
 """
 
 from __future__ import annotations
@@ -190,11 +190,19 @@ async def fetch_observations(
     limit: int = 12,
     client: httpx.AsyncClient | None = None,
 ) -> dict[str, Any] | None:
-    """Observaciones FRED o ``None`` si no hay clave (degradacion gratuita)."""
+    """Observaciones FRED; sin clave, via fredgraph.csv publico (sin clave).
+
+    La via CSV ya la usan WACC, DTB3 y la observacion de mercado: exigir
+    clave aqui dejaba el snapshot macro (CPI) en ``None`` en despliegues
+    sin ``FRED_API_KEY`` aunque el dato es publico. Con clave se sigue
+    usando la API JSON. Un fallo de red/HTTP propaga igual en ambas vias
+    (``latest_observation`` lo degrada a ``None``).
+    """
+    series_id = resolve_series_id(indicator)
     api_key = get_api_key()
     if not api_key:
-        return None
-    series_id = resolve_series_id(indicator)
+        data = await FREDClient(client=client).series_csv(series_id, limit=limit)
+        return {**data, "series_id": series_id}
     params = {
         "series_id": series_id,
         "api_key": api_key,
