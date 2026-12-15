@@ -20,6 +20,7 @@ Trampas medidas el 2026-12-10 que este conector NO esconde:
 
 from __future__ import annotations
 
+import asyncio
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -149,7 +150,9 @@ class CriptoSpotClient:
         if self.client is not None:
             client = self.client
             return await get_with_retry(lambda: client.get(url, params=params, headers=_HEADERS))
-        async with httpx.AsyncClient(timeout=30, headers=_HEADERS) as client:
+        # 8 s: el servicio declara su plazo a los 6 s y sirve copia fechada;
+        # un timeout de 30 s solo retenia el refresco en vuelo.
+        async with httpx.AsyncClient(timeout=8, headers=_HEADERS) as client:
             return await get_with_retry(lambda: client.get(url, params=params))
 
     async def kraken(self) -> tuple[dict[str, KrakenQuote], datetime]:
@@ -174,16 +177,28 @@ class CriptoSpotClient:
         started = time.perf_counter()
         prices: dict[str, float] = {}
         last_exc: Exception | None = None
-        for coin in UNIVERSE:
+
+        async def una(coin: Coin) -> tuple[str, float]:
             url = COINBASE_URL.format(product=coin.coinbase_product)
-            try:
-                response = await self._get(url, None)
-                prices[coin.simbolo] = parse_coinbase_stats(response.json())
-            except UpstreamRateLimited:
+            response = await self._get(url, None)
+            return coin.simbolo, parse_coinbase_stats(response.json())
+
+        # En paralelo: en serie, 8 monedas x (timeout+reintentos) era la
+        # causa de que /cripto tardara mas que el presupuesto del cliente.
+        for result in await asyncio.gather(
+            *(una(coin) for coin in UNIVERSE), return_exceptions=True
+        ):
+            if isinstance(result, UpstreamRateLimited):
                 registry.record_failure(COINBASE_KEY, "HTTP 429: rate limit agotado")
-                raise
-            except (httpx.HTTPStatusError, httpx.TransportError, ValueError, CriptoSpotError) as exc:
-                last_exc = exc
+                raise result
+            if isinstance(
+                result, (httpx.HTTPStatusError, httpx.TransportError, ValueError, CriptoSpotError)
+            ):
+                last_exc = result
+            elif isinstance(result, BaseException):
+                raise result
+            else:
+                prices[result[0]] = result[1]
         if not prices:
             assert last_exc is not None
             raise _fail(registry, COINBASE_KEY, last_exc) from last_exc
