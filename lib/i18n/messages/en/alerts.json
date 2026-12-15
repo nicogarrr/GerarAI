@@ -70,7 +70,8 @@
     "repeatEvent": "News and earnings: once per new event.",
     "noChannel": "No active channel: it will only be recorded in the app, with no external notice.",
     "noChannelServer": "No active channel on the server: it will only be recorded in the app, with no external notice.",
-    "goToChannels": "Go to Delivery channels"
+    "goToChannels": "Go to Delivery channels",
+    "channelStepEnable": "Enable in Delivery channels"
   },
   "errors": {
     "invalidSymbol": "Enter a valid symbol (letters, numbers, dot or dash; maximum 20)",
