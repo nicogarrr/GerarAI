@@ -192,6 +192,19 @@
       "AlertInboxPageOut": {
         "description": "Una p\u00e1gina y el total de hechos de su misma lectura, antes del corte.",
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "As Of"
+          },
           "items": {
             "items": {
               "$ref": "#/components/schemas/ResearchAlertOut"
@@ -212,6 +225,11 @@
           },
           "priority_only": {
             "title": "Priority Only",
+            "type": "boolean"
+          },
+          "stale": {
+            "default": false,
+            "title": "Stale",
             "type": "boolean"
           },
           "total": {

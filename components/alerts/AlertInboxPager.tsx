@@ -1,6 +1,6 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { useFormat, useT } from '@/lib/i18n/client';
+import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { actionableCount, severitySummary } from '@/lib/alerts/badge';
 import { inboxSize, type AlertInboxMeta } from '@/lib/alerts/inbox';
 
@@ -21,6 +21,7 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
     onChange: (offset: number, priorityOnly: boolean) => void;
 }) {
     const t = useT();
+    const locale = useLocale();
     const { formatNumber } = useFormat();
     const { offset, limit, priorityOnly, total, openCount } = page;
     const pending = actionableCount(openCount);
@@ -82,6 +83,15 @@ export default function AlertInboxPager({ page, busy, stale, onChange }: {
                 </nav>
             ) : null}
         </div>
+        {page.stale && page.asOf ? (
+            <p className="mt-2 text-sm tabular-nums text-gray-400" role="status">
+                {t('alerts.triggered.asOf', {
+                    time: new Intl.DateTimeFormat(locale === 'en' ? 'en-GB' : 'es-ES', {
+                        hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid',
+                    }).format(new Date(page.asOf)),
+                })}
+            </p>
+        ) : null}
         {openCount.open > 0 && pending > 0 ? (
             <p className="mt-2 text-sm tabular-nums text-gray-400" data-testid="triggered-severity-summary">
                 {t('alerts.triggered.globalSummary', {

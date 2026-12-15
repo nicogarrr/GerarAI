@@ -136,3 +136,96 @@ def test_other_tenant_never_reads_cached_projection(db, monkeypatch):
     db.info["tenant_id"] = f"tenant-otro-{uuid4().hex[:8]}"
     alert_inbox(db=db)
     assert len(calls) == 2
+
+
+def _expensive(monkeypatch):
+    """Toda proyección cuenta como cara: el SWR fechado se activa."""
+    monkeypatch.setattr(routes, "_PROJECTION_SWR_MIN_COMPUTE_S", -1.0)
+    spawned = []
+    monkeypatch.setattr(routes, "_projection_spawn", spawned.append)
+    return spawned
+
+
+def test_expensive_projection_serves_dated_copy_under_churn(db, monkeypatch):
+    for i in range(3):
+        _alert(db, f"swr-{i}", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    spawned = _expensive(monkeypatch)
+    monkeypatch.setattr(routes, "_projection_session", lambda: Session(db.get_bind()))
+
+    first = alert_inbox(db=db)
+    assert first.stale is False and first.as_of is not None
+    assert first.open_count.open == 3
+
+    # Churn de worker: con la huella exacta esta lectura re-triaba las
+    # 51.685 abiertas en la request (~11-15 s en producción).
+    _alert(db, "swr-nueva", severity="high")
+    db.commit()
+    second = alert_inbox(db=db)
+    assert second.stale is True
+    assert second.as_of == first.as_of
+    assert second.open_count.open == 3
+    assert len(calls) == 1
+    assert len(spawned) == 1
+
+    spawned[0]()
+    third = alert_inbox(db=db)
+    assert third.stale is False
+    assert third.open_count.open == 4
+    assert third.as_of >= first.as_of
+    assert len(calls) == 2
+
+
+def test_user_action_reflected_in_dated_copy_without_retriage(db, monkeypatch):
+    from app.api.routes.alerts import action_alert
+    from app.schemas import ResearchAlertAction
+
+    for i in range(3):
+        _alert(db, f"ack-{i}", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    _expensive(monkeypatch)
+
+    first = alert_inbox(db=db)
+    target = first.items[0].id
+    action_alert(target, ResearchAlertAction(action="acknowledge"), db=db)
+
+    second = alert_inbox(db=db)
+    # La reconocida no resucita en la copia y nadie pagó otro triaje.
+    assert second.open_count.open == 2
+    assert target not in [item.id for item in second.items]
+    assert second.stale is True
+    assert second.as_of == first.as_of
+    assert len(calls) == 1
+
+
+def test_failed_projection_refresh_keeps_dated_copy_and_backs_off(db, monkeypatch):
+    _alert(db, "fallo", severity="high")
+    db.commit()
+    calls = _counting(monkeypatch)
+    spawned = _expensive(monkeypatch)
+
+    def broken_session():
+        raise RuntimeError("motor caído")
+
+    monkeypatch.setattr(routes, "_projection_session", broken_session)
+    first = alert_inbox(db=db)
+    _alert(db, "fallo-nueva", severity="high")
+    db.commit()
+    assert alert_inbox(db=db).stale is True
+    spawned[0]()
+    again = alert_inbox(db=db)
+    assert again.stale is True
+    assert again.as_of == first.as_of
+    assert again.open_count.open == 1
+    assert len(spawned) == 1
+    assert len(calls) == 1
+
+
+def test_cheap_projection_stays_exact_and_dated(db):
+    _alert(db, "barata", severity="high")
+    db.commit()
+    page = alert_inbox(db=db)
+    assert page.stale is False
+    assert page.as_of is not None
