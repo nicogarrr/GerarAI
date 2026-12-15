@@ -317,7 +317,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                 <Link
                                     key={fav.symbol}
                                     href={`/research/${encodeURIComponent(fav.symbol)}`}
-                                    className="inline-flex min-h-9 items-center rounded-full border border-gray-700 px-2.5 font-mono text-gray-100 hover:border-teal-500"
+                                    className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-3 font-mono text-gray-100 hover:border-teal-500"
                                 >
                                     {fav.symbol}
                                 </Link>
@@ -386,7 +386,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                                         aria-pressed={isFavorite}
                                                         aria-label={t(isFavorite ? "ui.compare.removeFavorite" : "ui.compare.addFavorite", { symbol: stock.symbol })}
                                                         onClick={() => setFavorites(toggleFavoriteStock(stock))}
-                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-400"
+                                                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-400"
                                                     >
                                                         <Star aria-hidden="true" className={`h-4 w-4 ${isFavorite ? "fill-gray-400 text-gray-400" : ""}`} />
                                                     </button>
@@ -394,7 +394,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                                         type="button"
                                                         aria-label={t("ui.compare.remove", { symbol: stock.symbol })}
                                                         onClick={() => setStocks(removeCompareStock(stock.symbol))}
-                                                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-100"
+                                                        className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-2 hover:text-gray-100"
                                                     >
                                                         <X aria-hidden="true" className="h-4 w-4" />
                                                     </button>

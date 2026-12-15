@@ -86,7 +86,7 @@ export default function CompareTray() {
                             type="button"
                             aria-label={t("ui.compare.remove", { symbol: stock.symbol })}
                             onClick={() => setStocks(removeCompareStock(stock.symbol))}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-0 hover:text-gray-100"
+                            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-gray-400 transition-colors hover:bg-surface-0 hover:text-gray-100"
                         >
                             <X aria-hidden="true" className="h-3.5 w-3.5" />
                         </button>
@@ -94,19 +94,19 @@ export default function CompareTray() {
                 ))}
             </ul>
             {stocks.length < 2 ? (
-                <span className="text-xs text-gray-400">{t("ui.compare.trayHint")}</span>
+                <span className="text-sm text-gray-400">{t("ui.compare.trayHint")}</span>
             ) : null}
             <button
                 type="button"
                 onClick={() => setStocks(clearCompareStocks())}
-                className="inline-flex min-h-9 items-center rounded-lg px-2 text-sm text-gray-400 transition-colors hover:text-gray-100"
+                className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-400 transition-colors hover:text-gray-100"
             >
                 {t("ui.compare.clear")}
             </button>
             <Link
                 href={`/comparador?symbols=${encodeURIComponent(stocks.map((s) => s.symbol).join(","))}`}
                 aria-disabled={stocks.length < 2}
-                className={`inline-flex min-h-9 items-center rounded-lg px-3 text-sm font-semibold transition-colors ${
+                className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold transition-colors ${
                     stocks.length < 2
                         ? "pointer-events-none bg-surface-2 text-gray-500"
                         : "bg-teal-500 text-gray-950 hover:bg-teal-400"

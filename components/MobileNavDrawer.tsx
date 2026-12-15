@@ -7,7 +7,9 @@ import { X } from 'lucide-react';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import NavItems from '@/components/NavItems';
 import { BrainGlassesIcon } from '@/components/brain/BrainGlassesIcon';
+import Link from 'next/link';
 import { useT } from '@/lib/i18n/client';
+import { ExperienceLevelLink } from '@/components/ui/experience-mode';
 import { DialogPortalContainerProvider } from '@/hooks/useDialogPortalContainer';
 import { useNativeNavDrawer } from '@/hooks/useNativeNavDrawer';
 
@@ -92,6 +94,19 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
                         izquierda sin pegarla a la lista principal. */}
                     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                         <Suspense fallback={null}><NavItems /></Suspense>
+                    </div>
+                    {/* Nivel y letra a la vista en móvil: en la cabecera no
+                        caben sin sacar la cuenta (HeaderExperienceLevel va
+                        oculto bajo sm) y enterrados en Perfil no se
+                        encontraban. Mismo selector marcado de Perfil. */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-700/50 px-3 py-3">
+                        <ExperienceLevelLink />
+                        <Link
+                            href="/settings/perfil#letra"
+                            className="inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200"
+                        >
+                            {t('settings.textSize.title')}
+                        </Link>
                     </div>
                 </nav>
             </DialogPortalContainerProvider>
