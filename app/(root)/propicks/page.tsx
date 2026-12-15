@@ -29,8 +29,12 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     };
 }
 
-// Un reintento abre un documento nuevo; reconstruir solo la consulta del radar.
-function dcaRetryQuery(params: Query) {
+// El reintento abre un documento nuevo. Conserva solo vistas de lectura y
+// los filtros conocidos del radar DCA; no reenvía parámetros arbitrarios.
+function picksRetryQuery(params: Query) {
+    if (params.tab === 'joyas' || params.tab === 'deepvalue' || params.tab === 'radar') {
+        return new URLSearchParams({ tab: params.tab }).toString();
+    }
     if (params.tab !== 'oportunidades') return undefined;
     const query = new URLSearchParams({ tab: params.tab });
     for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaQ', 'dcaOutside', 'dcaQuality']) {
@@ -68,7 +72,7 @@ export default async function ProPicksPage({ searchParams }: PageProps) {
         // Un fallo de esta lectura no prueba que el motor entero esté caído.
         // La autenticación/navegación mantiene su ruta normal de error.
         if (error instanceof AppError && ['EXTERNAL_API_ERROR', 'RESEARCH_API_ERROR'].includes(error.code)) {
-            return <ProPicksLoadError locale={locale} dcaQuery={dcaRetryQuery(params)} statusCode={error.code === 'RESEARCH_API_ERROR' ? error.statusCode : undefined} />;
+            return <ProPicksLoadError locale={locale} retryQuery={picksRetryQuery(params)} titleIsDca={tab === 'oportunidades'} statusCode={error.code === 'RESEARCH_API_ERROR' ? error.statusCode : undefined} />;
         }
         throw error;
     }
