@@ -228,11 +228,13 @@ describe('knowledge-graph interactivo (D2b)', () => {
         assert.match(page, /KnowledgeGraphCanvas/, 'la pagina sigue montando el grafo');
         assert.match(page, /isBackendUnavailableError/, 'el motor caido se dice, no se dibuja un lienzo vacio');
         assert.match(page, /BackendOffline/, 'estado degradado con su motivo y su reintento');
-        assert.match(page, /knowledgeGraph\.canvas\.degradedEmpty/, 'grafo vacio con su explicacion');
+        // Clave vigente del estado vacío honesto.
+        assert.match(page, /knowledgeGraph\.page\.emptyCompact/, 'grafo vacio con su explicacion');
     });
 
     it('el limite de nodos dibujados se declara en pantalla, no se oculta', () => {
-        assert.match(realSources[PAGE], /KnowledgeGraphCanvas graph=\{graph\}/);
+        // La página monta el canvas con su modelo (nombre vigente: canvasGraph).
+    assert.match(realSources[PAGE], /KnowledgeGraphCanvas graph=\{canvasGraph\}/);
         assert.match(readFileSync('lib/knowledge-graph/graph-model.ts', 'utf8'), /export const MAX_SCENE_NODES = 80;/);
         assert.match(realSources[CANVAS], /knowledgeGraph\.canvas\.truncatedHint/);
     });
