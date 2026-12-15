@@ -316,12 +316,15 @@ def _headline_direction_cap(row: TriageRow) -> str | None:
 def _direction_cap(row: TriageRow) -> str | None:
     """Techo de severidad por dirección del hecho, o None si no capa.
 
-    Solo familia noticia: un cruce de precio o una regla del usuario
-    conservan su criterio. «critical» exige lado adverso confirmado.
+    «critical» exige lado adverso confirmado en cualquier familia que
+    declare dirección (noticia, filing, tesis…): antes solo capaba la
+    familia noticia y un hecho positivo de otro tipo heredaba «crítica»
+    de su materialidad. Los cruces de precio conservan su criterio: su
+    evidencia es la condición que el usuario fijó, no una dirección.
     """
-    if _family(row.alert_type) != "news":
+    if (row.alert_type or "").lower() in _PRICE_TYPES:
         return None
-    direction = (row.impact_direction or "").strip().lower()
+    direction = {"positivo": "positive", "negativo": "negative", "neutro": "neutral", "mixto": "mixed"}.get((row.impact_direction or "").strip().lower(), (row.impact_direction or "").strip().lower())
     if _FAVORABLE_RESOLUTION.search(_evidence_headline(row)):
         return "medium"
     if row.alert_type == "news_material_positive" or direction == "positive":
