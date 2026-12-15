@@ -269,6 +269,20 @@ describe('FairValueCard', () => {
             .toHaveTextContent('26,84 veces el precio');
     });
 
+    it.each([true, false])('FICHA-13: aviso EN sin prosa del backend (banda válida=%s)', (validBand) => {
+        render(<FairValueCard locale="en" reading={{
+            ...base,
+            plausibility_warning: {
+                code: 'fair_value_far_from_price', ratio_to_price: 8,
+                band: validBand ? [0.2, 5] : [5, 0.2],
+                message_es: 'Texto del motor guardado en castellano.',
+            },
+        }} ticker="TEST" />);
+        const warning = screen.getByTestId('fair-value-plausibility-warning');
+        expect(warning).toHaveTextContent(validBand ? '0.2×–5× its reference price' : 'Review this estimate before using it');
+        expect(warning).not.toHaveTextContent('castellano');
+    });
+
     it('fuera de banda no pinta margen imposible y lo explica (AMD -779,5 %)', () => {
         render(<FairValueCard reading={{ ...base, value: 11 }} ticker="AMD" livePrice={100} liveCurrency="USD" />);
         expect(screen.queryByTestId('fair-value-margin')).toBeNull();

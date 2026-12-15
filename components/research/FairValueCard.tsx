@@ -48,7 +48,17 @@ export function FairValueCard({
   const rawHasValue = typeof reading.value === 'number' && Number.isFinite(reading.value) && reading.value > 0;
   // Cuarentena general: extremo no publicable (aviso de banda del motor)
   // no pinta cifra, rango ni el aviso con el ratio dentro; sí el motivo.
-  const plausibilityRatio = reading.plausibility_warning?.ratio_to_price;
+  const warning = reading.plausibility_warning;
+  const plausibilityRatio = warning?.ratio_to_price;
+  const [low, high] = warning?.band ?? [];
+  const validBand = warning?.band?.length === 2 && Number.isFinite(low) && Number.isFinite(high) && low > 0 && low < high;
+  const plausibilityMessage = warning
+    ? locale === 'es'
+      ? warning.message_es
+      : warning.code === 'fair_value_far_from_price' && validBand
+        ? t('research.fairValueCard.plausibilityBand', { low: formatNumber(low), high: formatNumber(high) })
+        : t('research.fairValueCard.plausibilityGeneric')
+    : null;
   const quarantined = rawHasValue && !reading.publishable && Boolean(reading.plausibility_warning)
     && (typeof plausibilityRatio !== 'number' || !Number.isFinite(plausibilityRatio)
       || plausibilityRatio < 0.2 * (1 - 1e-9) || plausibilityRatio > 5 * (1 + 1e-9));
@@ -211,9 +221,9 @@ export function FairValueCard({
         </p>
       ) : null}
       <FairValueWarnings label={t('research.fairValueCard.warnings')} warnings={reading.warnings} />
-      {hasValue && !quarantined && reading.plausibility_warning?.message_es ? (
+      {hasValue && !quarantined && plausibilityMessage ? (
         <p className="mt-1 text-sm leading-6 text-gray-300/90" data-testid="fair-value-plausibility-warning">
-          {t('research.fairValueCard.plausibilityWarning', { message: reading.plausibility_warning.message_es })}
+          {t('research.fairValueCard.plausibilityWarning', { message: plausibilityMessage })}
         </p>
       ) : null}
 
