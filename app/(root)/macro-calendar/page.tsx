@@ -291,14 +291,15 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 ti={ti}
                 formatValue={(group, value) =>
                     group === 'wb_pib' || group === 'wb_poblacion'
-                        ? f.formatNumber(value, { maximumFractionDigits: 0 })
+                        // Magnitudes de 10^12/10^7: compactas, no 13 dígitos.
+                        ? f.formatCompact(value, { maximumFractionDigits: 2 })
                         : f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             />} />
 
             <Indicator build={async () => <OecdSection
                 data={await oecdRead}
                 ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 6 })}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}
             />} />
 
             <Indicator build={async () => <BlsSection
