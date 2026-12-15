@@ -110,12 +110,17 @@ def test_years_menor_que_uno_lanza():
 
 
 @pytest.mark.parametrize("overrides", [
-    {"fcf_margin": -0.05}, {"fcf_margin": 0.0}, {"revenue": 0.0},
+    {"fcf_margin": -0.05}, {"fcf_margin": 0.0},
     {"terminal_growth": -1.0}, {"terminal_growth": -1.1},
 ])
 def test_fcf_terminal_no_positivo_invalida_el_camino(overrides):
     with pytest.raises(TerminalFCFNotPositiveError, match="terminal fcf must be positive"):
         run_dcf(_inputs(**overrides))
+
+
+def test_ingresos_cero_rechaza_el_dcf_antes_de_proyectar():
+    with pytest.raises(TerminalFCFNotPositiveError, match=r"^revenue must be positive for a fcff dcf$"):
+        run_dcf(_inputs(revenue=0.0))
 
 
 def test_caja_neta_deuda_negativa_sube_el_valor_por_accion():
