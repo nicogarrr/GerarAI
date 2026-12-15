@@ -4,6 +4,18 @@ import { naFor } from './format.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { translateMessage } from './i18n/translate.ts';
 
+/** «11 dic» / «Dec 11»: el dd/mm numérico era ambiguo (11/12) y solo
+ *  salía sin variación; con variación la fecha quedaba en el tooltip. */
+function closeDateText(date: string | null | undefined, en: boolean): string {
+    const m = date ? /^(\d{4})-(\d{2})-(\d{2})/.exec(date) : null;
+    if (!m) return '';
+    const parsed = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    if (Number.isNaN(parsed.getTime())) return '';
+    return new Intl.DateTimeFormat(en ? 'en-US' : 'es-ES', {
+        day: 'numeric', month: 'short', timeZone: 'UTC',
+    }).format(parsed).replace('.', '');
+}
+
 function validCurrency(currency: string | null | undefined): currency is string {
     if (!currency || !/^[A-Z]{3}$/.test(currency)) return false;
     try {
@@ -39,7 +51,9 @@ export type RelatedTickerView = {
     href: string;
     priceText: string;
     changeText: string;
-    /** Fecha corta (dd/mm) del cierre cuando no es comparable con el anterior; '' si hay variacion. */
+    /** Fecha visible del cierre («11 dic» / «Dec 11») siempre que hay
+     *  precio: un cierre del 11/12 sin fechar se leía como cotización de
+     *  hoy (auditoría 2026-12-15). '' solo sin precio. */
     dateText: string;
     tone: 'up' | 'down' | 'flat' | 'none';
     title: string;
@@ -77,8 +91,7 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
             ? new Intl.NumberFormat(intl, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format((item.change_pct as number) / 100)
             : '';
         const tone = !hasChange ? 'none' : item.change_pct! > 0 ? 'up' : item.change_pct! < 0 ? 'down' : 'flat';
-        const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
-        const dateText = hasPrice && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
+        const dateText = hasPrice ? closeDateText(item.date, en) : '';
         const closeDay = hasPrice && item.date ? translateMessage(locale, 'research.relatedTickers.closeDay', { date: item.date }) : '';
         // Precio oculto por cierre antiguo: la fecha del ultimo cierre
         // conocido sigue visible en el title (veracidad: nada de precios
@@ -113,8 +126,7 @@ export function relatedTickerView(item: RelatedTicker, locale: 'es' | 'en' = 'es
         ? new Intl.NumberFormat(intl, { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: 'exceptZero' }).format((item.change_pct as number) / 100)
         : NA;
     const tone = !hasChange ? 'none' : item.change_pct! > 0 ? 'up' : item.change_pct! < 0 ? 'down' : 'flat';
-    const m = item.date ? /^\d{4}-(\d{2})-(\d{2})/.exec(item.date) : null;
-    const dateText = !hasChange && hasPrice && m ? (en ? `${m[1]}/${m[2]}` : `${m[2]}/${m[1]}`) : '';
+    const dateText = hasPrice ? closeDateText(item.date, en) : '';
     const day = item.date
         ? translateMessage(locale, 'research.relatedTickers.stockDay', { date: item.date })
         : translateMessage(locale, 'research.relatedTickers.stockNoDay');

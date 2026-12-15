@@ -429,3 +429,30 @@ describe('displaySeverity: hecho rutinario no encabeza (espejo de alert_triage)'
     expect(displaySeverity(routine(headline))).toBe('critical');
   });
 });
+
+describe('displaySeverity: dirección manda sobre materialidad', () => {
+  const news = (eventHeadline: string, extra: Record<string, unknown> = {}) => ({
+    ...alert(1, 'critical', 'UNH', 'tracked_news'),
+    title: `Noticia sobre UNH: ${eventHeadline}`,
+    eventHeadline, sourceUrl: 'https://example.com/noticia', eventForm: null,
+    publicSourceHeadline: null, status: 'open', ...extra,
+  });
+  it('desestimación favorable no es crítica ni por revisar', () => {
+    const item = news('Judge dismisses shareholder lawsuit against UnitedHealth',
+      { impactDirection: 'negative' });
+    expect(displaySeverity(item)).toBe('medium');
+    expect(countActionableTriggered([item])).toBe(0);
+  });
+  it('positiva material como mucho alta; neutra media; mixta alta', () => {
+    expect(displaySeverity(news('UnitedHealth earnings beat, guidance raised',
+      { impactDirection: 'positive' }))).toBe('high');
+    expect(displaySeverity(news('UnitedHealth presenta su plan anual',
+      { impactDirection: 'neutral' }))).toBe('medium');
+    expect(displaySeverity(news('UnitedHealth resultados mixtos del trimestre',
+      { impactDirection: 'mixed' }))).toBe('high');
+  });
+  it('adversa material con titular y fuente sigue crítica', () => {
+    expect(displaySeverity(news('UnitedHealth guidance cut, earnings miss',
+      { impactDirection: 'negative' }))).toBe('critical');
+  });
+});

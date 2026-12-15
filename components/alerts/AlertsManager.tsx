@@ -1189,8 +1189,10 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                     <p className="mt-1 text-base text-gray-300 tabular-nums">
                                         {change ? ti('alerts.list.evaluatedChange') : ti('alerts.list.evaluatedPrice')}:{' '}
                                         {observed}
-                                        {alert.lastCloseDate
-                                            ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
+                                        {priceView
+                                            ? alert.lastCloseDate
+                                                ? ` · ${ti('alerts.list.closeOf', { date: f.formatUserDate(alert.lastCloseDate) })}`
+                                                : ` · ${ti('alerts.list.closeUnknown')}`
                                             : null}
                                         {' · '}
                                         {change ? ti('alerts.list.distancePoints') : ti('alerts.list.distance')}: {distance}

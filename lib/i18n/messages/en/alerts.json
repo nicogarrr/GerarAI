@@ -121,6 +121,7 @@
     "evaluatedChange": "Evaluated change",
     "distancePoints": "distance in percentage points",
     "closeOf": "close of {date}",
+    "closeUnknown": "no close date",
     "distance": "distance to threshold"
   },
   "channels": {
@@ -197,8 +198,8 @@
     "busyReason": "Wait for the inbox update to finish.",
     "firstPage": "You are already on the first inbox page.",
     "lastPage": "You are already on the last inbox page.",
-    "globalSummary": "Open {count} ({summary}) · to review {pending}",
-    "allCount": "Full history ({count})",
+    "globalSummary": "To review {pending} ({summary})",
+    "allCount": "Full history",
     "pageRange": "{start}–{end} of {total}",
     "previousPage": "Previous alerts page",
     "nextPage": "Next alerts page",
@@ -211,7 +212,7 @@
     "anomalyNotable": "Notable move: {pct} today, rarer than {percentile}% of its last {sessions} sessions.",
     "groupSeverityInfo": "Info",
     "openSummary": "In this list, {count} not closed: {summary}",
-    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows a sample of recent alerts and the number of rules, not this accumulated total. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The full history also includes events that are already closed."
+    "severityInfo": "Active rules are your configuration; this inbox holds events that already happened and are still not closed, including from previous days. The bell and “To review” count only open critical or high-priority events, not rules. Home shows a sample of recent alerts and the number of rules, not this accumulated total. Critical means adverse risk to review today only: material positive news is at most high, neutral news at most medium, and a favourable resolution that closes the risk is medium. Reports of the same event are grouped, with up to three priority alerts per company and at most one critical alert. The full history also includes events that are already closed."
   },
   "confirm": {
     "title": "Delete alert",

@@ -8,7 +8,7 @@ import { getResearchNews } from '@/lib/actions/research.actions';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT } from '@/lib/i18n/server';
-import { dedupeNewsEvents } from '@/lib/news-display';
+import { dedupeNewsEvents, sortNewsChronological } from '@/lib/news-display';
 import { NEWS_PAGE_SIZE } from '@/lib/news-paging';
 
 // Extraído de page.tsx (8-nov-2026): Next solo admite los exports propios de
@@ -99,7 +99,10 @@ export async function NewsFeedSection({ lane, ticker, page, tickerContextPromise
     throw error;
   }
   const hasMore = fetched.length > NEWS_PAGE_SIZE;
-  const events = dedupeNewsEvents(fetched.slice(0, NEWS_PAGE_SIZE));
+  // Cronológico estricto en pantalla (14, 29, 37… min ya no): se ordena
+  // la página por fecha antes de agrupar, así el representante de cada
+  // historia es su copia más reciente y el «hace X min» solo baja.
+  const events = dedupeNewsEvents(sortNewsChronological(fetched.slice(0, NEWS_PAGE_SIZE)));
 
 
   return (

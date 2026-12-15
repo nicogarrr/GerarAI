@@ -33,6 +33,16 @@ usuario):
   abierta y agrupada, no se borra ni se resuelve por el sistema.
 - Máximo una «critical» y tres accionables (critical+high) por
   empresa; el resto baja a medium. Una lista de trabajo, no un volcado.
+- Dirección manda sobre materialidad (auditoría 2026-12-15: una
+  desestimación favorable a UNH salía «Crítica»): «critical» es riesgo
+  adverso que exige revisar hoy, no «noticia importante». Noticia
+  positiva material como mucho «high» (se lee, no alarma); neutra o
+  mixta nunca «critical» (neutra como mucho «medium», mixta «high»
+  hasta confirmar el lado adverso); y una resolución favorable que
+  cierra el riesgo (demanda desestimada, cargos retirados,
+  investigación cerrada sin cargos) como mucho «medium»: ya no hay
+  nada que defender hoy. Sin dirección declarada manda el titular
+  solo para esa resolución favorable inequívoca.
 - Una noticia genérica de mercado («stock market today», «stocks to
   watch», cierre de índices) o lifestyle/suceso sin hecho material de
   la empresa nunca es critical/high aunque traiga titular y URL
@@ -224,6 +234,42 @@ _ROUTINE_OVERRIDE = re.compile(
 )
 
 
+# Resolución favorable: el riesgo se cierra (desestimación, absolución,
+# cargos retirados, investigación sin cargos). El titular trae palabras
+# «graves» (demanda, cargos, investigación) y heredaba su severidad
+# aunque el hecho es el contrario: ya no exige acción hoy.
+_FAVORABLE_RESOLUTION = re.compile(
+    r"\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|"
+    r"drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|"
+    r"wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|"
+    r"favorable (?:ruling|decision)|fallo favorable|sentencia favorable|"
+    r"investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|"
+    r"no charges? (?:filed|brought)|sin cargos|"
+    r"archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b",
+    re.IGNORECASE,
+)
+
+
+def _direction_cap(row: TriageRow) -> str | None:
+    """Techo de severidad por dirección del hecho, o None si no capa.
+
+    Solo familia noticia: un cruce de precio o una regla del usuario
+    conservan su criterio. «critical» exige lado adverso confirmado.
+    """
+    if _family(row.alert_type) != "news":
+        return None
+    direction = (row.impact_direction or "").strip().lower()
+    if _FAVORABLE_RESOLUTION.search(_evidence_headline(row)):
+        return "medium"
+    if row.alert_type == "news_material_positive" or direction == "positive":
+        return "high"
+    if direction == "neutral":
+        return "medium"
+    if direction == "mixed":
+        return "high"
+    return None
+
+
 def _routine_news(row: TriageRow) -> bool:
     if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
         return False
@@ -282,6 +328,9 @@ class TriageRow:
     # calculado por el llamador): no crea crítica ni alta aunque traiga
     # URL, también cuando no hay NewsEvent enlazado que descartar.
     promotional: bool = False
+    # Dirección del hecho según el evento enlazado (positive/negative/
+    # neutral/mixed); None si el productor no la declaró.
+    impact_direction: str | None = None
     price_rule_event: tuple | None = None
     # Salida del triaje.
     effective_severity: str = field(default="info")
@@ -432,6 +481,9 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
+    direction_cap = _direction_cap(row)
+    if direction_cap is not None:
+        severity = _cap(severity, direction_cap)
     if _RANK[severity] < _RANK["medium"] and (
         row.promotional or _generic_news(row) or _routine_news(row)
     ):

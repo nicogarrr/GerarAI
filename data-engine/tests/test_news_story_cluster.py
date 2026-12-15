@@ -242,3 +242,50 @@ def test_historias_distintas_sin_empresa_no_se_agrupan_con_firma_bilingue():
     ]
     body = _client_untagged(events).get("/api/news").json()
     assert len(body) == 2
+
+
+def test_misma_historia_bn_y_bn_to_se_agrupa():
+    """BN y BN.TO son la misma empresa: una historia, una fila."""
+    events = [
+        ("BN", "Brookfield Corporation", [
+            _event(None, "Brookfield Corporation raises quarterly dividend to shareholders",
+                   "https://a.example/1", source="Reuters", date=NOW),
+        ]),
+        ("BN.TO", "Brookfield Corporation", [
+            _event(None, "Brookfield raises quarterly dividend for shareholders",
+                   "https://b.example/2", source="MarketWatch",
+                   date=NOW - timedelta(minutes=30)),
+        ]),
+    ]
+    body = _client(events).get("/api/news").json()
+    assert len(body) == 1
+    assert body[0]["coverage_count"] == 2
+
+
+def test_orden_cronologico_no_por_materialidad():
+    """14, 29, 37, 51, 39 min ya no: el flujo baja en el tiempo."""
+    def at(minutes):
+        return NOW - timedelta(minutes=minutes)
+    events = [
+        ("BN", "Brookfield Corporation", [
+            _event(None, "Brookfield announces infrastructure fund closing",
+                   "https://a.example/51", date=at(51), materiality_score=10),
+            _event(None, "Brookfield sells office tower in Toronto",
+                   "https://a.example/39", date=at(39), materiality_score=1),
+            _event(None, "Brookfield appoints new chief financial officer",
+                   "https://a.example/14", date=at(14), materiality_score=1),
+        ]),
+        ("UNH", "UnitedHealth Group", [
+            _event(None, "UnitedHealth expands Medicare Advantage footprint",
+                   "https://a.example/29", date=at(29), materiality_score=9),
+            _event(None, "UnitedHealth opens new clinic in Ohio",
+                   "https://a.example/37", date=at(37), materiality_score=1),
+        ]),
+    ]
+    body = _client(events).get("/api/news").json()
+    dates = [row["date"] for row in body]
+    assert dates == sorted(dates, reverse=True)
+    assert [row["url"] for row in body] == [
+        "https://a.example/14", "https://a.example/29", "https://a.example/37",
+        "https://a.example/39", "https://a.example/51",
+    ]
