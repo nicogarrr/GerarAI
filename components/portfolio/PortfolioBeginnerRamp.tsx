@@ -1,6 +1,7 @@
 'use client';
 
 import { useT } from '@/lib/i18n/client';
+import { useExperienceMode } from '@/components/ui/experience-mode';
 
 /**
  * Misma pantalla, densidad progresiva por perfil (auditoría
@@ -8,14 +9,17 @@ import { useT } from '@/lib/i18n/client';
  * jerga de experto (G/P, coste medio, valor justo, deuda de margen)
  * sin decir qué mirar primero ni qué significa un guion.
  *
- * - Principiante: resumen llano y siguiente paso, visibles sin tocar.
- * - Intermedio/experto: el detalle vive tras un desplegable con
- *   resumen táctil de 44 px; quien ya sabe no paga ruido.
+ * - Simple: resumen llano y siguiente paso, visibles sin tocar, y la
+ *   guía por nivel tras un desplegable táctil de 44 px.
+ * - Intermedio: solo el resumen llano breve, sin siguiente paso ni guía.
+ * - Experto: nada; sin «En llano» en cada visita.
  * El texto no repite cifras: explica cómo leer las ya pintadas encima.
  * Sin scroll horizontal: ancho completo, min-w-0 y palabras que rompen.
  */
 export default function PortfolioBeginnerRamp() {
     const ti = useT();
+    const mode = useExperienceMode();
+    if (mode === 'avanzado') return null;
     const beginnerSteps = [
         ti('portfolio.beginner.stepTotal'),
         ti('portfolio.beginner.stepGain'),
@@ -29,9 +33,12 @@ export default function PortfolioBeginnerRamp() {
             <p className="break-words text-sm leading-6 text-gray-200">
                 {ti('portfolio.beginner.summary')}
             </p>
-            <p className="break-words text-sm leading-6 text-gray-400">
-                {ti('portfolio.beginner.nextStep')}
-            </p>
+            {mode === 'principiante' ? (
+                <p className="break-words text-sm leading-6 text-gray-400">
+                    {ti('portfolio.beginner.nextStep')}
+                </p>
+            ) : null}
+            {mode === 'principiante' ? (
             <details className="min-w-0">
                 <summary className="flex min-h-[44px] cursor-pointer items-center break-words text-sm font-medium text-teal-300">
                     {ti('portfolio.beginner.levelsTitle')}
@@ -55,6 +62,7 @@ export default function PortfolioBeginnerRamp() {
                     </section>
                 </div>
             </details>
+            ) : null}
         </div>
     );
 }
