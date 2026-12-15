@@ -5,6 +5,7 @@ import { Badge } from '@/components/ui/badge';
 import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
+import { ownKey } from '@/lib/i18n/own-key';
 import { compactUsd, displayInsiderName, type InsiderNature, type InsiderRow, type InsiderSummary, type InsiderWindow } from '@/lib/research/insiders-politicians';
 
 const MAX_ROWS = 15;
@@ -50,7 +51,7 @@ function RowCard({ row, locale }: { row: InsiderRow; locale: Locale }) {
     <li className="rounded-lg border border-gray-800 p-3">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="font-medium text-gray-100">{displayInsiderName(row.insider)}</span>
-        <Badge className={NATURE_TONE[row.nature] ?? 'border-gray-700 text-gray-300'} variant="outline">{t(NATURE_KEYS[row.nature] ?? NATURE_KEYS.otra)}</Badge>
+        <Badge className={ownKey(NATURE_TONE, row.nature) ?? 'border-gray-700 text-gray-300'} variant="outline">{t(ownKey(NATURE_KEYS, row.nature) ?? NATURE_KEYS.otra)}</Badge>
         {row.rule_10b5_1 ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.plan')}</Badge> : null}
         {row.is_derivative ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.derivative')}</Badge> : null}
         {row.ownership === 'I' ? <Badge className="border-gray-700 text-gray-400" variant="outline">{t('research.insidersV2.indirect')}</Badge> : null}
@@ -146,7 +147,7 @@ export function InsidersSection({ ticker, summary, locale = DEFAULT_LOCALE }: { 
         </div>
         {excluded.length ? (
           <p className="mt-2 text-xs text-gray-500">
-            {t('research.insidersV2.excludedTitle')} {excluded.map(([nature, n]) => `${n} ${t(NATURE_KEYS[nature as InsiderNature] ?? NATURE_KEYS.otra).toLowerCase()}`).join(' · ')}
+            {t('research.insidersV2.excludedTitle')} {excluded.map(([nature, n]) => `${n} ${t(ownKey(NATURE_KEYS, nature) ?? NATURE_KEYS.otra).toLowerCase()}`).join(' · ')}
           </p>
         ) : null}
         {summary.late.filings ? <p className="mt-1 text-xs text-gray-500">{t('research.insidersV2.lateLine', { late: summary.late.late, filings: summary.late.filings })}</p> : null}
