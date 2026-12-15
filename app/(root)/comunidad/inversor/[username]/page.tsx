@@ -139,7 +139,7 @@ export default async function InvestorProfilePage({
             {profile.theses.map((thesis) => (
               <li key={thesis.ticker}>
                 <Link
-                  href={`/research/${encodeURIComponent(thesis.ticker)}/tesis`}
+                  href={`/research/${encodeURIComponent(thesis.ticker)}#tesis-actual`}
                   prefetch={false}
                   className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-2 hover:border-teal-500/40"
                 >

@@ -47,7 +47,19 @@ NOT_FOUND = "Perfil no disponible."
 # corta el spam de captación y que el titular publique su email sin darse
 # cuenta de que el perfil lo ve cualquier miembro.
 _BIO_CONTACT_RE = re.compile(
-    r"https?://|www\.|[\w.+-]+@[\w-]+\.[\w.-]+", re.IGNORECASE)
+    r"https?://|www\.|[\w.+-]+@[\w-]+\.[\w.-]+"
+    r"|\b[\w-]+\.(?:com|es|net|org|io|me|gg|xyz|info|site|online|link"
+    r"|app|dev|co|eu|cat|gal|eus)\b",
+    re.IGNORECASE)
+# Reservados: espejo de lib/auth/username-policy.ts. El alta ya los rechaza,
+# pero una cuenta anterior a la política podría firmar uno: «following»
+# colisiona con la ruta de seguidos y el resto suplantan al equipo.
+_RESERVED_USERNAMES = frozenset({
+    "admin", "administrador", "administrator", "soporte", "support",
+    "ayuda", "help", "gerarai", "root", "system", "sistema", "moderador",
+    "moderator", "mod", "oficial", "official", "equipo", "team", "staff",
+    "null", "undefined", "following",
+})
 
 
 def _actor(db: Session) -> tuple[int, str]:
@@ -66,6 +78,66 @@ def _mine(db: Session, tenant_id: int, user_id: str) -> CommunityProfile | None:
     return db.scalar(select(CommunityProfile).where(
         CommunityProfile.tenant_id == tenant_id,
         CommunityProfile.user_id == user_id))
+
+
+def _sync_author_username(db: Session, tenant_id: int, user_id: str,
+                          username: str) -> None:
+    """Listas y colecciones firman con el nombre vigente de su autor."""
+    for model in (SharedList, ThesisCollection):
+        db.execute(
+            update(model)
+            .where(model.tenant_id == tenant_id, model.user_id == user_id)
+            .values(author_username=username)
+            .execution_options(include_all_tenants=True))
+
+
+def _park_stale_username_owner(db: Session, username: str,
+                               tenant_id: int, user_id: str) -> None:
+    """Libera un nombre que ya es de otra cuenta según la firma.
+
+    El username firmado nace de Mongo, donde el índice único manda: si
+    quien firma ``username`` no es el dueño de la fila que lo guarda, esa
+    fila quedó congelada con un nombre que su titular ya cambió en
+    Ajustes. Sin esto, el nombre liberado seguiría resolviendo al perfil
+    anterior (bio, cartera y tesis de otra persona bajo el nombre nuevo)
+    y su nuevo titular no podría abrir perfil (409 eterno). La fila se
+    aparca con un nombre que nunca resuelve (``~id`` no pasa el formato)
+    conservando sus interruptores: cuando su titular vuelva firmando su
+    nombre vigente, ``_sync_my_username`` lo restaura.
+    """
+    stale = db.scalar(
+        select(CommunityProfile).where(CommunityProfile.username == username)
+        .execution_options(include_all_tenants=True))
+    if stale is None or (stale.tenant_id, stale.user_id) == (tenant_id, user_id):
+        return
+    stale.username = f"~{stale.id}"
+    _sync_author_username(db, stale.tenant_id, stale.user_id, stale.username)
+    db.commit()
+
+
+def _sync_my_username(db: Session, tenant_id: int,
+                      user_id: str) -> CommunityProfile | None:
+    """El perfil sigue al nombre vigente sin esperar a guardar ajustes.
+
+    Cambiar el username en Ajustes no tocaba esta fila: el perfil seguía
+    público bajo el nombre anterior hasta el siguiente guardado. Cada
+    lectura del titular con su nombre firmado lo pone al día.
+    """
+    row = _mine(db, tenant_id, user_id)
+    username = db.info.get("username")
+    if row is None or not username or row.username == username:
+        return row
+    _park_stale_username_owner(db, username, tenant_id, user_id)
+    row.username = username
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return _mine(db, tenant_id, user_id)
+    _sync_author_username(db, tenant_id, user_id, username)
+    db.commit()
+    db.refresh(row)
+    return row
 
 
 def _public_profile(db: Session, username: str) -> CommunityProfile:
@@ -92,7 +164,8 @@ def _settings(row: CommunityProfile | None, username: str | None) -> dict:
 
 def my_settings(db: Session) -> dict:
     tenant_id, user_id = _actor(db)
-    return _settings(_mine(db, tenant_id, user_id), db.info.get("username"))
+    return _settings(_sync_my_username(db, tenant_id, user_id),
+                     db.info.get("username"))
 
 
 def update_my_settings(db: Session, bio: str, profile_public: bool,
@@ -109,12 +182,16 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     if not username:
         raise CommentError(
             403, "Elige un nombre de usuario para tener perfil inversor.")
+    if username in _RESERVED_USERNAMES:
+        raise CommentError(
+            422, "Ese nombre de usuario está reservado: elige otro en Ajustes.")
     bio = (bio or "").strip()
     if len(bio) > 280:
         raise CommentError(422, "La descripción supera 280 caracteres.")
     if _BIO_CONTACT_RE.search(bio):
         raise CommentError(
             422, "La descripción no puede llevar enlaces ni correos.")
+    _park_stale_username_owner(db, username, tenant_id, user_id)
     row = _mine(db, tenant_id, user_id)
     if row is None:
         row = CommunityProfile(user_id=user_id, username=username)
@@ -132,12 +209,7 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     # El username pudo cambiar en Ajustes desde el último guardado: las
     # listas y colecciones de comunidad firmaban con el nombre anterior,
     # que ya no resuelve a este perfil (y podría registrarlo otra cuenta).
-    for model in (SharedList, ThesisCollection):
-        db.execute(
-            update(model)
-            .where(model.tenant_id == tenant_id, model.user_id == user_id)
-            .values(author_username=username)
-            .execution_options(include_all_tenants=True))
+    _sync_author_username(db, tenant_id, user_id, username)
     db.commit()
     db.refresh(row)
     return _settings(row, username)
@@ -224,6 +296,7 @@ def _community_lists(db: Session, row: CommunityProfile) -> list[dict]:
 
 def get_profile(db: Session, username: str) -> dict:
     tenant_id, user_id = _actor(db)
+    _sync_my_username(db, tenant_id, user_id)
     row = _public_profile(db, username)
     mine = (row.tenant_id, row.user_id) == (tenant_id, user_id)
     followers, following_count = _follow_counts(db, row.tenant_id, row.user_id)
@@ -271,6 +344,7 @@ def _summary(db: Session, row: CommunityProfile, tenant_id: int,
 def discover(db: Session) -> dict:
     """Perfiles abiertos por su titular, recientes primero. Nada privado."""
     tenant_id, user_id = _actor(db)
+    _sync_my_username(db, tenant_id, user_id)
     rows = db.scalars(
         select(CommunityProfile).where(
             CommunityProfile.profile_public.is_(True))
@@ -289,6 +363,7 @@ def following(db: Session) -> dict:
     seguir visible.
     """
     tenant_id, user_id = _actor(db)
+    _sync_my_username(db, tenant_id, user_id)
     pairs = community._followed_pairs(db, tenant_id, user_id)
     if not pairs:
         return {"profiles": []}
