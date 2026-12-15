@@ -6,7 +6,7 @@ import re
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import func, or_, select, union_all
+from sqlalchemy import and_, case, func, or_, select, union_all
 from sqlalchemy.orm import Session
 
 from app.core.tenancy import tenant_filters
@@ -539,22 +539,44 @@ class KnowledgeGraphService:
         company_id: int | None = None,
         limit: int = 500,
     ) -> dict[str, Any]:
-        conds: list[Any] = [KnowledgeGraphNode.status == "active"]
+        node_scope = tenant_filters(db, KnowledgeGraphNode)
+        edge_scope = tenant_filters(db, KnowledgeGraphEdge)
+        conds: list[Any] = [KnowledgeGraphNode.status == "active", *node_scope]
         if node_types:
             conds.append(KnowledgeGraphNode.node_type.in_(node_types))
+        order: list[Any] = []
         if company_id is not None:
-            conds.append(KnowledgeGraphNode.company_id == company_id)
-        statement = select(KnowledgeGraphNode).where(*conds)
+            belongs_to_company = KnowledgeGraphNode.company_id == company_id
+            # Seed from all active company nodes, before the user's display type
+            # filter. Include only directly related hubs, never another company.
+            anchors = select(KnowledgeGraphNode.id).where(
+                KnowledgeGraphNode.status == "active", belongs_to_company, *node_scope,
+            ).cte("ticker_graph_anchors")
+            anchor_ids = select(anchors.c.id)
+            hubs = union_all(
+                select(KnowledgeGraphEdge.to_node_id.label("node_id")).where(
+                    KnowledgeGraphEdge.status == "active", KnowledgeGraphEdge.from_node_id.in_(anchor_ids),
+                    *edge_scope,
+                ),
+                select(KnowledgeGraphEdge.from_node_id.label("node_id")).where(
+                    KnowledgeGraphEdge.status == "active", KnowledgeGraphEdge.to_node_id.in_(anchor_ids),
+                    *edge_scope,
+                ),
+            ).subquery()
+            conds.append(or_(belongs_to_company, and_(
+                KnowledgeGraphNode.company_id.is_(None), KnowledgeGraphNode.id.in_(select(hubs.c.node_id)),
+            )))
+            # Preserve the ticker anchor even if the requested node cap is 1.
+            order.append(case((and_(belongs_to_company, KnowledgeGraphNode.node_type == "company"), 0), else_=1))
         # Rank by actual active degree within the requested scope, not insertion
         # order (sync inserts all companies before their connected knowledge).
-        eligible = select(KnowledgeGraphNode.id).where(
-            *conds, *tenant_filters(db, KnowledgeGraphNode)
-        ).subquery()
+        eligible = select(KnowledgeGraphNode.id).where(*conds).cte("graph_eligible")
+        statement = select(KnowledgeGraphNode).join(eligible, eligible.c.id == KnowledgeGraphNode.id)
         active_edges = select(KnowledgeGraphEdge).where(
             KnowledgeGraphEdge.status == "active",
             KnowledgeGraphEdge.from_node_id.in_(select(eligible.c.id)),
             KnowledgeGraphEdge.to_node_id.in_(select(eligible.c.id)),
-            *tenant_filters(db, KnowledgeGraphEdge),
+            *edge_scope,
         ).subquery()
         endpoints = union_all(
             select(active_edges.c.from_node_id.label("node_id")),
@@ -563,7 +585,7 @@ class KnowledgeGraphService:
         degrees = select(endpoints.c.node_id, func.count().label("degree")).group_by(endpoints.c.node_id).subquery()
         nodes = list(db.scalars(
             statement.outerjoin(degrees, degrees.c.node_id == KnowledgeGraphNode.id)
-            .order_by(func.coalesce(degrees.c.degree, 0).desc(), KnowledgeGraphNode.id)
+            .order_by(*order, func.coalesce(degrees.c.degree, 0).desc(), KnowledgeGraphNode.id)
             .limit(limit)
         ).all())
         node_ids = {node.id for node in nodes}
@@ -574,6 +596,7 @@ class KnowledgeGraphService:
                         KnowledgeGraphEdge.status == "active",
                         KnowledgeGraphEdge.from_node_id.in_(node_ids),
                         KnowledgeGraphEdge.to_node_id.in_(node_ids),
+                        *edge_scope,
                     )
                 ).all()
             )
@@ -589,7 +612,7 @@ class KnowledgeGraphService:
             db.scalar(
                 select(func.count())
                 .select_from(KnowledgeGraphNode)
-                .where(*conds, *tenant_filters(db, KnowledgeGraphNode))
+                .where(*conds)
             )
             or 0
         )
