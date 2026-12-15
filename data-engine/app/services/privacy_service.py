@@ -38,6 +38,7 @@ from app.models import (
     CommunityProfile,
     CommunityThesisAdoption,
     CommunityThesisComment,
+    CommunityThesisCommentReport,
     CommunityThesisCorrection,
     CommunityThesisEntitlement,
     CommunityThesisLike,
@@ -315,6 +316,7 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("community_thesis_corrections", CommunityThesisCorrection),
     # Social sobre tesis subidas (0192): comentarios y me gusta del titular.
     ("community_thesis_comments", CommunityThesisComment),
+    ("community_thesis_comment_reports", CommunityThesisCommentReport),
     ("community_thesis_likes", CommunityThesisLike),
     # Claves API del titular (0188): nombre, prefijo publico, scopes y
     # caducidad viajan; key_hash nunca (SENSITIVE_COLUMNS). Sin esta fila
@@ -474,11 +476,11 @@ class PrivacyService:
             },
         }
         for key, model in EXPORT_TABLES:
-            rows = db.scalars(
-                select(model)
-                .where(*tenant_filters(db, model))
-                .order_by(model.id)
-            ).all()
+            stmt = select(model).where(*tenant_filters(db, model)).order_by(model.id)
+            if model is CommunityThesisCommentReport:
+                # A shared workspace is not permission to reveal who reported a comment.
+                stmt = stmt.where(CommunityThesisCommentReport.user_id == user_id)
+            rows = db.scalars(stmt).all()
             data[key] = [_dump_row(row) for row in rows]
         # Las notificaciones propias copian texto de terceros (comentario,
         # post, resumen de tesis ajena, propuesta): el export del titular

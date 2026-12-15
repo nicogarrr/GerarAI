@@ -511,3 +511,192 @@ def test_publisher_moderation_keeps_tombstone_but_no_public_content(db):
     as_user(db, 2, "reader", "marco")
     assert service.delete_comment(db, pub_id, comment["id"])["deleted"]
     assert db.get(CommunityThesisComment, comment["id"], execution_options={"include_all_tenants": True}) is None
+
+
+def test_like_and_fork_read_the_current_source_under_a_transaction_lock(db, monkeypatch):
+    from sqlalchemy.dialects import postgresql
+
+    original = db.scalar
+    statements = []
+
+    def observe(statement, *args, **kwargs):
+        statements.append((statement.compile(dialect=postgresql.dialect()).string,
+                           statement.get_execution_options()))
+        return original(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "scalar", observe)
+    as_user(db, 2, "reader", "marco")
+    pub_id = db.info["public_id"]
+    for operate in (service.toggle_like, service.fork):
+        statements.clear()
+        operate(db, pub_id)
+        sql, options = statements[0]
+        assert "FOR UPDATE OF community_thesis_publications" in sql
+        assert options["populate_existing"] is True
+
+
+def test_external_activity_alerts_are_deduped_and_recipient_throttled(db, monkeypatch):
+    from app.services import web_push
+
+    pushed = []
+    monkeypatch.setattr(service, "_channel_opt_ins", lambda *_: {"email": False, "push": True})
+    monkeypatch.setattr(web_push, "send_community_payload", lambda *a, **kw: pushed.append(kw))
+    class RedisGate:
+        keys = {}
+        now = 0
+
+        def eval(self, script, numkeys, cooldown, dedup, seconds, dedup_seconds):
+            assert numkeys == 2 and seconds < dedup_seconds
+            assert "redis.call('SET'" in script
+            if any(self.keys.get(k, 0) > self.now for k in (cooldown, dedup)):
+                return 0
+            self.keys.update({cooldown: self.now + seconds, dedup: self.now + dedup_seconds})
+            return 1
+
+    gate = RedisGate()
+    monkeypatch.setattr(service, "redis_client_with_backoff", lambda *_a, **_kw: gate, raising=False)
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    service.toggle_like(db, pub_id)
+    service.toggle_like(db, pub_id)
+    gate.now += 70
+    service.toggle_like(db, pub_id)
+    service.create_comment(db, pub_id, "Una nota")
+    as_user(db, 3, "reader-two", "otro")
+    service.create_comment(db, pub_id, "Otra nota")
+    assert len(pushed) == 2
+    as_user(db, 1, "author", "luz")
+    assert len(service.notifications(db)["items"]) == 3
+
+
+def test_unavailable_notification_gate_keeps_in_app_activity(db, monkeypatch):
+    from app.services import web_push
+
+    pushed = []
+    monkeypatch.setattr(service, "_channel_opt_ins", lambda *_: {"email": False, "push": True})
+    monkeypatch.setattr(web_push, "send_community_payload", lambda *a, **kw: pushed.append(kw))
+    monkeypatch.setattr(service, "redis_client_with_backoff", lambda *_a, **_kw: None, raising=False)
+    as_user(db, 2, "reader", "marco")
+    service.create_comment(db, db.info["public_id"], "Nota sin Redis")
+    assert pushed == []
+    as_user(db, 1, "author", "luz")
+    assert len(service.notifications(db)["items"]) == 1
+
+@pytest.fixture
+def moderation_client(db, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes.community_theses import router
+    from app.core.database import get_db
+    from app.models import Tenant
+    from app.services import thesis_comments
+
+    for tenant_id, user in [(1, "author"), (2, "reader"), (3, "alice"), (4, "bob"), (5, "owner")]:
+        db.add(Tenant(id=tenant_id, external_id=user, name=user, status="active"))
+    db.commit()
+    monkeypatch.setattr(thesis_comments.get_settings(), "global_alert_owner_user_id", "owner")
+    app = FastAPI()
+    app.include_router(router, prefix="/api/community-theses")
+
+    def override_db():
+        try:
+            yield db
+        finally:
+            db.rollback()
+
+    app.dependency_overrides[get_db] = override_db
+    with TestClient(app, base_url="http://fixture.invalid/api/community-theses/") as client:
+        yield client
+
+
+def test_uploaded_comment_report_owner_queue_and_audited_decision(db, moderation_client):
+    from app.models import AuditLog
+
+    api = moderation_client
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "lectora")
+    comment_id = service.create_comment(db, pub_id, "Análisis de prueba")['id']
+    as_user(db, 3, "alice", "alias-a")
+    report_path = f"{pub_id}/comments/{comment_id}/report"
+    assert api.post(report_path, json={"reason": "spam"}).json() == {"reported": True}
+    assert api.post(report_path, json={"reason": "abuso"}).json() == {"reported": True}
+    assert api.get("moderation/comments").status_code == 403
+    assert api.post(f"moderation/comments/{comment_id}", json={"action": "remove"}).status_code == 403
+    as_user(db, 3, "owner", "otro-tenant")
+    assert api.get("moderation/comments").status_code == 403
+    as_user(db, 4, "bob", "alias-b")
+    assert api.post(report_path, json={"reason": "spam"}).json() == {"reported": True}
+    # Varios informes no retiran ni cambian la visibilidad.
+    assert [r["id"] for r in api.get(f"{pub_id}/comments").json()["items"]] == [comment_id]
+    as_user(db, 5, "owner", "moderador")
+    queue = api.get("moderation/comments")
+    assert queue.status_code == 200, queue.text
+    assert queue.headers["cache-control"] == "no-store"
+    item, = queue.json()["items"]
+    assert set(item) == {"id", "publication_id", "body", "status", "reports", "created_at"}
+    assert item["reports"] == {"spam": 2}
+    assert api.post(f"moderation/comments/{comment_id}", json={"action": "remove"}).json() == {
+        "id": comment_id, "status": "removed",
+    }
+    assert api.get("moderation/comments").json()["items"] == []
+    assert api.get("moderation/comments?state=removed").json()["items"][0]["id"] == comment_id
+    as_user(db, 1, "author", "luz")
+    assert service.list_comments(db, pub_id)["items"] == []
+    assert service.detail(db, pub_id)["comment_count"] == 0
+    assert service.feed(db)["items"][0]["comment_count"] == 0
+    assert service.notifications(db)["items"] == []
+    as_user(db, 5, "owner", "moderador")
+    assert api.post(f"moderation/comments/{comment_id}", json={"action": "restore"}).json() == {
+        "id": comment_id, "status": "visible",
+    }
+    assert api.get("moderation/comments?state=removed").json()["items"] == []
+    assert [r["id"] for r in service.list_comments(db, pub_id)["items"]] == [comment_id]
+    audit = db.scalars(select(AuditLog).where(AuditLog.resource_id == str(comment_id)).order_by(AuditLog.id)).all()
+    assert [(r.action, r.user_id, r.before_state, r.after_state) for r in audit] == [
+        ("community_comment.remove", "owner", {"status": "visible"}, {"status": "removed"}),
+        ("community_comment.restore", "owner", {"status": "removed"}, {"status": "visible"}),
+    ]
+
+
+def test_reports_require_access_validate_reason_and_limit_each_actor(db, moderation_client, monkeypatch):
+    from app.services import community_comment_moderation as moderation
+
+    api = moderation_client
+    pub_id, private_id = db.info["public_id"], db.info["private_id"]
+    as_user(db, 1, "author", "luz")
+    private_comment = service.create_comment(db, private_id, "Comentario de una tesis privada")['id']
+    as_user(db, 2, "reader", "lectora")
+    first = service.create_comment(db, pub_id, "Primer comentario")['id']
+    second = service.create_comment(db, pub_id, "Segundo comentario")['id']
+    as_user(db, 3, "alice", "alias-a")
+    assert api.post(f"{pub_id}/comments/{first}/report", json={"reason": "otro"}).status_code == 200
+    assert api.post(f"{pub_id}/comments/{first}/report", json={"reason": "texto libre"}).status_code == 422
+    not_found = api.post(f"{pub_id}/comments/999999/report", json={"reason": "spam"})
+    assert not_found.status_code == 404
+    for publication_id, comment_id in [(private_id, private_comment), (pub_id, private_comment), (private_id, first)]:
+        blocked = api.post(f"{publication_id}/comments/{comment_id}/report", json={"reason": "spam"})
+        assert blocked.status_code == 404
+        assert blocked.json() == not_found.json()
+    monkeypatch.setattr(moderation, "MAX_REPORTS_PER_DAY", 1)
+    assert api.post(f"{pub_id}/comments/{first}/report", json={"reason": "otro"}).status_code == 200
+    assert api.post(f"{pub_id}/comments/{second}/report", json={"reason": "otro"}).status_code == 429
+    as_user(db, 4, "bob", "alias-b")
+    assert api.post(f"{pub_id}/comments/{second}/report", json={"reason": "otro"}).status_code == 200
+    as_user(db, 1, "author", "luz")
+    assert service.delete_comment(db, pub_id, second)["deleted"]
+    as_user(db, 5, "owner", "moderador")
+    assert api.post(f"moderation/comments/{second}", json={"action": "restore"}).status_code == 404
+    assert api.get("moderation/comments?state=removed").json()["items"] == []
+    assert api.post(f"moderation/comments/{first}", json={"action": "restore"}).json() == {
+        "id": first, "status": "visible",
+    }
+    assert api.get("moderation/comments").json()["items"] == []
+    # El saneado de la migración BCT-12 no es una decisión de plataforma y
+    # no puede publicarse desde esta API, aunque tenga cuerpo almacenado.
+    from app.models.community_thesis import CommunityThesisComment
+    hidden = db.get(CommunityThesisComment, first, execution_options={"include_all_tenants": True})
+    hidden.status = "hidden"
+    db.commit()
+    assert api.post(f"moderation/comments/{first}", json={"action": "restore"}).status_code == 404
+    assert api.post(f"{pub_id}/comments/{first}/report", json={"reason": "spam"}).status_code == 404

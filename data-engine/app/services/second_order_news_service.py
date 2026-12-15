@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
+from app.llm.factory import GEMINI_ONLY_MODELS, is_confirmed_free_gemini_route
 from app.llm.model_aliases import is_owner_approved_model
 from app.models import Company, NewsEvent, PeerRelationship
 from app.services.async_bridge import run_from_any_context
@@ -111,11 +112,14 @@ async def _extract_with_llm(text: str, context: str = "", before_retry=None) -> 
     if provider.name == "disabled":
         raise RuntimeError("LLM not configured")
     settings = get_settings()
-    model = (
-        settings.opencode_go_model
-        if is_owner_approved_model(settings.opencode_go_model, settings)
-        else "space-bunny-free"
-    )
+    if settings.gemini_only:
+        model = GEMINI_ONLY_MODELS[0]
+    else:
+        model = (
+            settings.opencode_go_model
+            if is_owner_approved_model(settings.opencode_go_model, settings)
+            else "space-bunny-free"
+        )
     request = LLMRequest(
         messages=[
             Message("system", _prompt().text),
@@ -131,7 +135,12 @@ async def _extract_with_llm(text: str, context: str = "", before_retry=None) -> 
         metadata=_prompt().trace_metadata(),
     )
     # Pin an approved model: task overrides may route to paid models.
-    if not is_owner_approved_model(provider.model_router.resolve(request), settings):
+    approved = (
+        is_confirmed_free_gemini_route(provider, request, settings)
+        if settings.gemini_only
+        else is_owner_approved_model(provider.model_router.resolve(request), settings)
+    )
+    if not approved:
         raise RuntimeError("Second-order model is not owner-approved")
     # Salida con CJK, ingles mezclado o tokens corruptos: un reintento y, si falla, el
     # llamador degrada al camino determinista. before_retry reserva cuota para el 2o intento.

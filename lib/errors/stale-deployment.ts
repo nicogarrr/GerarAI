@@ -9,7 +9,7 @@ import { reloadPage } from '@/lib/reload-page';
  * La única salida real es recargar el documento una vez.
  */
 const STALE_DEPLOYMENT_RE =
-  /failed to find server action|older or newer deployment|chunkloaderror|loading chunk [\w-]+ failed|failed to load chunk/i;
+  /failed to find server action|server action "[^"]+" was not found on the server|older or newer deployment|chunkloaderror|loading chunk [\w-]+ failed|failed to load chunk/i;
 
 export function isStaleDeploymentError(error: unknown): boolean {
   const message =

@@ -8,6 +8,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import ExportCsvButton from '@/components/ui/ExportCsvButton';
 import { toCsvRow, toCsvTable } from '@/lib/export/download-csv';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
+import { walkForwardComparison } from './walk-forward-comparison';
 
 interface WalkForwardResultsProps {
     result: WalkForwardBacktestResult;
@@ -33,6 +34,18 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
         v === null
             ? t('propicks.walkForward.spyNoData')
             : formatPercent(v, { fromRatio: false, digits, signDisplay: 'always' });
+    const coverage = result.basis?.coverage;
+    const coverageText = coverage && t('propicks.walkForward.coverage', {
+        compared: coverage.monthsCompared,
+        omitted: coverage.monthsOmitted,
+        priced: coverage.picksPriced,
+        total: coverage.picksTotal,
+    });
+    const comparison = walkForwardComparison(result);
+    const spyLabel = comparison.partial ? t('propicks.walkForward.spyMatched') : t('propicks.walkForward.spySamePeriod');
+    const netNote = comparison.partial && comparison.net !== undefined
+        ? t('propicks.walkForward.matchedNet', { value: fmtPct(comparison.net) })
+        : undefined;
     // Exportar CSV del backtest ya cargado: resumen + tabla mensual
     // completa (vivo A12: sin exportar en ninguna superficie de ProPicks).
     const csv = [
@@ -40,7 +53,9 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
         toCsvRow([t('propicks.walkForward.scopeWarning')]),
         toCsvRow([t('propicks.walkForward.netReturn'), fmtPct(result.retornoNeto)]),
         toCsvRow([t('propicks.walkForward.grossReturn'), fmtPct(result.retornoBruto)]),
-        toCsvRow([t('propicks.walkForward.spySamePeriod'), fmtPct(result.spy)]),
+        toCsvRow([spyLabel, fmtPct(comparison.spy)]),
+        ...(netNote ? [toCsvRow([netNote])] : []),
+        ...(coverageText ? [toCsvRow([coverageText])] : []),
         toCsvRow(['Sharpe', formatNumber(result.sharpe, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]),
         toCsvRow(['Sortino', formatNumber(result.sortino, { minimumFractionDigits: 2, maximumFractionDigits: 2 })]),
         toCsvRow([t('propicks.walkForward.maxDrawdown'), formatPercent(result.maxDD, { fromRatio: false, digits: 2 })]),
@@ -97,20 +112,11 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
                 <p className="mt-2 text-xs text-gray-500">
                     {t('propicks.walkForward.scopeWarning')}
                 </p>
-                {result.basis.coverage && (
-                    <p className="mt-2 text-xs text-gray-500">
-                        {t('propicks.walkForward.coverage', {
-                            compared: result.basis.coverage.monthsCompared,
-                            omitted: result.basis.coverage.monthsOmitted,
-                            priced: result.basis.coverage.picksPriced,
-                            total: result.basis.coverage.picksTotal,
-                        })}
-                    </p>
-                )}
+                {coverageText && <p className="mt-2 text-xs text-gray-500">{coverageText}</p>}
                 {first && last && (
                     <p className="mt-2 text-xs text-gray-500">
                         {/* asOf es un instante UTC (fin de mes 23:59:59Z): en la zona del mercado sigue siendo ese dia; en la del usuario saltaba al dia siguiente. */}
-                        {t('propicks.walkForward.period', { from: formatMarketDate(first.asOf), to: formatMarketDate(last.asOf) })}
+                        {t('propicks.walkForward.period', { from: formatMarketDate(first.asOf), to: formatMarketDate(last.through ?? last.asOf) })}
                     </p>
                 )}
             </div>
@@ -118,7 +124,7 @@ export default function WalkForwardResults({ result }: WalkForwardResultsProps) 
             <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-3">
                 <Metric label={t('propicks.walkForward.netReturn')} value={fmtPct(result.retornoNeto)} footnote={t('propicks.walkForward.netReturnNote')} />
                 <Metric label={t('propicks.walkForward.grossReturn')} value={fmtPct(result.retornoBruto)} footnote={t('propicks.walkForward.grossReturnNote')} />
-                <Metric label={t('propicks.walkForward.spySamePeriod')} value={fmtPct(result.spy)} footnote={t('propicks.factsheet.samePeriod')} />
+                <Metric label={spyLabel} value={fmtPct(comparison.spy)} footnote={netNote ?? t('propicks.factsheet.samePeriod')} />
                 <Metric
                     label="Sharpe"
                     value={formatNumber(result.sharpe, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

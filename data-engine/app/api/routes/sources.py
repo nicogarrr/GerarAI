@@ -32,7 +32,11 @@ from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetExceededError
 from app.services.claim_intelligence_service import ClaimIntelligenceService
 from app.services.company_resolver import resolve_companies, resolve_company
-from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES, DocumentIngestionService
+from app.services.document_ingestion_service import (
+    MAX_DOCUMENT_BYTES,
+    DocumentIngestionService,
+    DocumentOCRBusy,
+)
 from app.services.document_visibility import without_archive_duplicates
 from app.services.kpi_extraction_service import KPIExtractionService
 from app.services.manual_transcript_import_service import ManualTranscriptImportService
@@ -407,6 +411,8 @@ async def ingest_document_file(
             source_url=source_url,
             content_type=file.content_type,
         )
+    except DocumentOCRBusy as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "120"}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
@@ -423,6 +429,8 @@ def ingest_document_url(payload: UrlIngestRequest, db: Session = Depends(get_db)
             url=payload.url,
             source_type=payload.source_type,
         )
+    except DocumentOCRBusy as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "120"}) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:

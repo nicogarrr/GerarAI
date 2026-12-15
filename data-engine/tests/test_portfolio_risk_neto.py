@@ -119,3 +119,18 @@ def test_corto_gana_en_el_escenario_de_caida():
     # Valor firmado 100: caída del 20 % = −20 sobre el neto de 100.
     assert result["scenarios"][0]["delta_value"] == pytest.approx(-20.0)
     assert result["gross_exposure_pct_net"] == pytest.approx(2.0)
+
+
+def test_caja_neta_positiva_no_borra_deuda_bruta_en_la_misma_divisa():
+    result = calculate_portfolio_risk(
+        [_pos("AAA", 100.0)],
+        [{"currency": "EUR", "balance": 80.0}, {"currency": "EUR", "balance": -50.0}],
+    )
+    assert result["cash"] == {"EUR": 30.0}
+    assert result["total_value"] == 130.0
+    assert result["margin"]["debt"] == 50.0
+    assert result["debt_pct_net"] == pytest.approx(50 / 130)
+    assert result["weight_basis"] == "gross_equity"
+    assert result["scenarios"][0]["net_after"] == pytest.approx(110.0)
+    assert result["scenarios"][0]["debt_pct_net_after"] == pytest.approx(50 / 110)
+    assert any("deuda" in item["message"] for item in result["alerts"])

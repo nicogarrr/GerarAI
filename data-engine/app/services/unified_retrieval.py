@@ -38,7 +38,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
@@ -279,9 +279,9 @@ def _deadline_remaining_s(timeout_s: float, started_monotonic: float, now: float
     return max(0.0, float(timeout_s) - elapsed)
 
 
-def _translate_query(question: str, settings: Any, *, cap_s: float | None = None) -> list[str]:
+def _translate_query(question: str, settings: Any, *, cap_s: float | None = None) -> tuple[list[str], str | None]:
     if not getattr(settings, "knowledge_rag_query_translation", True):
-        return []
+        return [], None
     from app.services.knowledge_rag import query_translation
 
     # El tope tiene que entrar en english_variant: en el camino sync el
@@ -304,27 +304,34 @@ def _translate_query(question: str, settings: Any, *, cap_s: float | None = None
     configured = float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0))
     timeout = (min(configured, cap_s) if cap_s is not None else configured) + 1.0
     try:
-        variant, _note = run_from_any_context(_run(), timeout=timeout)
+        variant, note = run_from_any_context(_run(), timeout=timeout)
     except Exception:  # noqa: BLE001 - la traduccion es expansion opcional, nunca rompe
         logger.debug("unified retrieval query translation skipped", exc_info=True)
-        return []
-    return [variant] if variant else []
+        return [], "traduccion de consulta no disponible"
+    return ([variant] if variant else []), note
 
 
 def _public_aware_parent_resolver(
-    db: Any, tenant_id: int
+    db: Any, tenant_id: int, *, public_only: bool = False, private_only: bool = False,
 ) -> Callable[[Sequence[str]], dict[str, tuple[str, str]]]:
     """Resuelve padres propios del tenant o de fuentes con derechos publicos.
 
     Defense-in-depth: aunque Qdrant filtra por ``public_shared=True``, Postgres
     revalida que el padre sea del tenant o de una fuente ``PUBLIC_SHARED_RIGHTS``.
     """
-    from sqlalchemy import or_, select
+    from sqlalchemy import and_, or_, select
 
     from app.models.knowledge_rag import KnowledgeRagParent, KnowledgeRagSource
     from app.services.knowledge_rag.domain import PUBLIC_SHARED_RIGHTS
 
-    public_rights = sorted(PUBLIC_SHARED_RIGHTS)
+    public_rights = KnowledgeRagSource.rights.in_(sorted(PUBLIC_SHARED_RIGHTS))
+    own_tenant = KnowledgeRagParent.tenant_id == tenant_id
+    if public_only:
+        eligible = public_rights
+    elif private_only:
+        eligible = and_(own_tenant, ~public_rights)
+    else:
+        eligible = or_(own_tenant, public_rights)
 
     def resolve(ids: Sequence[str]) -> dict[str, tuple[str, str]]:
         if not ids:
@@ -334,10 +341,7 @@ def _public_aware_parent_resolver(
             .join(KnowledgeRagSource, KnowledgeRagSource.id == KnowledgeRagParent.source_id)
             .where(
                 KnowledgeRagParent.id.in_(list(ids)),
-                or_(
-                    KnowledgeRagParent.tenant_id == tenant_id,
-                    KnowledgeRagSource.rights.in_(public_rights),
-                ),
+                eligible,
             )
             .execution_options(include_all_tenants=True)
         )
@@ -403,7 +407,8 @@ def _default_knowledge_search(
     ticker: str | None = None,
     filters: Any = None,
     extra_variants: Sequence[str] = (),
-) -> tuple[list[RetrievedPassage], int]:
+    on_translation_degraded: Callable[[str], None] | None = None,
+) -> tuple[list[RetrievedPassage], int, list[str]]:
     """Pata v2: ``search_knowledge`` con citas verificadas por hash, filtros
     enrutados (corpus ``any``/inferido, corpus publico compartido, autor y
     ticker) y traduccion ES->EN cuando esta habilitada.
@@ -466,14 +471,21 @@ def _default_knowledge_search(
         search_timeout_s,
         float(getattr(settings, "knowledge_rag_query_translation_timeout_s", 12.0)),
     )
-    for variant in _translate_query(question, settings, cap_s=translation_cap):
+    translated, translation_note = _translate_query(question, settings, cap_s=translation_cap)
+    if translation_note and on_translation_degraded is not None:
+        on_translation_degraded(translation_note)
+    for variant in translated:
         if variant.casefold() not in {v.casefold() for v in query_variants}:
             query_variants.append(variant)
     def _run_with_session(session: Any):
         session.info["tenant_id"] = tenant_id
         resolver = (
-            _public_aware_parent_resolver(session, tenant_id)
-            if (resolved_filters.include_public or resolved_filters.public_only)
+            _public_aware_parent_resolver(
+                session, tenant_id,
+                public_only=resolved_filters.public_only,
+                private_only=resolved_filters.private_only,
+            )
+            if (resolved_filters.include_public or resolved_filters.public_only or resolved_filters.private_only)
             else parent_resolver(session)
         )
         return search_knowledge(
@@ -546,14 +558,14 @@ def _default_knowledge_search(
         )
         for citation in result.citations
     ]
-    return passages, result.dropped_unverified
+    return passages, result.dropped_unverified, list(result.notes)
 
 
 class _KnowledgeDisabled(RuntimeError):
     """El kill-switch apago la pata v2: no es un fallo del indice."""
 
 
-class _KnowledgeSkipped(_KnowledgeDisabled):
+class _KnowledgeSkipped(_KnowledgeDegraded):
     """La pata v2 se salta sin tocar el embedder: indice caido o vacio."""
 
 
@@ -644,6 +656,7 @@ def retrieve_unified(
     include_lexical: bool = True,
     ticker: str | None = None,
     filters: Any = None,
+    corpus_scope: Literal["any", "public", "private"] | None = None,
     query_variants: Sequence[str] = (),
 ) -> UnifiedResult:
     """Una sola frontera: v2 verificado, luego legacy, luego lexico.
@@ -666,11 +679,31 @@ def retrieve_unified(
         raise ValueError("query is empty")
     if type(tenant_id) is not int or tenant_id <= 0:
         return UnifiedResult(notes=["sin tenant valido: no se recupera nada"])
+    if corpus_scope is not None:
+        if corpus_scope not in ("any", "public", "private"):
+            raise ValueError("invalid corpus scope")
+        filters = replace(
+            _build_knowledge_filters(question, db=db, ticker=ticker, filters=filters),
+            corpus="any",
+            include_public=corpus_scope == "any",
+            public_only=corpus_scope == "public",
+            private_only=corpus_scope == "private",
+        )
     notes: list[str] = []
+    if corpus_scope in {"public", "private"}:
+        # El corpus legacy/SQL no certifica los derechos v2 de cada pasaje.
+        # No rellenar una búsqueda estricta con un ámbito distinto al pedido.
+        legacy_search = lambda *_args: []  # noqa: E731 - desactiva una pata opcional
+        include_lexical = False
+        notes.append("respaldo legacy omitido: no puede verificar el ámbito solicitado")
     degraded: list[str] = []
     abstained_legs: list[str] = []
     merged: list[RetrievedPassage] = []
     dropped_unverified = 0
+
+    def _note_translation_degraded(note: str) -> None:
+        notes.append(note)
+        degraded.append("knowledge_rag_v2_translation_unavailable")
 
     if db is None and knowledge_search is None:
         # Sin sesion no hay resolucion de padres: la pata v2 no puede citar.
@@ -680,7 +713,7 @@ def retrieve_unified(
             if knowledge_search is not None:
                 found, dropped = knowledge_search(question, tenant_id, limit)
             else:
-                found, dropped = _default_knowledge_search(
+                found, dropped, search_notes = _default_knowledge_search(
                     question,
                     tenant_id,
                     limit,
@@ -688,7 +721,13 @@ def retrieve_unified(
                     ticker=ticker,
                     filters=filters,
                     extra_variants=query_variants,
+                    on_translation_degraded=_note_translation_degraded,
                 )
+                notes.extend(search_notes)
+                for note in search_notes:
+                    code = note.partition(":")[0]
+                    if code in {"dense_unavailable", "sparse_unavailable"}:
+                        degraded.append(f"knowledge_rag_v2_{code}")
             merged.extend(found)
             dropped_unverified += dropped
             if not found:

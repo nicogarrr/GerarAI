@@ -6,7 +6,7 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import desc, func, select
+from sqlalchemy import case, desc, func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -210,7 +210,7 @@ def insider_filings(
         )
         scope = tenant_filters(db, InsiderFiling)
         shared_filings = False
-        filings = list(db.scalars(page_stmt.limit(limit).offset(offset)).all())
+        filings = list(db.scalars(page_stmt.where(*scope).limit(limit).offset(offset)).all())
         total = (
             db.scalar(
                 select(func.count())
@@ -226,23 +226,34 @@ def insider_filings(
             # los muestra. Fallback de solo lectura entre tenants.
             shared_total = (
                 db.scalar(
-                    # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
-                    select(func.count())
-                    .select_from(InsiderFiling)
+                    # nosemgrep: gerarai-tenant-include-all-in-api -- solo formularios públicos; contar documentos, no copias
+                    select(func.count(func.distinct(InsiderFiling.accession_number)))
                     .where(InsiderFiling.issuer_ticker == wanted)
                     .execution_options(include_all_tenants=True)
                 )
                 or 0
             )
             if shared_total:
-                filings = list(
-                    db.scalars(
-                        # nosemgrep: gerarai-tenant-include-all-in-api -- lectura compartida de solo lectura, cerrada por los tests de #6247
-                        page_stmt.limit(limit)
-                        .offset(offset)
-                        .execution_options(include_all_tenants=True)
-                    ).all()
+                # El accession identifica el documento público. Si hay varias
+                # copias, preferir la analizada; el id desempata de forma estable.
+                ranked = (
+                    select(
+                        InsiderFiling.id.label("id"),
+                        func.row_number().over(
+                            partition_by=InsiderFiling.accession_number,
+                            order_by=(case((InsiderFiling.status == "parsed", 0), else_=1), InsiderFiling.id),
+                        ).label("rank"),
+                    )
+                    .where(InsiderFiling.issuer_ticker == wanted)
+                    .subquery()
                 )
+                filings = list(db.scalars(
+                    # nosemgrep: gerarai-tenant-include-all-in-api -- una copia de cada formulario público
+                    page_stmt.join(ranked, InsiderFiling.id == ranked.c.id)
+                    .where(ranked.c.rank == 1)
+                    .limit(limit)
+                    .execution_options(include_all_tenants=True)
+                ).all())
                 total = shared_total
                 shared_filings = True
         # Las transacciones de la pagina se cargan en UNA consulta (nunca una
@@ -258,7 +269,11 @@ def insider_filings(
                     .over(partition_by=InsiderTransaction.filing_id, order_by=InsiderTransaction.id)
                     .label("rn"),
                 )
-                .where(InsiderTransaction.filing_id.in_(filing_ids))
+                .join(InsiderFiling, InsiderFiling.id == InsiderTransaction.filing_id)
+                .where(
+                    InsiderTransaction.filing_id.in_(filing_ids),
+                    InsiderTransaction.tenant_id.is_not_distinct_from(InsiderFiling.tenant_id),
+                )
                 .subquery()
             )
             tx_stmt = (

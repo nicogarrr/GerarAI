@@ -7,8 +7,9 @@ de ``cache_global_invalidation_allowed``.
 """
 from __future__ import annotations
 
-import threading
+import asyncio
 from types import SimpleNamespace
+from typing import Never
 
 import pytest
 from fastapi import HTTPException
@@ -60,7 +61,10 @@ def test_pool_stats_degrada_a_error_cuando_el_pool_falla(monkeypatch, caplog):
         def size(self):
             raise RuntimeError("pool roto")
 
-    monkeypatch.setattr(mod, "engine", SimpleNamespace(pool=BrokenPool(lambda: None)))
+    def no_connection() -> Never:
+        raise AssertionError("El muestreo no debe abrir una conexión")
+
+    monkeypatch.setattr(mod, "engine", SimpleNamespace(pool=BrokenPool(no_connection)))
     assert mod._get_pool_stats() == {"error": "RuntimeError"}
     assert "Failed to collect pool stats: RuntimeError" in caplog.text
     assert "pool roto" not in caplog.text
@@ -165,7 +169,7 @@ def test_collect_metrics_mapea_excepciones_a_errores(db, monkeypatch):
     monkeypatch.setattr(mod, "_get_pool_stats", boom_pool)
     monkeypatch.setattr(mod, "_get_disk_usage", boom_disk)
     monkeypatch.setattr(mod, "_get_table_bloat", boom_bloat)
-    out = mod._collect_metrics(db)
+    out = asyncio.run(mod._collect_metrics(db))
     assert out == {
         "pool": {"error": "RuntimeError"},
         "disk_usage": {"error": "RuntimeError"},
@@ -180,7 +184,7 @@ def test_ruta_404_con_gate_de_operaciones_cerrado(db, monkeypatch):
         lambda: SimpleNamespace(cache_global_invalidation_allowed=False),
     )
     with pytest.raises(HTTPException) as exc:
-        mod.db_metrics(db=db)
+        asyncio.run(mod.db_metrics(db=db))
     assert exc.value.status_code == 404
 
 
@@ -192,17 +196,32 @@ def test_ruta_devuelve_metricas_con_gate_abierto(db, monkeypatch):
     )
     db.info.update(tenant_id=1, user_id="owner")
     monkeypatch.setattr(mod, "owner_tenant_id", lambda db, settings: 1)
-    calls = []
+    esperado = {"pool": {}, "disk_usage": {}, "table_bloat": {}}
 
-    def observe(read):
-        def recorded(session):
-            calls.append((session, threading.get_ident()))
-            return read(session)
-        return recorded
+    async def fake_collect(db_):
+        assert db_ is db
+        return esperado
 
-    monkeypatch.setattr(mod, "_get_disk_usage", observe(mod._get_disk_usage))
-    monkeypatch.setattr(mod, "_get_table_bloat", observe(mod._get_table_bloat))
-    metrics = mod.db_metrics(db=db)
-    assert calls == [(db, threading.get_ident())] * 2
-    assert metrics["disk_usage"]["page_count"] > 0
-    assert metrics["table_bloat"]["dialect"] == "sqlite"
+    # _collect_metrics reparte el trabajo con asyncio.to_thread: con SQLite
+    # en memoria eso cruza hilos, asi que la agregacion real se ejercita en
+    # los tests de _collect_metrics y aqui solo se fija la delegacion.
+    monkeypatch.setattr(mod, "_collect_metrics", fake_collect)
+    assert asyncio.run(mod.db_metrics(db=db)) is esperado
+
+
+def test_storage_collectors_never_share_request_session_or_each_others_session(db, monkeypatch):
+    from threading import get_ident
+
+    collected = []
+
+    def probe(session):
+        collected.append((session, get_ident()))
+        return {"ok": True}
+
+    monkeypatch.setattr(mod, "_get_disk_usage", probe)
+    monkeypatch.setattr(mod, "_get_table_bloat", probe)
+    result = asyncio.run(mod._collect_metrics(db))
+    assert result["disk_usage"] == result["table_bloat"] == {"ok": True}
+    assert len(collected) == 2
+    assert all(session is not db and thread_id != get_ident() for session, thread_id in collected)
+    assert collected[0][0] is not collected[1][0]

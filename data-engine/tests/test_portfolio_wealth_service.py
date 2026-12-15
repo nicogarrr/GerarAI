@@ -488,3 +488,41 @@ def test_consolidated_cost_is_unknown_if_one_leg_is_masked(db):
     assert row["cost_base"] is None
     assert row["unrealized_base"] is None
     assert row["unrealized_pct"] is None
+
+
+def test_rebalance_applies_progressive_tax_once_across_proposed_sales(db):
+    main = _portfolio(db, "Main")
+    for ticker in ("FIRST", "SECOND"):
+        company = _company(db, ticker)
+        _position(db, main, company, qty="100", value="10000", cost="6000", source="manual")
+    db.add(InvestmentPlan(
+        monthly_contribution=Decimal("0"), start_date=date.today(),
+        horizon_years=5, status="active",
+        target_allocations=[{"kind": "sector", "label": "Tech", "target_pct": 0, "band_pct": 0}],
+    ))
+    db.commit()
+    out = PortfolioWealthService().build(db)["rebalance"]
+    # Two gains of 4,000: 6,000 at 19% + 2,000 at 21% = 1,560.
+    assert out["totals"]["estimated_tax_base"] == pytest.approx(1560.0)
+    sells = [trade for trade in out["trades"] if trade["action"] == "sell"]
+    assert [trade["estimated_tax_base"] for trade in sells] == [780.0, 780.0]
+    assert out["totals"]["cash_after_base"] == pytest.approx(18440.0)
+def test_income_uses_each_cash_row_balance_with_its_own_rate(db):
+    db.add_all([
+        CashBalance(currency="EUR", source="ibkr", balance=Decimal("100"),
+                    interest_rate=Decimal("0.03"), as_of=date.today()),
+        CashBalance(currency="EUR", source="ibkr", balance=Decimal("300"),
+                    interest_rate=Decimal("0.05"), as_of=date.today()),
+        CashBalance(currency="EUR", source="ibkr", balance=Decimal("-500"),
+                    interest_rate=Decimal("0.10"), as_of=date.today()),
+        CashBalance(currency="EUR", source="ibkr", balance=Decimal("200"),
+                    interest_rate=Decimal("0"), as_of=date.today()),
+    ])
+    db.commit()
+    income = PortfolioWealthService().build(db)["income_forecast"]
+    assert income["annual_interest_base"] == pytest.approx(18.0)
+    assert income["scenarios"]["base"]["annual_interest_base"] == pytest.approx(18.0)
+    cut = income["scenarios"]["dividendos_menos_50_tipos_menos_200pb"]
+    assert cut["annual_interest_base"] == pytest.approx(10.0)
+    assert sorted(item["balance_base"] for item in income["interest_detail"]) == [100.0, 300.0]
+    assert [item["balance_base"] for item in income["cash_without_known_rate"]] == [200.0]

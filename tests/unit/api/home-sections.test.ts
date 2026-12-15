@@ -68,6 +68,46 @@ describe('GET /api/home/portfolio', () => {
 });
 
 describe('GET /api/home/alerts', () => {
+    it('una cola y un canal colgados no hacen perder las reglas ni la muestra', async () => {
+        vi.useFakeTimers();
+        try {
+            h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
+            h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);
+            h.getAlertBacklogSummary.mockReturnValue(new Promise(() => {}));
+            h.getEmailAlertStatus.mockReturnValue(new Promise(() => {}));
+            const result = alertsGET().then((res) => res.json());
+            await vi.advanceTimersByTimeAsync(2_500);
+            const body = await Promise.race([result, Promise.resolve(null)]);
+            expect(body?.error).toBeNull();
+            expect(body.data).toMatchObject({
+                total: 1, rules: [{ _id: 'r1' }], triggered: [{ id: 9 }],
+                backlog: null,
+                channels: { email: { state: 'unknown' }, push: { state: 'off' } },
+            });
+            expect(h.getAlertBacklogSummary).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('conserva los conteos de bandeja a tiempo, sin publicar el resto del resumen', async () => {
+        h.getUserAlerts.mockResolvedValue([]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 4660, actionRequired: 3, rules: { total: 500 } });
+        const body = await (await alertsGET()).json();
+        expect(body.data.backlog).toEqual({ openFacts: 4660, actionRequired: 3 });
+    });
+
+    it('un conteo incoherente no invalida toda la sección ni se interpreta como cero', async () => {
+        h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
+        h.getRecentTriggeredAlerts.mockResolvedValue([]);
+        h.getAlertBacklogSummary.mockResolvedValue({ openFacts: 1, actionRequired: 2 });
+        const body = await (await alertsGET()).json();
+        expect(body.data.backlog).toBeNull();
+        expect(body.data.total).toBe(1);
+        expect(body.error).toBeNull();
+    });
+
     it('reglas + últimas 3 disparadas en una respuesta', async () => {
         h.getUserAlerts.mockResolvedValue([{ _id: 'r1' }]);
         h.getRecentTriggeredAlerts.mockResolvedValue([{ id: 9 }]);

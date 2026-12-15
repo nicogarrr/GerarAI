@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { push, refresh } = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push, refresh }) }));
 vi.mock('@/lib/actions/auth.actions', () => ({ signInWithEmail: vi.fn(), verifyTwoFactorTotp: vi.fn() }));
+vi.mock('@/lib/reload-page', () => ({ reloadPage: vi.fn() }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { signInWithEmail, verifyTwoFactorTotp } from '@/lib/actions/auth.actions';
+import { reloadPage } from '@/lib/reload-page';
 import { toast } from 'sonner';
 import SignInForm from '@/components/forms/SignInForm';
 
@@ -22,6 +24,23 @@ async function submitCredentials() {
     fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: PASSWORD } });
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     await waitFor(() => expect(mockSignIn).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD }));
+}
+
+async function expectExplicitReload() {
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('Hay una nueva versión de la app: recarga la página.');
+    expect(alert).not.toHaveTextContent(/server action|obsolete-id|nextjs\.org/i);
+    const reload = screen.getByRole('button', { name: 'Recargar' });
+    expect(reload).toHaveFocus();
+    expect(reload.closest('form')).toBeNull();
+    expect(screen.queryByLabelText('Contraseña')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Código de autenticación')).not.toBeInTheDocument();
+    expect(reloadPage).not.toHaveBeenCalled();
+    fireEvent.click(reload);
+    expect(reloadPage).toHaveBeenCalledTimes(1);
+    expect(mockSignIn).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
 }
 
 describe('SignInForm: flujos de entrada', () => {
@@ -73,6 +92,14 @@ describe('SignInForm: flujos de entrada', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent('Ha ocurrido un error inesperado. Inténtalo de nuevo.');
     });
 
+    it('una acción antigua pide recarga explícita sin reenviar la contraseña', async () => {
+        mockSignIn.mockRejectedValueOnce(new Error('Server Action "obsolete-id" was not found on the server.'));
+        render(<SignInForm passwordResetAvailable={false} />);
+        await submitCredentials();
+        await expectExplicitReload();
+        expect(mockVerify).not.toHaveBeenCalled();
+    });
+
     it('cuenta pendiente: pantalla de estado, no el toast genérico; y se puede volver', async () => {
         mockSignIn.mockResolvedValue({ success: false, code: 'AUTH_ENDPOINT_ACCOUNT_PENDING' });
         render(<SignInForm passwordResetAvailable={false} />);
@@ -116,6 +143,14 @@ describe('SignInForm: verificación en dos pasos', () => {
         await waitFor(() => expect(mockVerify).toHaveBeenCalledWith({ email: EMAIL, password: PASSWORD, totpCode: '123456' }));
         await waitFor(() => expect(push).toHaveBeenCalledWith('/inicio'));
         expect(refresh).toHaveBeenCalled();
+    });
+
+    it('un despliegue durante el segundo paso no reenvía ni la contraseña ni el código', async () => {
+        mockVerify.mockRejectedValueOnce(new Error('Failed to find Server Action "obsolete-id"'));
+        await reachTwoFactor();
+        await submitCode();
+        await expectExplicitReload();
+        expect(mockVerify).toHaveBeenCalledTimes(1);
     });
 
     it('código rechazado: alerta de verificación fallida con el motivo', async () => {

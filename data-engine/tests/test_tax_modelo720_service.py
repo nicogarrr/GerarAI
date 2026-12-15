@@ -16,6 +16,7 @@ from app.models import (
     CashBalance,
     CashDailySnapshot,
     Company,
+    FXRate,
     Portfolio,
     PortfolioDailySnapshot,
     Position,
@@ -120,7 +121,7 @@ def _parent_snapshot(db, tenant, portfolio, day):
     return snap
 
 
-def _position_snapshot(db, tenant, portfolio, company, day, value_base):
+def _position_snapshot(db, tenant, portfolio, company, day, value_base, currency="EUR"):
     snap = _parent_snapshot(db, tenant, portfolio, day)
     db.add(
         PositionDailySnapshot(
@@ -131,7 +132,7 @@ def _position_snapshot(db, tenant, portfolio, company, day, value_base):
             snapshot_date=day,
             quantity=Decimal("10"),
             market_price_native=Decimal("100"),
-            currency="USD",
+            currency=currency,
             fx_rate=Decimal("1"),
             market_value_native=Decimal(str(value_base or 0)),
             market_value_base=Decimal(str(value_base)) if value_base is not None else None,
@@ -258,6 +259,9 @@ def test_cash_converted_with_fx_exceeds(db):
     tenant, portfolio = _seed(db, custody={"cash:USD": "IE"})
     _cash_balance_row(db, tenant, "USD")
     _cash_snapshot(db, tenant, portfolio, "USD", 60000, 0.9)
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate_date=date(2025, 12, 31), rate=Decimal("0.9"), source="ECB"))
+    db.flush()
 
     result = Modelo720Service().check_thresholds(db, 2025)
 
@@ -406,6 +410,9 @@ def test_negative_cash_balances_net_against_positive(db):
     _cash_balance_row(db, tenant, "USD")
     _cash_balance_row(db, tenant, "EUR")
     _cash_snapshot(db, tenant, portfolio, "USD", 60000, 1)
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate_date=date(2025, 12, 31), rate=Decimal("1"), source="ECB"))
+    db.flush()
     _cash_snapshot(db, tenant, portfolio, "EUR", -20000, 1)
 
     result = Modelo720Service().check_thresholds(db, 2025)
@@ -604,3 +611,39 @@ def test_coverage_is_per_portfolio_not_global(db):
 
     assert any(u["ticker"] == "AAPL" for u in result["unvalued"])
     assert result["categories"]["valores"]["status"] == "desconocido"
+
+
+
+def test_modelo720_uses_ecb_year_end_rate_for_native_cash_and_securities(db):
+    fiscal_year = 2025
+    year_end = date(fiscal_year, 12, 31)
+    tenant, portfolio = _seed(db, custody={"US0378331005": "IE", "cash:USD": "IE"})
+    company = _company(db, tenant, "AAPL", isin="US0378331005")
+    _position_snapshot(db, tenant, portfolio, company, date(fiscal_year, 12, 26), 60000, currency="USD")
+    _cash_snapshot(db, tenant, portfolio, "USD", 40000, 1.25, day=date(fiscal_year, 12, 26))
+    for day, rate, source in [
+        (date(2025, 12, 26), ".80", "ECB"),
+        (date(2025, 12, 30), ".90", "ECB"),
+        (year_end, "1.20", "vendor"),
+        (date(2026, 1, 1), "1.30", "ECB"),
+    ]:
+        db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                      rate=Decimal(rate), rate_date=day, source=source))
+    db.flush()
+    output = Modelo720Service().check_thresholds(db, fiscal_year)["categories"]
+    assert output["valores"]["total_base"] == 54000.0
+    assert output["cuentas"]["total_base"] == 36000.0
+    for row in [output["valores"]["positions"][0], output["cuentas"]["balances"][0]]:
+        assert row["fx_as_of"] == "2025-12-30" and row["fx_source"] == "ECB"
+
+
+def test_modelo720_does_not_treat_stored_snapshot_rate_as_verified_year_end_fx(db):
+    tenant, portfolio = _seed(db, custody={"cash:USD": "IE"})
+    _cash_snapshot(db, tenant, portfolio, "USD", 60000, 1)
+    db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                  rate=Decimal("0.92"), rate_date=date(2025, 12, 22), source="ECB"))
+    db.flush()
+    output = Modelo720Service().check_thresholds(db, 2025)
+    assert output["categories"]["cuentas"]["exceeds"] is None
+    assert output["unvalued"][0]["ticker"] == "cash-USD"
+    assert "31/12" in output["unvalued"][0]["reason"]

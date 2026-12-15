@@ -137,23 +137,25 @@ export default async function InvestorProfilePage({
         ) : (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {profile.theses.map((thesis) => (
-              <li key={thesis.ticker}>
-                <Link
-                  href={`/research/${encodeURIComponent(thesis.ticker)}#tesis-actual`}
-                  prefetch={false}
-                  className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-2 hover:border-teal-500/40"
-                >
-                  <span className="min-w-0 text-sm font-semibold text-gray-100 [overflow-wrap:anywhere]">
+              <li key={thesis.ticker} className="flex flex-wrap items-center justify-between gap-x-3 rounded-lg border border-gray-800 px-4 py-2">
+                {/* El perfil expone metadatos de la edición, no una URL para leerla. */}
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-gray-100 [overflow-wrap:anywhere]">
                     {t('research.investorProfile.thesisVersion', {
                       ticker: thesis.ticker, version: thesis.version,
                     })}
                     {thesis.company ? ` · ${thesis.company}` : ''}
-                  </span>
-                  <span className="text-sm text-gray-400">
-                    <time dateTime={thesis.updated_at}>
-                      {fmt.formatUserDateTime(thesis.updated_at)}
-                    </time>
-                  </span>
+                  </p>
+                  <time className="text-sm text-gray-400" dateTime={thesis.updated_at}>
+                    {fmt.formatUserDateTime(thesis.updated_at)}
+                  </time>
+                </div>
+                <Link
+                  href={`/research/${encodeURIComponent(thesis.ticker)}`}
+                  prefetch={false}
+                  className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                >
+                  {t('research.forum.hubOpenCompany')}<span className="sr-only"> {thesis.ticker}</span>
                 </Link>
               </li>
             ))}

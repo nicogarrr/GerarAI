@@ -124,7 +124,7 @@ def _seed(db, declarant):
             snapshot_date=date(2025, 12, 31),
             quantity=Decimal("10"),
             market_price_native=Decimal("180"),
-            currency="USD",
+            currency="EUR",
             fx_rate=Decimal("1"),
             market_value_native=Decimal("60000"),
             market_value_base=Decimal("60000"),
@@ -229,6 +229,48 @@ def test_bordes_del_bucle_de_valores(db, monkeypatch):
             ),
         },
     ]
+
+
+@pytest.mark.parametrize("extra", [{"cash:USD": "IE"}, {"IE0000000004": "IE"}, {}])
+def test_solo_valores_emitidos_exigen_datos_del_depositario(db, monkeypatch, extra):
+    """BCF-05: ni ES, ni cuentas, ni ISIN sin posición bloquean el único detalle V."""
+    _seed(db, {
+        **DECLARANT,
+        "custody": {**DECLARANT["custody"], "IE0000000003": "ES", **extra},
+    })
+    monkeypatch.setattr(Modelo720Service, "check_thresholds", lambda *_: _thresholds_bordes())
+    result = Modelo720FileService().generate(db, 2025)
+    assert result["available"] is True
+    assert result["detail_records"] == 1
+    assert result["content"].splitlines()[1][131:143] == "US0378331005"
+    assert [row["ticker"] for row in result["excluded"]] == ["PRIV", "SINCUST", "DOMEST"]
+    assert [row["ticker"] for row in result["manual_review"]] == ["cuentas"]
+
+
+def test_mapa_historico_no_cambia_el_fichero_de_unica_posicion_extranjera(db):
+    tenant = _seed(db, DECLARANT)
+    original = Modelo720FileService().generate(db, 2025)
+    assert original["available"] is True
+    tenant.metadata_ = {"tax_declarant": {
+        **DECLARANT,
+        "custody": {**DECLARANT["custody"], "cash:USD": "IE", "ES0000000000": "ES", "FR0000000000": "FR"},
+    }}
+    db.commit()
+    actual = Modelo720FileService().generate(db, 2025)
+    assert actual["available"] is True
+    assert actual["content"] == original["content"]
+
+
+def test_cuenta_sin_entidad_no_enmascara_isin_extranjero_incompleto(db):
+    _seed(db, {
+        **DECLARANT,
+        "custody": {"cash:EUR": "IE", **DECLARANT["custody"]},
+        "custody_entities": {},
+    })
+    result = Modelo720FileService().generate(db, 2025)
+    assert result["available"] is False
+    assert "Falta 'custody_entities' para 'US0378331005'" in result["reason"]
+    assert "content" not in result
 
 
 def test_lotes_lista_una_fecha_llega_mal_formada(db):

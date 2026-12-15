@@ -23,8 +23,10 @@ test('Mercados: subpestañas legibles en móvil, sin encoger ni partir etiqueta'
 test('Ayuda: reconoce la sesión con solo un booleano, sin datos de cuenta', () => {
     assert.match(helpPage, /readSessionWhenCookies/, 'mismo mecanismo que el shell público');
     assert.match(helpPage, /signedIn = Boolean\(session\?\.user\)/);
-    assert.match(helpPage, /<HelpTabs signedIn=\{signedIn\} \/>/);
-    assert.equal(/session\?\.user\.(email|name|id)/.test(helpPage), false, 'no expone datos');
+    assert.match(helpPage, /import \{ SUPPORT_EMAIL_DISPLAY \} from '@\/lib\/config\/support-contact'/);
+    // A cliente viajan solo el booleano y el contacto de soporte público.
+    assert.match(helpPage, /<HelpTabs signedIn=\{signedIn\} supportEmailDisplay=\{SUPPORT_EMAIL_DISPLAY\} \/>/);
+    assert.doesNotMatch(helpPage, /session(?:\?\.|\.)user(?:\?\.|\.)/, 'no expone campos de cuenta');
     assert.match(help, /signedIn \? \(/, 'con sesión no avisa de iniciar sesión');
     assert.match(help, /help\.session\.active/, 'confirma la sesión activa en pantalla');
 });

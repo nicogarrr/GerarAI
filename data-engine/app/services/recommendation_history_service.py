@@ -380,6 +380,9 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
             )
         ).all()
     )
+    # El rollback de un SAVEPOINT expira las filas modificadas. Contarlas
+    # ahora evita tener que recargarlas al construir la respuesta parcial.
+    snapshots = len({_snapshot_key(r) for r in rows})
     open_rows = [
         r
         for r in rows
@@ -404,6 +407,7 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
     errors: list[dict[str, Any]] = []
     now = datetime.now(UTC)
     for company_id, items in by_company.items():
+        company_updated = company_unchanged = 0
         try:
             with db.begin_nested():
                 start = min(r.snapshot_date for r in items)
@@ -428,7 +432,7 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
                     outcome, counts = _outcome(horizons)
                     fp = _fingerprint({"horizons": horizons, "outcome": outcome})
                     if row.price_fingerprint == fp:
-                        unchanged += 1
+                        company_unchanged += 1
                         continue
                     if row.price_fingerprint:
                         previous = {
@@ -447,7 +451,7 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
                     row.counts_toward_hit_rate = counts
                     row.price_fingerprint = fp
                     row.computed_at = now
-                    updated += 1
+                    company_updated += 1
         except Exception as exc:  # noqa: BLE001 - aislar la empresa y seguir
             errors.append(
                 {
@@ -457,11 +461,13 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
             )
             continue
         db.commit()
+        # Si falló el cálculo o el flush, se descartó la empresa completa.
+        updated += company_updated
+        unchanged += company_unchanged
     return {
         "status": "partial" if errors else "ok",
         "today": today.isoformat(),
-        # Fotos únicas empresa/día: un duplicado no infla el conteo.
-        "snapshots": len({_snapshot_key(r) for r in rows}),
+        "snapshots": snapshots,
         "open": len(open_rows),
         "updated": updated,
         "unchanged": unchanged,

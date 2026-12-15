@@ -1,21 +1,26 @@
 import hashlib
+import logging
 import os
 import re
 import struct
 import zipfile
 import zlib
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from html.parser import HTMLParser
 from io import BytesIO
 from pathlib import Path
+from threading import BoundedSemaphore
 from urllib.parse import urlparse
 
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import redact_secrets
+from app.core.redis_client import redis_client_with_backoff
 from app.core.tenancy import tenant_filters
 from app.models import Document, DocumentChunk
 from app.services.company_resolver import resolve_company
@@ -35,6 +40,12 @@ SUPPORTED_EXTENSIONS = {
 }
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 MAX_IMAGE_PIXELS = 50_000_000
+_OCR_TIMEOUT_SECONDS = 120
+_OCR_LEASE_SECONDS = _OCR_TIMEOUT_SECONDS + 30
+_OCR_SLOT = BoundedSemaphore(1)
+_OCR_LOCK_KEY = "document-ingestion:image-ocr:slot"
+_OCR_REDIS_STATE = {"client": None, "down_until": 0.0}
+logger = logging.getLogger(__name__)
 MAX_EPUB_CHAPTERS = 2_000
 MAX_EPUB_TEXT_CHARS = 5_000_000
 
@@ -55,6 +66,44 @@ MAX_XLSX_COLUMNS = 512
 MAX_XLSX_CELLS = 1_000_000
 MAX_PDF_PAGES = 1000
 MAX_PDF_TEXT_CHARS = 5_000_000
+
+
+class DocumentOCRBusy(ValueError):
+    """OCR temporarily unavailable, not a malformed document."""
+
+
+@contextmanager
+def _ocr_slot():
+    if not _OCR_SLOT.acquire(blocking=False):
+        raise DocumentOCRBusy("OCR ocupado. Vuelve a intentar la subida en un momento.")
+    lease = None
+    try:
+        if get_settings().is_production:
+            # El semáforo local no cubre otros workers o réplicas. Redis es
+            # el mismo para toda la instalación; si falla, no abrir el cupo.
+            client = redis_client_with_backoff(
+                _OCR_REDIS_STATE, connect_timeout=0.5, socket_timeout=0.5,
+            )
+            if client is None:
+                raise DocumentOCRBusy("OCR no disponible temporalmente.")
+            try:
+                candidate = client.lock(_OCR_LOCK_KEY, timeout=_OCR_LEASE_SECONDS)
+                if not candidate.acquire(blocking=False):
+                    raise DocumentOCRBusy("OCR ocupado. Vuelve a intentar la subida en un momento.")
+            except RedisError as exc:
+                raise DocumentOCRBusy("OCR no disponible temporalmente.") from exc
+            lease = candidate
+        yield
+    finally:
+        try:
+            if lease is not None:
+                # redis-py comprueba el token y borra atómicamente. Ante un
+                # fallo de red el TTL libera el cupo sin borrar otro lease.
+                lease.release()
+        except RedisError:
+            logger.warning("No se pudo liberar el cupo distribuido de OCR; queda su TTL")
+        finally:
+            _OCR_SLOT.release()
 
 
 def _guard_ooxml_zip(content: bytes) -> None:
@@ -869,10 +918,12 @@ class DocumentIngestionService:
                 "PDF, DOCX, EPUB, MD, TXT, HTML, XLSX o CSV"
             )
         try:
-            result = subprocess.run(
-                [binary, "stdin", "stdout", "-l", "spa+eng"],
-                input=content, capture_output=True, timeout=120, check=False,
-            )
+            with _ocr_slot():
+                result = subprocess.run(
+                    [binary, "stdin", "stdout", "-l", "spa+eng"],
+                    input=content, capture_output=True, timeout=_OCR_TIMEOUT_SECONDS, check=False,
+                    env={**os.environ, "OMP_THREAD_LIMIT": "1"},
+                )
         except subprocess.TimeoutExpired as exc:
             raise ValueError("El OCR de la imagen tardo demasiado") from exc
         text = _compact(result.stdout.decode("utf-8", errors="replace"))

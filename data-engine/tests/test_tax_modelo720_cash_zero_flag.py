@@ -33,7 +33,7 @@ def db():
 
 def _seed_cash(db, *, custody, accounts):
     """accounts: divisa -> (saldo semanal 4T, saldo a 31/12, tipo EUR o None)."""
-    tenant, portfolio = _seed(db)
+    tenant, portfolio = _seed(db, seed_official_fx=False)
     tenant.metadata_ = {"tax_declarant": {"custody": custody}}
     for day in _weekly(date(2025, 10, 1), date(2025, 12, 24)):
         for currency, (weekly, _end, fx) in accounts.items():

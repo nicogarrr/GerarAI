@@ -160,7 +160,7 @@ def test_unified_retrieval_surfaces_dated_propicks_strategy_lab_and_public_corpu
         async def fake_english_variant(q: str, *, settings=None, provider=None):
             if "recompras" in q.lower():
                 return "share repurchases intrinsic value", None
-            return None, None
+            return None, "traduccion de consulta no disponible (sin cuota)"
 
         monkeypatch.setattr(query_translation, "english_variant", fake_english_variant)
 
@@ -173,6 +173,8 @@ def test_unified_retrieval_surfaces_dated_propicks_strategy_lab_and_public_corpu
             include_lexical=False,
         )
         assert any("ProPicks" in (p.title or "") for p in propicks.passages)
+        assert "traduccion de consulta no disponible (sin cuota)" in propicks.notes
+        assert "knowledge_rag_v2_translation_unavailable" in propicks.degraded
         assert all("Secreto" not in (p.title or "") for p in propicks.passages)
 
         # Strategy Lab dated
@@ -195,6 +197,21 @@ def test_unified_retrieval_surfaces_dated_propicks_strategy_lab_and_public_corpu
             include_lexical=False,
         )
         assert any(p.title == "Carta Buffett 1999" for p in doctrine.passages)
+
+        # Ambos ámbitos usan los mismos repositorios reales de prueba:
+        # búsqueda pública compartida, o documentos privados de este tenant.
+        public = unified_retrieval.retrieve_unified(
+            "share repurchases intrinsic value", tenant_id=1, db=db, corpus_scope="public",
+        )
+        private = unified_retrieval.retrieve_unified(
+            "ProPicks embudo cuantitativo", tenant_id=1, db=db, corpus_scope="private",
+        )
+        assert {p.title for p in public.passages} == {"Carta Buffett 1999"}
+        assert any(p.title == "Resumen run ProPicks 30/11/2026" for p in private.passages)
+        assert {p.title for p in private.passages} <= {
+            "Resumen run ProPicks 30/11/2026", "Veredicto Strategy Lab mom-12-1",
+        }
+
     finally:
         db.close()
 

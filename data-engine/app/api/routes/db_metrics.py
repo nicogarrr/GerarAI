@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -171,23 +171,40 @@ def _get_table_bloat(db: Session) -> dict[str, Any]:
         return _collection_error("Failed to detect table bloat", exc)
 
 
-def _collect_metrics(db: Session) -> dict[str, Any]:
-    """FastAPI dispatches the sync route once. Never share a Session concurrently."""
-    def collect(section: str, read: Callable[[], dict[str, Any]]) -> dict[str, Any]:
-        try:
-            return read()
-        except Exception as exc:  # noqa: BLE001 - keep the other sections available
-            return _collection_error(section, exc)
+async def _collect_metrics(db: Session) -> dict[str, Any]:
+    """Collect all database metrics in parallel."""
+    # Only the bind crosses threads. Each collector opens and closes its own
+    # Session in the thread that runs its SQL, not in the request dependency.
+    bind = db.get_bind()
 
+    def collect_storage(collector):
+        with Session(bind=bind) as worker_db:
+            return collector(worker_db)
+
+    pool_stats, disk_usage, table_bloat = await asyncio.gather(
+        asyncio.to_thread(_get_pool_stats),
+        asyncio.to_thread(collect_storage, _get_disk_usage),
+        asyncio.to_thread(collect_storage, _get_table_bloat),
+        return_exceptions=True,
+    )
+    
+    # Handle exceptions from gather
+    if isinstance(pool_stats, Exception):
+        pool_stats = {"error": type(pool_stats).__name__}
+    if isinstance(disk_usage, Exception):
+        disk_usage = {"error": type(disk_usage).__name__}
+    if isinstance(table_bloat, Exception):
+        table_bloat = {"error": type(table_bloat).__name__}
+    
     return {
-        "pool": collect("pool", _get_pool_stats),
-        "disk_usage": collect("disk_usage", lambda: _get_disk_usage(db)),
-        "table_bloat": collect("table_bloat", lambda: _get_table_bloat(db)),
+        "pool": pool_stats,
+        "disk_usage": disk_usage,
+        "table_bloat": table_bloat,
     }
 
 
 @router.get("/admin/db-metrics")
-def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
+async def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
     """Get database performance metrics.
 
     Metadatos operativos de TODA la base: solo con el gate de ops abierto
@@ -209,11 +226,15 @@ def db_metrics(db: Session = Depends(get_db)) -> dict[str, Any]:
     # fallback de destinos de alertas a la primera cuenta registrada.
     owner = (settings.global_alert_owner_user_id or "").strip()
     tenant_id = session_tenant_id(db)
-    if (
-        not owner
-        or tenant_id is None
-        or db.info.get("user_id") != owner
-        or owner_tenant_id(db, settings) != tenant_id
-    ):
+    if not owner or tenant_id is None or db.info.get("user_id") != owner:
         raise HTTPException(status_code=403, detail="Solo el propietario")
-    return _collect_metrics(db)
+
+    bind = db.get_bind()
+
+    def matches_owner() -> bool:
+        with Session(bind=bind) as owner_db:
+            return owner_tenant_id(owner_db, settings) == tenant_id
+
+    if not await asyncio.to_thread(matches_owner):
+        raise HTTPException(status_code=403, detail="Solo el propietario")
+    return await _collect_metrics(db)

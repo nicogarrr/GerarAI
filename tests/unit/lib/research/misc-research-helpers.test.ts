@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { canonicalRedirectTicker } from '@/lib/research/canonical-ticker';
+import * as canonicalTicker from '@/lib/research/canonical-ticker';
+import { readFileSync } from 'node:fs';
 import { CHAT_INTENTS, chatIntentHref } from '@/lib/research/chat-intents';
 import { groupClaimsByVersion } from '@/lib/research/claim-groups';
 import { corporateActionsEmptyMessage } from '@/lib/research/corporate-actions-empty';
@@ -14,8 +15,38 @@ import { findUnavailableViewFailure, viewRetryHref } from '@/lib/research/view-o
 import { xirrUnavailableReason } from '@/lib/research/xirr-status';
 import { drainRejection } from '@/lib/research/drain-rejection';
 import { portfolioMembership } from '@/lib/research/portfolio-membership';
+import { legacyResearchRedirect } from '@/lib/research/research-views';
+
+const { canonicalRedirectTicker } = canonicalTicker;
 
 describe('canonicalRedirectTicker', () => {
+    it('el redirect canónico conserva filtros admitidos y no reenvía claves desconocidas', () => {
+        const page = readFileSync('app/(root)/research/[ticker]/page.tsx', 'utf8');
+        expect(page).toContain('redirect(canonicalResearchCompanyHref(canonical, query))');
+        const href = canonicalTicker.canonicalResearchCompanyHref('SAN', {
+            view: 'valoracion', metrics: 'revenue,f&f', years: '20', periodicity: 'quarterly',
+            docPage: '2', docTitle: 'Cuentas y gestión', chat: 'Resumen', pagina: '3',
+            ia_status: 'open', ia_page: '4', sotp: 'yes', ignored: 'discard',
+        });
+        const url = new URL(href, 'https://example.invalid');
+        expect(url.pathname).toBe('/research/SAN');
+        expect(Object.fromEntries(url.searchParams)).toEqual({
+            view: 'valoracion', metrics: 'revenue,f&f', years: '20', periodicity: 'quarterly',
+            docPage: '2', docTitle: 'Cuentas y gestión', chat: 'Resumen', pagina: '3',
+            ia_status: 'open', ia_page: '4', sotp: 'yes',
+        });
+        expect(canonicalTicker.canonicalResearchCompanyHref('SAN', { years: ['1', '20'] })).toBe('/research/SAN');
+    });
+
+    it('conserva el fallback válido que generó el middleware antes de resolver el alias', () => {
+        const old = legacyResearchRedirect('/research/SAN.MC', '?view=finanzas&years=20');
+        expect(old).not.toBeNull();
+        const params = new URL(old!, 'https://example.invalid').searchParams;
+        expect(canonicalTicker.canonicalResearchCompanyHref('SAN', Object.fromEntries(params)))
+            .toBe('/research/SAN?view=valoracion&years=20&section=financieros');
+        expect(canonicalTicker.canonicalResearchCompanyHref('SAN', { section: 'otra' })).toBe('/research/SAN');
+    });
+
     it('sin resolución o igual: no redirige', () => {
         expect(canonicalRedirectTicker('AAPL', null)).toBeNull();
         expect(canonicalRedirectTicker('aapl', ' AAPL ')).toBeNull();

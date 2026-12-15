@@ -26,7 +26,7 @@ export default async function ModerationPage() {
   const queue = await getCommentReviewQueue();
   const forum = queue.ok ? await getForumReview() : null;
   return (
-    <main className="mx-auto w-full max-w-2xl">
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-2xl">
       <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('ui.thesisModeration.title')}<InfoTip label={t('ui.thesisModeration.title')}><p>{t('ui.thesisModeration.description')}</p></InfoTip></h1>
       <div className="mt-4">
         {queue.ok ? (

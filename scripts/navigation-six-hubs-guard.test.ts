@@ -105,7 +105,10 @@ test('barra inferior: su pestaña o ninguna, nunca una falsa (hubs sin pestaña)
   '/research': ['/research'],
   '/research/MSFT': ['/research'],
   '/research/news': ['/research'],
-  '/knowledge': ['/research'],
+  // isNavHubActive documenta Biblioteca/Grafo como destinos propios del lateral.
+  // No encender Investigación falsa en la barra inferior.
+  '/knowledge': [],
+  '/knowledge-graph': [],
   '/watchlist': ['/watchlist'],
   '/portfolio': ['/portfolio'],
   '/portfolio/intelligence': ['/portfolio'],

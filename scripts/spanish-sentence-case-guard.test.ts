@@ -35,8 +35,8 @@ const PROPER = new Set([
     'Fiscalidad', 'Hacienda', 'Renta', 'Modelo', 'Interactive', 'Brokers', 'DCA',
     // «Nueva York» es nombre propio (ciudad), no Title Case.
     'York',
-    // Eurostat es la oficina estadística de la UE: nombre propio.
-    'Eurostat',
+    // Eurostat es una oficina estadística; Excel es el nombre del producto.
+    'Eurostat', 'Excel',
 ]);
 
 const TITLE_CASE = new RegExp(
@@ -78,7 +78,8 @@ describe('textos es-ES en mayúscula de frase', () => {
         assert.deepEqual(findTitleCase('Nueva alerta · Tipo de operación · Guardar cambios'), []);
         assert.deepEqual(findTitleCase('Preguntar al Cerebro · Descargar para Obsidian · Volver a Análisis'), []);
         assert.deepEqual(findTitleCase('Mitad Superior'), []);
-        assert.deepEqual(findTitleCase('Datos de Eurostat · Datos de empresa'), []);
+        assert.deepEqual(findTitleCase('Datos de Eurostat · Datos de empresa · Exportar Excel'), []);
+        assert.deepEqual(findTitleCase('Exportar Archivo'), ['Exportar Archivo']);
     });
 
     it('ningún texto de la app usa Title Case inglés', () => {

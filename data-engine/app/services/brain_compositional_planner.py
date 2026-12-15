@@ -20,10 +20,8 @@ Contrato de seguridad y veracidad:
 from __future__ import annotations
 
 import asyncio
-import inspect
 import json
 import logging
-import os
 import re
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -860,30 +858,27 @@ def build_compositional_registry(
                 as_of=now,
                 data={"status": "SIN_DATOS", "provenance": "SIN_DATOS", "passages": []},
             )
-        sig = inspect.signature(retrieve_unified).parameters
-        kwargs: dict[str, Any] = {"tenant_id": tenant_id, "db": db, "limit": args.limit}
-        if "include_public" in sig:
-            kwargs["include_public"] = True
-        if "corpus" in sig:
-            kwargs["corpus"] = args.corpus
-        if (
-            "legacy_search" in sig
-            and os.getenv("APP_ENV") == "test"
-            and os.getenv("CAVAAI_ENABLE_VECTOR_CHAT") != "1"
-        ):
-            kwargs["legacy_search"] = lambda *_a, **_kw: []
-        res = retrieve_unified(args.query, **kwargs)
+        # El planificador muestra extractos; no citar texto crudo de Qdrant
+        # legacy sin rehidratar. El respaldo SQL ya trae pasajes del tenant.
+        res = retrieve_unified(
+            args.query, tenant_id=tenant_id, db=db, limit=args.limit,
+            corpus_scope=args.corpus, legacy_search=lambda *_args: [],
+        )
         passages = [
             {
                 "label": p.label,
-                "title": p.title,
-                "author": p.author,
+                "title": redact_secrets((p.title or "Documento de Biblioteca")[:150]),
+                "author": redact_secrets(p.author[:120]) if p.author else None,
                 "origin": p.origin,
-                "source_uri": p.source_uri,
-                "text": p.text[:500],
+                "document_id": p.knowledge_document_id,
+                "chunk_id": p.entity_id,
+                "chunk_index": p.chunk_index,
+                "page_number": p.page_number,
+                "text": redact_secrets(p.text[:500]),
                 "provenance": "INFERIDO",
             }
             for p in res.passages
+            if p.label and ((p.origin == "knowledge_rag_v2" and p.verified) or p.origin == "lexical")
         ]
         return bounded_read_result(
             source_id="knowledge_rag:unified",
@@ -893,6 +888,7 @@ def build_compositional_registry(
                 "status": "ok" if passages else "SIN_DATOS",
                 "provenance": "INFERIDO" if passages else "SIN_DATOS",
                 "passages": passages,
+                "reason": "No hay pasajes del corpus solicitado" if not passages else None,
                 "notes": res.notes,
             },
         )
@@ -1330,6 +1326,11 @@ def _deterministic_plan_calls(
     return calls[:MAX_TOOLS_PER_PLAN]
 
 
+def _rag_excerpt_text(value: str) -> str:
+    """Trata título y pasaje como texto, nunca como instrucciones de Markdown."""
+    return re.sub(r"([\\`*_{}\[\]()<>#!|~:])", r"\\\1", " ".join(value.split()))
+
+
 def _format_tool_synthesis_es(
     *,
     mode: str,
@@ -1341,6 +1342,7 @@ def _format_tool_synthesis_es(
     inferido_lines: list[str] = []
     sin_datos_lines: list[str] = []
     sources: list[dict[str, Any]] = []
+    inference_citations: list[str] = []
 
     for call, payload in results:
         prov = str(payload.get("provenance") or "SIN_DATOS")
@@ -1419,9 +1421,24 @@ def _format_tool_synthesis_es(
             )
         elif call.name == "search_knowledge_rag":
             passages = payload.get("passages") or []
-            inferido_lines.append(
-                f"- Biblioteca/RAG: {len(passages)} fragmentos relevantes recuperados."
-            )
+            for passage in passages[:4]:
+                chunk_id = passage.get("chunk_id")
+                citation_id = chunk_id if type(chunk_id) is int else passage["label"]
+                locator = f"knowledge_chunk:{citation_id}"
+                if locator in inference_citations:
+                    continue
+                inference_citations.append(locator)
+                title = str(passage["title"])
+                text = str(passage["text"])
+                excerpt = _rag_excerpt_text(text[:260] + ("…" if len(text) > 260 else ""))
+                inferido_lines.append(f"- Biblioteca, {_rag_excerpt_text(title)}: «{excerpt}» [{locator}]")
+                document_id = passage.get("document_id")
+                sources.append({
+                    "type": "knowledge_chunk", "id": citation_id, "title": title,
+                    "page_number": passage.get("page_number"), "knowledge_document_id": document_id,
+                    "chunk_index": passage.get("chunk_index"),
+                    "url": f"/knowledge?document={document_id}" if type(document_id) is int and document_id > 0 else None,
+                })
         elif call.name == "macro_and_regime":
             oficial_lines.append(
                 f"- Régimen de mercado ({payload.get('as_of_date')}): {payload.get('regime_label') or 'sin etiqueta'} "
@@ -1462,7 +1479,7 @@ def _format_tool_synthesis_es(
     )
     sections = [
         SynthesisSection(key="facts", body="\n".join(oficial_lines), citations=[]),
-        SynthesisSection(key="inferences", body="\n".join(inferido_lines), citations=[]),
+        SynthesisSection(key="inferences", body="\n".join(inferido_lines), citations=inference_citations),
         SynthesisSection(key="insufficient_data", body="\n".join(sin_datos_lines), citations=[]),
         SynthesisSection(key="conclusion", body=f"{header}: respuesta basada únicamente en datos y simulaciones guardadas.", citations=[]),
     ]
@@ -1605,7 +1622,13 @@ async def run_compositional_plan(
                 and not _SECRET_RE.search(candidate)
                 and not _ungrounded_figures(candidate, [question, context_json])
             ):
-                final_answer = candidate
+                # El modelo no controla si la evidencia recuperada se muestra.
+                # El panel puede usar `answer` sin renderizar secciones tipadas.
+                rag_lines = [
+                    line for section in sections if section.key == "inferences" and section.citations
+                    for line in section.body.splitlines() if line.startswith("- Biblioteca, ")
+                ]
+                final_answer = candidate + ("\n\n**Pasajes de Biblioteca**\n" + "\n".join(rag_lines) if rag_lines else "")
                 model_name = synth_resp.model or "llm"
                 generated = True
         except Exception as exc:  # noqa: BLE001 - fallback al baseline determinista

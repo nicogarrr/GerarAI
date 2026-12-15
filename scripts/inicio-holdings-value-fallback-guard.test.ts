@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+// @ts-expect-error Node strip-types needs explicit extension.
+import { holdingDisplayMode } from '../lib/portfolio/holding-display.ts';
 
 const source = readFileSync(new URL('../components/PersonalizedOverview.tsx', import.meta.url), 'utf8');
 
@@ -10,11 +12,16 @@ test('Inicio: sin base de coste la posicion muestra valor y peso, no solo N/D', 
 });
 
 test('Inicio: la rentabilidad solo sale con base de coste y divisa convertida', () => {
-    // La condición vive en holdingDisplayMode (compartida con Cartera, A21):
-    // coste > 0, G/P conocida, sin FX pendiente, con cotización o estimación
-    // de venta y sin revisión de coste pendiente.
-    const display = readFileSync(new URL('../lib/portfolio/holding-display.ts', import.meta.url), 'utf8');
-    assert.match(display, /h\.cost > 0 && h\.gainPercent !== null && !h\.fxMissing && \(!h\.quoteMissing \|\| estimatedFromSale\) && !h\.costReviewMessage/);
+    // Una rentabilidad no finita no es una cifra, incluso con un coste válido.
+    const h = { cost: 100, value: 110, gainPercent: 10, valueMissing: false, fxMissing: false };
+    assert.equal(holdingDisplayMode(h), 'gain');
+    for (const patch of [
+        { cost: 0 }, { cost: Number.NaN }, { gainPercent: null },
+        { gainPercent: Number.NaN }, { gainPercent: Number.POSITIVE_INFINITY },
+        { fxMissing: true }, { quoteMissing: true }, { costReviewMessage: 'Sin verificar' },
+    ]) assert.equal(holdingDisplayMode({ ...h, ...patch }), 'value');
+    assert.equal(holdingDisplayMode({ ...h, quoteMissing: true, pnlBasis: 'last_sell' }), 'gain');
+    assert.equal(holdingDisplayMode({ ...h, cost: null, valueMissing: true }), 'na');
     assert.ok(source.includes("holdingDisplayMode(h) === 'gain'"));
     assert.ok(source.includes("home.portfolio.holdingLastTrade"));
     assert.ok(source.includes("home.portfolio.holdingLastSale"));

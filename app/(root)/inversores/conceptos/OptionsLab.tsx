@@ -25,7 +25,7 @@ import { STANDARD_MULTIPLIER } from '@/lib/paper-trading/options';
 
 const PAPER_CASH = 10_000;
 
-type PaperPosition = { kind: OptionKind; strike: number; premium: number };
+type PaperPosition = { kind: OptionKind; side: OptionSide; strike: number; premium: number };
 
 export function OptionsLab() {
   const t = useT();
@@ -77,7 +77,8 @@ export function OptionsLab() {
       ? intrinsicPerShare(paper.kind, paper.strike, spot)
       : blackScholes({ kind: paper.kind, spot, strike: paper.strike, daysToExpiry: days, impliedVol: iv / 100 }).price
     : 0;
-  const paperPnl = paper ? (paperValuePerShare - paper.premium) * STANDARD_MULTIPLIER : 0;
+  const paperSide = paper?.side === 'short' ? -1 : 1;
+  const paperPnl = paper ? paperSide * (paperValuePerShare - paper.premium) * STANDARD_MULTIPLIER : 0;
 
   const toggle = (active: boolean) =>
     `min-h-11 flex-1 rounded-full border px-3 py-2 text-sm font-medium ${
@@ -256,29 +257,31 @@ export function OptionsLab() {
           <button
             type="button"
             className="min-h-11 self-start rounded-full bg-lime-300 px-5 py-2 text-sm font-semibold text-gray-900"
-            onClick={() => setPaper({ kind, strike, premium })}
+            onClick={() => setPaper({ kind, side, strike, premium })}
           >
-            {t('investors.optionsLab.paperBuy')}
+            {t(side === 'short' ? 'investors.optionsLab.paperSell' : 'investors.optionsLab.paperBuy')}
           </button>
         ) : (
           <div className="flex flex-col gap-3">
             <p className="text-sm text-gray-200">
-              {t('investors.optionsLab.paperPosition', {
-                kind: paper.kind === 'call' ? t('investors.optionsLab.longCall') : t('investors.optionsLab.longPut'),
+              {t(paper.side === 'short' ? 'investors.optionsLab.paperShortPosition' : 'investors.optionsLab.paperPosition', {
+                kind: paper.side === 'short'
+                  ? t(paper.kind === 'call' ? 'investors.optionsLab.shortCall' : 'investors.optionsLab.shortPut')
+                  : t(paper.kind === 'call' ? 'investors.optionsLab.longCall' : 'investors.optionsLab.longPut'),
                 strike: money(paper.strike),
                 premium: money(paper.premium),
               })}
             </p>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-              {stat(t('investors.optionsLab.paperCash'), money(PAPER_CASH - paper.premium * STANDARD_MULTIPLIER))}
-              {stat(t('investors.optionsLab.paperValue'), money(paperValuePerShare * STANDARD_MULTIPLIER))}
+              {stat(t('investors.optionsLab.paperCash'), money(PAPER_CASH - paperSide * paper.premium * STANDARD_MULTIPLIER))}
+              {stat(t('investors.optionsLab.paperValue'), money(paperSide * paperValuePerShare * STANDARD_MULTIPLIER))}
               {stat(t('investors.optionsLab.paperPnl'), signed(paperPnl), paperPnl >= 0 ? 'text-lime-200' : 'text-red-300')}
             </div>
             {days === 0 ? (
               <p role="status" className="text-sm leading-6 text-gray-300">
-                {paperValuePerShare === 0
-                  ? t('investors.optionsLab.paperExpiredWorthless')
-                  : t('investors.optionsLab.paperExpiredItm')}
+                {paper.side === 'short'
+                  ? t(paperValuePerShare === 0 ? 'investors.optionsLab.paperShortWorthless' : 'investors.optionsLab.paperShortItm')
+                  : t(paperValuePerShare === 0 ? 'investors.optionsLab.paperExpiredWorthless' : 'investors.optionsLab.paperExpiredItm')}
               </p>
             ) : null}
             <button

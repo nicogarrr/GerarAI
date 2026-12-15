@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import logging
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI
@@ -125,7 +125,7 @@ def test_db_metrics_requires_explicit_owner_pair(env, monkeypatch, owner, user, 
     client, factory, _ = env
     settings = SimpleNamespace(cache_global_invalidation_allowed=True, global_alert_owner_user_id=owner)
     monkeypatch.setattr(db_metrics, "get_settings", lambda: settings)
-    collect = Mock(return_value={})
+    collect = AsyncMock(return_value={})
     monkeypatch.setattr(db_metrics, "_collect_metrics", collect)
 
     def session():
@@ -139,5 +139,18 @@ def test_db_metrics_requires_explicit_owner_pair(env, monkeypatch, owner, user, 
             yield db
 
     client.app.dependency_overrides[get_db] = session
+    assert client.get("/api/admin/db-metrics").status_code == 403
+    collect.assert_not_called()
+
+
+def test_db_metrics_rejects_inactive_owner(env, monkeypatch):
+    client, factory, _ = env
+    with factory.begin() as db:
+        owner = db.scalar(select(Tenant).where(Tenant.external_id == "tenant-db-metrics"))
+        assert owner is not None
+        owner.status = "inactive"
+
+    collect = AsyncMock(return_value={})
+    monkeypatch.setattr(db_metrics, "_collect_metrics", collect)
     assert client.get("/api/admin/db-metrics").status_code == 403
     collect.assert_not_called()

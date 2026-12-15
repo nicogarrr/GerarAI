@@ -6,6 +6,7 @@ from app.core.config import Settings, get_settings
 from app.llm.adapters import AnthropicMessagesProvider, DisabledProvider, OpenAICompatibleProvider
 from app.llm.base import LLMProvider
 from app.llm.cascade import CascadeProvider
+from app.llm.contracts import LLMRequest
 from app.llm.model_aliases import VERIFIED_FREE_MODELS
 from app.llm.response_cache import build_response_cache
 from app.llm.tenant_config import (
@@ -23,6 +24,19 @@ def _has_key(value: str | None) -> bool:
 #: el respaldo Gemini del chat (app/llm/chat_provider.py GEMINI_MODELS).
 GEMINI_ONLY_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
 GEMINI_ONLY_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def is_confirmed_free_gemini_route(
+    provider: LLMProvider, request: LLMRequest, settings: Settings,
+) -> bool:
+    """Check every actual member, not the cascade's diagnostic model string."""
+    if not (settings.llm_enabled and settings.gemini_only and settings.gemini_chat_fallback_active):
+        return False
+    members = provider.members if isinstance(provider, CascadeProvider) else (provider,)
+    return all(
+        member.name == "gemini" and member.model_router.resolve(request) in GEMINI_ONLY_MODELS
+        for member in members
+    )
 
 
 def _gemini_only(

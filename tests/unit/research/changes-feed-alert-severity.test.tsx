@@ -16,6 +16,13 @@ const SEVERITIES = [...BODY.matchAll(/return "([a-z]+)"/g)].map((m) => m[1]);
 const alerts = SEVERITIES.map((severity, i) => ({ id: i + 1, review_id: null, severity, message: `m${i}`, created_at: `2026-10-0${i + 1}T10:00:00Z` }));
 
 describe('alertas del feed «Qué ha cambiado»: severidad traducida', () => {
+  it.each([['es', 'Alerta (sin clasificar)'], ['en', 'Alert (unclassified)']] as const)(
+    'en %s clasifica de forma genérica solo un registro sin severidad ni etiqueta', (locale, expected) => {
+      const unknown = { id: 10, review_id: null, severity: '   ', message: 'Synthetic', created_at: '2026-10-10T10:00:00Z' };
+      const { container } = render(<LocaleProvider locale={locale}><ChangesFeed alerts={[unknown]} changes={[]} reviews={[]} ticker="ASTS" /></LocaleProvider>);
+      expect(container.textContent).toContain(expected);
+    },
+  );
   it('las severidades de prueba son las del backend', () => {
     expect(SEVERITIES).toEqual(['critical', 'high', 'medium', 'low']);
   });

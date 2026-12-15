@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ExperienceModeProvider } from '@/components/ui/experience-mode';
+import * as csv from '@/lib/export/download-csv';
 import WalkForwardResults from '@/components/proPicks/WalkForwardResults';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
 
@@ -74,8 +76,28 @@ describe('Walk-forward results presentation', () => {
         expect(screen.getByText(/Cobertura:/)).toBeVisible();
     });
 
+    it('RM-02: el resumen y el CSV distinguen el neto global de la comparación parcial', () => {
+        const download = vi.spyOn(csv, 'downloadCsv').mockImplementation(() => {});
+        const result = fixture({ spy: null, partialComparison: { net: -1, spy: 0 } });
+        result.basis.coverage = { monthsCompared: 1, monthsOmitted: 1, picksPriced: 4, picksTotal: 4 };
+        result.tablaMensual[0].spy = null;
+        result.tablaMensual[1].through = '2026-03-31T23:59:59Z';
+        render(<WalkForwardResults result={result} />);
+        expect(screen.getByText('Retorno neto').parentElement).toHaveTextContent('+12,00 %');
+        expect(screen.getByText('SPY (meses comparables)').parentElement).toHaveTextContent('0,00 %');
+        expect(screen.getByText(/Neto en esos meses: -1,00 %/)).toBeVisible();
+        expect(screen.queryByText('SPY (mismo período)')).not.toBeInTheDocument();
+        expect(screen.getByText(/Período:/)).toHaveTextContent('31 ene 2026 - 31 mar 2026');
+        fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+        const [content] = download.mock.calls[0];
+        expect(content).toContain('Neto en esos meses: -1,00 %');
+        expect(content).toContain('SPY (meses comparables)');
+        expect(content).toContain('Cobertura:');
+        expect(content).not.toContain('SPY (mismo período)');
+    });
+
     it('keeps methodology closed until requested and discloses costs and survivorship bias', () => {
-        render(<WalkForwardResults result={fixture()} />);
+        render(<ExperienceModeProvider mode="principiante"><WalkForwardResults result={fixture()} /></ExperienceModeProvider>);
         const summary = screen.getByText('Metodología del backtest');
         const details = summary.closest('details')!;
         expect(details).not.toHaveAttribute('open');

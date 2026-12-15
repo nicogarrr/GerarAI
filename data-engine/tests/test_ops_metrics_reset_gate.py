@@ -1,9 +1,11 @@
 """Global operations must fail closed before touching shared state."""
+import asyncio
 from types import SimpleNamespace
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.orm import Session
 
 from app.api.routes import cache, db_metrics
 
@@ -29,16 +31,19 @@ def test_db_metrics_is_gated_before_collecting(monkeypatch, allowed):
     monkeypatch.setattr(db_metrics, 'get_settings', lambda: settings)
     lookup = Mock(return_value=7)
     monkeypatch.setattr(db_metrics, 'owner_tenant_id', lookup)
-    collect = Mock(return_value={'metrics': 'ok'})
+    collect = AsyncMock(return_value={'metrics': 'ok'})
     monkeypatch.setattr(db_metrics, '_collect_metrics', collect)
-    session = SimpleNamespace(info={'tenant_id': 7, 'user_id': 'owner'})
+    session = Session(info={'tenant_id': 7, 'user_id': 'owner'})
+    monkeypatch.setattr(session, 'get_bind', lambda: None)
     if allowed:
-        assert db_metrics.db_metrics(session) == {'metrics': 'ok'}
-        lookup.assert_called_once_with(session, settings)
-        collect.assert_called_once_with(session)
+        assert asyncio.run(db_metrics.db_metrics(session)) == {'metrics': 'ok'}
+        lookup.assert_called_once()
+        assert lookup.call_args.args[0] is not session
+        assert lookup.call_args.args[1] is settings
+        collect.assert_awaited_once_with(session)
     else:
         with pytest.raises(HTTPException) as exc:
-            db_metrics.db_metrics(session)
+            asyncio.run(db_metrics.db_metrics(session))
         assert exc.value.status_code == 404
         lookup.assert_not_called()
         collect.assert_not_called()

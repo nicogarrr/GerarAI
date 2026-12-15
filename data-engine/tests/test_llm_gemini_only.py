@@ -220,3 +220,43 @@ def test_real_quota_pause_still_reports_pause(monkeypatch, feature) -> None:
     assert result["reason"] == "quota"
     assert result["provider"] == "gemini"
     assert result["resets_at"] is None
+
+
+def test_gemini_only_translates_rag_query_and_analyzes_second_order(monkeypatch) -> None:
+    from app.services import second_order_news_service as news
+    from app.services.knowledge_rag import query_translation
+
+    calls = []
+    settings = _settings(opencode_go_model="not-an-approved-go-model")
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        payload = json.loads(request.content)
+        calls.append((request.url.host, payload["model"]))
+        text = '{"themes":[]}' if payload.get("response_format") else "What does Buffett say about moats?"
+        data = {**OK, "choices": [{"message": {"role": "assistant", "content": text}, "finish_reason": "stop"}]}
+        return httpx.Response(200, json=data)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            def factory(config=None):
+                return create_llm_provider(config or settings, client=client)
+
+            monkeypatch.setattr(query_translation, "_cache", {})
+            monkeypatch.setattr(query_translation, "create_llm_provider", factory)
+            monkeypatch.setattr(news, "get_settings", lambda: settings)
+            monkeypatch.setattr(news, "create_llm_provider", factory)
+            translated, note = await query_translation.english_variant(
+                "¿Qué dice Buffett sobre las ventajas competitivas?", settings=settings,
+            )
+            assert (translated, note) == ("What does Buffett say about moats?", None)
+            translated, note = await query_translation.english_variant(
+                "¿Qué dice Buffett sobre las ventajas competitivas?",
+                settings=_settings(gemini_free_plan_confirmed=False),
+            )
+            assert translated is None and note
+            extraction, response = await news._extract_with_llm("Subió el precio del cobre.")
+            assert extraction.themes == []
+            assert response.provider == "gemini"
+
+    asyncio.run(run())
+    assert calls == [("generativelanguage.googleapis.com", GEMINI_ONLY_MODELS[0])] * 2

@@ -25,11 +25,14 @@ const DISMISS_KEY = 'pwa-install-dismissed-at';
 const SUPPRESSED_PATHS: ReadonlySet<string> = new Set([
     '/', '/sign-in', '/sign-up', '/forgot-password', '/reset-password',
     '/cuenta-pendiente', '/help', '/metodologia', '/privacidad',
-    '/terminos', '/cookies', '/estado', '/precios',
+    '/terminos', '/cookies', '/estado', '/precios', '/en', '/demo', '/developers', '/ejemplo',
 ]);
 
 export function isInstallBannerSuppressedPath(pathname: string | null): boolean {
-    return pathname !== null && SUPPRESSED_PATHS.has(pathname);
+    if (!pathname) return true;
+    const path = pathname.replace(/\/+$/, '') || '/';
+    return SUPPRESSED_PATHS.has(path) || path.startsWith('/empresa/') || path.startsWith('/help/')
+        || path.startsWith('/t/') || path.startsWith('/l/');
 }
 const DISMISS_MS = 14 * 24 * 60 * 60 * 1000;
 
@@ -65,7 +68,7 @@ export default function InstallPromptBanner() {
 
     useEffect(() => {
         // Sin medición fiable no interceptamos la oferta nativa del navegador.
-        if (typeof ResizeObserver === 'undefined' || suppressed || isStandalone() || dismissedRecently(Date.now())) return;
+        if (typeof ResizeObserver === 'undefined' || isStandalone() || dismissedRecently(Date.now())) return;
         const onPrompt = (event: Event) => {
             event.preventDefault();
             if (dismissedThisSession.current) return;
@@ -76,7 +79,9 @@ export default function InstallPromptBanner() {
             setDeferred(null);
             setVisible(false);
         };
-        window.addEventListener('beforeinstallprompt', onPrompt);
+        // Una instalación desde el menú del navegador invalida la oferta
+        // pendiente aunque el banner esté oculto en una página pública.
+        if (!suppressed) window.addEventListener('beforeinstallprompt', onPrompt);
         window.addEventListener('appinstalled', onInstalled);
         return () => {
             window.removeEventListener('beforeinstallprompt', onPrompt);

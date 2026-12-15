@@ -528,6 +528,10 @@ class SecurityHeadersMiddleware:
                 headers = MutableHeaders(scope=message)
                 for name, value in self._HEADERS:
                     headers.setdefault(name, value)
+                # Uvicorn maps HTTPS from its configured trusted proxies into
+                # the ASGI scheme. Do not trust raw forwarded headers here.
+                if scope.get("scheme") == "https":
+                    headers.setdefault("Strict-Transport-Security", "max-age=31536000")
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

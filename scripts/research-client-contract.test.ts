@@ -176,7 +176,7 @@ describe('getResearchThesisWorkspace: fallos opcionales no tumban el workspace',
     globalThis.fetch = (async (input: RequestInfo | URL) => {
       const path = new URL(String(input)).pathname;
       calls.push(path);
-      if (path.endsWith('/sections')) {
+      if (path.endsWith('/sections') || path.endsWith('/change-preview')) {
         throw new Error('optional fetch timed out');
       }
       if (path.endsWith('/latest')) return jsonResponse({ id: 7, thesis_markdown: 'Tesis' });
@@ -187,14 +187,19 @@ describe('getResearchThesisWorkspace: fallos opcionales no tumban el workspace',
 
     const result = await getResearchThesisWorkspace('AAPL');
     assert.equal(result.partial, true);
-    assert.equal(result.errors.length, 1);
+    assert.equal(result.errors.length, 2);
     assert.deepEqual(result.sections, []);
+    assert.equal(result.changePreview, null);
     assert.equal(result.thesis?.id, 7);
     assert.equal(result.history.length, 1);
     assert.equal(result.claims.length, 1);
-    // 5 capas: latest, versions, claims, sections, history. graph y red-team
-    // salieron del workspace (nadie los consumía): no se piden ni se devuelven.
-    assert.equal(calls.length, 5);
+    // Change-preview es la sexta capa, opcional como sections. No se
+    // recuperan las retiradas graph y red-team ni se repiten peticiones.
+    assert.deepEqual(calls.slice().sort(), [
+      '/api/thesis/AAPL/latest', '/api/thesis/AAPL/versions', '/api/memory/claims',
+      '/api/memory/thesis/AAPL/sections', '/api/thesis/AAPL/history',
+      '/api/thesis/AAPL/change-preview',
+    ].sort());
     assert.ok(!calls.some((path) => path.endsWith('/graph') || path.includes('red-team')));
     assert.ok(!('graph' in result) && !('redTeam' in result));
   });

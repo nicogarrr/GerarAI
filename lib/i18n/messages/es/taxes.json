@@ -282,6 +282,8 @@
     "noSnapshot": "sin snapshot de cierre"
   },
   "harvest": {
+    "unavailableForYear": "La cosecha fiscal solo se calcula para el ejercicio en curso. No hay simulación de cosecha para {year}.",
+    "openCurrentYear": "Ver ejercicio {year}",
     "metaTitle": "Cosecha fiscal",
     "metaDescription": "Candidatos a cosecha fiscal de fin de año: minusvalías latentes, ganancia realizada compensable y ahorro estimado.",
     "eyebrow": "Fiscal · Borrador",

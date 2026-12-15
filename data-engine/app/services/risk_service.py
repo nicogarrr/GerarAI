@@ -141,7 +141,6 @@ class RiskService:
                 "as_of": position.as_of.isoformat() if position.as_of else None,
             })
         cash_native: dict[str, float] = {}
-        cash_base = 0.0
         cash_assets_base = 0.0
         margin_debt_base = 0.0
         cash_rows = cash_rows_all
@@ -176,12 +175,14 @@ class RiskService:
                     "source": found["source"],
                 }
             converted = float(row.balance * rate)
-            cash_base += converted
             cash_assets_base += max(converted, 0.0)
             margin_debt_base += max(-converted, 0.0)
         result = calculate_portfolio_risk(
             positions,
-            [{"currency": base_currency, "balance": cash_base, "net_of": cash_native}],
+            [
+                {"currency": base_currency, "balance": cash_assets_base},
+                {"currency": base_currency, "balance": -margin_debt_base, "net_of": cash_native},
+            ],
         )
         # A11 (vivo 11-dic, descuadre de 0,01 €): el neto, el bruto, la caja y
         # la deuda se publicaban sin redondear y cada cifra se pintaba a 2

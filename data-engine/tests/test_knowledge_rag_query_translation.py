@@ -422,3 +422,17 @@ def test_route_skips_translation_when_flag_off(db, monkeypatch, tmp_path) -> Non
 
 def test_translation_flag_defaults_on() -> None:
     assert Settings(_env_file=None).knowledge_rag_query_translation is True
+
+
+def test_unified_translation_keeps_degradation_note(monkeypatch):
+    from app.services.unified_retrieval import _translate_query
+
+    async def unavailable(*_args, **_kwargs):
+        return None, "traduccion de consulta no disponible (sin cuota)"
+
+    monkeypatch.setattr(query_translation, "english_variant", unavailable)
+    variants, note = _translate_query(
+        "¿Qué dice Buffett sobre el margen de seguridad?", Settings(_env_file=None),
+    )
+    assert variants == []
+    assert note == "traduccion de consulta no disponible (sin cuota)"

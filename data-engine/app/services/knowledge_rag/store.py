@@ -42,19 +42,20 @@ class SearchFilters:
     is_latest: bool | None = None
     include_public: bool = False
     public_only: bool = False
+    private_only: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
 
 def build_filter(tenant_id: int | None, filters: SearchFilters):
     from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue, Range
 
+    if sum((filters.include_public, filters.public_only, filters.private_only)) > 1:
+        raise ValueError("knowledge visibility filters are mutually exclusive")
     if tenant_id is None:
         if not (filters.public_only or filters.include_public):
             raise ValueError("tenant_id required unless the search opts into public sources")
     elif type(tenant_id) is not int or tenant_id <= 0:
         raise ValueError("tenant_id must be a positive integer")
-    if filters.include_public and filters.public_only:
-        raise ValueError("include_public and public_only are mutually exclusive")
     must: Any = []
     should: Any = []
     public_condition = FieldCondition(key="public_shared", match=MatchValue(value=True))
@@ -127,11 +128,12 @@ def build_filter(tenant_id: int | None, filters: SearchFilters):
         must.append(FieldCondition(key="entity_kind", match=MatchAny(any=entity_kind_values)))
     if filters.is_latest is not None:
         must.append(FieldCondition(key="is_latest", match=MatchValue(value=filters.is_latest)))
-        return Filter(must=must, should=should or None)
-    # Los documentos sin versión tienen null o no traen el campo. Solo se
-    # excluyen los que la ingesta marcó explícitamente como sustituidos.
-    superseded = FieldCondition(key="is_latest", match=MatchValue(value=False))
-    return Filter(must=must, should=should or None, must_not=[superseded])
+    excluded = [public_condition] if filters.private_only else []
+    if filters.is_latest is None:
+        # Los documentos sin versión tienen null o no traen el campo. Solo se
+        # excluyen los que la ingesta marcó explícitamente como sustituidos.
+        excluded.append(FieldCondition(key="is_latest", match=MatchValue(value=False)))
+    return Filter(must=must, should=should or None, must_not=excluded or None)
 
 
 class CollectionConfigError(ValueError):

@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, get_db
 from app.models.api_key import ApiKey
 from app.services import public_api as service
+from app.services.audit_service import record_audit_event
 from app.services.public_api import PublicApiError
 
 public_router = APIRouter(include_in_schema=False)
@@ -213,14 +214,19 @@ def create_api_key(body: CreateApiKeyIn, db: Session = Depends(get_db)):
 def revoke_api_key(key_id: int, db: Session = Depends(get_db)):
     request_id = service.new_request_id()
     try:
-        tenant_id, _ = _tenant_user(db)
+        tenant_id, user_id = _tenant_user(db)
         key = db.scalar(
             select(ApiKey).where(ApiKey.id == key_id, ApiKey.tenant_id == tenant_id)
+            .with_for_update().execution_options(populate_existing=True)
         )
         if key is None:
             raise PublicApiError(404, "not_found", "Esa clave no existe en tu cuenta.")
         if key.revoked_at is None:
             key.revoked_at = datetime.now(UTC)
+            record_audit_event(
+                db, action="api_key.revoke", resource_type="api_key", resource_id=str(key.id),
+                tenant_id=tenant_id, user_id=user_id,
+            )
             db.commit()
             db.refresh(key)
         return service.ok_response({"key": service.key_out(key)}, request_id)

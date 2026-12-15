@@ -97,7 +97,7 @@ describe('TaxesView pestañas', () => {
     });
 
     it('la cosecha no se pide hasta abrir su pestaña y se conserva al volver', async () => {
-        view();
+        view({ year: currentYear });
         expect(getTaxHarvest).not.toHaveBeenCalled();
 
         openTab('Cosecha fiscal');
@@ -112,7 +112,7 @@ describe('TaxesView pestañas', () => {
 
     it('si la cosecha falla avisa y el reintento vuelve a pedirla', async () => {
         getTaxHarvest.mockRejectedValueOnce(new Error('boom'));
-        view();
+        view({ year: currentYear });
         openTab('Cosecha fiscal');
         expect(await screen.findByRole('alert')).toHaveTextContent('No se pudo cargar la cosecha fiscal');
 
@@ -122,7 +122,7 @@ describe('TaxesView pestañas', () => {
     });
 
     it('la cosecha fuera de temporada se puede recalcular bajo demanda sin salir', async () => {
-        view();
+        view({ year: currentYear });
         openTab('Cosecha fiscal');
         await screen.findByText(/cosecha:sin-temporada/);
 
@@ -130,4 +130,15 @@ describe('TaxesView pestañas', () => {
         expect(await screen.findByText(/cosecha:sin-temporada:\d+:forzada/)).toBeInTheDocument();
         expect(getTaxHarvest).toHaveBeenLastCalledWith(currentYear, true);
     });
+});
+
+
+it('no muestra ni pide la cosecha actual cuando se escoge otro ejercicio', async () => {
+    const previousYear = currentYear - 1;
+    view({ year: previousYear, initialTab: 'cosecha' });
+    expect(await screen.findByText(/La cosecha fiscal solo se calcula para el ejercicio en curso/)).toBeVisible();
+    expect(screen.getByText(new RegExp(`No hay simulación de cosecha para ${previousYear}`))).toBeVisible();
+    expect(getTaxHarvest).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: `Ver ejercicio ${currentYear}` }));
+    expect(push).toHaveBeenCalledWith(`/taxes?year=${currentYear}&tab=cosecha`);
 });

@@ -239,7 +239,7 @@ def _rank(citations: list[dict], question: str, ticker: str, company_name: str |
 
 
 def _rag_document_citations(
-    db: Session, company: Company, tenant_id: int, question: str
+    db: Session, company: Company, tenant_id: int, question: str, *, unavailable: list[str],
 ) -> list[dict]:
     """Recuperacion hibrida via ``unified_retrieval`` cuando esta disponible.
 
@@ -260,8 +260,14 @@ def _rag_document_citations(
             ticker=company.ticker,
             include_lexical=False,
         )
-    except Exception:  # noqa: BLE001 - respaldo SQL limpio ante cualquier fallo RAG
+    except Exception:  # noqa: BLE001 - conservar el respaldo SQL
+        unavailable.append("La búsqueda documental no estuvo disponible; se consultaron las fuentes de respaldo.")
         return []
+    if result.degraded:
+        if all(code.endswith("_abstained") for code in result.degraded):
+            unavailable.append("El índice verificado no encontró pasajes que superaran el corte de relevancia.")
+        else:
+            unavailable.append("La búsqueda documental fue parcial; se consultaron las fuentes restantes.")
     if result.abstain or not result.passages:
         return []
 
@@ -328,8 +334,10 @@ def _rag_document_citations(
     return citations
 
 
-def _evidence(db: Session, company: Company, tenant_id: int, question: str) -> list[dict]:
-    rag_citations = _rag_document_citations(db, company, tenant_id, question)
+def _evidence(
+    db: Session, company: Company, tenant_id: int, question: str, *, unavailable: list[str],
+) -> list[dict]:
+    rag_citations = _rag_document_citations(db, company, tenant_id, question, unavailable=unavailable)
     citations = []
     facts = db.scalars(select(FinancialFact).where(
         FinancialFact.tenant_id == tenant_id, FinancialFact.company_id == company.id,
@@ -572,10 +580,13 @@ def answer(db: Session, payload) -> dict:
     if _DCA_RE.search(payload.question) and not _ORDER_RE.search(_DCA_RE.sub(" ", payload.question)):
         return _dca_response(db, company, tenant_id, payload.mode, review)
     anchored = review is not None and _asks_about_selected_review(payload.question, company.ticker)
+    unavailable: list[str] = []
     citations = (_linked_review_news(db, review, company, tenant_id) if anchored
-                 else _evidence(db, company, tenant_id, payload.question))
+                 else _evidence(db, company, tenant_id, payload.question, unavailable=unavailable))
     if not citations:
-        response = _empty(payload.mode, f"Sin datos citables para {company.ticker}.")
+        response = _empty(payload.mode, " ".join([f"Sin datos citables para {company.ticker}.", *unavailable]))
+        if unavailable:
+            response["missing_data"] = [f"Sin datos citables para {company.ticker}.", *unavailable]
         response["review_id"] = review.id if review else None
         return response
     # The deterministic baseline quotes only retrieved, tenant-validated rows.
@@ -599,12 +610,14 @@ def answer(db: Session, payload) -> dict:
         note = "Pregunta general: se muestran las fuentes más recientes, sin filtrar por tema. " + note
     if payload.mode == "guide":
         note += " Contrasta el documento primario antes de aceptar una conclusión del ticket."
+    note = " ".join([note, *unavailable])
+    missing = [] if primary else ["Fuente primaria no consultada o no disponible."]
     return {"mode": payload.mode, "status": "answered", "answer": "\n".join([*lines, note]),
             "sections": [{"key": "facts", "body": "\n".join(lines),
                           "citation_ids": [c["id"] for c in selected]},
                          {"key": "insufficient_data", "body": note, "citation_ids": []}],
             "citations": selected,
-            "missing_data": [] if primary else ["Fuente primaria no consultada o no disponible."],
+            "missing_data": [*missing, *unavailable],
             "suggested_next_steps": ["Abrir las fuentes y contrastar los hechos antes de concluir."],
             "review_id": review.id if review else None, "writeback": False}
 

@@ -1,7 +1,7 @@
 """Flag CAVAAI_ENABLE_STRATEGY_LAB: solo prerregistros tras flag.
 
 Regresión /propicks/estrategias: con el flag apagado (el compose de
-producción ni inyecta la variable) primero la ruta entera no se montaba
+producción lo deja a 0) primero la ruta entera no se montaba
 y después el botón de auditoría nacía deshabilitado: sin veredictos y
 sin forma de generarlos desde la app. Lecturas y corrida del lote van
 sin flag (tenant autenticado, idempotente, datos_pendientes si faltan
@@ -60,3 +60,10 @@ def test_escritura_con_flag_pasa_la_puerta(monkeypatch):
 
     monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", "1")
     strategy_lab._require_lab_enabled()  # no levanta
+
+
+def test_production_compose_requires_explicit_opt_in_for_strategy_lab():
+    from pathlib import Path
+
+    compose = (Path(__file__).resolve().parents[2] / "docker-compose.prod.yml").read_text()
+    assert "CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-0}" in compose

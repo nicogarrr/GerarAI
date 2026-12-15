@@ -171,7 +171,7 @@ x-app-env: &app-env
   # guardados y es idempotente por huella del panel. Apagado, /propicks/
   # estrategias nunca podia tener veredicto (auditoria pendiente desde
   # el 6-dic): encendido por defecto, la pagina lo dispara a demanda.
-  CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-1}
+  CAVAAI_ENABLE_STRATEGY_LAB: ${CAVAAI_ENABLE_STRATEGY_LAB:-0}
   ERROR_WATCHER_ENABLED: ${ERROR_WATCHER_ENABLED:-false}
   ERROR_WATCHER_AUTOFIX_ENABLED: ${ERROR_WATCHER_AUTOFIX_ENABLED:-false}
   # Encendida por defecto (2026-12-15) SOLO en simulacro (dry-run).
