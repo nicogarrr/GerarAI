@@ -14,6 +14,47 @@
  * declare junto al total en vez de publicarlo como si fuera una sola
  * posición por empresa.
  */
+export type PortfolioScopeDeclaration = {
+    positions?: unknown;
+    cash?: unknown;
+    portfolio_id?: unknown;
+    canonical_scope_decided?: unknown;
+};
+
+const SCOPE_LABELS: Record<'es' | 'en', Record<string, string>> = {
+    es: {
+        all_tenant: 'Todas tus posiciones',
+        default_portfolio: 'Cartera predeterminada',
+        account_included: 'caja incluida',
+        excluded: 'sin caja',
+    },
+    en: {
+        all_tenant: 'All your positions',
+        default_portfolio: 'Default portfolio',
+        account_included: 'cash included',
+        excluded: 'cash excluded',
+    },
+};
+
+/**
+ * Ámbito declarado por el backend (`portfolio_scope` de
+ * data-engine/app/services/portfolio_scope.py) en llano: posiciones
+ * `all_tenant`/`default_portfolio` y caja `account_included`/`excluded`.
+ * Un valor desconocido se omite, nunca se pinta el enum crudo; sin ningún
+ * valor conocido devuelve null y la superficie no pinta la fila.
+ */
+export function portfolioScopeLabel(
+    scope: PortfolioScopeDeclaration | null | undefined,
+    locale: 'es' | 'en' = 'es',
+): string | null {
+    if (!scope || typeof scope !== 'object') return null;
+    const table = SCOPE_LABELS[locale];
+    const parts = [scope.positions, scope.cash]
+        .map((value) => (typeof value === 'string' ? table[value.trim()] : undefined))
+        .filter((part): part is string => Boolean(part));
+    return parts.length ? parts.join(' · ') : null;
+}
+
 export function duplicateHoldingSymbols(holdings: ReadonlyArray<{ symbol: string }>): string[] {
     const counts = new Map<string, number>();
     for (const holding of holdings) {
