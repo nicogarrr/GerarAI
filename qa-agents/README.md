@@ -81,9 +81,47 @@ portar el runner para Chromium local explícito y revisar el aislamiento del
 nuevo motor antes de un smoke con datos sintéticos y sin credenciales reales.
 Después se vuelve a auditar lo que CI vaya a ejecutar.
 
-La excepción de los cuatro pins QA en `scripts/pip_audit_gate.py` no se
-renueva con este diagnóstico. Caduca el 18-dic-2026 inclusive. La auditoría
-estricta del backend no usa esa excepción.
+### Estado del upgrade a browser-use 1.0 (16-dic-2026): APARCADO
+
+Se preparó un port completo (runner a la API 1.0, broker de LLM acotado con
+ruta exacta + lista de modelos + validación de JSON + presupuesto, paso de
+personas con uid dedicado y egress iptables solo a loopback, selfcheck sin
+LLM que prueba el broker y el arnés en local). La revisión de seguridad lo
+mantuvo en HOLD y se decidió NO aplicarlo: con el REPL de 1.0 ejecutando
+Python generado por el modelo, la frontera exigida no quedaba cerrada.
+La excepción de los 4 pins de browser-use 0.13.14 en
+`scripts/pip_audit_gate.py` NO se renueva: su comparación es
+`today > date(2026,12,18)`, así que el 18-dic inclusive aún avisa y el gate
+de `qa-agents/requirements.txt` vuelve a rojo A PARTIR DEL 19-dic-2026, a
+propósito, hasta que exista un port seguro. El workflow `agent-qa.yml` es
+manual y no bloquea nada; no lanzarlo con secret mientras tanto.
+
+Requisitos exactos que faltan para un futuro port seguro (salidos de la
+última revisión):
+
+1. Política de red también para IPv6 (las reglas eran solo iptables/IPv4;
+   hace falta ip6tables o red sin IPv6 en el namespace del agente).
+2. Egress de loopback acotado a destinos concretos, no a 127.0.0.0/8 entero
+   (cualquier otro servicio local del runner quedaba al alcance del REPL).
+3. Retirada de reglas solo tras verificar que no quedan procesos vivos del
+   uid aislado (pkill por uid antes de borrar las reglas).
+4. Prueba de la frontera real, no solo del broker: el selfcheck debe correr
+   con el uid aislado y verificar EN AMBAS FAMILIAS (IPv4 e IPv6) que solo
+   se alcanzan los destinos permitidos —app bajo prueba y broker, en sus
+   puertos— y que cualquier otro destino falla, no solo que «fuera de
+   loopback» falla.
+5. `max_tokens` con tope OBLIGATORIO en el broker (hoy una petición sin
+   `max_tokens` pasa sin tope).
+6. Revisión del modelo de archivos: el uid aislado sigue pudiendo leer todo
+   lo world-readable del runner (checkout incluido); valorar bind-mount
+   mínimo o contenedor con FS propio.
+
+Además siguen vigentes los avisos del diagnóstico: 1.0 cambia los defaults a
+navegador cloud y modelo facturable (hay que forzar Chromium local, judge off
+y modelo propio), no tiene `fallback_llm` ni callbacks por paso, y su REPL
+no es un sandbox: cualquier clave en el proceso del agente es legible por el
+código generado. El port aparcado queda como referencia de diseño; no se
+mergea.
 
 ## Cómo leer los hallazgos
 
