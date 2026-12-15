@@ -376,6 +376,40 @@ def _thesis_summary(db: Session, document: KnowledgeDocument) -> str:
     return text if len(text) <= 280 else text[:279].rstrip() + "…"
 
 
+def _public_library_fork_origin(db: Session, document: KnowledgeDocument) -> tuple[int | None, str | None]:
+    """Resuelve linaje privado a una publicación que se pueda citar ahora."""
+    from app.models.community_thesis import CommunityThesisPublication
+
+    lineage = (document.metadata_ or {}).get("forked_from")
+    if not isinstance(lineage, dict):
+        return None, None
+    source_id = lineage.get("document_id")
+    if type(source_id) is not int or source_id < 1 or source_id == document.id:
+        return None, None
+    source = db.scalar(select(KnowledgeDocument).where(KnowledgeDocument.id == source_id)
+                       .execution_options(include_all_tenants=True, populate_existing=True))
+    if source is None or source.tenant_id == document.tenant_id or source.document_type != "own_thesis":
+        return None, None
+    # Si se actualizó el origen, su publicación apunta a la versión actual
+    # del mismo grupo. El grupo se lee del documento de origen, no de la copia.
+    group = upload_meta(source).get("version_group_id")
+    matches = KnowledgeDocument.id == source.id
+    if type(group) is int:
+        matches = or_(matches, KnowledgeDocument.metadata_["version_group_id"].as_integer() == group)
+    rows = db.execute(
+        select(CommunityThesisPublication.id, CommunityThesisPublication.author_username, KnowledgeDocument)
+        .join(KnowledgeDocument, KnowledgeDocument.id == CommunityThesisPublication.document_id)
+        .where(CommunityThesisPublication.visibility == "public",
+               CommunityThesisPublication.tenant_id == source.tenant_id,
+               KnowledgeDocument.tenant_id == source.tenant_id,
+               KnowledgeDocument.document_type == "own_thesis", matches)
+        .limit(2).execution_options(include_all_tenants=True, populate_existing=True)
+    ).all()
+    if len(rows) != 1 or not is_publicly_shareable_knowledge_doc(rows[0][2]):
+        return None, None
+    return rows[0][0], rows[0][1]
+
+
 def _sync_community_publication(
     db: Session, document: KnowledgeDocument, *,
     visibility: str, price_cents: int | None,
@@ -396,19 +430,21 @@ def _sync_community_publication(
     from app.models.community_thesis import CommunityThesisPublication
 
     user_id = db.info.get("user_id")
+    tenant_id = session_tenant_id(db)
     username = db.info.get("username")
     pub_visibility = (
         "private" if visibility != "community"
         else "paid" if price_cents else "public"
     )
-    if not user_id:
+    if not user_id or tenant_id is None or document.tenant_id != tenant_id:
         return
     document_ids = [document.id]
     if predecessor_id is not None and predecessor_id != document.id:
         document_ids.append(predecessor_id)
     pub = db.scalar(
         select(CommunityThesisPublication).where(
-            CommunityThesisPublication.document_id.in_(document_ids)
+            CommunityThesisPublication.document_id.in_(document_ids),
+            CommunityThesisPublication.tenant_id == tenant_id
         ).execution_options(include_all_tenants=True)
     )
     if pub is None:
@@ -417,6 +453,7 @@ def _sync_community_publication(
         if not username:
             raise ValueError(
                 "Elige un nombre público en Comunidad antes de compartir tu tesis.")
+        origin_id, origin_author = _public_library_fork_origin(db, document)
         pub = CommunityThesisPublication(
             user_id=str(user_id), author_username=username,
             document_id=document.id, title=document.title[:400],
@@ -426,6 +463,7 @@ def _sync_community_publication(
             paywall_status="prepared_no_charge",
             version=upload_meta(document).get("version") or 1,
             published_at=datetime.now(UTC),
+            forked_from_publication_id=origin_id, forked_from_author=origin_author,
         )
         db.add(pub)
         return
@@ -433,6 +471,10 @@ def _sync_community_publication(
     # de otro no secuestra la publicación original.
     if pub.user_id != str(user_id):
         return
+    if pub_visibility != "private" and pub.forked_from_publication_id is None:
+        origin_id, origin_author = _public_library_fork_origin(db, document)
+        if origin_id is not None:
+            pub.forked_from_publication_id, pub.forked_from_author = origin_id, origin_author
     pub.document_id = document.id
     if not pub.summary and pub_visibility == "public":
         pub.summary = _thesis_summary(db, document)
@@ -707,8 +749,10 @@ class KnowledgeLibraryService:
         )
         db.add(document)
         db.flush()
+        predecessor_lineage = (predecessor.metadata_ or {}).get("forked_from") if predecessor else None
         document.metadata_ = {
             **document.metadata_,
+            **({"forked_from": predecessor_lineage} if isinstance(predecessor_lineage, dict) else {}),
             # Clave de primer nivel para consultar el grupo sin JSON anidado.
             "version_group_id": version_group_id or document.id,
             "upload": {

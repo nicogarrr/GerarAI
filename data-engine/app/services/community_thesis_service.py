@@ -141,6 +141,14 @@ def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
     ).all())
 
 
+def _visible_fork_origins(db: Session, ids: set[int]) -> set[int]:
+    if not ids:
+        return set()
+    return set(db.scalars(select(CommunityThesisPublication.id).where(
+        CommunityThesisPublication.id.in_(ids), CommunityThesisPublication.visibility.in_(("public", "paid")),
+    ).execution_options(include_all_tenants=True)))
+
+
 def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, user_id: str,
                *, full: bool = False,
                stats: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -186,6 +194,10 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
             stats["correction_counts"].get(pub.id, 0) if stats is not None
             else len(_corrections(db, pub.id)) if readable else 0
         ) if readable else 0
+    origin_id = pub.forked_from_publication_id
+    origin_visible = origin_id is not None and origin_id in (
+        stats["visible_fork_origins"] if stats is not None else _visible_fork_origins(db, {origin_id})
+    )
     data: dict[str, Any] = {
         "id": pub.id,
         "title": pub.title,
@@ -209,8 +221,8 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         "my_like": bool(my_like),
         "comment_count": int(comment_count),
         "fork_count": int(fork_count),
-        "forked_from_publication_id": pub.forked_from_publication_id,
-        "forked_from_author": pub.forked_from_author,
+        "forked_from_publication_id": origin_id if origin_visible else None,
+        "forked_from_author": pub.forked_from_author if origin_visible else None,
         "updated_at": pub.updated_at.isoformat() if pub.updated_at else None,
     }
     if full:
@@ -364,6 +376,9 @@ def feed(db: Session, *, limit: int = 50,
             if can_see_in_feed(pub.visibility,
                                is_owner=_is_owner(pub, tenant_id, user_id))]
     stats = _feed_stats(db, [pub.id for pub in rows], tenant_id, user_id)
+    stats["visible_fork_origins"] = _visible_fork_origins(
+        db, {pub.forked_from_publication_id for pub in rows if pub.forked_from_publication_id is not None},
+    )
     items = [_serialize(db, pub, tenant_id, user_id, stats=stats)
              for pub in rows]
     return {"items": items, "paywall_status": PAYWALL_PREPARED}
