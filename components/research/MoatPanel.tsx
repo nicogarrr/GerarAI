@@ -126,13 +126,22 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
   const diagnostic = unknown && !(earlyStage || financial || cyclical || growth) && trace.profile === 'unknown' &&
     trace.score_comparable === false && (metric.status === 'ok' || metric.status === 'partial') &&
     rawChecks.some(hasDiagnosticInput);
-  const checks = diagnostic ? rawChecks.filter((check) => Object.hasOwn(CHECK_LABELS, check.check)).map((check) =>
+  // Un check que el frontend no conoce no se pinta como «sin datos» con su
+  // valor crudo al lado: fuera de la lista y fuera de los conteos, para
+  // que score/evaluables/total hablen de las mismas filas que se ven.
+  const knownChecks = rawChecks.filter((check) => Object.hasOwn(CHECK_LABELS, check.check));
+  const hasUnknownChecks = knownChecks.length !== rawChecks.length;
+  const checks = diagnostic ? knownChecks.map((check) =>
     hasDiagnosticInput(check) ? check : { ...check, passed: null, value: null, threshold: null },
-  ) : rawChecks;
-  const evaluable = diagnostic ? checks.filter((check) => check.passed !== null).length
+  ) : knownChecks;
+  const evaluable = diagnostic || hasUnknownChecks ? checks.filter((check) => check.passed !== null).length
     : (trace.checks_evaluable ?? checks.filter((check) => check.passed !== null).length);
-  const total = diagnostic ? Object.keys(CHECK_LABELS).length : (trace.checks_total ?? checks.length);
-  const score = trace.score ?? checks.filter((check) => check.passed === true).length;
+  const total = diagnostic ? Object.keys(CHECK_LABELS).length
+    : hasUnknownChecks ? checks.length
+    : (trace.checks_total ?? checks.length);
+  const score = hasUnknownChecks
+    ? checks.filter((check) => check.passed === true).length
+    : (trace.score ?? checks.filter((check) => check.passed === true).length);
   if ((trace.score_comparable === false || historicalScoreNotComparable) && !diagnostic) {
     return <div className="space-y-3 text-sm leading-6 text-gray-300">
       <p className="font-semibold text-gray-100">{ti('research.moat.notComparable.title')}</p>
@@ -189,7 +198,9 @@ export function MoatPanel({ metric, company, ti = esT, fmt = esFormat }: { metri
         ))}
       </ul>
       <p className="mt-3 text-xs leading-5 text-gray-500">
-        {ti('research.moat.footer', { profile: diagnostic ? ti('research.moat.profile.unclassified') : (trace.profile_label ?? ti('research.moat.generalProfile')), version: metric.definition_version })}
+        {/* profile_label del backend viene en español: en inglés se usa la
+            etiqueta i18n del perfil, no el texto crudo mezclado. */}
+        {ti('research.moat.footer', { profile: diagnostic ? ti('research.moat.profile.unclassified') : fmt.locale === 'en' || !trace.profile_label ? ti(trace.profile === 'early_stage' ? 'research.moat.profile.early' : trace.profile === 'financial' ? 'research.moat.profile.financial' : trace.profile === 'cyclical' ? 'research.moat.profile.cyclical' : trace.profile === 'growth' ? 'research.moat.profile.growth' : trace.profile === 'unknown' ? 'research.moat.profile.unclassified' : 'research.moat.generalProfile') : trace.profile_label, version: /v(\d+)$/i.exec(metric.definition_version)?.[1] ? `V${/v(\d+)$/i.exec(metric.definition_version)?.[1]}` : 'V2' })}
       </p>
     </div>
   );
