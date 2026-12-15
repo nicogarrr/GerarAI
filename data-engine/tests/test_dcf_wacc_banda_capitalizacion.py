@@ -91,25 +91,49 @@ def _value(db, company, price: float | None = 50.0):
     return engine.value(context)
 
 
-# --- La banda, con sus cortes exactos -------------------------------------
+# --- La banda: niveles exactos, bordes suavizados (bug 3) ------------------
 
 
 @pytest.mark.parametrize(
     ("cap_m", "expected"),
     [
+        # Fuera de la ventana de transición (±10 % log de cada corte) manda
+        # la banda calibrada exacta; en el corte, el punto medio.
         (3_000_000, 0.085),
-        (200_000, 0.085),
-        (199_999.99, 0.095),
-        (50_000, 0.095),
-        (49_999.99, 0.105),
-        (10_000, 0.105),
-        (9_999.99, 0.115),
+        (220_000, 0.085),  # ancla: 200.000 × 1,1
+        (200_000, 0.090),  # punto medio 8,5/9,5, no escalón
+        (200_000 / 1.1, 0.095),  # ancla: 200.000 / 1,1
+        (55_000, 0.095),
+        (50_000, 0.100),
+        (50_000 / 1.1, 0.105),
+        (11_000, 0.105),
+        (10_000, 0.110),
+        (10_000 / 1.1, 0.115),
         (1, 0.115),
     ],
 )
 def test_cortes_exactos_de_la_banda(cap_m, expected):
     rate, _label = band_wacc_for_market_cap(cap_m * M)
     assert rate == pytest.approx(expected)
+
+
+def test_banda_continua_sin_escalon_de_100pb_en_los_cortes():
+    # Bug 3: 199.900 M$ → 9,5 % y 200.000 M$ → 8,5 % era un escalón de
+    # 100 pb por un 0,05 % de capitalización. Ahora la diferencia es
+    # despreciable y la función es continua y monótona no creciente.
+    below, _ = band_wacc_for_market_cap(199_900 * M)
+    at, label = band_wacc_for_market_cap(200_000 * M)
+    assert abs(below - at) < 0.0001  # < 1 pb, no 100 pb
+    assert "interpolado" in label
+    caps = [1_000, 5_000, 9_000, 10_000, 11_000, 30_000, 45_000, 50_000,
+            55_000, 100_000, 180_000, 200_000, 220_000, 1_000_000]
+    rates = [band_wacc_for_market_cap(cap * M)[0] for cap in caps]
+    assert rates == sorted(rates, reverse=True)
+    for cut in (10_000, 50_000, 200_000):
+        for eps in (1e-6, 1e-4, 1e-3):
+            lo, _ = band_wacc_for_market_cap(cut * (1 - eps) * M)
+            hi, _ = band_wacc_for_market_cap(cut * (1 + eps) * M)
+            assert abs(lo - hi) < 0.001
 
 
 def test_banda_experimental_no_cambia_sus_constantes():
