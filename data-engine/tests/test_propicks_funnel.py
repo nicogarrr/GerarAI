@@ -465,7 +465,6 @@ def test_momentum_12m_is_persisted_in_metrics_without_changing_score():
 def test_revenue_cagr_ignores_non_finite_values():
     """Un revenue Infinity/NaN persistido (fuente corrupta) no es dato: el CAGR
     de esa compania no se computa (sin_datos), nunca inf/NaN en el dict."""
-    import math
 
     import pytest
 
