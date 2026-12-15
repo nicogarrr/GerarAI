@@ -594,8 +594,15 @@ export async function searchResearchLibrary(input: {
   includeVector?: boolean;
 }): Promise<UniversalSearchResponse> {
   if (!input.query.trim()) return { query: '', total: 0, retrieval: {}, results: [] };
+  // Presupuesto propio y sin reintento (auditoría 2026-12-15: buscador
+  // >20 s): sin timeoutMs caía al global de 15 s y la espera visible se
+  // sumaba al resto de la página; reintentar apilaría una segunda búsqueda
+  // híbrida (vector + reranker) sobre la primera, que el motor no cancela.
+  // 12 s y error accionable con reintento manual en /search y Biblioteca.
   const raw = await researchRequest<UniversalSearchWire>('/api/search', {
     method: 'POST',
+    timeoutMs: 12_000,
+    retryOnTimeout: false,
     body: JSON.stringify({
       query: input.query.trim(),
       ticker: input.ticker?.trim().toUpperCase() || null,

@@ -24,7 +24,7 @@ describe('toUniversalSearchResponse: formas conformes', () => {
 
     it('total ausente o no numérico: cae al recuento de resultados', () => {
         const item = { entity_type: 'ticker', entity_id: 1 };
-        expect(toUniversalSearchResponse({ results: [item, item] }).total).toBe(2);
+        expect(toUniversalSearchResponse({ results: [item, { ...item, entity_id: 2 }] }).total).toBe(2);
         expect(toUniversalSearchResponse({ results: [item], total: Number.NaN }).total).toBe(1);
     });
 
@@ -86,5 +86,46 @@ describe('toUniversalSearchResponse: ítems hostiles dentro de una lista válida
         expect(out.results[0].source_trust).toBeNull();
         expect(out.results[0].scores.reranker).toBeNull();
         expect(out.results[0].scores.vector).toBe(0.2);
+    });
+});
+
+describe('toUniversalSearchResponse: duplicados y relevancia (auditoría 2026-12-15)', () => {
+    it('deduplica la misma entidad y el mismo fragmento, quedándose con el mejor score', () => {
+        const out = toUniversalSearchResponse({
+            query: 'buffett',
+            items: [
+                { entity_type: 'document_chunk', entity_id: 7, title: 'Carta', text: 'Buffett', scores: { reranker: 0.2 } },
+                { entity_type: 'document_chunk', entity_id: 7, title: 'Carta', text: 'Buffett', scores: { reranker: 0.9 } },
+                { entity_type: 'document_chunk', entity_id: 8, title: 'Carta', text: 'Buffett', scores: { reranker: 0.5 } },
+            ],
+        });
+        expect(out.results).toHaveLength(1);
+        expect(out.results[0].scores.reranker).toBe(0.9);
+        expect(out.total).toBe(1);
+    });
+
+    it('el acierto léxico en título precede a la deriva vectorial sin términos, sin borrarla', () => {
+        const out = toUniversalSearchResponse({
+            query: 'Buffett',
+            total: 3,
+            items: [
+                { entity_type: 'document_chunk', entity_id: 1, title: 'Recetas de comida', text: 'cocina casera', scores: { reranker: 0.99 } },
+                { entity_type: 'document_chunk', entity_id: 2, title: 'Carta de Warren Buffett', text: 'Berkshire', scores: { reranker: 0.4 } },
+                { entity_type: 'document_chunk', entity_id: 3, title: 'Notas', text: 'Buffett y el interés compuesto', scores: { reranker: 0.6 } },
+            ],
+        });
+        expect(out.results.map((result) => result.entity_id)).toEqual([2, 3, 1]);
+        expect(out.total).toBe(3);
+    });
+
+    it('sin términos útiles conserva el orden del motor', () => {
+        const out = toUniversalSearchResponse({
+            query: 'de la',
+            items: [
+                { entity_type: 'claim', entity_id: 1, title: 'A', text: 'a' },
+                { entity_type: 'claim', entity_id: 2, title: 'B', text: 'b' },
+            ],
+        });
+        expect(out.results.map((result) => result.entity_id)).toEqual([1, 2]);
     });
 });
