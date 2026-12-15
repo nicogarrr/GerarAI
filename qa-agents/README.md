@@ -61,6 +61,30 @@ URLs) y `conversation/` (cada paso del LLM). `QA_PERSONA_TIMEOUT` (900 s) corta 
 Usa el secret `OPENCODE_API_KEY` (el mismo que `qa-e2e.yml`) y sube hallazgos y capturas como
 artefacto. Sin secret o con el proveedor caído, el job se salta con un aviso.
 
+### Estado de las dependencias (15-dic-2026)
+
+El paso de instalación combinado de `agent-qa.yml` no resuelve hoy en Python
+3.12: `browser-use==0.13.14` fija `typing-extensions==4.15.0`, mientras el
+backend requiere `>=4.16.0` por `agent-framework-core`. Cambiar solo a
+`browser-use==1.0.12` deja otro conflicto: exige `pydantic==2.14.3`, frente a
+`2.14.4` del backend. Ninguno de esos conflictos se corrige relajando los
+pins del backend.
+
+Con entorno aislado, la resolución de `browser-use==1.0.12` y Playwright se
+instaló y `pip-audit 2.10.1` no reportó avisos conocidos sobre las 62
+distribuciones revisadas. Eso no acredita el runner: 1.0 retira
+`BrowserProfile` y `BrowserSession`, y cambia los callbacks, archivos
+permitidos e historial de 0.x. La [guía de migración](https://github.com/browser-use/browser-use/blob/main/MIGRATING.md)
+también cambia por defecto a navegador cloud y modelo facturable. No hacer
+un bump automático ni usar esos defaults. Hace falta separar los entornos,
+portar el runner para Chromium local explícito y revisar el aislamiento del
+nuevo motor antes de un smoke con datos sintéticos y sin credenciales reales.
+Después se vuelve a auditar lo que CI vaya a ejecutar.
+
+La excepción de los cuatro pins QA en `scripts/pip_audit_gate.py` no se
+renueva con este diagnóstico. Caduca el 18-dic-2026 inclusive. La auditoría
+estricta del backend no usa esa excepción.
+
 ## Cómo leer los hallazgos
 
 El agente y el vigilante **informan**; no deciden. Un hallazgo es un bug solo cuando se reproduce
