@@ -57,7 +57,7 @@ def test_sin_senal_compartida_sigue_unknown(registry):
 def test_exitos_de_otros_procesos_dan_healthy_sin_sondeo_local(registry):
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "eurostat"):
+    for key in ("yahoo_finance", "ecb", "stooq"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     assert reg.overall_status() == "healthy"
     assert reg.summary()["overall_status"] == "healthy"
@@ -74,7 +74,7 @@ def test_dos_fuentes_sanas_no_bastan(registry):
 def test_circuito_abierto_fresco_degrada(registry):
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "eurostat"):
+    for key in ("yahoo_finance", "ecb", "stooq"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     fake.hash["sec_edgar"] = f"failing|open|{now:.0f}"
     assert reg.overall_status() == "degraded"
@@ -86,7 +86,7 @@ def test_gdelt_suplementario_fresco_no_degrada_el_agregado(registry):
     # fallback RSS automatico, news vigila la frescura real).
     reg, fake = registry
     now = time.time()
-    for key in ("yahoo_finance", "ecb", "eurostat"):
+    for key in ("yahoo_finance", "ecb", "stooq"):
         fake.hash[key] = f"healthy|closed|{now:.0f}"
     fake.hash["gdelt"] = f"failing|open|{now:.0f}"
     assert reg.overall_status() == "healthy"
@@ -114,7 +114,7 @@ def test_gdelt_local_con_circuito_abierto_no_degrada(registry):
 def test_entrada_vieja_no_prueba_nada(registry):
     reg, fake = registry
     viejo = time.time() - reg.SHARED_FRESH_SECONDS - 60
-    for key in ("yahoo_finance", "ecb", "eurostat"):
+    for key in ("yahoo_finance", "ecb", "stooq"):
         fake.hash[key] = f"healthy|closed|{viejo:.0f}"
     fake.hash["sec_edgar"] = f"failing|open|{viejo:.0f}"
     assert reg.overall_status() == "unknown"
@@ -144,3 +144,20 @@ def test_redis_caido_no_rompe_ni_afirma_salud(registry, monkeypatch):
     for source in reg.sources.values():
         source.last_checked_at = None
     assert reg.overall_status() == "unknown"
+
+
+def test_fuente_fuera_de_precios_no_degrada_el_agregado(registry):
+    # El agregado promete precios/fundamentales: Alpha Vantage (cuota
+    # diaria agotada, sin consumidores) o un carril regional con el
+    # circuito abierto no pueden dejar «providers» degradado permanente
+    # con Yahoo/SEC/BCE sanos. Siguen visibles en el detalle.
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "stooq"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    for key in ("alpha_vantage", "subtel", "eurostat"):
+        fake.hash[key] = f"failing|open|{now:.0f}"
+    assert reg.overall_status() == "healthy"
+    reg.sources["alpha_vantage"].state = dsh.CircuitState.OPEN
+    reg.sources["alpha_vantage"].last_checked_at = "2026-12-15T23:52:00+00:00"
+    assert reg.overall_status() == "healthy"
