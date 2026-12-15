@@ -40,16 +40,74 @@ export async function CommunityTheses(
     getT(), getCommunityTheses(query), getCommunityNotifications(),
     selectedId ? getCommunityThesisDetail(selectedId) : Promise.resolve(null),
   ]);
+  // Solo se cargan los comentarios de la tesis abierta (leer=<id>): antes
+  // se pedía la lista de comentarios de cada tesis del feed (hasta 50
+  // llamadas al backend por carga de /comunidad).
   const commentsByThesis = new Map<number, Awaited<ReturnType<typeof getCommunityThesisComments>>>();
-  if (theses) {
-    await Promise.all(theses.map(async (thesis) => {
-      commentsByThesis.set(thesis.id, await getCommunityThesisComments(thesis.id));
-    }));
+  if (selectedId) {
+    commentsByThesis.set(selectedId, await getCommunityThesisComments(selectedId));
   }
   const price = (thesis: CommunityThesis) =>
     thesis.price_cents != null
       ? `${(thesis.price_cents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 })} €`
       : null;
+
+  const readingView = selected && selected.can_read_full ? (
+    <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
+      {selected.corrections.length > 0 ? (
+        <div className="mb-4 rounded-lg border border-amber-500/30 p-3">
+          <h4 className="text-sm font-semibold text-amber-200">
+            {t('research.communityTheses.corrections', { count: selected.corrections.length })}
+          </h4>
+          <ul className="mt-2 grid gap-3 text-sm text-gray-300">
+            {selected.corrections.map((correction) => {
+              const url = correction.citation.news_url;
+              const safeUrl = url && /^https?:\/\//i.test(url) ? url : null;
+              return (
+                <li key={correction.id}>
+                  <p>{correction.correction}</p>
+                  {correction.claim_excerpt ? (
+                    <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400 [overflow-wrap:anywhere]">
+                      {correction.claim_excerpt}
+                    </blockquote>
+                  ) : null}
+                  <p className="mt-1 text-gray-400">
+                    {correction.citation.news_title ? (
+                      safeUrl ? (
+                        <a className="inline-flex min-h-11 items-center text-teal-300 underline [overflow-wrap:anywhere]" href={safeUrl} rel="noreferrer" target="_blank">
+                          {correction.citation.news_title}
+                        </a>
+                      ) : correction.citation.news_title
+                    ) : null}
+                    {correction.citation.news_source ? ` · ${correction.citation.news_source}` : ''}
+                    {correction.citation.news_date ? ` · ${correction.citation.news_date.slice(0, 10)}` : ''}
+                    {correction.citation.actual_per != null
+                      ? ` · PER ${correction.citation.claimed_per ?? ''} → ${correction.citation.actual_per.toFixed(1)}`
+                      : ''}
+                    {correction.citation.updated_at ? ` · ${correction.citation.updated_at.slice(0, 10)}` : ''}
+                    {correction.citation.page_number ? ` · p. ${correction.citation.page_number}` : ''}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+      <div className="grid gap-3 text-sm leading-6 text-gray-200">
+        {selected.chunks.map((chunk) => (
+          <div key={chunk.chunk_index}>
+            {chunk.section_title ? (
+              <h4 className="font-semibold text-gray-100">{chunk.section_title}</h4>
+            ) : null}
+            <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{chunk.content}</p>
+            {chunk.page_number ? (
+              <p className="text-sm text-gray-400">p. {chunk.page_number}</p>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </article>
+  ) : null;
 
   return (
     <section aria-labelledby="community-theses-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
@@ -148,6 +206,14 @@ export async function CommunityTheses(
         </button>
       </MutationForm>
       </details>
+
+      {selected && readingView && !(theses ?? []).some((thesis) => thesis.id === selected.id) ? (
+        <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
+          <h3 className="text-base font-semibold text-gray-100">{selected.title}</h3>
+          {selected.author ? <p className="mt-1 text-sm text-gray-400">@{selected.author}</p> : null}
+          {readingView}
+        </div>
+      ) : null}
 
       {theses === null ? (
         <p className="mt-4 text-sm text-gray-400" role="status">
@@ -251,63 +317,9 @@ export async function CommunityTheses(
                 </p>
               ) : null}
 
-              {selected && selected.id === thesis.id && selected.can_read_full ? (
-                <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
-                  {selected.corrections.length > 0 ? (
-                    <div className="mb-4 rounded-lg border border-amber-500/30 p-3">
-                      <h4 className="text-sm font-semibold text-amber-200">
-                        {t('research.communityTheses.corrections', { count: selected.corrections.length })}
-                      </h4>
-                      <ul className="mt-2 grid gap-3 text-sm text-gray-300">
-                        {selected.corrections.map((correction) => {
-                          const url = correction.citation.news_url;
-                          const safeUrl = url && /^https?:\/\//i.test(url) ? url : null;
-                          return (
-                            <li key={correction.id}>
-                              <p>{correction.correction}</p>
-                              {correction.claim_excerpt ? (
-                                <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400 [overflow-wrap:anywhere]">
-                                  {correction.claim_excerpt}
-                                </blockquote>
-                              ) : null}
-                              <p className="mt-1 text-gray-400">
-                                {correction.citation.news_title ? (
-                                  safeUrl ? (
-                                    <a className="inline-flex min-h-11 items-center text-teal-300 underline [overflow-wrap:anywhere]" href={safeUrl} rel="noreferrer" target="_blank">
-                                      {correction.citation.news_title}
-                                    </a>
-                                  ) : correction.citation.news_title
-                                ) : null}
-                                {correction.citation.news_source ? ` · ${correction.citation.news_source}` : ''}
-                                {correction.citation.news_date ? ` · ${correction.citation.news_date.slice(0, 10)}` : ''}
-                                {correction.citation.actual_per != null
-                                  ? ` · PER ${correction.citation.claimed_per ?? ''} → ${correction.citation.actual_per.toFixed(1)}`
-                                  : ''}
-                                {correction.citation.updated_at ? ` · ${correction.citation.updated_at.slice(0, 10)}` : ''}
-                                {correction.citation.page_number ? ` · p. ${correction.citation.page_number}` : ''}
-                              </p>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    </div>
-                  ) : null}
-                  <div className="grid gap-3 text-sm leading-6 text-gray-200">
-                    {selected.chunks.map((chunk) => (
-                      <div key={chunk.chunk_index}>
-                        {chunk.section_title ? (
-                          <h4 className="font-semibold text-gray-100">{chunk.section_title}</h4>
-                        ) : null}
-                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{chunk.content}</p>
-                        {chunk.page_number ? (
-                          <p className="text-sm text-gray-400">p. {chunk.page_number}</p>
-                        ) : null}
-                      </div>
-                    ))}
-                  </div>
-                </article>
-              ) : null}
+              {selected && selected.id === thesis.id ? readingView : null}
 
+              {selectedId === thesis.id ? (
               <div className="mt-4 border-t border-gray-800 pt-3">
                 <h4 className="text-sm font-semibold text-gray-200">
                   {t('research.communityTheses.comments')}
@@ -349,6 +361,7 @@ export async function CommunityTheses(
                   <button className={QUIET} type="submit">{t('research.communityTheses.comment')}</button>
                 </MutationForm>
               </div>
+              ) : null}
 
               {thesis.mine ? (
                 <MutationForm
