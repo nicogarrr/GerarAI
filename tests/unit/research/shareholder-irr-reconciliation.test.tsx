@@ -1,0 +1,53 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+
+import { ShareholderIrrPanel } from '@/components/research/ShareholderIrrPanel';
+import type { ShareholderIrrResponse } from '@/lib/research/shareholder-irr';
+
+// Forma UBER (auditoría 15-dic-2026): ponderado TIR muy por debajo del
+// canónico DCF. Sin hardcode por ticker: cifras sintéticas de la misma forma.
+const irrData: ShareholderIrrResponse = {
+  status: 'ok',
+  ticker: 'SYN',
+  weighted_value_per_share: 50,
+  value_per_share: { bear: 20, base: 50, bull: 80 },
+  probabilities: { choice: 'uniforme', values: { bear: 1 / 3, base: 1 / 3, bull: 1 / 3 } },
+  base_irr_10: 0.08,
+  discount_rate: 0.1,
+  starting_point: { currency: 'USD' },
+};
+
+describe('ShareholderIrrPanel reconciliación entre motores', () => {
+  it('declara conflicto frente al canónico y que manda el canónico', () => {
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 160.54, currency: 'USD' }} />);
+    const note = screen.getByTestId('irr-cross-engine-reconciliation');
+    expect(note).toHaveAttribute('data-state', 'conflict');
+    expect(note.textContent).toContain('160,54');
+    expect(note.textContent).toContain('manda el canónico');
+    expect(screen.getByTestId('irr-weighted-note').textContent).toContain('valor justo oficial');
+  });
+
+  it('probabilidades uniformes se pintan enteras y suman 100', () => {
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 55, currency: 'USD' }} />);
+    expect(screen.getByTestId('irr-cross-engine-reconciliation')).toHaveAttribute('data-state', 'aligned');
+    const pcts = [...document.body.textContent!.matchAll(/Probabilidad (\d+) %/g)].map((m) => Number(m[1]));
+    expect(pcts).toHaveLength(3);
+    expect(pcts.reduce((a, b) => a + b, 0)).toBe(100);
+  });
+
+  it('probabilidades que no ponderan el publicado no se pintan', () => {
+    // Corrida antigua: probabilidades de otro modelo junto a estos valores.
+    const stale: ShareholderIrrResponse = {
+      ...irrData,
+      probabilities: { choice: 'simetrico', values: { bear: 0.28, base: 0.53, bull: 0.19 } },
+      weighted_value_per_share: 160.54,
+    };
+    render(<ShareholderIrrPanel data={stale} canonicalFairValue={{ value: 160.54, currency: 'USD' }} />);
+    expect(document.body.textContent).not.toContain('Probabilidad ');
+  });
+
+  it('otra divisa (ESEF en EUR frente a motor en USD): sin comparación inventada', () => {
+    render(<ShareholderIrrPanel data={irrData} canonicalFairValue={{ value: 140, currency: 'EUR' }} />);
+    expect(screen.queryByTestId('irr-cross-engine-reconciliation')).toBeNull();
+  });
+});

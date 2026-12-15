@@ -2689,7 +2689,13 @@
     "title": "Valoración por TIR del accionista",
     "noData": "Sin valoración por TIR para esta empresa.",
     "notAvailable": "N/D",
-    "weighted": "Valor ponderado por acción",
+    "weighted": "Valor ponderado por acción (motor TIR)",
+    "weightedNote": "Cifra de este motor: escenarios descontados a la tasa exigida. El valor justo oficial de la ficha, Inicio y cartera es el canónico; si difieren, abajo se declara la brecha, nunca se promedian.",
+    "crossEngine": {
+      "aligned": "Reconciliación entre motores: ponderado TIR {weighted} frente a valor justo canónico {canonical} (brecha {gap}); ambos motores concluyen en la misma zona.",
+      "review": "Reconciliación entre motores: ponderado TIR {weighted} frente a valor justo canónico {canonical} (brecha {gap}); diferencia a revisar: manda el canónico y la confianza en la cifra conjunta es menor.",
+      "conflict": "Conflicto entre motores: ponderado TIR {weighted} frente a valor justo canónico {canonical} (brecha {gap}). No son la misma valoración: manda el canónico, este ponderado queda como lectura de escenarios y la confianza conjunta es baja hasta reconciliar supuestos."
+    },
     "irr10": "TIR a 10 años (base)",
     "discountRate": "Tasa exigida (CAPM) {rate}",
     "sensitivity": "Sensibilidad de la TIR a 5 años",

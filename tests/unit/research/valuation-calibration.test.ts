@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  crossEngineReconciliation,
   dcfReverseAgreement,
   fairValueBand,
   ratioOutsideBand,
@@ -75,5 +76,41 @@ describe('dcfReverseAgreement (DCF ↔ DCF inverso)', () => {
     expect(dcfReverseAgreement({ baseValue: null, price: 100, requiredGrowth: 0.1, baseGrowth: 0.09 }).state).toBe('unknown');
     expect(dcfReverseAgreement({ baseValue: 130, price: 0, requiredGrowth: 0.1, baseGrowth: 0.09 }).state).toBe('unknown');
     expect(dcfReverseAgreement({ baseValue: 130, price: 100, requiredGrowth: null, baseGrowth: 0.09 }).confidence).toBeNull();
+  });
+});
+
+describe('crossEngineReconciliation (TIR ↔ valor justo canónico)', () => {
+  it('mega-cap rentable con motores opuestos: conflicto declarado, no promedio', () => {
+    // Forma UBER auditoría 15-dic: ponderado TIR ~50 frente a canónico ~160.
+    const r = crossEngineReconciliation({ canonicalValue: 160.54, secondaryValue: 50 });
+    expect(r.state).toBe('conflict');
+    expect(r.confidence).toBe('low');
+    expect(r.ratio).toBeCloseTo(0.311, 3);
+    expect(r.gap).toBeCloseTo(-0.689, 3);
+  });
+
+  it('mega-cap madura con motores en la misma zona: acuerdo', () => {
+    // Forma Microsoft: ambos motores a <25 % de distancia.
+    expect(crossEngineReconciliation({ canonicalValue: 500, secondaryValue: 460 }).state).toBe('aligned');
+    expect(crossEngineReconciliation({ canonicalValue: 500, secondaryValue: 625 }).state).toBe('aligned');
+  });
+
+  it('europea ESEF: brecha intermedia es revisar; otra divisa no se compara', () => {
+    expect(crossEngineReconciliation({ canonicalValue: 40, secondaryValue: 60 }).state).toBe('review');
+    expect(crossEngineReconciliation({ canonicalValue: 40, secondaryValue: 60, sameCurrencyAndBasis: false }).state).toBe('unknown');
+  });
+
+  it('pre-revenue sin ponderado publicable: sin reconciliación inventada', () => {
+    // Forma ASTS/pre-revenue: el motor TIR no publica ponderado (null/negativo).
+    expect(crossEngineReconciliation({ canonicalValue: 80, secondaryValue: null }).state).toBe('unknown');
+    expect(crossEngineReconciliation({ canonicalValue: 80, secondaryValue: -12 }).state).toBe('unknown');
+    expect(crossEngineReconciliation({ canonicalValue: null, secondaryValue: 50 }).confidence).toBeNull();
+  });
+
+  it('bordes 0,5x/2x son revisar, fuera es conflicto', () => {
+    expect(crossEngineReconciliation({ canonicalValue: 100, secondaryValue: 50 }).state).toBe('review');
+    expect(crossEngineReconciliation({ canonicalValue: 100, secondaryValue: 200 }).state).toBe('review');
+    expect(crossEngineReconciliation({ canonicalValue: 100, secondaryValue: 201 }).state).toBe('conflict');
+    expect(crossEngineReconciliation({ canonicalValue: 100, secondaryValue: 49 }).state).toBe('conflict');
   });
 });

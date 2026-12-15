@@ -2689,7 +2689,13 @@
     "title": "Shareholder-IRR valuation",
     "noData": "No IRR valuation for this company.",
     "notAvailable": "N/A",
-    "weighted": "Probability-weighted value per share",
+    "weighted": "Probability-weighted value per share (IRR engine)",
+    "weightedNote": "This engine's figure: scenarios discounted at the required rate. The official fair value on the company page, Home and portfolio is the canonical one; if they differ, the gap is declared below and they are never averaged.",
+    "crossEngine": {
+      "aligned": "Cross-engine reconciliation: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}); both engines land in the same zone.",
+      "review": "Cross-engine reconciliation: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}); a difference to review: the canonical figure governs and joint confidence is lower.",
+      "conflict": "Cross-engine conflict: IRR weighted {weighted} versus canonical fair value {canonical} (gap {gap}). They are not the same valuation: the canonical figure governs, this weighted value stays a scenario reading, and joint confidence is low until assumptions are reconciled."
+    },
     "irr10": "10-year IRR (base)",
     "discountRate": "Required rate (CAPM) {rate}",
     "sensitivity": "5-year IRR sensitivity",
