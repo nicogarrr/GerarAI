@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getStrategyVerdicts } from '@/lib/actions/strategy-lab.actions';
 import { StrategyAuditCard } from '@/components/strategyLab/StrategyAuditCard';
+import { StrategyAuditRunButton } from '@/components/strategyLab/StrategyAuditRunButton';
 import { FinancialGoalsPanel } from '@/components/research/FinancialGoalsPanel';
 import { parseStrategyAudits, parseStrategyPanel, type StrategyAudit } from '@/lib/research/strategy-audit';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -112,9 +113,12 @@ export default async function EstrategiasPage() {
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes
                 junto al texto. */}
-            <Link className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200 sm:w-auto" href="/propicks?tab=backtest" prefetch={false}>
-                {t('propicks.audit.emptyBacktest')}
-            </Link>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+                <StrategyAuditRunButton />
+                <Link className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100" href="/propicks?tab=backtest" prefetch={false}>
+                    {t('propicks.audit.emptyBacktest')}
+                </Link>
+            </div>
         </div>
     ) : null;
     return (
@@ -150,6 +154,9 @@ export default async function EstrategiasPage() {
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
                     <h2 className="text-lg font-semibold wrap-anywhere" id="strategy-comparison-title">{t('propicks.audit.comparison')}</h2>
                     <p className="mt-1 text-sm text-zinc-400">{t('propicks.audit.comparisonIntro')}</p>
+                    {/* Re-auditar con datos nuevos sin salir de la pagina:
+                        con el mismo panel el motor devuelve lo ya calculado. */}
+                    <div className="mt-3"><StrategyAuditRunButton /></div>
                     <div
                         className="@container scroll-affordance-x -mx-3 mt-3 snap-x snap-mandatory scroll-pl-(--key-width) overflow-x-auto [--key-width:min(clamp(6rem,33vw,13rem),41vw)] sm:mx-0"
                         role="region"
