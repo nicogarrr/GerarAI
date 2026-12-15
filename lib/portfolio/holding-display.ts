@@ -30,7 +30,10 @@ export function holdingDisplayMode(h: HoldingDisplayInput): HoldingDisplayMode {
     // guardado (rancio) con su peso sobre un total que ya la excluía (A21).
     if (h.valuationHold) return 'na';
     const estimatedFromSale = h.quoteMissing === true && h.pnlBasis === 'last_sell';
-    if (h.cost !== null && h.cost > 0 && h.gainPercent !== null && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
+    // gainPercent no finito (NaN/Infinity de un cálculo roto) no es G/P:
+    // Inicio lo pintaba como rentabilidad en vez de caer al valor/N/D,
+    // mientras Cartera (holdingGainKnown) sí exige Number.isFinite.
+    if (h.cost !== null && Number.isFinite(h.cost) && h.cost > 0 && h.gainPercent !== null && (h.gainPercent === undefined || Number.isFinite(h.gainPercent)) && !h.fxMissing && (!h.quoteMissing || estimatedFromSale) && !h.costReviewMessage) return 'gain';
     if (!h.valueMissing && h.value !== null && h.value > 0) return 'value';
     return 'na';
 }
