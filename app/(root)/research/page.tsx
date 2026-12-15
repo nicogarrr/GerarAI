@@ -374,7 +374,7 @@ function CompanyCard({
                                             es la cifra vigente; la fecha sola no lo
                                             decía y el margen se leía como de hoy. */}
                                         {thesisAgeDays(thesis.created_at) > 180 ? (
-                                            <span className="font-medium text-amber-300"> · {t('research.labels.stale')}</span>
+                                            <span className="font-medium text-gray-400"> · {t('research.labels.stale')}</span>
                                         ) : null}
                                     </span>
                                 ) : null}
@@ -458,7 +458,7 @@ function CompanyGrid({
     return (
         <>
         {sessionDates.length > 1 ? (
-            <p className="mb-3 text-sm font-medium text-amber-300" role="status" data-testid="research-mixed-sessions">
+            <p className="mb-3 text-sm font-medium text-gray-400" role="status" data-testid="research-mixed-sessions">
                 {t('research.mixedSessions', {
                     from: fmt.formatMarketDate(sessionDates[0]),
                     to: fmt.formatMarketDate(sessionDates[sessionDates.length - 1]),
