@@ -631,7 +631,7 @@ def _openrouter_backup(settings: Settings, client: httpx.AsyncClient | None) -> 
 def create_chat_llm_provider(settings: Settings | None = None, *, client: httpx.AsyncClient | None = None) -> LLMProvider:
     settings = settings or get_settings()
     if settings.gemini_only:
-        # Gemini unico tambien en chat: sin Go, sin OpenCode free, sin BYOK.
+        # Modo explicito Gemini unico tambien en chat: sin Go/free/BYOK.
         return create_llm_provider(
             settings,
             client=client,
@@ -738,7 +738,7 @@ def create_background_llm_provider(settings: Settings | None = None, *, client: 
     """
     settings = settings or get_settings()
     if settings.gemini_only:
-        # Fondo tambien Gemini unico, con los presupuestos largos de siempre.
+        # Modo explicito Gemini unico en fondo, presupuestos largos de siempre.
         return create_llm_provider(settings, client=client, max_retries=0)
     from app.llm.free_only import free_only_provider, restricted
     if restricted(settings):
