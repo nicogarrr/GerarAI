@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 import main
@@ -96,6 +98,55 @@ def test_audio_status_ready_includes_generated_at(monkeypatch) -> None:
     assert payload["state"] == "ready"
     assert payload["generated_at"] == "2026-10-31T10:00:00Z"
     assert payload["key"]
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    ({}, "unavailable"),
+    ([], "unavailable"),
+    ({"state": None}, "unavailable"),
+    ({"state": ""}, "unavailable"),
+    ({"state": {"missing": True}}, "unavailable"),
+    ({"state": "error-not-confirmed"}, "unavailable"),
+    ({"state": "error:OSError"}, "error"),
+    ({"state": "missing"}, "missing"),
+    ({"state": "pending"}, "pending"),
+])
+def test_audio_status_distinguishes_explicit_sidecar_state_from_invalid_body(monkeypatch, body, expected):
+    client, tenant, user = _client(monkeypatch)
+    ticker = f"AUD{uuid4().hex[:6].upper()}"
+    db = SessionLocal()
+    company = Company(ticker=ticker, name="Audio fixture", exchange="NYSE", currency="USD",
+                      company_type="operating", valuation_model="unassigned")
+    db.add(company)
+    db.flush()
+    db.add(ThesisVersion(tenant_id=_tenant_pk(tenant), company_id=company.id, version=1,
+                         status="published", thesis_markdown="t", executive_summary="e", rating="buy"))
+    db.commit()
+    db.close()
+    reads = []
+
+    class Response:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return body
+
+    def read_status(url, **kwargs):
+        reads.append(url)
+        return Response()
+
+    def no_synthesis(*args, **kwargs):
+        pytest.fail("status must never post to the sidecar")
+
+    monkeypatch.setattr(thesis_audio_service.httpx, "get", read_status)
+    monkeypatch.setattr(thesis_audio_service.httpx, "post", no_synthesis)
+    response = signed_request(client, SECRET, tenant, user, "GET", f"/api/thesis/{ticker}/audio/status")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["state"] == expected
+    assert payload["key"] and len(reads) == 1 and reads[0].endswith(f"/status/{payload['key']}")
+    assert "generated_at" not in payload
 
 
 def test_job_status_404_unknown(monkeypatch) -> None:
