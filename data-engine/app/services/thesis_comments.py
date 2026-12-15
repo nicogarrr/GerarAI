@@ -30,6 +30,7 @@ from app.core.i18n import current_language
 from app.models import (
     Tenant,
     ThesisComment,
+    ThesisCommentLike,
     ThesisCommentReport,
     ThesisInvestorFollow,
     ThesisInvestorFollowEvent,
@@ -124,6 +125,8 @@ def _item(row: ThesisComment, *, mine: bool) -> dict:
         "edited": row.edited_at is not None,
         "mine": mine,
         "status": row.status if mine else "visible",
+        "like_count": 0,
+        "my_like": False,
         "label": LABEL,
     }
 
@@ -140,6 +143,23 @@ def list_comments(db: Session, ticker: str) -> dict:
         .execution_options(include_all_tenants=True)
     ).all()
     followed = _followed_pairs(db, tenant_id, user_id)  # una sola consulta
+    # Likes por comentario en una sola consulta agregada (social de tesis).
+    like_rows = db.execute(
+        select(ThesisCommentLike.comment_id, func.count(ThesisCommentLike.id))
+        .where(ThesisCommentLike.comment_id.in_([row.id for row in rows] or [0]))
+        .group_by(ThesisCommentLike.comment_id)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    like_counts = {comment_id: int(count) for comment_id, count in like_rows}
+    my_likes = set()
+    if tenant_id is not None and user_id:
+        my_likes = set(db.scalars(
+            select(ThesisCommentLike.comment_id).where(
+                ThesisCommentLike.tenant_id == tenant_id,
+                ThesisCommentLike.user_id == str(user_id),
+                ThesisCommentLike.comment_id.in_([row.id for row in rows] or [0]),
+            ).execution_options(include_all_tenants=True)
+        ).all())
     entries = []
     for row in rows:
         mine = tenant_id is not None and bool(user_id) and row.tenant_id == tenant_id and row.user_id == str(user_id)
@@ -147,6 +167,8 @@ def list_comments(db: Session, ticker: str) -> dict:
             continue
         item = _item(row, mine=mine)
         item["followed"] = not mine and (row.tenant_id, row.user_id) in followed
+        item["like_count"] = like_counts.get(row.id, 0)
+        item["my_like"] = row.id in my_likes
         entries.append(item)
     # Seguidos primero (fase 3); el orden cronologico se conserva en cada grupo.
     entries.sort(key=lambda item: not item["followed"])
