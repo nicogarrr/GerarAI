@@ -91,6 +91,12 @@ def calculate_health(facts: list[HealthFact], *, sector: str | None, company_typ
         return out
     current_end = next(iter(ends))
     out["period_end"] = current_end.isoformat()
+    # Base única declarada: Piotroski/Altman son de EJERCICIO ANUAL
+    # (p. ej. NVDA cerrado en enero), no TTM de los últimos trimestres
+    # (p. ej. hasta julio). Sin esta etiqueta ambas fechas parecían la
+    # misma métrica con datos de distinta antigüedad.
+    out["period_basis"] = "annual_fiscal_year"
+    out["definition_version"] = "piotroski.annual_fy.v1"
     used: list[HealthFact] = []
 
     def v(metric: str, offset: int = 0) -> float:
