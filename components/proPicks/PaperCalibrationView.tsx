@@ -27,6 +27,11 @@ export function PaperCalibrationView({ data, locale = DEFAULT_LOCALE }: { data?:
             <p>{t('propicks.paper.calClosed', { closed: data.cerradas_con_resultado, total: data.propuestas_llm })}</p>
             {data.muestra_insuficiente && <p role="status" className="text-gray-300">{t('propicks.paper.calInsufficient', { closed: data.cerradas_con_resultado, min: data.minimo_cerradas })}</p>}
             {data.aviso && <p className="text-gray-400">{paperCalibrationNotice(data.aviso, locale)}</p>}
+            {/* Sin el mínimo de cerradas maduradas no hay evidencia que
+                publicar: ni Brier ni grupos de convicción, aunque un
+                backend antiguo los traiga calculados con 2 casos. La
+                convicción declarada sin resultados no valida nada. */}
+            {!data.muestra_insuficiente && data.cerradas_con_resultado >= data.minimo_cerradas && <>
             <dl className="grid grid-cols-2 gap-2">
                 <dt>{t('propicks.paper.brier')}</dt><dd>{metric(data.brier)}{typeof data.brier === 'number' ? ` (n=${data.cerradas_con_resultado})` : ''}</dd>
                 <dt>{t('propicks.paper.brierRef')}</dt><dd>{metric(data.brier_referencia_sin_informacion)}</dd>
@@ -58,6 +63,7 @@ export function PaperCalibrationView({ data, locale = DEFAULT_LOCALE }: { data?:
                 </table>
                 </div>
             </div> : <p className="text-gray-400">{t('propicks.paper.noGroups')}</p>}
+            </>}
             <p className="text-xs text-gray-400">{t('propicks.paper.base', { value: data.base })}</p>
         </>}
     </section>;
