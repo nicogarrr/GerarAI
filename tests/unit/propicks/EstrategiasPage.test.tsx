@@ -6,7 +6,8 @@ import { createFormatters } from '@/lib/format';
 import { createTranslator } from '@/lib/i18n/translate';
 
 const getStrategyVerdicts = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/actions/strategy-lab.actions', () => ({ getStrategyVerdicts }));
+const runStrategyAudit = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/actions/strategy-lab.actions', () => ({ getStrategyVerdicts, runStrategyAudit }));
 vi.mock('@/lib/i18n/server', () => ({
     getT: async () => createTranslator('es'),
     getFormat: async () => createFormatters('es'),
@@ -33,7 +34,8 @@ describe('Estrategia sin veredictos', () => {
         expect(card).toHaveTextContent(/1\.753 sesiones comunes.*10 dic 2019.*11 dic 2026/);
         // Qué falta, cuándo y frescura: sin inventar veredicto ni fecha.
         expect(card).toHaveTextContent(/Falta ejecutar la auditoría con pre-registro/);
-        expect(card).toHaveTextContent(/no hay una corrida programada/);
+        expect(card).toHaveTextContent(/No hay una corrida programada, pero puedes lanzarla ahora/);
+        expect(within(card).getByRole('button', { name: /Ejecutar auditoría ahora/ })).toBeInTheDocument();
         expect(card).toHaveTextContent(/Última sesión común: 11 dic 2026/);
         expect(card).not.toHaveTextContent(/comprobaciones|fallos/i);
     });
@@ -59,5 +61,13 @@ describe('Estrategia sin veredictos', () => {
         const card = await emptyState({ estado: 'datos_pendientes', faltan: ['fechas_comunes'] });
         expect(card).toHaveTextContent(/sesiones/i);
         expect(card).not.toHaveTextContent(/fechas_comunes|DTB3/);
+    });
+
+    it('el botón dispara la auditoría y declara las series que faltan sin inventar veredicto', async () => {
+        runStrategyAudit.mockResolvedValueOnce({ estado: 'datos_pendientes', faltan: ['DTB3'] });
+        const card = await emptyState({ estado: 'listo', faltan: [], sesiones_comunes: 10, desde: '2026-12-01', hasta: '2026-12-11' });
+        fireEvent.click(within(card).getByTestId('strategy-audit-run'));
+        expect(await within(card).findByRole('status')).toHaveTextContent(/faltan datos para auditar: DTB3/);
+        expect(runStrategyAudit).toHaveBeenCalledTimes(1);
     });
 });
