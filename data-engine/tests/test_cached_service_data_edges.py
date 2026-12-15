@@ -203,3 +203,20 @@ def test_dca_data_paths_keep_watchlist_and_portfolio_separate(rows, monkeypatch)
     monkeypatch.setattr(dca, "invalidate_dca_cache", lambda **kwargs: seen.append(kwargs))
     service.invalidate_cache(db)
     assert seen == [{"db": db}]
+
+
+def test_price_cache_preserves_unknown_currency_and_rejects_future_rows(rows):
+    db, company, _ = rows
+    today = date.today()
+    db.add_all([
+        MarketPrice(company_id=company.id, date=today, close=12, quote_currency=None),
+        MarketPrice(company_id=company.id, date=today + timedelta(days=1), close=24, quote_currency="USD"),
+    ])
+    db.flush()
+    service = market.CachedMarketDataService()
+    latest = service.get_latest_price.__wrapped__(service, db, company.id)
+    assert (latest["price"], latest["currency"]) == (12.0, None)
+    batch = service.get_prices_batch.__wrapped__(service, db, (company.id,))
+    assert batch[company.id] == latest
+    history = service.get_price_history.__wrapped__(service, db, company.id, days=30)
+    assert [(item["price"], item["currency"]) for item in history] == [(12.0, None)]
