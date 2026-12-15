@@ -1,13 +1,13 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import dynamic from 'next/dynamic';
+import nextDynamic from 'next/dynamic';
 import { after } from 'next/server';
 import { cookies } from 'next/headers';
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
 // «Empieza aquí» solo se descarga en la primera entrada (sin nivel
 // elegido): el panel de siempre no paga su JS ni el del selector.
-const FirstRunGuide = dynamic(() => import('@/components/onboarding/FirstRunGuide'));
+const FirstRunGuide = nextDynamic(() => import('@/components/onboarding/FirstRunGuide'));
 import { shouldShowFirstRun } from '@/lib/home/first-run';
 import HomeMarketStrip from '@/components/market/HomeMarketStrip';
 import EarningsDayStrip from '@/components/calendar/EarningsDayStrip';
