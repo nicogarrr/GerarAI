@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { getManagementAlignment } from '@/lib/actions/management-alignment.actions';
 import { ManagementAlignmentSection } from '@/components/research/sections/ManagementAlignmentSection';
 import { thesisIsPublic } from '@/lib/research/thesis-publication';
@@ -2456,9 +2457,12 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
       await optionalSection('directiva', t('research.fichaSecDirectiva'), buildDirectivaSection),
       await optionalSection('incentivos', t('research.managementAlignment.title'), async () => <ManagementAlignmentSection data={await getManagementAlignment(ticker)} locale={locale} />),
       await optionalSection('lecciones', t('research.fichaSecLecciones'), buildLeccionesSection),
-      { id: 'chat', title: t('research.fichaSecChat'), node: await buildChatSection() },
+      await optionalSection('chat', t('research.fichaSecChat'), buildChatSection),
     ];
   }
+
+  // Una consulta distinta monta límites limpios, sin heredar avisos anteriores.
+  const sourcesBoundaryKey = activeView === 'sources' ? JSON.stringify([ticker, query]) : '';
 
   const recentChangeCount = snapshot.recent_changes?.length ?? 0;
   // F143: el distintivo de tenencia sale de la posicion viva del tenant
@@ -2576,7 +2580,17 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           {sections.map((section, index) => (section.id ? (
             <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id} tabIndex={-1}>
               {section.title ? <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{section.title}{section.id && SECTION_INTRO_KEYS[section.id] ? <InfoTip label={section.title}><p>{t(SECTION_INTRO_KEYS[section.id])}</p></InfoTip> : null}</h2> : null}
-              {section.node}
+              {activeView === 'sources' && section.title ? (
+                // Suspense cubre la espera y optionalSection la lectura. Este
+                // límite cubre errores de render posteriores, sin borrar las
+                // fuentes/documentos de las secciones hermanas.
+                <ErrorBoundary
+                  key={sourcesBoundaryKey}
+                  fallback={<SectionLoadError locale={locale} reload title={section.title} />}
+                >
+                  {section.node}
+                </ErrorBoundary>
+              ) : section.node}
             </section>
           ) : (
             <div key={`principal-${index}`}>{section.node}</div>
