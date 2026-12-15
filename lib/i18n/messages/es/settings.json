@@ -112,6 +112,9 @@
       "HKD": "Dólar de Hong Kong"
     },
     "saveUnchanged": "Elige otra divisa para poder guardar.",
+    "available": "Ese nombre está libre.",
+    "checking": "Comprobando si está libre…",
+    "taken": "Ese nombre ya está en uso: elige otro.",
     "saved": "Divisa base: {currency}. Cartera revalorada.",
     "label": "Divisa base",
     "howTitle": "Cómo se aplica la divisa",
