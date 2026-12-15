@@ -666,6 +666,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
                   <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: (thesis.monetization.price_cents / 100).toFixed(2) })}` : ''}</div>
                 </div>
+                {!thesis.mine && !thesis.monetization?.price_cents ? (<>
                 <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
                   <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
                 </MutationForm>
@@ -673,6 +674,17 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   <input name="fork" type="hidden" value="1" />
                   <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
                 </MutationForm>
+                </>) : null}
+                {!thesis.monetization?.price_cents ? (
+                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
+                    {t('research.fichaReadFullThesis')}
+                  </Link>
+                ) : null}
+                {thesis.review?.findings?.length ? (
+                  <p className="basis-full text-sm text-amber-300">
+                    {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
+                  </p>
+                ) : null}
               </li>
             ))}
           </ul>
