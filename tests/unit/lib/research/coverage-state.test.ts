@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOT_VALUABLE, modelConditionState, researchValuability, visiblePublishedThesisRating, visibleThesisRating } from '@/lib/research/coverage-state';
+import { NOT_VALUABLE, modelConditionState, researchValuability, researchValuabilityReason, valuationIsPublishable, visiblePublishedThesisRating, visibleThesisRating } from '@/lib/research/coverage-state';
 
 const good = { latest_thesis: { status: 'published' }, model_summary: { status: 'ok', publishable: true }, valuation_summary: { status: 'ok' } };
 
@@ -16,6 +16,21 @@ describe('researchValuability', () => {
         expect(researchValuability({ ...good, latest_thesis: { status: s } })).toBe(NOT_VALUABLE);
         expect(researchValuability({ ...good, model_summary: { status: s, publishable: true } })).toBe(NOT_VALUABLE);
         expect(researchValuability({ ...good, valuation_summary: { status: s } })).toBe(NOT_VALUABLE);
+    });
+});
+
+describe('valuationIsPublishable (regla única MSFT)', () => {
+    it('partial publicable no se degrada; el flag false y los estados bloqueados mandan', () => {
+        expect(valuationIsPublishable('partial', true)).toBe(true);
+        expect(valuationIsPublishable('partial', undefined)).toBe(true);
+        expect(valuationIsPublishable('ok', true)).toBe(true);
+        expect(valuationIsPublishable('partial', false)).toBe(false);
+        expect(valuationIsPublishable('blocked', true)).toBe(false);
+        expect(valuationIsPublishable('insufficient_data', true)).toBe(false);
+        expect(valuationIsPublishable(null, true)).toBe(false);
+    });
+    it('cobertura y vista de valoración leen la misma regla para partial', () => {
+        expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'partial' } })).toBe('valuable');
     });
 });
 
