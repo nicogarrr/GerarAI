@@ -26,10 +26,10 @@ afterEach(() => {
 
 describe('siteUrl', () => {
     it('prioriza NEXT_PUBLIC_SITE_URL sobre BETTER_AUTH_URL', async () => {
-        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.duckdns.org');
+        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.es');
         vi.stubEnv('BETTER_AUTH_URL', 'https://auth.ejemplo.com');
         const siteUrl = await freshSiteUrl();
-        expect(siteUrl()).toBe('https://gerarai.duckdns.org');
+        expect(siteUrl()).toBe('https://gerarai.es');
     });
 
     it('cae a BETTER_AUTH_URL si no hay NEXT_PUBLIC_SITE_URL', async () => {
@@ -44,15 +44,15 @@ describe('siteUrl', () => {
     });
 
     it('quita la barra final para que las rutas no salgan con //', async () => {
-        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.duckdns.org/');
+        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.es/');
         const siteUrl = await freshSiteUrl();
-        expect(siteUrl()).toBe('https://gerarai.duckdns.org');
+        expect(siteUrl()).toBe('https://gerarai.es');
     });
 
     it('quita varias barras finales', async () => {
-        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.duckdns.org///');
+        vi.stubEnv('NEXT_PUBLIC_SITE_URL', 'https://gerarai.es///');
         const siteUrl = await freshSiteUrl();
-        expect(siteUrl()).toBe('https://gerarai.duckdns.org');
+        expect(siteUrl()).toBe('https://gerarai.es');
     });
 });
 
@@ -63,20 +63,19 @@ describe('trustedSiteHosts (migracion de dominio)', () => {
         return mod.trustedSiteHosts;
     }
 
-    it('sin entorno solo confia en el legacy DuckDNS', async () => {
+    it('sin entorno solo confia en el host canonico gerarai.es', async () => {
         const trustedSiteHosts = await freshTrusted();
-        expect([...trustedSiteHosts({})]).toEqual(['gerarai.duckdns.org']);
+        expect([...trustedSiteHosts({})]).toEqual(['gerarai.es']);
     });
 
-    it('incluye el host del dominio propio y el legacy en transicion', async () => {
+    it('incluye el host del dominio propio y www declarado en el entorno', async () => {
         const trustedSiteHosts = await freshTrusted();
         const hosts = trustedSiteHosts({
             NEXT_PUBLIC_SITE_URL: 'https://gerarai.es',
-            SITE_TRUSTED_HOSTS: 'www.gerarai.es, gerarai.duckdns.org',
+            SITE_TRUSTED_HOSTS: 'www.gerarai.es',
         });
         expect(hosts.has('gerarai.es')).toBe(true);
         expect(hosts.has('www.gerarai.es')).toBe(true);
-        expect(hosts.has('gerarai.duckdns.org')).toBe(true);
         expect(hosts.has('evil.example')).toBe(false);
     });
 
@@ -92,18 +91,17 @@ describe('trustedSiteHosts (migracion de dominio)', () => {
 });
 
 describe('trustedSiteOrigins (Better Auth, convivencia de dominios)', () => {
-    it('incluye apex, www y legacy como origenes https', async () => {
+    it('incluye apex y www como origenes https', async () => {
         vi.resetModules();
         const mod = await import('@/lib/config/site');
         const origins = mod.trustedSiteOrigins({
             NODE_ENV: 'production',
             NEXT_PUBLIC_SITE_URL: 'https://gerarai.es',
             BETTER_AUTH_URL: 'https://gerarai.es',
-            SITE_TRUSTED_HOSTS: 'gerarai.es,www.gerarai.es,gerarai.duckdns.org',
+            SITE_TRUSTED_HOSTS: 'gerarai.es,www.gerarai.es',
         });
         expect(origins).toContain('https://gerarai.es');
         expect(origins).toContain('https://www.gerarai.es');
-        expect(origins).toContain('https://gerarai.duckdns.org');
         expect(origins).not.toContain('http://localhost:3000');
     });
 });
