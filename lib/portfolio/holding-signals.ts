@@ -218,12 +218,14 @@ export function fairValueGapPercent(
  * cantidad registrada), sin caja y sin contar dos veces las filas duplicadas
  * de una misma empresa en varias carteras.
  *
- * El numerador cuenta solo cifras publicables y dentro de la banda de
- * plausibilidad: el texto dice «valor justo publicado en X de Y» y antes un
- * orientativo del motor o un extremo fuera de banda (27x el precio) sumaba
- * como publicado, así que la fracción decía 6 de 7 cuando solo 1 era
- * publicable. Esos símbolos van en `indicative` (cifra etiquetada, no
- * señal) y también en `missing` (sin valor publicable), de modo que
+ * El numerador cuenta solo cifras publicables, vigentes y dentro de la
+ * banda de plausibilidad: el texto dice «valor justo publicado en X de Y»
+ * y antes un orientativo del motor, un extremo fuera de banda (27x el
+ * precio) o una tesis antigua (stale, sin potencial según
+ * fairValueGapPercent) sumaba como publicado, así que la fracción decía
+ * 1 de 7 cuando esa única cifra no era señal vigente. Esos símbolos van
+ * en `indicative` (cifra etiquetada, no señal) y también en `missing`
+ * (sin valor publicable vigente), de modo que
  * withFairValue + missing.length === total siempre.
  */
 export function fairValueCoverage(
@@ -238,7 +240,7 @@ export function fairValueCoverage(
     )].sort();
     const publishable = (symbol: string): boolean => {
         const fair = fairValues?.[symbol];
-        return fair?.publishable === true && !fair.plausibilityWarning;
+        return fair?.publishable === true && !fair.plausibilityWarning && !fair.stale;
     };
     const missing = symbols.filter((symbol) => !publishable(symbol));
     const indicative = symbols.filter((symbol) => fairValues?.[symbol] && !publishable(symbol));
