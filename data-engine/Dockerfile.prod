@@ -120,10 +120,23 @@ USER cavaai
 # Se confia solo en proxies del rango de redes docker (172.16.0.0/12);
 # configurable con FORWARDED_ALLOW_IPS.
 #
+# --workers 2 (knob UVICORN_WORKERS, 15-dic-2026): forense VM en directo
+# (main-e07e90b6) midio el backend en 100-102 % CPU sostenido con UN solo
+# proceso uvicorn (40 hilos, GIL = 1 nucleo util) pese a limite cpus 2.00,
+# host 4 OCPU con idle 33-57 % y throttling cgroup despreciable (42 ms):
+# el techo era el proceso, no la VM ni el limite. Con 1 proceso, cada
+# endpoint sincrono CPU-bound serializa al resto y readiness degrada
+# (pool_pressure / colas con TimeoutError). 2 procesos usan el limite
+# 2.00 ya presupuestado; alembic corre una vez antes del exec, sin
+# carreras. Pool BD por proceso: ver docker-compose.prod.yml (10+5 x2 =
+# 30, mismo total). Memoria: +768M en compose para la segunda base
+# (~754 MiB medidos A21); la guarda de memoria libre de #8161 sigue
+# acotando la carga de modelos RAG. Revertir sin rebuild: UVICORN_WORKERS=1.
+#
 # --timeout-keep-alive 75: el default de uvicorn son 5 s. El front (fetch de
 # Node 22/undici) cierra sus sockets ociosos a los 4 s por defecto, un margen de
 # 1 s: si el servidor Next va cargado y su temporizador se retrasa, reutiliza un
 # socket que uvicorn ya cerro (ECONNRESET). Con 75 s el servidor nunca cierra
 # antes que el cliente. Mitigacion de una carrera conocida, NO probada como
 # causa de ningun incidente concreto.
-CMD ["sh", "-c", "python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-172.16.0.0/12}\""]
+CMD ["sh", "-c", "python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --workers \"${UVICORN_WORKERS:-2}\" --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-172.16.0.0/12}\""]

@@ -212,8 +212,9 @@ def test_postgres_accepts_the_pool_budget_and_redis_has_headroom():
     redis_mem = compose["services"]["redis"]["deploy"]["resources"]["limits"]["memory"]
     assert _memory_mib(redis_mem) >= 768 + 256, redis_mem
     backend_env = _service_env(compose, "backend")
-    assert backend_env.get("DB_POOL_SIZE") == "${DB_POOL_SIZE:-20}"
-    assert backend_env.get("DB_MAX_OVERFLOW") == "${DB_MAX_OVERFLOW:-10}"
+    # Por proceso uvicorn (A23): 10+5 x 2 procesos = 30, total previo.
+    assert backend_env.get("DB_POOL_SIZE") == "${DB_POOL_SIZE:-10}"
+    assert backend_env.get("DB_MAX_OVERFLOW") == "${DB_MAX_OVERFLOW:-5}"
     for service in APP_SERVICES[1:]:
         env = _service_env(compose, service)
         # El carril default (4 hilos) sube el defecto del mismo knob a 8; ver
@@ -447,3 +448,22 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         # Sin token/secreto propio, MCP y Asistenta siguen fail-closed.
         assert env.get("MCP_SOLO_LECTURA_TOKEN") == "${MCP_SOLO_LECTURA_TOKEN:-}"
         assert env.get("ASISTENTA_LECTURA_SECRET") == "${ASISTENTA_LECTURA_SECRET:-}"
+
+
+def test_backend_runs_two_uvicorn_workers_within_cpu_cap():
+    """A23 15-dic-2026: 1 proceso uvicorn saturaba 1 nucleo (GIL) al
+    100-102 % CPU medido en prod con limite cpus 2.00 y host con idle
+    33-57 %; el techo era el proceso, no la VM. 2 procesos usan el
+    limite ya presupuestado sin subir cpus, con knob de reversion."""
+    compose = _load_compose()
+    backend = compose["services"]["backend"]
+    assert _service_env(compose, "backend").get("UVICORN_WORKERS") == (
+        "${UVICORN_WORKERS:-2}"
+    )
+    limits = backend["deploy"]["resources"]["limits"]
+    assert limits["cpus"] == "2.00"
+    assert limits["memory"] == "5376M"
+    dockerfile = (
+        Path(__file__).resolve().parents[1] / "Dockerfile.prod"
+    ).read_text()
+    assert '--workers \"${UVICORN_WORKERS:-2}\"' in dockerfile
