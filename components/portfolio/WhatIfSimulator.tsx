@@ -26,6 +26,8 @@ export type WhatIfCanonicalBase = {
 
 export type WhatIfHolding = {
     symbol: string;
+    /** Nombre de la empresa junto al ticker: «SAN» solo no dice qué es. */
+    name?: string | null;
     quantity: number;
     currentPrice: number | null;
     nativeCurrency: string;
@@ -45,7 +47,10 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
     const initialHolding = holdings.find((h) => whatIfDefaultQuantity(h.quantity) !== '') ?? holdings[0];
     const [ticker, setTicker] = useState(initialHolding?.symbol ?? '');
     const [action, setAction] = useState<'sell' | 'contribute'>('sell');
-    const [quantity, setQuantity] = useState(initialHolding ? whatIfDefaultQuantity(initialHolding.quantity) : '');
+    // Cantidad vacía al abrir: antes venía precargada TODA la posición y se
+    // leía como una propuesta de venderla entera («vender 279 acciones»).
+    // La cantidad la escribe la persona o la elige con los atajos %.
+    const [quantity, setQuantity] = useState('');
     const [price, setPrice] = useState('');
     const [result, setResult] = useState<PortfolioWhatIf | null>(null);
     // Cambiar un valor no borra el resultado (sirve para comparar), pero lo
@@ -102,7 +107,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
         return (
             <Panel>
                 <p>{ti('portfolio.whatIf.noHoldings')}</p>
-                <Link href="/portfolio" className="mt-4 inline-flex items-center gap-2 text-sm text-teal-300 hover:text-teal-200">
+                <Link href="/portfolio" className="mt-4 inline-flex min-h-12 items-center gap-2 text-base font-medium text-teal-300 hover:text-teal-200">
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     {ti('portfolio.whatIf.backToPortfolio')}
                 </Link>
@@ -151,10 +156,18 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
           ] as const)
         : [];
 
+    // Estimación en la divisa de la posición antes de simular: la cantidad
+    // sola («279») no dice cuánto dinero es.
+    const estimateQty = whatIfDecimal(quantity, 6);
+    const estimatePrice = price.trim() === '' ? selected?.currentPrice ?? null : whatIfDecimal(price, 6);
+    const estimate = estimateQty !== null && estimateQty > 0 && estimatePrice !== null && estimatePrice > 0
+        ? { quantity: estimateQty, amount: estimateQty * estimatePrice }
+        : null;
+
     return (
         <div className="space-y-6">
             <Panel title={ti('portfolio.whatIf.openSimulator')}>
-                <p className="text-sm text-gray-300">{ti('portfolio.whatIf.subtitle')}</p>
+                <p className="text-base leading-relaxed text-gray-200">{ti('portfolio.whatIf.subtitle')}</p>
                 <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
                 <p className="mt-2 text-sm font-medium text-gray-400">{ti('portfolio.whatIf.notPersisted')}</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -162,12 +175,12 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                         <span className="mb-1 block font-medium">{ti('portfolio.whatIf.ticker')}</span>
                         <select
                             value={ticker}
-                            onChange={(e) => { setTicker(e.target.value); const next = holdings.find((h) => h.symbol === e.target.value); setQuantity(next ? whatIfDefaultQuantity(next.quantity) : ''); markEdited(); }}
-                            className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
+                            onChange={(e) => { setTicker(e.target.value); setQuantity(''); markEdited(); }}
+                            className="min-h-12 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100"
                         >
                             {holdings.map((h) => (
                                 <option key={h.symbol} value={h.symbol}>
-                                    {h.symbol} — {f.formatNumber(h.quantity)} · {h.nativeCurrency}
+                                    {h.name ? `${h.name} (${h.symbol})` : h.symbol} — {f.formatNumber(h.quantity)} · {h.nativeCurrency}
                                 </option>
                             ))}
                         </select>
@@ -177,7 +190,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                         <select
                             value={action}
                             onChange={(e) => { setAction(e.target.value as 'sell' | 'contribute'); markEdited(); }}
-                            className="min-h-11 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100 sm:text-sm"
+                            className="min-h-12 w-full rounded-md border border-gray-600 bg-gray-800 px-3 py-2 text-base text-gray-100"
                         >
                             <option value="sell">{ti('portfolio.whatIf.sell')}</option>
                             <option value="contribute">{ti('portfolio.whatIf.contribute')}</option>
@@ -189,7 +202,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             type="text"
                             inputMode="decimal"
                             {...fieldProps('quantity')}
-                            className="min-h-11"
+                            className="min-h-12 text-base"
                             value={quantity}
                             onChange={(e) => { setQuantity(e.target.value); markEdited(); }}
                             placeholder={ti('portfolio.whatIf.quantityPlaceholder')}
@@ -203,7 +216,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             type="text"
                             inputMode="decimal"
                             {...priceProps}
-                            className="min-h-11"
+                            className="min-h-12 text-base"
                             value={price}
                             onChange={(e) => { setPrice(e.target.value); markEdited(); }}
                             placeholder={ti('portfolio.whatIf.pricePlaceholder')}
@@ -213,8 +226,39 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                         </span>
                     </div>
                 </div>
+                {selected ? (
+                    <p className="mt-4 text-base leading-relaxed text-gray-200">
+                        {ti(action === 'sell' ? 'portfolio.whatIf.youHold' : 'portfolio.whatIf.youHoldContribute', {
+                            quantity: f.formatNumber(selected.quantity),
+                            name: selected.name ?? selected.symbol,
+                            ticker: selected.symbol,
+                        })}
+                    </p>
+                ) : null}
+                {action === 'sell' && selected && selected.quantity > 0 ? (
+                    <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label={ti('portfolio.whatIf.quickSell')}>
+                        {[25, 50, 100].map((percent) => (
+                            <button
+                                key={percent}
+                                type="button"
+                                onClick={() => { setQuantity(whatIfDefaultQuantity((selected.quantity * percent) / 100)); markEdited(); }}
+                                className="min-h-12 rounded-xl border border-gray-600 px-4 py-2 text-base font-medium text-gray-100 transition-colors hover:border-teal-500/60 hover:bg-teal-400/10"
+                            >
+                                {percent === 100 ? ti('portfolio.whatIf.sellAll') : ti('portfolio.whatIf.sellPercent', { percent })}
+                            </button>
+                        ))}
+                    </div>
+                ) : null}
+                {estimate ? (
+                    <p className="mt-3 text-base font-medium text-gray-100" role="status">
+                        {ti(action === 'sell' ? 'portfolio.whatIf.estimateSell' : 'portfolio.whatIf.estimateContribute', {
+                            quantity: f.formatNumber(estimate.quantity),
+                            amount: f.formatMoney(estimate.amount, selected?.nativeCurrency ?? 'EUR'),
+                        })}
+                    </p>
+                ) : null}
                 <div className="mt-4">
-                    <Button onClick={handleSimulate} disabled={isSimulating}>
+                    <Button className="min-h-12 px-6 text-base" onClick={handleSimulate} disabled={isSimulating}>
                         {isSimulating ? ti('portfolio.whatIf.simulating') : ti('portfolio.whatIf.simulate')}
                     </Button>
                 </div>
@@ -262,26 +306,26 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             </p>
                         );
                     })() : null}
-                    <table className="w-full text-sm">
+                    <table className="w-full text-base">
                         <thead>
                             <tr className="border-b border-gray-700 text-left">
-                                <th scope="col" className="py-2 pr-2 font-medium" />
-                                <th scope="col" className="py-2 pr-2 font-medium">{ti('portfolio.whatIf.current')}</th>
-                                <th scope="col" className="py-2 font-medium">{ti('portfolio.whatIf.hypothetical')}</th>
+                                <th scope="col" className="py-3 pr-3 font-medium" />
+                                <th scope="col" className="py-3 pr-3 font-medium">{ti('portfolio.whatIf.current')}</th>
+                                <th scope="col" className="py-3 font-medium">{ti('portfolio.whatIf.hypothetical')}</th>
                             </tr>
                         </thead>
                         <tbody>
                             {rows.map((row) => (
                                 <tr key={row.label} className="border-b border-gray-800">
-                                    <td className="py-2 pr-2 text-gray-300">{row.label}</td>
-                                    <td className="py-2 pr-2">
+                                    <td className="py-3 pr-3 text-gray-200">{row.label}</td>
+                                    <td className="py-3 pr-3">
                                         {row.current == null
                                             ? ti('portfolio.whatIf.noData')
                                             : row.money
                                               ? f.formatMoney(row.current, result.base_currency)
                                               : pct(row.current, f)}
                                     </td>
-                                    <td className="py-2">
+                                    <td className="py-3">
                                         {row.hypo == null
                                             ? ti('portfolio.whatIf.noData')
                                             : row.money
