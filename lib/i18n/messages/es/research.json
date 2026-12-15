@@ -3682,7 +3682,7 @@
   },
   "investorProfile": {
     "title": "Perfil inversor",
-    "description": "Privado por defecto. Si lo abres, otros miembros ven tus tesis publicadas y tus listas de comunidad; tu cartera solo se ve si abres también ese interruptor, y solo con símbolos y pesos, nunca importes.",
+    "description": "Privado por defecto. Si lo abres, otros miembros ven tus tesis publicadas y tus listas de comunidad; tu cartera solo se ve si abres también ese interruptor, y solo con símbolos y pesos sobre la exposición bruta (sin efectivo ni deuda de margen), nunca importes. Cerrar el perfil cierra también la cartera.",
     "bioLabel": "Descripción (opcional)",
     "profilePublic": "Perfil público para miembros",
     "portfolioPublic": "Cartera pública (símbolos y pesos en vivo)",
@@ -3700,7 +3700,7 @@
     "followers": "{count} seguidores",
     "followingCount": "Sigue a {count}",
     "portfolioTitle": "Cartera pública",
-    "portfolioNote": "Pesos en vivo sobre el valor de mercado. Solo símbolos y pesos: sin importes ni cantidades. Investigación, no asesoramiento financiero.",
+    "portfolioNote": "Pesos en vivo sobre la exposición bruta en posiciones: largos en positivo, cortos en negativo, y el efectivo y la deuda de margen quedan fuera, así que no suman el patrimonio neto. Solo símbolos y pesos: sin importes ni cantidades. Investigación, no asesoramiento financiero.",
     "portfolioEmpty": "Sin posiciones con valor de mercado ahora mismo.",
     "portfolioPrivate": "Este inversor no comparte su cartera.",
     "copy": "Copiar cartera a mi watchlist",

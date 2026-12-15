@@ -29,6 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
+    CommunityProfile,
     Company,
     ThesisCollection,
     ThesisCollectionItem,
@@ -325,7 +326,9 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
 
     Solo hechos publicos o propios: versiones PUBLICADAS posteriores a la
     suscripcion, comentarios visibles de autores seguidos (desde que se les
-    sigue), propuestas dirigidas a mi tenant y decisiones sobre las mias.
+    sigue), tesis publicadas de inversores seguidos con el perfil abierto
+    (solo empresa y version, como en su perfil: nunca el resumen ni la
+    cartera), propuestas dirigidas a mi tenant y decisiones sobre las mias.
     """
     since = _now() - timedelta(days=NOTIFICATION_WINDOW_DAYS)
     subs = db.scalars(
@@ -367,6 +370,34 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
         ).execution_options(include_all_tenants=True)
     ).all()
     for follow in follows:
+        profile = db.scalar(
+            select(CommunityProfile).where(
+                CommunityProfile.tenant_id == follow.followed_tenant_id,
+                CommunityProfile.user_id == follow.followed_user_id,
+                CommunityProfile.profile_public.is_(True),
+            ).execution_options(include_all_tenants=True))
+        if profile is not None:
+            theses = db.scalars(
+                select(ThesisVersion)
+                .where(ThesisVersion.tenant_id == follow.followed_tenant_id,
+                       ThesisVersion.status == "published",
+                       ThesisVersion.created_at
+                       >= max(since, _aware(follow.created_at)))
+                .order_by(ThesisVersion.created_at.desc(),
+                          ThesisVersion.id.desc())
+                .limit(10)
+                .execution_options(include_all_tenants=True)
+            ).all()
+            for thesis in theses:
+                ticker = _ticker_of(db, thesis.company_id)
+                _notify(
+                    db, user_id, kind="author_thesis",
+                    dedup_key=f"author_thesis:{thesis.id}",
+                    title=(f"@{profile.username} publico la tesis de "
+                           f"{ticker} (v{thesis.version})"),
+                    company_id=thesis.company_id,
+                    thesis_version_id=thesis.id,
+                )
         comments = db.scalars(
             select(ThesisComment)
             .where(ThesisComment.tenant_id == follow.followed_tenant_id,

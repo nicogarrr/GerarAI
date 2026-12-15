@@ -21,6 +21,7 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -33,7 +34,9 @@ from app.models import (
     WatchItem,
 )
 from app.services import thesis_comments as community
+from app.services.position_value import position_base_value
 from app.services.thesis_comments import CommentError
+from app.valuation.currency import normalize_currency
 
 TOKEN_PREFIX = "gls_"
 MAX_ITEMS = 100
@@ -59,43 +62,72 @@ def _watchlist_items(db: Session) -> list[dict]:
 
 def _model_items(db: Session, tenant_id: int | None = None,
                  *, raise_on_empty: bool = True) -> list[dict]:
-    """Pesos por posición desde el valor de mercado en divisa base.
+    """Pesos por posición sobre la exposición bruta en posiciones.
 
-    Sin valor de mercado fiable no hay peso: la posición se excluye y, si
-    no queda ninguna, crear la cartera modelo es un 422 honesto, no una
-    lista de pesos inventados a partes iguales. Con ``tenant_id`` lee la
-    cartera de otro tenant (cartera pública opt-in: el llamador ya comprobó
-    el interruptor) cruzando el guard con filtro explícito por ese tenant;
+    Base bruta, no patrimonio neto: el denominador es la suma de valores
+    absolutos de las posiciones valoradas, así un largo pesa positivo y un
+    corto negativo y la suma de pesos es el neto entre el bruto (100 % si
+    todo es largo, menos con cortos). El efectivo y la deuda de margen
+    quedan fuera a propósito: ni su importe ni su porcentaje salen por la
+    cartera pública, y con margen un peso sobre el neto daría cifras por
+    encima del 100 % que se leen como si no hubiera apalancamiento.
+
+    Sin valor fiable no hay peso: ``position_base_value`` excluye la
+    valoración suspendida y el nativo en otra divisa sin tipo de cambio
+    (antes se sumaba tal cual, mezclando unidades). Si las posiciones
+    valoradas están en bases distintas solo entra la base con mayor
+    exposición bruta: sumar euros con dólares sin convertir sería inventar
+    el peso. Si no queda ninguna, crear la cartera modelo es un 422
+    honesto, no pesos a partes iguales. Con ``tenant_id`` lee la cartera
+    de otro tenant (cartera pública opt-in: el llamador ya comprobó el
+    interruptor) cruzando el guard con filtro explícito por ese tenant;
     ``raise_on_empty=False`` devuelve [] para pintar «sin posiciones con
-    valor» en vez de un error.
+    valor» en vez de un error. Se devuelven como mucho las ``MAX_ITEMS``
+    posiciones de mayor peso absoluto.
     """
     stmt = (
-        select(Company.ticker, Company.name, Position.market_value_base,
-               Position.market_value)
+        select(Company.ticker, Company.name, Position)
         .join(Company, Company.id == Position.company_id)
         .where(Position.quantity != 0)
     )
     if tenant_id is not None:
         stmt = stmt.where(Position.tenant_id == tenant_id).execution_options(
             include_all_tenants=True)
-    rows = db.execute(stmt).all()
-    values: dict[str, tuple[str | None, Decimal]] = {}
-    for ticker, name, value_base, value in rows:
-        amount = value_base if value_base is not None else value
+    by_base: dict[str, dict[str, tuple[str | None, Decimal]]] = {}
+    gross_by_base: dict[str, Decimal] = {}
+    for ticker, name, position in db.execute(stmt).all():
+        amount = position_base_value(position)
         if amount is None or amount == 0:
             continue
+        # Unidad principal (GBp -> GBP dividiendo): agrupar por el código
+        # tal cual mezclaría peniques con libras a x100.
+        major, divisor = normalize_currency(position.base_currency or "EUR")
+        if major is None:
+            continue
+        base, amount = major, amount / divisor
+        values = by_base.setdefault(base, {})
         prev_name, prev = values.get(ticker, (name, Decimal("0")))
-        values[ticker] = (prev_name or name, prev + Decimal(amount))
-    total = sum((amount for _, amount in values.values()), Decimal("0"))
-    if not values or total == 0:
+        values[ticker] = (prev_name or name, prev + amount)
+        # Bruto por posición, no por ticker neto: un largo y un corto del
+        # mismo valor se compensan en el numerador, no en el denominador.
+        gross_by_base[base] = gross_by_base.get(base, Decimal("0")) + abs(amount)
+    if not by_base:
+        if not raise_on_empty:
+            return []
+        raise CommentError(
+            422, "Tu cartera no tiene valores de mercado para calcular pesos.")
+    base = max(gross_by_base, key=lambda key: gross_by_base[key])
+    values = by_base[base]
+    gross = gross_by_base[base]
+    if gross == 0:
         if not raise_on_empty:
             return []
         raise CommentError(
             422, "Tu cartera no tiene valores de mercado para calcular pesos.")
     items = [
         {"symbol": ticker, "company": name,
-         "weight_pct": round(float(amount / total * 100), 2)}
-        for ticker, (name, amount) in values.items()
+         "weight_pct": round(float(amount / gross * 100), 2)}
+        for ticker, (name, amount) in values.items() if amount != 0
     ]
     items.sort(key=lambda item: -abs(item["weight_pct"]))
     return items[:MAX_ITEMS]
@@ -209,16 +241,25 @@ def copy_to_watchlist(db: Session, token: str) -> dict:
         symbol = str(item.get("symbol") or "").strip().upper()
         if symbol and symbol not in symbols:
             symbols.append(symbol)
-    existing = set(db.scalars(select(WatchItem.symbol)).all())
+    # Insensible a mayúsculas: seguir «nvda» ya es seguir NVDA, no un alta.
+    existing = {symbol.upper()
+                for symbol in db.scalars(select(WatchItem.symbol)).all()}
     added = 0
     companies = {item.get("symbol"): item.get("company") for item in row.items or []}
     for symbol in symbols[:MAX_ITEMS]:
         if symbol in existing:
             continue
+        existing.add(symbol)
         db.add(WatchItem(symbol=symbol, company=companies.get(symbol)))
         added += 1
     if added:
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Carrera con otra copia simultánea: la unique manda y el
+            # resultado es el mismo que copiar dos veces seguidas.
+            db.rollback()
+            added = 0
     return {"added": added, "already": len(symbols[:MAX_ITEMS]) - added,
             "title": row.title}
 

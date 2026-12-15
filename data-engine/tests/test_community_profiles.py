@@ -16,8 +16,10 @@ from sqlalchemy.pool import StaticPool
 from app.api.routes.community_profiles import router
 from app.api.routes.shared_lists import router as lists_router
 from app.core import auth, database
-from app.models import Company, Portfolio, Position, Tenant, ThesisVersion
+from app.models import (CashBalance, Company, Portfolio, Position, Tenant,
+                        ThesisInvestorFollow, ThesisVersion, WatchItem)
 from app.services import privacy_service as privacy
+from app.services import thesis_social
 from tests.auth_helpers import auth_settings, bound_headers
 
 SECRET = "community-profiles-test-secret"  # noqa: S105 - secreto de test, no real
@@ -250,3 +252,105 @@ def test_migration_0191_additive_and_non_destructive():
             module.downgrade()
             assert "community_profiles" not in sa.inspect(conn).get_table_names()
     eng.dispose()
+
+
+def test_unfollow_after_closing_profile_actually_unfollows(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    api("/api/community/profiles/luz_3/follow", {}, actor="account-b",
+        alias="norte")
+    _opt_in(api, profile=False, portfolio=False)
+    # Con el perfil cerrado, dejar de seguir borra de verdad (antes
+    # respondía 200 sin borrar y el follow resucitaba al reabrir).
+    assert api("/api/community/profiles/luz_3/follow", actor="account-b",
+               alias="norte", method="DELETE").json() == {"followed": False}
+    _opt_in(api)
+    payload = api("/api/community/profiles/luz_3", actor="account-b",
+                  alias="norte").json()
+    assert payload["following"] is False and payload["followers"] == 0
+    with sessions() as db:
+        assert db.scalar(sa.select(sa.func.count(ThesisInvestorFollow.id))) == 0
+
+
+def test_closing_profile_closes_portfolio_and_bio_rejects_contact(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    closed = _opt_in(api, profile=False, portfolio=True).json()
+    # Sin opt-in latente: cerrar el perfil apaga también la cartera.
+    assert closed["profile_public"] is False
+    assert closed["portfolio_public"] is False
+    reopened = _opt_in(api, profile=True, portfolio=False).json()
+    assert reopened["portfolio_public"] is False
+    for bio in ("Escríbeme a luz@correo.com", "Mi canal https://ejemplo.com"):
+        assert api("/api/community/profile/me",
+                   {"bio": bio, "profile_public": True},
+                   method="PUT").status_code == 422
+
+
+def test_weights_gross_basis_shorts_and_unvalued_excluded(api, sessions):
+    tenant_id = _seed(api, sessions)
+    _opt_in(api)
+    with sessions() as db:
+        portfolio = db.scalar(sa.select(Portfolio))
+        # Corto de MSFT en otra cartera del tenant: -2500 sobre bruto
+        # 7500+2500+2500 -> NVDA 60 %, MSFT (2500-2500) neto 0: se excluye.
+        msft = db.scalar(sa.select(Company).where(Company.ticker == "MSFT"))
+        db.add(Position(tenant_id=tenant_id, portfolio_id=portfolio.id,
+                        company_id=msft.id, quantity=Decimal("-5"),
+                        market_value_base=Decimal("-2500")))
+        # Valoración suspendida y nativo sin base: no entran en los pesos.
+        nvda = db.scalar(sa.select(Company).where(Company.ticker == "NVDA"))
+        db.add(Position(tenant_id=tenant_id, portfolio_id=portfolio.id,
+                        company_id=nvda.id, quantity=Decimal("1"),
+                        market_value_base=Decimal("999999"),
+                        valuation_hold_reason="split sin precio verificado"))
+        db.add(CashBalance(tenant_id=tenant_id, currency="EUR",
+                           balance=Decimal("-4000")))  # deuda de margen
+        db.commit()
+    profile = api("/api/community/profiles/luz_3", actor="account-b",
+                  alias="norte")
+    items = profile.json()["portfolio"]["items"]
+    # 7500 sobre bruto 12500: el corto compensa en el neto de MSFT (fuera
+    # de la lista) pero sigue contando en el denominador bruto.
+    assert items == [{"symbol": "NVDA", "company": "NVIDIA",
+                      "weight_pct": 60.0}]
+    assert "999999" not in profile.text and "4000" not in profile.text
+    assert "bruta" in profile.json()["portfolio"]["note"]
+
+
+def test_copy_does_not_duplicate_lowercase_watch_item(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    api("/api/community/profiles", actor="account-b", alias="norte")
+    with sessions() as db:
+        tenant_b = db.scalar(
+            sa.select(Tenant).where(Tenant.external_id == "account-b"))
+        db.add(WatchItem(tenant_id=tenant_b.id, symbol="nvda"))
+        db.commit()
+    copied = api("/api/community/profiles/luz_3/copy-portfolio", {},
+                 actor="account-b", alias="norte").json()
+    assert copied["added"] == 1 and copied["already"] == 1
+
+
+def test_followed_investor_thesis_notifies_only_while_profile_open(api, sessions):
+    tenant_id = _seed(api, sessions)
+    _opt_in(api)
+    api("/api/community/profiles/luz_3/follow", {}, actor="account-b",
+        alias="norte")
+    with sessions() as db:
+        nvda = db.scalar(sa.select(Company).where(Company.ticker == "NVDA"))
+        db.add(ThesisVersion(tenant_id=tenant_id, company_id=nvda.id,
+                             version=4, status="published",
+                             thesis_markdown="t", executive_summary="secreto",
+                             rating="buy"))
+        db.commit()
+        tenant_b = db.scalar(
+            sa.select(Tenant).where(Tenant.external_id == "account-b"))
+        db.info["tenant_id"] = tenant_b.id
+        db.info["user_id"] = "account-b"
+        inbox = thesis_social.list_notifications(db)
+    kinds = [n["kind"] for n in inbox["notifications"]]
+    assert kinds == ["author_thesis"]
+    # Solo empresa y versión: el resumen de la tesis no viaja en el aviso.
+    assert "secreto" not in inbox["notifications"][0]["title"]
+    assert inbox["notifications"][0]["body"] == ""

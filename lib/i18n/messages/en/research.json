@@ -3682,7 +3682,7 @@
   },
   "investorProfile": {
     "title": "Investor profile",
-    "description": "Private by default. If you open it, other members see your published theses and community lists; your portfolio is only visible if you also open that switch, and only with symbols and weights, never amounts.",
+    "description": "Private by default. If you open it, other members see your published theses and community lists; your portfolio is only visible if you also open that switch, and only with symbols and weights over gross exposure (no cash or margin debt), never amounts. Closing the profile also closes the portfolio.",
     "bioLabel": "Bio (optional)",
     "profilePublic": "Public profile for members",
     "portfolioPublic": "Public portfolio (live symbols and weights)",
@@ -3700,7 +3700,7 @@
     "followers": "{count} followers",
     "followingCount": "Follows {count}",
     "portfolioTitle": "Public portfolio",
-    "portfolioNote": "Live weights over market value. Symbols and weights only: no amounts or quantities. Research, not financial advice.",
+    "portfolioNote": "Live weights over gross position exposure: longs positive, shorts negative, and cash and margin debt are left out, so they do not add up to net worth. Symbols and weights only: no amounts or quantities. Research, not financial advice.",
     "portfolioEmpty": "No positions with market value right now.",
     "portfolioPrivate": "This investor does not share their portfolio.",
     "copy": "Copy portfolio to my watchlist",
