@@ -7,7 +7,7 @@ import { RecordList } from '@/components/data/RecordViews';
 import TmePreviewForm from '@/components/taxes/TmePreviewForm';
 import { useLocale, useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
-import type { Formatters } from '@/lib/format';
+import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { Landmark, FileDown, AlertTriangle, Copy, Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -99,7 +99,7 @@ function CopyCasillaButton({ rawValue, label }: { rawValue: unknown; label: stri
             type="button"
             onClick={handleCopy}
             aria-label={t('taxes.filing.copyAria', { casilla: label })}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1 rounded-md border border-gray-700/80 bg-surface-2 px-2.5 text-xs font-medium text-gray-300 transition hover:border-teal-500/60 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400 sm:min-h-7 sm:min-w-0 sm:px-2"
+            className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-md border border-gray-700/80 bg-surface-2 px-2.5 text-xs font-medium text-gray-300 transition hover:border-teal-500/60 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400 sm:min-h-7 sm:min-w-0 sm:px-2"
         >
             {copied ? (
                 <>
@@ -438,7 +438,12 @@ export function FilingSection({ filing, year, dividends = [], realized = [], onP
 
 function formatNativeMoney(value: unknown, currency: unknown, f: Formatters, t: TFunction): string {
     if (value === null || value === undefined) return t('common.na');
-    const code = typeof currency === 'string' && currency.trim() ? currency.trim().toUpperCase() : 'EUR';
+    // Importe en divisa nativa: sin divisa válida no se etiqueta como EUR
+    // (mezclaría un importe USD con la base fiscal). N/D, no una divisa
+    // supuesta; las casillas *_base sí son EUR por definición del IRPF.
+    const raw = typeof currency === 'string' ? currency.trim() : '';
+    const code = ['GBp', 'GBX', 'GBx', 'ZAc', 'ILa'].includes(raw) ? raw : raw.toUpperCase();
+    if (!isValidCurrencyCode(code)) return t('common.na');
     return f.formatMoney(value as number | string, code);
 }
 
@@ -458,7 +463,7 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         type="button"
                         aria-expanded={showDividends}
                         onClick={() => setShowDividends((open) => !open)}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
+                        className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
                     >
                         <span>{t('taxes.filing.dividendsTableToggle', { count: dividends.length })}</span>
                         {showDividends ? (
@@ -468,8 +473,8 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showDividends && (
-                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.dividendsTableToggle', { count: dividends.length })}>
-                            <table className="w-full min-w-[540px] text-left text-xs">
+                        <div className="scroll-affordance-x overflow-x-visible border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.dividendsTableToggle', { count: dividends.length })}>
+                            <table className="w-full min-w-0 text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">
                                         <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
@@ -509,7 +514,7 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         type="button"
                         aria-expanded={showRealized}
                         onClick={() => setShowRealized((open) => !open)}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
+                        className="flex min-h-12 w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm font-medium text-gray-200 transition hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400"
                     >
                         <span>{t('taxes.filing.realizedTableToggle', { count: realized.length })}</span>
                         {showRealized ? (
@@ -519,8 +524,8 @@ function CollapsibleBreakdownTables({ dividends, realized }: { dividends: DataRe
                         )}
                     </button>
                     {showRealized && (
-                        <div className="scroll-affordance-x overflow-x-auto border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.realizedTableToggle', { count: realized.length })}>
-                            <table className="w-full min-w-[600px] text-left text-xs">
+                        <div className="scroll-affordance-x overflow-x-visible border-t border-gray-700/50 px-3.5 py-2.5" role="region" tabIndex={0} aria-label={t('taxes.filing.realizedTableToggle', { count: realized.length })}>
+                            <table className="w-full min-w-0 text-left text-xs">
                                 <thead>
                                     <tr className="border-b border-gray-700/60 text-gray-400">
                                         <th scope="col" className="py-2 pr-3 font-semibold">{t('taxes.filing.colTicker')}</th>
@@ -723,7 +728,7 @@ export function Modelo720Section({ thresholds, file720, unavailable }: {
                                 ? taxText(file720.reason, locale)
                                 : t('taxes.modelo720.noFileReason')}
                             {' '}
-                            <Link className="inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings/fiscalidad">
+                            <Link className="inline-flex min-h-12 items-center text-teal-300 underline underline-offset-2 sm:min-h-0" href="/settings/fiscalidad">
                                 {t('taxes.modelo720.completeData')}
                             </Link>
                         </p>
