@@ -13,7 +13,7 @@ export function factDisplayAudit(ticker: string, fact: {
   return reason && locale === 'en' ? AUDIT_EN[reason] ?? reason : reason;
 }
 
-function factDisplayAuditEs(ticker: string, fact: {
+function factDisplayAuditEs(_ticker: string, fact: {
   metric: string; unit: string; period: string; value: string;
 }): string | null {
   if (fact.metric === 'market_cap' && !/^[A-Z]{3}$/.test(fact.unit)) {
@@ -24,14 +24,95 @@ function factDisplayAuditEs(ticker: string, fact: {
   if (!/^[A-Z]{3}\/(?:share|shares)$/.test(fact.unit)) {
     return 'BPA pendiente de auditoría: unidad no verificada';
   }
-  // Production audit 2026-10-07: ASTS fact 2892290 (SEC document 3) has
-  // 17,600,000 USD/share in Q1 2020, but no accession/concept lineage proving
-  // that value. Do not divide by millions or substitute an inferred EPS.
-  if (ticker.toUpperCase() === 'ASTS' && fact.metric === 'eps_diluted' &&
-      fact.period === '2020-03-31:Q1' && Number(fact.value) === 17600000) {
+  // Regla general (antes un caso concreto por ticker, generalizado el
+  // 15-dic-2026): un BPA de más de un millón de divisa por acción no es
+  // un BPA, es un total o un recuento con la unidad cambiada, en
+  // cualquier empresa. No se divide por millones ni se sustituye por
+  // un BPA inferido.
+  if (Math.abs(Number(fact.value)) > 1_000_000) {
     return 'BPA pendiente de auditoría: valor sin linaje de filing verificable';
   }
   return null;
+}
+
+export type FactLike = {
+  metric: string; unit: string; period: string; value: string;
+  fiscal_year?: number | null;
+};
+
+function num(fact: FactLike | undefined): number | null {
+  if (!fact) return null;
+  const value = Number(fact.value);
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * BPA fósil (auditoría 15-dic-2026): un último BPA implicaba un
+ * recuento de acciones (beneficio del periodo / BPA) frente a un
+ * recuento actual muy superior, porque el hecho venía de antes de la
+ * dilución/SPAC y se leía como BPA actual. Solo se cuarentena el BPA
+ * más reciente —el histórico con su recuento de entonces es legítimo—
+ * y solo con unidades absolutas comparables (beneficio en divisa,
+ * BPA en divisa/acción de la misma divisa); sin eso, no se infiere.
+ */
+export function factCrossAudit(
+  fact: FactLike,
+  facts: FactLike[],
+  locale: 'es' | 'en' = 'es',
+): string | null {
+  if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
+  const epsFacts = facts.filter((f) => f.metric === 'eps_diluted' || f.metric === 'eps');
+  const latestPeriod = epsFacts.reduce((acc, f) => (f.period > acc ? f.period : acc), '');
+  if (fact.period !== latestPeriod) return null;
+  const eps = num(fact);
+  const incomeFact = facts.find((f) => f.metric === 'net_income' && f.period === fact.period);
+  const income = num(incomeFact);
+  if (!eps || !income || !incomeFact) return null;
+  const currency = fact.unit.split('/')[0];
+  if (!/^[A-Z]{3}$/.test(currency) || incomeFact.unit !== currency) return null;
+  const impliedShares = Math.abs(income / eps);
+  const shareFacts = facts.filter(
+    (f) => (f.metric === 'shares_diluted' || f.metric === 'shares_outstanding') && num(f),
+  );
+  if (!shareFacts.length || !impliedShares) return null;
+  const latestSharesFact = shareFacts.reduce((acc, f) =>
+    (f.fiscal_year ?? 0) > (acc.fiscal_year ?? 0) ||
+    ((f.fiscal_year ?? 0) === (acc.fiscal_year ?? 0) && f.period > acc.period) ? f : acc);
+  const latestShares = Math.abs(num(latestSharesFact) ?? 0);
+  if (!latestShares) return null;
+  const ratio = impliedShares / latestShares;
+  if (ratio >= 0.25 && ratio <= 4) return null;
+  return locale === 'en'
+    ? 'EPS pending audit: implied share count is far from the latest reported count'
+    : 'BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado';
+}
+
+/**
+ * Identidad de balance (auditoría 15-dic-2026): activo
+ * frente a pasivo + patrimonio del mismo periodo y unidad. Si no
+ * cuadra más allá del redondeo (2 % del activo), la cifra se muestra
+ * con aviso; no se corrige ni se esconde un hecho del filing.
+ */
+export function factBalanceNotice(
+  fact: FactLike,
+  facts: FactLike[],
+  locale: 'es' | 'en' = 'es',
+): string | null {
+  if (fact.metric !== 'total_assets') return null;
+  const assets = num(fact);
+  const liabilities = facts.find(
+    (f) => f.metric === 'total_liabilities' && f.period === fact.period && f.unit === fact.unit);
+  const equity = facts.find(
+    (f) => f.metric === 'total_equity' && f.period === fact.period && f.unit === fact.unit);
+  const liabValue = num(liabilities);
+  const equityValue = num(equity);
+  if (!assets || liabValue === null || equityValue === null) return null;
+  const gap = Math.abs(assets - (liabValue + equityValue));
+  if (gap <= Math.abs(assets) * 0.02) return null;
+  const pct = Math.round((gap / Math.abs(assets)) * 100);
+  return locale === 'en'
+    ? `Balance does not balance this period: assets differ from liabilities + equity by ${pct}%`
+    : `El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un ${pct} %`;
 }
 
 /** Métricas de «foto» de balance: su último dato disponible se lee como
