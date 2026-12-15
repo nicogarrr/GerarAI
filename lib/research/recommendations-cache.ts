@@ -43,6 +43,8 @@ function isRankingItem(value: unknown): value is RankingItem {
     if (typeof value.verdict !== 'string' || !VERDICTS.has(value.verdict)) return false;
     if (typeof value.verdict_label !== 'string') return false;
     if (!isNullableFiniteNumber(value.score)) return false;
+    // Rangos imposibles (score 9999, confianza 2) no tumban la copia:
+    // los acota la puerta/fila al pintar. Aquí solo forma segura.
     if (!isFiniteNumber(value.score_max) || !isFiniteNumber(value.confidence)) return false;
     if (!isNullableFiniteNumber(value.upside_pct)) return false;
     if (typeof value.what !== 'string') return false;
@@ -65,6 +67,17 @@ function isRankingItem(value: unknown): value is RankingItem {
         if (!isRecord(value.fair_value)) return false;
         if (typeof value.fair_value.publishable !== 'boolean') return false;
         if (typeof value.fair_value.stale !== 'boolean') return false;
+        // Campos que la fila lee con .slice/typeof: una copia con tipos
+        // rotos se descarta entera en vez de tumbar la vista guardada.
+        if (value.fair_value.plausible !== undefined && value.fair_value.plausible !== null &&
+            typeof value.fair_value.plausible !== 'boolean') return false;
+        if (value.fair_value.as_of !== undefined && value.fair_value.as_of !== null &&
+            typeof value.fair_value.as_of !== 'string') return false;
+        if (value.fair_value.thesis_version !== undefined && value.fair_value.thesis_version !== null &&
+            (!isFiniteNumber(value.fair_value.thesis_version) || value.fair_value.thesis_version < 0)) return false;
+    }
+    for (const key of ['price_as_of', 'thesis_as_of'] as const) {
+        if (value[key] !== undefined && value[key] !== null && typeof value[key] !== 'string') return false;
     }
     return true;
 }
@@ -73,10 +86,21 @@ function isCachedRecommendations(value: unknown): value is CachedRecommendations
     if (!isRecord(value)) return false;
     if (!Array.isArray(value.items) || value.items.length === 0) return false;
     if (!value.items.every(isRankingItem)) return false;
+    // Sin duplicados: la misma empresa dos veces inflaba resumen y
+    // «consultadas» de la copia; y una ausente no puede estar a la vez
+    // en el ranking y en missing.
+    const tickers = value.items.map((item) => (item as RankingItem).ticker.trim().toUpperCase());
+    if (new Set(tickers).size !== tickers.length) return false;
     if (!isRecord(value.origins)) return false;
     if (!Object.values(value.origins).every((origin) => typeof origin === 'string' && ORIGINS.has(origin))) return false;
     if (!isStringArray(value.missing)) return false;
+    const missing = value.missing.map((ticker) => ticker.trim().toUpperCase());
+    if (new Set(missing).size !== missing.length) return false;
+    if (missing.some((ticker) => tickers.includes(ticker))) return false;
     if (typeof value.fetchedAt !== 'string' || !Number.isFinite(Date.parse(value.fetchedAt))) return false;
+    // Una copia «del futuro» no es la última lectura buena: su fecha
+    // mentiría sobre la antigüedad del fallback (5 min de reloj).
+    if (Date.parse(value.fetchedAt) > Date.now() + 5 * 60 * 1000) return false;
     return true;
 }
 
