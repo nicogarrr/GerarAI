@@ -439,3 +439,10 @@ from app.models.strategy_lab_preregistration import StrategyLabPreregistration a
 from app.models.api_key import ApiKey as ApiKey  # noqa: E402
 
 __all__.append("ApiKey")
+
+from app.models.community_thesis import (  # noqa: E402
+    CommunityThesisAdoption as CommunityThesisAdoption,
+    CommunityThesisCorrection as CommunityThesisCorrection,
+    CommunityThesisEntitlement as CommunityThesisEntitlement,
+    CommunityThesisPublication as CommunityThesisPublication,
+)
