@@ -65,7 +65,13 @@ export async function getListingAnalystTargets(
     try {
         const data = await researchRequest<BackendAnalystTargets>(
             `/api/companies/${encodeURIComponent(listing)}/analyst-targets`,
-            { timeoutMs: 7000 },
+            // Sin reintento tras timeout: con él, esta lectura tardaba hasta
+            // 7 s + 1 s + 7 s en servidor mientras el cliente aborta el lote
+            // entero a los 8 s (ANALYST_TARGETS_BATCH_TIMEOUT_MS), así que
+            // TODAS las filas caían a N/D con reintento aunque el consenso
+            // llegara a los 9 s, y el reintento manual repetía el ciclo.
+            // 6 s deja margen para que el lote responda dentro del aborto.
+            { timeoutMs: ANALYST_TARGETS_REQUEST_TIMEOUT_MS, retryOnTimeout: false },
         );
         const mean = typeof data.consensus?.mean === 'number' && Number.isFinite(data.consensus.mean) && data.consensus.mean > 0
             ? data.consensus.mean
@@ -85,6 +91,15 @@ export async function getListingAnalystTargets(
         return null;
     }
 }
+
+/** Tope por símbolo en servidor; por debajo del aborto del lote en
+ *  cliente (8 s) para que la respuesta llegue antes que el aborto. */
+export const ANALYST_TARGETS_REQUEST_TIMEOUT_MS = 6_000;
+/** Presupuesto por fila dentro del lote: una fila lenta (p. ej. cartera,
+ *  donde antes hay que resolver el listado en el master) no retiene el
+ *  consenso de las demás hasta el aborto del cliente; pasado el
+ *  presupuesto esa fila resuelve «no disponible» y el resto entrega. */
+export const ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS = 6_500;
 
 /** Límite defensivo del batch (una página de watchlist cabe de sobras). */
 const ANALYST_TARGETS_BATCH_MAX = 100;
@@ -111,8 +126,39 @@ export async function getListingAnalystTargetsBatch(
     const entries = await Promise.all(
         [...seen.entries()].map(async ([key, item]) => [
             key,
-            await getListingAnalystTargets(item.symbol, item.quoteSymbol),
+            await withinItemBudget(getListingAnalystTargets(item.symbol, item.quoteSymbol)),
         ] as const),
     );
     return Object.fromEntries(entries);
+}
+
+/**
+ * `promise` con el presupuesto por fila del lote: si no llega, la fila
+ * resuelve «no disponible» con motivo de fallo de lectura (la celda pinta
+ * su guion/N/D con ese motivo, no «sin objetivos», que afirmaría otra
+ * cosa). La lectura cortada sigue en vuelo y calienta la caché del
+ * backend para la siguiente carga. El temporizador se limpia siempre.
+ */
+function withinItemBudget(
+    promise: Promise<ListingAnalystTargets | null>,
+): Promise<ListingAnalystTargets | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    return Promise.race([
+        promise,
+        new Promise<ListingAnalystTargets>((resolve) => {
+            timer = setTimeout(() => resolve({
+                status: 'unavailable',
+                mean: null,
+                currency: null,
+                firms: 0,
+                fetchedAt: null,
+                source: 'Yahoo Finance (no oficial), agregado de analistas',
+                note: null,
+                noteCode: 'fetch_failed',
+                instrumentType: null,
+            }), ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS);
+        }),
+    ]).finally(() => {
+        if (timer) clearTimeout(timer);
+    });
 }
