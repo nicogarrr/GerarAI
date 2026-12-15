@@ -4,7 +4,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.models import BudgetUsage
 
 # Planning rates in EUR per million tokens, keyed by the EXACT model id.
@@ -18,6 +18,16 @@ PLANNING_RATES_EUR_PER_MTOK: dict[str, tuple[float, float]] = {
 # One rate for any model not in the table, so an unrecognised or newly added
 # model cannot be priced 10x too high and exhaust the daily cap.
 DEFAULT_PLANNING_RATES = (0.10, 0.40)
+
+
+def _confirmed_free_gemini_only(settings: Settings) -> bool:
+    return settings.llm_enabled and settings.gemini_only and settings.gemini_chat_fallback_active
+
+
+def _is_free_gemini_model(model: str, settings: Settings) -> bool:
+    from app.llm.factory import GEMINI_ONLY_MODELS
+
+    return _confirmed_free_gemini_only(settings) and model in GEMINI_ONLY_MODELS
 
 
 def _rates_for(model: str) -> tuple[float, float]:
@@ -91,6 +101,10 @@ class BudgetController:
         }
 
     def can_spend(self, db: Session, estimated_cost_eur: float) -> bool:
+        # En Gemini único la fábrica solo permite la cadena gratuita confirmada.
+        # No bloquearla por estimaciones previas ni por saldo histórico de otro proveedor.
+        if _confirmed_free_gemini_only(self.settings):
+            return True
         # Con clave propia el coste no es de GerarAI: los topes EUR no aplican
         # (el usuario paga su factura). El proveedor sigue fail-closed si la
         # fila esta corrupta o le falta la clave.
@@ -131,7 +145,8 @@ class BudgetController:
         tenant_llm = current_tenant_llm_config()
         billed_cost = (
             0.0
-            if tenant_llm is not None and tenant_llm.billing_scope == "tenant"
+            if _is_free_gemini_model(model, self.settings)
+            or (tenant_llm is not None and tenant_llm.billing_scope == "tenant")
             else cost_eur
         )
         db.add(
@@ -164,6 +179,8 @@ class BudgetController:
         between "cheapest known" and "most expensive known" is not conservatism,
         it is a pricing error that blocks the feature it is supposed to protect.
         """
+        if _is_free_gemini_model(model, get_settings()):
+            return 0.0
         input_rate, output_rate = _rates_for(model)
         return round(
             input_tokens / 1_000_000 * input_rate
