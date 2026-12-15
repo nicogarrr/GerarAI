@@ -705,7 +705,7 @@ class Settings(BaseSettings):
     smtp_timeout_seconds: float = Field(default=20.0, gt=0, le=120)
     # Destinatarios separados por comas.
     alert_email_to: str | None = None
-    # URL publica para el CTA de los correos (p. ej. https://gerarai.duckdns.org).
+    # URL publica para el CTA de los correos (p. ej. https://gerarai.es).
     # Vacia = el correo se manda sin boton, nunca con un enlace inventado.
     app_url: str = ""
     # Silencio nocturno de la entrega externa (Telegram/push/correo): ventana

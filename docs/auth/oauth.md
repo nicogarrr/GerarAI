@@ -6,6 +6,49 @@ proveedor solo se registra —y su botón solo aparece en `/sign-in` y
 frontend. Sin credenciales no hay botón muerto: la app sigue igual que
 antes.
 
+## Estado actual (2026-12-15)
+
+El código está fusionado y en producción el comportamiento es seguro por
+defecto: **ningún botón OAuth aparece hasta que las credenciales completas
+de ese proveedor estén en el entorno del frontend** (id + secreto; en Apple,
+además la clave). Sin secreto no hay botón muerto ni cuenta a medias.
+
+- **Google**: cliente OAuth web creado en el proyecto `gerarai-517814`.
+  La app sigue en modo **Testing** (solo entran los test users dados de
+  alta) y el client secret **no** está cargado en el servidor, así que el
+  botón de Google todavía no se pinta.
+- **GitHub**: OAuth App creada con homepage `https://gerarai.es` y callback
+  `https://gerarai.es/api/auth/callback/github`. Falta generar el client
+  secret y cargarlo; sin él, el botón de GitHub no se pinta.
+- **Apple**: fuera por decisión de Nicolás (requiere Apple Developer de
+  pago). No se crea Services ID ni se paga la membresía sin una orden
+  nueva; el código queda preparado y sin botón.
+
+### Pendiente exacto de Nicolás (secretos nunca por chat)
+
+Los secretos no se pegan en ningún chat ni en el repo: se escriben
+directamente en el `.env` del frontend en el servidor (permisos 600) o se
+entregan por el canal seguro de credenciales para que se carguen sin
+exponerlos.
+
+1. **Google Cloud Console** (proyecto `gerarai-517814`) → Google Auth
+   Platform → Clients → cliente web de GerarAI: copiar Client ID y Client
+   secret a `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` del servidor.
+   Mientras la app siga en Testing, añadir como test users los emails que
+   vayan a probar; para abrirlo a cualquiera, completar Branding
+   (dominio `gerarai.es`, privacidad y términos) y publicar la app
+   («In production»).
+2. **GitHub** → Settings → Developer settings → OAuth Apps → GerarAI →
+   «Generate a new client secret»: copiar Client ID y el secreto recién
+   generado a `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` del servidor
+   (el secreto solo se muestra una vez).
+3. Reiniciar/redesplegar el frontend y comprobar que aparecen solo los
+   botones con credenciales completas, que una cuenta nueva con email
+   verificado entra aprobada sin aprobación manual y que el email de una
+   cuenta existente entra en esa misma cuenta (antes, una sola vez, el
+   script `mark-approved-email-verified.mjs` con `--dry-run` y luego sin
+   él, como se explica arriba).
+
 ## Comportamiento
 
 - **Cuenta nueva**: se crea automáticamente y **aprobada**, sin aprobación
