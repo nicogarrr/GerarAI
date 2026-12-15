@@ -630,6 +630,8 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                             // Sin comando exacto, Enter sigue el camino
                             // normal de cmdk.
                             if (exactCommand && event.key === 'Enter') {
+                                // Igual que cmdk: Intro puede confirmar texto, no el destino.
+                                if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                                 event.preventDefault();
                                 event.stopPropagation();
                                 goOnce(exactCommand.command.href(exactCommand.ticker));
