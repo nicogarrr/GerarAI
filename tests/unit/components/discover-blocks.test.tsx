@@ -606,13 +606,13 @@ describe('DiscoverRecommendations', () => {
         render(await DiscoverRecommendations());
 
         expect(screen.getByText(esPropicks.page.title)).toBeTruthy();
-        expect(screen.getByText('Top 2')).toBeTruthy();
+        expect(screen.getByText('Top 2 para investigar')).toBeTruthy();
         const tickers = screen.getAllByText(/^(ASTS|MSFT)$/).map((element) => element.textContent);
         expect(tickers).toEqual(['ASTS', 'MSFT']);
         expect(screen.getByText('Score 96/100')).toBeTruthy();
         expect(screen.queryByText(/con confianza alta/)).not.toBeInTheDocument();
-        expect(screen.getByText(/Fuerza de la señal \(heurística\): Alta \(90\/100\)/)).toBeTruthy();
-        expect(screen.getAllByText(/Datos al 10 dic 2026/)).toHaveLength(2);
+        expect(screen.getByText(/Fuerza de la señal \(0-100, no es una probabilidad\): Alta \(90\/100\)/)).toBeTruthy();
+        expect(screen.getAllByText(/Dato de la empresa: 10 dic 2026/)).toHaveLength(2);
         expect(screen.getByText('Corte de datos: 10 dic 2026')).toBeTruthy();
         const row = screen.getByRole('link', { name: /ASTS Corp/ });
         expect(row.getAttribute('href')).toBe('/research/ASTS');
