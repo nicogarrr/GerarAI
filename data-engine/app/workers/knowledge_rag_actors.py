@@ -11,6 +11,7 @@ las colas default/kpis/theses. El worker que la consuma debe arrancarse con
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import dramatiq
@@ -19,7 +20,38 @@ from app.services.knowledge_rag.runtime import INGEST_TIME_LIMIT_MS
 from app.workers.dramatiq_app import _handle_actor_error, _session
 from app.workers.dramatiq_app import broker as _broker  # noqa: F401
 
+logger = logging.getLogger(__name__)
+
 KNOWLEDGE_QUEUE_NAME = "knowledge"
+
+
+def _mark_failed_without_session(source_id: int, tenant_id: int | None) -> None:
+    """Mark only the queued source owned by the job's tenant."""
+    if type(tenant_id) is not int or tenant_id <= 0:
+        return
+    try:
+        from sqlalchemy import update
+
+        from app.core.database import SessionLocal
+        from app.models.knowledge_rag import (
+            SOURCE_STATUS_FAILED,
+            SOURCE_STATUS_QUEUED,
+            KnowledgeRagSource,
+        )
+
+        with SessionLocal() as db:
+            db.execute(
+                update(KnowledgeRagSource)
+                .where(
+                    KnowledgeRagSource.id == source_id,
+                    KnowledgeRagSource.tenant_id == tenant_id,
+                    KnowledgeRagSource.status == SOURCE_STATUS_QUEUED,
+                )
+                .values(status=SOURCE_STATUS_FAILED, error="Ingestion session unavailable")
+            )
+            db.commit()
+    except Exception:  # noqa: BLE001 - preserve the original actor error
+        logger.warning("Could not record knowledge ingestion session failure [source=%s]", source_id, exc_info=True)
 
 
 @dramatiq.actor(max_retries=2, min_backoff=60_000, queue_name=KNOWLEDGE_QUEUE_NAME, time_limit=INGEST_TIME_LIMIT_MS)
@@ -36,20 +68,13 @@ def ingest_knowledge_source(
     # CBR-02: las exportaciones internas despachan con user_id=None (no hay
     # usuario detras); _session lo rechazaba y la fuente quedaba queued para
     # siempre. Principal de servicio acotado al tenant de la fuente.
-    effective_user = user_id or (f"service:tenant:{tenant_id}" if tenant_id is not None else None)
     try:
+        if type(tenant_id) is not int or tenant_id <= 0:
+            raise ValueError("A positive tenant ID is required for knowledge ingestion")
+        effective_user = user_id or f"service:tenant:{tenant_id}"
         db = _session(tenant_id, effective_user)
     except Exception as exc:
-        # Error permanente de sesion: la fuente pasa a failed con motivo,
-        # nunca queued eterno sin error visible.
-        try:
-            from app.core.database import SessionLocal
-            from app.services.knowledge_rag.ingest import mark_failed
-
-            with SessionLocal() as plain:
-                mark_failed(plain, source_id, f"{type(exc).__name__}: {exc}")
-        except Exception:
-            pass
+        _mark_failed_without_session(source_id, tenant_id)
         # Un ValueError permanente de sesion no debe reventar crudo: sin esta
         # captura dramatiq lo reintentaba y lo mandaba a dead-letter sin
         # registro estructurado (mismo contrato que refresh_thesis_track_record).
