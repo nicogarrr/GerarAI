@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core import rate_limit
 from app.core.database import Base
 from app.models.api_key import ApiKey
-from app.models.entities import Company, SavedScreen, SavedScreenMatch, Tenant
+from app.models.entities import AuditLog, Company, SavedScreen, SavedScreenMatch, Tenant
 from app.services import public_api as service
 
 
@@ -19,7 +19,7 @@ def test_saved_screen_matches_continue_without_changing_total_or_scope(monkeypat
     from app.api.routes import public_api as routes
 
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    Base.metadata.create_all(engine, tables=[m.__table__ for m in (Company, SavedScreen, SavedScreenMatch, Tenant, ApiKey)])
+    Base.metadata.create_all(engine, tables=[m.__table__ for m in (Company, SavedScreen, SavedScreenMatch, Tenant, ApiKey, AuditLog)])
     with Session(engine) as db:
         db.add_all([Tenant(id=1, external_id="owner", name="Owner"), Tenant(id=2, external_id="other", name="Other")])
         db.add_all([SavedScreen(id=1, tenant_id=1, name="My screen"), SavedScreen(id=2, tenant_id=2, name="Other")])

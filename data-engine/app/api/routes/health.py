@@ -18,6 +18,8 @@ from __future__ import annotations
 import asyncio
 import os
 import subprocess
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
@@ -379,6 +381,33 @@ def _data_sources_detail() -> dict:
     return summary
 
 
+_DATA_SOURCE_SNAPSHOT_TTL_S = 5.0
+_data_source_snapshots: dict[bool, tuple[float, dict]] = {}
+_data_source_flights: dict[tuple[asyncio.AbstractEventLoop, bool], asyncio.Task[dict]] = {}
+
+
+async def _data_source_snapshot(*, detail: bool, collect: Callable[[], dict]) -> dict:
+    hit = _data_source_snapshots.get(detail)
+    if hit is not None and time.monotonic() - hit[0] < _DATA_SOURCE_SNAPSHOT_TTL_S:
+        return hit[1]
+    key = (asyncio.get_running_loop(), detail)
+    task = _data_source_flights.get(key)
+    if task is None:
+        async def refresh() -> dict:
+            try:
+                result = await asyncio.to_thread(collect)
+                _data_source_snapshots[detail] = (time.monotonic(), result)
+                return result
+            finally:
+                _data_source_flights.pop(key, None)
+
+        task = asyncio.create_task(refresh())
+        _data_source_flights[key] = task
+        # Retrieve errors even if every waiting client disconnected.
+        task.add_done_callback(lambda completed: None if completed.cancelled() else completed.exception())
+    return await asyncio.shield(task)
+
+
 @router.get("/health/data-sources")
 @router.get("/data-sources")
 async def data_sources_health(request: Request) -> dict:
@@ -401,11 +430,11 @@ async def data_sources_health(request: Request) -> dict:
         # 12-dic-2026, pese a #8013). Los frenos 429 viven en Redis y sí
         # son cross-proceso: un freno abierto degrada el agregado anónimo
         # sin revelar qué proveedor ni su TTL.
-        def _anonymous_status() -> str:
+        def _anonymous_status() -> dict:
             overall = get_data_source_registry().overall_status()
             if overall != "degraded" and _degrading_brakes():
                 overall = "degraded"
-            return overall
+            return {"overall_status": overall}
 
-        return {"overall_status": await asyncio.to_thread(_anonymous_status)}
-    return await asyncio.to_thread(_data_sources_detail)
+        return await _data_source_snapshot(detail=False, collect=_anonymous_status)
+    return await _data_source_snapshot(detail=True, collect=_data_sources_detail)

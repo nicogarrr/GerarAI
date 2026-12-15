@@ -34,12 +34,14 @@ from app.models.entities import (
     ProPickRun,
     SavedScreen,
     SavedScreenMatch,
+    Tenant,
     ThesisVersion,
     ValuationModel,
     ValuationOutput,
     WatchItem,
 )
 from app.schemas.public_v1 import PublicWatchlistResponse
+from app.services.audit_service import record_audit_event
 
 SCOPES = (
     "research:read",
@@ -176,9 +178,14 @@ def create_key(
             422, "validation_error",
             f"rate_limit_per_minute debe estar entre 1 y {MAX_RATE_LIMIT}.",
         )
+    # Serializa altas del mismo tenant para que no rebasen la cuota por carrera.
+    if db.scalar(select(Tenant.id).where(Tenant.id == tenant_id).with_for_update()) is None:
+        raise PublicApiError(401, "unauthorized", "Sesión no válida.")
+    now = datetime.now(UTC)
     active = db.scalar(
         select(func.count(ApiKey.id)).where(
-            ApiKey.tenant_id == tenant_id, ApiKey.revoked_at.is_(None)
+            ApiKey.tenant_id == tenant_id, ApiKey.revoked_at.is_(None),
+            or_(ApiKey.expires_at.is_(None), ApiKey.expires_at > now),
         )
     )
     if (active or 0) >= MAX_ACTIVE_KEYS:
@@ -196,13 +203,18 @@ def create_key(
         scopes=validate_scopes(scopes),
         rate_limit_per_minute=limit,
         expires_at=(
-            datetime.now(UTC) + timedelta(days=int(expires_in_days))
+            now + timedelta(days=int(expires_in_days))
             if expires_in_days is not None
             else None
         ),
         read_only=True,
     )
     db.add(key)
+    db.flush()
+    record_audit_event(
+        db, action="api_key.create", resource_type="api_key", resource_id=str(key.id),
+        tenant_id=tenant_id, user_id=user_id,
+    )
     db.commit()
     db.refresh(key)
     return key, plain

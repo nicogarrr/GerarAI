@@ -2,12 +2,13 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
 from app.core.database import Base
 from app.models.api_key import ApiKey
 from app.models.entities import (
+    AuditLog,
     Company,
     Position,
     ProPickCandidate,
@@ -24,7 +25,7 @@ from app.services import public_api as service
 from app.services.public_api import PublicApiError
 
 TABLES = [
-    Tenant.__table__, Company.__table__, ApiKey.__table__, WatchItem.__table__,
+    Tenant.__table__, Company.__table__, ApiKey.__table__, AuditLog.__table__, WatchItem.__table__,
     SavedScreen.__table__, SavedScreenMatch.__table__, ThesisVersion.__table__,
     ValuationModel.__table__, ValuationOutput.__table__, Position.__table__,
     ProPickRun.__table__, ProPickCandidate.__table__,
@@ -336,3 +337,27 @@ def test_v1_401_cuenta_ip_y_lleva_cabeceras_rate_limit(monkeypatch):
     assert response.json()["error"]["code"] == "unauthorized"
     assert response.headers["x-ratelimit-limit"] == str(service.IP_RATE_LIMIT)
     assert len(buckets) == 1 and buckets[0].startswith("ip:")
+
+
+def test_expired_keys_do_not_consume_active_quota(db, monkeypatch):
+    monkeypatch.setattr(service, "MAX_ACTIVE_KEYS", 1)
+    old, _ = _key(db)
+    old.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    fresh, _ = _key(db)
+    assert service.key_out(fresh)["active"] is True
+    assert service.key_out(old)["active"] is False
+
+
+def test_key_create_and_revoke_are_audited_once_without_key_material(db):
+    from app.api.routes.public_api import revoke_api_key
+
+    db.info.update(tenant_id=1, user_id="user-1")
+    key, plain = _key(db)
+    assert revoke_api_key(key.id, db=db).status_code == 200
+    assert revoke_api_key(key.id, db=db).status_code == 200
+    rows = db.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+    assert [row.action for row in rows] == ["api_key.create", "api_key.revoke"]
+    for row in rows:
+        assert (row.tenant_id, row.user_id, row.resource_type, row.resource_id) == (1, "user-1", "api_key", str(key.id))
+        assert all(secret not in str((row.before_state, row.after_state)) for secret in (plain, key.key_hash, key.prefix))

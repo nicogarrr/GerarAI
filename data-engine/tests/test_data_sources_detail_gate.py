@@ -42,6 +42,7 @@ def signed_client(monkeypatch):
     import main
 
     settings = _settings()
+    monkeypatch.setattr(health_module, "_data_source_snapshots", {})
     monkeypatch.setattr(health_module, "get_settings", lambda: settings)
     monkeypatch.setattr(auth_module, "get_settings", lambda: settings)
     return TestClient(main.app)
@@ -177,3 +178,35 @@ def test_anonimo_sin_frenos_conserva_el_agregado_del_registry(signed_client, mon
     assert res.status_code == 200
     assert set(res.json()) == {"overall_status"}
     assert res.json()["overall_status"] in {"healthy", "unknown"}
+
+
+def test_concurrent_anonymous_health_requests_share_a_snapshot(monkeypatch):
+    import asyncio
+    from threading import Lock
+
+    from starlette.requests import Request
+
+    from app.api.routes import health
+
+    seen = 0
+    lock = Lock()
+
+    def registry():
+        nonlocal seen
+        with lock:
+            seen += 1
+        time.sleep(0.02)
+        return SimpleNamespace(overall_status=lambda: "healthy")
+
+    monkeypatch.setattr(health, "get_data_source_registry", registry)
+    monkeypatch.setattr(health, "_degrading_brakes", lambda: [])
+    monkeypatch.setattr(health, "_data_source_snapshots", {}, raising=False)
+
+    async def run():
+        req = Request({"type": "http", "headers": []})
+        responses = await asyncio.gather(*(health.data_sources_health(req) for _ in range(10)))
+        assert responses == [{"overall_status": "healthy"}] * 10
+        assert await health.data_sources_health(req) == {"overall_status": "healthy"}
+
+    asyncio.run(run())
+    assert seen == 1

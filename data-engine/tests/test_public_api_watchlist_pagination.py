@@ -10,7 +10,7 @@ from sqlalchemy.pool import StaticPool
 from app.core import rate_limit
 from app.core.database import Base
 from app.models.api_key import ApiKey
-from app.models.entities import Tenant, WatchItem
+from app.models.entities import AuditLog, Tenant, WatchItem
 from app.services import public_api as service
 
 
@@ -20,7 +20,7 @@ def watchlist_client(monkeypatch):
     from app.api.routes import public_api as routes
 
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    Base.metadata.create_all(engine, tables=[Tenant.__table__, ApiKey.__table__, WatchItem.__table__])
+    Base.metadata.create_all(engine, tables=[Tenant.__table__, ApiKey.__table__, AuditLog.__table__, WatchItem.__table__])
     with Session(engine) as db:
         db.add_all([Tenant(id=1, external_id="fixture-1", name="First"),
                     Tenant(id=2, external_id="fixture-2", name="Second")])

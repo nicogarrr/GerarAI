@@ -184,3 +184,21 @@ def test_ruta_devuelve_metricas_con_gate_abierto(db, monkeypatch):
     # los tests de _collect_metrics y aqui solo se fija la delegacion.
     monkeypatch.setattr(mod, "_collect_metrics", fake_collect)
     assert asyncio.run(mod.db_metrics(db=db)) is esperado
+
+
+def test_storage_collectors_never_share_request_session_or_each_others_session(db, monkeypatch):
+    from threading import get_ident
+
+    collected = []
+
+    def probe(session):
+        collected.append((session, get_ident()))
+        return {"ok": True}
+
+    monkeypatch.setattr(mod, "_get_disk_usage", probe)
+    monkeypatch.setattr(mod, "_get_table_bloat", probe)
+    result = asyncio.run(mod._collect_metrics(db))
+    assert result["disk_usage"] == result["table_bloat"] == {"ok": True}
+    assert len(collected) == 2
+    assert all(session is not db and thread_id != get_ident() for session, thread_id in collected)
+    assert collected[0][0] is not collected[1][0]
