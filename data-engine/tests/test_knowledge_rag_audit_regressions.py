@@ -118,7 +118,10 @@ def test_query_releases_the_connection_before_embedding_and_qdrant(tmp_path, mon
             held.append(engine.pool.checkedout())  # type: ignore[attr-defined]
             return super().dense(texts)
 
-    settings = Settings(_env_file=None, knowledge_rag_enabled=True)
+    settings = Settings(
+        _env_file=None, knowledge_rag_enabled=True, knowledge_rag_query_translation=False,
+        knowledge_rag_query_operator_token=SecretStr("q" * 32),
+    )
     monkeypatch.setattr(route_module, "get_settings", lambda: settings)
     monkeypatch.setattr(runtime, "get_settings", lambda: settings)
     monkeypatch.setattr(runtime, "make_store", lambda _s: store)
@@ -128,7 +131,7 @@ def test_query_releases_the_connection_before_embedding_and_qdrant(tmp_path, mon
 
     def _db():
         db = Session(engine)
-        db.info["tenant_id"] = 1
+        db.info.update(tenant_id=1, user_id="test-reader")
         db.scalar(select(KnowledgeRagSource.id).limit(1))  # lookup de tenant de get_db: deja txn abierta
         try:
             yield db
@@ -136,7 +139,8 @@ def test_query_releases_the_connection_before_embedding_and_qdrant(tmp_path, mon
             db.close()
 
     app.dependency_overrides[get_db] = _db
-    res = TestClient(app).post("/api/knowledge-rag/query", json={"query": "margen de seguridad"})
+    client = TestClient(app, headers={"X-Knowledge-Query-Token": "q" * 32})
+    res = client.post("/api/knowledge-rag/query", json={"query": "margen de seguridad"})
     assert res.status_code == 200 and held == [0]
 
 

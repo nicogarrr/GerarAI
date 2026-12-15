@@ -170,7 +170,20 @@ valor presente en `.env.production` manda sobre el defecto del compose), `_QUERY
 
 ## API (`/api/knowledge-rag`)
 
-`GET /sources`, `GET /sources/{id}`, `POST /query`, `GET /status`.
+`GET /sources`, `GET /sources/{id}`, `GET /status`: sin cambios.
+
+**Cambio de contrato para clientes técnicos**: `POST /query` devuelve fragmentos
+directos y queda reservado a operación. Además de la identidad firmada del
+usuario y su tenant, exige la cabecera de servidor `X-Knowledge-Query-Token`.
+El backend la contrasta con `KNOWLEDGE_RAG_QUERY_OPERATOR_TOKEN` (mínimo 32
+caracteres, distinto del token de ingesta). Sin configuración independiente,
+la consulta directa queda cerrada (403 con v2 habilitado; 503 si está apagado).
+No distribuir estas credenciales al navegador ni usarlas en la aplicación.
+
+Cerebro, Guía y Biblioteca consultan la capa de recuperación interna con el
+ámbito de su sesión: no necesitan este permiso de operación. Los clientes de
+producto deben seguir usando sus endpoints habituales. No cambia la ingesta,
+no se activa v2 ni se crea ninguna credencial.
 
 `POST /sources` requiere identidad firmada del tenant y un token separado de operación
 (`X-Knowledge-Ingest-Token`, configurado en el backend con

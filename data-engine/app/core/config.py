@@ -376,6 +376,8 @@ class Settings(BaseSettings):
     knowledge_rag_export_dir: Path | None = None
     # Alta HTTP de ficheros reservada a operacion. Vacio: fallo cerrado.
     knowledge_rag_ingest_operator_token: SecretStr = SecretStr("")
+    # Consulta técnica directa: permiso de lectura separado del alta HTTP.
+    knowledge_rag_query_operator_token: SecretStr = SecretStr("")
     knowledge_rag_max_file_mb: int = Field(default=60, ge=1, le=500)
     # Guarda de disco: el VM va justo. Ingesta rechazada si queda menos libre.
     knowledge_rag_min_free_gb: float = Field(default=3.0, ge=0.0, le=1000.0)
