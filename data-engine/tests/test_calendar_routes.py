@@ -19,9 +19,9 @@ from sqlalchemy.orm import sessionmaker
 
 import app.api.routes.calendar as calendar_route
 import app.services.catalyst_calendar_service as catalyst_service
-import app.services.earnings_dates_service as earnings_dates_service
 import app.services.connectors.earnings_calendar as earnings_connector
 import app.services.connectors.ipo_calendar as ipo_connector
+import app.services.earnings_dates_service as earnings_dates_service
 from app.api.routes.calendar import (
     FeedCreate,
     _empty_connector,
