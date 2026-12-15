@@ -1107,3 +1107,31 @@ html[data-touch="comfortable"] [data-slot="tabs-list"] {
         overflow-wrap: anywhere;
     }
 }
+
+/* El aviso espera mientras la bandeja ocupa esa zona sin perder el
+   evento de instalación. Al reaparecer, el foco y el fin del contenido
+   reservan la altura medida del aviso (incluido su desplazamiento). */
+[data-pwa-install-banner]:not([data-pwa-install-ready]) {
+    visibility: hidden;
+}
+html:has([data-compare-tray]) [data-pwa-install-banner] {
+    display: none;
+}
+/* En un viewport bajo (p. ej. teclado abierto), no queda sitio seguro
+   entre el aviso y la cabecera. La oferta vuelve al recuperar altura. */
+@media (max-height: 34rem) {
+    [data-pwa-install-banner] {
+        display: none;
+    }
+}
+html:has([data-pwa-install-ready]):not(:has([data-compare-tray])) {
+    scroll-padding-bottom: max(var(--bottom-nav-clearance), var(--pwa-install-clearance, 0px));
+}
+html:has([data-pwa-install-ready]):not(:has([data-compare-tray])) .app-content {
+    padding-bottom: max(var(--bottom-nav-clearance), var(--pwa-install-clearance, 0px));
+}
+@media (min-width: 48rem) {
+    html:has([data-pwa-install-ready]):not(:has([data-compare-tray])) .app-content {
+        padding-bottom: max(6rem, var(--pwa-install-clearance, 0px));
+    }
+}

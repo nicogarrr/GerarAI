@@ -1,5 +1,5 @@
 import { act, fireEvent, render } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import InstallPromptBanner from '@/components/pwa/InstallPromptBanner';
 
@@ -23,15 +23,30 @@ function dispatchInstallPrompt(): { prompt: ReturnType<typeof vi.fn>; userChoice
 }
 
 beforeEach(() => {
+    vi.stubGlobal('ResizeObserver', class {
+        observe() {}
+        disconnect() {}
+    });
     window.localStorage.clear();
     standalone.mockReturnValue(false);
     pathname.value = '/inicio';
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe('InstallPromptBanner', () => {
     it('no pinta nada hasta que el navegador declara la app instalable', () => {
         const { container } = render(<InstallPromptBanner />);
         expect(container).toBeEmptyDOMElement();
+    });
+
+    it('sin ResizeObserver no intercepta la oferta nativa ni pinta un aviso sin medir', () => {
+        vi.stubGlobal('ResizeObserver', undefined);
+        const page = render(<InstallPromptBanner />);
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        act(() => window.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(false);
+        expect(page.container).toBeEmptyDOMElement();
     });
 
     it('con beforeinstallprompt sale el banner con textos i18n y botones', () => {
@@ -54,6 +69,19 @@ describe('InstallPromptBanner', () => {
         const second = render(<InstallPromptBanner />);
         dispatchInstallPrompt();
         expect(second.queryByRole('region')).toBeNull();
+    });
+
+    it('devuelve el foco al control anterior al descartar con teclado y no insiste en la misma sesión', () => {
+        const page = render(<><button type="button">Anterior</button><InstallPromptBanner /></>);
+        dispatchInstallPrompt();
+        const previous = page.getByRole('button', { name: 'Anterior' });
+        const dismiss = page.getByRole('button', { name: 'ui.pwa.bannerDismiss' });
+        act(() => { previous.focus(); dismiss.focus(); });
+        fireEvent.click(dismiss, { detail: 0 });
+        expect(previous).toHaveFocus();
+        expect(page.queryByRole('region')).toBeNull();
+        dispatchInstallPrompt();
+        expect(page.queryByRole('region')).toBeNull();
     });
 
     it('pasados 14 días vuelve a ofrecerse', () => {
