@@ -51,8 +51,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /**
  * Beta gratuita (sin `PRICING_PAGE_ENABLED=1`): /precios responde 200 con
  * lo que hay hoy —beta sin cobro ni tarjeta, acceso aprobado a mano— sin
- * publicar planes ni cifras. El precio sigue siendo decisión del dueño;
- * cuando exista se anunciará aquí antes de cobrar nada. Antes esta ruta
+ * publicar planes ni cifras. Decisión del dueño (15-dic-2026): no se
+ * cobrará durante la beta y la app final no será open source. Antes esta ruta
  * era un 404 vacío pese al Allow de robots.txt y al «Free beta» de
  * agent-tools/llms.txt (retest 2026-12-15).
  */
