@@ -38,7 +38,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Literal
 
 logger = logging.getLogger(__name__)
@@ -312,19 +312,26 @@ def _translate_query(question: str, settings: Any, *, cap_s: float | None = None
 
 
 def _public_aware_parent_resolver(
-    db: Any, tenant_id: int
+    db: Any, tenant_id: int, *, public_only: bool = False, private_only: bool = False,
 ) -> Callable[[Sequence[str]], dict[str, tuple[str, str]]]:
     """Resuelve padres propios del tenant o de fuentes con derechos publicos.
 
     Defense-in-depth: aunque Qdrant filtra por ``public_shared=True``, Postgres
     revalida que el padre sea del tenant o de una fuente ``PUBLIC_SHARED_RIGHTS``.
     """
-    from sqlalchemy import or_, select
+    from sqlalchemy import and_, or_, select
 
     from app.models.knowledge_rag import KnowledgeRagParent, KnowledgeRagSource
     from app.services.knowledge_rag.domain import PUBLIC_SHARED_RIGHTS
 
-    public_rights = sorted(PUBLIC_SHARED_RIGHTS)
+    public_rights = KnowledgeRagSource.rights.in_(sorted(PUBLIC_SHARED_RIGHTS))
+    own_tenant = KnowledgeRagParent.tenant_id == tenant_id
+    if public_only:
+        eligible = public_rights
+    elif private_only:
+        eligible = and_(own_tenant, ~public_rights)
+    else:
+        eligible = or_(own_tenant, public_rights)
 
     def resolve(ids: Sequence[str]) -> dict[str, tuple[str, str]]:
         if not ids:
@@ -334,10 +341,7 @@ def _public_aware_parent_resolver(
             .join(KnowledgeRagSource, KnowledgeRagSource.id == KnowledgeRagParent.source_id)
             .where(
                 KnowledgeRagParent.id.in_(list(ids)),
-                or_(
-                    KnowledgeRagParent.tenant_id == tenant_id,
-                    KnowledgeRagSource.rights.in_(public_rights),
-                ),
+                eligible,
             )
             .execution_options(include_all_tenants=True)
         )
@@ -476,8 +480,12 @@ def _default_knowledge_search(
     def _run_with_session(session: Any):
         session.info["tenant_id"] = tenant_id
         resolver = (
-            _public_aware_parent_resolver(session, tenant_id)
-            if (resolved_filters.include_public or resolved_filters.public_only)
+            _public_aware_parent_resolver(
+                session, tenant_id,
+                public_only=resolved_filters.public_only,
+                private_only=resolved_filters.private_only,
+            )
+            if (resolved_filters.include_public or resolved_filters.public_only or resolved_filters.private_only)
             else parent_resolver(session)
         )
         return search_knowledge(
@@ -648,6 +656,7 @@ def retrieve_unified(
     include_lexical: bool = True,
     ticker: str | None = None,
     filters: Any = None,
+    corpus_scope: Literal["any", "public", "private"] | None = None,
     query_variants: Sequence[str] = (),
 ) -> UnifiedResult:
     """Una sola frontera: v2 verificado, luego legacy, luego lexico.
@@ -670,7 +679,23 @@ def retrieve_unified(
         raise ValueError("query is empty")
     if type(tenant_id) is not int or tenant_id <= 0:
         return UnifiedResult(notes=["sin tenant valido: no se recupera nada"])
+    if corpus_scope is not None:
+        if corpus_scope not in ("any", "public", "private"):
+            raise ValueError("invalid corpus scope")
+        filters = replace(
+            _build_knowledge_filters(question, db=db, ticker=ticker, filters=filters),
+            corpus="any",
+            include_public=corpus_scope == "any",
+            public_only=corpus_scope == "public",
+            private_only=corpus_scope == "private",
+        )
     notes: list[str] = []
+    if corpus_scope in {"public", "private"}:
+        # El corpus legacy/SQL no certifica los derechos v2 de cada pasaje.
+        # No rellenar una búsqueda estricta con un ámbito distinto al pedido.
+        legacy_search = lambda *_args: []  # noqa: E731 - desactiva una pata opcional
+        include_lexical = False
+        notes.append("respaldo legacy omitido: no puede verificar el ámbito solicitado")
     degraded: list[str] = []
     abstained_legs: list[str] = []
     merged: list[RetrievedPassage] = []

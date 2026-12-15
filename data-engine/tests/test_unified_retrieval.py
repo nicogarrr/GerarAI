@@ -593,3 +593,24 @@ def test_chat_attaches_informational_retrieval_notes_without_risk():
     assert response.llm_trace["keep"] is True
     assert response.llm_trace["retrieval_notes"] == ["disabled by configuration"]
     assert response.risks == []
+
+
+@pytest.mark.parametrize("scope, public_only, private_only", [("public", True, False), ("private", False, True)])
+def test_explicit_corpus_scope_never_falls_back_to_unscoped_legs(monkeypatch, scope, public_only, private_only):
+    from app.services import unified_retrieval as service
+
+    def v2(_question, _tenant, _limit, *, filters, **_kwargs):
+        assert filters.corpus == "any"
+        assert filters.public_only is public_only
+        assert filters.private_only is private_only
+        assert not filters.include_public
+        return [], 0, []
+
+    monkeypatch.setattr(service, "_default_knowledge_search", v2)
+    result = retrieve_unified(
+        "margen de seguridad", tenant_id=1, db=object(), corpus_scope=scope,
+        legacy_search=lambda *_: [_legacy()], lexical_search=lambda *_: [_lexical()],
+    )
+    assert result.abstain
+    assert not result.passages
+    assert not any("TypeError" in note for note in result.notes)

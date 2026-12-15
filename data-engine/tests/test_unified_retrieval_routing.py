@@ -197,6 +197,21 @@ def test_unified_retrieval_surfaces_dated_propicks_strategy_lab_and_public_corpu
             include_lexical=False,
         )
         assert any(p.title == "Carta Buffett 1999" for p in doctrine.passages)
+
+        # Ambos ámbitos usan los mismos repositorios reales de prueba:
+        # búsqueda pública compartida, o documentos privados de este tenant.
+        public = unified_retrieval.retrieve_unified(
+            "share repurchases intrinsic value", tenant_id=1, db=db, corpus_scope="public",
+        )
+        private = unified_retrieval.retrieve_unified(
+            "ProPicks embudo cuantitativo", tenant_id=1, db=db, corpus_scope="private",
+        )
+        assert {p.title for p in public.passages} == {"Carta Buffett 1999"}
+        assert any(p.title == "Resumen run ProPicks 30/11/2026" for p in private.passages)
+        assert {p.title for p in private.passages} <= {
+            "Resumen run ProPicks 30/11/2026", "Veredicto Strategy Lab mom-12-1",
+        }
+
     finally:
         db.close()
 
