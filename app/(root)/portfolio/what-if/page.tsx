@@ -48,8 +48,8 @@ export default async function PortfolioWhatIfPage() {
     nativeCurrency: h.nativeCurrency,
   }));
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
-      <header className="flex flex-col gap-4 border-b border-gray-800 pb-5">
+    <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6">
+      <header className="flex min-w-0 flex-col gap-4 border-b border-gray-800 pb-5">
         <div>
           <Button asChild className="mb-4" size="sm" variant="ghost">
             <Link href="/portfolio">
