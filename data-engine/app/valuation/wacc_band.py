@@ -7,24 +7,36 @@ tenga». Los dos backtests point-in-time sin lookahead (82 empresas de EE. UU.,
 WACC por CAPM/beta en los dos periodos (IC a 24 m −0,051/−0,061 → +0,076/+0,072;
 work/gerarai-backtest1 y work/gerarai-backtest2, REPORT.md). Afinar los cortes
 o los niveles fue sobreajuste (243 combinaciones, correlación entre periodos
-−0,78), así que la banda va EXACTA y sin suelo ni ajuste macro:
+−0,78), así que los niveles y cortes van EXACTOS, sin suelo ni ajuste macro:
 
 - capitalización >= 200.000 M$: 8,5 %;
 - 50.000 – 200.000 M$: 9,5 %;
 - 10.000 – 50.000 M$: 10,5 %;
 - < 10.000 M$: 11,5 %.
 
-Cada corte pertenece a la banda de arriba (exactamente 200.000 M$ = 8,5 %).
+Suavizado de borde (auditoría 15-dic-2026, bug 3): el escalón puro hacía que
+199.900 M$ descontara al 9,5 % y 200.000 M$ al 8,5 % —100 pb por un 0,05 % de
+capitalización, sin economía que lo sostenga—. Solo dentro de ±10 % (en
+logaritmos) de cada corte se interpola log-linealmente entre las dos bandas
+vecinas; fuera de esa ventana la banda calibrada es exacta, y en los bordes
+de la ventana (corte/1,1 y corte×1,1) el valor es el de la banda de cada
+lado, así que la función es continua y la calibración solo se mueve para
+empresas pegadas a un corte. En el corte mismo el WACC es el punto medio
+(200.000 M$ → 9,0 %).
 La capitalización es precio × acciones diluidas del DCF, en la divisa de
 reporte (el servicio ya tradujo el precio), convertida a USD con el tipo de
 cambio point-in-time de la fecha del precio. Sin precio, sin acciones, sin
 divisa de reporte o sin tipo de cambio NO se adivina: el motor sigue con el
 WACC de siempre (CAPM trazable / inferido / por defecto) y la traza dice por
-qué. El CAPM se sigue calculando y viaja en la traza solo como información.
+qué. Hoy la banda viaja en la traza como diagnóstico y el descuento del DCF
+estándar es el CAPM trazable (ver ``engines/standard_dcf.py``); el suavizado
+deja la banda sin escalón tanto para ese diagnóstico como si vuelve a
+descontar.
 """
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
@@ -44,12 +56,32 @@ WACC_MARKET_CAP_BANDS_USD_M: tuple[tuple[float, float], ...] = (
     (10_000.0, 0.105),
     (0.0, 0.115),
 )
+#: Semiancho (factor) de la ventana de transición log-lineal alrededor de
+#: cada corte: [corte / 1,1, corte × 1,1]. Las ventanas no se solapan (los
+#: cortes distan ×4 o más) y fuera de ellas manda la banda exacta.
+WACC_BAND_TRANSITION_FACTOR = 1.10
 
 
 def band_wacc_for_market_cap(market_cap_usd: float) -> tuple[float, str]:
-    """(WACC, etiqueta de la banda) para una capitalización en USD (> 0)."""
+    """(WACC, etiqueta de la banda) para una capitalización en USD (> 0).
+
+    Continua en la capitalización: dentro de ±10 % (log) de un corte
+    interpola entre las bandas vecinas; fuera, la banda exacta calibrada.
+    """
     cap_m = market_cap_usd / MILLION
     bands = WACC_MARKET_CAP_BANDS_USD_M
+    factor = WACC_BAND_TRANSITION_FACTOR
+    for index in range(len(bands) - 1):
+        cut_m, rate_above = bands[index]
+        rate_below = bands[index + 1][1]
+        low_m, high_m = cut_m / factor, cut_m * factor
+        if low_m < cap_m < high_m:
+            fraction = (math.log(cap_m) - math.log(low_m)) / (
+                math.log(high_m) - math.log(low_m)
+            )
+            rate = rate_below + fraction * (rate_above - rate_below)
+            label = f"transición {low_m:,.0f} – {high_m:,.0f} M$ (interpolado)"
+            return rate, label
     for index, (floor_m, rate) in enumerate(bands):
         if cap_m >= floor_m:
             ceiling = bands[index - 1][0] if index > 0 else None
