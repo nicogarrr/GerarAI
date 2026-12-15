@@ -75,16 +75,24 @@ describe('GlobalBrainPanel: pie solo con el input', () => {
         expect(screen.getByTestId('ai-notice')).toBeInTheDocument();
     });
 
-    it('lee el modelo de la preferencia local al abrirse y lo envía en el chat', async () => {
+    it('solo permite enviar el borrador después de elegir la ruta en Ajustes y confirmar el envío', async () => {
         window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
         render(<GlobalBrain userId="u1" />);
         await open();
-        fireEvent.change(screen.getByLabelText('Pregunta al cerebro'), { target: { value: 'Consulta con HY' } });
-        await act(async () => {
-            fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
-        });
-        expect(chatWithPortfolio).toHaveBeenCalled();
-        expect(chatWithPortfolio.mock.calls[0][4]).toBe('hy4-flash-free');
+        const input = screen.getByLabelText('Pregunta al cerebro');
+        fireEvent.change(input, { target: { value: 'Consulta con HY' } });
+        const send = screen.getByRole('button', { name: /^Enviar pregunta/ });
+        expect(send).toBeDisabled();
+        await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }); });
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        window.localStorage.removeItem(BRAIN_CHAT_MODEL_KEY);
+        act(() => { window.dispatchEvent(new Event('gerarai:chat-model')); });
+        expect(input).toHaveValue('Consulta con HY');
+        expect(send).toBeEnabled();
+        expect(chatWithPortfolio).not.toHaveBeenCalled();
+        await act(async () => { fireEvent.click(send); });
+        expect(chatWithPortfolio).toHaveBeenCalledOnce();
+        expect(chatWithPortfolio.mock.calls[0]).toHaveLength(4);
     });
 
     it('sin preferencia guardada el chat va con el modelo por defecto', async () => {

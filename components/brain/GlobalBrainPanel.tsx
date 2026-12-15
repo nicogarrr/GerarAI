@@ -1,9 +1,9 @@
 'use client';
 import { AiAvailabilityNotice, aiWaitCopy, useAiAvailability, type AiAvailabilityBlocks } from '@/components/ai/AiAvailabilityNotice';
-import { readBrainChatModel } from '@/lib/brain/chat-model';
+import { readBrainChatModelExpired, subscribeBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { memo, useCallback, useId, useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
+import { memo, useCallback, useId, useMemo, useState, useRef, useEffect, useLayoutEffect, useSyncExternalStore } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -154,8 +154,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         void import('react-markdown');
     }, []);
     const [isMaximized, setIsMaximized] = useState(false);
-    // Preferencia editada en Ajustes > LLM (local del navegador); se lee al abrir el panel.
-    const [chatModel] = useState<'' | 'hy4-flash-free'>(() => readBrainChatModel(globalThis.localStorage));
+    // Never switch an expired opt-in to a different provider automatically.
+    const expiredModel = useSyncExternalStore(subscribeBrainChatModel, readBrainChatModelExpired, () => false);
     // Modo guía (asistente de research unificado): con ticker en el selector el
     // Cerebro pregunta a /api/research/assistant en vez de al chat general.
     const [author, setAuthor] = useState('');
@@ -425,25 +425,25 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     // enviar tardaba >20 s en la cadena de respaldos y devolvía un error
     // genérico (y avisos RAG parciales sin fuentes). Se bloquea como una
     // pausa, con la espera o la fecha en el aviso del pie si la API las
-    // da; la Biblioteca (fragmentos con citas) no se bloquea. El modelo
-    // gratuito de Ajustes no depende de esa cuota: solo le bloquea una IA
-    // desactivada. Si ni siquiera se pudo comprobar la disponibilidad, no
-    // se envía a ciegas contra esa misma cadena: el aviso del pie ofrece
-    // «Volver a comprobar» y el envío espera a un estado conocido.
-    const quotaBlocked = !chatModel && knownQuotaBlock(availability.status);
+    // da; la Biblioteca (fragmentos con citas) no se bloquea.
+    const quotaBlocked = knownQuotaBlock(availability.status);
     const availabilityUnknown = !availability.status && availability.failed;
     const offerSourceSearch = !knowledge && (quotaBlocked || availability.status?.state === 'paused' || availabilityUnknown);
     const preserveDraft = readingSources || (offerSourceSearch && !!input.trim());
-    const availabilityBlocksSend = !isKnowledgeMode && (quotaBlocked || (availability.status
-        ? !availability.status.can_start && !(chatModel && availability.status.reason !== 'disabled')
+    const isGeneralChat = (question: string) => !isKnowledgeMode && !guideTicker.trim() && !isDoctrineLibraryQuestion(question.trim());
+    const retiredSelection = expiredModel && isGeneralChat(input);
+    const providerBlocked = !isKnowledgeMode && (quotaBlocked || (availability.status
+        ? !availability.status.can_start
         : availability.checking || availabilityUnknown || (!availability.canStart && !availability.failed)));
+    const availabilityBlocksSend = providerBlocked || retiredSelection;
     const blockedCopy = (status: NonNullable<typeof availability.status>) => {
         if (quotaBlocked) return `${t('brain.aiAvailability.paused')} ${t('brain.aiAvailability.reasonQuota')}`;
         const reasonKey = aiAvailabilityReasonKey(status);
         return reasonKey ? t(reasonKey) : status.state === 'off'
             ? t('brain.aiAvailability.off') : t('brain.aiAvailability.paused');
     };
-    const availabilityReason = availability.status ? blockedCopy(availability.status)
+    const availabilityReason = retiredSelection ? t('brain.panel.expiredModel')
+        : availability.status ? blockedCopy(availability.status)
         : availability.checking ? t('brain.aiAvailability.checking') : t('brain.aiAvailability.unknown');
 
     // 429 con el chat ya lanzado: la acción propaga motivo y espera; la
@@ -507,12 +507,12 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // no hay bloqueo que respetar: la Biblioteca responde con
         // fragmentos literales aunque la síntesis esté en pausa (A13-H2).
         if (!isKnowledgeMode) {
-            if (availabilityBlocksSend) {
+            if (providerBlocked || (isGeneralChat(text) && readBrainChatModelExpired())) {
                 return;
             }
             preflightPending.current = true;
             try {
-                if (!chatModel && typeof availability.refreshStatus === 'function') {
+                if (typeof availability.refreshStatus === 'function') {
                     const check = await availability.refreshStatus();
                     if ((handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) || check.kind === 'superseded') return;
                     const block = check.kind === 'known' ? (!check.status.can_start || knownQuotaBlock(check.status) ? check.status : null) : check.lastBlock;
@@ -522,7 +522,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                         // burbuja ni se envía a ciegas contra el proveedor.
                         return;
                     }
-                } else if (!chatModel && !availability.canStart) {
+                } else if (!availability.canStart) {
                     const canStart = await availability.refresh();
                     if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
                     if (!canStart) {
@@ -539,6 +539,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         // A manual send also belongs to this opening. Native close() sets
         // open=false before its close event and before availability cleanup.
         if (!dialogAtSend?.open || dialogRef.current !== dialogAtSend || latestOpenSeq.current !== openSeqAtSend) return;
+        // A second tab could change the preference during the async preflight.
+        if (isGeneralChat(text) && readBrainChatModelExpired()) return;
         const userMsg = text;
         // Move focus before hiding the keyboard-activated retry; never steal
         // it if the user moved elsewhere while availability was being checked.
@@ -615,9 +617,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             return;
         }
         try {
-            const result = chatModel
-                ? await chatWithPortfolio(userMsg, userId, chatPage, history, chatModel)
-                : await chatWithPortfolio(userMsg, userId, chatPage, history);
+            const result = await chatWithPortfolio(userMsg, userId, chatPage, history);
             if (stale()) return;
             if (result.context) setReplyEcho({ contextKey, echo: result.context });
             if (result.success) {
@@ -675,11 +675,16 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     useEffect(() => {
         const raw = openDetail?.detail?.question;
         if (!openDetail || openDetail.detail?.send !== true || !raw?.trim()
-            || handoffReadySeq !== openDetail.seq || availability.checking || loading || preflightPending.current
-            || handledAutoSendSeq.current === openDetail.seq) return;
+            || handoffReadySeq !== openDetail.seq || handledAutoSendSeq.current === openDetail.seq) return;
+        // A blocked handoff stays a draft even if Settings changes while availability is loading.
+        if (!knowledge && !guideTicker.trim() && !isDoctrineLibraryQuestion(raw.trim()) && readBrainChatModelExpired()) {
+            handledAutoSendSeq.current = openDetail.seq;
+            return;
+        }
+        if (availability.checking || loading || preflightPending.current) return;
         handledAutoSendSeq.current = openDetail.seq;
         if (input === raw) void handleSendRef.current(raw, openDetail.seq);
-    }, [availability.checking, handoffReadySeq, input, loading, openDetail, preflightRevision]);
+    }, [availability.checking, guideTicker, handoffReadySeq, input, knowledge, loading, openDetail, preflightRevision]);
     const handleRetry = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
         if (!lastQuestion || loading) return;
         setTimedOut(false);
@@ -953,12 +958,21 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
                     el fallback_notice de la respuesta. Los errores de
                     una respuesta ya enviada siguen saliendo como mensaje del
                     asistente (handleSend), como fijó producto el 17-nov-2026. */}
-                {!loading && (!availability.canStart || availability.status?.state === 'degraded') && !(chatModel && availability.status && availability.status.reason !== 'disabled') && (
+                {!loading && retiredSelection && (
+                    <p role="status" className="w-full text-sm text-slate-200">
+                        {t('brain.panel.expiredModel')}{' '}
+                        <Link href="/settings/ia#chat-model" target="_blank" rel="noopener noreferrer" prefetch={false}
+                              className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-2">
+                            {t('brain.panel.changeModel')}
+                        </Link>
+                    </p>
+                )}
+                {!loading && (!availability.canStart || availability.status?.state === 'degraded') && (
                     <>
                         {/* Prioridad alta: el aviso de cuota se ve una vez y dentro del
                         panel; con prioridad baja lo ganaba un aviso de la ficha
                         tapado por el propio panel y no se veía ninguno. */}
-                    <AiAvailabilityNotice availability={availability} dedupePriority={10} failFastQuota={!chatModel} />
+                    <AiAvailabilityNotice availability={availability} dedupePriority={10} failFastQuota />
                         {knowledge && availability.status?.state === 'paused' ? <p className="w-full text-sm text-slate-300">{t('brain.panel.knowledgePausedNote')}</p> : null}
                         {offerSourceSearch ? (
                             <Button type="button" variant="outline" className="h-auto min-h-11 w-full whitespace-normal text-teal-300" onClick={() => setReadingSources(true)}>

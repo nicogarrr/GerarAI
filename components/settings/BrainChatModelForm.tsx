@@ -2,21 +2,7 @@
 
 import { useState, useSyncExternalStore } from 'react';
 import { useT } from '@/lib/i18n/client';
-import { readBrainChatModel, writeBrainChatModel } from '@/lib/brain/chat-model';
-
-function subscribe(onChange: () => void) {
-    window.addEventListener('storage', onChange);
-    window.addEventListener('gerarai:chat-model', onChange);
-    return () => {
-        window.removeEventListener('storage', onChange);
-        window.removeEventListener('gerarai:chat-model', onChange);
-    };
-}
-
-function hasLegacySelection() {
-    try { return Boolean(readBrainChatModel(window.localStorage)); }
-    catch { return false; }
-}
+import { readBrainChatModel, readBrainChatModelExpired, subscribeBrainChatModel, writeBrainChatModel } from '@/lib/brain/chat-model';
 
 /** La promoción Hy4 ha terminado. Una preferencia antigua solo se retira
  * al elegirlo explícitamente; visitar Ajustes no cambia de proveedor. */
@@ -24,7 +10,7 @@ export default function BrainChatModelForm({
     serverModel = null, llmAvailable = true, canManage = true,
 }: { serverModel?: string | null; llmAvailable?: boolean; canManage?: boolean }) {
     const t = useT();
-    const legacy = useSyncExternalStore(subscribe, hasLegacySelection, () => false);
+    const legacy = useSyncExternalStore(subscribeBrainChatModel, readBrainChatModelExpired, () => false);
     const [resetFailed, setResetFailed] = useState(false);
     const reset = () => {
         try {

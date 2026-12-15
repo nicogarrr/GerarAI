@@ -86,6 +86,8 @@ afterEach(() => {
 
 describe('GlobalBrain: botón y apertura', () => {
     it('queues a HeaderBrainButton click before the brain listener mounts and consumes it once', async () => {
+        pathname = '/knowledge';
+        window.history.replaceState(null, '', pathname);
         // #7298: el acceso al Cerebro salio de BottomNav a la cabecera movil.
         const nav = render(<HeaderBrainButton />);
         expect(document.documentElement).not.toHaveAttribute('data-brain-ready');
@@ -102,6 +104,8 @@ describe('GlobalBrain: botón y apertura', () => {
     });
 
     it('a click on the library SSR button before hydration opens the brain with the library context', async () => {
+        pathname = '/knowledge';
+        window.history.replaceState(null, '', pathname);
         window.eval(EARLY_OPEN_CAPTURE_JS);
         const html = document.createElement('div');
         html.innerHTML = renderToString(<LibraryChat scope="library" authors={['Buffett']} label="Preguntar a la biblioteca" />);
@@ -639,6 +643,7 @@ describe('GlobalBrain: persistencia', () => {
 
 describe('Cerebro único: biblioteca y cartas', () => {
   it('handoff elimina ticker anterior y conserva autor, modo y endpoint de conocimiento', async () => {
+    pathname = '/inversores';
     askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados', status: 'sin_datos', retrieval: 'solo_texto' });
     render(<GlobalBrain userId="u1" />);
     act(() => openBrain({ ticker: 'UBER' }));
@@ -650,7 +655,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
     // La firma actual de askKnowledge tiene 7 parametros (documentId y ticker sin
     // valor -> undefined): hay que esperar los 7 o la aridad no casa y waitFor agota.
-    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Recompras?', 'letters', 'Buffett', 'analisis', expect.objectContaining({ path: '/portfolio' }), undefined, undefined));
+    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Recompras?', 'letters', 'Buffett', 'analisis', expect.objectContaining({ path: '/inversores' }), undefined, undefined));
     expect(chatWithPortfolio).not.toHaveBeenCalled();
     expect(askResearchAssistantAction).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Volver al chat general' }));
@@ -658,6 +663,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
   });
 
   it('en pausa por cuota, la Biblioteca sigue enviando: recibe fragmentos sin síntesis (A13-H2)', async () => {
+    pathname = '/knowledge';
     availability.canStart = false;
     availability.refresh.mockResolvedValue(false);
     askKnowledge.mockResolvedValue({ answers: [], message: 'Fragmentos encontrados. Síntesis no disponible.', status: 'fragmentos', retrieval: 'solo_texto' });
@@ -667,7 +673,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
     // Enviar NO queda deshabilitado por la pausa en modo conocimiento.
     expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).not.toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ }));
-    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Qué es el margen de seguridad?', 'library', '', 'respuesta', expect.objectContaining({ path: '/portfolio' }), undefined, undefined));
+    await waitFor(() => expect(askKnowledge).toHaveBeenCalledWith('¿Qué es el margen de seguridad?', 'library', '', 'respuesta', expect.objectContaining({ path: '/knowledge' }), undefined, undefined));
     expect(chatWithPortfolio).not.toHaveBeenCalled();
     // La burbuja con `library` pinta BrainLibraryAnswer (aquí mockeada a
     // «Citas conservadas»): el texto del mensaje no se renderiza como tal,
@@ -677,6 +683,7 @@ describe('Cerebro único: biblioteca y cartas', () => {
 });
 
 it('401 de biblioteca se muestra como sesión caducada sin borrar conversación', async () => {
+  pathname = '/knowledge';
   askKnowledge.mockRejectedValue(Object.assign(new Error('Unauthorized'), {statusCode:401}));
   render(<GlobalBrain userId="u1" />);
   act(() => openBrain({knowledge:{scope:'library'},question:'Pregunta válida'}));
@@ -725,6 +732,7 @@ describe('GlobalBrain: autoscroll y prefers-reduced-motion', () => {
 });
 
 describe('GlobalBrain: library response variants remain intact', () => {
+    beforeEach(() => { pathname = '/knowledge'; });
     it.each([
         { text: 'Texto con referencia', author: 'Buffett', page_number: 12, publication_date: '2026-01-01' },
         { text: null, author: null, page_number: null, publication_date: null },
@@ -772,17 +780,64 @@ describe('GlobalBrainPanel native lifecycle', () => {
     });
 });
 
-it('sends the model chosen in Settings (local preference) on the next open, default without it', async () => {
- chatWithPortfolio.mockResolvedValue({success:true,message:'Respuesta',citations:[]});
- window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY,'hy4-flash-free');
- const view=render(<GlobalBrain userId="u1"/>);await open();
- await act(async()=>{ask('Consulta con HY');});
- expect(chatWithPortfolio.mock.calls[0][4]).toBe('hy4-flash-free');
- view.unmount();
- window.localStorage.removeItem(BRAIN_CHAT_MODEL_KEY);
- render(<GlobalBrain userId="u1"/>);await open();
- await act(async()=>{ask('Consulta con defecto');});
- expect(chatWithPortfolio.mock.calls[1]).toHaveLength(4);
+it('does not carry a previous library handoff into a company page', async () => {
+    pathname = '/research/ASTS';
+    chatWithPortfolio.mockResolvedValue({ success: true, message: 'Respuesta', citations: [] });
+    render(<><div id="brain-library-context" data-scope="library" /><GlobalBrain userId="u1" /></>);
+    act(() => openBrain({ knowledge: { scope: 'letters' }, question: '¿Qué ha cambiado?' }));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    expect(screen.queryByRole('button', { name: 'Volver al chat general' })).not.toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /^Enviar pregunta/ })); });
+    expect(askKnowledge).not.toHaveBeenCalled();
+    expect(chatWithPortfolio.mock.calls[0][2]).toMatchObject({ path: '/research/ASTS', ticker: 'ASTS' });
+});
+
+it('does not send a retired local model or silently switch provider on open', async () => {
+    chatWithPortfolio.mockResolvedValue({ success: true, message: 'Respuesta', citations: [] });
+    window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
+    const view = render(<GlobalBrain userId="u1" />);
+    await open();
+    await act(async () => { ask('Consulta con HY'); });
+    expect(chatWithPortfolio).not.toHaveBeenCalled();
+    expect(box()).toHaveValue('Consulta con HY');
+    expect(window.localStorage.getItem(BRAIN_CHAT_MODEL_KEY)).toBe('hy4-flash-free');
+    const settings = screen.getByRole('link', { name: /Revisar el modelo/ });
+    expect(settings).toHaveAttribute('href', '/settings/ia#chat-model');
+    expect(settings).toHaveAttribute('target', '_blank');
+    view.unmount();
+    window.localStorage.removeItem(BRAIN_CHAT_MODEL_KEY);
+    render(<GlobalBrain userId="u1" />);
+    await open();
+    await act(async () => { ask('Consulta con defecto'); });
+    expect(chatWithPortfolio.mock.calls[0]).toHaveLength(4);
+});
+
+it('does not auto-send a blocked handoff after changing model in Settings', async () => {
+    window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
+    render(<GlobalBrain userId="u1" />);
+    act(() => openBrain({ question: '¿Qué ha cambiado?', send: true }));
+    await screen.findByRole('dialog', { name: 'Cerebro GerarAI' });
+    expect(box()).toHaveValue('¿Qué ha cambiado?');
+    expect(chatWithPortfolio).not.toHaveBeenCalled();
+    window.localStorage.removeItem(BRAIN_CHAT_MODEL_KEY);
+    await act(async () => { window.dispatchEvent(new Event('storage')); });
+    expect(chatWithPortfolio).not.toHaveBeenCalled();
+    expect(box()).toHaveValue('¿Qué ha cambiado?');
+    expect(screen.getByRole('button', { name: /^Enviar pregunta/ })).toBeEnabled();
+});
+
+it('still routes doctrine and ticker questions independently of a retired chat model', async () => {
+    window.localStorage.setItem(BRAIN_CHAT_MODEL_KEY, 'hy4-flash-free');
+    askKnowledge.mockResolvedValue({ answers: [], message: 'Sin datos guardados', status: 'sin_datos', retrieval: 'solo_texto' });
+    askResearchAssistantAction.mockResolvedValue({ mode: 'guide', status: 'answered', answer: 'Conclusión ASTS', sections: [] });
+    render(<GlobalBrain userId="u1" />);
+    await open();
+    await act(async () => { ask('¿Qué dice la biblioteca sobre el margen de seguridad?'); });
+    expect(askKnowledge).toHaveBeenCalledOnce();
+    act(() => openBrain({ ticker: 'ASTS' }));
+    await act(async () => { ask('¿Qué riesgos tiene?'); });
+    expect(askResearchAssistantAction).toHaveBeenCalledOnce();
+    expect(chatWithPortfolio).not.toHaveBeenCalled();
 });
 
 it('does not offer a model combobox inside the panel (it lives in Settings)', async () => {

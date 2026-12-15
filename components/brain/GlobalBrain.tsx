@@ -118,10 +118,16 @@ function UserBrain({ userId }: GlobalBrainProps) {
         const markerObserver = new MutationObserver(() => {
             if (current && current === document.getElementById(BRAIN_LIBRARY_CONTEXT_ID)) readMarker(current);
         });
+        // A handoff can arrive after this effect and before the first queued
+        // read. Do not clear the new selection just because its marker is not
+        // mounted yet. Later removals and route changes must still clear it.
+        const initialOpenSeq = openSeqRef.current;
         const sync = () => {
             const marker = document.getElementById(BRAIN_LIBRARY_CONTEXT_ID);
             if (marker === current) return;
+            const handoffBeforeFirstRead = current === undefined && openSeqRef.current !== initialOpenSeq;
             current = marker;
+            if (doctrinePage && !marker && handoffBeforeFirstRead) return;
             markerObserver.disconnect();
             if (marker && doctrinePage) markerObserver.observe(marker, { attributeFilter: [
                 'data-scope', 'data-authors', 'data-document-id', 'data-document-title', 'data-thesis-version-id', 'data-ticker',

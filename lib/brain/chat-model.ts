@@ -26,3 +26,18 @@ export function writeBrainChatModel(storage: Pick<Storage, 'getItem' | 'setItem'
         // Almacenamiento bloqueado: la preferencia simplemente no persiste.
     }
 }
+
+/** Listen for a reset in this tab (Settings) or in another browser tab. */
+export function subscribeBrainChatModel(onChange: () => void) {
+    window.addEventListener('storage', onChange);
+    window.addEventListener('gerarai:chat-model', onChange);
+    return () => {
+        window.removeEventListener('storage', onChange);
+        window.removeEventListener('gerarai:chat-model', onChange);
+    };
+}
+
+export function readBrainChatModelExpired() {
+    try { return Boolean(readBrainChatModel(window.localStorage)); }
+    catch { return false; }
+}

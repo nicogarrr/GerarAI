@@ -191,6 +191,8 @@
     "noDirectAction": "Sin acción directa en el panel",
     "libraryTickerLabel": "Filtrar por empresa (ticker)",
     "libraryTickerPlaceholder": "p. ej., SAN.MC (vacío = toda la biblioteca)",
+    "expiredModel": "Hy4 ya no está disponible. Tu pregunta no se enviará a otro modelo sin que lo elijas.",
+    "changeModel": "Revisar el modelo (nueva pestaña)",
     "sendDisabledEmpty": "Escribe una pregunta para enviarla.",
     "knowledgePausedNote": "Síntesis no disponible (cuota en pausa): recibirás los fragmentos literales de la biblioteca con sus citas.",
     "libraryAlternative": "Buscar en Biblioteca sin IA",

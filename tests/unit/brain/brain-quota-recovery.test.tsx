@@ -308,7 +308,6 @@ describe('Cerebro: distinguir un aviso de una respuesta sin perder la pregunta',
         { path: 'hy4_blocked', fallback: false, fallback_reason: 'hy4_zero_cost_unverified' },
     ])('HTTP 200 sin respuesta ($fallback_reason): no persiste el aviso ni lo manda al reintentar', async trace => {
         const hy4 = trace.path === 'hy4_blocked';
-        if (hy4) window.localStorage.setItem('gerarai.brain.chatModel', 'hy4-flash-free');
         const notice = 'Aviso de prueba, sin respuesta.';
         chat.mockResolvedValueOnce({
             answer: notice, blocked: false, proposed_actions: [], sources: [], confidence: 0,
@@ -344,17 +343,21 @@ describe('Cerebro: distinguir un aviso de una respuesta sin perder la pregunta',
         expect(JSON.stringify(window.sessionStorage)).toContain('Respuesta determinista útil.');
     });
 
-    it('un 429 de Hy4 no hereda la pausa ni la espera de la cadena por defecto', async () => {
+    it('Hy4 retirado nunca elude una pausa ni envía la pregunta al quitar la preferencia', async () => {
         window.localStorage.setItem('gerarai.brain.chatModel', 'hy4-flash-free');
         status = quota;
-        chat.mockRejectedValueOnce(new AppError('internal-only', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 180 }));
         const input = await open();
+        expect(send()).toBeDisabled();
         await act(async () => { enter(input); });
-        expect(request.mock.calls.map(([url]) => url)).toEqual(['/api/chat']);
-        expect(chat.mock.calls[0][0].model).toBe('hy4-flash-free');
-        expect(await screen.findByText(/Hay demasiadas consultas ahora.*3 minutos/)).toBeInTheDocument();
+        expect(chat).not.toHaveBeenCalled();
         expect(input).toHaveValue(question);
-        expect(chat).toHaveBeenCalledTimes(1);
+        expect(screen.getByTestId('ai-availability-state')).toBeInTheDocument();
+        window.localStorage.removeItem('gerarai.brain.chatModel');
+        act(() => { window.dispatchEvent(new Event('storage')); });
+        expect(send()).toBeDisabled();
+        await act(async () => { enter(input); });
+        expect(chat).not.toHaveBeenCalled();
+        expect(input).toHaveValue(question);
     });
 
     it.each(['AbortError', 'TimeoutError'])('%s no se guarda como respuesta ni reenvía solo', async name => {
