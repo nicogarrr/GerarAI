@@ -727,3 +727,13 @@ def test_reports_require_access_validate_reason_and_limit_each_actor(db, moderat
     db.commit()
     assert api.post(f"moderation/comments/{first}", json={"action": "restore"}).status_code == 404
     assert api.post(f"{pub_id}/comments/{first}/report", json={"reason": "spam"}).status_code == 404
+
+
+def test_el_autor_no_puede_darse_like_a_su_propia_tesis(db):
+    pub_id = db.info["public_id"]
+    as_user(db, 1, "author", "luz")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.toggle_like(db, pub_id)
+    assert exc.value.status == 422
+    as_user(db, 2, "reader", "marco")
+    assert service.toggle_like(db, pub_id) == {"liked": True, "like_count": 1}
