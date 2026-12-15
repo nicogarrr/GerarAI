@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import Base, CashBalance, Company, Portfolio, TaxReport, Transaction
+from app.models.entities import FXRate, Base, CashBalance, Company, FxConversion, Portfolio, TaxReport, Transaction
 from app.services.tax_report_service import TaxReportService
 from app.services.tax_report_versioning import (
     MARKER_DATA_FINGERPRINT,
@@ -204,3 +204,42 @@ def test_versioning_puro_no_cambia_sin_huellas():
     assert changed["stale"] is True
     assert changed["data_changed"] is True
     assert changed["outdated"][-1]["reason"] == REASON_DATA_CHANGED
+
+
+def test_backfill_de_tipos_bce_marca_stale(db):
+    """Informe generado antes del backfill BCE: al llegar los tipos, stale."""
+    company = _company(db)
+    _buy(db, company)
+    _report(db)
+    assert TaxReportService().get_report(db, 2025)["versioning"]["stale"] is False
+
+    db.add(
+        FXRate(
+            base_currency="EUR",
+            quote_currency="USD",
+            rate=Decimal("0.85"),
+            rate_date=date(2025, 3, 10),
+            source="ecb",
+        )
+    )
+    db.commit()
+    _stale_marker(TaxReportService().get_report(db, 2025))
+
+
+def test_conversion_de_divisa_marca_stale(db):
+    company = _company(db)
+    _buy(db, company)
+    _report(db)
+
+    db.add(
+        FxConversion(
+            trade_date=date(2025, 4, 1),
+            disposed_currency="EUR",
+            disposed_amount=Decimal("850"),
+            acquired_currency="USD",
+            acquired_amount=Decimal("1000"),
+            external_id="fx-1",
+        )
+    )
+    db.commit()
+    _stale_marker(TaxReportService().get_report(db, 2025))
