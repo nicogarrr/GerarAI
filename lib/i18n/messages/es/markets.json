@@ -12,9 +12,10 @@
             "futuro": "Futuros sobre índices USA y deuda del Tesoro de EE. UU., en puntos. Llegan con unos 10 minutos de retraso.",
             "accion": "Selección de valores del IBEX 35, del mercado continuo español y de las principales plazas europeas (París, Fráncfort, Ámsterdam, Londres, Milán, Helsinki, Estocolmo y Copenhague); no es un ranking por volumen. El retraso depende de la plaza según las estimaciones publicadas por Yahoo: unos 15 minutos en España, París, Xetra y Ámsterdam, y unos 20 minutos en Londres y Milán; en Helsinki, Estocolmo y Copenhague Yahoo publica dato inmediato y la hora de cada fila es la referencia. Consulta la hora de cada cotización, que es la referencia que manda: al abrir la sesión aún puede mostrarse el cierre anterior. Los valores de Londres cotizan en peniques (GBp); los de Estocolmo en coronas suecas y los de Copenhague en coronas danesas.",
             "materia": "Futuros de referencia en dólares (el gas TTF europeo, en euros; los agrícolas y el ganado, en centavos de dólar). Llegan con unos 10 minutos de retraso.",
-            "divisa": "Tipo de cambio entre divisas, sin retraso apreciable en sesión. La conversión de Cartera usa el tipo BCE de la fecha de cada saldo o posición, así que puede diferir si las fechas difieren: cada fila declara su fecha."
+            "divisa": "Tipo de cambio entre divisas. EUR/USD es la referencia diaria del BCE (Frankfurter · tipos BCE), la misma que se muestra en Mercados y cuya serie usa la conversión de Cartera; el resto de cruces llega de Yahoo sin retraso apreciable en sesión. Cada fila declara su fecha y su fuente."
         },
-        "fxPlain": "En lenguaje llano: EUR/USD 1,1734 USD significa que 1 euro vale 1,1734 dólares. La fecha y la hora junto a cada precio dicen de cuándo es el dato.",
+        "fxPlain": "En lenguaje llano: EUR/USD {rate} USD significa que 1 euro vale {rate} dólares. Es la referencia diaria del BCE del {date} (Frankfurter · tipos BCE), la misma cifra que se muestra en Mercados y cuya serie usa la conversión de Cartera.",
+        "fxPlainNoData": "En lenguaje llano: EUR/USD dice cuántos dólares vale 1 euro. La referencia diaria del BCE se mostrará aquí con su fecha cuando esté disponible; no se sustituye por una cifra de ejemplo.",
         "fxNext": "Siguiente paso: toca una pestaña para cambiar de grupo; no necesitas hacer nada más para consultar el precio.",
         "premarket": "premercado",
         "postmarket": "postmercado",
@@ -34,7 +35,7 @@
         "searchLabel": "Buscar en esta lista de mercados",
         "searchPlaceholder": "Buscar por nombre o símbolo…",
         "searchEmpty": "Sin resultados para «{query}» en esta lista.",
-        "footer": "Yahoo Finance. Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
+        "footer": "Yahoo Finance, salvo EUR/USD: referencia diaria del BCE (Frankfurter · tipos BCE). Hora del proveedor en Madrid. Un dato antiguo puede deberse al cierre del mercado o a un retraso de la fuente. El panel se actualiza cada minuto. No son datos oficiales de mercado ni sirven para operar con garantías.",
         "tableCaption": "Cotizaciones: {group}",
         "columns": {
             "instrument": "Instrumento",
@@ -430,7 +431,7 @@
             "taxes": "Fiscalidad"
         },
         "mixedAsOf": "Fechas distintas por indicador: del {earliest} al {latest}. Cada fila lleva la suya; no es una foto de un solo día.",
-        "fxConversion": "Con este tipo de referencia: 100 € = {eur100} $ · 100 $ = {usd100} €. Es la referencia diaria del BCE; el EUR/USD intradía de la pestaña Divisas puede diferir.",
+        "fxConversion": "Con este tipo de referencia: 100 € = {eur100} $ · 100 $ = {usd100} €. Es la referencia diaria del BCE: la misma cifra y fecha que el EUR/USD de la pestaña Divisas.",
         "officialMacroCounts": "{indicators} indicadores de {sources} fuentes oficiales",
         "officialMacroSourceCounts": "{count} indicadores"
     },

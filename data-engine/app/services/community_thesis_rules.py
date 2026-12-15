@@ -1,0 +1,87 @@
+"""Reglas puras de la comunidad de tesis (sin BD ni red, testeables solas).
+
+Visibilidad: ``private`` (solo autor), ``public`` (comunidad) y ``paid``
+(preparada: precio fijado por el autor, pero NO se cobra ni se concede
+acceso hasta que existan Stripe y revisión legal; el checkout responde
+``prepared_no_charge``). La adopción copia la tesis a la biblioteca del
+adoptante, así su Cerebro personal la recupera con el RAG de siempre.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+
+VISIBILITIES = ("private", "public", "paid")
+PAYWALL_PREPARED = "prepared_no_charge"
+MAX_PRICE_CENTS = 100_000  # 1.000 EUR: tope de cordura hasta que haya pagos reales.
+PER_TOLERANCE = 0.15  # 15 % de desviación antes de marcar el PER como erróneo.
+
+_PER_RE = re.compile(
+    r"\b(?:PER|P\s*/\s*E|price[- ]to[- ]earnings)\b[^0-9]{0,24}"
+    r"(\d+(?:[.,]\d+)?)\s*(?:x|veces)?",
+    re.IGNORECASE,
+)
+
+
+def validate_visibility_price(visibility: str, price_cents: int | None) -> tuple[str, int | None]:
+    """Normaliza visibilidad/precio o lanza ValueError con mensaje para el usuario."""
+    vis = (visibility or "").strip().lower()
+    if vis not in VISIBILITIES:
+        raise ValueError("La visibilidad debe ser privada, pública o de pago.")
+    if vis == "paid":
+        if price_cents is None or price_cents <= 0:
+            raise ValueError("Una tesis de pago necesita un precio mayor que cero.")
+        if price_cents > MAX_PRICE_CENTS:
+            raise ValueError("El precio supera el máximo permitido por ahora (1.000 €).")
+        return vis, int(price_cents)
+    return vis, None
+
+
+def can_read_full(visibility: str, *, is_owner: bool, has_entitlement: bool) -> bool:
+    """Texto completo: autor siempre; pública para la comunidad; de pago solo
+    con derecho concedido (hoy nadie lo obtiene pagando: no hay cobro)."""
+    if is_owner:
+        return True
+    if visibility == "public":
+        return True
+    if visibility == "paid":
+        return bool(has_entitlement)
+    return False
+
+
+def can_see_in_feed(visibility: str, *, is_owner: bool) -> bool:
+    """En el feed de comunidad van públicas y de pago (estas con resumen y
+    precio, sin texto); las privadas solo las ve su autor."""
+    return is_owner or visibility in ("public", "paid")
+
+
+def extract_per_claims(text: str) -> list[float]:
+    """PER afirmados en un fragmento (``PER de 12,5x``, ``P/E 18``...)."""
+    claims: list[float] = []
+    for match in _PER_RE.finditer(text or ""):
+        try:
+            value = float(match.group(1).replace(",", "."))
+        except ValueError:
+            continue
+        if 0 < value < 10_000:
+            claims.append(value)
+    return claims
+
+
+def per_correction_needed(claimed: float, actual: float | None) -> bool:
+    """True si el PER de la tesis se desvía del calculado más de la tolerancia.
+    Sin PER calculado no se corrige nada: nunca se inventa la cifra buena."""
+    if actual is None or actual <= 0 or claimed <= 0:
+        return False
+    return abs(claimed - actual) / actual > PER_TOLERANCE
+
+
+def correction_fingerprint(publication_id: int, kind: str, key: str) -> str:
+    """Clave idempotente: re-chequear no duplica la misma corrección."""
+    return hashlib.sha256(f"{publication_id}|{kind}|{key}".encode()).hexdigest()
+
+
+def excerpt(text: str, limit: int = 280) -> str:
+    clean = " ".join((text or "").split())
+    return clean if len(clean) <= limit else clean[: limit - 1].rstrip() + "…"
