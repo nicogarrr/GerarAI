@@ -24,8 +24,10 @@ describe('catalyst-events', () => {
             event({ type: 'dividend_ex', title: 'Ex-dividendo' }),
         ]);
         expect(out).toHaveLength(2);
-        expect(out[0].origin).toBe('cartera');
-        expect(out[0].detail).toBe('BPA estimado 1,50');
+        expect(out.find(row => row.type === 'earnings')).toMatchObject({
+            origin: 'cartera', detail: 'BPA estimado 1,50',
+        });
+        expect(out.filter(row => row.type === 'dividend_ex')).toHaveLength(1);
     });
 
     it('resumen: próximos 7 días, origen y qué requiere revisar', () => {
