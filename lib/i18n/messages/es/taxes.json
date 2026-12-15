@@ -219,6 +219,7 @@
     "checkFxMissing": "Faltan cambios para: {tickers}",
     "checkManualReview": "Revisión manual pendiente",
     "checkManualReviewIssues": "Requiere revisión ({count} puntos)",
+    "checkManualReviewNoCount": "Requiere revisión (ver detalle del ejercicio)",
     "checkInconsistentCash": "Caja inconsistente",
     "checkZeroCostBuys": "Compras sin coste registrado",
     "checkOverSell": "Ventas sin cobertura / coste desconocido",
