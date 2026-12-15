@@ -1032,6 +1032,15 @@ class MetricCalculationService:
                 ),
                 **tax_trace,
                 "nopat": str(nopat),
+                "nopat_basis": "operating_income * (1 - effective_tax_rate)",
+                "invested_capital_definition": (
+                    "total_debt + total_equity - cash_and_equivalents; la "
+                    "inclusión de arrendamientos sigue la composición de "
+                    "total_debt de la fuente (ESEF: borrowings + IFRS 16 "
+                    "cuando el emisor los etiqueta, ver esef_debt_coverage "
+                    "en el documento; sin desglose completo no hay "
+                    "total_debt y el ROIC estándar no se publica)"
+                ),
                 "invested_capital": str(invested_capital),
                 "invested_capital_basis": capital_basis,
                 "current_invested_capital": str(current_invested_capital),
@@ -2029,17 +2038,27 @@ class MetricCalculationService:
             "passed": result.value > threshold_value,
         }
 
+    def _is_esef_issuer(self, db: Session, company: Company) -> bool:
+        """True si algún hecho anual clave viene de la ingesta ESEF."""
+        for metric in ("total_assets", "revenue", "operating_income"):
+            if any(
+                fact.source_type == "ESEF"
+                for fact in self._facts_for_metric(db, company, metric)
+            ):
+                return True
+        return False
+
     def _wacc_esef_equity_only(
         self, db: Session, company: Company
     ) -> tuple[Decimal, dict] | None:
-        """WACC = coste de equity puro para emisores ESEF sin deuda desagregable.
+        """WACC = coste de equity puro para emisores ESEF sin WACC estándar.
 
         Aproximacion declarada (25/9, documentada en /metodologia):
         como el coste de la deuda tras impuestos es inferior al coste del
         equity, el WACC todo-equity es una COTA SUPERIOR del WACC real -
         umbral conservador AL ALZA para los checks roic/cfroi > wacc.
-        Solo se usa dentro de quality_moat_score_v2: el metric wacc
-        almacenado no se toca.
+        Solo se usa dentro de quality_moat_score_v2 cuando el check
+        estándar no es evaluable: el metric wacc almacenado no se toca.
         """
         rf_facts = self._facts_for_metric(db, company, "risk_free_rate")
         beta_facts = self._facts_for_metric(db, company, "beta")
@@ -2070,10 +2089,10 @@ class MetricCalculationService:
         trace = {
             "method": "wacc_esef_equity_only",
             "approximation": (
-                "sin deuda ESEF desagregable (IFRS la reparte y la metodologia "
-                "prohibe sumarla): WACC = coste de equity puro, cota superior "
-                "del WACC real - umbral conservador al alza; aproximacion "
-                "declarada 25/9, documentada en /metodologia"
+                "WACC aprox.: coste de equity puro como cota superior del "
+                "WACC real (umbral conservador al alza) porque el WACC "
+                "estándar no es evaluable para este emisor ESEF; "
+                "aproximación declarada, documentada en /metodologia"
             ),
             "cost_of_equity": str(cost_of_equity),
             "risk_free_rate": str(risk_free),
@@ -2087,14 +2106,18 @@ class MetricCalculationService:
     def _roic_approx_esef(
         self, db: Session, company: Company
     ) -> tuple[Decimal, dict] | None:
-        """ROIC aproximado para emisores ESEF sin desglose de deuda.
+        """ROIC aprox. para emisores ESEF sin capital invertido estándar.
 
-        Hueco IFRS honesto: borrowings current/noncurrent/lease van repartidos
-        y la metodologia prohibe sumarlos (ver ESEF_METRIC_MAP). Aproximacion
-        declarada (25/9, documentada en /metodologia): capital invertido
-        ~ total_assets - cash_and_equivalents. Como activos - caja >= deuda +
+        La deuda ESEF sí se suma cuando el filing trae los componentes
+        completos (borrowings + arrendamientos IFRS 16, ver
+        _derive_esef_metrics) y entonces manda el ROIC estándar
+        (NOPAT / deuda + patrimonio - caja). Este fallback solo entra
+        cuando ese capital no es coherente (sin total_debt o sin
+        patrimonio del mismo cierre): capital invertido aproximado como
+        total_assets - cash_and_equivalents. Como activos - caja >= deuda +
         equity - caja, el denominador se sobreestima y el ROIC queda
-        conservador A LA BAJA: nunca infla el check roic_gt_wacc.
+        conservador A LA BAJA: nunca infla el check roic_gt_wacc. La traza
+        lo etiqueta «ROIC aprox.» con el motivo, nunca como estándar.
         """
         assets = self._annual_facts_by_year(db, company, "total_assets")
         cash = self._annual_facts_by_year(db, company, "cash_and_equivalents")
@@ -2122,10 +2145,17 @@ class MetricCalculationService:
             return None
         trace = {
             "method": "roic_approx_esef_assets_menos_caja",
+            "label": "ROIC aprox.",
+            "approximation_reason": (
+                "sin total_debt/total_equity coherentes del mismo cierre "
+                "para el capital invertido estándar (deuda ESEF sin "
+                "componentes completos o patrimonio ausente; ver "
+                "esef_debt_coverage en el documento ESEF)"
+            ),
             "approximation": (
                 "capital invertido aproximado como total_assets - cash_and_equivalents "
                 "(>= deuda + equity - caja: ROIC conservador a la baja); "
-                "aproximacion declarada 25/9, documentada en /metodologia"
+                "aproximación declarada, documentada en /metodologia"
             ),
             "fiscal_year": year,
             **tax_trace,
@@ -2460,15 +2490,17 @@ class MetricCalculationService:
     ) -> MetricResult:
         checks, component_results = self._base_quality_checks(db, company, persist)
 
-        # Aproximaciones declaradas ESEF (25/9, documentadas en
-        # /metodologia): IFRS reparte la deuda (borrowings current/noncurrent/
-        # lease) y la metodologia prohibe sumarla, asi que el ROIC estandar y
-        # el WACC estandar no son calculables para emisores ESEF. Ambas
-        # aproximaciones son conservadoras CONTRA el check: WACC = coste de
-        # equity puro (cota superior del umbral) y capital invertido =
-        # activos - caja (cota superior del denominador, ROIC a la baja).
+        # Aproximaciones declaradas ESEF (documentadas en /metodologia),
+        # solo como fallback cuando el check estándar no es evaluable: la
+        # deuda ESEF se suma si el filing trae los componentes completos
+        # y entonces mandan ROIC/WACC estándar. Ambas aproximaciones son
+        # conservadoras CONTRA el check: WACC = coste de equity puro
+        # (cota superior del umbral) y capital invertido = activos - caja
+        # (cota superior del denominador, ROIC aprox. a la baja). El gate
+        # es la fuente ESEF de los hechos, no la divisa: un emisor ESEF en
+        # GBP/CHF/SEK también entra y uno en EUR sin hechos ESEF no.
         esef_wacc = None
-        if company.currency == "EUR":
+        if self._is_esef_issuer(db, company):
             esef_wacc = self._wacc_esef_equity_only(db, company)
             if esef_wacc is not None:
                 wacc_value, wacc_trace = esef_wacc
