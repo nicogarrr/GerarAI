@@ -112,3 +112,21 @@ def test_to_dict_sin_base_tambien_lleva_desglose():
     assert isinstance(out["score_components"], dict)
     assert out["confidence_blocks_present"] == ["price"]
     assert out["confidence_cap"] is None
+
+
+def test_to_dict_serializa_fechas_de_precio_y_tesis():
+    # La vista pinta «precio a {date}»: sin serializar, siempre salía
+    # «precio sin fecha de sesión declarada» aunque el motor la guardaba.
+    out = engine.build_recommendation(
+        _inputs(price_as_of="2026-12-12", thesis_as_of="2026-11-30")
+    ).to_dict()
+    assert out["price_as_of"] == "2026-12-12"
+    assert out["thesis_as_of"] == "2026-11-30"
+
+
+def test_to_dict_fechas_ausentes_son_null_explicito():
+    out = engine.build_recommendation(
+        engine.RecommendationInputs(ticker="ZZZ", price=10.0, price_as_of="")
+    ).to_dict()
+    assert out["price_as_of"] is None
+    assert out["thesis_as_of"] is None
