@@ -25,7 +25,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
@@ -45,6 +45,7 @@ from app.services.community_thesis_rules import (
     excerpt,
     extract_per_claim_excerpts,
     per_correction_needed,
+    validate_community_ticker,
     validate_visibility_price,
 )
 from app.services.knowledge_library_service import KnowledgeLibraryService, normalize_knowledge_ticker
@@ -306,9 +307,18 @@ def feed(db: Session, *, limit: int = 50,
                 & (CommunityThesisPublication.user_id == user_id),
             ),
         ))
+    # Búsqueda ambigua: «SAN» casa por subcadena con «santander» o
+    # «saneamiento» en cualquier título; la tesis cuyo ticker ES el
+    # término buscado va primero, no enterrada por fecha.
+    exact_ticker = (
+        case((func.upper(CommunityThesisPublication.ticker)
+              == needle.upper(), 0), else_=1)
+        if needle else CommunityThesisPublication.id.desc()
+    )
     rows = list(db.scalars(
         stmt
-        .order_by(CommunityThesisPublication.updated_at.desc(),
+        .order_by(exact_ticker,
+                  CommunityThesisPublication.updated_at.desc(),
                   CommunityThesisPublication.id.desc())
         .limit(max(1, min(limit, 100)))
         .execution_options(include_all_tenants=True)
@@ -393,9 +403,18 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
                    content: bytes, filename: str, content_type: str | None) -> dict[str, Any]:
     """Sube la tesis propia (cualquier formato de la biblioteca) y la publica."""
     tenant_id, user_id, username = _identity(db)
+    # Título de espacios y archivo vacío: antes el título quedaba en
+    # blanco en el feed y el archivo vacío reventaba dentro de la
+    # ingesta sin decir qué faltaba.
+    if len((title or "").strip()) < 2:
+        raise CommunityThesisError(
+            422, "Escribe un título para tu tesis (al menos 2 caracteres).")
+    if not content:
+        raise CommunityThesisError(422, "Elige el archivo de tu tesis.")
     try:
         vis, price = validate_visibility_price(visibility, price_cents)
-        normalized_ticker = normalize_knowledge_ticker(ticker)
+        normalized_ticker = validate_community_ticker(
+            normalize_knowledge_ticker(ticker))
     except ValueError as exc:
         raise CommunityThesisError(422, str(exc)) from exc
     _require_username(username, vis)
@@ -489,6 +508,8 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
     pub = _publication(db, publication_id)
     if not _is_owner(pub, tenant_id, user_id):
         raise CommunityThesisError(403, "Solo el autor puede publicar una nueva versión.")
+    if not content:
+        raise CommunityThesisError(422, "Elige el archivo de la nueva versión.")
     result = KnowledgeLibraryService().ingest_bytes(
         db, title=pub.title, document_type="own_thesis", author=username,
         language=language, ticker=pub.ticker, content=content,
