@@ -35,15 +35,21 @@ def valuation_summaries(
 @router.get("/fair-value")
 def fair_values(
     tickers: str = Query(..., description="CSV de tickers, máx. 60"),
+    live_missing: int = Query(
+        0, ge=0, le=12,
+        description="Derivar en vivo hasta N tickers sin valor persistido (cartera)",
+    ),
     db: Session = Depends(get_db),
 ) -> dict:
     """Valor justo único por ticker (tesis o motor), con su procedencia.
 
-    Por lotes no se recalcula el motor: se usa su última valoración persistida.
+    Por lotes se usa la última valoración persistida; con
+    ``live_missing`` (solo lo pide Cartera para las posiciones del
+    usuario) se derivan en vivo, etiquetadas, hasta N lecturas ausentes.
     """
     wanted = list(dict.fromkeys(t.strip().upper() for t in tickers.split(",") if t.strip()))[:60]
     companies = db.scalars(select(Company).where(Company.ticker.in_(wanted))).all()
-    readings = resolve_fair_values(db, companies)
+    readings = resolve_fair_values(db, companies, live_missing_limit=live_missing)
     return {
         "precedence": PRECEDENCE_TEXT,
         "items": {reading["ticker"]: reading for reading in readings.values()},
