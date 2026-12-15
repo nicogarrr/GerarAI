@@ -26,7 +26,7 @@ function CpiEffectsTableBlock({ table, ti = esT, formatValue }: {
         <div className="mt-4">
             <h3 className="text-base font-semibold text-gray-100">{ti(titleKey)}</h3>
             {table.status === 'unavailable' ? (
-                <p className="mt-1 text-xs text-amber-300">{ti('calendar.macro.cpiEffectsTableUnavailable')}</p>
+                <p className="mt-1 text-xs text-gray-400">{ti('calendar.macro.cpiEffectsTableUnavailable')}</p>
             ) : (
             <ul className="mt-2 divide-y divide-gray-800 rounded-xl border border-gray-800">
                 {CATEGORIES.map((category) => {
