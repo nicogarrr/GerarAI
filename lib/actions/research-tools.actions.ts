@@ -307,27 +307,42 @@ export type KnowledgeIndexTotals = {
   documents_fully_searchable?: number;
 };
 
-export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string } = {}) {
+const KNOWLEDGE_TYPE_FILTERS: Record<string, string> = {
+  letters: 'fund_letter',
+  books: 'book',
+  theses: 'own_thesis,third_party_thesis',
+};
+
+export async function getKnowledgeLibrary(options: { documentOffset?: number; principleOffset?: number; status?: string; q?: string; docType?: string; docLang?: string } = {}) {
   const documentOffset = Number.isSafeInteger(options.documentOffset) && options.documentOffset! >= 0 ? options.documentOffset! : 0;
   const principleOffset = Number.isSafeInteger(options.principleOffset) && options.principleOffset! >= 0 ? options.principleOffset! : 0;
   // Búsqueda por título/autor/ticker/texto de los fragmentos en el backend (por tenant y paginada);
   // la página normal sigue dando el total y los recuentos por colección.
   // Límite 20: la Biblioteca pagina de 20 en 20 (auditoría 5 §7).
   const q = (options.q ?? '').trim().slice(0, 200);
+  // Filtro tipo/idioma en servidor sobre toda la biblioteca (antes era
+  // local sobre la página de 20). Solo valores de la lista cerrada.
+  const documentType = KNOWLEDGE_TYPE_FILTERS[options.docType ?? ''];
+  const language = options.docLang === 'es' || options.docLang === 'en' ? options.docLang : undefined;
+  const filterParams = `${documentType ? `&document_type=${encodeURIComponent(documentType)}` : ''}${language ? `&language=${language}` : ''}`;
   const [collections, documentPage, principlesResult, jobs, search, thesisSyncFailed] = await Promise.all([
     researchRequest<KnowledgeCollection[]>('/api/knowledge/collections'),
-    researchRequest<{ items: KnowledgeDocument[]; total: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}`),
+    researchRequest<{ items: KnowledgeDocument[]; total: number; library_total?: number; collection_counts: Record<string, number>; index_totals?: KnowledgeIndexTotals | null; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/page?limit=${q ? 1 : 20}&offset=${q ? 0 : documentOffset}${filterParams}`),
     fetchPrinciplesPage({ principleOffset, status: options.status }),
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/jobs?limit=100'),
     q
-      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}`)
+      ? researchRequest<{ items: KnowledgeDocument[]; total: number; query: string; scope?: 'tenant' | 'shared' }>(`/api/knowledge/documents/search?q=${encodeURIComponent(q)}&limit=20&offset=${documentOffset}${filterParams}`)
       : Promise.resolve(null),
     // Sincronizaciones tesis -> Biblioteca fallidas (W-G7): si la llamada
     // falla, la pagina sigue sin el panel en vez de caer entera.
     researchRequest<KnowledgeProcessingJob[]>('/api/knowledge/thesis-sync/failed?limit=100').catch(() => null),
   ]);
   const principlePage = principlesResult.page;
-  return { collections, documents: search ? search.items : documentPage.items, documentTotal: documentPage.total,
+  // documentTotal = biblioteca entera (cifra principal); el total
+  // filtrado manda en la paginación cuando hay filtro sin búsqueda.
+  return { collections, documents: search ? search.items : documentPage.items,
+    documentTotal: documentPage.library_total ?? documentPage.total,
+    documentFilteredTotal: documentPage.total,
     documentSearch: search ? { query: q, total: search.total } : null,
     scope: search ? (search.scope ?? 'tenant') : (documentPage.scope ?? 'tenant'),
     collectionCounts: documentPage.collection_counts, indexTotals: documentPage.index_totals ?? null,
