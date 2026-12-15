@@ -643,6 +643,76 @@ def build_catalysts(
     return events
 
 
+def stored_earnings_events(
+    followed: dict[str, Any], desde: date, hasta: date
+) -> list[dict[str, Any]]:
+    """Resultados ya guardados (``earnings_dates``) como eventos del calendario.
+
+    El calendario de catalizadores solo cruzaba el NASDAQ en vivo (líneas US,
+    ventana corta): con NASDAQ degradado, o con resultados conocidos de
+    empresas no-US / de la watchlist sin ficha, la página quedaba vacía
+    aunque la fecha ya estuviera en BD y se viera en Resultados. La lectura
+    guardada (``followed_calendar``) ya aplica frescura, manual-gana y
+    dedupe por ticker; aquí solo se normaliza a la forma de evento, sin
+    inventar franja ni confirmación que la fuente no dé.
+    """
+    events: list[dict[str, Any]] = []
+    for day in followed.get("days") or []:
+        if not isinstance(day, dict):
+            continue
+        for row in day.get("events") or []:
+            if not isinstance(row, dict):
+                continue
+            ticker = str(row.get("ticker") or "").upper()
+            event_day = _parse_us_date(row.get("date"))
+            if not ticker or event_day is None or not desde <= event_day <= hasta:
+                continue
+            detail = []
+            if row.get("fiscal_label"):
+                detail.append(str(row["fiscal_label"]))
+            if row.get("session") == "pre_market":
+                detail.append("antes de la apertura")
+            elif row.get("session") == "after_market":
+                detail.append("tras el cierre")
+            if row.get("confirmed") is False:
+                detail.append("fecha estimada")
+            elif row.get("confirmed") is None:
+                detail.append("confirmación por publicar")
+            events.append({
+                "date": event_day.isoformat(),
+                "ticker": ticker,
+                "type": "earnings",
+                "title": "Resultados trimestrales",
+                "detail": ", ".join(detail) or None,
+                "source": str(row.get("source") or "Fecha de resultados guardada"),
+                "origin": row.get("origin") if row.get("origin") in ("cartera", "watchlist") else "watchlist",
+            })
+    return events
+
+
+def merge_stored_earnings(
+    events: list[dict[str, Any]], stored: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Añade los resultados guardados sin duplicar los que ya trae NASDAQ.
+
+    Mismo ticker y día = mismo resultado: gana la fila en vivo (trae BPA
+    estimado y franja del día). Una fecha guardada distinta sí entra: es la
+    próxima fecha conocida de esa empresa, no un duplicado.
+    """
+    seen = {
+        (str(e.get("ticker") or "").upper(), str(e.get("date") or ""))
+        for e in events if e.get("type") == "earnings"
+    }
+    merged = list(events)
+    for event in stored:
+        key = (str(event.get("ticker") or "").upper(), str(event.get("date") or ""))
+        if key not in seen:
+            seen.add(key)
+            merged.append(event)
+    merged.sort(key=lambda e: (e["date"], _TYPE_ORDER[e["type"]], e["ticker"]))
+    return merged
+
+
 def pending_actions(db: Session, desde: date, hasta: date) -> list[dict[str, Any]]:
     """Acciones corporativas no aplicadas con fecha efectiva en el rango."""
     rows = db.execute(
