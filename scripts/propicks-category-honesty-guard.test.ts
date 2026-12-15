@@ -1,10 +1,10 @@
 /**
- * Guard F184: una categoría del pick sin datos para todo el universo cae a
- * 50 neutral (flag `*_neutral_sin_datos` en facts) y NO puede pintarse como
- * un score real: la tarjeta muestra «n/d*» con nota al pie, y los textos de
- * /propicks declaran que en v1 discriminan 4 categorías mientras valoración
- * y momentum entran neutras. Antes: el intro prometía «6 categorías (…,
- * momentum, …)», la caja decía «✗ … aún no (v1)» y cada tarjeta pintaba
+ * Guard F184: una categoría del pick sin datos (flag `*_neutral_sin_datos`
+ * en facts) NO puede pintarse como un score real: la tarjeta muestra «n/d*»
+ * con nota al pie. Criterio único de datos ausentes: la categoría ausente
+ * queda fuera del score general y los pesos se renormalizan (nunca entra
+ * como 50 neutro, en contradicción con el embudo backend). Antes: el intro
+ * prometía «6 categorías (…, momentum, …)» y cada tarjeta pintaba
  * «Valor 50 / Momentum 50» como si fueran scores reales.
  * Ejecución: node --experimental-strip-types --test scripts/propicks-category-honesty-guard.test.ts
  */
@@ -43,12 +43,13 @@ void test('las tarjetas pintan n/d con nota al pie y los textos declaran las neu
     assert.match(cards, /categoryDisplay\(pick, key\)/);
     assert.match(cards, /display\.kind === 'neutral'/);
     assert.match(cards, /n\/d\*/);
-    assert.match(cards, /entra neutral \(50\) y no discrimina/);
+    assert.match(cards, /queda fuera del score \(pesos renormalizados sobre el resto\) y no discrimina/);
     assert.ok(!cards.includes('Sobre ProPicks IA'), 'el bloque informativo se eliminó');
     assert.ok(!cards.includes('aún no (v1)'), 'la caja ya no contradice el mecanismo real');
 
     const page: string = (readFileSync(new URL('../app/(root)/propicks/page.tsx', import.meta.url), 'utf8') + ES_PROPICKS_JSON);
-    assert.match(page, /entran como 50 neutro en el score general/);
+    assert.match(page, /queda fuera del score general: los pesos se renormalizan/);
+    assert.ok(!page.includes('entran como 50 neutro en el score'), 'el 50 neutro ya no puntúa en ningún score');
     assert.ok(!/6 categorías\s*\n?\s*\(valor/.test(page), 'el intro ya no promete 6 categorías con valor y momentum');
 });
 
@@ -59,7 +60,12 @@ void test('la causalidad es la real: valoración <- CFROI/WACC, momentum <- prec
     const page: string = (readFileSync(new URL('../app/(root)/propicks/page.tsx', import.meta.url), 'utf8') + ES_PROPICKS_JSON);
     const cards: string = (readFileSync(new URL('../components/proPicks/EnhancedProPicksContent.tsx', import.meta.url), 'utf8') + ES_PROPICKS_JSON);
     for (const [name, text] of [['intro', page]] as const) {
-        assert.match(text, /la\s+valoración necesita CFROI y WACC/, `${name}: la valoración neutral debe atribuirse a CFROI/WACC`);
+        // La categoría de tarjeta es el spread CFROI-WACC (calidad), no
+        // valoración por precio: el copy no puede seguir llamándola así.
+        assert.match(text, /«Spread CFROI-WACC» de la tarjeta necesita CFROI y WACC/, `${name}: el spread debe atribuirse a CFROI/WACC`);
+        assert.match(text, /no si la acción está barata/, `${name}: el spread no es valoración`);
+        assert.match(text, /Sesgo declarado: la valoración .* y el momentum no pesan en ese ranking/, `${name}: sesgo calidad-cara declarado en UI`);
+        assert.match(text, /una empresa de calidad cara puede liderarlo/, `${name}: consecuencia del sesgo en llano`);
     }
     // Construcción prohibida: «sin series de precios ... entran neutras»
     // atribuyendo la neutralidad de AMBAS categorías solo a precios.
