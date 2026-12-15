@@ -15,7 +15,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import redact_secrets
 from app.core.local_date import local_today
 from app.models import Company, MarketPrice, Position, ValuationModel, ValuationOutput
-from app.services.decision_valuation_units import listed_basis, positive_value, value_currency as verified_value_currency
+from app.services.decision_valuation_units import listed_basis, positive_value
+from app.services.decision_valuation_units import value_currency as verified_value_currency
 from app.services.price_units import listing_price, price_in_currency
 from app.services.split_adjustment import split_after_price, split_events_by_company
 from app.valuation.call_cache import valuation_call_cache
@@ -51,8 +52,8 @@ from app.valuation.point_in_time import (
     resolve_as_of,
 )
 from app.valuation.pre_revenue_track_record import pre_revenue_track_record
-from app.valuation.scenario_model import build_reconciliation
 from app.valuation.sbc_note import SBC_HISTORY_METRICS, sbc_adjustment
+from app.valuation.scenario_model import build_reconciliation
 from app.valuation.track_record import dcf_track_record
 
 
