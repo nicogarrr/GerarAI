@@ -189,6 +189,8 @@
     "confidence": "Confidence in this answer: {percent}",
     "risks": "Risks in this answer",
     "suggestedActions": "Suggested actions",
+    "toolTrace": "Tools used",
+    "toolTraceResult": "Result",
     "noDirectAction": "No direct action in the panel",
     "libraryTickerLabel": "Filter by company (ticker)",
     "libraryTickerPlaceholder": "e.g. SAN.MC (empty = whole library)",
