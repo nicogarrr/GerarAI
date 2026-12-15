@@ -120,12 +120,14 @@ export function ThesisCommunityCard({
       const saved = result.data;
       setItems((prev) => {
         const rest = prev.filter((item) => item.id !== saved.id && !item.mine);
-        // La respuesta de edición no agrega las reacciones. No reemplazar
-        // las ya conocidas por sus valores por defecto ni heredarlas en otro id.
+        // Los motores anteriores devolvían siempre 0 al editar. Solo sustituir
+        // el recuento conocido por uno verificado, incluido un cero real.
         const current = editing ? prev.find((item) => item.mine && item.id === saved.id) : null;
+        const verified = saved.like_count_verified === true
+          && Number.isSafeInteger(saved.like_count) && (saved.like_count ?? -1) >= 0;
         return [...rest, current ? {
           ...saved,
-          like_count: current.like_count ?? saved.like_count,
+          like_count: verified ? saved.like_count : current.like_count,
           my_like: current.my_like ?? saved.my_like,
         } : saved];
       });

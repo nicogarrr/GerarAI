@@ -423,9 +423,16 @@ def edit_comment(db: Session, ticker: str, body: object) -> dict:
             "El plazo de 10 minutos para editar ha terminado.",
             "The 10-minute editing window has closed.",
         ))
+    # La edición no borra reacciones. Cuenta solo las de este comentario
+    # y distingue un cero real del valor por defecto de clientes anteriores.
+    count = db.scalar(
+        select(func.count(ThesisCommentLike.id))
+        .where(ThesisCommentLike.comment_id == row.id)
+        .execution_options(include_all_tenants=True)
+    ) or 0
     row.body, row.edited_at = text, _now()
     db.commit()
-    return _item(row, mine=True)
+    return {**_item(row, mine=True), "like_count": int(count), "like_count_verified": True}
 
 
 def delete_comment(db: Session, ticker: str) -> dict:

@@ -362,4 +362,25 @@ describe('Recuperación sin repetir escrituras', () => {
     expect(screen.getByTestId('thesis-comment-own-likes')).toHaveTextContent('7');
     expect(screen.queryByTestId('thesis-comment-like-2')).toBeNull();
   });
+
+  it.each([
+    { count: 9, expected: 9 },
+    { count: 3, expected: 3 },
+    { count: 0, expected: 0 },
+    { count: -1, expected: 7 },
+    { count: undefined, expected: 7 },
+  ])('al editar acepta solo recuentos confirmados del motor: $count → $expected', async ({ count, expected }) => {
+    const mine = { ...comments.comments[1], like_count: 7 };
+    actions.editThesisComment.mockResolvedValueOnce({
+      ok: true, data: { ...mine, body: 'Actualizado', like_count: count, like_count_verified: true },
+    });
+    renderCard({ comments: { ...comments, comments: [mine] } });
+    fireEvent.click(screen.getByTestId('thesis-comment-edit'));
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Actualizado' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-2')).toHaveTextContent('Actualizado'));
+    if (expected) expect(screen.getByTestId('thesis-comment-own-likes')).toHaveTextContent(String(expected));
+    else expect(screen.queryByTestId('thesis-comment-own-likes')).toBeNull();
+    expect(screen.queryByTestId('thesis-comment-like-2')).toBeNull();
+  });
 });
