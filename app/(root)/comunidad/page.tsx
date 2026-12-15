@@ -38,6 +38,7 @@ export const dynamic = 'force-dynamic';
  */
 
 const MAX_FOLLOWED = 50;
+const MAX_FOLLOWED_RECENT = 10; // Mismo límite que HUB_FOLLOWED_RECENT en el motor.
 
 // Vacio o no disponible en Comunidad: una fila compacta, no una tarjeta
 // grande. Lo vacio no puede empujar lo util (descubrir, alertas) fuera de
@@ -69,8 +70,12 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
   const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
   ]);
-  const followedTickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
-    .filter((symbol) => looksLikeTicker(symbol));
+  // Si el motor no responde, items puede ser la última copia conocida.
+  // No usarla para afirmar que una empresa se sigue hoy (o que no se sigue).
+  const followedSymbols = new Set(watchlist.unavailable ? [] : watchlist.items
+    .map(item => item.symbol.trim().toUpperCase())
+    .filter(symbol => looksLikeTicker(symbol)));
+  const followedTickers = [...followedSymbols];
   const tickers = followedTickers.slice(0, MAX_FOLLOWED);
   const hub = await getCommunityHub(tickers);
   const publicUsername = username && validateUsername(username).ok ? username : null;
@@ -100,8 +105,15 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     activity !== null && activity.posts_30d > 0 && !alertedTickers.has(ticker)).length : 0;
   const recent = hub.ok ? hub.data.recent : [];
   const active = hub.ok ? hub.data.active : [];
-  const discoverRecent = recent.filter((post) => !tickers.includes(post.ticker)).slice(0, 6);
-  const followedRecent = hub.ok ? (hub.data.followed_recent ?? []) : [];
+  const discoverRecent = recent.filter(post => !followedSymbols.has(post.ticker)).slice(0, 6);
+  // Solo el agregado tiene tope de 50 símbolos. Si un comentario de la
+  // empresa 51 aparece en el listado global, sigue siendo de una seguida.
+  // Ambas listas vienen por id descendente y pueden solaparse.
+  const relevant = [...recent, ...(hub.ok ? hub.data.followed_recent ?? [] : [])]
+    .filter(post => followedSymbols.has(post.ticker));
+  const followedRecent = [...new Map(relevant.map(post => [post.id, post])).values()]
+    .sort((a, b) => b.id - a.id)
+    .slice(0, MAX_FOLLOWED_RECENT);
 
   // Con 50 seguidas, 50 tarjetas casi idénticas («Sin comentarios
   // todavía») enterraban el resto del hub: a la vista van las que tienen
@@ -127,7 +139,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         .catch(() => [] as string[])
     : [];
   const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
-    const hasAlert = alertedTickers.has(ticker);
+    const hasAlert = alerts.ok ? alertedTickers.has(ticker) : null;
     return (
       <li key={ticker} className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <Link
@@ -159,18 +171,20 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           )}
         </Link>
         <span className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-          <Link
-            className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"
-            href="/alerts"
-            prefetch={false}
-          >
-            {hasAlert
-              ? <Bell aria-hidden className="size-4 shrink-0" />
-              : <BellOff aria-hidden className="size-4 shrink-0" />}
-            {hasAlert
-              ? t('research.forum.hubHasAlert')
-              : t('research.forum.hubNoAlert')}
-          </Link>
+          {hasAlert !== null && (
+            <Link
+              className="inline-flex min-h-11 items-center gap-1.5 text-teal-300 hover:text-teal-200"
+              href="/alerts"
+              prefetch={false}
+            >
+              {hasAlert
+                ? <Bell aria-hidden className="size-4 shrink-0" />
+                : <BellOff aria-hidden className="size-4 shrink-0" />}
+              {hasAlert
+                ? t('research.forum.hubHasAlert')
+                : t('research.forum.hubNoAlert')}
+            </Link>
+          )}
           <Link
             className="inline-flex min-h-11 items-center text-gray-300 hover:text-teal-200"
             href={`/research/${encodeURIComponent(ticker)}`}
@@ -230,7 +244,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
 
       <ThesisSocialInbox overview={socialOverview} />
 
-      {!noActivityAnywhere && (
+      {(!hub.ok || active.length > 0 || discoverRecent.length > 0) && (
       <section aria-labelledby="community-discover-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-gray-100" id="community-discover-title">
@@ -249,12 +263,6 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           <div className={COLLAPSED_ROW} data-testid="community-discover-unavailable-collapsed">
             <p className="min-w-0 flex-1 text-sm text-gray-400" role="status">
               {t('research.forum.hubActivityUnavailable')}
-            </p>
-          </div>
-        ) : active.length === 0 && discoverRecent.length === 0 ? (
-          <div className={COLLAPSED_ROW} data-testid="community-discover-empty-collapsed">
-            <p className="min-w-0 flex-1 text-sm text-gray-400">
-              {t('research.forum.hubDiscoverEmpty')}
             </p>
           </div>
         ) : (
@@ -291,7 +299,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             {discoverRecent.length > 0 && (
               <>
                 <h3 className="mt-5 text-base font-semibold text-gray-100">
-                  {t('research.forum.hubRecentTitle')}
+                  {t(watchlist.unavailable ? 'research.forum.latest' : 'research.forum.hubRecentTitle')}
                 </h3>
                 <ul className="mt-3 flex flex-col gap-3">
                   {discoverRecent.map((post) => (
@@ -499,7 +507,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             {followedRest.length > 0 && (
               <details className="mt-3">
                 <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
-                  {t('research.forum.hubShowRest', { count: fmt.formatNumber(followedRest.length) })}
+                  {hub.ok && followedRest.every(({ activity }) => activity === null)
+                    ? t('research.forum.hubShowRest', { count: fmt.formatNumber(followedRest.length) })
+                    : t('research.forum.hubQuietFollowedTitle') + ' (' + fmt.formatNumber(followedRest.length) + ')'}
                 </summary>
                 <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                   {followedRest.map(followedCard)}
@@ -510,7 +520,8 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         )}
       </section>
 
-      {tickers.length > 0 && hub.ok && !noActivityAnywhere && (
+      {tickers.length > 0 && hub.ok && !noActivityAnywhere &&
+        (followedRecent.length > 0 || (followedTickers.length === tickers.length && followedByTicker.size === 0)) && (
         <section aria-labelledby="community-followed-recent-title">
           <h2 className="text-base font-semibold text-gray-100" id="community-followed-recent-title">
             {t('research.forum.hubFollowedRecentTitle')}
