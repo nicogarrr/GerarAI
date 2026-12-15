@@ -33,7 +33,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 function pct(v: number | null, formatPercent: Formatters['formatPercent']): string {
-    if (v === null || v === undefined || !Number.isFinite(v)) return '—';
+    // Retorno de una posición larga (o de SPY) por debajo de -100 % es
+    // imposible: es error de datos, no un extremo que publicar.
+    if (v === null || v === undefined || !Number.isFinite(v) || v < -1) return '—';
     return formatPercent(v, { digits: 1, signDisplay: 'always' });
 }
 
@@ -47,7 +49,8 @@ function PctWithSpy({ value, valueUsd, spy, currency }: {
 }) {
     const t = useT();
     const { formatPercent } = useFormat();
-    const finite = (v: number | null | undefined) => (v !== null && v !== undefined && Number.isFinite(v) ? v : null);
+    const finite = (v: number | null | undefined) =>
+        (v !== null && v !== undefined && Number.isFinite(v) && v >= -1 ? v : null);
     const localValue = finite(value);
     const usdValue = finite(valueUsd);
     const spyValue = finite(spy);
@@ -82,7 +85,7 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
     return (
         <tr className="border-b border-gray-800/80 text-sm text-gray-300 transition-colors hover:bg-surface-2/40">
             <th scope="row" className="py-2 pr-3 text-left font-medium text-gray-100">
-                {pick.ticker}
+                {pick.ticker.trim().toUpperCase()}
                 <span className="block max-w-[10rem] truncate text-xs font-normal text-gray-500">{pick.name}</span>
             </th>
             <td className="py-2 pr-3 text-left tabular-nums">
@@ -150,17 +153,37 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
     // declarado, sin cifras que no cuadran.
     const count = (v: number | undefined) => v === undefined || (Number.isInteger(v) && v >= 0);
     const shareOk = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0 && v <= 1);
-    const medianOk = (v: number | null | undefined) => v === null || v === undefined || Number.isFinite(v);
+    // Mediana de retorno (bruta, SPY o neta de costes supuestos) por
+    // debajo de -100 % es imposible en posiciones largas.
+    const medianOk = (v: number | null | undefined) =>
+        v === null || v === undefined || (Number.isFinite(v) && v >= -1);
+    const excessMedianOk = (v: number | null | undefined) =>
+        v === null || v === undefined || Number.isFinite(v);
     const summaryOk = (x: typeof s) =>
         count(x.picks_total) && count(x.picks_matured_90d) && count(x.picks_measured_90d) &&
         count(x.picks_missing_outcome_90d) && count(x.picks_missing_fx_90d) &&
         count(x.picks_stale_entry_90d) && count(x.distinct_tickers_measured_90d) &&
+        count(x.cohorts_matured_90d) && count(x.cohorts_measured_90d) &&
+        (x.min_cohorts_for_claim === undefined ||
+            (Number.isInteger(x.min_cohorts_for_claim) && x.min_cohorts_for_claim > 0)) &&
         x.picks_measured_90d <= x.picks_matured_90d && x.picks_matured_90d <= x.picks_total &&
+        // Cada maduro está en exactamente un cajón: medido, sin FX, precio
+        // de entrada viejo o sin resultado. Si la suma no es el total de
+        // maduros, los denominadores del panel no cuadran entre sí.
+        x.picks_measured_90d + x.picks_missing_outcome_90d +
+            (x.picks_missing_fx_90d ?? 0) + (x.picks_stale_entry_90d ?? 0) === x.picks_matured_90d &&
+        (x.cohorts_measured_90d ?? 0) <= (x.cohorts_matured_90d ?? 0) &&
+        (x.cohorts_measured_90d ?? 0) <= x.picks_measured_90d &&
         x.distinct_tickers_measured_90d <= x.picks_measured_90d &&
+        // Sin medidos no hay mediana ni tasas que publicar; con medidos,
+        // la mediana y las tasas existen (el motor las calcula juntas).
+        (x.picks_measured_90d === 0
+            ? x.median_pct_90d === null && x.share_beating_spy_90d === null && x.share_negative_90d === null
+            : x.median_pct_90d !== null && x.share_beating_spy_90d !== null && x.share_negative_90d !== null) &&
         shareOk(x.share_beating_spy_90d) && shareOk(x.share_negative_90d) &&
         medianOk(x.median_pct_90d) && medianOk(x.median_spy_pct_90d) &&
-        medianOk(x.median_excess_vs_spy_90d) && medianOk(x.median_pct_90d_net_est) &&
-        medianOk(x.median_excess_vs_spy_90d_net_est);
+        excessMedianOk(x.median_excess_vs_spy_90d) && medianOk(x.median_pct_90d_net_est) &&
+        excessMedianOk(x.median_excess_vs_spy_90d_net_est);
     if (!summaryOk(s)) {
         return (
             <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-4 text-sm leading-6 text-gray-300">
@@ -171,6 +194,31 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
     }
     const fxComparable = data.benchmark?.fx_applied === true;
     const top = data.summary_90d_top20;
+    // Costes supuestos imposibles (bps negativos o >= 100 %) no se
+    // publican: sin modelo de costes coherente no hay cifra neta.
+    const bpsOk = (v: number | undefined) => v === undefined || (Number.isFinite(v) && v >= 0 && v < 10_000);
+    const costModel = data.cost_model &&
+        typeof data.cost_model.version === 'string' && data.cost_model.version.trim().length > 0 &&
+        bpsOk(data.cost_model.round_trip_bps_usd) &&
+        bpsOk(data.cost_model.round_trip_bps_non_usd_incl_fx) &&
+        bpsOk(data.cost_model.round_trip_bps_benchmark)
+        ? data.cost_model
+        : null;
+    // Cohortes: una por mes y con conteos que cuadran (pasaron dentro del
+    // universo; viejos/no-USD dentro de los que pasaron). Una cohorte
+    // imposible se omite, no arrastra cifras que no cuadran al panel.
+    const cohortByMonth = new Map<string, NonNullable<TrackRecordResponse['cohorts']>[number]>();
+    for (const c of Array.isArray(data.cohorts) ? data.cohorts : []) {
+        const month = typeof c?.month === 'string' ? c.month.trim() : '';
+        if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || cohortByMonth.has(month)) continue;
+        const counts = [c.universe_size, c.passed_count, c.entry_price_stale_gt_7d, c.non_usd_picks];
+        if (!counts.every((v) => Number.isInteger(v) && v >= 0)) continue;
+        if (c.passed_count > c.universe_size) continue;
+        if (c.entry_price_stale_gt_7d > c.passed_count || c.non_usd_picks > c.passed_count) continue;
+        if (typeof c.funnel_version !== 'string' || !c.funnel_version.trim()) continue;
+        cohortByMonth.set(month, c);
+    }
+    const cohorts = [...cohortByMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
     const num = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
     const pctFmt = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 1, signDisplay: 'always' }));
     const share = (v: number | null) => (v === null ? '—' : formatPercent(v, { digits: 0 }));
@@ -209,20 +257,20 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
                             excess: pctFmt(top.median_excess_vs_spy_90d), n: num(top.picks_measured_90d),
                         })}</p>
                     )}
-                    {data.cost_model && (
+                    {costModel && s.median_pct_90d_net_est !== null && (
                         <p className="mt-1">{t('propicks.trackRecord.proofNet', {
-                            version: data.cost_model.version, net: pctFmt(s.median_pct_90d_net_est),
+                            version: costModel.version.trim(), net: pctFmt(s.median_pct_90d_net_est),
                             excessNet: pctFmt(s.median_excess_vs_spy_90d_net_est),
-                            bpsUsd: num(data.cost_model.round_trip_bps_usd ?? 0),
-                            bpsNonUsd: num(data.cost_model.round_trip_bps_non_usd_incl_fx ?? 0),
-                            bpsSpy: num(data.cost_model.round_trip_bps_benchmark ?? 0),
+                            bpsUsd: num(costModel.round_trip_bps_usd ?? 0),
+                            bpsNonUsd: num(costModel.round_trip_bps_non_usd_incl_fx ?? 0),
+                            bpsSpy: num(costModel.round_trip_bps_benchmark ?? 0),
                         })}</p>
                     )}
                 </>
             )}
-            {data.cohorts && data.cohorts.length > 0 && (
+            {cohorts.length > 0 && (
                 <ul className="mt-2 list-disc space-y-0.5 pl-5">
-                    {[...new Map(data.cohorts.map((c) => [c.month, c])).values()].map((c) => (
+                    {cohorts.map((c) => (
                         <li key={c.month}>{t('propicks.trackRecord.proofCohort', {
                             month: c.month, passed: num(c.passed_count), universe: num(c.universe_size),
                             version: c.funnel_version, stale: num(c.entry_price_stale_gt_7d), nonUsd: num(c.non_usd_picks),
@@ -273,10 +321,26 @@ export default function TrackRecordView() {
                     seen.add(key);
                     return true;
                 });
+                const avisos = Array.isArray(result.avisos_pit)
+                    ? [...new Map(result.avisos_pit
+                        .map((aviso) => (typeof aviso === 'string' ? aviso.trim().replace(/\s+/g, ' ') : ''))
+                        .filter(Boolean)
+                        .map((aviso) => [aviso.toLowerCase(), aviso] as const)).values()]
+                    : result.avisos_pit;
                 setData({
                     ...result,
                     picks,
-                    avisos_pit: result.avisos_pit ? [...new Set(result.avisos_pit)] : result.avisos_pit,
+                    // Conteos imposibles no mandan en la vista: snapshots
+                    // negativo/no entero se lee 0 y el horizonte cae al
+                    // de 90 días del motor, nunca «A NaN días».
+                    snapshots_count: Number.isInteger(result.snapshots_count) && result.snapshots_count >= 0
+                        ? result.snapshots_count
+                        : 0,
+                    horizon_days: Number.isInteger(result.horizon_days) && result.horizon_days > 0
+                        ? result.horizon_days
+                        : 90,
+                    history_label: typeof result.history_label === 'string' ? result.history_label.trim() : '',
+                    avisos_pit: avisos,
                 });
             }
         } catch {
@@ -294,8 +358,14 @@ export default function TrackRecordView() {
 
     // Toda la columna «A 90 dias» pendiente: no hay ningun dato que mostrar
     // en ella (vivo A12: 717 filas con «— SPY — pendiente (28 feb 2027)»).
-    const allHorizonPending = (data?.picks.length ?? 0) > 0 && data!.picks.every((pick) => pick.pct_90d === null);
-    const horizonDate = data?.picks.find((pick) => pick.horizon_date)?.horizon_date ?? null;
+    const allHorizonPending = (data?.picks.length ?? 0) > 0 &&
+        data!.picks.every((pick) => pick.pct_90d === null || pick.pct_90d === undefined || !Number.isFinite(pick.pct_90d));
+    // La primera fecha en que la columna tendrá datos es la más temprana
+    // válida, no la de la primera fila (la tabla va de reciente a antiguo).
+    const horizonDate = (data?.picks ?? [])
+        .map((pick) => pick.horizon_date)
+        .filter((date): date is string => typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date))
+        .sort()[0] ?? null;
 
     return (
         <Card className="p-4">
@@ -304,7 +374,7 @@ export default function TrackRecordView() {
                     <h4 className="flex items-center gap-2 text-base font-bold text-gray-100">
                         <History aria-hidden="true" className="h-4 w-4 text-teal-400" />
                         {t('propicks.trackRecord.title')}
-                        {data && data.snapshots_count > 0 && (
+                        {data && data.snapshots_count > 0 && data.history_label && (
                             <span className="text-sm font-normal text-gray-400">· {data.history_label}</span>
                         )}
                         <InfoTip label={t('propicks.trackRecord.title')}>
@@ -336,6 +406,17 @@ export default function TrackRecordView() {
             )}
 
             {data && !error && (data.snapshots_count > 0 || data.picks.length > 0) && <ProofPanel data={data} />}
+
+            {data && !error && data.summary_90d &&
+                Number.isInteger(data.summary_90d.picks_total) &&
+                data.summary_90d.picks_total !== data.picks.length && (
+                <p className="mt-2 text-sm text-gray-400" data-testid="track-record-counts">
+                    {t('propicks.trackRecord.proofTableCount', {
+                        shown: formatNumber(data.picks.length, { maximumFractionDigits: 0 }),
+                        total: formatNumber(data.summary_90d.picks_total, { maximumFractionDigits: 0 }),
+                    })}
+                </p>
+            )}
 
             {allHorizonPending && horizonDate && (
                 <p className="mt-4 text-sm text-gray-400">
@@ -369,7 +450,7 @@ export default function TrackRecordView() {
                         </thead>
                         <tbody>
                             {data.picks.map((pick) => (
-                                <PickRow key={`${pick.ticker}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
+                                <PickRow key={`${pick.ticker.trim().toUpperCase()}-${pick.entry_month}`} pick={pick} showHorizon={!allHorizonPending} />
                             ))}
                         </tbody>
                     </table>
