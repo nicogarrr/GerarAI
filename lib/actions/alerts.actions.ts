@@ -408,6 +408,8 @@ export interface TriggeredAlertDelivery {
     createdAt: string;
     /** Copias del mismo hecho plegadas en este representante (triaje backend). */
     groupedCount?: number;
+    /** Peso (%) en tus posiciones; ausente si el valor no está en cartera. */
+    portfolioWeightPct?: number;
 }
 
 type ResearchAlertRow = {
@@ -424,6 +426,7 @@ type ResearchAlertRow = {
         digest_items?: unknown;
         anomaly?: unknown;
         grouped_count?: unknown;
+        portfolio_weight_pct?: unknown;
         severity_original?: unknown;
         impact_direction?: unknown;
         source_name?: unknown;
@@ -489,6 +492,9 @@ function toTriggeredAlert(row: ResearchAlertRow): TriggeredAlertDelivery {
         digest: row.alert_type === 'daily_digest' ? parseDailyDigest(row.metadata) : null,
         anomaly: parseAnomaly(row.metadata?.anomaly),
         groupedCount: typeof row.metadata?.grouped_count === 'number' && row.metadata.grouped_count > 0 ? row.metadata.grouped_count : undefined,
+        portfolioWeightPct: typeof row.metadata?.portfolio_weight_pct === 'number'
+            && Number.isFinite(row.metadata.portfolio_weight_pct) && row.metadata.portfolio_weight_pct > 0
+            ? row.metadata.portfolio_weight_pct : undefined,
         createdAt: row.created_at,
     };
 }
