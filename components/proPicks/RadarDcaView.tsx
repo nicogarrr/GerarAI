@@ -15,6 +15,7 @@ import { etiquetaSector, hasSectorIndustry } from '@/lib/labels';
 import {
     getRadarDcaOpportunities,
     type RadarDcaOpportunity,
+    type RadarDcaQualitySummary,
     type RadarDcaResult,
 } from '@/lib/actions/propicks-radar-dca.actions';
 
@@ -186,6 +187,12 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                     <LevelBadge item={item} />
                 </div>
                 <StatusLine item={item} pricedSignal={pricedSignal} />
+                {(item.extreme_drawdown === true
+                    || [item.drawdown, item.sma_gap].some((value) => typeof value === 'number' && Number.isFinite(value) && value >= 0.80)) && (
+                    <p role="note" data-testid="radar-dca-extreme" className="rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm leading-6 text-red-100">
+                        {t('propicks.radarDca.extremeDrawdown')}
+                    </p>
+                )}
                 <div className="text-sm tabular-nums text-gray-300">
                     {price && pricedSignal
                         ? t('propicks.radarDca.closeAndSignal', { price, date: priceDay })
@@ -199,7 +206,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                 </div>
                 {(drawdown != null || smaGap != null
                     || margin
-                    || (mode !== 'principiante' && !dubiousExtreme && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0)) && (
+                    || (mode !== 'principiante' && !dubiousExtreme && item.extreme_drawdown !== true && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
                         {drawdown != null && (
                             <span>{t('propicks.radarDca.drawdown', { value: formatPct(drawdown, locale) })}</span>
@@ -214,7 +221,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                                 ? t('propicks.radarDca.margin', { value: margin })
                                 : t('propicks.radarDca.marginFrom', { value: margin, date: valuationDay })}</span>
                         )}
-                        {mode !== 'principiante' && !dubiousExtreme && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0 && (
+                        {mode !== 'principiante' && !dubiousExtreme && item.extreme_drawdown !== true && item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0 && (
                             <span className="font-medium text-teal-300">
                                 {t('propicks.radarDca.suggested', {
                                     amount: dcaPrice(item.suggested_amount, { currency: item.suggested_currency }, locale) ?? '—',
@@ -225,6 +232,24 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                 )}
             </Card>
         </li>
+    );
+}
+
+function QualityReasons({ summary }: { summary: { by_reason: Record<string, number> } | null | undefined }) {
+    const t = useT();
+    const entries = Object.entries(summary?.by_reason ?? {})
+        .filter(([, count]) => Number.isInteger(count) && count > 0)
+        .sort((a, b) => b[1] - a[1]);
+    if (entries.length === 0) return null;
+    return (
+        <div data-testid="radar-dca-quality-reasons" className="text-sm leading-6 text-gray-300">
+            <p className="font-medium">{t('propicks.radarDca.qualityReasonsTitle')}:</p>
+            <ul className="list-disc space-y-0.5 pl-5">
+                {entries.map(([reason, count]) => (
+                    <li key={reason}>{count} · {t(`propicks.radarDca.qualityReasons.${reason}`)}</li>
+                ))}
+            </ul>
+        </div>
     );
 }
 
@@ -244,6 +269,10 @@ export default function RadarDcaView() {
     const qualityDefaultRef = useRef(search?.get('dcaQuality') == null);
     const qualityFallbackDoneRef = useRef(false);
     const [qualityFallbackCount, setQualityFallbackCount] = useState<number | null>(null);
+    // Desglose por motivo de la última lectura con filtro: tras el
+    // repliegue la lectura ya va sin filtro y no lo trae, pero el aviso
+    // en llano debe seguir diciendo por qué caían todas.
+    const [qualitySummary, setQualitySummary] = useState<RadarDcaQualitySummary | null>(null);
     const region = useRef<HTMLElement>(null);
     const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
@@ -337,6 +366,7 @@ export default function RadarDcaView() {
             .then((data) => {
                 if (cancelled) return;
                 if (data !== null) {
+                    if (data.excluded?.quality_summary) setQualitySummary(data.excluded.quality_summary);
                     const excludedQuality = data.excluded?.quality ?? 0;
                     const backendFallback = data.excluded?.quality_fallback === true && excludedQuality > 0;
                     const defaultExcludesAll = qualityClear && qualityDefaultRef.current
@@ -425,9 +455,10 @@ export default function RadarDcaView() {
             </div>
 
             {qualityFallbackCount !== null && !qualityClear && (
-                <p data-testid="radar-dca-quality-fallback" role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-100">
-                    {t('propicks.radarDca.qualityFallback', { count: qualityFallbackCount })}
-                </p>
+                <div data-testid="radar-dca-quality-fallback" role="status" className="space-y-2 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-100">
+                    <p>{t('propicks.radarDca.qualityFallback', { count: qualityFallbackCount })}</p>
+                    <QualityReasons summary={qualitySummary} />
+                </div>
             )}
 
             <BeginnerNote className="text-base leading-7 text-gray-300">
@@ -459,6 +490,12 @@ export default function RadarDcaView() {
                         })}
                         {/* Hueco fechado: si hay antiguas, de cuándo es la
                             última señal evaluada, no solo cuántas caducaron. */}
+                        {(result.coverage.not_evaluated ?? 0) > 0
+                            ? ` · ${t('propicks.radarDca.notEvaluated', { count: result.coverage.not_evaluated ?? 0 })}`
+                            : ''}
+                        {(result.coverage.outside_universe ?? 0) > 0
+                            ? ` · ${t('propicks.radarDca.outsideUniverse', { count: result.coverage.outside_universe ?? 0 })}`
+                            : ''}
                         {result.coverage.stale > 0 && result.coverage.latest_price_date
                             ? ` · ${t('propicks.radarDca.signal', { date: formatMarketDate(result.coverage.latest_price_date, undefined, result.coverage.latest_price_date) })}`
                             : result.coverage.stale > 0 && result.coverage.latest_scan_date
@@ -557,6 +594,9 @@ export default function RadarDcaView() {
                                         ? t('propicks.radarDca.emptyFiltered')
                                         : t('propicks.radarDca.emptyUniverse')}
                     </p>
+                    {qualityClear && (result.excluded?.quality ?? 0) > 0 && (
+                        <QualityReasons summary={result.excluded?.quality_summary ?? qualitySummary} />
+                    )}
                     {result.total > 0 ? (
                         <Button
                             className="min-h-12 shrink-0"
