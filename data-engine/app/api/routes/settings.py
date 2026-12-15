@@ -308,7 +308,8 @@ def get_llm_availability(feature: Literal["chat", "thesis", "analysis", "debate"
     app_settings = get_settings()
     go_key = (app_settings.opencode_go_api_key or "").strip()
     if (
-        app_settings.chat_go_subscription_enabled
+        not app_settings.gemini_only
+        and app_settings.chat_go_subscription_enabled
         and go_key
         and current_tenant_llm_config() is None
     ):
@@ -377,7 +378,7 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
     """
     app_settings = get_settings()
     tenant_id = _require_tenant(db)
-    if current_tenant_llm_config() is not None:
+    if not app_settings.gemini_only and current_tenant_llm_config() is not None:
         return {
             "source": "tenant",
             "generated_at": datetime.now(UTC).isoformat().replace("+00:00", "Z"),
@@ -396,7 +397,8 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
     legs: list[dict] = []
 
     go_active = bool(
-        app_settings.chat_go_subscription_enabled
+        not app_settings.gemini_only
+        and app_settings.chat_go_subscription_enabled
         and (app_settings.opencode_go_api_key or "").strip()
     )
     quota = None

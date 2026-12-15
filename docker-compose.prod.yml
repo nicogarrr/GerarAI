@@ -220,6 +220,7 @@ x-web-push-env: &web-push-env
 # Configuracion LLM compartida por los procesos que generan texto.
 x-llm-env: &llm-env
   LLM_ENABLED: ${LLM_ENABLED:-true}
+  # gemini = Gemini unico sin OpenCode Go (produccion desde 2026-12-15).
   LLM_PROVIDER: ${LLM_PROVIDER:-opencode-go}
   # Equipo de expertos (recopilador, mezcla de analistas, escéptico y tesis v2).
   # Apagado por defecto en el repo; producción lo enciende con EXPERT_TEAM_ENABLED=1.
