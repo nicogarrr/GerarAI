@@ -239,3 +239,16 @@ def test_no_shared_page_query_when_nothing_is_shared_anywhere(insider_env):
     assert out["count"] == 0 and out["total"] == 0
     selects = [s for s in statements if "insider_filings" in s]
     assert len(selects) == 3
+
+
+def test_shared_insider_filings_count_and_page_unique_accessions(insider_env):
+    client, db, _ = insider_env
+    db.add(Tenant(id=3, external_id="v"))
+    db.commit()
+    _filing(db, 2, "0001234567-24-000001", filing_date=date(2024, 3, 3))
+    _filing(db, 3, "0001234567-24-000001", filing_date=date(2024, 3, 3))
+    _filing(db, 2, "0001234567-24-000002", filing_date=date(2024, 3, 2))
+    out = _filings(client, db, limit=2)
+    assert out["total"] == 2 and out["count"] == 2
+    assert [f["accession_number"] for f in out["filings"]] == ["0001234567-24-000001", "0001234567-24-000002"]
+    assert all(row["transaction_count"] == 1 for row in out["filings"])

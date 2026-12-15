@@ -23,7 +23,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
-from app.models import CashBalance, CashDailySnapshot, Portfolio, PortfolioDailySnapshot, Tenant
+from app.models import CashBalance, CashDailySnapshot, FXRate, Portfolio, PortfolioDailySnapshot, Tenant
 from app.services.tax_modelo720_service import Modelo720Service, q4_average_native
 
 
@@ -35,7 +35,7 @@ def db():
         yield session
 
 
-def _seed(db):
+def _seed(db, *, seed_official_fx=True):
     tenant = Tenant(external_id="m720-q4", name="Q4")
     db.add(tenant)
     db.flush()
@@ -44,11 +44,14 @@ def _seed(db):
     db.add(portfolio)
     db.flush()
     db.add(CashBalance(tenant_id=tenant.id, currency="USD", balance=Decimal("0"), source="ibkr_flex"))
+    if seed_official_fx:
+        db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency="USD",
+                      rate_date=date(2025, 12, 31), rate=Decimal("0.90"), source="ECB"))
     db.flush()
     return tenant, portfolio
 
 
-def _snap(db, tenant, portfolio, day, balance, fx="0.90"):
+def _snap(db, tenant, portfolio, day, balance, fx="0.70"):
     parent = PortfolioDailySnapshot(
         tenant_id=tenant.id, portfolio_id=portfolio.id, snapshot_date=day,
         base_currency="EUR", positions_value_base=Decimal("0"),

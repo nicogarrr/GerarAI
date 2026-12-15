@@ -23,7 +23,7 @@ from app.models import (
 )
 from app.schemas import ChatPageContext
 from app.services.brain_service import resolve_page_context
-from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES
+from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES, DocumentOCRBusy
 from app.services.knowledge_library_service import (
     KNOWLEDGE_DOCUMENT_TYPES,
     KnowledgeCollectionExistsError,
@@ -546,6 +546,8 @@ async def upload_document(
         )
     except KnowledgeUploadDuplicateError as exc:
         raise HTTPException(status_code=409, detail=exc.detail) from exc
+    except DocumentOCRBusy as exc:
+        raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "120"}) from exc
     except ValueError as exc:
         raise _ref_error(400, "Knowledge upload rejected", exc) from exc
     except Exception as exc:

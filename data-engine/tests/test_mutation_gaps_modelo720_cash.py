@@ -16,7 +16,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
-from app.models import CashDailySnapshot, PortfolioDailySnapshot
+from app.models import CashDailySnapshot, FXRate, PortfolioDailySnapshot
 from app.services.tax_modelo720_service import Modelo720Service
 from tests.test_tax_modelo720_q4 import _seed, _weekly
 
@@ -44,6 +44,11 @@ def _snap(db, tenant, portfolio, day, currency, balance, fx):
         )
         db.add(parent)
         db.flush()
+    if (day == YEAR_END and currency != "EUR" and fx is not None and
+            not db.query(FXRate).filter_by(tenant_id=tenant.id, base_currency="EUR",
+                                           quote_currency=currency, rate_date=YEAR_END).first()):
+        db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency=currency,
+                      rate_date=YEAR_END, rate=Decimal(fx), source="ECB"))
     db.add(CashDailySnapshot(
         tenant_id=tenant.id, portfolio_snapshot_id=parent.id, portfolio_id=portfolio.id,
         snapshot_date=day, currency=currency, balance_native=Decimal(str(balance)),
@@ -63,7 +68,7 @@ ACCOUNTS = {
 
 
 def _seed_accounts(db, custody=None):
-    tenant, portfolio = _seed(db)
+    tenant, portfolio = _seed(db, seed_official_fx=False)
     tenant.metadata_ = {"tax_declarant": {"custody": custody or {
         "cash:USD": "IE", "cash:GBP": "GB", "cash:CHF": "ES",
     }}}
@@ -96,10 +101,10 @@ def test_cuentas_cada_saldo_va_a_su_sitio(db):
         "reason": "Cuenta declarada en España: no es bien en el extranjero; no computa en el 720.",
     }]
     # Sin tipo de cambio: fuera del total y sin valorar.
-    assert result["unvalued"] == [{
-        "ticker": "cash-JPY", "snapshot_date": "2025-12-31",
-        "reason": "Sin tipo de cambio para el saldo: fuera del total EUR, valorar a mano.",
-    }]
+    (unvalued,) = result["unvalued"]
+    assert (unvalued["ticker"], unvalued["snapshot_date"]) == ("cash-JPY", "2025-12-31")
+    assert unvalued["reason"].startswith("Sin tipo de cambio")
+    assert "fuera del total EUR" in unvalued["reason"]
     # Sin custodia declarada: fuera del total, con la clave que hay que declarar.
     assert [row["ticker"] for row in result["foreign_unverified"]] == ["cash-NOK"]
     assert result["foreign_unverified"][0]["snapshot_date"] == "2025-12-31"

@@ -124,7 +124,7 @@ def _seed(db, declarant):
             snapshot_date=date(2025, 12, 31),
             quantity=Decimal("10"),
             market_price_native=Decimal("180"),
-            currency="USD",
+            currency="EUR",
             fx_rate=Decimal("1"),
             market_value_native=Decimal("60000"),
             market_value_base=Decimal("60000"),
