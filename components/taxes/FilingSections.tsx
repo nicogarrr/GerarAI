@@ -2,7 +2,7 @@
 
 import { downloadBlob } from '@/lib/download-blob';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RecordList } from '@/components/data/RecordViews';
 import TmePreviewForm from '@/components/taxes/TmePreviewForm';
 import { useLocale, useT, useFormat } from '@/lib/i18n/client';
@@ -70,49 +70,66 @@ function Section({ title, description, icon, children }: {
 function CopyCasillaButton({ rawValue, label }: { rawValue: unknown; label: string }) {
     const t = useT();
     const f = useFormat();
-    const [copied, setCopied] = useState(false);
+    const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+    const copying = useRef(false);
+    const copied = status === 'copied';
 
     useEffect(() => {
         if (!copied) return;
-        const timer = setTimeout(() => setCopied(false), 1500);
+        const timer = setTimeout(() => setStatus('idle'), 1500);
         return () => clearTimeout(timer);
     }, [copied]);
 
     if (typeof rawValue !== 'number' || !Number.isFinite(rawValue)) return null;
 
     const handleCopy = async () => {
+        if (copying.current) return;
+        copying.current = true;
+        setStatus('idle');
         const formatted = f.formatNumber(rawValue, {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
             useGrouping: false,
         });
         try {
-            await navigator.clipboard?.writeText(formatted);
-            setCopied(true);
+            const clipboard = navigator.clipboard;
+            if (typeof clipboard?.writeText !== 'function') {
+                setStatus('failed');
+                return;
+            }
+            await clipboard.writeText(formatted);
+            setStatus('copied');
         } catch {
-            // Ignora errores si el navegador bloquea el portapapeles en entorno restringido.
+            setStatus('failed');
+        } finally {
+            copying.current = false;
         }
     };
 
     return (
-        <button
-            type="button"
-            onClick={handleCopy}
-            aria-label={t('taxes.filing.copyAria', { casilla: label })}
-            className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-md border border-gray-700/80 bg-surface-2 px-2.5 text-xs font-medium text-gray-300 transition hover:border-teal-500/60 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400 sm:min-h-7 sm:min-w-0 sm:px-2"
-        >
-            {copied ? (
-                <>
-                    <Check className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
-                    <span>{t('taxes.filing.copiedLabel')}</span>
-                </>
-            ) : (
-                <>
-                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{t('taxes.filing.copyLabel')}</span>
-                </>
-            )}
-        </button>
+        <span className="flex min-w-0 flex-col items-end gap-1">
+            <button
+                type="button"
+                onClick={handleCopy}
+                aria-label={t('taxes.filing.copyAria', { casilla: label })}
+                className="inline-flex min-h-12 min-w-0 items-center justify-center gap-1 rounded-md border border-gray-700/80 bg-surface-2 px-2.5 text-xs font-medium text-gray-300 transition hover:border-teal-500/60 hover:text-teal-300 focus-visible:outline-2 focus-visible:outline-teal-400 sm:min-h-7 sm:min-w-0 sm:px-2"
+            >
+                {copied ? (
+                    <>
+                        <Check className="h-3.5 w-3.5 text-teal-400" aria-hidden="true" />
+                        <span>{t('taxes.filing.copiedLabel')}</span>
+                    </>
+                ) : (
+                    <>
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{t('taxes.filing.copyLabel')}</span>
+                    </>
+                )}
+            </button>
+            <span role="status" className={status === 'failed' ? 'text-xs text-gray-300' : 'sr-only'}>
+                {status === 'failed' ? t('researchShared.blockActions.copyFailed') : copied ? t('taxes.filing.copiedLabel') : ''}
+            </span>
+        </span>
     );
 }
 
