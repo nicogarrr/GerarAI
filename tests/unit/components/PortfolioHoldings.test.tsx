@@ -320,3 +320,40 @@ describe('PortfolioHoldings: objetivo táctil del ticker en móvil', () => {
         expect(mobile?.className).toMatch(/min-h-\[44px\]/);
     });
 });
+
+describe('PortfolioHoldings cantidad 0 y símbolo duplicado (BN/BABA)', () => {
+    it('BABA con 0 acciones no es posición actual: ni fila, ni peso, ni denominador', () => {
+        render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'BN', quantity: 10, value: 400 }),
+            holding({ symbol: 'BABA', quantity: 0, value: 600, cost: 500, gain: 100, gainPercent: 20 }),
+        ]} userId="u" />);
+        expect(desktop().queryByText('BABA')).not.toBeInTheDocument();
+        // El valor rancio de la cerrada no diluye el peso de la abierta.
+        expect(desktop().getByText('BN').closest('tr')!.textContent).toMatch(/100,0\s?%/);
+    });
+
+    it('solo posiciones cerradas: estado vacío de abiertas, no tabla con ceros', () => {
+        render(<PortfolioHoldings holdings={[holding({ symbol: 'BABA', quantity: 0, value: 0 })]} userId="u" />);
+        expect(screen.getByText('No tienes posiciones abiertas')).toBeInTheDocument();
+        expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
+
+    it('un corto (cantidad negativa) sí es posición abierta y se muestra', () => {
+        render(<PortfolioHoldings holdings={[holding({ symbol: 'SHORT', quantity: -5, value: -600 })]} userId="u" />);
+        const row = desktop().getByText('SHORT').closest('tr')!;
+        expect(row.querySelectorAll('td')[1].textContent).toBe('-5');
+    });
+
+    it('BN en dos carteras: cada fila pinta SU peso, no el de la otra fila', () => {
+        render(<PortfolioHoldings holdings={[
+            holding({ symbol: 'BN', quantity: 10, value: 300 }),
+            holding({ symbol: 'BN', quantity: 4, value: 100 }),
+            holding({ symbol: 'MSFT', quantity: 12, value: 600 }),
+        ]} userId="u" />);
+        const bnRows = desktop().getAllByText('BN').map((el) => el.closest('tr')!.textContent!);
+        expect(bnRows).toHaveLength(2);
+        expect(bnRows.some((text) => /30,0\s?%/.test(text))).toBe(true);
+        expect(bnRows.some((text) => /10,0\s?%/.test(text))).toBe(true);
+        expect(desktop().getByText('MSFT').closest('tr')!.textContent).toMatch(/60,0\s?%/);
+    });
+});
