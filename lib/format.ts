@@ -524,6 +524,44 @@ export function formatPercent(
 }
 
 /**
+ * Par de divisas legible: el código crudo del proveedor («EURUSD=X»,
+ * «EURUSD») no es copy de UI. Solo se reescribe si AMBAS patas son códigos
+ * ISO 4217 válidos y distintos; cualquier otra cosa se devuelve tal cual
+ * (un ticker de 6 letras no se disfraza de cruce).
+ */
+export function formatFxPair(symbol: string | null | undefined): string {
+  if (!symbol) return '';
+  const raw = symbol.trim().toUpperCase();
+  const match = /^([A-Z]{3})\/?([A-Z]{3})(?:=X)?$/.exec(raw);
+  if (!match) return symbol.trim();
+  const [, base, quote] = match;
+  return base !== quote && isValidCurrencyCode(base) && isValidCurrencyCode(quote)
+    ? `${base}/${quote}`
+    : symbol.trim();
+}
+
+/**
+ * Tipo de cambio con su unidad, nunca la cifra pelada: EUR/USD 1,1734 se
+ * lee «1,1734 USD por 1 EUR» (la cotización es divisa cotizada por unidad
+ * de la base). Sin par válido o sin cifra finita/positiva: N/D, no se
+ * inventa la dirección del cruce.
+ */
+export function formatFxRate(
+  value: NumericInput,
+  pair: string | null | undefined,
+  { digits = 4 }: { digits?: number } = {},
+  fallback?: string,
+  locale: Locale = DEFAULT_LOCALE,
+): string {
+  const parsed = toFinite(value);
+  const readable = formatFxPair(pair);
+  const [base, quote] = readable.split('/');
+  if (parsed === null || parsed <= 0 || !base || !quote) return fallback ?? naFor(locale);
+  const amount = formatNumber(parsed, { minimumFractionDigits: digits, maximumFractionDigits: digits }, fallback, locale);
+  return locale === 'en' ? `${amount} ${quote} per 1 ${base}` : `${amount} ${quote} por 1 ${base}`;
+}
+
+/**
  * Hora de reloj visible: un instante (Date, timestamp o ISO con hora) se
  * pinta en Europe/Madrid y una hora de pared del backend («2:30 PM»,
  * «14:30», «8:30») se normaliza sin cambiar de zona (la etiqueta de zona
@@ -625,6 +663,17 @@ export function normalizeVisibleFormat(text: string, locale: Locale = DEFAULT_LO
   const spaced = visibleIntlSpaces(text);
   if (locale === 'en') return spaced;
   return spaced
+    // Cruce crudo del proveedor: «EURUSD=X» -> «EUR/USD» (solo patas ISO
+    // válidas; formatFxPair decide y lo demás queda tal cual).
+    .replace(/\b[A-Z]{6}=X\b/g, (match) => formatFxPair(match))
+    // Año agrupado tras palabra de ejercicio: «ejercicio 2.026»,
+    // «año 2.026», «informe fiscal 2.026» -> sin separador. Un conteo
+    // «2.026» suelto conserva su separador de miles.
+    .replace(/\b(ejercicio|año|informe(?:\s+fiscal)?|renta)(\s+)([12])\.(\d{3})\b/gi,
+      (match, word: string, glue: string, head: string, tail: string) => {
+        const year = Number(`${head}${tail}`);
+        return year >= 1900 && year <= 2099 ? `${word}${glue}${year}` : match;
+      })
     // Instante ISO con zona: se pinta en Europe/Madrid, nunca en UTC crudo.
     .replace(/\b\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})\b/g, (match) => {
       const date = new Date(match.replace(' ', 'T'));
@@ -1165,6 +1214,10 @@ export type Formatters = {
   /** Año sin separador de miles («2026», nunca «2.026»). Opcional:
    * los mocks de Formatters en tests no lo traen todos. */
   formatYear?: (value: NumericInput, fallback?: string) => string;
+  /** Par FX legible («EUR/USD»). Opcional: mocks antiguos de Formatters. */
+  formatFxPair?: (symbol: string | null | undefined) => string;
+  /** Tipo FX con unidad («1,1734 USD por 1 EUR»). Opcional, como formatYear. */
+  formatFxRate?: (value: NumericInput, pair: string | null | undefined, options?: { digits?: number }, fallback?: string) => string;
   currencySymbol: (currency: string) => string;
   formatDate: (value: FormatDateInput, options?: Intl.DateTimeFormatOptions, fallback?: string) => string;
   formatDateNumeric: (value: FormatDateInput, fallback?: string) => string;
@@ -1203,6 +1256,8 @@ export function createFormatters(locale: Locale = DEFAULT_LOCALE): Formatters {
     normalizeVisibleFormat: (text) => normalizeVisibleFormat(text, locale),
     formatCount: (value, singular, pluralForm) => formatCountEs(value, singular, pluralForm, locale),
     formatYear: (value, fallback) => formatYear(value, fallback, locale),
+    formatFxPair: (symbol) => formatFxPair(symbol),
+    formatFxRate: (value, pair, options, fallback) => formatFxRate(value, pair, options, fallback, locale),
     currencySymbol: (currency) => currencySymbolEs(currency, locale),
     formatDate: (value, options, fallback) => formatDate(value, options, fallback, locale),
     formatDateNumeric: (value, fallback) => formatDateNumeric(value, fallback, locale),

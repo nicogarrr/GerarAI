@@ -80,7 +80,9 @@ async function FreeIndicatorsSection({ horizon, t, fmt }: { horizon: TradingHori
                                 ? fmt.formatPercent(item.value, { fromRatio: false })
                                 : item.unit === 'usd'
                                     ? fmt.formatMoneyCompact(item.value, 'USD')
-                                    : fmt.formatNumber(item.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
+                                    : item.id === 'ecb-eurusd' && fmt.formatFxRate
+                                        ? fmt.formatFxRate(item.value, 'EUR/USD')
+                                        : fmt.formatNumber(item.value, { minimumFractionDigits: 4, maximumFractionDigits: 4 })}
                             {!singleAsOf && item.date ? (
                                 <>{' · '}<time dateTime={item.date}>{fmt.formatUserDate(item.date)}</time></>
                             ) : null}
@@ -143,9 +145,9 @@ export default async function MercadosPage() {
             <div className="mb-4">
                 <HubChildren hubHref="/mercados" compact />
             </div>
-            <nav aria-label={t('markets.horizon.title')} className="mb-4 flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
+            <nav aria-label={t('markets.horizon.title')} className="mb-4 flex flex-wrap gap-2">
                 {modules.map((mod) => (
-                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-lg border border-gray-800 px-3 text-sm text-gray-300 transition hover:border-teal-400/40 hover:text-teal-300">
+                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-12 items-center rounded-lg border border-gray-800 px-3 text-base text-gray-200 transition hover:border-teal-400/40 hover:text-teal-300">
                         {t(mod.labelKey)}
                     </Link>
                 ))}

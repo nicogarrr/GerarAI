@@ -364,13 +364,15 @@
   "experience": {
     "failed": "No se pudo guardar el modo. Comprueba los permisos de cookies e inténtalo de nuevo.",
     "title": "Modo de experiencia",
-    "description": "Principiante explica cada dato en lenguaje llano y pliega el detalle técnico. Avanzado lo muestra todo de entrada.",
+    "description": "Principiante explica cada dato en lenguaje llano con su siguiente paso. Intermedio resume y pliega el detalle. Experto lo muestra todo de entrada.",
     "options": {
       "principiante": "Principiante",
-      "avanzado": "Avanzado"
+      "intermedio": "Intermedio",
+      "avanzado": "Experto"
     },
     "hints": {
       "principiante": "Verás explicaciones sencillas junto a cada dato, con su fuente y su fecha, y el detalle técnico quedará a un toque.",
+      "intermedio": "Verás un resumen sencillo de cada dato y el detalle técnico quedará a un toque grande.",
       "avanzado": "Verás el detalle técnico de entrada, sin explicaciones básicas repetidas."
     },
     "note": "Ningún modo oculta módulos, datos ni cifras: solo cambia cuánto contexto acompaña a cada dato. Se guarda en este navegador.",

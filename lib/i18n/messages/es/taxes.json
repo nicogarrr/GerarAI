@@ -100,7 +100,9 @@
     "description": "Resumen orientativo del ejercicio",
     "stateSaved": "guardado",
     "stateStale": "desactualizado: regenéralo para recalcularlo",
-    "stateOnTheFly": "calculado al vuelo, aún no guardado"
+    "stateOnTheFly": "calculado al vuelo, aún no guardado",
+    "plain": "En lenguaje llano: estas cifras son una estimación para preparar tu declaración, no la declaración misma. Si una cifra sale N/D, justo debajo dice qué falta.",
+    "plainNext": "Siguiente paso: revisa primero las cifras N/D y la fecha del informe; si es antiguo, pulsa «Regenerar»."
   },
   "holdings": {
     "title": "Posiciones fiscales",

@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { InfoTip } from '@/components/ui/info-tip';
+import { PlainSummary } from '@/components/ui/experience-mode';
 import { RefreshCcw } from 'lucide-react';
 
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
-import { changeToneClass, visibleIntlSpaces } from '@/lib/format';
+import { changeToneClass, formatFxPair, formatFxRate, visibleIntlSpaces } from '@/lib/format';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import {
     formatQuoteAge,
@@ -73,7 +74,12 @@ function validTime(ms: number): boolean {
 
 function formatPrice(quote: LiveQuote, locale: Locale): string {
     // Espacio normal importe-divisa: el NBSP de Intl se leía «44,85GBP».
-    return visibleIntlSpaces(priceFormatter(quote.unit, quote.decimals, locale).format(quote.price)) + quoteUnitSuffix(quote.unit);
+    const amount = visibleIntlSpaces(priceFormatter(quote.unit, quote.decimals, locale).format(quote.price)) + quoteUnitSuffix(quote.unit);
+    // Un cruce sin unidad es una cifra pelada: EUR/USD 1,1734 lleva la
+    // divisa cotizada («1,1734 USD» = USD por 1 EUR, ver formatFxRate).
+    if (quote.unit !== 'cruz') return amount;
+    const quoteCurrency = formatFxPair(quote.symbol).split('/')[1];
+    return quoteCurrency ? `${amount} ${quoteCurrency}` : amount;
 }
 
 function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | null {
@@ -83,7 +89,9 @@ function sessionLabel(session: LiveQuote['session'], t: TranslateFn): string | n
 }
 
 function identityLine(quote: LiveQuote, locale: Locale): string {
-    const parts = [quote.symbol];
+    // El símbolo crudo del proveedor («EURUSD=X») no es copy: un cruce se
+    // lee «EUR/USD». El resto de símbolos se conserva tal cual.
+    const parts = [formatFxPair(quote.symbol)];
     if (quote.exchangeName) parts.push(quote.exchangeName);
     const kindLabel = localizeInstrumentType(quote.instrumentType, locale);
     if (kindLabel) parts.push(kindLabel);
@@ -101,7 +109,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
             <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
                 <td className="py-2.5 pr-2">
                     <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])}</div>
-                    <div className="text-xs text-gray-500">{spec.symbol}</div>
+                    <div className="text-xs text-gray-500">{formatFxPair(spec.symbol)}</div>
                 </td>
                 <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>
                     {/* N/D con motivo visible, no solo para lector de
@@ -178,7 +186,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     {session ? ` · ${session}` : ''}
                 </div>
             </td>
-            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap">{formatPrice(quote, locale)}</td>
+            <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>{formatPrice(quote, locale)}</td>
             <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
                 {quote.change === null || quote.changePercent === null ? (
                     na
@@ -309,7 +317,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     {fetchedDay ? ` · ${fetchedDay}` : ''}
                     {failedGroups.has(active) && activeEntry ? t('markets.live.lastFailed') : ''}
                 </span>
-                <Button className="min-w-11" variant="ghost" size="sm" onClick={() => void loadGroup(active, true)} disabled={refreshing} aria-label={t('markets.live.refresh')}>
+                <Button className="min-h-12 min-w-12" variant="ghost" size="sm" onClick={() => void loadGroup(active, true)} disabled={refreshing} aria-label={t('markets.live.refresh')}>
                     <RefreshCcw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
                 </Button>
             </div>
@@ -321,18 +329,16 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder={t('markets.live.searchPlaceholder')}
-                    className="min-h-11 w-full rounded-lg border border-gray-800 bg-surface-1 px-3 text-sm text-gray-100 placeholder:text-gray-500 focus:border-teal-400/50 focus:outline-none"
+                    className="min-h-12 w-full rounded-lg border border-gray-800 bg-surface-1 px-3 text-base text-gray-100 placeholder:text-gray-500 focus:border-teal-400/50 focus:outline-none"
                 />
             </div>
             <Tabs value={active} onValueChange={selectTab} className="mt-3 min-w-0">
-                {/* Móvil: etiquetas largas («Acciones Europa», «Materias
-                    primas») con su ancho natural y scroll horizontal táctil.
-                    El flex-1 por defecto de TabsTrigger las apelotonaba en
-                    390 px; flex-none + shrink-0 impide encogerlas o truncarlas
-                    y la flecha de TabsList indica que hay más a la derecha. */}
-                <TabsList aria-label={t('markets.metaTitle')} className="touch-pan-x overscroll-x-contain">
+                {/* Móvil (también 50+ que usa poco el móvil): pestañas que
+                    saltan de línea, sin scroll horizontal, con toque de
+                    48 px y texto base legible. */}
+                <TabsList aria-label={t('markets.metaTitle')} className="flex flex-wrap">
                     {TABS.map((tab) => (
-                        <TabsTrigger className="min-h-11 min-w-fit shrink-0 flex-none snap-start whitespace-nowrap px-3.5 text-[15px]" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
+                        <TabsTrigger className="min-h-12 flex-1 whitespace-normal px-3 text-base" key={tab.key} value={tab.key}>{t(tab.label)}</TabsTrigger>
                     ))}
                 </TabsList>
                 {TABS.map((tab) => {
@@ -355,6 +361,13 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
                             <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
+                            {tab.key === 'divisa' ? (
+                                <div className="mb-3">
+                                    <PlainSummary nextStep={t('markets.live.fxNext')}>
+                                        {t('markets.live.fxPlain')}
+                                    </PlainSummary>
+                                </div>
+                            ) : null}
                             {!entry && loadingGroups.has(tab.key) ? (
                                 <p role="status" className="py-2 text-sm text-gray-400">{t('common.states.loading')}</p>
                             ) : showRows && needle && rows.length === 0 ? (
