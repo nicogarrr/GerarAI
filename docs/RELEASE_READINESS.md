@@ -5,7 +5,7 @@ release está en [`docs/RELEASE_0.7.md`](RELEASE_0.7.md): 373 tesis publicadas,
 338 decisiones completas y 0 bloqueadas sin causa; fiscalidad IBKR y Telegram
 pendientes de datos del propietario (mensaje del propio tag). El tag apunta a
 `54a097f` (`release: 0.7.0 (#6738)`, 3-dic-2026 17:14 UTC) y el frontend
-declara `0.7.0` en `package.json`. Producción: `gerarai.duckdns.org` (Oracle);
+declara `0.7.0` en `package.json`. Producción: `gerarai.es` (Oracle);
 al escribir `docs/RELEASE_0.7.md` servía `main-18cc190d` (#6732, 3-dic-2026) y
 el propio documento dice que el despliegue se re-verifica tras el merge: el
 commit desplegado hoy no se ha vuelto a verificar aquí (el endpoint
@@ -197,7 +197,7 @@ Tras desplegar (a mano, 10 minutos, con tu usuario):
 Referencia completa: `.env.production.example` y `docker.env.example`. Ninguna
 se versiona con valor real.
 
-### Frontend Next.js (VM Oracle, `https://gerarai.duckdns.org`)
+### Frontend Next.js (VM Oracle, `https://gerarai.es`)
 
 En producción las variables del frontend van en `.env.frontend.production` de la
 VM (runbook: `docs/frontend-oracle.md`). `FMP_BACKEND_URL` NO hace falta:
@@ -206,7 +206,7 @@ VM (runbook: `docs/frontend-oracle.md`). `FMP_BACKEND_URL` NO hace falta:
 | Variable | Obligatoria | Nota |
 |---|---|---|
 | `BETTER_AUTH_SECRET` | sí | **nueva tras la rotación** (`openssl rand -base64 32`) |
-| `BETTER_AUTH_URL` | sí | URL pública de la app (`https://gerarai.duckdns.org` en la instalación actual) |
+| `BETTER_AUTH_URL` | sí | URL pública de la app (`https://gerarai.es` en la instalación actual) |
 | `MONGODB_URI` | sí | **nueva tras la rotación** de la contraseña de Atlas |
 | `RESEARCH_AUTH_SECRET` | sí | **el mismo valor que en el backend** (firma las llamadas al data-engine) |
 | `FMP_BACKEND_URL` | no hace falta en la VM | el compose del frontend la fuerza a `http://backend:8000` |
@@ -254,7 +254,7 @@ Receta **local** (no producción): las mismas variables de ambos bloques en
 `docker-compose.prod.yml` con `.env.production` vía `./scripts/deploy.sh`
 (`docs/oracle-setup.md`).
 
-- [ ] Frontend VM: `docker compose -p gerarai-front -f docker-compose.frontend.yml --env-file .env.frontend.production up -d --build --wait` y verificación del runbook (`docs/frontend-oracle.md`). Los usuarios entran por `https://gerarai.duckdns.org`.
+- [ ] Frontend VM: `docker compose -p gerarai-front -f docker-compose.frontend.yml --env-file .env.frontend.production up -d --build --wait` y verificación del runbook (`docs/frontend-oracle.md`). Los usuarios entran por `https://gerarai.es`.
 - [ ] Backend VM: `.env.production` al día en la VM y `./scripts/deploy.sh` en verde (`docs/oracle-setup.md`).
 - [ ] El data-engine arranca sin errores de validación en los logs.
 
