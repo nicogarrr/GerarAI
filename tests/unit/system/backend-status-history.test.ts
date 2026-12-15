@@ -17,6 +17,8 @@ describe('BackendStatusHistory: historial de /estado', () => {
         expect(snapshot.downChecks).toBe(1);
         expect(snapshot.degradedChecks).toBe(0);
         expect(snapshot.splitChecks).toBe(3);
+        // La ventana del desglose empieza en su primera comprobación.
+        expect(snapshot.splitSince).toBe('2026-12-14T10:00:00.000Z');
     });
 
     it('solo anota transiciones confirmadas por dos sondeos, la reciente primero', () => {
@@ -65,7 +67,7 @@ describe('BackendStatusHistory: historial de /estado', () => {
     it('sin comprobaciones no inventa ventana ni porcentaje', () => {
         expect(new BackendStatusHistory(null).snapshot()).toEqual({
             since: null, checkedAt: null, checks: 0, okChecks: 0,
-            degradedChecks: 0, downChecks: 0, splitChecks: 0,
+            degradedChecks: 0, downChecks: 0, splitChecks: 0, splitSince: null,
             transitions: [], persistent: false,
         });
     });
