@@ -7,6 +7,19 @@
  */
 export type CheckState = 'pasa' | 'falla' | 'nd';
 
+/** Veredictos del motor (slugs) -> clave i18n; nunca se pinta el slug crudo. */
+export const STRATEGY_VERDICT_KEYS = {
+    sin_senal_de_overfitting_detectada: 'propicks.audit.verdictValue.sinSenal',
+    dudoso: 'propicks.audit.verdictValue.dudoso',
+    probablemente_ajustado_al_pasado: 'propicks.audit.verdictValue.ajustadoAlPasado',
+    no_calculable: 'propicks.audit.verdictValue.noCalculable',
+} as const;
+
+export function strategyVerdictKey(verdict: string): (typeof STRATEGY_VERDICT_KEYS)[keyof typeof STRATEGY_VERDICT_KEYS] {
+    return STRATEGY_VERDICT_KEYS[verdict as keyof typeof STRATEGY_VERDICT_KEYS]
+        ?? 'propicks.audit.verdictValue.noCalculable';
+}
+
 export type AuditCheck = {
     id: string;
     name: string;
