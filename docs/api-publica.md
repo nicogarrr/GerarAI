@@ -1,0 +1,102 @@
+# API pública de GerarAI (v1)
+
+API de **solo lectura** para leer tus datos de GerarAI desde scripts, hojas
+de cálculo o un LLM. Página para usuarios: <https://gerarai.es/developers>.
+Contrato máquina: `GET https://gerarai.es/api/v1/openapi.json` (sin clave).
+
+La API interna Next.js ↔ FastAPI (HMAC) es otra cosa: ver `docs/api.md`.
+Esta v1 no expone ningún endpoint interno tal cual; cada bloque tiene su
+payload propio, acotado al dueño de la clave.
+
+## Claves
+
+- Se crean en **Ajustes → Conexiones → API pública** (máximo 10 activas).
+- Formato `gerar_live_<prefijo>.<secreto>`. El secreto se enseña **una sola
+  vez**; en base de datos solo vive su SHA-256 y el prefijo público.
+- **Scopes** por bloque: `research:read`, `valuation:read`, `thesis:read`,
+  `portfolio:read`, `watchlist:read`, `screener:read`. Por defecto se
+  conceden todos menos `portfolio:read` (la cartera se pide a propósito).
+- Caducidad opcional (1–3650 días) y revocación inmediata desde Ajustes.
+  Una clave revocada o caducada responde `401 unauthorized`, igual que una
+  clave inventada.
+- Cada clave solo ve los datos de su cuenta. No existe parámetro para pedir
+  datos de otro usuario; un screener o una tesis de otra cuenta es `404`.
+
+## Autenticación y límites
+
+```bash
+export GERARAI_API_KEY="gerar_live_…"
+curl -H "Authorization: Bearer $GERARAI_API_KEY" \
+  "https://gerarai.es/api/v1/companies/{ticker}/valuation"
+# también: -H "X-API-Key: $GERARAI_API_KEY"
+```
+
+- Límite por clave: 60 peticiones/minuto por defecto (configurable al
+  crearla, máximo 120). Límite por IP: 300/minuto (60/minuto para el
+  OpenAPI sin clave). Ventana deslizante en Redis; en producción, si Redis
+  cae, la API responde `503 rate_limit_unavailable` antes que servir sin
+  límite.
+- Cabeceras en cada respuesta: `X-RateLimit-Limit`,
+  `X-RateLimit-Remaining`, `X-RateLimit-Reset`, `X-Request-Id`. Al superar
+  el límite: `429` con `Retry-After`.
+
+## Respuestas y errores
+
+Éxito: `{ "data": {…}, "meta": { "request_id": "…" } }`.
+Error: `{ "error": { "code": "…", "message": "…", "request_id": "…" } }`
+con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
+`not_found` (404), `method_not_allowed` (405, la v1 es solo GET),
+`key_limit_reached` (409 al crear claves), `validation_error` (422),
+`rate_limited` (429), `rate_limit_unavailable` / `engine_unavailable` (503/502).
+
+## Endpoints
+
+| Endpoint | Scope | Qué devuelve |
+|---|---|---|
+| `GET /api/v1/openapi.json` | — | Este contrato en OpenAPI 3.1 |
+| `GET /api/v1/me` | cualquiera | Nombre, scopes y límite de tu clave |
+| `GET /api/v1/companies?query=&sector=&limit=50&offset=0` | `research:read` | Empresas del universo (ticker, nombre, bolsa, divisa, sector…) |
+| `GET /api/v1/companies/{ticker}` | `research:read` | Ficha básica de una empresa |
+| `GET /api/v1/companies/{ticker}/valuation` | `valuation:read` | Escenarios de tu tesis publicada y salidas del modelo |
+| `GET /api/v1/companies/{ticker}/thesis?include_markdown=false` | `thesis:read` | Tu última tesis publicada: resumen, hipótesis, catalizadores, invalidación, probabilidades y notas |
+| `GET /api/v1/portfolio` | `portfolio:read` | Tu cartera: posiciones y valor en EUR (sin totales parciales) |
+| `GET /api/v1/watchlist` | `watchlist:read` | Tu watchlist |
+| `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
+| `GET /api/v1/screener/screens/{id}/matches?limit=100` | `screener:read` | Coincidencias activas de un screener guardado |
+
+Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
+
+## Ejemplos
+
+JavaScript:
+
+```js
+const response = await fetch("https://gerarai.es/api/v1/watchlist", {
+  headers: { Authorization: `Bearer ${process.env.GERARAI_API_KEY}` },
+});
+const { data } = await response.json();
+console.log(data.items);
+```
+
+Python:
+
+```python
+import os, requests
+
+response = requests.get(
+    "https://gerarai.es/api/v1/portfolio",
+    headers={"Authorization": f"Bearer {os.environ['GERARAI_API_KEY']}"},
+    timeout=15,
+)
+print(response.json()["data"]["posiciones"])
+```
+
+## Bloques en la ficha (API / Sheets / CSV / Copiar para LLM)
+
+Cada bloque de datos de la ficha y la valoración lleva botones estilo ROIC:
+**API** copia el curl del bloque contra esta v1, **Sheets** copia TSV para
+pegar en Google Sheets/Excel, **CSV** descarga la tabla y **Copiar para
+LLM** / **JSON** copian el bloque con su fuente, su fecha y su `api_path`.
+
+Investigación, no asesoramiento financiero. Los datos pueden llevar
+retraso según la fuente.
