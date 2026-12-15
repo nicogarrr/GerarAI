@@ -36,10 +36,12 @@ it('keeps unknown statuses, missing values and partial history honest', () => {
     expect(document.body.textContent).toContain('no se calcula');
 });
 
-it('removes the terminal source column without losing the unofficial-data warning', () => {
- const terminal = { coverage:{percent:100,available:1,requested:1},periodicity:'annual',metrics:[{metric:'revenue',status:'available',definition:'Revenue',canonical_formula:null,periods:1,segments:[],series:[{id:1,period:'FY2025',value:100,unit:'USD',status:'reported',segment:'consolidated',confidence:1,source:{type:'YAHOO_FUNDAMENTALS',title:'Provider brand'}}]}]} as unknown as FinancialTerminalData;
+it('shows source category and freshness per figure without provider branding', () => {
+ const terminal = { coverage:{percent:100,available:1,requested:1},periodicity:'annual',metrics:[{metric:'revenue',status:'available',definition:'Revenue',canonical_formula:null,periods:1,segments:[],series:[{id:1,period:'FY2025',value:100,unit:'USD',status:'reported',segment:'consolidated',confidence:1,published_at:'2026-02-12',source:{type:'YAHOO_FUNDAMENTALS',title:'Provider brand'}}]}]} as unknown as FinancialTerminalData;
  render(<FinancialTerminalSection terminal={terminal} years={5} periodicity="annual" locale="en"/>);
- expect(screen.queryByRole('columnheader',{name:'Source'})).toBeNull();
- expect(document.body.textContent).not.toMatch(/Provider brand|YAHOO_FUNDAMENTALS/);
+ expect(screen.getByRole('columnheader',{name:'Source'})).toBeTruthy();
+ expect(screen.getByRole('columnheader',{name:'Published'})).toBeTruthy();
+ expect(document.body.textContent).toContain('unofficial source');
+ expect(document.body.textContent).not.toMatch(/Provider brand|YAHOO_FUNDAMENTALS|Yahoo/);
  expect(screen.getByText(/Includes unofficial figures/)).toBeTruthy();
 });

@@ -12,6 +12,8 @@ import type { Metadata } from 'next';
  */
 export const INDEXABLE_PUBLIC_ROUTES = [
     { path: '/', changeFrequency: 'weekly', priority: 0.9 },
+    { path: '/en', changeFrequency: 'weekly', priority: 0.8 },
+    { path: '/demo', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/ejemplo', changeFrequency: 'monthly', priority: 0.6 },
     { path: '/metodologia', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/help', changeFrequency: 'monthly', priority: 0.5 },
@@ -28,7 +30,17 @@ export const PRICING_PUBLIC_ROUTE = {
 /** Rutas que robots.txt permite rastrear (las legales van noindex en meta). */
 export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
     '/',
+    '/en',
+    '/demo',
     '/ejemplo',
+    // Fichas públicas de empresa (/empresa/[ticker], subconjunto curado en
+    // lib/public/public-companies.ts): rastreables como el resto del árbol
+    // público; /research y /stocks siguen bloqueados abajo.
+    '/empresa',
+    // Ficheros para agentes/directorios (public/): rastreables a propósito.
+    '/llms.txt',
+    '/agent-tools.md',
+    '/agent-tools.json',
     '/metodologia',
     '/help',
     '/estado',
@@ -166,8 +178,11 @@ export function resolvePublicCta({
  * Páginas que ya llevan su aviso legal junto al contenido o al CTA: repetir
  * el mismo aviso en el pie es el segundo disclaimer de la página.
  */
-const PAGES_WITH_OWN_DISCLAIMER = new Set(['/', '/ejemplo', '/precios']);
+const PAGES_WITH_OWN_DISCLAIMER = new Set(['/', '/ejemplo', '/precios', '/en', '/demo']);
 
 export function showPublicFooterDisclaimer(requestedPath: string): boolean {
-    return !PAGES_WITH_OWN_DISCLAIMER.has(requestedPath.split('?')[0]);
+    const path = requestedPath.split('?')[0];
+    // Las fichas públicas de empresa llevan su aviso junto al CTA final.
+    if (path.startsWith('/empresa/')) return false;
+    return !PAGES_WITH_OWN_DISCLAIMER.has(path);
 }

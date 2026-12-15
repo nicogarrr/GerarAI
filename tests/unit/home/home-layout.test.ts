@@ -6,9 +6,11 @@ import {
     homePresetLayout,
     isDefaultHomeLayout,
     moveHomeBlock,
+    isHomeBlockHalfWidth,
     parseHomeLayout,
     serializeHomeLayout,
     toggleHomeBlock,
+    toggleHomeBlockWidth,
     visibleHomeBlocks,
 } from '@/lib/home/home-layout';
 
@@ -101,4 +103,38 @@ it('mover salta los bloques ocultos: un puesto visible, no un intercambio invisi
     // Y bajar desde el primer visible tampoco se pierde entre ocultos.
     const down = moveHomeBlock(decisiones, 'today', 1);
     expect(visibleHomeBlocks(down)[0]).toBe('attention');
+});
+
+describe('home-layout: widgets a media anchura', () => {
+    it('sin medias anchuras la spec es la de siempre y las antiguas se releen', () => {
+        const spec = serializeHomeLayout(homePresetLayout('minima'));
+        expect(spec.split(':')).toHaveLength(4);
+        expect(parseHomeLayout(spec)?.half).toEqual([]);
+        expect(parseHomeLayout('v1:personalizada:pt:')?.half).toEqual([]);
+    });
+
+    it('la media anchura persiste en el quinto segmento y personaliza la vista', () => {
+        const layout = toggleHomeBlockWidth(homePresetLayout('minima'), 'portfolio');
+        expect(layout.view).toBe('personalizada');
+        expect(isHomeBlockHalfWidth(layout, 'portfolio')).toBe(true);
+        const spec = serializeHomeLayout(layout);
+        expect(spec.split(':')).toHaveLength(5);
+        expect(spec.length).toBeLessThanOrEqual(64);
+        expect(parseHomeLayout(spec)).toEqual(layout);
+        const back = toggleHomeBlockWidth(layout, 'portfolio');
+        expect(back.view).toBe('minima');
+        expect(serializeHomeLayout(back).split(':')).toHaveLength(4);
+    });
+
+    it('mover u ocultar no pierde la anchura elegida', () => {
+        let layout = toggleHomeBlockWidth(homePresetLayout('completa'), 'news');
+        layout = moveHomeBlock(layout, 'news', -1);
+        layout = toggleHomeBlock(layout, 'market');
+        expect(isHomeBlockHalfWidth(layout, 'news')).toBe(true);
+        expect(parseHomeLayout(serializeHomeLayout(layout))).toEqual(layout);
+    });
+
+    it('un código de anchura inventado invalida la spec entera', () => {
+        expect(parseHomeLayout('v1:personalizada:tmpsalcwon::z')).toBeNull();
+    });
 });

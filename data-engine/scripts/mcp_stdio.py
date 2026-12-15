@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Puente MCP stdio -> HTTP de GerarAI, solo biblioteca estandar.
+
+Para clientes que hablan MCP por stdio (Claude Desktop, Cursor, VS Code,
+Windsurf...): lee mensajes JSON-RPC por lineas de stdin, los reenvia a
+POST {GERARAI_MCP_URL} con la clave de GERARAI_MCP_TOKEN y escribe la
+respuesta en stdout. Sin dependencias: funciona con cualquier Python 3.10+.
+
+Uso:
+    GERARAI_MCP_TOKEN=<clave> python3 mcp_stdio.py
+    GERARAI_MCP_URL=https://gerarai.es/api/mcp (por defecto)
+    python3 mcp_stdio.py --check   # ping + tools/list, lista herramientas
+
+La clave nunca se imprime. Los errores de transporte se devuelven como
+error JSON-RPC claro, sin tumbar el puente.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sys
+import urllib.error
+import urllib.request
+
+DEFAULT_URL = "https://gerarai.es/api/mcp"
+TIMEOUT_SECONDS = 30
+
+
+def _post(url: str, token: str, message: dict, opener=None) -> dict | None:
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(message).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Authorization": f"Bearer {token}",
+        },
+        method="POST",
+    )
+    open_url = opener or urllib.request.urlopen
+    with open_url(request, timeout=TIMEOUT_SECONDS) as response:
+        body = response.read()
+        if response.status == 202 or not body:
+            return None
+        return json.loads(body.decode("utf-8"))
+
+
+def _error(message_id, text: str) -> dict:
+    return {"jsonrpc": "2.0", "id": message_id,
+            "error": {"code": -32000, "message": text}}
+
+
+def forward(url: str, token: str, message: object, opener=None) -> dict | None:
+    """Un mensaje de entrada -> respuesta (o None si es notificacion)."""
+    if not isinstance(message, dict):
+        return _error(None, "Mensaje MCP no valido: se espera un objeto JSON-RPC")
+    message_id = message.get("id")
+    try:
+        return _post(url, token, message, opener=opener)
+    except urllib.error.HTTPError as error:
+        hints = {
+            401: "clave API no valida (revisa GERARAI_MCP_TOKEN)",
+            403: "origen no autorizado en el servidor",
+            404: "MCP desactivado en el servidor (flag apagado) o URL incorrecta",
+            429: "limite de peticiones alcanzado; espera un minuto",
+            503: "MCP encendido sin clave configurada en el servidor",
+        }
+        hint = hints.get(error.code, f"el servidor respondio HTTP {error.code}")
+        return None if message_id is None else _error(message_id, f"GerarAI MCP: {hint}")
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        if message_id is None:
+            return None
+        return _error(message_id, f"GerarAI MCP: sin conexion con {url} ({error})")
+    except (ValueError, UnicodeDecodeError):
+        if message_id is None:
+            return None
+        return _error(message_id, "GerarAI MCP: respuesta del servidor no es JSON valido")
+
+
+def check(url: str, token: str, opener=None) -> int:
+    ping = forward(url, token, {"jsonrpc": "2.0", "id": 1, "method": "ping"}, opener=opener)
+    if not ping or "error" in ping:
+        print(f"Sin conexion MCP con {url}: {ping}", file=sys.stderr)
+        return 1
+    listing = forward(
+        url, token, {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, opener=opener)
+    tools = ((listing or {}).get("result") or {}).get("tools") or []
+    print(f"GerarAI MCP en {url}: {len(tools)} herramientas")
+    for tool in tools:
+        print(f"- {tool.get('name')}: {tool.get('description', '')}")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("-h", "--help"):
+        print(__doc__)
+        return 0
+    url = os.environ.get("GERARAI_MCP_URL", DEFAULT_URL).strip() or DEFAULT_URL
+    token = os.environ.get("GERARAI_MCP_TOKEN", "").strip()
+    if not token:
+        print(
+            "Falta GERARAI_MCP_TOKEN: la clave API del MCP de GerarAI "
+            "(la misma que MCP_SOLO_LECTURA_TOKEN en el servidor).",
+            file=sys.stderr,
+        )
+        return 2
+    if argv and argv[0] == "--check":
+        return check(url, token)
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            message = json.loads(line)
+        except ValueError:
+            print(json.dumps(_error(None, "Linea no valida: se espera JSON por linea")),
+                  flush=True)
+            continue
+        response = forward(url, token, message)
+        if response is not None:
+            print(json.dumps(response, ensure_ascii=False), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -43,6 +43,12 @@
 - **Fuentes con derechos claros**: SEC/EDGAR, BCE, Eurostat, Treasury, Frankfurter, Bank of England y Bundesbank, con panel de fuentes, salud de proveedores y catálogo de derechos. Las fuentes sin licencia de visualización verificada no se sirven a terceros; los precios muestran fecha y retraso de cada fuente.
 - **Comunidad**: foro por cotizada con autorrelleno de ticker, nombre de usuario elegido al crear la cuenta y cambiable en Ajustes si está libre, seguimiento de inversores, listas compartibles, reputación y moderación.
 
+### MCP y Cerebro con traza
+
+- **Servidor MCP de solo lectura** (`POST /api/mcp`, apagado por defecto): 36 herramientas estilo ROIC —maestro, screener estructurado y en lenguaje natural, tesis, valoración, moat, noticias, watchlist, alertas, DCA, métricas y cartera— con clave API, permisos por nivel (maestro/cuenta/cartera) y límite de ritmo. Instalación en 1 clic para Cursor y VS Code (deep links), Claude Code (un comando) y Claude Desktop/Windsurf (puente stdio sin dependencias): [docs/MCP_SOLO_LECTURA.md](docs/MCP_SOLO_LECTURA.md).
+- **Screening en lenguaje natural en el Cerebro**: «busca bancos en euros con ROIC mayor del 12 %» se parsea a filtros y se ejecuta sobre datos registrados, diciendo qué se entendió y cuántas empresas quedaron fuera sin métrica.
+- **Traza de herramientas**: cada respuesta del Cerebro muestra desplegable qué herramienta o ruta se llamó, con qué argumentos y qué salió.
+
 ### Experiencia
 
 - Navegación por **hubs en acordeón** (Inicio, Cartera, Explorar, Mercados, Investigación, Estrategia y Comunidad), buscador global con Ctrl+K y plegado del lateral con Ctrl+B/Cmd+B.

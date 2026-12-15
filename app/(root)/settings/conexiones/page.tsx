@@ -11,6 +11,7 @@ import { Panel } from '@/components/ui/panel';
 import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
 import DataSourcesHealthPanel from '@/components/settings/DataSourcesHealthPanel';
+import ApiKeysForm from '@/components/settings/ApiKeysForm';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 
 export const dynamic = 'force-dynamic';
@@ -63,6 +64,9 @@ export default async function SettingsConnectionsPage() {
       </Panel>
       <Panel id="telegram" tabIndex={-1} aria-label={t('settings.telegram.title')} title={t('settings.telegram.title')} className={targetClass}>
         <TelegramLinkPanel />
+      </Panel>
+      <Panel id="api" tabIndex={-1} aria-label={t('settings.apiKeys.title')} title={t('settings.apiKeys.title')} className={targetClass}>
+        <ApiKeysForm />
       </Panel>
       <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>
         <DataSourcesHealthPanel />

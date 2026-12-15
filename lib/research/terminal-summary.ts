@@ -78,3 +78,43 @@ export function annualSummary(series: TerminalPoint[]): AnnualSummary | null {
     min: { year: min.year, value: min.value }, max: { year: max.year, value: max.value }, cagr, cagrReason,
   };
 }
+
+interface ComparableTerminalPoint extends TerminalPoint {
+  fiscal_year: number | null;
+  fiscal_quarter: string | null;
+  frequency: string;
+  comparison_basis?: string;
+}
+
+/** Latest annual snapshot versus exactly three preceding snapshots, not a point-in-time backtest. */
+export function precedingThreeAnnualCloses(series: ReadonlyArray<ComparableTerminalPoint>) {
+  const rows = series.filter((p) => p.frequency === 'annual' && isConsolidated(p.segment));
+  if (rows.length < 4 || rows.some((p) => typeof p.fiscal_year !== 'number' || !Number.isInteger(p.fiscal_year))) return null;
+  const ordered = rows.sort((a, b) => (b.fiscal_year ?? 0) - (a.fiscal_year ?? 0));
+  const latest = ordered[0];
+  if (ordered[4]?.fiscal_year === ordered[3].fiscal_year) return null;
+  const latestYear = latest.fiscal_year;
+  if (latestYear === null) return null;
+  const unit = latest.unit;
+  if (!/^[A-Z]{3}$/.test(unit)) return null;
+  const points: { end: number; value: number }[] = [];
+  for (const [offset, point] of ordered.slice(0, 4).entries()) {
+    if (point.fiscal_year !== latestYear - offset || point.fiscal_quarter !== 'FY'
+      || point.segment !== 'consolidated' || point.status !== 'reported'
+      || point.comparison_basis !== 'sec-us-gaap-assets' || point.unit !== unit) return null;
+    const match = /^(\d{4}-\d{2}-\d{2}):FY$/.exec(point.period);
+    const end = match ? Date.parse(match[1]) : NaN;
+    const value = point.value === null || (typeof point.value === 'string' && !/^-?\d+(?:\.\d+)?$/.test(point.value))
+      ? NaN : Number(point.value);
+    if (!Number.isFinite(end) || new Date(end).toISOString().slice(0, 10) !== match?.[1] || !Number.isFinite(value) || value < 0) return null;
+    const previous = points[offset - 1];
+    if (previous) {
+      const days = (previous.end - end) / 86_400_000;
+      if (days < 350 || days > 380) return null;
+    }
+    points.push({ value, end });
+  }
+  const mean = points.slice(1).reduce((total, point) => total + point.value / 3, 0);
+  if (!Number.isFinite(mean)) return null;
+  return { unit, value: points[0].value, year: latestYear, from: latestYear - 3, to: latestYear - 1, mean };
+}

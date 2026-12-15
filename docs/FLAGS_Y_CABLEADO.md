@@ -89,7 +89,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 
 | Flag | Motivo exacto para no encenderla |
 |---|---|
-| `MCP_SOLO_LECTURA_ENABLED` (+cartera) | Exige token propio ≥32 (`MCP_SOLO_LECTURA_TOKEN`) y tenant declarado para cartera. Sin token responde 503. |
+| `MCP_SOLO_LECTURA_ENABLED` (+cuenta +cartera) | Exige token propio ≥32 (`MCP_SOLO_LECTURA_TOKEN`); cuenta y cartera exigen además su flag y tenant declarado (`MCP_SOLO_LECTURA_CUENTA_*`, `MCP_SOLO_LECTURA_CARTERA_*`). Sin token responde 503. Ver docs/MCP_SOLO_LECTURA.md. |
 | `ASISTENTA_LECTURA_ENABLED` | Exige secretos espejo en Asistenta y chat vinculado confirmado. |
 | `NEWS_RAG_ENABLED` | Sin corpus ingerido: la colección `news_rag_v1` no existe; encender sin ingesta no responde. |
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |

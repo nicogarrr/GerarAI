@@ -211,12 +211,46 @@ def _no_fred_key(monkeypatch):
     monkeypatch.setattr(get_settings(), "fred_api_key", None)
 
 
-def test_fred_degrades_to_none_without_key(monkeypatch):
+def test_fred_sin_clave_usa_csv_publico(monkeypatch):
+    # Sin FRED_API_KEY el dato sigue siendo publico via fredgraph.csv (la
+    # via de WACC/DTB3): el snapshot macro no queda en None por falta de clave.
     _no_fred_key(monkeypatch)
     assert fred_connector.get_api_key() is None
     assert fred_connector.is_configured() is False
-    assert run_async(fred_connector.fetch_observations("cpi")) is None
-    assert run_async(fred_connector.latest_observation("cpi")) is None
+    seen = {}
+
+    async def probe():
+        async def handler(request: httpx.Request) -> httpx.Response:
+            seen["url"] = str(request.url)
+            return httpx.Response(
+                200,
+                text="observation_date,CPIAUCSL\n2024-11-01,.\n2024-12-01,315.605\n",
+                request=request,
+            )
+
+        async with _client(handler) as client:
+            data = await fred_connector.fetch_observations("cpi", limit=2, client=client)
+            latest = await fred_connector.latest_observation("cpi", client=client)
+            return data, latest
+
+    data, latest = run_async(probe())
+    assert "fredgraph.csv" in seen["url"] and "api_key" not in seen["url"]
+    assert data["series_id"] == "CPIAUCSL"
+    assert data["observations"][0] == {"date": "2024-12-01", "value": "315.605"}
+    assert latest == {"series_id": "CPIAUCSL", "date": "2024-12-01", "value": 315.605}
+
+
+def test_fred_sin_clave_csv_caido_degrada_latest_a_none(monkeypatch):
+    _no_fred_key(monkeypatch)
+
+    async def probe():
+        async def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(500, text="x", request=request)
+
+        async with _client(handler) as client:
+            return await fred_connector.latest_observation("cpi", client=client)
+
+    assert run_async(probe()) is None
 
 
 def test_fred_client_series_still_raises_without_key(monkeypatch):

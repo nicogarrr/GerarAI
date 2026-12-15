@@ -1,0 +1,55 @@
+{
+    "categories": [
+        "investment research",
+        "equity research",
+        "company fundamentals",
+        "SEC filings analysis",
+        "valuation",
+        "stock screener",
+        "moat ranking",
+        "portfolio tracking",
+        "watchlist and alerts",
+        "investment thesis tracking",
+        "AI research copilot",
+        "Spanish IRPF tax draft"
+    ],
+    "demo": {
+        "account_required": false,
+        "data": "sample data from public SEC filings (Microsoft, MSFT); official figures with source and date, calculated figures with formula",
+        "live_market_data": false,
+        "not_included": [
+            "live quote",
+            "DCF valuation",
+            "investment thesis"
+        ],
+        "url": "https://gerarai.es/demo"
+    },
+    "description": "Investment research workspace for retail investors: company evidence, valuation, versioned investment theses and portfolio decisions in one place, with every figure traceable to its document and date. Figures are labelled by provenance (official, calculated/inferred, or unavailable) and prices are never presented as real-time without a licence for it.",
+    "disclaimer": "Research tool, not a broker and not financial advice. It places no orders and makes no promise of returns. Market data may be delayed, incomplete or wrong, and AI-generated text can contain mistakes.",
+    "languages": [
+        "es",
+        "en"
+    ],
+    "license": "AGPL-3.0",
+    "links": {
+        "agent_tools_md": "https://gerarai.es/agent-tools.md",
+        "demo": "https://gerarai.es/demo",
+        "english_landing": "https://gerarai.es/en",
+        "example": "https://gerarai.es/ejemplo",
+        "help": "https://gerarai.es/help",
+        "llms_txt": "https://gerarai.es/llms.txt",
+        "methodology": "https://gerarai.es/metodologia",
+        "request_access": "https://gerarai.es/sign-up",
+        "source_code": "https://github.com/nicogarrr/GerarAI",
+        "status": "https://gerarai.es/estado"
+    },
+    "name": "GerarAI",
+    "pricing": {
+        "access": "by request, approved manually in batches",
+        "billing_enabled": false,
+        "card_required": false,
+        "model": "free beta"
+    },
+    "tagline": "Investment research that keeps its sources",
+    "url": "https://gerarai.es"
+}

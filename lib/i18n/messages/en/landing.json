@@ -699,5 +699,29 @@
     "dilutedSharesNote": "From the income statement in the 10-K filed {date}, fiscal year {start} – {end}. The 10-K reports them in millions; this is the figure that belongs in a per-share value.",
     "sharesValue": "{value} shares",
     "dcfNote": "If this FCF entered a DCF, the terminal value would grow the last explicit year FCF at the terminal growth rate (TV = FCF_n·(1+g)/(WACC−g)), not at the explicit-period growth rate."
+  },
+  "publicCompany": {
+    "metaTitle": "{name} ({ticker}): competitive advantage and valuation",
+    "metaDescription": "Public page for {name} ({ticker}) on GerarAI: what the platform analyzes about its competitive advantage, scenario valuation, sources and risks, with no unsourced figures.",
+    "badge": "Public page",
+    "intro": "This is the public page for {name} ({ticker}). It summarizes what GerarAI analyzes about the company and where to see it with sources; the full research page, with data and thesis, lives in the signed-in workspace.",
+    "scopeTitle": "What this page does not show",
+    "scopeBody": "Without an account we do not publish a real-time quote, valuation or thesis for {ticker}: those need a source, a date and visible assumptions. Rather than an unsupported figure, this page states that limit.",
+    "analysisTitle": "What GerarAI analyzes",
+    "moatTitle": "Competitive advantage (moat)",
+    "moatBody": "Whether the company can defend its profitability against competitors: brand, network, switching costs, scale or hard-to-replicate assets, checked against evidence rather than a label.",
+    "valuationTitle": "Scenario valuation",
+    "valuationBody": "Value per share across scenarios with explicit assumptions (growth, margins and WACC) and sensitivity, so you can see what has to happen for the price to make sense.",
+    "sourcesTitle": "Primary sources",
+    "sourcesBody": "Official filings and company documents with dates, linked from every claim: each figure can be traced back to its document.",
+    "risksTitle": "Risks and bottlenecks",
+    "risksBody": "What could break the thesis: competition, regulation, capacity, financing or customer dependence, with milestones reviewed as new information arrives.",
+    "exampleTitle": "Example with public data",
+    "exampleBody": "The public Microsoft (MSFT) example shows the format with official SEC figures, each with its source and date.",
+    "exampleBodyOwn": "The public example for this company shows the format with official SEC figures, each with its source and date.",
+    "exampleCta": "See the public example",
+    "othersTitle": "Other public pages",
+    "ctaBody": "With an account, the full {ticker} page brings data, valuation, thesis and sources together in one place.",
+    "disclaimer": "Informational page about GerarAI's analysis. This is not investment advice."
   }
 }

@@ -1,8 +1,18 @@
 # AI Provider Strategy
 
-Date: 2026-08-16 (decision updated 2026-10-25)
+Date: 2026-08-16 (decision updated 2026-12-15)
 
 ## Decision
+
+**2026-12-15, owner order: do not spend OpenCode Go quota until further
+notice; use Gemini.** Production therefore runs `LLM_PROVIDER=gemini`:
+Gemini only (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`) for chat,
+background jobs, debate and thesis narratives. In this mode OpenCode
+Go/free, Groq, OpenRouter, tenant BYOK, Hy4, free-only and the dedicated
+thesis Go provider never run, and Settings does not query Go usage.
+It requires `GEMINI_API_KEY` plus `GEMINI_FREE_PLAN_CONFIRMED=true` and
+fails closed (no fallback to Go) when either is missing. The Go chain
+below remains the documented behaviour for `LLM_PROVIDER=opencode-go`.
 
 GerarAI's brain is **OpenCode Go with `deepseek-v4.1-flash`**, covered by the
 owner's already-contracted OpenCode Go subscription. It is not a new provider

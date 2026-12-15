@@ -1,4 +1,9 @@
-"""Tipos y curva del BCE: tipo de las subastas principales, Euribor 3M y bono AAA a 10 anos.
+"""Tipos y curva del BCE: facilidad de deposito, subastas principales, Euribor 3M y bono AAA a 10 anos.
+
+La facilidad de deposito (DFR) es el tipo de referencia principal del BCE
+para guiar la orientacion monetaria; mostrar solo el MRO dejaba fuera el
+tipo que el mercado sigue. Su clave FM es la misma ya verificada en
+``brain_policy_rates_tool``.
 
 Cada cifra lleva fuente (BCE), periodo y estado. Sin dato o dato viejo: aviso en
 espanol, nunca relleno. Umbrales de desfase DECLARADOS (no medidos).
@@ -47,6 +52,14 @@ class EcbSpec:
 
 
 SPECS = (
+    EcbSpec(
+        "tipo_bce_dfr",
+        "Tipo de la facilidad de depósito",
+        "%",
+        "FM",
+        "B.U2.EUR.4F.KR.DFR.LEV",
+        "cambio",
+    ),
     EcbSpec(
         "tipo_bce_mro",
         "Tipo de las operaciones principales de financiación",

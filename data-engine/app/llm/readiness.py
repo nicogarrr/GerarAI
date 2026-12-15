@@ -70,6 +70,12 @@ def llm_configuration_issue(settings: object) -> str | None:
         ):
             return "chat_go_subscription_base_url_invalid"
         return None
+    if provider == "gemini":
+        if not _has_key(getattr(settings, "gemini_api_key", None)):
+            return "gemini_api_key_not_configured"
+        if not bool(getattr(settings, "gemini_free_plan_confirmed", False)):
+            return "gemini_free_plan_not_confirmed"
+        return None
     if provider == "cascade":
         has_member = any(
             _has_key(getattr(settings, name, None))

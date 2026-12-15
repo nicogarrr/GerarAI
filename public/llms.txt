@@ -1,0 +1,62 @@
+# GerarAI
+
+> GerarAI is an investment research workspace for retail investors: company
+> evidence, valuation, versioned investment theses and portfolio decisions in
+> one place, with every figure traceable to its document and date. Built in
+> Spain; interface in Spanish with a full English version. Free beta, access
+> by request, no card required and no billing enabled.
+
+GerarAI is a research tool, not a broker and not financial advice. It places
+no orders and makes no promise of returns. Market data may be delayed,
+incomplete or wrong, and AI-generated text can contain mistakes. Figures are
+labelled by provenance (official, calculated/inferred, or unavailable) and
+prices are never presented as real-time without a licence for it.
+
+## Start here
+
+- [English landing](https://gerarai.es/en): what GerarAI covers, in English.
+- [Public demo, no account needed](https://gerarai.es/demo): a Microsoft
+  (MSFT) research page built only from public SEC filings. Official figures
+  with source and date, calculated figures with their formula, and anything
+  that needs an account or a market-data licence (live quotes, DCF valuation,
+  thesis) marked as not included. Sample data, not live data.
+- [Full example page](https://gerarai.es/ejemplo): the same example with
+  shares outstanding, sources and DCF inputs.
+- [Methodology](https://gerarai.es/metodologia): sources, valuation engines
+  and provenance rules.
+- [Request free beta access](https://gerarai.es/sign-up): accounts are
+  approved manually, in batches.
+- [Home (Spanish)](https://gerarai.es/): main landing; the interface follows
+  the visitor's language.
+
+## What it covers
+
+- Company research and living, versioned investment theses with bottlenecks,
+  milestones and invalidation rules, checked against outcomes.
+- Valuation with deterministic engines per company type, calculation traces
+  and scenario ranges.
+- Screener and competitive-moat ranking, linked to the underlying evidence.
+- Portfolio import and reconciliation, watchlist, alerts and DCA tracking.
+- News and filings (SEC/EDGAR and other public sources) tied to theses.
+- AI research copilot with citations, grounded in the user's portfolio,
+  theses and knowledge library; bring your own key.
+- Spanish IRPF tax draft (FIFO, two-month rule, ECB rates). Drafts, not
+  filings.
+
+## For agents and directories
+
+- [agent-tools.md](https://gerarai.es/agent-tools.md): plain-language tool
+  description for agents and listings.
+- [agent-tools.json](https://gerarai.es/agent-tools.json): the same
+  description as structured data.
+- [Source code (AGPL-3.0)](https://github.com/nicogarrr/GerarAI)
+- [Status](https://gerarai.es/estado)
+- [Help](https://gerarai.es/help)
+
+## Limits, stated plainly
+
+- Free beta with manual approval; no guaranteed timeframe for access.
+- Several features ship behind flags that are off by default.
+- LLM answers depend on provider quota and can contain mistakes.
+- Tax outputs are drafts over imported data only.
+- Nothing in GerarAI is financial, investment, legal or tax advice.
