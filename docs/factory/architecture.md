@@ -7,13 +7,13 @@
 
 ## 1. Visión general del sistema
 
-GerarAI es un Research OS de inversión personal. El frontend Next.js y el backend FastAPI corren en la VM Oracle Cloud de Nicolás (ARM64, 4 OCPU / 24 GB). Los usuarios abren `https://gerarai.duckdns.org`. La autenticación usa MongoDB Atlas (M0 gratuito). Todo el procesamiento pesado ocurre en el servidor; el cliente recibe datos ya preparados. Alta de la VM: [oracle-setup.md](../oracle-setup.md). Despliegue: [deployment.md](../deployment.md).
+GerarAI es un Research OS de inversión personal. El frontend Next.js y el backend FastAPI corren en la VM Oracle Cloud de Nicolás (ARM64, 4 OCPU / 24 GB). Los usuarios abren `https://gerarai.es`. La autenticación usa MongoDB Atlas (M0 gratuito). Todo el procesamiento pesado ocurre en el servidor; el cliente recibe datos ya preparados. Alta de la VM: [oracle-setup.md](../oracle-setup.md). Despliegue: [deployment.md](../deployment.md).
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
 │                         Usuario (navegador)                             │
 └───────────────────────────────┬─────────────────────────────────────────┘
-                                │ HTTPS  gerarai.duckdns.org
+                                │ HTTPS  gerarai.es
                                 ▼
 ┌─────────────────────────────────────────────────────────────────────────┐
 │         Oracle Cloud ARM64 — Caddy (TLS) → Next.js (misma VM)           │
@@ -551,7 +551,7 @@ Todas las entidades que heredan `TenantOwnedMixin` tienen `tenant_id FK → tena
 
 ### Servicios Docker Compose (producción)
 
-Los nombres, límites de CPU y memoria y los puertos viven en `docker-compose.prod.yml`. La cabecera de ese fichero fija la suma: 23.232 MiB en el compose de producción; con `docker-compose.frontend.yml` y `docker-compose.ibkr-sync.yml`, 24.768 MiB. No hay servicio MinIO. Los objetos los sirve Garage (`cavaai-garage`, `dxflrs/garage:v2.4.1`, límite 320M, API S3 en el puerto 3900 de la red Docker). El frontend de usuarios es otro compose y responde en `gerarai.duckdns.org`. No mantengas aquí una segunda tabla de límites: se desfasa.
+Los nombres, límites de CPU y memoria y los puertos viven en `docker-compose.prod.yml`. La cabecera de ese fichero fija la suma: 23.232 MiB en el compose de producción; con `docker-compose.frontend.yml` y `docker-compose.ibkr-sync.yml`, 24.768 MiB. No hay servicio MinIO. Los objetos los sirve Garage (`cavaai-garage`, `dxflrs/garage:v2.4.1`, límite 320M, API S3 en el puerto 3900 de la red Docker). El frontend de usuarios es otro compose y responde en `gerarai.es`. No mantengas aquí una segunda tabla de límites: se desfasa.
 
 ### Health checks
 Todos los servicios declaran `healthcheck`. Postgres y Redis usan comandos nativos (`pg_isready`, `redis-cli ping`). Los workers y el scheduler verifican que su proceso principal esté vivo y que Redis responda, sin exponer puerto HTTP. Qdrant usa `/dev/tcp` desde bash (la imagen no incluye curl).
@@ -560,10 +560,10 @@ Todos los servicios declaran `healthcheck`. Postgres y Redis usan comandos nativ
 El backend espera a que Postgres y Redis estén `healthy`. Los workers esperan a que el backend esté `healthy` (lo que implica que la BD está migrada). El scheduler depende solo de Redis.
 
 ### Dominio y TLS
-- TLS terminado en Caddy con un subdominio DuckDNS (gratuito)
+- TLS terminado en Caddy en el dominio propio gerarai.es
 - `BACKEND_DOMAIN` configurable; soporta IP pública si no hay dominio
 - `BIND_IP` configurable para entornos con Tailscale u otras configuraciones de red
-- El frontend, en la misma VM, llama al backend por la red Docker (`http://backend:8000`). Los usuarios no abren ese puerto: entran por `https://gerarai.duckdns.org`.
+- El frontend, en la misma VM, llama al backend por la red Docker (`http://backend:8000`). Los usuarios no abren ese puerto: entran por `https://gerarai.es`.
 
 ### Variables de entorno
 Todas las variables secretas van en `.env.production` (no en el repositorio). El `.env.production.example` documenta cada variable con su descripción. `config.py` valida al arranque que no haya placeholders ni credenciales débiles conocidas en producción.
