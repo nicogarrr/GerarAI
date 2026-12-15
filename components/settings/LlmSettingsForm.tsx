@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -93,7 +93,9 @@ export function providerLabel(entry: { id: string; label: string }, t: Translate
     return entry.id === 'custom' ? t('settings.llm.providerCustom') : entry.label;
 }
 
-export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
+const subscribeHydration = () => () => undefined;
+
+export default function LlmSettingsForm({ initial, storedOnly = false }: { initial: LlmSettings; storedOnly?: boolean }) {
     const t = useT();
     const locale = useLocale();
     const providerIds = useMemo(
@@ -118,8 +120,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     const [busy, setBusy] = useState(false);
     // Sin JS aún no hay onSubmit: un submit nativo sería GET con las
     // credenciales en la URL. Botón deshabilitado hasta hidratar + method="post".
-    const [hydrated, setHydrated] = useState(false);
-    useEffect(() => { setHydrated(true); }, []);
+    const hydrated = useSyncExternalStore(subscribeHydration, () => true, () => false);
     const [testing, setTesting] = useState(false);
     const [testResult, setTestResult] = useState<LlmTestResult | null>(null);
     // Un fallo al guardar se queda en pantalla: un toast desaparece antes de poder leerlo y reintentar.
@@ -131,7 +132,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     // The tenant test cannot use platform credentials. A saved key is bound
     // to its provider and URL; changing either requires a new key.
     const hasTestKey = Boolean(apiKey.trim()) || Boolean(
-        status.api_key_configured && !clearApiKey && provider === status.provider
+        status.source === 'tenant' && status.api_key_configured && !clearApiKey && provider === status.provider
         && (!isCustom || baseUrl.trim() === status.base_url),
     );
 
@@ -207,13 +208,17 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
     return (
         <form aria-label={t('settings.llm.formAria')} className="space-y-4" method="post" onSubmit={submit}>
             <div className="rounded-lg border border-gray-700/50 bg-gray-900/40 p-3 text-sm">
-                <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-gray-100">{statusLabel(status, t)}</span>
-                    <span className="rounded-full border border-gray-600 px-2 py-0.5 text-xs text-gray-400">
-                        {status.billing_scope === 'tenant' ? t('settings.llm.billingTenant') : t('settings.llm.billingPlatform')}
-                    </span>
-                </div>
-                <p className="mt-1 text-gray-400">{statusMessage(status, t)}</p>
+                {storedOnly ? <p>{t('settings.llm.storedOnly')}</p> : (
+                    <>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-medium text-gray-100">{statusLabel(status, t)}</span>
+                            <span className="rounded-full border border-gray-600 px-2 py-0.5 text-xs text-gray-400">
+                                {status.billing_scope === 'tenant' ? t('settings.llm.billingTenant') : t('settings.llm.billingPlatform')}
+                            </span>
+                        </div>
+                        <p className="mt-1 text-gray-400">{statusMessage(status, t)}</p>
+                    </>
+                )}
                 {status.source !== 'tenant' ? (
                     <p className="mt-2 rounded-lg border border-teal-800/50 bg-teal-950/30 p-3 text-gray-300">
                         {t('settings.llm.byokPitch')}
@@ -324,7 +329,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                             if (event.target.value) setClearApiKey(false);
                         }}
                         placeholder={
-                            status.api_key_configured && status.api_key_last4
+                            status.source === 'tenant' && status.api_key_configured && status.api_key_last4
                                 ? t('settings.llm.apiKeySaved', { last4: status.api_key_last4 })
                                 : t('settings.llm.apiKeyPaste')
                         }
@@ -337,7 +342,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                 </label>
             </div>
 
-            {status.api_key_configured ? (
+            {status.source === 'tenant' && status.api_key_configured ? (
                 <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm leading-6 text-gray-300">
                     <input
                         checked={clearApiKey}
@@ -361,7 +366,7 @@ export default function LlmSettingsForm({ initial }: { initial: LlmSettings }) {
                     className="mt-0.5 size-5 shrink-0 accent-teal-500"
                     type="checkbox"
                 />
-                {t('settings.llm.useForAccount')}
+                {storedOnly ? t('settings.llm.useWhenAvailable') : t('settings.llm.useForAccount')}
             </label>
 
             <p className="text-xs text-gray-500">

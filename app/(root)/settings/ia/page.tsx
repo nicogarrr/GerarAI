@@ -40,6 +40,26 @@ export default async function SettingsAiPage() {
   // entendían sin leerlo entero.
   const alert = llmQuotaAlert(llmUsage);
 
+  // /llm describe la configuración guardada (puede ser BYOK). /llm/usage
+  // describe las rutas del proceso que responde; no son intercambiables.
+  const platform = llmUsage?.source === 'platform' ? llmUsage : null;
+  const geminiOnly = platform
+    ? platform.legs.length === 1 && platform.legs[0]?.id === 'gemini'
+    : !llmUsage && llm?.source === 'platform' && llm.provider === 'gemini';
+  const tenantActive = llmUsage?.source === 'tenant' && llm?.source === 'tenant'
+    && llm.status === 'tenant' && llm.configured && llm.enabled;
+  const storedOnly = llm?.source === 'tenant' && geminiOnly;
+  const canManage = Boolean(llm && (!geminiOnly || storedOnly));
+  const usableLeg = platform?.legs.find((leg) =>
+    leg.active && leg.state === 'ok' && leg.model?.trim()
+      && llmQuotaAlert({ ...platform, legs: [leg] })?.kind !== 'exhausted');
+  // No prometer disponibilidad si faltan datos ni presentar el modelo de
+  // análisis configurado como si fuera el de chat.
+  const chatRoute = tenantActive ? llm?.model
+    : llm?.source === 'platform' && (!llm.configured || !llm.enabled)
+      ? null
+      : usableLeg?.model ?? null;
+
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-3xl flex-col gap-5">
       <h1 className="text-3xl font-bold tracking-tight text-gray-100">{t('settings.pages.ai.title')}</h1>
@@ -59,26 +79,27 @@ export default async function SettingsAiPage() {
       <Panel
         title={t('settings.llm.title')}
         descriptionMode="inline"
-        description={llm?.source === 'tenant' ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
+        description={geminiOnly ? undefined : tenantActive ? t('settings.llm.descriptionTenant') : t('settings.llm.descriptionPlatform')}
       >
         {/* El formulario técnico (URL editable, modelo en texto libre,
             «Razonamiento: Alto» sin definir) vivía abierto bajo la cuota:
             en vivo se leían tres estados que no cuadraban y el formulario
             parecía la página. Ahora es una sección avanzada colapsada; la
             cuota sigue arriba en una sola línea (llmQuotaAlert). */}
-        {llm ? (
+        {llm && canManage ? (
           <details className="rounded-lg border border-gray-800 p-4">
             <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
               {t('settings.pages.ai.advancedTitle')}
             </summary>
-            <p className="mb-3 text-xs text-gray-400">{t('settings.pages.ai.advancedHint')}</p>
-            <div id="llm"><LlmSettingsForm initial={llm} /></div>
+            {!storedOnly ? <p className="mb-3 text-xs text-gray-400">{t('settings.pages.ai.advancedHint')}</p> : null}
+            <div id="llm"><LlmSettingsForm initial={llm} storedOnly={storedOnly} /></div>
           </details>
-        ) : <SectionRetry />}
-        {llmUsage ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
-        {/* Preferencia local del navegador: no depende de la config LLM del
-            servidor, por eso se muestra siempre (producto, 17-nov-2026). */}
-        <div className="mt-4 border-t border-gray-800 pt-4"><BrainChatModelForm serverModel={llm?.model} llmAvailable={llm !== null} /></div>
+        ) : null}
+        {!llm || !llmUsage ? <SectionRetry /> : null}
+        {llmUsage && (platform || tenantActive) ? <div className="mt-4"><LlmUsagePanel usage={llmUsage} /></div> : null}
+        <div className="mt-4 border-t border-gray-800 pt-4">
+          <BrainChatModelForm serverModel={chatRoute} llmAvailable={llm !== null} canManage={canManage} />
+        </div>
       </Panel>
     </main>
   );
