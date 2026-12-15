@@ -308,7 +308,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                 <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.operationsTitle')}</h2>
                 {latestTxDate ? (
-                    <p className={`mt-1 text-sm ${latestAgeDays !== null && latestAgeDays > 4 ? 'font-medium text-amber-300' : 'text-gray-400'}`} role={latestAgeDays !== null && latestAgeDays > 4 ? 'status' : undefined}>
+                    <p className={`mt-1 text-sm ${latestAgeDays !== null && latestAgeDays > 4 ? 'font-medium text-gray-400' : 'text-gray-400'}`} role={latestAgeDays !== null && latestAgeDays > 4 ? 'status' : undefined}>
                         {t('insider.feed.latestOperation', { date: f.formatDate(latestTxDate) })}
                         {latestAgeDays !== null && latestAgeDays > 4 ? ` ${t('insider.feed.latestStale')}` : ''}
                     </p>
