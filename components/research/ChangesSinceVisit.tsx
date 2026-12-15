@@ -17,6 +17,11 @@ interface ChangesSince {
 
 /** Banner "desde tu ultima visita": solo lo guardado despues de tu ultima entrada. */
 export function ChangesSinceVisit({ ticker }: { ticker: string }) {
+    // Keep the visible changes and the mark-read action in the same company scope.
+    return <ChangesForTicker key={ticker} ticker={ticker} />;
+}
+
+function ChangesForTicker({ ticker }: { ticker: string }) {
     const t = useT();
     const locale = useLocale();
     const { formatDate } = useFormat();

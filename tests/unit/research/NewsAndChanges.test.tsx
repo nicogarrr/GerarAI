@@ -80,6 +80,37 @@ describe('ChangesSinceVisit', () => {
         await act(async () => { await Promise.resolve(); });
         expect(second.container).toBeEmptyDOMElement();
     });
+    it('no ofrece marcar como leído el resumen del ticker anterior al abrir por primera vez otra empresa', async () => {
+        window.localStorage.setItem('cavaai:last-visit:AAPL', '2026-10-01T10:00:00.000Z');
+        fetchMock.mockResolvedValueOnce(json(payload()));
+        const page = render(<ChangesSinceVisit ticker="AAPL" />);
+        await screen.findByRole('button', { name: 'Marcar como leído' });
+        page.rerender(<ChangesSinceVisit ticker="MSFT" />);
+        expect(screen.queryByRole('button', { name: 'Marcar como leído' })).not.toBeInTheDocument();
+        expect(screen.queryByText('Doc seguro')).not.toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(window.sessionStorage.getItem('cavaai:visit-baseline:MSFT')).toBe('');
+    });
+
+    it('separa las novedades y la referencia de lectura mientras carga el siguiente ticker', async () => {
+        const previous = '2026-10-01T10:00:00.000Z';
+        for (const ticker of ['AAPL', 'MSFT']) window.localStorage.setItem(`cavaai:last-visit:${ticker}`, previous);
+        const pending = Promise.withResolvers<Response>();
+        const nextDoc = { titulo: 'Documento de MSFT', tipo: 'filing', url: null, fecha: null };
+        fetchMock.mockResolvedValueOnce(json(payload())).mockReturnValueOnce(pending.promise);
+        const page = render(<ChangesSinceVisit ticker="AAPL" />);
+        await screen.findByText('Doc seguro');
+        page.rerender(<ChangesSinceVisit ticker="MSFT" />);
+        expect(screen.queryByRole('button', { name: 'Marcar como leído' })).not.toBeInTheDocument();
+        await act(async () => pending.resolve(json(payload({
+            documentos: { total: 1, items: [nextDoc] }, hechos: { total: 0, por_metrica: [] }, cambios_tesis: [],
+        }))));
+        expect(screen.getByText('Documento de MSFT')).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Marcar como leído' }));
+        expect(window.sessionStorage.getItem('cavaai:visit-baseline:AAPL')).toBe(previous);
+        expect(window.sessionStorage.getItem('cavaai:visit-baseline:MSFT')).not.toBe(previous);
+    });
+
     it('almacenamiento bloqueado: no falla ni pide nada', () => {
         vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
         const { container } = render(<ChangesSinceVisit ticker="AAPL" />);
