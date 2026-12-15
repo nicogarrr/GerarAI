@@ -273,6 +273,7 @@
     "componentsTitle": "Status by component",
     "components": {
       "web": "Website",
+      "auth": "Sign-in",
       "engine": "Data engine",
       "database": "Database",
       "schema": "Data schema",
@@ -314,6 +315,7 @@
     "affectedUnknown": "Not checked; if it failed, it would affect: {screens}.",
     "affected": {
       "web": "every page",
+      "auth": "signing in to your account",
       "engine": "Home, Portfolio, company page, News and Watchlist",
       "database": "Portfolio, saved theses, settings and your account data",
       "schema": "Portfolio, saved theses and your account data",
