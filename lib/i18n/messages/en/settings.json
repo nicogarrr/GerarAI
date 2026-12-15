@@ -364,16 +364,18 @@
   "experience": {
     "failed": "Could not save this mode. Check cookie permissions and try again.",
     "title": "Experience mode",
-    "description": "Beginner explains every figure in plain language and folds technical detail away. Advanced shows everything up front.",
+    "description": "Beginner: plain summary and next step. Intermediate: short summary and detail one tap away. Expert: all detail up front.",
     "options": {
       "principiante": "Beginner",
-      "avanzado": "Advanced"
+      "intermedio": "Intermediate",
+      "avanzado": "Expert"
     },
     "hints": {
-      "principiante": "You will see plain explanations next to each figure, with its source and date, and technical detail will be one tap away.",
+      "principiante": "You will see a plain-language summary and the next step next to each figure; technical detail stays folded behind a large tap target.",
+      "intermedio": "You will see a short summary with technical detail folded one tap away, without the basic explanation on every screen.",
       "avanzado": "You will see technical detail up front, without repeated basic explanations."
     },
-    "note": "Neither mode hides modules, data or figures: it only changes how much context accompanies each figure. It is saved in this browser.",
+    "note": "No mode hides modules, data or figures: it only changes how much context accompanies each figure on the same screen. It is saved in this browser.",
     "applying": "Applying…",
     "saved": "Mode saved."
   },
