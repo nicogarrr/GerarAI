@@ -22,12 +22,40 @@ import {
     type SavedStock,
 } from "@/lib/search/saved-stocks";
 
-type Loaded = {
-    key: string;
-    quotes: Record<string, ExtendedQuote | null>;
-    summaries: Record<string, ValuationSummary>;
-    failed: boolean;
-};
+type SourceResult<T> = { key: string; status: 'ready'; data: T } | { key: string; status: 'failed' };
+
+async function loadValuations(symbols: string[]): Promise<Record<string, ValuationSummary>> {
+    const response = await fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(symbols.join(','))}`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(30_000),
+    });
+    if (!response.ok) throw new Error('valuation');
+    const body = await response.json() as { data?: Record<string, ValuationSummary> | null; error?: string | null };
+    if (body.error || !body.data) throw new Error('valuation');
+    return body.data;
+}
+
+function useCompareSource<T>(symbolsKey: string, load: (symbols: string[]) => Promise<T>) {
+    const [result, setResult] = useState<SourceResult<T> | null>(null);
+    const [attempt, setAttempt] = useState(0);
+    const key = `${attempt}:${symbolsKey}`;
+    useEffect(() => {
+        if (!symbolsKey) return;
+        let active = true;
+        void load(symbolsKey.split(',')).then(
+            (data) => { if (active) setResult({ key, status: 'ready', data }); },
+            () => { if (active) setResult({ key, status: 'failed' }); },
+        );
+        return () => { active = false; };
+    }, [key, load, symbolsKey]);
+    const current = result?.key === key ? result : null;
+    return {
+        data: current?.status === 'ready' ? current.data : null,
+        failed: current?.status === 'failed',
+        pending: !current,
+        retry: () => setAttempt((value) => value + 1),
+    };
+}
 
 /**
  * Comparador persistente: la selección vive en la bandeja
@@ -43,8 +71,6 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
     const { formatPercent, formatPrice, formatMarketDate } = useFormat();
     const [stocks, setStocks] = useState<SavedStock[]>([]);
     const [favorites, setFavorites] = useState<SavedStock[]>([]);
-    const [loaded, setLoaded] = useState<Loaded | null>(null);
-    const [attempt, setAttempt] = useState(0);
 
     // Siembra inicial: ?symbols= manda (deep-link) y se guarda en la
     // bandeja; sin parámetro, manda la bandeja guardada. Los nombres se
@@ -72,41 +98,29 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
 
     const symbolsKey = stocks.map((stock) => stock.symbol).join(",");
 
-    useEffect(() => {
-        if (!symbolsKey) return;
-        let active = true;
-        const symbols = symbolsKey.split(",");
-        Promise.all([
-            fetchExtendedQuotes(symbols).catch(() => null),
-            fetch(`/api/valuation-summaries?symbols=${encodeURIComponent(symbolsKey)}`, {
-                cache: "no-store",
-                signal: AbortSignal.timeout(30_000),
-            })
-                .then((res) => (res.ok ? res.json() as Promise<{ data?: Record<string, ValuationSummary> | null; error?: string | null }> : Promise.reject(new Error("valuation"))))
-                .then((body) => (body.error || !body.data ? Promise.reject(new Error("valuation")) : body.data))
-                .catch(() => null),
-        ]).then(([quotes, summaries]) => {
-            if (!active) return;
-            setLoaded({
-                key: symbolsKey,
-                quotes: quotes ?? {},
-                summaries: summaries ?? {},
-                failed: quotes === null && summaries === null,
-            });
-        });
-        return () => { active = false; };
-    }, [symbolsKey, attempt]);
+    // Precios y valoraciones llegan por separado: una fuente lenta no
+    // oculta la otra y se reintenta únicamente la que haya fallado.
+    const quotes = useCompareSource<Record<string, ExtendedQuote | null>>(symbolsKey, fetchExtendedQuotes);
+    const summaries = useCompareSource(symbolsKey, loadValuations);
+    const failed = quotes.failed || summaries.failed;
+    const pending = quotes.pending || summaries.pending;
+    const retryFailed = () => {
+        if (quotes.failed) quotes.retry();
+        if (summaries.failed) summaries.retry();
+    };
 
     const favoriteSymbols = useMemo(
         () => new Set(favorites.map((row) => row.symbol)),
         [favorites],
     );
-    const current = loaded?.key === symbolsKey ? loaded : null;
     const noData = t("ui.compare.noData");
 
     const cell = (stock: SavedStock, row: string): React.ReactNode => {
-        const quote = current?.quotes[stock.symbol] ?? null;
-        const summary = current?.summaries[stock.symbol] ?? null;
+        const quoteRow = row === 'price' || row === 'change' || row === 'previousClose';
+        const waiting = quoteRow ? quotes.pending : row === 'margin' ? pending && !failed : summaries.pending;
+        if (waiting) return '…';
+        const quote = quotes.data?.[stock.symbol] ?? null;
+        const summary = summaries.data?.[stock.symbol] ?? null;
         const fair = summary?.fair_value ?? null;
         switch (row) {
             case "price":
@@ -230,17 +244,24 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     {stocks.length < 2 ? (
                         <p role="status" className="mt-4 text-sm text-gray-400">{t("ui.compare.needTwo")}</p>
                     ) : null}
-                    {!current ? (
+                    {pending ? (
                         <p role="status" aria-busy="true" className="mt-6 flex items-center gap-2 text-sm text-gray-400">
                             <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin text-teal-400" />
                             {t("ui.compare.loading")}
                         </p>
-                    ) : current.failed ? (
+                    ) : null}
+                    {failed ? (
                         <div className="mt-6 flex flex-wrap items-center gap-3">
-                            <p role="alert" className="text-sm text-gray-300">{t("ui.compare.failed")}</p>
+                            <p role="alert" className="text-sm text-gray-300">
+                                {quotes.failed && summaries.failed
+                                    ? t("ui.compare.failed")
+                                    : t("ui.system.unavailable", {
+                                        feature: t(quotes.failed ? "ui.compare.price" : "ui.compare.fairValue"),
+                                    })}
+                            </p>
                             <button
                                 type="button"
-                                onClick={() => setAttempt((n) => n + 1)}
+                                onClick={retryFailed}
                                 className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-sm font-medium text-teal-300 hover:border-teal-700"
                             >
                                 {t("ui.compare.retry")}
@@ -305,7 +326,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                         </th>
                                         {stocks.map((stock) => (
                                             <td key={stock.symbol} className="px-4 py-3 tabular-nums text-gray-100">
-                                                {current ? cell(stock, row) : "…"}
+                                                {cell(stock, row)}
                                             </td>
                                         ))}
                                     </tr>
