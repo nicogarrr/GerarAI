@@ -229,6 +229,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         refreshing: false,
         unavailable: false,
         universeSize: null as number | null,
+        staleAsOf: null as string | null,
         error,
       }),
     ),
@@ -250,6 +251,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     refreshing: screenerRefreshing,
     unavailable: screenerUnavailable,
     universeSize,
+    staleAsOf: screenerStaleAsOf,
     error: screenerError,
   } = screenerResult;
   const backendDown = screenerError !== null || screenerUnavailable;
@@ -402,6 +404,16 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             {exploreSort && rows.length > 0 ? (
               <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: rows.length })}</p>
             ) : null}
+            {/* Principiante: qué es esta tabla y siguiente paso, en llano.
+                Detalle experto tras desplegable de 44 px, misma pantalla. */}
+            <p className="mt-1 max-w-prose text-base leading-6 text-gray-300">{t('screener.plainSummary')}</p>
+            <details className="max-w-prose">
+              <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('screener.expertDetail')}</summary>
+              <p className="pb-1 text-sm leading-6 text-gray-400">{t('screener.expertText')}</p>
+            </details>
+            {screenerStaleAsOf ? (
+              <p className="mt-1 text-sm font-medium text-amber-300" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
+            ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
             {rows.length === 0 ? (
@@ -530,7 +542,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="shrink-0 text-sm text-gray-400 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
-                          <Link href={`/research/${r.symbol}`} className="relative max-w-[180px] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
+                          <Link href={`/research/${r.symbol}`} className="relative min-w-0 max-w-[55vw] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
                         </td>
                         <td data-col="price" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>
@@ -654,7 +666,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             <ul className="flex flex-wrap gap-2">
               {engineScreens.screens.slice(0, 6).map((screen) => (
                 <li key={screen.id}>
-                  <Button asChild variant="outline" size="sm">
+                  <Button asChild variant="outline" size="sm" className="min-h-11">
                     <Link href={`/screeners/${screen.id}`}>{screen.name}</Link>
                   </Button>
                 </li>
