@@ -1,11 +1,13 @@
-"""Laboratorio de estrategias: lecturas siempre; escritura tras flag.
+"""Laboratorio de estrategias: lecturas y corrida del lote sin flag.
 
 Las lecturas (veredictos, comparación, calidad de datos, prerregistros)
 se montan sin flag: /propicks/estrategias las necesita y sin ellas la
-página solo enseñaba un error de carga. Ejecutar el lote y crear
-prerregistros es trabajo pesado con escritura y sigue exigiendo
-``CAVAAI_ENABLE_STRATEGY_LAB=1`` (404 sin flag, como cuando la ruta
-entera no se montaba).
+página solo enseñaba un error de carga. Ejecutar el lote tampoco exige
+ya ``CAVAAI_ENABLE_STRATEGY_LAB``: el compose de producción ni inyecta
+la variable, así que el botón de auditoría nacía deshabilitado y el
+veredicto no podía llegar nunca. La corrida es del tenant autenticado,
+idempotente por huella del panel y devuelve ``datos_pendientes`` sin
+escribir nada si faltan series. Crear prerregistros sigue tras flag.
 """
 import os
 from datetime import date
@@ -67,7 +69,7 @@ def _verdict_rows(db: Session, limit: int) -> list[dict]:
 async def verdicts(limit: int = Query(20, ge=1, le=100), db: Session = Depends(get_db)) -> dict:
     """Veredictos guardados, el mas reciente primero. Solo lectura; nada se recalcula."""
     rows = await run_in_threadpool(_verdict_rows, db, limit)
-    payload = {"count": len(rows), "verdicts": rows, "puede_ejecutar": _lab_enabled()}
+    payload = {"count": len(rows), "verdicts": rows, "puede_ejecutar": True}
     if rows:
         return payload
     # Sin veredictos, la página necesita distinguir «faltan datos» de
@@ -94,8 +96,8 @@ async def run_lote_endpoint(seed: int = Query(0, ge=0, le=1_000_000), db: Sessio
     """Corre el lote sobre los datos guardados y guarda un veredicto por candidata (idempotente).
 
     Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
+    Sin flag de entorno: ver el docstring del módulo.
     """
-    _require_lab_enabled()
     return await run_in_threadpool(ejecutar_lote, db, db.info.get("tenant_id"), seed=seed)
 
 

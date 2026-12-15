@@ -13,10 +13,10 @@ import { HubChildren } from '@/components/layout/HubChildren';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-// Se desplazan columnas completas, sin que la clave tape el signo de las cifras.
-// Con texto muy ampliado se libera la primera columna si solo cabe una cifra.
-const strategyColumn = '@min-[10rem]:sticky left-0 z-10 min-w-(--key-width) max-w-(--key-width) bg-surface-1 text-left wrap-anywhere';
-const metricColumn = '@min-[10rem]:snap-start min-w-[calc((100cqw-var(--key-width))/var(--columns))]';
+// Tabla solo en pantallas anchas (en móvil va la lista apilada): sin
+// scroll horizontal ni columnas pegajosas.
+const strategyColumn = 'text-left wrap-anywhere';
+const metricColumn = '';
 const metricCell = 'whitespace-nowrap py-1.5 px-1';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -115,17 +115,18 @@ export default async function EstrategiasPage() {
             </div>
             {coverage ? <p className="mt-1 text-balance text-sm tabular-nums text-zinc-400">{coverage}</p> : null}
             <p className="mt-1 text-balance text-sm text-zinc-400">{emptyNext}</p>
-            {coverage || !panel ? <p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p> : null}
+            {<p className="mt-1 text-sm text-zinc-400">{runAvailabilityMessage ?? t('propicks.audit.runAvailable')}</p>}
             {/* Una sola siguiente accion, en chip a todo el ancho en
                 movil: Plan y DCA ya estan en los accesos del hub,
                 arriba; repetirlos aqui dejaba tres enlaces flotantes
                 junto al texto. */}
             <div className="mt-3 flex flex-wrap items-center gap-2">
-                {/* Sin panel (respuesta incompleta) tampoco callejon: el
-                    servidor confirma que se puede ejecutar y el lote
-                    declara datos_pendientes si faltan series. Con faltas
-                    declaradas no se ofrece. */}
-                {(coverage || !panel) && runAvailability === true ? <StrategyAuditRunButton /> : null}
+                {/* El botón va siempre que el servidor permite ejecutar,
+                    también con series faltantes declaradas: el lote es
+                    idempotente y responde datos_pendientes nombrando las
+                    series que faltan, en vez de dejar la página sin
+                    ninguna acción posible. */}
+                {runAvailability === true ? <StrategyAuditRunButton /> : null}
                 <Link className="inline-flex min-h-11 items-center justify-center rounded-lg border border-zinc-700 px-4 text-sm font-medium text-zinc-300 hover:border-zinc-500 hover:text-zinc-100" href="/propicks?tab=backtest" prefetch={false}>
                     {t('propicks.audit.emptyBacktest')}
                 </Link>
@@ -160,6 +161,16 @@ export default async function EstrategiasPage() {
                 el buscador los encuentra como «Objetivos financieros»
                 (searchAliasKey en el catálogo). */}
             {auditEmpty}
+            {/* Rampa para quien llega sin saber de estrategias: tres
+                pasos llanos antes de las cifras, sin jerga. */}
+            <section className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-ramp" aria-labelledby="strategy-ramp-title">
+                <h2 className="text-base font-semibold" id="strategy-ramp-title">{t('propicks.audit.rampTitle')}</h2>
+                <ol className="mt-2 grid gap-2 text-sm leading-6 text-zinc-300 sm:grid-cols-3">
+                    {[t('propicks.audit.rampStep1'), t('propicks.audit.rampStep2'), t('propicks.audit.rampStep3')].map((step) => (
+                        <li key={step} className="rounded-lg border border-zinc-800 px-3 py-2">{step}</li>
+                    ))}
+                </ol>
+            </section>
             <FinancialGoalsPanel />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
@@ -172,18 +183,37 @@ export default async function EstrategiasPage() {
                         {runAvailability === true ? <StrategyAuditRunButton />
                             : <p className="text-sm text-zinc-400">{runAvailabilityMessage}</p>}
                     </div>
-                    <div
-                        className="@container scroll-affordance-x -mx-3 mt-3 snap-x snap-mandatory scroll-pl-(--key-width) overflow-x-auto [--key-width:min(clamp(6rem,33vw,13rem),41vw)] sm:mx-0"
-                        role="region"
-                        aria-labelledby="strategy-comparison-title"
-                        tabIndex={0}
-                    >
+                    {/* En móvil, lista apilada con cada cifra etiquetada:
+                        la tabla ancha obligaba a scroll horizontal y las
+                        columnas sin etiqueta no se entendían. En pantallas
+                        anchas sigue la tabla, ya sin ancho mínimo forzado. */}
+                    <ul className="mt-3 grid gap-3 sm:hidden" data-testid="strategy-comparison-mobile">
+                        {latest.map((a) => (
+                            <li key={a.key} className="rounded-lg border border-zinc-800 p-3">
+                                <p className="font-semibold wrap-anywhere">{a.key}</p>
+                                <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums">
+                                    {[
+                                        [t('propicks.audit.colSharpe'), num(a.metrics.sharpe)],
+                                        [t('propicks.audit.colReturn'), pct(a.metrics.annualReturn)],
+                                        [t('propicks.audit.colVol'), pct(a.metrics.vol)],
+                                        [t('propicks.audit.colDd'), pct(a.metrics.maxDrawdown)],
+                                        [t('propicks.audit.colConsistency'), pct(a.metrics.positiveMonths)],
+                                        [t('propicks.audit.colDeltaBenchmark'), num(a.sharpeDeltaBenchmark)],
+                                        [t('propicks.audit.colTurnover'), a.annualTurnover === null ? nd : t('propicks.audit.turnoverValue', { v: num(a.annualTurnover) })],
+                                    ].map(([label, value]) => (
+                                        <div key={label} className="min-h-11">
+                                            <dt className="text-zinc-400">{label}</dt>
+                                            <dd className="font-medium">{value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="mt-3 hidden sm:block">
                         <table
                             aria-labelledby="strategy-comparison-title"
-                            className="w-full min-w-[640px] border-separate border-spacing-0 text-right text-sm tabular-nums
-                                [--columns:1] @min-[17rem]:[--columns:2] @min-[25rem]:[--columns:3] @min-[34rem]:[--columns:4]
-                                @min-[40rem]:[--columns:5] @min-[45rem]:[--columns:6] @min-[50rem]:[--columns:7]
-                                [&_th]:px-1 [&_th]:py-1.5 [&_th]:font-medium"
+                            className="w-full border-separate border-spacing-0 text-right text-sm tabular-nums [&_th]:px-1 [&_th]:py-1.5 [&_th]:font-medium"
                         >
                             <thead>
                                 <tr className="text-zinc-400">
@@ -220,7 +250,19 @@ export default async function EstrategiasPage() {
             {/* Solo la ultima corrida de cada estrategia a la vista: las
                 anteriores repetian la misma tarjeta y enterraban el
                 veredicto vigente. Quedan plegadas, contadas. */}
-            {latest.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
+            {/* Densidad progresiva: arriba el resumen llano y la
+                comparación; el detalle experto (pre-registro, DSR,
+                comprobaciones) tras desplegable, misma pantalla. */}
+            {latest.length > 0 ? (
+                <details className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-audit-detail">
+                    <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                        {t('propicks.audit.detailTitle')}
+                    </summary>
+                    <div className="mt-3 grid gap-4">
+                        {latest.map((a) => <StrategyAuditCard audit={a} key={a.runKey} />)}
+                    </div>
+                </details>
+            ) : null}
             {history.length > 0 ? (
                 <details className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-audit-history">
                     <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">

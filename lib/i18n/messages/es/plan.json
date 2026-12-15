@@ -239,5 +239,8 @@
     "buy": "Comprar",
     "sell": "Vender"
   },
-  "emptyPortfolio": "Tu cartera hoy vale {value}. Con un plan verás si tus aportaciones y tu reparto van en línea con tu objetivo."
+  "emptyPortfolio": "Tu cartera hoy vale {value}. Con un plan verás si tus aportaciones y tu reparto van en línea con tu objetivo.",
+  "previewTitle": "Vista previa con tu cartera de hoy",
+  "previewHint": "Esto es lo que ya tienes, sin ningún objetivo guardado todavía. Al crear el plan decides cuánto quieres aportar cada mes y qué peso quieres para cada empresa; a partir de ahí verás si te desvías.",
+  "previewWeight": "{label}: {pct} de tu cartera"
 }

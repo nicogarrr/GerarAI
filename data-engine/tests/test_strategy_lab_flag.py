@@ -1,10 +1,11 @@
-"""Flag CAVAAI_ENABLE_STRATEGY_LAB: lecturas siempre, escritura tras flag.
+"""Flag CAVAAI_ENABLE_STRATEGY_LAB: solo prerregistros tras flag.
 
 Regresión /propicks/estrategias: con el flag apagado (el compose de
-producción ni inyecta la variable) la ruta entera no se montaba, el GET
-de veredictos daba 404 y la página solo enseñaba un error de carga. Las
-lecturas se montan siempre; ejecutar el lote y crear prerregistros
-sigue exigiendo el flag y sin él responde 404.
+producción ni inyecta la variable) primero la ruta entera no se montaba
+y después el botón de auditoría nacía deshabilitado: sin veredictos y
+sin forma de generarlos desde la app. Lecturas y corrida del lote van
+sin flag (tenant autenticado, idempotente, datos_pendientes si faltan
+series); crear prerregistros sigue exigiendo el flag.
 """
 
 from __future__ import annotations
@@ -24,12 +25,33 @@ def test_lecturas_montadas_sin_flag(monkeypatch):
     assert "/strategy-lab/comparison" in paths
 
 
-def test_escritura_sin_flag_es_404(monkeypatch):
+def test_corrida_sin_flag_no_es_404(monkeypatch):
     from app.api.routes import strategy_lab
 
     monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    seen = {}
+
+    def fake_lote(db, tenant_id, seed=0):
+        seen["tenant_id"] = tenant_id
+        return {"estado": "datos_pendientes", "faltan": ["DTB3"]}
+
+    monkeypatch.setattr(strategy_lab, "ejecutar_lote", fake_lote)
+
+    class FakeDb:
+        info = {"tenant_id": "tenant-test"}
+
+    result = asyncio.run(strategy_lab.run_lote_endpoint(db=FakeDb()))  # type: ignore[arg-type]
+    assert result["estado"] == "datos_pendientes"
+    assert seen["tenant_id"] == "tenant-test"
+
+
+def test_preregistro_sin_flag_es_404(monkeypatch):
+    from app.api.routes import strategy_lab
+
+    monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    body = strategy_lab.PreregIn(nombre="x", hipotesis="y", reglas={})
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(strategy_lab.run_lote_endpoint(db=None))  # type: ignore[arg-type]
+        asyncio.run(strategy_lab.crear_prereg(body=body, db=None))  # type: ignore[arg-type]
     assert exc.value.status_code == 404
 
 

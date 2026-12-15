@@ -486,8 +486,13 @@ class InvestmentPlanService:
         """Current weights vs targets with rebalancing suggestions."""
         plan = self.get_plan(db)
         portfolio = self.fx.portfolio(db)
-        if plan is None or portfolio is None:
+        if portfolio is None:
             return {"plan_exists": False}
+        # Sin plan también se calculan valor y pesos reales de la cartera:
+        # la página de Plan los enseña como vista previa etiquetada («así
+        # está tu cartera hoy, sin objetivo guardado») en vez de un vacío
+        # sin cifras. Sin plan no hay objetivos: desviaciones, sugerencias
+        # y cuota quedan vacías/null, nunca inventadas.
 
         positions = db.execute(
             select(Position, Company).join(Company, Position.company_id == Company.id)
@@ -604,7 +609,7 @@ class InvestmentPlanService:
             if total > 0
         }
 
-        targets = plan.target_allocations or []
+        targets = (plan.target_allocations or []) if plan is not None else []
         suggestions = []
         deviations = []
         spendable_cash = cash_total
@@ -708,7 +713,7 @@ class InvestmentPlanService:
             # real: no se publican importes de compra/venta calculados sobre ellos.
             suggestions = []
             underweight_gaps = []
-        registered_currency = (plan.monthly_contribution_currency or "").upper() or None
+        registered_currency = ((plan.monthly_contribution_currency or "").upper() or None) if plan is not None else None
         # Capability OFF con divisa registrada distinta de la base: el valor
         # crudo no se presenta como importe en divisa base.
         next_blocked = (
@@ -735,7 +740,8 @@ class InvestmentPlanService:
             if target.get("kind") == "ticker" and str(target.get("label") or "").strip()
         ]
         if (
-            ticker_items
+            plan is not None
+            and ticker_items
             and not missing_fx
             and not empty_portfolio
             and not next_blocked
@@ -750,8 +756,8 @@ class InvestmentPlanService:
                 min_trade=max(min_trade_base, Decimal("0")),
             )
         return {
-            "plan_exists": True,
-            "status": "incomplete_fx" if missing_fx else "empty_portfolio" if empty_portfolio else "ok",
+            "plan_exists": plan is not None,
+            "status": "incomplete_fx" if missing_fx else "empty_portfolio" if empty_portfolio else "ok" if plan is not None else "sin_plan",
             "suggestions_blocked": bool(missing_fx),
             "base_currency": portfolio.base_currency,
             "portfolio_value_base": float(total.quantize(Decimal("0.01"))),
@@ -763,15 +769,16 @@ class InvestmentPlanService:
             "underweight_gaps": underweight_gaps,
             "contribution_rebalance": contribution_rebalance,
             "next_contribution": (
-                None if next_blocked else float(plan.monthly_contribution)
+                None if next_blocked or plan is None else float(plan.monthly_contribution)
             ),
             "next_contribution_basis": (
-                "blocked_contract_disabled" if next_blocked else "plan_value"
+                "blocked_contract_disabled" if next_blocked else "plan_value" if plan is not None else "sin_plan"
             ),
             # La cuota es en la divisa DEL PLAN (o desconocida si legacy):
             # nunca se presenta como divisa base.
             "next_contribution_currency": (
-                (plan.monthly_contribution_currency or "").upper() or None
+                ((plan.monthly_contribution_currency or "").upper() or None)
+                if plan is not None else None
             ),
         }
 

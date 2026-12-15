@@ -375,6 +375,37 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                         })}
                     </p>
                 ) : null}
+                {/* Vista previa con la cartera real (drift sin plan): pesos
+                    de hoy etiquetados como tal, sin objetivo inventado.
+                    Antes el drift sin plan no traía ni el valor total y la
+                    página era solo texto de guía. */}
+                {(() => {
+                    const weights = initialDrift?.current_weights;
+                    if (!weights || typeof weights !== 'object' || Array.isArray(weights)) return null;
+                    const rows = Object.entries(weights as Record<string, unknown>)
+                        .filter(([key, value]) => (key.startsWith('ticker:') || key === 'asset_class:Cash')
+                            && typeof value === 'number' && Number.isFinite(value) && value > 0)
+                        .map(([key, value]) => ({
+                            label: key === 'asset_class:Cash' ? t('plan.kind.cash') : key.slice('ticker:'.length),
+                            pct: value as number,
+                        }))
+                        .sort((a, b) => b.pct - a.pct)
+                        .slice(0, 8);
+                    if (rows.length === 0) return null;
+                    return (
+                        <section className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid="plan-preview">
+                            <h2 className="text-base font-semibold text-gray-100">{t('plan.previewTitle')}</h2>
+                            <p className="mt-1 text-sm leading-6 text-gray-400">{t('plan.previewHint')}</p>
+                            <ul className="mt-3 grid gap-2 text-sm text-gray-200 sm:grid-cols-2">
+                                {rows.map((row) => (
+                                    <li key={row.label} className="flex min-h-11 items-center rounded-lg border border-gray-800 px-3 py-2">
+                                        {t('plan.previewWeight', { label: row.label, pct: f.formatPercent(row.pct / 100) })}
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    );
+                })()}
                 <EmptyState
                     icon={Target}
                     title={t('plan.empty')}

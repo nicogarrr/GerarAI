@@ -2,6 +2,11 @@
   "audit": {
     "title": "Strategies",
     "intro": "Strategies put to the test with pre-registration; once an audit exists, each verdict will show its checks and failures in plain view. Not investment advice.",
+    "rampTitle": "How to read this page, step by step",
+    "rampStep1": "1. Press \u201cRun the audit now\u201d: strategies are tested on real stored data, without touching your money.",
+    "rampStep2": "2. Read each strategy verdict: it says whether it passed the checks or where it failed, in plain language.",
+    "rampStep3": "3. Compare return and risk across strategies. Passing does not mean you should invest in it.",
+    "detailTitle": "Full detail per strategy (if you want to go deeper)",
     "empty": "There is no audit verdict to show yet.",
     "loadError": "Could not read the strategy verdicts.",
     "loadErrorHint": "Your goals and the rest of this page are still available. Retry the read whenever you like.",

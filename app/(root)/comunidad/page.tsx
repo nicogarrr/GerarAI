@@ -10,6 +10,7 @@ import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
+import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { validateUsername } from '@/lib/auth/username-policy';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -51,7 +52,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CommunityHubPage() {
-  const { username } = await requireAuthenticatedUser();
+  const { id: userId, username } = await requireAuthenticatedUser();
   const [t, fmt, watchlist, alerts] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(),
   ]);
@@ -101,6 +102,17 @@ export default async function CommunityHubPage() {
   const followedRest = withoutDebate;
   const noActivityAnywhere = hub.ok && active.length === 0 && recent.length === 0
     && followedRecent.length === 0 && withDebate.length === 0;
+  // Sin debate en ningún sitio, descubrimiento real además de la
+  // watchlist: los foros de las empresas que ya tienes en cartera.
+  // Solo se lee la cartera en ese estado tranquilo; si falla, quedan
+  // las seguidas y el buscador, sin inventar empresas.
+  const ownedTickers = noActivityAnywhere
+    ? await getPortfolioSummary(userId)
+        .then((summary) => [...new Set(summary.holdings
+          .map((holding) => holding.symbol.trim().toUpperCase())
+          .filter((symbol) => looksLikeTicker(symbol) && !tickers.includes(symbol)))].slice(0, 8))
+        .catch(() => [] as string[])
+    : [];
   const followedCard = ({ ticker, activity }: (typeof followed)[number]) => {
     const hasAlert = alertedTickers.has(ticker);
     return (
@@ -313,6 +325,9 @@ export default async function CommunityHubPage() {
           <p className="mt-1 text-sm leading-6 text-gray-400">
             {t('research.forum.hubQuietHint')}
           </p>
+          <p className="mt-1 text-sm leading-6 text-gray-300" data-testid="community-quiet-steps">
+            {t('research.forum.hubQuietSteps')}
+          </p>
           {/* Foros reales de tus seguidas a un toque: abrir el primer
               debate sin pasar por la watchlist ni por la ficha. Sin
               contenido inventado: son tus empresas seguidas. */}
@@ -346,7 +361,29 @@ export default async function CommunityHubPage() {
               secciones de abajo y el nombre de usuario se elige en el bloque
               de identidad de arriba. Repetirlos aquí era la CTA duplicada
               (auditoría 2026-12-15). Solo sin seguidas hace falta salida. */}
-          {tickers.length === 0 && (
+          {ownedTickers.length > 0 && (
+            <>
+              <h3 className="mt-4 text-sm font-semibold text-gray-100">
+                {t('research.forum.hubQuietOwnedTitle')}
+              </h3>
+              <ul className="mt-2 flex flex-wrap gap-2">
+                {ownedTickers.map((ticker) => (
+                  <li key={ticker}>
+                    <Link
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
+                      data-testid="community-quiet-owned-forum-link"
+                      href={`/research/${encodeURIComponent(ticker)}/foro`}
+                      prefetch={false}
+                    >
+                      <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
+                      {ticker}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {tickers.length === 0 && ownedTickers.length === 0 && (
             <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
               <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
                 {t('nav.screener')}
@@ -586,7 +623,7 @@ export default async function CommunityHubPage() {
         )}
       </details>
 
-      <SharedListsPanel />
+      <SharedListsPanel canPublish={publicUsername !== null} />
 
       {/* Los objetivos financieros viven en Estrategia
           (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}
