@@ -15,6 +15,9 @@ export type SaveFilterValues = {
   right: string;
   rankingFormula?: string | null;
   rankingDirection?: string | null;
+  /** Universo de la corrida que se guarda: sin esto, guardar un filtro
+   *  de solo Seguimiento lo convertía en todo el universo. */
+  universe?: string | null;
 };
 
 /**
@@ -72,6 +75,7 @@ export function SaveFilterForm({ values, label, successMessage, compact = false 
         <input type="hidden" name="right" value={values.right} />
         <input type="hidden" name="ranking_formula" value={values.rankingFormula ?? ''} />
         <input type="hidden" name="ranking_direction" value={values.rankingDirection === 'asc' ? 'asc' : 'desc'} />
+        <input type="hidden" name="universe" value={values.universe === 'watchlist' ? 'watchlist' : 'all'} />
         <label className="flex min-h-11 items-center gap-2 text-sm text-gray-200">
           <input
             type="checkbox"
