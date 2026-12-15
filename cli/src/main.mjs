@@ -102,12 +102,12 @@ async function promptSecret(question) {
 export async function run(argv, { env = process.env, out = console.log, err = console.error, fetchImpl } = {}) {
     const { args, flags } = parseArgs(argv);
     const [command, ...rest] = args;
-    if (!command || flags.help || command === 'help') {
-        out(HELP);
-        return 0;
-    }
     if (flags.version || command === 'version') {
         out(VERSION);
+        return 0;
+    }
+    if (!command || flags.help || command === 'help') {
+        out(HELP);
         return 0;
     }
     const handler = COMMANDS[command];
