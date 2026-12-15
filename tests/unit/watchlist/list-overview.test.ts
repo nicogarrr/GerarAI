@@ -206,6 +206,20 @@ describe('fairValueReading (valor justo por fila)', () => {
     });
 });
 
+describe('fairValueReading divisa declarada del valor justo', () => {
+    it('fair_value_currency manda sobre la divisa de la empresa: sin comparación cruzada', () => {
+        const base: ValuationMonitorLike = {
+            fair_value: 120, fair_value_publishable: true, fair_value_source: 'motor',
+            fair_value_label: 'INFERIDO', valuation_side: null, currency: 'USD',
+            fair_value_currency: 'EUR',
+        };
+        const r = fairValueReading(base, 100, 'USD');
+        expect(r.currency).toBe('EUR');
+        expect(r.ratio).toBeNull();
+        expect(r.margin).toBeNull();
+    });
+});
+
 describe('valuationBreakdown motivos sin valoración', () => {
     it('agrupa el motivo exacto del backend y declara el ausente, sin inventar', () => {
         const noValue = (reason: string | null): ValuationMonitorLike => ({
