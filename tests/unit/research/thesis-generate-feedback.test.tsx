@@ -129,10 +129,10 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         expect(m.start).not.toHaveBeenCalled();
     });
 
-    it('cuota agotada en degradado: fail-fast sin error interno ni reintento imposible (NVDA)', async () => {
-        const status = { feature: 'thesis', state: 'degraded', can_start: true, reason: 'fallback', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z' };
+    it('cuota en pausa sin ruta activa: bloquea otro intento y no repite el fallo viejo', async () => {
+        const status = { feature: 'thesis', state: 'paused', can_start: false, reason: 'quota', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z' };
         m.availability = {
-            status, failed: false, checking: false, canStart: true,
+            status, failed: false, checking: false, canStart: false,
             refresh: m.availabilityRefresh,
             refreshStatus: async () => ({ kind: 'known', status }),
         };
@@ -145,6 +145,19 @@ describe('ThesisGenerateButton: feedback honesto', () => {
         expect(screen.queryByText(/error interno|La generación falló/)).not.toBeInTheDocument();
         fireEvent.click(button);
         expect(m.start).not.toHaveBeenCalled();
+    });
+
+    it('mantiene habilitado el envío si el backend confirma Gemini disponible pese al reset anterior', async () => {
+        const status = { feature: 'thesis', state: 'degraded', can_start: true, reason: 'fallback', provider: 'gemini', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z' };
+        const refreshStatus = vi.fn().mockResolvedValue({ kind: 'known', status });
+        m.availability = { status, failed: false, checking: false, canStart: true, refresh: m.availabilityRefresh, refreshStatus };
+        render(<ThesisGenerateButton ticker="TEST" />);
+        const button = await screen.findByRole('button', { name: 'Generar tesis' });
+        await waitFor(() => expect(button).toBeEnabled());
+        expect(m.start).not.toHaveBeenCalled();
+        fireEvent.click(button);
+        await waitFor(() => expect(m.start).toHaveBeenCalledExactlyOnceWith('TEST', true, expect.any(String)));
+        expect(refreshStatus).toHaveBeenCalledOnce();
     });
 
     it('el aviso de recuperación cambia de idioma si el locale cambia con el componente montado', async () => {
