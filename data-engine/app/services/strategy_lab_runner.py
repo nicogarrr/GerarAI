@@ -25,6 +25,7 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.benchmark_price import BenchmarkPrice
+from app.models.strategy_lab_verdict import StrategyLabVerdict
 from app.services.benchmark_etf_ingest import TBILL_SYMBOL
 from app.services.strategy_lab_candidatas import (
     ETFS_8,
@@ -177,8 +178,24 @@ def ejecutar_lote(db: Session, tenant_id: int | None, *, seed: int = 0, holdout:
         return {"estado": panel["estado"], "faltan": panel["faltan"], "veredictos": [],
                 "avisos": panel["avisos"]}
     candidatas = [hmp04_erc_filtro12m(), hmp09_erc_filtro12m_vol10(), benchmark_spy_vol10()]
-    lote = run_lote(candidatas, panel["fechas"], panel["precios"], panel["tipos"], holdout=holdout, seed=seed)
     base_key = f"{VERSION}|{panel['huella'][:24]}|seed={seed}|h={holdout}"
+    # Disparo desde la pagina: si este panel exacto ya tiene veredicto de
+    # las tres candidatas, no se recalcula el lote entero para devolver lo
+    # mismo. La huella manda: con datos nuevos la clave cambia y si corre.
+    existentes = db.scalars(
+        select(StrategyLabVerdict).where(
+            StrategyLabVerdict.tenant_id == tenant_id,
+            StrategyLabVerdict.run_key.in_([f"{base_key}|{c.nombre}" for c in candidatas]),
+        )
+    ).all()
+    if len({r.strategy_key for r in existentes}) == len(candidatas):
+        return {"estado": "ya_calculado", "run_key": base_key,
+                "n_sesiones": len(panel["fechas"]),
+                "veredictos": [{"estrategia": r.strategy_key, "veredicto": r.veredicto,
+                                "estado": r.estado, "dsr": r.dsr, "creada": False}
+                               for r in existentes],
+                "avisos": list(panel["avisos"])}
+    lote = run_lote(candidatas, panel["fechas"], panel["precios"], panel["tipos"], holdout=holdout, seed=seed)
     costes = {c.nombre: c.coste_lado for c in candidatas}
     run_at = datetime.now(UTC)
     veredictos = []
