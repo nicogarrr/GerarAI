@@ -197,8 +197,18 @@ def pct_es(fraction: float, digits: int = 1, *, signed: bool = False) -> str:
 
 
 def mos_pct_es(mos: float) -> str:
-    """Margen para mostrar: por debajo de -100 % se acota («≤ -100,0 %»)."""
-    return "≤ -100,0 %" if mos < -1 else pct_es(mos, signed=True)
+    """Margen para mostrar: ≤-100 % se acota; fuera de banda, no calculable.
+
+    Un margen de -1.546 % (valor estimado diminuto frente al precio) no
+    se acota a «≤ -100 %» como si fuera una señal: se declara no
+    calculable con el motivo en llano (guarda general de porcentajes).
+    """
+    from app.valuation.margin_convention import guarded_stored_margin, percent_sanity_reason_es
+
+    guarded, reason = guarded_stored_margin(mos)
+    if guarded is None:
+        return "no calculable (" + (percent_sanity_reason_es(reason) or "sin cifras comparables") + ")"
+    return "≤ -100,0 %" if guarded < -1 else pct_es(guarded, signed=True)
 
 
 def money_es(value: float, currency: str | None, *, signed: bool = False) -> str:
@@ -209,13 +219,15 @@ def money_es(value: float, currency: str | None, *, signed: bool = False) -> str
 
 
 def margin_of_safety(value: float | None, price: float | None) -> float | None:
-    """(V − P) / V, estándar de Graham. None sin dato o con V ≤ 0."""
-    if value is None or price is None:
-        return None
-    # NaN/inf no son cifras: N/D, nunca un margen NaN (mismo criterio que el motor).
-    if not (math.isfinite(value) and math.isfinite(price)) or value <= 0 or price <= 0:
-        return None
-    return (value - price) / value
+    """(V − P) / V, estándar de Graham. None sin dato, con V ≤ 0 o fuera de banda.
+
+    Guarda general: con V/P fuera de 0,2x-5x el porcentaje sale
+    desproporcionado (denominador casi cero) y no se publica.
+    """
+    from app.valuation.margin_convention import guarded_margin_of_safety
+
+    margin, _reason = guarded_margin_of_safety(value, price)
+    return margin
 
 
 @dataclass
