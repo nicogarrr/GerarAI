@@ -105,7 +105,7 @@ export function AnalystHistoryView({ data, headerQuote }: { data: AnalystHistory
                                     ? t('research.analystHistory.bestHorizon', { horizon: horizonLabel(best), error: pct(bestSummary.median_abs_error_pct) })
                                     : t('research.analystHistory.noBestHorizon')}
                             </p>
-                            <div className="mt-3 grid grid-cols-3 gap-2 rounded-lg border border-gray-800 bg-gray-900/40 p-3" data-testid="analyst-history-stats">
+                            <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-gray-800 bg-gray-900/40 p-3 min-[480px]:grid-cols-3" data-testid="analyst-history-stats">
                                 {([
                                     [t('research.analystHistory.statDirection'), pct(active.direction_hit_rate === null || active.direction_hit_rate === undefined ? null : active.direction_hit_rate * 100)],
                                     [t('research.analystHistory.statError'), pct(active.median_abs_error_pct)],
