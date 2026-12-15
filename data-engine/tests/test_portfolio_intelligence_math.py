@@ -101,6 +101,19 @@ def test_historical_var_requires_enough_observations():
     assert cvar == pytest.approx((-0.050 - 0.049 - 0.048 - 0.047 - 0.046 - 0.045) / 6)
 
 
+def test_historical_var_99_needs_100_observations():
+    service = PortfolioIntelligenceService()
+    # 99 sesiones: la cola 99 % seria un solo dia, no un cuantil -> N/D.
+    few = {date(2026, 5, 1) + timedelta(days=i): (i - 50) / 1000 for i in range(99)}
+    assert service._historical_var(few, confidence=0.99) == (None, None)
+    many = {date(2026, 5, 1) + timedelta(days=i): (i - 50) / 1000 for i in range(100)}
+    var, cvar = service._historical_var(many, confidence=0.99)
+    assert var == pytest.approx(-0.049)
+    assert cvar == pytest.approx((-0.050 - 0.049) / 2)
+    var95, _ = service._historical_var(many, confidence=0.95)
+    assert cvar < var < var95 < 0
+
+
 def test_xirr_money_weighted_return(db, monkeypatch):
     today = date.today()
 
