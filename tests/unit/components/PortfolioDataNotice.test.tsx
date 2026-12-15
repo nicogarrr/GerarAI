@@ -53,10 +53,14 @@ describe('PortfolioDataNotice: aviso de caja desfasada (A11)', () => {
   expect(warning).toHaveTextContent('27 nov 2026');
   expect(screen.getAllByText(/La caja va 14 días por detrás/)).toHaveLength(1);
  });
- it('en modo detalle el aviso va junto a las fechas', () => {
+ it('en modo detalle (Historial) no repite avisos ni valoraciones guardadas', () => {
+  // Los avisos ya van tras la (i) de Resumen y el tearsheet de Historial
+  // ya declara valoraciones/observaciones: repetir el bloque en cada
+  // pestaña era el duplicado de la auditoría. Quedan fechas y caja.
   render(<PortfolioDataNotice quality={staleQuality} mode="details" />);
   expect(screen.getByText(/Datos de cartera: posiciones a/)).toBeInTheDocument();
-  expect(screen.getByText(/La caja va 14 días por detrás/)).toBeInTheDocument();
+  expect(screen.queryByText(/La caja va 14 días por detrás/)).not.toBeInTheDocument();
+  expect(screen.queryByText(/valoraciones guardadas/)).not.toBeInTheDocument();
  });
  it('no deja que una fecha de caja reciente oculte otra antigua, y usa la última fecha de posiciones', () => {
   render(<PortfolioDataNotice quality={{ ...staleQuality, position_dates: ['2026-12-03', '2026-12-11'], cash_dates: ['2026-12-11', '2026-11-27'] }} mode="warnings" />);
