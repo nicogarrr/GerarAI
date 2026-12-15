@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Server component asíncrono: el locale sale de la cookie gerarai_locale.
@@ -32,11 +32,25 @@ const props: Props = {
 // E2E local (4-nov-2026, /research/MSFT en inglés): el vistazo rápido salía
 // «Upside to mean: +87,2 %», «Mean 630,00 US$», «19 nov 2026» y
 // «406,48 US$ – 512,78 US$»: textos en inglés con cifras y fechas en castellano.
+// UBER retest 15-dic: escenario del modelo y consenso de analistas van
+// plegados tras «Reconciliación»; se abre el pliegue antes de leerlos.
+const expandReconciliation = () => {
+    const details = screen.getByTestId('glance-reconciliation');
+    const summary = details.querySelector('summary');
+    // Sin apertura artificial: exige summary y solo click; si el pliegue no
+    // abre de verdad, las aserciones siguientes fallan (comportamiento roto).
+    if (!summary) throw new Error('glance-reconciliation sin summary accionable');
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+};
+
 describe('QuickGlancePanel: cifras y fechas con el idioma activo', () => {
     it('en inglés', async () => {
         cookie.locale = 'en';
         const { container } = render(await QuickGlancePanel(props));
         const text = container.textContent ?? '';
+        // El recorrido del consenso vive plegado tras «Reconciliation» (15-dic).
+        expandReconciliation();
         expect(screen.getByText('Upside to mean: +87.2% vs $336.56')).toBeVisible();
         expect(text).toContain('$630.00');
         expect(text).toContain('$336.56 – $512.78');

@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // QuickGlancePanel es un server component asincrono (getT lee la cookie de locale).
@@ -11,6 +11,20 @@ import type { ManagementCredibility } from '@/components/research/sections/Manag
 import type { ShareCapital } from '@/lib/actions/share-capital.actions';
 import type { MoatScoreMetric, ResearchLongTermModel } from '@/lib/actions/research.actions';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
+
+// UBER retest 15-dic: la cifra oficial es el valor justo canónico; el
+// escenario del modelo y el consenso de analistas van plegados tras
+// «Reconciliación», no como filas rivales. Los tests que los leen abren el
+// pliegue primero (y el primero fija que plegados no compiten a la vista).
+const expandReconciliation = () => {
+    const details = screen.getByTestId('glance-reconciliation');
+    const summary = details.querySelector('summary');
+    // Sin apertura artificial: exige summary y solo click; si el pliegue no
+    // abre de verdad, las aserciones siguientes fallan (comportamiento roto).
+    if (!summary) throw new Error('glance-reconciliation sin summary accionable');
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+};
 
 const model = (over: Record<string, unknown> = {}) =>
     ({
@@ -78,6 +92,9 @@ describe('QuickGlancePanel', () => {
     it('pinta cada fila con dato real enlazada a su sección', async () => {
         render(await view());
         expect(screen.getByRole('heading', { name: 'Vistazo rápido' })).toBeVisible();
+        // Plegado no compite con la cifra oficial; abierto conserva fila y enlace.
+        expect(screen.getByText('123,45 €')).not.toBeVisible();
+        expandReconciliation();
         expect(screen.getByRole('link', { name: /Escenario base del modelo \(datos a FY2025\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#modelo');
         expect(screen.getByText('123,45 €')).toBeVisible();
@@ -153,6 +170,7 @@ describe('QuickGlancePanel', () => {
                 rows: [{ firm: 'A' }, { firm: 'B' }, { firm: 'C' }],
             }),
         }));
+        expandReconciliation();
         expect(screen.getByRole('link', { name: /Objetivo de analistas \(media del consenso, agregado no oficial\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas');
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
@@ -161,6 +179,7 @@ describe('QuickGlancePanel', () => {
 
     it('etiqueta el consenso como agregado no oficial (sin proveedor en el titulo) con su recorrido', async () => {
         render(await view());
+        expandReconciliation();
         expect(screen.getByRole('link', { name: /Objetivo de analistas \(media del consenso, agregado no oficial\)/ }))
             .toHaveAttribute('href', '/research/TEST?view=valoracion#analistas'); // #7299: analistas movidos a Valoracion (enlace con vista explicita)
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
@@ -170,12 +189,14 @@ describe('QuickGlancePanel', () => {
 
     it('usa la divisa propia del objetivo, sin comparar unidades distintas', async () => {
         render(await view({ analysts: analysts({ currency: 'EUR' }) }));
+        expandReconciliation();
         expect(screen.getByText('Media 150,00 €')).toBeVisible();
         expect(screen.queryByText(/Recorrido a la media/)).toBeNull();
     });
 
     it('sin recorrido cuando falta el precio en vivo (nada inventado)', async () => {
         render(await view({ livePrice: null }));
+        expandReconciliation();
         expect(screen.getByText('Media 150,00 US$')).toBeVisible();
         expect(screen.queryByText(/Recorrido a la media/)).toBeNull();
     });
