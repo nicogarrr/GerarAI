@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createTranslator } from '@/lib/i18n/translate';
 
 // Los diccionarios mezclan `{var}` y `{{var}}` y la
@@ -17,8 +17,16 @@ describe('interpolate acepta {var} y {{var}} como el mismo hueco', () => {
         expect(t('brain.aiAvailability.wait', { seconds: 45 })).toContain('45 s');
     });
 
-    it('sin variable no inventa nada: en desarrollo lanza, en producción queda el hueco literal', () => {
+    it('sin variable no inventa nada: en desarrollo lanza; en producción declara ausencia, nunca el hueco literal', () => {
         const t = createTranslator('es');
         expect(() => t('knowledge.freshnessIngested', {})).toThrow(/Falta la variable/);
+        vi.stubEnv('NODE_ENV', 'production');
+        try {
+            // «v{version}» crudo en un aria-label (auditoría 15-dic) no vuelve.
+            expect(t('research.fichaThesisVersionShort', {})).toBe('tesis v—');
+            expect(t('knowledge.freshnessIngested', {})).not.toContain('{');
+        } finally {
+            vi.unstubAllEnvs();
+        }
     });
 });
