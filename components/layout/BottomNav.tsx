@@ -42,14 +42,17 @@ export default function BottomNav() {
                             <IntentLink
                                 href={item.href}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 font-medium transition-colors active:bg-surface-2 ${
+                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-1 px-0.5 font-medium transition-colors active:bg-surface-2 ${
                                     active
                                         ? 'bg-teal-400/10 font-semibold text-teal-300 before:absolute before:top-0 before:h-[3px] before:w-8 before:rounded-full before:bg-teal-400'
                                         : 'text-gray-400 hover:bg-surface-2 hover:text-gray-100'
                                 }`}
                             >
-                                <item.icon aria-hidden="true" className="h-5 w-5" />
-                                <span title={t(item.labelKey)} className="max-w-full truncate px-0.5 text-xs font-medium">{t(item.labelKey)}</span>
+                                <item.icon aria-hidden="true" className="h-6 w-6" />
+                                {/* «Investigación» se truncaba a «Investigac…» en
+                                    la columna de ~72 px: etiqueta corta que cabe
+                                    entera, sin recorte. */}
+                                <span className="max-w-full px-0.5 text-[13px] font-medium leading-tight tracking-tight">{item.href === '/research' ? t('nav.items.researchShort') : t(item.labelKey)}</span>
                             </IntentLink>
                         </li>
                     );
