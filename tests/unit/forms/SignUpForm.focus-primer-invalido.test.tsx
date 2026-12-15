@@ -26,7 +26,7 @@ describe('Alta: foco al primer campo inválido', () => {
 
     it('submit vacío: el foco va a Nombre completo, no al checkbox de términos', async () => {
         render(<SignUpForm signUpOpen />);
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await waitFor(() => expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument());
         expect(document.activeElement).toBe(screen.getByLabelText('Nombre completo'));
         expect(signUpWithEmail).not.toHaveBeenCalled();
@@ -36,7 +36,7 @@ describe('Alta: foco al primer campo inválido', () => {
         render(<SignUpForm signUpOpen />);
         fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'qa@example.com' } });
         fireEvent.change(screen.getByLabelText('Contraseña'), { target: { value: 'super-secreta-1' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await waitFor(() => expect(screen.getByText('El nombre es obligatorio')).toBeInTheDocument());
         expect(document.activeElement).toBe(screen.getByLabelText('Nombre completo'));
     });
@@ -84,7 +84,7 @@ describe('Alta: foco al primer campo inválido', () => {
         const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
         rellenar(fill);
         if (esperado === 'Email') fill('Email', 'no-es-un-email');
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await waitFor(() => expect(screen.getAllByRole('alert').length).toBeGreaterThan(0));
         const objetivo = esperado === null ? screen.getByRole('checkbox') : screen.getByLabelText(esperado);
         expect(document.activeElement).toBe(objetivo);

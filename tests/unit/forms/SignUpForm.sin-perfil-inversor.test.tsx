@@ -47,7 +47,7 @@ describe('Alta sin perfil inversor (#5357)', () => {
         fireEvent.click(screen.getByRole('checkbox'));
         // Un select requerido reinsertado bloquearía este envío (validación
         // required de react-hook-form) y el mock nunca sería llamado: rojo.
-        fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Solicitar acceso' }));
         await waitFor(() => expect(signUpWithEmail).toHaveBeenCalledTimes(1));
         const payload = signUpWithEmail.mock.calls[0][0] as Record<string, unknown>;
         expect(payload).toEqual({

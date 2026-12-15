@@ -69,7 +69,7 @@ describe('El HTML previo a la hidratación no permite un submit nativo por GET',
     });
     it('tras hidratar el botón de alta queda habilitado', () => {
         render(<SignUpForm signUpOpen />);
-        expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Solicitar acceso' })).toBeEnabled();
     });
 });
 
