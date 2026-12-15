@@ -44,17 +44,38 @@ function stripModelName(text: string): string {
     .replace(/nunca del modelo/g, 'nunca de la inferencia');
 }
 
+/** Hipótesis guardadas antes de acentuar la plantilla («Hipotesis… podria…
+ *  logistica»): se corrigen las palabras cerradas de la plantilla al pintar,
+ *  sin tocar títulos de evidencia ni texto libre. */
+const ACCENT_FIXES: Record<string, string> = {
+  Hipotesis: 'Hipótesis',
+  hipotesis: 'hipótesis',
+  podria: 'podría',
+  logistica: 'logística',
+  senal: 'señal',
+  senales: 'señales',
+  ultima: 'última',
+  Extraccion: 'Extracción',
+  recomendacion: 'recomendación',
+  inversion: 'inversión',
+};
+
+function fixAccents(text: string): string {
+  return text.replace(/\b(Hipotesis|hipotesis|podria|logistica|senales|senal|ultima|Extraccion|recomendacion|inversion)\b/g,
+    (word) => ACCENT_FIXES[word] ?? word);
+}
+
 export function bottleneckText<T extends string | null | undefined>(text: T, locale: Locale): T | string {
   if (!text) return text;
-  if (locale !== 'en') return stripModelName(text);
+  if (locale !== 'en') return fixAccents(stripModelName(text));
   return Object.hasOwn(FIXED_EN, text) ? FIXED_EN[text] : stripModelName(text);
 }
 
 /** La hipótesis de un candidato; si no encaja con la plantilla actual, pasa tal cual. */
 export function bottleneckReasoningText(text: string, locale: Locale): string {
   if (!text) return text;
-  if (locale !== 'en') return stripModelName(text);
-  const match = REASONING.exec(text.trim());
+  if (locale !== 'en') return fixAccents(stripModelName(text));
+  const match = REASONING.exec(fixAccents(text.trim()));
   if (!match) return text;
   const [, who, exposure, channel] = match;
   if (!Object.hasOwn(EXPOSURES_EN, exposure) || !Object.hasOwn(CHANNELS_EN, channel)) return text;
