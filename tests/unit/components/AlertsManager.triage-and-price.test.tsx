@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
     actOnTriggeredAlert: vi.fn(),
     getAlertAnalysis: vi.fn(),
     getAlertTickerQuote: vi.fn(),
+    getAlertBacklogSummary: vi.fn(),
 }));
 const state = vi.hoisted(() => ({
     query: '', page: null as AlertInboxMeta | null, pending: null as Promise<void> | null,
@@ -136,6 +137,7 @@ beforeEach(() => {
             },
         ],
     });
+    api.getAlertBacklogSummary.mockResolvedValue({ openFacts: 0, bySeverity: { critical: 0, high: 0, medium: 0, low: 0, info: 0 }, actionRequired: 0, requiresAction: false, groupedCopies: 0, archiveCandidates: 0, archiveMinAgeDays: 0, oldestOpenDays: null, rules: { total: 0, mine: 0, automatic: 0, unknown: 0, automaticBulkSnoozed: 0 } });
     api.getAlertTickerQuote.mockResolvedValue({
         symbol: 'AAPL',
         price: 150,
@@ -152,6 +154,15 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
     const batch = (start: number, length: number) => Array.from({ length }, (_, i) => ({
         ...triggeredItem, id: start + i, ticker: `FIX${start + i}`,
     }));
+
+    it.each([['es', /12,4 % de tus posiciones/], ['en', /12\.4% of your positions/]] as const)(
+        'IAW-15: el peso de la alerta sigue el idioma elegido (%s)', async (locale, label) => {
+            api.getRecentTriggeredAlerts.mockResolvedValue([{ ...triggeredItem, portfolioWeightPct: 12.35 }]);
+            state.page = { openCount: { open: 1, high: 1, critical: 0, medium: 0, low: 0, info: 0 }, offset: 0, limit: 15, total: 1, priorityOnly: true };
+            render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+            expect(await screen.findByText(label)).toBeVisible();
+        },
+    );
 
     it.each([
         { locale: 'es', label: 'Alertas', review: '148 eventos por revisar', open: 'Eventos abiertos en la bandeja: 4.660', all: 'Ver historial', bell: 'Alertas: 148 eventos por revisar (crítica o alta) de 4.660 eventos abiertos en la bandeja. No son reglas activas.', next: 'Página siguiente de alertas', range: '16–30 de 148', full: '1–15 de 4.783', low: 'Baja ×2.780' },

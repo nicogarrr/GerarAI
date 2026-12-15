@@ -1609,7 +1609,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
                               {group.ticker ? <span className="font-normal text-gray-400"> · {ti(group.alertType === 'news' ? 'alerts.triggered.groupFamily.news' : group.alertType === 'insider' ? 'alerts.triggered.groupFamily.insider' : group.alertType === 'filing' ? 'alerts.triggered.groupFamily.filing' : group.alertType === 'price' ? 'alerts.triggered.groupFamily.price' : 'alerts.triggered.groupFamily.other')}</span> : null}
-                              {group.portfolioWeightPct > 0 ? <span className="font-normal tabular-nums text-teal-300">· {ti('alerts.triggered.groupWeight', { weight: group.portfolioWeightPct.toLocaleString(undefined, { maximumFractionDigits: 1 }) })}</span> : null}
+                              {group.portfolioWeightPct > 0 ? <span className="font-normal tabular-nums text-teal-300">· {ti('alerts.triggered.groupWeight', { weight: f.formatNumber(group.portfolioWeightPct, { maximumFractionDigits: 1 }) })}</span> : null}
                               {group.items.length > 1 ? <span className="font-normal tabular-nums text-gray-400">· {ti('alerts.triggered.groupCount', { count: group.items.length })}</span> : null}
                             </h4>
                             <div className="mt-2 space-y-2">

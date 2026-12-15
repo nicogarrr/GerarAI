@@ -17,10 +17,11 @@ vi.mock('@/components/search/TickerSearchInput', () => ({
     ),
 }));
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
+import { LocaleProvider } from '@/lib/i18n/client';
 
-async function open(followed: string[] = []) {
-    render(<WatchlistAddButton followedSymbols={followed} />);
-    fireEvent.click(screen.getByRole('button', { name: /Añadir empresa/ }));
+async function open(followed: string[] = [], locale: 'es' | 'en' = 'es') {
+    render(<LocaleProvider locale={locale}><WatchlistAddButton followedSymbols={followed} /></LocaleProvider>);
+    fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /Añadir empresa/ : /Add company/ }));
     // El contenido del diálogo llega en chunk diferido (next/dynamic).
     return within(await screen.findByRole('dialog'));
 }
@@ -53,16 +54,16 @@ describe('WatchlistAddButton alta', () => {
         expect(d.getByTestId('disabled').textContent).toBe('AAPL');
     });
 
-    it('duplicado devuelto por el servidor: se marca como seguido y se avisa', async () => {
-        h.add.mockResolvedValue({ success: false, code: 'duplicate', message: 'dup' });
-        const d = await open();
-        fireEvent.click(d.getByText('pick-aapl'));
-        await waitFor(() => expect(h.showError).toHaveBeenCalled());
-        expect(h.showError.mock.calls[0][0]).toBe('dup');
-        expect(h.showError.mock.calls[0][1]).toMatchObject({ duplicateMessage: 'Ya sigues este ticker.' });
-        expect(d.getByTestId('disabled').textContent).toContain('AAPL');
-        expect(h.success).not.toHaveBeenCalled();
-    });
+    it.each([['es', 'Ya sigues «AAPL»: está en tu watchlist.'], ['en', 'You already follow “AAPL”: it is in your watchlist.']] as const)(
+        'duplicado de servidor en %s: marca como seguido y localiza el aviso', async (locale, duplicateMessage) => {
+            h.add.mockResolvedValue({ success: false, code: 'duplicate', message: 'already exists' });
+            const d = await open([], locale);
+            fireEvent.click(d.getByText('pick-aapl'));
+            await waitFor(() => expect(h.showError).toHaveBeenCalledWith('already exists', expect.objectContaining({ duplicateMessage })));
+            expect(d.getByTestId('disabled').textContent).toContain('AAPL');
+            expect(h.success).not.toHaveBeenCalled();
+        },
+    );
 
     it('otro error: no se marca como seguido, texto de reserva y reintento', async () => {
         h.add.mockResolvedValue({ success: false });
