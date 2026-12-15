@@ -70,7 +70,8 @@
     "repeatEvent": "Noticias y resultados: una vez por cada evento nuevo.",
     "noChannel": "Sin canal activo: solo quedará en la app, sin aviso externo.",
     "noChannelServer": "Sin canal activo en el servidor: solo quedará en la app, sin aviso externo.",
-    "goToChannels": "Ir a Canales de entrega"
+    "goToChannels": "Ir a Canales de entrega",
+    "channelStepEnable": "Activar en Canales de entrega"
   },
   "errors": {
     "invalidSymbol": "Introduce un símbolo válido (letras, números, punto o guion; máximo 20)",
