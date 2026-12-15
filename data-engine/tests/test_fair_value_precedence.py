@@ -331,3 +331,37 @@ def test_plausibility_warning_travels_with_canonical_reading():
     assert "plausibility_warning" not in clean
     assert fvs._plausibility_warning({"plausibility_warning": {"message_es": ""}}) is None
     assert fvs._plausibility_warning({"plausibility_warning": "x"}) is None
+
+
+def test_extreme_nonpublishable_engine_value_is_quarantined_with_reason():
+    # Cuarentena general: extremo (27x y 0,1x) + no publicable = sin cifra,
+    # sin rango y sin ratio en la lectura canónica; el motivo viaja visible.
+    for ratio in (26.84, 0.1):
+        warning = {"code": "fair_value_far_from_price", "ratio_to_price": ratio,
+                   "band": [0.2, 5.0], "message_es": "fuera de banda"}
+        engine = Candidate(
+            value=322.04, as_of=TODAY, publishable=False,
+            range_low=200.0, range_high=400.0,
+            plausibility_warning=fvs._plausibility_warning({"plausibility_warning": warning}),
+        )
+        out = choose(None, engine, today=TODAY)
+        assert out["value"] is None and out["scenario_range"] is None
+        assert out["source"] is None and out["publishable"] is False
+        assert out["rule"] == "motor_orientativo_cuarentena_extremo"
+        assert out["quarantined"] is True
+        assert "cuarentena" in out["reason"] and "0,2x" in out["reason"]
+        assert "plausibility_warning" not in out and "322" not in out["reason"]
+
+
+def test_indicative_inside_band_and_publishable_extreme_stay_visible():
+    # Dentro de banda el orientativo se enseña etiquetado; el extremo
+    # publicable se enseña con su aviso (sin margen lo decide el frontend).
+    indicative = choose(None, Candidate(value=90.0, as_of=TODAY, publishable=False), today=TODAY)
+    assert indicative["value"] == 90.0 and indicative["source"] == "motor_orientativo"
+    warning = {"code": "fair_value_far_from_price", "ratio_to_price": 0.9,
+               "band": [0.2, 5.0], "message_es": "aviso heredado"}
+    stale_warning = Candidate(
+        value=90.0, as_of=TODAY, publishable=False,
+        plausibility_warning=fvs._plausibility_warning({"plausibility_warning": warning}),
+    )
+    assert choose(None, stale_warning, today=TODAY)["value"] == 90.0
