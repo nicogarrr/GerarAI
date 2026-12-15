@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { History, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -33,7 +33,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
 }
 
 function pct(v: number | null, formatPercent: Formatters['formatPercent']): string {
-    if (v === null || v === undefined) return '—';
+    if (v === null || v === undefined || !Number.isFinite(v)) return '—';
     return formatPercent(v, { digits: 1, signDisplay: 'always' });
 }
 
@@ -47,17 +47,21 @@ function PctWithSpy({ value, valueUsd, spy, currency }: {
 }) {
     const t = useT();
     const { formatPercent } = useFormat();
-    const comparable = valueUsd ?? ((currency ?? '').toUpperCase() === 'USD' ? value : null);
-    const shown = comparable ?? value;
+    const finite = (v: number | null | undefined) => (v !== null && v !== undefined && Number.isFinite(v) ? v : null);
+    const localValue = finite(value);
+    const usdValue = finite(valueUsd);
+    const spyValue = finite(spy);
+    const comparable = usdValue ?? ((currency ?? '').toUpperCase() === 'USD' ? localValue : null);
+    const shown = comparable ?? localValue;
     return (
         <div className="text-right tabular-nums">
             <span className={shown === null ? 'text-gray-500' : signedClass(shown)}>{pct(shown, formatPercent)}</span>
             {comparable !== null ? (
-                <span className="block text-sm text-gray-400">SPY {pct(spy, formatPercent)}</span>
-            ) : value !== null && spy !== null ? (
+                <span className="block text-sm text-gray-400">SPY {pct(spyValue, formatPercent)}</span>
+            ) : localValue !== null && spyValue !== null ? (
                 <span className="block text-sm text-gray-400">{t('propicks.trackRecord.spyNoFx')}</span>
             ) : (
-                <span className="block text-sm text-gray-400">SPY {pct(spy, formatPercent)}</span>
+                <span className="block text-sm text-gray-400">SPY {pct(spyValue, formatPercent)}</span>
             )}
         </div>
     );
@@ -71,7 +75,9 @@ function PickRow({ pick, showHorizon }: { pick: TrackRecordPick; showHorizon: bo
     const { formatMarketDate, formatPrice, na } = useFormat();
     // Sin divisa válida el importe no tiene unidad verificable: N/D con motivo, nunca el número pelado ni un símbolo vacío.
     const undeclared = !isValidCurrencyCode(pick.currency);
-    const money = (value: number) => (undeclared ? `${na} (${t('propicks.trackRecord.currencyUndeclared')})` : formatPrice(value, pick.currency as string));
+    const money = (value: number) => (!Number.isFinite(value) || value <= 0
+        ? na
+        : undeclared ? `${na} (${t('propicks.trackRecord.currencyUndeclared')})` : formatPrice(value, pick.currency as string));
     const salio = pick.status === 'salio';
     return (
         <tr className="border-b border-gray-800/80 text-sm text-gray-300 transition-colors hover:bg-surface-2/40">
@@ -139,6 +145,30 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
     const { formatNumber, formatPercent } = useFormat();
     const s = data.summary_90d;
     if (!s) return null;
+    // Conteos imposibles (medidos > total, negativos, shares fuera de
+    // 0-1, medianas NaN) no se publican como prueba: resumen incoherente
+    // declarado, sin cifras que no cuadran.
+    const count = (v: number | undefined) => v === undefined || (Number.isInteger(v) && v >= 0);
+    const shareOk = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0 && v <= 1);
+    const medianOk = (v: number | null | undefined) => v === null || v === undefined || Number.isFinite(v);
+    const summaryOk = (x: typeof s) =>
+        count(x.picks_total) && count(x.picks_matured_90d) && count(x.picks_measured_90d) &&
+        count(x.picks_missing_outcome_90d) && count(x.picks_missing_fx_90d) &&
+        count(x.picks_stale_entry_90d) && count(x.distinct_tickers_measured_90d) &&
+        x.picks_measured_90d <= x.picks_matured_90d && x.picks_matured_90d <= x.picks_total &&
+        x.distinct_tickers_measured_90d <= x.picks_measured_90d &&
+        shareOk(x.share_beating_spy_90d) && shareOk(x.share_negative_90d) &&
+        medianOk(x.median_pct_90d) && medianOk(x.median_spy_pct_90d) &&
+        medianOk(x.median_excess_vs_spy_90d) && medianOk(x.median_pct_90d_net_est) &&
+        medianOk(x.median_excess_vs_spy_90d_net_est);
+    if (!summaryOk(s)) {
+        return (
+            <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-4 text-sm leading-6 text-gray-300">
+                <p className="text-base font-semibold text-gray-100">{t('propicks.trackRecord.proofTitle')}</p>
+                <p className="mt-1">{t('propicks.trackRecord.proofIncoherent')}</p>
+            </div>
+        );
+    }
     const fxComparable = data.benchmark?.fx_applied === true;
     const top = data.summary_90d_top20;
     const num = (v: number) => formatNumber(v, { maximumFractionDigits: 0 });
@@ -173,7 +203,7 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
                         excess: pctFmt(s.median_excess_vs_spy_90d),
                         beating: share(s.share_beating_spy_90d), negative: share(s.share_negative_90d),
                     })}</p>
-                    {top && top.picks_measured_90d > 0 && (
+                    {top && summaryOk(top) && top.picks_measured_90d > 0 && (
                         <p className="mt-1">{t('propicks.trackRecord.proofMedianTop20', {
                             median: pctFmt(top.median_pct_90d), spy: pctFmt(top.median_spy_pct_90d),
                             excess: pctFmt(top.median_excess_vs_spy_90d), n: num(top.picks_measured_90d),
@@ -192,7 +222,7 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
             )}
             {data.cohorts && data.cohorts.length > 0 && (
                 <ul className="mt-2 list-disc space-y-0.5 pl-5">
-                    {data.cohorts.map((c) => (
+                    {[...new Map(data.cohorts.map((c) => [c.month, c])).values()].map((c) => (
                         <li key={c.month}>{t('propicks.trackRecord.proofCohort', {
                             month: c.month, passed: num(c.passed_count), universe: num(c.universe_size),
                             version: c.funnel_version, stale: num(c.entry_price_stale_gt_7d), nonUsd: num(c.non_usd_picks),
@@ -210,28 +240,50 @@ export default function TrackRecordView() {
     const [data, setData] = useState<TrackRecordResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
+    // Generación de carga: una respuesta vieja (cambio de idioma, doble
+    // montaje) no pisa a la nueva ni apaga su «cargando».
+    const loadGeneration = useRef(0);
 
     // useCallback: sin el, load era una funcion nueva en cada render y el
     // efecto de carga no podia declararla sin re-dispararse en bucle.
     const load = useCallback(async () => {
+        const generation = ++loadGeneration.current;
+        const current = () => loadGeneration.current === generation;
         setLoading(true);
         setError(null);
         // Tras un fallo, la tabla, el horizonte y el rótulo anteriores no son
         // el resultado de Actualizar. Tampoco deben reaparecer al reintentar.
         function fail(message: string) {
+            if (!current()) return;
             setData(null);
             setError(message);
         }
         try {
             const result = await withTimeout(getTrackRecord(), TRACK_RECORD_LOAD_TIMEOUT_MS);
+            if (!current()) return;
             if (result === null) fail(t('propicks.trackRecord.timeout'));
             else if ('error' in result) fail(t('propicks.trackRecord.loadError'));
-            else setData(result);
+            else {
+                // Sin duplicados por selección (ticker+mes de entrada) ni
+                // avisos repetidos: el conteo de filas es el de selecciones.
+                const seen = new Set<string>();
+                const picks = (Array.isArray(result.picks) ? result.picks : []).filter((pick) => {
+                    const key = `${pick.ticker?.trim().toUpperCase()}-${pick.entry_month}`;
+                    if (!pick.ticker?.trim() || seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+                setData({
+                    ...result,
+                    picks,
+                    avisos_pit: result.avisos_pit ? [...new Set(result.avisos_pit)] : result.avisos_pit,
+                });
+            }
         } catch {
             // Sin catch, un rechazo dejaba loading en true para siempre.
             fail(t('propicks.trackRecord.loadError'));
         } finally {
-            setLoading(false);
+            if (current()) setLoading(false);
         }
     }, [t]);
 
@@ -266,9 +318,15 @@ export default function TrackRecordView() {
                 </Button>
             </div>
 
+            {loading && !data && !error && (
+                <p role="status" aria-busy="true" className="mt-4 text-sm text-gray-400">
+                    {t('propicks.trackRecord.loading')}
+                </p>
+            )}
+
             {error && <p role="alert" className="mt-4 rounded-lg border border-red-700 bg-red-900/20 p-3 text-sm text-red-400">{error}</p>}
 
-            {data && data.snapshots_count === 0 && !error && (
+            {data && data.snapshots_count === 0 && data.picks.length === 0 && !error && (
                 <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2/40 p-6 text-center">
                     <p className="font-medium text-gray-300">{t('propicks.trackRecord.emptyTitle')}</p>
                     <p className="mt-2 text-sm text-gray-500">
@@ -277,7 +335,7 @@ export default function TrackRecordView() {
                 </div>
             )}
 
-            {data && !error && data.snapshots_count > 0 && <ProofPanel data={data} />}
+            {data && !error && (data.snapshots_count > 0 || data.picks.length > 0) && <ProofPanel data={data} />}
 
             {allHorizonPending && horizonDate && (
                 <p className="mt-4 text-sm text-gray-400">
@@ -327,7 +385,7 @@ export default function TrackRecordView() {
                 </details>
             )}
 
-            {data && !error && data.snapshots_count > 0 && data.avisos_pit && data.avisos_pit.length > 0 && (
+            {data && !error && (data.snapshots_count > 0 || data.picks.length > 0) && data.avisos_pit && data.avisos_pit.length > 0 && (
                 <ul aria-label={t('propicks.trackRecord.measurementLimits')} className="mt-3 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
                     {data.avisos_pit.map((aviso) => (
                         <li key={aviso}>{aviso}</li>
