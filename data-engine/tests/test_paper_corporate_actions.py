@@ -18,8 +18,9 @@ from app.services.paper_corporate_actions_service import (
     accrued_dividends,
     sync_corporate_actions,
     sync_dividends,
+    sync_splits_for_quote,
 )
-from app.services.paper_cost_service import PaperCostAssumptions, pnl_net
+from app.services.paper_cost_service import PaperCostAssumptions, current_assumptions, execution_fee, pnl_net
 from app.services.paper_trading_service import apply_quote, pnl, refresh_trades, scoreboard, trade_out
 
 NOW = datetime(2026, 10, 8, 12, tzinfo=UTC)
@@ -274,3 +275,106 @@ def test_announced_future_split_cannot_adjust_or_close_today(db):
     assert row.entry_price == Decimal(100)
     assert row.split_adjustments is None
     assert row.status == "open"
+
+
+@pytest.mark.parametrize(("direction", "sign"), [("long", 1), ("short", -1)])
+def test_refresh_values_dividends_at_each_share_scale_with_reverse_split(db, direction, sign):
+    # BCF-02: dos acciones -> ocho -> cuatro. Cada importe existía ANTES
+    # del siguiente cambio, y un dividendo del mismo día ya usa la base nueva.
+    now = datetime.now(UTC)
+    start = now - timedelta(days=6)
+    co = company(db)
+    row = trade() if direction == "long" else trade(direction="short", stop=110, target=80)
+    row.created_at = start - timedelta(days=1)
+    db.add(row)
+    apply_quote(row, quote(100, start), start, costs=COSTS)
+    split(db, co, (start + timedelta(days=2)).date(), "4")
+    reverse = split(db, co, (start + timedelta(days=4)).date(), "0.5")
+    reverse.action_type = "reverse_split"
+    for day, amount in [(1, "1"), (2, "0.25"), (3, "0.125"), (4, "0.5")]:
+        stamp = start + timedelta(days=day)
+        dividend(db, co, stamp.date(), amount).fetched_at = stamp
+    db.commit()
+
+    for _ in range(2):
+        refresh_trades(db, fetch_quote=lambda ticker: quote(50, now))
+        out = trade_out(row, now)
+        assert out["quantity"] == Decimal("4")
+        assert out["split_adjustments"] == 2
+        assert out["dividends_total"] == Decimal(sign * 7)  # 2 + 2 + 1 + 2
+        assert out["dividends_count"] == 4 and out["dividends_uncertain"] == 0
+        exit_fee = execution_fee(Decimal(50), row.quantity, current_assumptions())
+        assert out["unrealized_pnl_net"] == Decimal(sign * 7) - row.entry_fee - exit_fee
+
+
+@pytest.mark.parametrize(
+    ("source", "fetched_day", "amount", "total", "uncertain"),
+    [
+        ("yahoo_finance", 1, "1", "2", 0),   # original, ya en base ex
+        ("yahoo_finance", 3, "0.25", "2", 0),  # reajustado: no dividir dos veces
+        ("fmp", 1, "1", "2", 0),
+        ("fmp", 3, "1", "0", 1),  # no consta si FMP usó adjDividend o dividend
+        ("yahoo_finance", None, "1", "0", 1),
+        ("yahoo_finance", 2, "1", "0", 1),  # solo conocemos el día efectivo
+    ],
+)
+def test_dividend_basis_uses_fetch_date_and_provider(db, source, fetched_day, amount, total, uncertain):
+    co = company(db)
+    row = trade()
+    db.add(row)
+    apply_quote(row, quote(100), NOW, costs=COSTS)
+    rec = dividend(db, co, NOW.date() + timedelta(days=1), amount, source=source)
+    if fetched_day is not None:
+        rec.fetched_at = NOW + timedelta(days=fetched_day)
+    split(db, co, NOW.date() + timedelta(days=2), "4")
+    until = NOW.date() + timedelta(days=4)
+    sync_splits_for_quote(db, row, as_of=until)
+    accrual = accrued_dividends(db, row, until=until)
+    assert accrual.total == Decimal(total)
+    assert accrual.count == 1 - uncertain and accrual.uncertain == uncertain
+    assert row.quantity == Decimal(8)
+
+
+def test_dividend_split_from_another_tenant_does_not_change_accrual(db):
+    co = company(db)
+    row = trade()
+    db.add(row)
+    apply_quote(row, quote(100), NOW, costs=COSTS)
+    dividend(db, co, NOW.date() + timedelta(days=1), "1")
+    db.add(Tenant(id=2, external_id="b"))
+    db.flush()
+    db.info["tenant_id"] = 2
+    db.add(CorporateAction(
+        tenant_id=2, company_id=co.id, action_type="split",
+        effective_date=NOW.date() + timedelta(days=2), ratio=Decimal(4),
+    ))
+    db.flush()
+    db.info["tenant_id"] = 1
+    accrual = accrued_dividends(db, row, until=NOW.date() + timedelta(days=4))
+    assert accrual.total == Decimal(2) and accrual.uncertain == 0
+
+
+def test_yahoo_updated_after_close_converts_units_without_rewriting_closed_trade(db):
+    co = company(db)
+    row = trade()
+    db.add(row)
+    apply_quote(row, quote(100), NOW, costs=COSTS)
+    end = NOW + timedelta(days=2)
+    apply_quote(row, quote(121, end), end, costs=COSTS)
+    assert row.status == "closed"
+    dividend(db, co, NOW.date() + timedelta(days=1), "0.25").fetched_at = NOW + timedelta(days=4)
+    split(db, co, NOW.date() + timedelta(days=3), "4")
+    accrual = accrued_dividends(db, row, until=end.date())
+    assert accrual.total == Decimal(2) and accrual.count == 1
+    assert row.quantity == Decimal(2) and row.exit_price == Decimal(121)
+
+
+def test_lost_split_history_marks_dividend_uncertain(db):
+    co = company(db)
+    row = trade()
+    db.add(row)
+    apply_quote(row, quote(100), NOW, costs=COSTS)
+    dividend(db, co, NOW.date() + timedelta(days=1), "1").fetched_at = NOW + timedelta(days=1)
+    row.applied_split_ids, row.split_adjustments = "999", 1
+    accrual = accrued_dividends(db, row, until=NOW.date() + timedelta(days=3))
+    assert accrual.uncertain == 1 and accrual.count == 0 and accrual.total == 0

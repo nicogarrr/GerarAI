@@ -20,6 +20,7 @@ alguno: se marca ``<tipo>_sin_ajustar`` con fuente, la posicion queda
 congelada (sin fills ni marcas nuevas) y el scoreboard la excluye como a
 los splits sin ajustar. Ajustarla exige los terminos oficiales.
 """
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,6 +32,7 @@ from app.core.tenancy import tenant_filters
 from app.models.entities import Company, CorporateAction, DividendRecord
 from app.models.paper_trading import PaperTrade
 from app.services.dividend_records import (
+    YAHOO_SOURCE,
     amount_in_currency,
     records_in_position_currency,
     resolve_yahoo_events,
@@ -48,7 +50,7 @@ _QUANTUM = Decimal("0.000001")
 class DividendAccrual:
     total: Decimal  # efecto firmado en el P&L: + largo, - corto
     count: int
-    uncertain: int  # eventos Yahoo ambiguos excluidos
+    uncertain: int  # eventos ambiguos o sin base de acciones verificable
     wrong_currency: int  # eventos en otra divisa, ignorados (nunca se convierten)
 
 
@@ -58,6 +60,43 @@ def _day(value: datetime) -> date:
 
 def _company(db: Session, ticker: str) -> Company | None:
     return db.scalar(select(Company).where(Company.ticker == ticker))
+
+
+def _dividend_shares(
+    row: PaperTrade,
+    splits: Sequence[CorporateAction],
+    applied: set[int],
+    *,
+    ex_date: date,
+    fetched_at: datetime | None,
+    source: str,
+) -> Decimal | None:
+    """Lleva la cantidad de la posición a la escala del importe por acción.
+
+    Un split efectivo el propio día ex ya forma parte de la base de ese día.
+    Yahoo reajusta importes históricos; FMP puede usar adjDividend o dividend
+    y no se conserva cuál llegó. No adivinar la escala si falta evidencia.
+    """
+    shares = row.quantity
+    fetched = _day(fetched_at) if fetched_at is not None else None
+    for action in splits:
+        effective = action.effective_date
+        in_amount = effective <= ex_date
+        if not in_amount:
+            if fetched is None or fetched == effective:
+                return None
+            if fetched > effective:
+                if source != YAHOO_SOURCE:
+                    return None
+                in_amount = True
+        in_position = action.id in applied
+        if in_position == in_amount:
+            continue
+        ratio = Decimal(action.ratio)
+        if not ratio.is_finite() or ratio <= 0:
+            return None
+        shares = shares / ratio if in_position else shares * ratio
+    return shares
 
 
 def accrued_dividends(db: Session, row: PaperTrade, *, until: date) -> DividendAccrual | None:
@@ -83,9 +122,37 @@ def accrued_dividends(db: Session, row: PaperTrade, *, until: date) -> DividendA
         1 for record in kept if amount_in_currency(record.amount, record.currency, row.currency) is None
     )
     usable = records_in_position_currency(kept, row.currency)
-    total = sum((record.amount * row.quantity * sign for record in usable), Decimal(0))
-    count = len(usable)
-    return DividendAccrual(total, count, len(uncertain), wrong_currency)
+    if not usable:
+        return DividendAccrual(Decimal(0), 0, len(uncertain), wrong_currency)
+
+    # Una sola lectura por operación con dividendos, nunca por evento. Un
+    # importe reajustado puede haberse descargado después del cierre; también
+    # hay que deshacer splits ya aplicados al consultar un corte anterior.
+    applied = _applied_ids(row)
+    through = max([until, *(_day(r.fetched_at) for r in usable if r.fetched_at is not None)])
+    splits = db.scalars(
+        select(CorporateAction).where(
+            CorporateAction.company_id == company.id,
+            CorporateAction.action_type.in_(SPLIT_TYPES),
+            CorporateAction.effective_date > _day(row.entry_at),
+            (CorporateAction.effective_date <= through) | CorporateAction.id.in_(applied),
+            *tenant_filters(db, CorporateAction),
+        ).order_by(CorporateAction.effective_date.desc(), CorporateAction.id.desc())
+    ).all()
+    if (row.split_adjustments or 0) > sum(action.id in applied for action in splits):
+        # Un id de auditoría sin su ratio impide reconstruir la base.
+        return DividendAccrual(Decimal(0), 0, len(uncertain) + len(usable), wrong_currency)
+    total = Decimal(0)
+    count = 0
+    for record in usable:
+        quantity = _dividend_shares(
+            row, splits, applied, ex_date=record.ex_date, fetched_at=record.fetched_at, source=record.source,
+        )
+        if quantity is None:
+            continue
+        total += record.amount * quantity * sign
+        count += 1
+    return DividendAccrual(total, count, len(uncertain) + len(usable) - count, wrong_currency)
 
 
 def sync_dividends(db: Session, row: PaperTrade) -> bool:
