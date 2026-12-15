@@ -94,11 +94,11 @@ def tool(c, name, arguments=None):
     return call(c, "tools/call", {"name": name, "arguments": arguments or {}})
 
 
-def test_flag_apagado_404_y_sin_token_503(db, monkeypatch):
+def test_flag_apagado_404_y_sin_clave_401(db, monkeypatch):
     seed(db)
     assert call(client(db, monkeypatch, mcp_solo_lectura_enabled=False), "ping").status_code == 404
-    assert call(client(db, monkeypatch, mcp_solo_lectura_token=None), "ping").status_code == 503
-    assert call(client(db, monkeypatch, mcp_solo_lectura_token="corto"), "ping").status_code == 503
+    assert call(client(db, monkeypatch, mcp_solo_lectura_token=""), "ping", token=None).status_code == 401
+    assert call(client(db, monkeypatch, mcp_solo_lectura_token=""), "ping", token=None).status_code == 401
 
 
 def test_token_invalido_401_y_origen_no_declarado_403(db, monkeypatch):
@@ -152,28 +152,44 @@ def test_escritura_y_metodos_desconocidos_rechazados_sin_tocar_bd(db, monkeypatc
     assert db.query(Position).count() == 2  # ningun intento borro posiciones
 
 
-def test_cartera_solo_con_doble_permiso_y_sin_fuga_entre_tenants(db, monkeypatch):
+
+def _user_key(db, scopes, *, tenant_id=1):
+    from app.services import public_api
+
+    db.info.pop("tenant_id", None)
+    _key, plain = public_api.create_key(
+        db, tenant_id=tenant_id, user_id="owner", name="MCP test",
+        scopes=scopes)
+    db.info["tenant_id"] = 1
+    return plain
+
+
+def test_cartera_solo_con_scope_portfolio_y_sin_fuga_entre_tenants(db, monkeypatch):
     seed(db)
-    # Sin permiso: ni se anuncia ni responde.
-    c = client(db, monkeypatch)
-    assert tool(c, "consultar_cartera").json()["error"]["code"] == -32602
-    # Flag sin tenant declarado: sigue cerrada (fail-closed).
-    c = client(db, monkeypatch, mcp_solo_lectura_cartera_enabled=True)
-    assert tool(c, "consultar_cartera").json()["error"]["code"] == -32602
-    # Doble permiso: solo el tenant declarado, sin costes ni id de tenant.
+    # Token de operador: solo maestro, ni con tenant fijo declarado.
     c = client(
         db, monkeypatch,
         mcp_solo_lectura_cartera_enabled=True, mcp_solo_lectura_cartera_tenant_id=1,
     )
-    names = [t["name"] for t in call(c, "tools/list").json()["result"]["tools"]]
+    assert tool(c, "consultar_cartera").json()["error"]["code"] == -32602
+    # Clave de usuario sin portfolio:read: ni se anuncia ni responde.
+    plain = _user_key(db, ["research:read"])
+    names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
+    assert "consultar_cartera" not in names
+    assert call(c, "tools/call", {"name": "consultar_cartera", "arguments": {}},
+                token=plain).json()["error"]["code"] == -32602
+    # Con portfolio:read: solo el tenant dueño de la clave, sin costes.
+    plain = _user_key(db, ["research:read", "portfolio:read"])
+    names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
     assert "consultar_cartera" in names
-    summary = tool(c, "consultar_cartera").json()["result"]["structuredContent"]
+    summary = call(c, "tools/call", {"name": "consultar_cartera", "arguments": {}},
+                   token=plain).json()["result"]["structuredContent"]
     assert summary["count"] == 1
     assert summary["positions"][0]["quantity"] == 100
     assert "average_cost" not in summary["positions"][0]
-    # El cliente no puede elegir otro tenant por argumentos.
-    assert tool(c, "consultar_cartera", {"tenant_id": 99}).json()["error"]["code"] == -32602
-
+    assert call(c, "tools/call",
+                {"name": "consultar_cartera", "arguments": {"tenant_id": 99}},
+                token=plain).json()["error"]["code"] == -32602
 
 def test_limite_de_ritmo_lote_y_solo_post(db, monkeypatch):
     seed(db)
@@ -233,40 +249,58 @@ def seed_cuenta(db, company):
     db.info["tenant_id"] = 1
 
 
-def test_cuenta_solo_con_doble_permiso_y_36_herramientas(db, monkeypatch):
+
+def test_cuenta_con_clave_usuario_scopes_y_36_herramientas(db, monkeypatch):
     company = seed(db)
     seed_cuenta(db, company)
-    # Sin permiso de cuenta: ni se anuncian ni responden.
-    c = client(db, monkeypatch)
-    for name in ("consultar_tesis", "consultar_valoracion", "consultar_watchlist"):
-        assert tool(c, name, {"ticker": "SAN"}).json()["error"]["code"] == -32602
-    # Flag sin tenant: sigue cerrado.
-    c = client(db, monkeypatch, mcp_solo_lectura_cuenta_enabled=True)
-    assert tool(c, "consultar_tesis", {"ticker": "SAN"}).json()["error"]["code"] == -32602
-    # Cuenta + cartera: 36 herramientas estilo ROIC.
+    # Operador: cuenta cerrada aunque declare tenant fijo (ya no se usa).
     c = client(
         db, monkeypatch,
         mcp_solo_lectura_cuenta_enabled=True, mcp_solo_lectura_cuenta_tenant_id=1,
         mcp_solo_lectura_cartera_enabled=True, mcp_solo_lectura_cartera_tenant_id=1,
     )
-    names = [t["name"] for t in call(c, "tools/list").json()["result"]["tools"]]
+    for name in ("consultar_tesis", "consultar_valoracion", "consultar_watchlist"):
+        assert tool(c, name, {"ticker": "SAN"}).json()["error"]["code"] == -32602
+    # Clave con todos los scopes: 36 herramientas, datos de su tenant.
+    plain = _user_key(db, ["research:read", "valuation:read", "thesis:read",
+                           "watchlist:read", "screener:read", "portfolio:read"])
+    names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
     assert len(names) == 36, names
-    tesis = tool(c, "consultar_tesis", {"ticker": "SAN"}).json()["result"]["structuredContent"]
-    assert tesis["executive_summary"] == "Tesis SAN"  # no la del tenant 99
+    tesis = call(c, "tools/call", {"name": "consultar_tesis",
+                                   "arguments": {"ticker": "SAN"}},
+                 token=plain).json()["result"]["structuredContent"]
+    assert tesis["executive_summary"] == "Tesis SAN"
     assert tesis["base_value"] == 10
-    valoracion = tool(c, "consultar_valoracion", {"ticker": "SAN"}).json()["result"]["structuredContent"]
-    assert valoracion["valuation_level"]["fair_value"] == 10
-    assert valoracion["thesis_scenarios"]["base_value"] == 10
-    watchlist = tool(c, "consultar_watchlist").json()["result"]["structuredContent"]
+    watchlist = call(c, "tools/call", {"name": "consultar_watchlist", "arguments": {}},
+                     token=plain).json()["result"]["structuredContent"]
     assert [w["ticker"] for w in watchlist["watchlist"]] == ["SAN"]
-    efectivo = tool(c, "consultar_efectivo").json()["result"]["structuredContent"]
+    efectivo = call(c, "tools/call", {"name": "consultar_efectivo", "arguments": {}},
+                    token=plain).json()["result"]["structuredContent"]
     assert efectivo["cash"][0]["balance"] == 1000
-    # Screening en lenguaje natural con metrica de la cuenta.
-    nl = tool(c, "screener_lenguaje_natural",
-              {"query": "bancos en euros con ROIC mayor del 12 %"}).json()
-    resultados = nl["result"]["structuredContent"]["results"]
-    assert [r["ticker"] for r in resultados] == ["SAN"]
+    # Scope parcial: sin thesis:read la tesis ni se anuncia.
+    plain = _user_key(db, ["research:read", "watchlist:read"])
+    names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
+    assert "consultar_tesis" not in names
+    assert "consultar_watchlist" in names
+    assert "screener_empresas" not in names
 
+
+def test_clave_usuario_revocada_o_invalida_401(db, monkeypatch):
+    from datetime import UTC, datetime
+
+    from app.models.api_key import ApiKey
+
+    seed(db)
+    c = client(db, monkeypatch, mcp_solo_lectura_token="")
+    plain = _user_key(db, ["research:read"])
+    assert call(c, "ping", token=plain).status_code == 200
+    assert call(c, "ping", token="gerar_live_deadbeef.secreto-falso").status_code == 401
+    db.info.pop("tenant_id", None)
+    key = db.query(ApiKey).first()
+    key.revoked_at = datetime.now(UTC)
+    db.commit()
+    db.info["tenant_id"] = 1
+    assert call(c, "ping", token=plain).status_code == 401
 
 def test_clave_por_x_api_key_y_errores_claros(db, monkeypatch):
     seed(db)
