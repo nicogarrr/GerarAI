@@ -60,17 +60,17 @@ describe('createThesisShareLink', () => {
 
         mocks.researchRequest.mockRejectedValueOnce(new AppError('detalle interno del proveedor', 'EXTERNAL_API_ERROR', 400));
         const external = await createThesisShareLink('ASTS');
-        expect(external).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(external).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.', uncertain: true });
         expect(external.ok === false && external.message).not.toContain('detalle interno');
 
         mocks.researchRequest.mockRejectedValueOnce(new AppError('boom', 'INTERNAL', 500));
         const internal = await createThesisShareLink('ASTS');
-        expect(internal).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(internal).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.', uncertain: true });
         expect(internal.ok === false && internal.message).not.toContain('boom');
 
         mocks.researchRequest.mockRejectedValueOnce(new Error('red'));
         const generic = await createThesisShareLink('ASTS');
-        expect(generic).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(generic).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.', uncertain: true });
     });
 });
 
@@ -86,7 +86,7 @@ describe('revokeThesisShareLinks', () => {
     it('fallo del backend: mensaje genérico, sin estado inventado', async () => {
         mocks.researchRequest.mockRejectedValue(new Error('backend caído'));
         const result = await revokeThesisShareLinks('ASTS');
-        expect(result).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.' });
+        expect(result).toEqual({ ok: false, message: 'No se pudo completar la operación. Inténtalo de nuevo.', uncertain: true });
     });
 });
 
@@ -117,6 +117,21 @@ describe('createThesisShareLink: el detalle en inglés del motor sale en españo
         mocks.researchRequest.mockRejectedValueOnce(new AppError('La tesis no está publicada', 'RESEARCH_API_ERROR', 409));
         expect(await createThesisShareLink('ASTS')).toEqual({ ok: false, message: 'La tesis no está publicada' });
         mocks.researchRequest.mockRejectedValueOnce(new AppError('Internal Server Error', 'RESEARCH_API_ERROR', 500));
-        expect(await createThesisShareLink('ASTS')).toEqual({ ok: false, message: GENERIC });
+        expect(await createThesisShareLink('ASTS')).toEqual({ ok: false, message: GENERIC, uncertain: true });
+    });
+});
+
+describe('respuesta de escritura sin confirmación', () => {
+    it.each([{}, { path: '' }, { path: '/inicio' }, { path: '/t/gts_falso?extra=1' }])(
+        'no presenta como enlace un resultado no verificable %j', async (payload) => {
+            mocks.researchRequest.mockResolvedValueOnce(payload);
+            await expect(createThesisShareLink('ASTS')).resolves.toMatchObject({ ok: false, uncertain: true });
+        },
+    );
+
+    it('solo confirma la revocación con un recuento válido, incluido cero', async () => {
+        mocks.researchRequest.mockResolvedValueOnce({}).mockResolvedValueOnce({ revoked: 0 });
+        await expect(revokeThesisShareLinks('ASTS')).resolves.toMatchObject({ ok: false, uncertain: true });
+        await expect(revokeThesisShareLinks('ASTS')).resolves.toEqual({ ok: true, path: '' });
     });
 });

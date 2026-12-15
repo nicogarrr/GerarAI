@@ -145,3 +145,67 @@ describe('ThesisShareButton', () => {
     });
 
 });
+
+describe('Acciones de compartir interrumpidas', () => {
+    it.each([
+        { active: false, key: 'research.thesisDoc.shareCreate', write: mocks.createThesisShareLink },
+        { active: true, key: 'research.thesisDoc.shareRevoke', write: mocks.revokeThesisShareLinks },
+    ])('si se interrumpe $key comprueba el estado antes de escribir de nuevo', async ({ active, key, write }) => {
+        write.mockRejectedValueOnce(new Error('detalle interno'));
+        mocks.getThesisShareState.mockResolvedValueOnce({ active: !active });
+        render(<ThesisShareButton ticker="TEST" initialActive={active} />);
+        fireEvent.click(screen.getByText(key));
+        expect(await screen.findByRole('alert')).not.toHaveTextContent('detalle interno');
+        const retry = screen.getByRole('button', { name: 'common.actions.retry' });
+        expect(screen.getAllByRole('button')).toEqual([retry]);
+        expect(mocks.getThesisShareState).not.toHaveBeenCalled();
+        fireEvent.click(retry);
+        await screen.findByText(active ? 'research.thesisDoc.shareCreate' : 'research.thesisDoc.shareRegenerate');
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(mocks.getThesisShareState).toHaveBeenCalledExactlyOnceWith('TEST');
+        expect(write).toHaveBeenCalledTimes(1);
+    });
+
+    it('no vuelve a enseñar el enlace anterior si se pierde la respuesta al regenerarlo', async () => {
+        mocks.createThesisShareLink.mockResolvedValueOnce({ ok: true, path: '/t/gts_original' })
+            .mockRejectedValueOnce(new Error('offline'));
+        render(<ThesisShareButton ticker="TEST" initialActive={false} />);
+        fireEvent.click(screen.getByText('research.thesisDoc.shareCreate'));
+        await screen.findByLabelText('research.thesisDoc.shareUrlLabel');
+        fireEvent.click(screen.getByText('research.thesisDoc.shareRegenerate'));
+        await screen.findByRole('alert');
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(screen.queryByText('research.thesisDoc.shareCopy')).toBeNull();
+        expect(screen.getByRole('button', { name: 'common.actions.retry' })).toBeEnabled();
+    });
+
+    it('conserva la URL de un solo uso si la revalidación confirma primero el mismo cambio', async () => {
+        let resolve!: (value: { ok: true; path: string }) => void;
+        mocks.createThesisShareLink.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+        const page = render(<ThesisShareButton ticker="TEST" initialActive={false} />);
+        fireEvent.click(screen.getByText('research.thesisDoc.shareCreate'));
+        page.rerender(<ThesisShareButton ticker="TEST" initialActive={true} />);
+        await act(async () => resolve({ ok: true, path: '/t/gts_actual' }));
+        expect(screen.getByRole('textbox')).toHaveValue(window.location.origin + '/t/gts_actual');
+    });
+
+    it('una escritura tardía no habilita compartir si el servidor ya pasó a estado desconocido', async () => {
+        let resolve!: (value: { ok: true; path: string }) => void;
+        mocks.createThesisShareLink.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+        const page = render(<ThesisShareButton ticker="TEST" initialActive={false} />);
+        fireEvent.click(screen.getByText('research.thesisDoc.shareCreate'));
+        page.rerender(<ThesisShareButton ticker="TEST" initialActive={null} />);
+        await act(async () => resolve({ ok: true, path: '/t/gts_no_vigente' }));
+        expect(screen.queryByRole('textbox')).toBeNull();
+        expect(screen.getByRole('button', { name: 'common.actions.retry' })).toBeEnabled();
+    });
+});
+
+it('un fallo del motor con escritura incierta también exige consultar antes de repetir', async () => {
+    mocks.revokeThesisShareLinks.mockResolvedValueOnce({ ok: false, uncertain: true, message: 'Estado sin confirmar' });
+    render(<ThesisShareButton ticker="TEST" initialActive={true} />);
+    fireEvent.click(screen.getByText('research.thesisDoc.shareRevoke'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Estado sin confirmar');
+    expect(screen.getAllByRole('button')).toEqual([screen.getByRole('button', { name: 'common.actions.retry' })]);
+    expect(mocks.revokeThesisShareLinks).toHaveBeenCalledTimes(1);
+});

@@ -32,10 +32,10 @@ export default function ThesisShareButton({
   const [busy, setBusy] = useState<'check' | 'create' | 'revoke' | null>(null);
   const group = useRef<HTMLDivElement>(null);
   const checkButton = useRef<HTMLButtonElement>(null);
-  const checkInFlight = useRef(false);
-  const shareContext = useRef<symbol | null>(null);
+  const inFlight = useRef(false);
+  const shareContext = useRef<{ ticker: string; active: boolean | null } | null>(null);
   useLayoutEffect(() => {
-    shareContext.current = Symbol();
+    shareContext.current = { ticker, active: initialActive };
     return () => { shareContext.current = null; };
   }, [ticker, initialActive]);
   const [copied, setCopied] = useState(false);
@@ -46,6 +46,7 @@ export default function ThesisShareButton({
     // and losing a newly created, one-time URL on a confirmed active state.
     setServerActive(initialActive);
     setActive(initialActive);
+    setError(null);
     if (initialActive !== true) {
       setUrl(null);
       setCopied(false);
@@ -53,10 +54,11 @@ export default function ThesisShareButton({
   }
 
   async function checkStatus() {
-    if (active !== null || checkInFlight.current) return;
+    if (active !== null || inFlight.current) return;
     const context = shareContext.current;
-    checkInFlight.current = true;
+    inFlight.current = true;
     setBusy('check');
+    setError(null);
     try {
       const state = await getThesisShareState(ticker);
       if (context === null || shareContext.current !== context || typeof state?.active !== 'boolean') return;
@@ -68,40 +70,54 @@ export default function ThesisShareButton({
     } catch {
       // A rejected server action is also an unknown status, not an inactive link.
     } finally {
-      checkInFlight.current = false;
+      inFlight.current = false;
       setBusy(null);
     }
   }
 
-  async function create() {
-    setBusy('create');
+  async function write(action: 'create' | 'revoke') {
+    if (active === null || inFlight.current) return;
+    const context = shareContext.current;
+    inFlight.current = true;
+    setBusy(action);
     setError(null);
     setCopied(false);
-    const result = await createThesisShareLink(ticker);
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.message);
-      return;
+    try {
+      const creating = action === 'create';
+      const result = creating
+        ? await createThesisShareLink(ticker)
+        : await revokeThesisShareLinks(ticker);
+      const latest = shareContext.current;
+      // La revalidación puede confirmar el cambio antes de que llegue la URL
+      // de un solo uso. Solo la conservamos si coincide el estado confirmado.
+      if (!latest || latest.ticker !== ticker) return;
+      if (latest !== context && (!result.ok || latest.active !== creating)) return;
+      if (!result.ok) {
+        if (result.uncertain) {
+          setUrl(null);
+          setActive(null);
+        }
+        setError(result.message);
+        return;
+      }
+      setActive(creating);
+      setUrl(creating ? `${window.location.origin}${result.path}` : null);
+    } catch {
+      if (shareContext.current !== context) return;
+      // No sabemos si el servidor llegó a sustituir o revocar el enlace.
+      // No ofrecer otra escritura ni una URL posiblemente obsoleta.
+      setUrl(null);
+      setActive(null);
+      setError(t('ui.rootError.unexpected'));
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
     }
-    setActive(true);
-    setUrl(`${window.location.origin}${result.path}`);
-  }
-
-  async function revoke() {
-    setBusy('revoke');
-    setError(null);
-    const result = await revokeThesisShareLinks(ticker);
-    setBusy(null);
-    if (!result.ok) {
-      setError(result.message);
-      return;
-    }
-    setActive(false);
-    setUrl(null);
   }
 
   async function copy() {
-    if (!url) return;
+    if (!url || inFlight.current) return;
+    setError(null);
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
@@ -120,7 +136,7 @@ export default function ThesisShareButton({
         <Button
           ref={checkButton}
           aria-describedby={statusId}
-          aria-disabled={busy === 'check'}
+          aria-disabled={busy !== null}
           className="h-auto min-h-11 max-w-full whitespace-normal text-center font-medium"
           onClick={checkStatus}
           size="sm"
@@ -134,7 +150,7 @@ export default function ThesisShareButton({
         <Button
           className="font-medium"
           disabled={busy !== null}
-          onClick={create}
+          onClick={() => write('create')}
           size="sm"
           type="button"
           variant="outline"
@@ -146,7 +162,7 @@ export default function ThesisShareButton({
           <Button
             className="font-medium"
             disabled={busy !== null}
-            onClick={revoke}
+            onClick={() => write('revoke')}
             size="sm"
             type="button"
             variant="ghost"
@@ -163,7 +179,7 @@ export default function ThesisShareButton({
               readOnly
               value={url}
             />
-            <Button className="font-medium" onClick={copy} size="sm" type="button" variant="secondary">
+            <Button className="font-medium" disabled={busy !== null} onClick={copy} size="sm" type="button" variant="secondary">
               {copied ? <Check aria-hidden="true" className="h-4 w-4" /> : null}
               {copied ? t('research.thesisDoc.shareCopied') : t('research.thesisDoc.shareCopy')}
             </Button>
