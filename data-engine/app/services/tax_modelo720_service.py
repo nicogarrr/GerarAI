@@ -214,6 +214,10 @@ class Modelo720Service:
 
         base: dict = {
             "fiscal_year": fiscal_year,
+            # Fecha de valoración única del chequeo: el 31/12 del ejercicio.
+            # Sin ella, un «sin datos» en diciembre no decía que el cierre
+            # aún no ha llegado ni contra qué fecha se mide cada snapshot.
+            "valuation_date": year_end.isoformat(),
             "threshold_base": _money(THRESHOLD_720),
             "base_currency": None,
             "custody_country": None,
@@ -231,6 +235,8 @@ class Modelo720Service:
                 "exceeds": None,
                 "status": "desconocido",
                 "total_base": None,
+                "valuation_date": year_end.isoformat(),
+                "snapshot_date": None,
                 "snapshot_lag_days": None,
                 "reasons": [reason],
                 **extra,
@@ -857,6 +863,8 @@ class Modelo720Service:
                     "positions": sorted(valores_rows, key=lambda r: r["ticker"]),
                     "missing_isin": sorted(missing_isin),
                     "custody": custody_state,
+                    "valuation_date": year_end.isoformat(),
+                    "snapshot_date": valores_max_date.isoformat() if valores_max_date else None,
                     "snapshot_lag_days": _lag(valores_max_date),
                     "reasons": valores_reasons,
                 },
@@ -879,6 +887,8 @@ class Modelo720Service:
                         else "saldo_diario_observado"
                     ),
                     "custody": custody_state,
+                    "valuation_date": year_end.isoformat(),
+                    "snapshot_date": cuentas_max_date.isoformat() if cuentas_max_date else None,
                     "snapshot_lag_days": _lag(cuentas_max_date),
                     "reasons": cuentas_reasons,
                 },
