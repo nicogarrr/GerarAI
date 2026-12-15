@@ -11,14 +11,15 @@ import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 import { isNextRedirectError } from "@/lib/types/errors";
 import { flattenNavItems, ROUTE_CATALOG } from "@/lib/constants";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { mergeNavGroups, navExactMatch, navItemMatchesSearch, navSectionMatchesSearch } from "@/lib/search/nav-search";
+import { mergeNavGroups, navExactMatch, navItemMatchesSearch, navSectionMatchesSearch, orderNavGroupsExactFirst } from "@/lib/search/nav-search";
+import { dedupeStocksBySymbol } from "@/lib/search/rank-search-results";
 import { directSymbolFor } from "@/lib/search/direct-symbol";
 import { closeSearchCommand } from "@/lib/search/search-command-store";
 import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
 import { etiquetaTipoInstrumento } from "@/lib/labels";
 import { paletteListMaxHeight } from "@/lib/search/palette-fit";
-import { boostPriorityStocks, clearRecentStocks, loadRecentStocks, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
+import { boostPriorityStocks, clearRecentStocks, loadRecentStocks, restoreTickerCaseInName, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
 import { loadCompareStocks, loadFavoriteStocks, toggleCompareStock, toggleFavoriteStock, type SavedStock } from "@/lib/search/saved-stocks";
 import { fetchPrioritySymbols } from "@/lib/search/priority-symbols-fetch";
 
@@ -111,14 +112,17 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         .filter((stock) => !recentStocks.some((recent) => recent.symbol === stock.symbol.toUpperCase())
             && !favoriteStocks.some((fav) => fav.symbol === stock.symbol.toUpperCase()))
         .slice(0, 10);
-    const displayStocks = isSearchMode
+    // Una fila por empresa: el proveedor puede repetir símbolo (también con
+    // otra capitalización) y la paleta lo pintaba dos veces inflando la
+    // cuenta. La primera aparición manda (ya trae prioridad/relevancia).
+    const displayStocks = dedupeStocksBySymbol(isSearchMode
         ? boostPriorityStocks(stocks, searchTerm, {
             portfolio: priority.portfolio,
             watchlist: priority.watchlist,
             recents: recents.map((row) => row.symbol),
             favorites: favorites.map((row) => row.symbol),
         })
-        : popularStocks;
+        : popularStocks);
     const priorityLabel = (symbol: string): string | null => {
         const sym = symbol.toUpperCase();
         if (priority.portfolio.has(sym)) return t('ui.command.inPortfolio');
@@ -136,26 +140,38 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     // Tesis, Diario de decisiones…) y la descripción de cada destino.
     // Los grupos con el mismo encabezado se fusionan («Principal» salía
     // dos veces: dos secciones del catálogo comparten título).
-    const visibleRoutes = mergeNavGroups(ROUTE_CATALOG.flatMap((section) => {
+    const mergedRoutes = mergeNavGroups(ROUTE_CATALOG.flatMap((section) => {
         const sectionTitle = section.titleKey ? t(section.titleKey) : '';
-        const resolvedItems = flattenNavItems([section]).map((item) => ({
-            item,
-            label: t(item.labelKey),
-            haystacks: [
-                t(item.labelKey),
-                item.searchAliasKey ? t(item.searchAliasKey) : '',
-                item.descriptionKey ? t(item.descriptionKey) : '',
-            ],
-        }));
+        const resolvedItems = flattenNavItems([section]).map((item) => {
+            const aliases = [
+                ...(item.searchAliasKey ? [t(item.searchAliasKey)] : []),
+                ...(item.searchAliasKeys ?? []).map((key) => t(key)),
+            ];
+            return {
+                item,
+                label: t(item.labelKey),
+                // Exacto = etiqueta o alias («tesis», «diario», «notas»);
+                // la descripción solo casa, nunca manda sobre empresas.
+                exactHaystacks: [t(item.labelKey), ...aliases],
+                haystacks: [
+                    t(item.labelKey),
+                    ...aliases,
+                    item.descriptionKey ? t(item.descriptionKey) : '',
+                ],
+            };
+        });
         if (isSearchMode && !navSectionMatchesSearch(resolvedItems.map(({ haystacks }) => haystacks), searchTerm)) return [];
         const items = resolvedItems.filter(({ haystacks }) => !isSearchMode || navItemMatchesSearch(haystacks, searchTerm));
         return items.length ? [{ section, sectionTitle, items }] : [];
     }));
-    // Sección exacta («tesis», «diario», «cartera»): la sección manda sobre
-    // las empresas homónimas y no se ofrece pseudo-símbolo directo.
+    // Sección exacta («tesis», «diario», «notas», «cartera»): la sección
+    // manda sobre las empresas homónimas, abre la lista de rutas (su grupo
+    // y su destino primero, no solo «rutas antes que empresas») y no se
+    // ofrece pseudo-símbolo directo.
     const exactNavItem = isSearchMode
-        ? visibleRoutes.flatMap(({ items }) => items).find(({ haystacks }) => navExactMatch(haystacks.slice(0, 2), searchTerm))
+        ? mergedRoutes.flatMap(({ items }) => items).find(({ exactHaystacks }) => navExactMatch(exactHaystacks, searchTerm))
         : undefined;
+    const visibleRoutes = orderNavGroupsExactFirst(mergedRoutes, exactNavItem?.item.href);
 
     // Comandos de ficha tipo terminal: "ASTS FA" / "ASTS N"... Con codigo
     // exacto el comando ES el primer resultado (Enter lo abre, regla #1518);
@@ -176,7 +192,13 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
     const typedSymbol = searchTerm.trim().toUpperCase();
     const settledEmpty = settledQuery === typedSymbol && typedSymbol.length > 0
         && stocks.length === 0 && !searchError && !loading;
-    const directSymbol = !commandQuery && !settledEmpty
+    // El directo solo cuando el proveedor ya respondió a ESTA consulta (o
+    // falló: ahí es el único camino a la ficha). Antes salía durante el
+    // debounce/carga y era el destino por defecto de Enter: teclear
+    // «zzzqqq» y pulsar Enter rápido abría la ficha inexistente (y su
+    // pestaña) antes de saber que no había resultados.
+    const searchSettledForTyped = !loading && (searchError || settledQuery === typedSymbol);
+    const directSymbol = !commandQuery && !settledEmpty && searchSettledForTyped
         ? directSymbolFor(searchTerm, displayStocks, Boolean(exactNavItem))
         : null;
 
@@ -442,15 +464,18 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
         const inCompare = compare.some((row) => row.symbol === stock.symbol.toUpperCase());
         // Nombre guardado = símbolo (perfil sin nombre): no title-casearlo
         // («AAPL» salía «Aapl» en Recientes); se muestra el símbolo tal cual.
-        const name = stock.name.trim().toUpperCase() === stock.symbol.trim().toUpperCase()
-            ? stock.symbol
-            : formatCompanyName(stock.name, locale);
+        // Y si el nombre lleva el ticker dentro («AAPL INC», «NVDA
+        // CORPORATION»), el title-case tampoco lo rompe: se restaura.
+        const symbol = stock.symbol.trim().toUpperCase();
+        const name = stock.name.trim().toUpperCase() === symbol
+            ? symbol
+            : restoreTickerCaseInName(formatCompanyName(stock.name, locale), symbol);
         const priority = priorityLabel(stock.symbol);
         return (
             <>
             <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="font-mono text-base font-semibold leading-5 text-gray-100 tabular-nums">{stock.symbol}</span>{' '}
+                    <span className="font-mono text-base font-semibold leading-5 text-gray-100 tabular-nums">{symbol}</span>{' '}
                     {stock.exchange ? <span className="text-xs font-medium text-gray-400">{stock.exchange}</span> : null}{' '}
                     {priority ? <span className="ml-auto text-xs font-medium text-teal-300">{priority}</span> : null}
                 </div>
