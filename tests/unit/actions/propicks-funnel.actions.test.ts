@@ -126,6 +126,16 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         expect(cagr?.text).toBe('Crecimiento anualizado de ingresos: 10 %');
     });
 
+    it('el spread pintado reconcilia con CFROI y WACC pintados (sin descuadre de 0,1)', async () => {
+        // 12,34 -> «12,3» y 8,16 -> «8,2»: la resta visible es 4,1. Desde
+        // los valores sin redondear salía 4,2 y la cifra parecía errónea.
+        const p = await getPick({ cfroi_approx: 0.1234, wacc: 0.0816 });
+        const spread = p.confidenceReasons.find((r) => r.metric === 'spread_cfroi_wacc');
+        expect(spread?.text).toContain('12,3 % vs WACC 8,2 %');
+        expect(spread?.text).toContain('spread de 4,1 puntos');
+        expect(p.facts['spread_cfroi_wacc']).toBe(4.1);
+    });
+
     it('categorías desaturadas: extremos no llegan a 0/100 y siguen discriminando', async () => {
         const p = await getPick({ cfroi_approx: 0.3, wacc: 0.05, net_debt_to_ebitda: 9, revenue_cagr: 0.4, fcf_margin_5y: 0.5, momentum_12m: 1 });
         expect(p.categoryScores.value).toBe(98.5);

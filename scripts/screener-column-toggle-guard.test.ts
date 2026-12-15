@@ -55,3 +55,11 @@ test('B4: las claves conmutables del page coinciden con las reglas CSS (sin huer
     const cssKeys = [...css.matchAll(/\[data-coltoggle="screener"\]\[data-hidden~="([a-z]+)"\]/g)].map((m) => m[1]);
     assert.deepEqual([...propKeys].sort(), [...cssKeys].sort());
 });
+
+test('la capitalización prometida en el resumen nace visible también en móvil', () => {
+    // plainSummary promete «cuánto vale la empresa entera (capitalización)»:
+    // sin priority, ColumnToggle la ocultaba por defecto en <md y la
+    // columna no aparecía (auditoría 15-dic-2026).
+    const page = readFileSync('app/(root)/screener/page.tsx', 'utf8');
+    assert.match(page, /key: 'mktcap'[^}]*priority: true/);
+});

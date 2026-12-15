@@ -452,7 +452,11 @@ export default async function TemasPage({ searchParams }: PageProps) {
         <h1 className="text-3xl font-bold text-gray-100">{t('themes.page.title')}</h1>
         <ThemeOrderToggle order={order} />
       </header>
-      <Suspense fallback={<TemasBodySkeleton />}>
+      {/* key por orden/página: sin ella, al pulsar 1M React conservaba la
+          lista YTD en pantalla mientras el servidor recalculaba y el clic
+          parecía muerto (auditoría 15-dic-2026). Con key, el esqueleto
+          sustituye a la lista anterior hasta que llega el orden pedido. */}
+      <Suspense key={`${order}-${requestedPage}`} fallback={<TemasBodySkeleton />}>
         <TemasBody order={order} requestedPage={requestedPage} />
       </Suspense>
     </main>
