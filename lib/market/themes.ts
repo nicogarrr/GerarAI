@@ -32,8 +32,12 @@ export type MarketTheme = {
 export type MarketThemes = {
   status: 'ok' | 'parcial' | 'sin_datos';
   as_of: string | null;
-  /** Ventana 1M declarada por el backend: base (hace un mes) y sesión final. */
+  /** Ventana 1M declarada por el backend: fecha real del cierre base más
+   *  frecuente (nunca la fecha objetivo del calendario) y sesión final.
+   *  earliest/latest acotan las bases si un festivo las desplaza. */
   m1_from?: string | null;
+  m1_from_earliest?: string | null;
+  m1_from_latest?: string | null;
   m1_to?: string | null;
   intraday: boolean;
   generated_at: string | null;
@@ -130,10 +134,39 @@ export function constituentContribution(
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** Ventana 1M declarada (fechas ISO del backend) o null si el payload no la
- *  trae o es incoherente: sin fechas no se pinta una ventana inventada. */
-export function m1Window(data: Pick<MarketThemes, 'm1_from' | 'm1_to'>): { from: string; to: string } | null {
+function isoDay(value: string | null | undefined): number | null {
+  if (!value || !ISO_DATE.test(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const ms = Date.UTC(year, month - 1, day);
+  const parsed = new Date(ms);
+  // Rechaza fechas imposibles (2026-02-31) que el regex deja pasar.
+  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return null;
+  return ms / 86_400_000;
+}
+
+export type M1Window = { from: string; to: string; earliest: string; latest: string };
+
+/** Ventana 1M declarada (fechas reales de los cierres usados) o null si el
+ *  payload no la trae o es incoherente: sin fechas no se pinta una ventana
+ *  inventada. Coherente = fin en la misma sesión que as_of, longitud de un
+ *  mes (28-35 días reales, con margen) y rango de bases que contiene la
+ *  fecha declarada. Un payload viejo sin rango vale como base única. */
+export function m1Window(
+  data: Pick<MarketThemes, 'm1_from' | 'm1_to' | 'm1_from_earliest' | 'm1_from_latest' | 'as_of'>,
+): M1Window | null {
   const { m1_from: from, m1_to: to } = data;
-  if (!from || !to || !ISO_DATE.test(from) || !ISO_DATE.test(to) || from >= to) return null;
-  return { from, to };
+  const fromDay = isoDay(from);
+  const toDay = isoDay(to);
+  if (!from || !to || fromDay === null || toDay === null) return null;
+  if (data.as_of && data.as_of !== to) return null;
+  const span = toDay - fromDay;
+  if (span < 25 || span > 38) return null;
+  const earliest = data.m1_from_earliest ?? from;
+  const latest = data.m1_from_latest ?? from;
+  const earliestDay = isoDay(earliest);
+  const latestDay = isoDay(latest);
+  if (earliestDay === null || latestDay === null) return null;
+  if (earliestDay > fromDay || fromDay > latestDay || latestDay >= toDay) return null;
+  if (toDay - earliestDay > 38) return null;
+  return { from, to, earliest, latest };
 }
