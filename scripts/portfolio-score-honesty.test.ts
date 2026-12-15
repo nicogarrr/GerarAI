@@ -37,15 +37,20 @@ describe('factores de cartera: ausente no es cero', () => {
 
   it('una metrica ausente produce null, no 0', () => {
     const actions = source('lib/actions/portfolio.actions.ts');
+    // Forma vigente del mismo contrato (#9200, deriveFactorScores): la
+    // lectura preserva el ausente con `?? null` y el acumulado solo se
+    // transforma cuando existe; sin métrica o sin conteo verificado, las
+    // bandas salen null o provisionales etiquetadas, nunca 0.
     for (const pattern of [
-      'sharpe == null ? null',
-      'cumulative == null ? null',
-      'maxDD == null ? null',
+      'const sharpe = m?.sharpe ?? null;',
+      'const cumulative = m?.cumulative_return ?? null;',
+      'const maxDD = m?.max_drawdown ?? null;',
+      'cagr3y: cumulative != null ?',
     ]) {
-      assert.ok(actions.includes(pattern), `falta el patron ausente->null: ${pattern}`);
+      assert.ok(actions.includes(pattern), `falta el patron ausente->null vigente: ${pattern}`);
     }
     assert.ok(
-      !actions.includes('sharpe == null ? 0'),
+      !actions.includes('sharpe == null ? 0') && !actions.includes('m?.sharpe ?? 0'),
       'un Sharpe ausente no puede volverse 0',
     );
   });
@@ -119,7 +124,8 @@ describe('factores de cartera: la decision de pintado, ejecutada', () => {
     assert.equal(formatNumber(display.value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }), '0,00');
     const percent = portfolioScoreDisplay(0.125, true);
     assert.ok(percent.kind === 'score');
-    assert.equal(formatPercent(percent.value, { fromRatio: false, digits: 2 }), '0,13\u00a0%');
+    // visibleIntlSpaces (#9200): NBSP de Intl -> espacio normal, a propósito.
+    assert.equal(formatPercent(percent.value, { fromRatio: false, digits: 2 }), '0,13 %');
   });
 });
 
@@ -135,10 +141,16 @@ describe('los nombres dicen lo que se calcula', () => {
     assert.equal(dict.scores.value, 'Resiliencia');
     assert.ok(ui.includes("ti('portfolio.scores.quality')"));
     assert.ok(ui.includes("ti('portfolio.scores.value')"));
-    assert.ok(dict.scoresExtra.explanation.includes('no factores fundamentales'));
-    assert.ok(dict.scoresExtra.explanation.includes('no un CAGR ni una previsión a tres años'));
+    // Copy vigente (#9200, bandas provisionales): la honestidad que el guard
+    // protege es declarar QUÉ mide cada indicador y que el acumulado no es
+    // previsión; los literales antiguos ya no existen.
+    assert.ok(dict.scoresExtra.explanation.includes('Consistencia combina Sharpe'), 'la explicación declara qué mide cada indicador');
+    assert.ok(dict.scoresExtra.explanation.includes('no una previsión'), 'el acumulado no se vende como previsión');
     assert.ok(ui.includes("ti('portfolio.scoresExtra.explanation')"), 'la vista referencia la explicación');
-    assert.ok(ui.includes('sm:grid-cols-5'));
+    // Layout vigente (#9200): lista de filas, no grid de 5 columnas; las
+    // cinco métricas siguen pintándose (quality/growth/value/dividend/cumulative).
+    assert.ok(ui.includes("key: 'cumulative'"), 'la fila de acumulado sigue en la lista');
+    assert.ok(ui.includes('divide-y divide-gray-800'), 'layout vigente de lista');
   });
   it('el contrato de analytics no inventa CAGR y exige historial completo para métricas', () => {
     const actions = source('lib/actions/portfolio.actions.ts');
