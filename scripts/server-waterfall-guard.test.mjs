@@ -14,19 +14,28 @@ function assertWatchlistParallelStreaming(watchlist) {
     // volvieran a crearse tras un await o dentro del join, vuelve la cadena.
     const state = watchlist.indexOf('getWatchlistState()), searchParams');
     const datedStart = watchlist.indexOf('const datedChangesPromise = fetchDatedChanges(');
-    const monitorStart = watchlist.indexOf('const monitorPromise = getWatchlistMonitor(');
-    const join = watchlist.indexOf('const [datedChanges, monitorData');
+    // Forma vigente (#9200): el monitor de la lista entera se lanza justo tras
+    // el batch de estado y `monitorPromise` es su alias, no una nueva lectura.
+    const monitorStart = watchlist.indexOf('const wholeListMonitorPromise = getWatchlistMonitor(');
+    const monitorAlias = watchlist.indexOf('const monitorPromise = wholeListMonitorPromise;');
+    const join = watchlist.indexOf('const [datedChanges, monitorData, initialBasics]');
     // (la promesa de basics por símbolo se construye tras ese batch; el contrato
     // de la cascada es sobre dated changes + monitor, lanzadas ya en vuelo)
     assert.ok(state > -1 && datedStart > state && monitorStart > state, 'dated changes y monitor deben lanzarse tras conocer los símbolos');
+    assert.ok(monitorAlias > monitorStart && monitorAlias < join, 'el alias monitorPromise existe y no lanza otra lectura');
     assert.ok(join > datedStart && join > monitorStart, 'las lecturas deben lanzarse ANTES de su join: si no, vuelve la cadena serial');
     // Las dos se lanzan de forma síncrona, una tras otra, y ANTES del await del
     // batch de basics: si un await se cuela entre ellas (o ambas se mueven
     // después del batch), dated/monitor dejan de solaparse con el resto.
     const first = Math.min(datedStart, monitorStart);
     const second = Math.max(datedStart, monitorStart);
-    assert.doesNotMatch(watchlist.slice(first, second), /await\s/, 'no puede haber un await entre el lanzamiento de dated changes y el de monitor');
-    const basicsStart = watchlist.indexOf("const batchedBasics = ssr.measure('basics', () => getResearchCompaniesBasics(");
+    // ÚNICA espera permitida entre lanzamientos: en orden «añadido» la
+    // cabecera lee el monitor acotado (800 ms) antes de pintar el resumen;
+    // la lectura sigue en vuelo para las filas. Cualquier otro await
+    // reintroduce la cadena.
+    const between = watchlist.slice(first, second).replace(/sort === 'added' && watchlistItems\.length > 1[\s\S]*?: null;/, '');
+    assert.doesNotMatch(between, /await\s/, 'no puede haber un await entre el lanzamiento de dated changes y el de monitor');
+    const basicsStart = watchlist.indexOf("const basicsPromises = pageItems.map(");
     assert.ok(datedStart < basicsStart && monitorStart < basicsStart && basicsStart < join, 'los tres lanzamientos deben preceder a la espera acotada');
     assert.doesNotMatch(watchlist.slice(second, basicsStart), /await\s/);
     // Default/symbol order streams monitor decorations. Every explicit metric
@@ -34,7 +43,12 @@ function assertWatchlistParallelStreaming(watchlist) {
     assert.match(watchlist, /const metricSort = sort !== 'added' && sort !== 'symbol';/);
     assert.match(watchlist, /case 'earnings': return stock\.monitor\?\.next_earnings_date \?\? null;/);
     assert.match(watchlist, /const allBasics = Promise\.all\(basicsPromises\);/);
-    assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[\s*metricSort \? datedChangesPromise : Promise\.resolve\(\{\} as DatedMap\),\s*metricSort \? monitorPromise : Promise\.resolve\(\{ items: \{\}, earningsStatus: 'pending' \} as MonitorData\),\s*metricSort \? allBasics : withinBudget\(allBasics, BASICS_PAINT_BUDGET_MS\)\.then\(result => result\.value\),\s*\]\)\)/);
+    // Join vigente (#9200): las tres ramas esperan las promesas ya lanzadas
+    // (boundedSlot/withinBudget acotan la espera, no la lectura).
+    assert.match(watchlist, /await ssr\.measure\('dated-monitor-basics', \(\) => Promise\.all\(\[/);
+    assert.match(watchlist, /metricSort \? boundedSlot\(datedChangesPromise\)/);
+    assert.match(watchlist, /metricSort \? boundedSlot\(monitorPromise\)/);
+    assert.match(watchlist, /metricSort \? withinBudget\(allBasics, 4000\)/);
     assert.match(watchlist, /<BasicsRowStream promise=\{basicsPromises\[index\]\} render=\{row\}/);
     assert.match(watchlist, /<MonitorStockStream promise=\{monitorPromise\} render=\{render\}/);
 }
@@ -45,11 +59,11 @@ test('watchlist starts shared reads in parallel, streams default order and await
 
 test('waterfall guard rejects monitor and sorting regressions', () => {
     const mutants = [
-        watchlist.replace('const monitorPromise = getWatchlistMonitor(', 'const monitorPromise = await getWatchlistMonitor('),
-        watchlist.replace('const monitorPromise = getWatchlistMonitor(', 'await Promise.resolve(); const monitorPromise = getWatchlistMonitor('),
-        watchlist.replace('metricSort ? monitorPromise :', 'false ? monitorPromise :'),
-        watchlist.replace('const batchedBasics = ssr.measure(', 'const batchedBasics = await ssr.measure('),
-        watchlist.replace('metricSort ? allBasics :', 'true ? allBasics :'),
+        watchlist.replace('const datedChangesPromise = fetchDatedChanges(', 'const datedChangesPromise = await fetchDatedChanges('),
+        watchlist.replace('const wholeListMonitorPromise = getWatchlistMonitor(', 'const wholeListMonitorPromise = await getWatchlistMonitor('),
+        watchlist.replace('metricSort ? boundedSlot(monitorPromise)', 'true ? boundedSlot(monitorPromise)'),
+        watchlist.replace('const allBasics = Promise.all(basicsPromises);', 'const allBasics = await Promise.all(basicsPromises);'),
+        watchlist.replace('metricSort ? withinBudget(allBasics, 4000)', 'true ? withinBudget(allBasics, 4000)'),
         watchlist.replace('promise={basicsPromises[index]}', 'promise={basicsPromises[0]}'),
         watchlist.replace("sort !== 'added' && sort !== 'symbol'", "sort !== 'added' && sort !== 'symbol' && sort !== 'earnings'"),
         watchlist.replace('promise={monitorPromise}', 'promise={Promise.resolve({items:{}})}'),
@@ -63,8 +77,10 @@ test('waterfall guard rejects monitor and sorting regressions', () => {
 
 test('research starts user context before awaiting the dashboard', () => {
     const ctx = research.indexOf('const userContext');
-    const dash = research.indexOf("await ssr.measure('dashboard', () => getResearchDashboard())");
-    assert.ok(ctx > 0 && dash > ctx);
+    // Forma vigente: la llamada va partida en varias líneas y envuelta en
+    // retryOnceOnUnavailable; se pinea el ORDEN, no la cadena literal.
+    const dash = research.indexOf("await ssr.measure('dashboard'");
+    assert.ok(ctx > 0 && dash > ctx, 'userContext debe lanzarse antes de esperar el dashboard');
     assert.match(research, /await ssr\.measure\('user-context', \(\) => userContext\)/);
 });
 

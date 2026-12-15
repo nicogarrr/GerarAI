@@ -37,21 +37,26 @@ describe('foto de mercado única con fuente y corte visibles', () => {
 
     it('Inicio no duplica la fuente en cabecera y Mercados la nombra en el pie', () => {
         assert.doesNotMatch(strip, /home\.market\.source'/);
-        assert.match(esMarkets.live.footer, /^Yahoo Finance\./);
-        assert.match(enMarkets.live.footer, /^Yahoo Finance\./);
+        // Copy vigente: nombra la fuente y la excepción EUR/USD (referencia BCE).
+        assert.match(esMarkets.live.footer, /^Yahoo Finance, salvo EUR\/USD: referencia diaria del BCE/);
+        assert.match(enMarkets.live.footer, /^Yahoo Finance, except EUR\/USD: ECB daily reference/);
         assert.match(esMarkets.live.updatedAt, /Yahoo Finance/);
     });
 });
 
 describe('Mercados móvil sin chips apelotonados', () => {
     it('accesos por horizonte: fila scrollable en móvil, wrap en sm+', () => {
-        assert.match(mercados, /overflow-x-auto overscroll-x-contain[^"]*sm:flex-wrap/);
-        assert.match(mercados, /shrink-0 items-center whitespace-nowrap/);
+        // Forma vigente (#9383): sin scroll horizontal en móvil; wrap en todos
+        // los viewports con objetivos de 48px.
+        assert.match(mercados, /className="mb-4 flex flex-wrap gap-2"/);
+        assert.match(mercados, /min-h-12 items-center rounded-lg border border-gray-800/);
     });
 
     it('hijos del hub compactos: misma fila scrollable', () => {
-        assert.match(hubChildren, /overflow-x-auto overscroll-x-contain[^"]*sm:flex-wrap/);
-        assert.match(hubChildren, /<li key=\{href\} className="shrink-0">/);
+        // Misma decisión #9383 en los hijos del hub: wrap total, chips de 44px.
+        assert.match(hubChildren, /<ul className="flex flex-wrap gap-2">/);
+        assert.match(hubChildren, /<li key=\{href\} className="min-w-0 max-w-full">/);
+        assert.match(hubChildren, /min-h-11 min-w-11/);
     });
 });
 
