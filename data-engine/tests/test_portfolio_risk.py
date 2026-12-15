@@ -180,3 +180,36 @@ def test_caja_positiva_mantiene_pesos_sobre_total_con_caja():
     result = calculate_portfolio_risk([_pos("AAA", 50.0)], [{"currency": "USD", "balance": 50.0}])
     assert result["weight_basis"] == "total_with_cash"
     assert result["top_1_weight"] == 0.5
+
+
+def test_caja_misma_divisa_varias_cuentas_suma():
+    """Dos cuentas EUR: el saldo no se pisa, suma en total y pesos."""
+    result = calculate_portfolio_risk(
+        [_pos("AAA", 50.0)],
+        [{"currency": "EUR", "balance": 30.0}, {"currency": "EUR", "balance": 20.0}],
+    )
+    assert result["cash"] == {"EUR": 50.0}
+    assert result["total_value"] == 100.0
+    assert result["positions"][0]["weight"] == 0.5
+
+
+def test_corto_concentrado_alerta_y_encabeza_el_top():
+    """Un corto del -50 % es concentración: alerta y top en valor absoluto."""
+    result = calculate_portfolio_risk(
+        [_pos("AAA", -50.0), _pos("BBB", 30.0)],
+        [{"currency": "USD", "balance": 120.0}],
+    )
+    assert result["positions"][0]["ticker"] == "AAA"
+    assert result["top_1_weight"] == 0.5
+    assert result["top_5_weight"] == pytest.approx(0.8)
+    mensajes = [a["message"] for a in result["alerts"]]
+    assert any("AAA" in m and "corta" in m for m in mensajes)
+
+
+def test_valor_no_finito_no_envenena_la_foto():
+    result = calculate_portfolio_risk(
+        [_pos("AAA", float("nan")), _pos("BBB", 50.0)],
+        [{"currency": "USD", "balance": float("inf")}],
+    )
+    assert result["total_value"] == 50.0
+    assert result["top_1_weight"] == 1.0
