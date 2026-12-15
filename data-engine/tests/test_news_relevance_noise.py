@@ -14,7 +14,10 @@ from app.models.entities import Base, Company, NewsEvent, Tenant
 from app.services.news_relevance import (
     PROMOTIONAL_NOISE_MAX_MATERIALITY,
     company_is_central,
+    effective_materiality,
     is_promotional_noise,
+    news_display_rank_key,
+    nonfinancial_noise_reason,
 )
 from app.services.news_service import NewsService
 
@@ -233,3 +236,33 @@ def test_company_is_central_bordes():
 def test_is_promotional_noise_sin_contenido_devuelve_none():
     assert is_promotional_noise(headline=None, text="", source=None) is None
     assert is_promotional_noise(headline="  ", text="") is None
+
+
+
+def test_nonfinancial_noise_asociado_a_empresa_no_entra():
+    # Reseña de videojuego en ficha MSFT / lifestyle y suceso en «Para ti».
+    assert nonfinancial_noise_reason(headline="Microsoft Xbox game review: a stunning adventure") == "game_entertainment_review"
+    assert nonfinancial_noise_reason(headline="Reseña del nuevo videojuego de Microsoft") == "game_entertainment_review"
+    assert nonfinancial_noise_reason(headline="Parenting coach who worked at Apple shares tips") == "lifestyle_noise"
+    assert nonfinancial_noise_reason(headline="Man killed in crash near Apple store") == "tragedy_incident_noise"
+    assert nonfinancial_noise_reason(headline="Tragedia en la carretera: dos víctimas") == "tragedy_incident_noise"
+
+
+def test_nonfinancial_noise_con_senal_financiera_o_directivo_entra():
+    assert nonfinancial_noise_reason(headline="Microsoft game sales surge as revenue beats forecasts") is None
+    assert nonfinancial_noise_reason(headline="Fire at TSMC plant halts production", summary="Shares fall") is None
+    assert nonfinancial_noise_reason(headline="Microsoft CEO dies at 70") is None
+    assert nonfinancial_noise_reason(headline="Microsoft earnings beat, guidance raised") is None
+    assert nonfinancial_noise_reason(headline=None, summary=None) is None
+
+
+def test_clickbait_y_ruido_nunca_criticos_y_orden_por_materialidad():
+    assert effective_materiality(9, headline="Top 5 AI Stocks to Buy Right Now") == PROMOTIONAL_NOISE_MAX_MATERIALITY
+    assert effective_materiality(9, headline="Microsoft Xbox game review") == PROMOTIONAL_NOISE_MAX_MATERIALITY
+    assert effective_materiality(9, headline="Microsoft earnings beat") == 9.0
+    assert effective_materiality(None, headline="Microsoft earnings beat") is None
+    # Crítico de ayer sobre materialidad baja de hoy; mismo día, mayor score.
+    critico = news_display_rank_key(8, datetime(2026, 12, 14, 9, tzinfo=UTC), 1)
+    bajo_hoy = news_display_rank_key(2, datetime(2026, 12, 15, 9, tzinfo=UTC), 2)
+    medio_hoy = news_display_rank_key(5, datetime(2026, 12, 15, 8, tzinfo=UTC), 3)
+    assert critico > medio_hoy > bajo_hoy
