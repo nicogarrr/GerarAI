@@ -56,6 +56,8 @@ export type KnowledgeDocument = {
   /** Fecha de referencia de la caducidad (publicación, o ingesta si no hay). */
   stale_reference_date: string | null;
   shared?: boolean;
+  /** Tesis propia en la lista de comunidad de Biblioteca. */
+  mine?: boolean;
   /** Versionado tipo repo de documentos subidos (null en documentos sin version). */
   version?: number | null;
   version_group_id?: number | null;
@@ -488,7 +490,18 @@ export async function getKnowledgeDocumentChunkPage(documentId: number, offset: 
 
 export async function getKnowledgeDocumentChunks(documentId: number | null) {
   if (!documentId) return [];
-  return researchRequest<KnowledgeChunk[]>(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/chunks?limit=300`);
+  const id = assertPositiveInt(documentId, 'documentId');
+  // Leer completa: paginar hasta agotar en vez de cortar en silencio a
+  // 300 fragmentos (una tesis larga se leía truncada sin aviso).
+  const all: KnowledgeChunk[] = [];
+  for (let offset = 0; offset < 10_000; offset += 1000) {
+    const page = await researchRequest<KnowledgeChunk[]>(
+      `/api/knowledge/documents/${id}/chunks?limit=1000&offset=${offset}`,
+    );
+    all.push(...page);
+    if (page.length < 1000) break;
+  }
+  return all;
 }
 
 export async function installKnowledgeDefaults() {
@@ -516,8 +529,39 @@ export async function uploadKnowledgeDocument(formData: FormData) {
   for (const key of ['collection_id', 'author', 'source_url', 'publication_date', 'ticker', 'version_of_document_id']) {
     if (!String(formData.get(key) ?? '').trim()) formData.delete(key);
   }
-  await researchRequest('/api/knowledge/documents/upload', { method: 'POST', body: formData });
+  const visibility = String(formData.get('visibility') ?? 'tenant_private');
+  const shareConfirm = String(formData.get('share_confirm') ?? '');
+  const priceRaw = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
+  formData.delete('price_eur');
+  formData.delete('share_confirm');
+  let priceCents: number | null = null;
+  if (priceRaw) {
+    priceCents = Math.round(Number(priceRaw) * 100);
+    if (!Number.isFinite(priceCents) || priceCents <= 0 || priceCents > 100_000) {
+      throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
+    }
+  }
+  if (visibility === 'community') {
+    if (shareConfirm !== '1') {
+      throw new ValidationError('Confirma que quieres compartirla con la comunidad.', 'share_confirm');
+    }
+    // De pago: sube privada y se comparte con precio en el mismo paso,
+    // sin ventana en la que la tesis de pago sea pública gratis.
+    if (priceCents) formData.set('visibility', 'tenant_private');
+  } else if (priceCents) {
+    throw new ValidationError('El precio solo aplica si compartes con la comunidad.', 'price_eur');
+  }
+  const result = await researchRequest<{ knowledge_document_id?: number }>(
+    '/api/knowledge/documents/upload', { method: 'POST', body: formData, timeoutMs: 50_000 },
+  );
+  if (visibility === 'community' && priceCents && result?.knowledge_document_id) {
+    await researchRequest(`/api/knowledge/documents/${result.knowledge_document_id}/visibility`, {
+      method: 'PATCH',
+      body: JSON.stringify({ visibility: 'community', price_cents: priceCents }),
+    });
+  }
   revalidatePath('/knowledge');
+  revalidatePath('/comunidad');
 }
 
 /** Resultado de una mutacion de formulario con validacion de negocio. */
@@ -562,6 +606,8 @@ async function formMutationResult(
 export async function uploadKnowledgeDocumentResult(formData: FormData): Promise<KnowledgeMutationResult> {
   return formMutationResult(() => uploadKnowledgeDocument(formData), {
     file: 'Elige un documento para subir.',
+    price_eur: 'El precio debe estar entre 0,01 € y 1.000 €, y solo si compartes con la comunidad.',
+    share_confirm: 'Confirma que quieres compartirla con la comunidad.',
   });
 }
 
@@ -570,10 +616,20 @@ export async function uploadKnowledgeDocumentResult(formData: FormData): Promise
 export async function setKnowledgeDocumentVisibility(documentId: number, formData: FormData) {
   const visibility = String(formData.get('visibility') ?? 'tenant_private');
   const priceRaw = String(formData.get('price_eur') ?? '').trim().replace(',', '.');
-  const price = priceRaw ? Math.round(Number(priceRaw) * 100) : null;
+  let price: number | null = null;
+  if (priceRaw) {
+    price = Math.round(Number(priceRaw) * 100);
+    // Precio inválido no puede convertirse en «gratis» en silencio.
+    if (!Number.isFinite(price) || price <= 0 || price > 100_000) {
+      throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
+    }
+  }
+  if (visibility === 'community' && String(formData.get('share_confirm') ?? '') !== '1') {
+    throw new ValidationError('Confirma que quieres compartirla con la comunidad.', 'share_confirm');
+  }
   await researchRequest(`/api/knowledge/documents/${assertPositiveInt(documentId, 'documentId')}/visibility`, {
     method: 'PATCH',
-    body: JSON.stringify({ visibility, price_cents: price && price > 0 ? price : null }),
+    body: JSON.stringify({ visibility, price_cents: visibility === 'community' ? price : null }),
   });
   revalidatePath('/knowledge');
   revalidatePath('/comunidad');
