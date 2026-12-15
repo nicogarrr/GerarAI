@@ -435,6 +435,9 @@ export const createAuthInstance = (database?: ReturnType<typeof mongodbAdapter>)
             // Nivel de detalle: principiante (Simple)/intermedio/avanzado
             // (Experto), lib/ui/experience-mode; sin campo, no ha elegido.
             experienceMode: { type: 'string', required: false },
+            // Tamaño de letra: pequena/normal/grande/muy-grande
+            // (lib/ui/text-size); sin campo, normal.
+            textSize: { type: 'string', required: false },
             // Referencia de comparación elegida (preset o custom:..., máx. 64).
             benchmarkPreference: { type: 'string', required: false },
             // Inicio configurable: spec v1:<vista>:<orden>:<ocultos>
