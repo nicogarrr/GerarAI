@@ -61,6 +61,8 @@ def test_composite_is_degraded_when_only_primary_is_blocked(monkeypatch):
     monkeypatch.setitem(base._payment_required_breaker, key, time.monotonic() + 50)
     out = availability('chat', s)
     assert out['state'] == 'degraded' and out['can_start']
+    # El motivo viaja: sin el, el panel no avisaba de la cuota agotada.
+    assert out['reason'] == 'payment' and out['retry_after_seconds'] > 0
 
 
 def test_api_adapter_requires_tenant_and_only_reads_local_snapshot(monkeypatch):
@@ -402,3 +404,25 @@ def test_fetch_cached_go_quota_failure_keeps_last_known_future_date(monkeypatch)
     monkeypatch.setattr(opencode_usage, "fetch_go_usage", failing_fetch)
     assert opencode_usage.fetch_cached_go_weekly_resets_at(
         "https://opencode.ai/zen/go/v1", "k") == "2999-12-13T00:00:00Z"
+
+
+def test_availability_endpoint_unverified_with_exhausted_quota_warns_with_date(monkeypatch):
+    """Cuota agotada hasta el 25 dic aunque la cadena no tocara Go: degradado
+    por cuota con fecha, para que el panel avise antes de enviar."""
+    from types import SimpleNamespace
+
+    from app.api.routes import settings as settings_routes
+    from app.api.routes.settings import get_llm_availability
+
+    unverified = {'feature': 'chat', 'state': 'unverified', 'can_start': True,
+                  'reason': 'not_probed', 'retry_after_seconds': None, 'resets_at': None}
+    monkeypatch.setattr('app.services.llm_availability.availability', lambda feature: dict(unverified))
+    monkeypatch.setattr(settings_routes, 'fetch_cached_go_weekly_resets_at',
+                        lambda *a, **k: "2999-12-25T00:00:00Z")
+    monkeypatch.setattr(settings_routes, 'seed_quota_breakers', lambda *a, **k: None)
+    monkeypatch.setattr(settings_routes, 'current_tenant_llm_config', lambda: None)
+    monkeypatch.setattr(settings_routes, 'get_settings', _go_settings_namespace)
+    out = get_llm_availability('chat', SimpleNamespace(info={'tenant_id': 8}))
+    assert out['state'] == 'degraded' and out['reason'] == 'quota'
+    assert out['resets_at'] == "2999-12-25T00:00:00Z"
+    assert out['retry_after_seconds'] > 0
