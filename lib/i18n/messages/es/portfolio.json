@@ -492,7 +492,7 @@
     "positionMany": "posiciones"
   },
   "summary": {
-    "valuedAt": "Valorado a {time}",
+    "valuedAt": "Cálculo hecho a {time} (no es la fecha de la foto)",
     "scopeOne": "Cartera real de tu cuenta · suma todas tus carteras · 1 posición",
     "scopeMany": "Cartera real de tu cuenta · suma todas tus carteras · {n} posiciones",
     "duplicatePositions": "Aviso de ámbito: hay más de una fila para {tickers} y el total las suma todas. Si no tienes esa empresa en varias carteras, puede ser una importación duplicada: revisa Movimientos antes de fiarte del total.",
@@ -512,10 +512,10 @@
     "noDataShort": "Sin base de coste registrada",
     "costReviewShort": "Coste en revisión (extracto IBKR)",
     "reviewInSettings": "Revisar en Ajustes →",
-    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas",
-    "asOfSingle": "Foto de caja y posiciones a {date}",
-    "cashUndatedPositions": "Caja sin fecha · posiciones a {positions}: el total mezcla una caja sin fechar",
-    "positionsUndatedCash": "Posiciones sin fecha · caja a {cash}: el total mezcla posiciones sin fechar",
+    "cashPositionsAsOf": "Fecha más antigua de cada foto: caja {cash} · posiciones {positions} — el total mezcla ambas",
+    "asOfSingle": "Fecha más antigua de caja y posiciones: {date}",
+    "cashUndatedPositions": "Caja sin fecha · posiciones (fecha más antigua) {positions}: el total mezcla una caja sin fechar",
+    "positionsUndatedCash": "Posiciones sin fecha · caja (fecha más antigua) {cash}: el total mezcla posiciones sin fechar",
     "asOfUndated": "Caja y posiciones sin fecha: el total no es una foto de un día concreto"
   },
   "importImage": {
@@ -1371,6 +1371,9 @@
     "dividendNoData": "Sin historial de dividendos: no se suma, no es cero.",
     "notPersisted": "Nada de lo que simules aquí se guarda: tu cartera no cambia.",
     "staleResult": "Resultado de los valores anteriores: has cambiado la simulación, vuelve a pulsar Simular para actualizarlo.",
+    "canonicalBase": "Total canónico de Inicio/Cartera al cargar la página: {total}.",
+    "baseMatches": "El total actual de la simulación coincide con ese total canónico.",
+    "baseDiffers": "El total actual de la simulación es {current} ({difference} frente al canónico): la foto cambió entre cargar la página y simular (precios, caja o tipo de cambio); el hipotético se compara contra esta base, no contra Inicio.",
     "limits": "Límites: una sola modificación sobre una posición que ya tienes; sin beta ni correlaciones; sin impuestos ni costes de broker.",
     "disclaimer": "Investigación, no asesoramiento financiero: esto no es una recomendación de compra o venta.",
     "scenario": {
@@ -1466,7 +1469,7 @@
     "beat": "Superaron su alternativa",
     "personalNetWorth": "Patrimonio personal (con lo declarado)",
     "manualNet": "Manual declarado neto",
-    "cashPositionsAsOf": "Caja (foto más antigua) a {cash} · posiciones a {positions}: el total mezcla ambas fechas",
+    "cashPositionsAsOf": "Fecha más antigua de cada foto: caja {cash} · posiciones {positions} — el total mezcla ambas",
     "cashPositionsRangeAsOf": "Caja a {cash} · posiciones a {positions}: el total mezcla fechas, no es un corte único",
     "unrealizedNd": "G/P latente sin dato (—): falta coste verificado o cotización real en esa posición; no es cero.",
     "excludedReasonHold": "valoración en suspenso",
