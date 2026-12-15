@@ -151,9 +151,14 @@ function capHigh(severity: string): string {
 const FAVORABLE_RESOLUTION = /\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|favorable (?:ruling|decision)|fallo favorable|sentencia favorable|investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|no charges? (?:filed|brought)|sin cargos|archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b/i;
 
 function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 'medium' | null {
-  if (triggeredFamily(item.alert_type) !== 'news') return null;
+  // Cualquier familia con dirección declarada (noticia, filing, tesis):
+  // un hecho positivo nunca es «crítica» por materialidad. Los cruces de
+  // precio conservan el criterio de la regla del usuario. Espejo de
+  // alert_triage._direction_cap.
+  if (triggeredFamily(item.alert_type) === 'price') return null;
   if (FAVORABLE_RESOLUTION.test(headlineText)) return 'medium';
-  const direction = (item.impactDirection ?? '').trim().toLowerCase();
+  const rawDirection = (item.impactDirection ?? '').trim().toLowerCase();
+  const direction = ({ positivo: 'positive', negativo: 'negative', neutro: 'neutral', mixto: 'mixed' } as Record<string, string>)[rawDirection] ?? rawDirection;
   if (item.alert_type.toLowerCase() === 'news_material_positive' || direction === 'positive') return 'high';
   if (direction === 'neutral') return 'medium';
   if (direction === 'mixed') return 'high';
