@@ -7,6 +7,9 @@ import { chatWithPortfolio } from '@/lib/actions/brain.actions';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
 import { pulsoHoy } from '@/lib/market/pulso-hoy';
 import {
+    RESUMENES_DISPONIBILIDAD_PLAZO_MS,
+    RESUMENES_PULSO_PLAZO_MS,
+    conPlazo,
     estadoResumenIA,
     isResumenSlot,
     type ResumenSlot,
@@ -37,12 +40,26 @@ const ENFOQUE: Record<ResumenSlot, string> = {
 export async function generarResumenIA(slot: ResumenSlot): Promise<GenerarResumenResult> {
     if (!isResumenesSesionEnabled() || !isResumenSlot(slot)) return { estado: 'error' };
     const user = await requireAuthenticatedUser();
-    const disponibilidad = await getAiAvailability('analysis').catch(() => null);
-    const estado = estadoResumenIA(disponibilidad);
-    if (estado.estado === 'en_pausa') {
-        return { estado: 'en_pausa', reason: estado.reason, resetsAt: estado.resetsAt };
+    // Sonda acotada: sin plazo heredaba 15 s + reintento del motor y el
+    // botón quedaba «generando» sin generar nada. Si la sonda no
+    // responde a tiempo (null) no se inventa una pausa: decide la
+    // propia llamada al Cerebro, que ya declara cuota agotada con su
+    // fecha. Solo una pausa conocida bloquea de entrada.
+    const disponibilidad = await conPlazo(
+        getAiAvailability('analysis'),
+        RESUMENES_DISPONIBILIDAD_PLAZO_MS,
+        null,
+    );
+    if (disponibilidad !== null) {
+        const estado = estadoResumenIA(disponibilidad);
+        if (estado.estado === 'en_pausa') {
+            return { estado: 'en_pausa', reason: estado.reason, resetsAt: estado.resetsAt };
+        }
     }
-    const snapshot = await getLiveMarketGroup('indice').catch(() => null);
+    // Pulso acotado igual que en la página: en frío no se espera a las
+    // ~40 cotizaciones para redactar; sin foto, las cifras se declaran
+    // ausentes y la carga sigue poblando la caché en segundo plano.
+    const snapshot = await conPlazo(getLiveMarketGroup('indice'), RESUMENES_PULSO_PLAZO_MS, null);
     const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
     const cifras = pulso.tono === 'sin_datos'
         ? 'Ahora mismo no hay índices con cambio medible en el panel de mercados.'
