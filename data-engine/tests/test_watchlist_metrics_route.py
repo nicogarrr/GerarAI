@@ -176,7 +176,7 @@ def test_per_eps_no_se_expone_si_el_cierre_se_convirtio_por_fx(monkeypatch) -> N
 
     from sqlalchemy import select
 
-    from app.models import Company, FXRate, FinancialFact, MarketPrice
+    from app.models import Company, FinancialFact, FXRate, MarketPrice
 
     client, tenant, user = _client(monkeypatch)
     db = SessionLocal()
