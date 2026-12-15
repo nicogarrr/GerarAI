@@ -79,6 +79,16 @@ const PUBLIC_ROUTES = new Set([
     'app/api/asistenta/cartera/route.ts',
     'app/api/asistenta/alertas/route.ts',
     'app/api/asistenta/resumen/route.ts',
+    // Contrato API key (separado del de sesion, Ola0 G2): mcp y v1 son
+    // relays sin sesion; la autenticacion ES la clave del usuario
+    // (Bearer/X-API-Key) que valida el backend fail-closed. Propiedades
+    // auditadas en su describe de abajo.
+    'app/api/mcp/route.ts',
+    'app/api/v1/[...path]/route.ts',
+    // support/feedback: /help es publica y exigir sesion dejaba fuera a
+    // quien tiene un problema de acceso; sesion opcional + correo de
+    // respuesta, tras flag y SMTP, con honeypot y limite diario.
+    'app/api/support/feedback/route.ts',
 ]);
 
 function routes(dir: string): string[] {
@@ -111,7 +121,13 @@ describe('app/api/**/route.ts exige sesión (401 sin ella)', () => {
             const wrapped = /export const (GET|POST|PUT|PATCH|DELETE) = withAuthErrors\(/.test(source);
             const manual401 = /catch[\s\S]{0,200}status: 401/.test(source)
                 // Contrato común de 401 (lib/auth/route-auth.ts), p. ej. extended-quote.
-                || /catch[\s\S]{0,400}unauthenticatedJsonResponse\(\)/.test(source);
+                || /catch[\s\S]{0,400}unauthenticatedJsonResponse\(\)/.test(source)
+                // errorResponse local que propaga AppError.statusCode
+                // (AuthenticationError = 401), p. ej. settings/api-keys.
+                || (/catch[\s\S]{0,80}return errorResponse\(error\)/.test(source)
+                    && /error instanceof AppError \? error\.statusCode/.test(source))
+                // O el mismo patron inline en el catch (api-keys/[id]).
+                || /catch[\s\S]{0,200}error instanceof AppError \? error\.statusCode/.test(source);
             assert.ok(wrapped || manual401, 'ni withAuthErrors ni catch con 401');
         });
     }
@@ -376,5 +392,40 @@ describe('excepciones públicas app/api/asistenta/*: propiedades exigidas', () =
         assert.match(relay, /AbortSignal\.timeout\(RELAY_TIMEOUT_MS\)/);
         assert.match(relay, /'Cache-Control': 'no-store'/);
         assert.match(relay, /method: 'GET'/);
+    });
+});
+
+
+describe('contrato API key app/api/mcp y app/api/v1: sin sesion, la clave manda', () => {
+    const mcp = files.find((f) => f.rel === 'app/api/mcp/route.ts')?.source ?? '';
+    const v1 = files.find((f) => f.rel === 'app/api/v1/[...path]/route.ts')?.source ?? '';
+    it('ambos relays reenvian Bearer/X-API-Key y nunca la cookie de sesion', () => {
+        for (const source of [mcp, v1]) {
+            assert.ok(source);
+            assert.doesNotMatch(source, /requireAuthenticatedUser|researchIdentityHeaders/);
+            assert.match(source, /request\.headers\.get\('authorization'\)/);
+            assert.match(source, /request\.headers\.get\('x-api-key'\)/);
+            assert.doesNotMatch(source, /headers\.get\('cookie'\)/i);
+        }
+    });
+    it('mcp solo POST con tope de cuerpo; v1 solo lectura', () => {
+        assert.match(mcp, /export async function POST/);
+        assert.match(mcp, /MAX_BODY_BYTES = 64 \* 1024/);
+        assert.match(mcp, /export const GET = methodNotAllowed/);
+        assert.match(mcp, /export const DELETE = methodNotAllowed/);
+        assert.match(v1, /method: 'GET'/);
+        assert.match(v1, /status: 405/);
+    });
+});
+
+describe('excepcion publica app/api/support/feedback: propiedades exigidas', () => {
+    const source = files.find((f) => f.rel === 'app/api/support/feedback/route.ts')?.source ?? '';
+    it('sesion opcional, tras flag+SMTP (503), tope 8 KB y limite diario', () => {
+        assert.ok(source);
+        assert.match(source, /requireAuthenticatedUser\(\)\.catch\(\(\) => null\)/);
+        assert.match(source, /feedbackEnabled\(process\.env\)/);
+        assert.match(source, /MAX_BODY_BYTES = 8192/);
+        assert.match(source, /FEEDBACK_DAILY_LIMIT/);
+        assert.doesNotMatch(source, /export (async function|const) (GET|PUT|PATCH|DELETE)/);
     });
 });
