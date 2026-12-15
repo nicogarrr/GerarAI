@@ -57,6 +57,11 @@ export type HomeAlerts = {
     /** Estado real de canales (sin correo ni dispositivos: solo estados).
      *  Ausente en respuestas/cachés anteriores a este campo. */
     channels?: AlertChannelSummary | null;
+    /** Hechos abiertos deduplicados y cuántos exigen acción hoy, de la
+     *  misma proyección que la bandeja: sin esto Inicio enseñaba una
+     *  muestra de 3 y «sin avisos visibles» mientras la bandeja contaba
+     *  miles de hechos y decenas de crítica/alta. Null si no se pudo leer. */
+    backlog?: { openFacts: number; actionRequired: number } | null;
 };
 
 const channelInfo = (value: unknown) => record(value)
@@ -66,8 +71,11 @@ const isChannels = (value: unknown) => value === undefined || value === null || 
     && typeof value.hasActiveOutbound === 'boolean' && typeof value.allKnown === 'boolean'
     && typeof value.typeOnlyApp === 'boolean'
     && [value.inApp, value.telegram, value.email, value.push].every(channelInfo));
+const isBacklog = (value: unknown) => value === undefined || value === null || (record(value)
+    && count(value.openFacts) && count(value.actionRequired)
+    && value.actionRequired <= value.openFacts);
 export const isAlertsSection = (value: unknown): value is HomeAlerts => record(value)
-    && isChannels(value.channels)
+    && isChannels(value.channels) && isBacklog(value.backlog)
     && Array.isArray(value.rules) && (value.total === undefined || (count(value.total) && value.total >= value.rules.length))
     && value.rules.every((rule: unknown) => record(rule) && symbol(rule._id) && text(rule.symbol) && symbol(rule.type)
         && optionalText(rule.name) && record(rule.condition))
