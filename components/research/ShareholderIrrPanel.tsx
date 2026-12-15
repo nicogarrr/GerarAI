@@ -41,6 +41,7 @@ const CROSS_ENGINE_KEYS: Record<'aligned' | 'review' | 'conflict',
 export type IrrCanonicalFairValue = {
   value: number | null;
   currency?: string | null;
+  share_basis?: 'ordinary_share' | 'adr' | null;
   label?: string | null;
 } | null;
 
@@ -75,10 +76,12 @@ export function ShareholderIrrPanel({ data, locale = DEFAULT_LOCALE, canonicalFa
   // ficha; este motor es lectura de escenarios, no un rival sin rotular.
   const irrCurrency = data.starting_point?.currency ?? null;
   const canonicalCurrency = canonicalFairValue?.currency ?? null;
+  const irrBasis = data.starting_point?.share_basis;
+  const sameBasis = (irrBasis === 'adr' || irrBasis === 'ordinary_share') && irrBasis === canonicalFairValue?.share_basis;
   const crossEngine = crossEngineReconciliation({
     canonicalValue: canonicalFairValue?.value,
     secondaryValue: data.weighted_value_per_share,
-    sameCurrencyAndBasis: Boolean(irrCurrency && canonicalCurrency && irrCurrency === canonicalCurrency),
+    sameCurrencyAndBasis: sameBasis && Boolean(irrCurrency && canonicalCurrency && irrCurrency === canonicalCurrency),
   });
   return (
     <div className="space-y-4">

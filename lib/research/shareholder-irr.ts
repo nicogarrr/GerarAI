@@ -30,9 +30,8 @@ export type ShareholderIrrResponse = {
   sensitivity?: { years: number; growths: number[]; multiples: number[]; irr: (number | null)[][] };
   warnings?: string[];
   method?: { chosen?: string; kind_reason?: string };
-  /** Divisa/base del motor (starting_point del backend): sin misma divisa
-   * que el canónico no se reconcilia ninguna cifra entre motores. */
-  starting_point?: { currency?: string | null } | null;
+  /** Unidades verificadas del valor por acción. Ausente en corridas antiguas. */
+  starting_point?: { currency?: string | null; share_basis?: 'ordinary_share' | 'adr' | null } | null;
   /** Reconciliación interna del backend (scenario_model.build_reconciliation):
    * el ponderado cuadra con Σ p·valor de SUS escenarios. Viaja en la
    * respuesta desde H5 pero el tipo la descartaba y el panel no la pintaba. */
