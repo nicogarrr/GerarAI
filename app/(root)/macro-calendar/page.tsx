@@ -46,6 +46,7 @@ import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReas
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { macroSourceName } from '@/lib/calendar/macro-text';
+import { dedupeEightKEntries, dedupeMacroEvents } from '@/lib/calendar/macro-events-dedupe';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 
 export const dynamic = 'force-dynamic';
@@ -139,20 +140,18 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const down = macro.sources.filter((s) => s.status === 'unavailable');
     const short = macro.sources.filter((s) => s.status === 'partial');
     // Próximos de verdad y sin duplicar: fuera eventos anteriores al inicio
-    // del rango declarado por el backend y repetidos (misma clase, fecha,
-    // hora y título, p. ej. la misma publicación servida por dos fuentes).
-    const seenEvents = new Set<string>();
-    const macroEvents = (Array.isArray(macro.events) ? macro.events : [])
-        .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from)
-        .filter((event) => {
-            const key = `${event.kind}|${event.date}|${event.time_et ?? ''}|${event.title}`;
-            if (seenEvents.has(key)) return false;
-            seenEvents.add(key);
-            return true;
-        })
-        .sort((a, b) => `${a.date}|${a.time_et ?? ''}`.localeCompare(`${b.date}|${b.time_et ?? ''}`));
+    // del rango declarado por el backend y repetidos. La identidad es
+    // fecha + título normalizado (dedupeMacroEvents): la misma publicación
+    // servida por dos fuentes con otra clase, sin hora o con el título en
+    // otra grafía ya no se pinta dos veces, y se queda la copia completa.
+    const macroEvents = dedupeMacroEvents(
+        (Array.isArray(macro.events) ? macro.events : [])
+            .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from),
+    ).sort((a, b) => `${a.date}|${a.time_et ?? ''}`.localeCompare(`${b.date}|${b.time_et ?? ''}`));
+    // El mismo 8-K servido dos veces (id o URL SEC repetidos) tampoco.
+    const digestItems = dedupeEightKEntries(Array.isArray(digest.items) ? digest.items : []);
     const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0;
-    const excerptCoverage = eightKExcerptCoverage(digest.items);
+    const excerptCoverage = eightKExcerptCoverage(digestItems);
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-8 wrap-anywhere">
@@ -216,14 +215,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         </p>
                     ) : null}
                 </CalendarSectionHeading>
-                {digest.items.length === 0 ? (
+                {digestItems.length === 0 ? (
                     <CalendarEmptyState
                         message={eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}
                         retryLabel={ti('common.actions.retry')}
                     />
                 ) : (
                     <ul className="mt-3 flex flex-col gap-3">
-                        {digest.items.map((entry) => (
+                        {digestItems.map((entry) => (
                             <li key={entry.document_id} className="rounded-xl border border-gray-800 p-3">
                                 <div className="flex flex-wrap items-center gap-3">
                                     <Link href={`/research/${encodeURIComponent(entry.ticker)}`} className="inline-flex min-h-11 min-w-11 items-center text-base font-semibold text-gray-100 hover:text-teal-300">{entry.ticker}</Link>
@@ -244,7 +243,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                                     <ul className="mt-3 flex flex-col gap-3">
                                         {entry.items.map((item) => (
                                             <li key={item.code}>
-                                                <p className="text-sm font-medium text-gray-200">Item {item.code} · {eightKItemTitle(item, f.locale)}</p>
+                                                <p className="text-sm font-medium text-gray-200">{eightKItemTitle(item, f.locale)}</p>
                                                 {item.excerpts.filter(({ text }) => text.trim()).map((excerpt) => (
                                                     <blockquote key={excerpt.chunk_id + excerpt.text} lang="en" className="mt-1 border-l-2 border-gray-700 pl-3 text-sm leading-6 text-gray-400">{excerpt.text}</blockquote>
                                                 ))}
