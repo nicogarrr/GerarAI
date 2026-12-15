@@ -60,7 +60,7 @@ from app.services.ibkr_cost_reconciliation import (
     reconcile_ibkr_costs,
     verified_position_cost_base,
 )
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_ledger_service import trade_price_fallback_marks
 from app.services.position_value import position_base_value
 from app.services.tax_irpf_filing import calculate_savings_tax
@@ -295,6 +295,7 @@ class PortfolioWealthService:
                 quote_currency=row.currency or "",
                 base_currency=base,
                 as_of=row.as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 missing_fx.append(
@@ -372,6 +373,7 @@ class PortfolioWealthService:
                 quote_currency=row.currency or "",
                 base_currency=base,
                 as_of=row.as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 missing_fx.append(
