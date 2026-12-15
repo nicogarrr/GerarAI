@@ -9,6 +9,7 @@ import Link from 'next/link.js';
 import { formatMoney, formatPercent } from '../../lib/format.ts';
 // @ts-expect-error TS5097
 import { CASH_SLICE_SYMBOL, type AllocationSliceData } from '../../lib/portfolio-allocation.ts';
+import portfolioEs from '../../lib/i18n/messages/es/portfolio.json' with { type: 'json' };
 
 export type AllocationTooltipProps = {
     active?: boolean;
@@ -21,8 +22,9 @@ export type AllocationTooltipProps = {
     f?: { formatMoney: typeof formatMoney; formatPercent: typeof formatPercent };
 };
 
-// Paridad con portfolio.allocationTooltip del diccionario es (la guarda la verifica).
-const DEFAULT_LABELS = { value: 'Valor', weight: 'Peso entre posiciones', pnl: 'G/P', cash: 'Caja' };
+// Por defecto, las etiquetas del diccionario es (paridad por construcción;
+// el chart pasa las del idioma activo vía props.labels).
+const DEFAULT_LABELS = { ...portfolioEs.allocationTooltip, cash: portfolioEs.allocation.cash };
 
 const line = (label: string, value: ReactNode, className = 'font-semibold text-white') =>
     h('p', { className: 'text-gray-300 text-sm' }, `${label}: `, h('span', { className }, value));
