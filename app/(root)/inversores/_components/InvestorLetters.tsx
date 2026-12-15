@@ -18,7 +18,7 @@ export async function InvestorLetters({
   publicLetters?: { title: string; date: string; url: string }[];
 }) {
   const t = await getT();
-  const { na } = await getFormat();
+  const { na, formatMarketDate } = await getFormat();
   const letters = investorLetters(slug, documents);
   const paged = paginate(letters, pagina, 12);
   return (
@@ -57,7 +57,7 @@ export async function InvestorLetters({
                 {letter.title}
               </Link>
               <span className="text-xs text-gray-500">
-                {letter.publication_date ?? na}
+                {letter.publication_date ? formatMarketDate(letter.publication_date) : na}
                 {letter.source_url ? <a className="ml-3 inline-flex min-h-11 items-center text-teal-300" href={letter.source_url} target="_blank" rel="noreferrer">{t('investors.investorLetters.originalSource')}</a> : <span> · {t('investors.investorLetters.sourceNa')}</span>}
               </span>
             </li>
@@ -71,7 +71,7 @@ export async function InvestorLetters({
       <ul className="divide-y divide-gray-800">
         {publicLetters.map((source) => <li key={source.url} className="flex flex-wrap justify-between gap-2 py-3 text-sm">
           <a className="text-teal-300" href={source.url} target="_blank" rel="noreferrer">{source.title} · {t('investors.investorLetters.originalSource')}</a>
-          <span className="text-xs text-gray-500">{source.date || na}</span>
+          <span className="text-xs text-gray-500">{source.date ? formatMarketDate(source.date) : na}</span>
         </li>)}
       </ul>
     </section> : null}

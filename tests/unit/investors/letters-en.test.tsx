@@ -26,6 +26,19 @@ const letter = (id: number, title: string, author: string | null, extra: Record<
     id, title, author, document_type: 'fund_letter', status: 'ready', publication_date: null, source_url: null, chunk_count: 0, ...extra,
 });
 
+describe('RM-22: fechas de cartas del inversor localizadas', () => {
+    it('publication_date y fecha de fuente pública se formatean, nunca ISO crudo', async () => {
+        mocks.locale = 'es';
+        render(await InvestorLetters({
+            slug: 'buffett',
+            documents: [letter(9, 'Carta 2024', 'Warren Buffett', { publication_date: '2024-02-24', source_url: null })],
+            publicLetters: [{ title: 'Carta anual', date: '2024-02-24', url: 'https://x.test/carta' }],
+        }));
+        expect(screen.getAllByText(/24 feb 2024/).length).toBeGreaterThanOrEqual(2);
+        expect(screen.queryByText(/2024-02-24/)).toBeNull();
+    });
+});
+
 describe('Cartas de inversores en inglés', () => {
     it('la lista de cartas sale en inglés, también el grupo sin autor', async () => {
         mocks.locale = 'en';
