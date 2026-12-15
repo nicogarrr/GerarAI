@@ -379,7 +379,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                     icon={Target}
                     title={t('plan.empty')}
                     description={t('plan.emptyGuide')}
-                    action={readOnly ? undefined : <PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled }} />}
+                    action={readOnly ? undefined : <PlanSetupButton initial={{ plan_exists: false, currency_contract_enabled: currencyContractEnabled, monthly_contribution_currency: typeof initialDrift?.base_currency === 'string' ? initialDrift.base_currency : undefined }} />}
                 />
                 {/* Guia en tres pasos: que se decide al crear el plan y que
                     se vera despues, antes de abrir el formulario. */}
