@@ -1,12 +1,14 @@
 /**
  * Datos del ejemplo público de investigación (`/ejemplo`).
  *
- * De dónde sale cada cifra: API pública `companyfacts` de SEC EDGAR
+ * De dónde sale cada cifra oficial: API pública `companyfacts` de SEC EDGAR
  * (https://www.sec.gov/edgar/sec-api-documentation), concepto XBRL us-gaap
- * EXACTO citado en cada entrada. Nada se calcula ni se estima aquí: el
- * ejemplo enseña datos oficiales con su fuente y fecha, y declara SIN_DATOS
- * lo que la página pública no puede ofrecer con honestidad (cotización en
- * tiempo real, valoración DCF, tesis), en vez de inventarlo.
+ * EXACTO citado en cada entrada. Las únicas cifras calculadas son las de
+ * `MSFT_DEMO_DERIVED` (FCF y márgenes), derivadas en código de esas cifras
+ * oficiales con la fórmula a la vista y etiquetadas como calculadas en la
+ * página, nunca como oficiales. El ejemplo declara SIN_DATOS lo que la
+ * página pública no puede ofrecer con honestidad (cotización en tiempo
+ * real, valoración DCF, tesis), en vez de inventarlo.
  *
  * Por qué una foto fija y no datos en vivo: los planes gratuitos de los
  * proveedores de mercado (Finnhub, FMP) son de uso personal y no permiten
@@ -88,6 +90,18 @@ export const MSFT_DEMO_FIGURES: readonly DemoFigure[] = [
         sourceUrl: TEN_K_URL,
     },
     {
+        labelKey: 'grossProfit',
+        concept: 'GrossProfit',
+        value: 225_465_000_000,
+        periodKind: 'duration',
+        periodStart: FY_START,
+        periodEnd: FY_END,
+        filed: TEN_K_FILED,
+        form: '10-K',
+        accession: TEN_K_ACCESSION,
+        sourceUrl: TEN_K_URL,
+    },
+    {
         labelKey: 'operatingIncome',
         concept: 'OperatingIncomeLoss',
         value: 155_237_000_000,
@@ -149,13 +163,72 @@ export const MSFT_DEMO_FIGURES: readonly DemoFigure[] = [
     },
 ] as const;
 
-/** Acciones en circulación: dato puntual del 10-Q (portada), no del 10-K. */
+/** Acciones en circulación (NO diluidas): dato puntual del 10-Q (portada), no del 10-K. */
 export const MSFT_DEMO_SHARES = {
     concept: 'EntityCommonStockSharesOutstanding',
+    /** Número de acciones (unidad: acciones, no millones). */
     value: 7_426_194_552,
+    unit: 'shares' as const,
     asOf: '2026-10-22',
     filed: MSFT_DEMO_10Q_FILED,
     form: '10-Q' as const,
     accession: '0001193125-26-436133',
     sourceUrl: MSFT_DEMO_10Q_URL,
+};
+
+/**
+ * Acciones diluidas: media ponderada del ejercicio FY2026 según la cuenta de
+ * resultados del 10-K, que las publica EN MILLONES («in millions, except per
+ * share amounts»): 7.453 millones de acciones diluidas. Es la cifra que
+ * corresponde a un valor por acción; no confundir con las acciones en
+ * circulación puntuales de la portada del 10-Q (`MSFT_DEMO_SHARES`).
+ */
+export const MSFT_DEMO_DILUTED_SHARES = {
+    concept: 'WeightedAverageNumberOfDilutedSharesOutstanding',
+    /** Millones de acciones diluidas (media ponderada del ejercicio). */
+    valueMillions: 7_453,
+    unit: 'millionsOfShares' as const,
+    periodStart: FY_START,
+    periodEnd: FY_END,
+    filed: TEN_K_FILED,
+    form: '10-K' as const,
+    accession: TEN_K_ACCESSION,
+    sourceUrl: TEN_K_URL,
+};
+
+function figureValue(labelKey: string): number {
+    const figure = MSFT_DEMO_FIGURES.find((f) => f.labelKey === labelKey);
+    if (!figure) throw new Error(`msft-example: falta la cifra oficial ${labelKey}`);
+    return figure.value;
+}
+
+const revenue = figureValue('revenue');
+const operatingCashFlow = figureValue('operatingCashFlow');
+const capex = figureValue('capex');
+/** FCF = efectivo operativo − capex (pagos para adquirir inmovilizado). */
+const freeCashFlow = operatingCashFlow - capex;
+
+/**
+ * Derivados CALCULADOS en código desde las cifras oficiales del mismo 10-K
+ * (ejercicio cerrado el 2026-06-30): no son conceptos XBRL ni cifras
+ * publicadas por Microsoft. Márgenes = cifra / ingresos del ejercicio.
+ * Son los insumos que alimentan un DCF (FCF y margen FCF); en ese DCF el
+ * valor terminal crece el FCF del último año explícito al crecimiento
+ * TERMINAL, no al crecimiento explícito: TV = FCF_n·(1+g)/(WACC−g).
+ */
+export const MSFT_DEMO_DERIVED = {
+    freeCashFlow,
+    margins: {
+        gross: figureValue('grossProfit') / revenue,
+        operating: figureValue('operatingIncome') / revenue,
+        net: figureValue('netIncome') / revenue,
+        freeCashFlow: freeCashFlow / revenue,
+    },
+    /** FCF por acción diluida (USD/acción), con las diluidas en millones. */
+    freeCashFlowPerDilutedShare: freeCashFlow / (MSFT_DEMO_DILUTED_SHARES.valueMillions * 1_000_000),
+    periodStart: FY_START,
+    periodEnd: FY_END,
+    filed: TEN_K_FILED,
+    form: '10-K' as const,
+    sourceUrl: TEN_K_URL,
 };

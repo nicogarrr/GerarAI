@@ -635,9 +635,10 @@
     "noDataTag": "NO_DATA",
     "headerSource": "Source: SEC EDGAR · 10-K filed {date}",
     "intro": "This is what a research page looks like in GerarAI. This example uses only public SEC data: every figure links to its original document and states its date.",
-    "figuresTitle": "Published figures: fiscal year ended {end} and shares outstanding",
+    "figuresTitle": "Published figures: fiscal year ended {end}, diluted and outstanding shares",
     "figures": {
       "revenue": "Revenue",
+      "grossProfit": "Gross margin",
       "operatingIncome": "Operating income",
       "netIncome": "Net income",
       "operatingCashFlow": "Net cash from operating activities",
@@ -649,8 +650,8 @@
     "filedLine": "{form} filed {date}",
     "sourceLink": "View document at the SEC",
     "conceptLabel": "XBRL concept: {concept}",
-    "sharesTitle": "Shares outstanding",
-    "sharesNote": "From the cover of the 10-Q filed {date} (as of {asOf}).",
+    "sharesTitle": "Shares outstanding (not diluted)",
+    "sharesNote": "From the cover of the 10-Q filed {date} (as of {asOf}). Stated in shares: equal to {millions} million shares.",
     "unavailableTitle": "What this example does not show, and why",
     "unavailable": {
       "price": {
@@ -659,7 +660,7 @@
       },
       "valuation": {
         "title": "DCF valuation",
-        "body": "This example does not include model assumptions or a DCF valuation."
+        "body": "This example shows FCF and margins calculated from the 10-K, but it does not include assumptions (growth, WACC) or a DCF valuation."
       },
       "thesis": {
         "title": "Investment thesis",
@@ -679,6 +680,24 @@
     "previewBody": "Public SEC data with source and date on every figure, and anything missing honestly marked as no data.",
     "previewCta": "Explore the example page",
     "previewFiled": "SEC 10-K · filed {date}",
-    "previewNoData": "This example does not include live quotes."
+    "previewNoData": "This example does not include live quotes.",
+    "calculatedTag": "CALCULATED",
+    "derivedTitle": "Calculated from the 10-K: FCF and margins",
+    "derivedIntro": "Microsoft does not publish these figures: they are calculated in code from the official figures for the same fiscal year, with the formula in plain sight. They are the inputs (FCF and FCF margin) a DCF would use.",
+    "freeCashFlow": "Free cash flow (FCF)",
+    "freeCashFlowFormula": "FCF = operating cash flow ({operatingCashFlow}) − capex ({capex}), fiscal year {start} – {end}.",
+    "marginsTitle": "Margins on revenue",
+    "marginGross": "Gross margin / revenue",
+    "marginOperating": "Operating margin / revenue",
+    "marginNet": "Net margin / revenue",
+    "marginFreeCashFlow": "FCF margin / revenue",
+    "marginsNote": "Each margin is the official figure (or the calculated FCF) divided by revenue for the same fiscal year.",
+    "freeCashFlowPerDilutedShare": "FCF per diluted share",
+    "perDilutedShareNote": "Fiscal-year FCF divided by the weighted-average diluted shares from the 10-K.",
+    "dilutedSharesTitle": "Diluted shares (weighted average for the fiscal year)",
+    "dilutedSharesValue": "{value} million shares",
+    "dilutedSharesNote": "From the income statement in the 10-K filed {date}, fiscal year {start} – {end}. The 10-K reports them in millions; this is the figure that belongs in a per-share value.",
+    "sharesValue": "{value} shares",
+    "dcfNote": "If this FCF entered a DCF, the terminal value would grow the last explicit year FCF at the terminal growth rate (TV = FCF_n·(1+g)/(WACC−g)), not at the explicit-period growth rate."
   }
 }

@@ -635,9 +635,10 @@
     "noDataTag": "SIN_DATOS",
     "headerSource": "Fuente: SEC EDGAR · 10-K presentado el {date}",
     "intro": "Así se ve una ficha de investigación en GerarAI. Este ejemplo usa solo datos públicos de la SEC: cada cifra enlaza a su documento original y declara su fecha.",
-    "figuresTitle": "Cifras publicadas: ejercicio cerrado el {end} y acciones en circulación",
+    "figuresTitle": "Cifras publicadas: ejercicio cerrado el {end}, acciones diluidas y en circulación",
     "figures": {
       "revenue": "Ingresos",
+      "grossProfit": "Margen bruto",
       "operatingIncome": "Resultado operativo",
       "netIncome": "Beneficio neto",
       "operatingCashFlow": "Efectivo neto de actividades operativas",
@@ -649,8 +650,8 @@
     "filedLine": "{form} presentado el {date}",
     "sourceLink": "Ver documento en la SEC",
     "conceptLabel": "Concepto XBRL: {concept}",
-    "sharesTitle": "Acciones en circulación",
-    "sharesNote": "Según la portada del 10-Q presentado el {date} (dato al {asOf}).",
+    "sharesTitle": "Acciones en circulación (no diluidas)",
+    "sharesNote": "Según la portada del 10-Q presentado el {date} (dato al {asOf}). Dato en acciones: equivale a {millions} millones de acciones.",
     "unavailableTitle": "Lo que este ejemplo no muestra, y por qué",
     "unavailable": {
       "price": {
@@ -659,7 +660,7 @@
       },
       "valuation": {
         "title": "Valoración DCF",
-        "body": "Esta muestra no incluye los supuestos ni una valoración DCF."
+        "body": "Esta muestra enseña el FCF y los márgenes calculados desde el 10-K, pero no incluye supuestos (crecimiento, WACC) ni una valoración DCF."
       },
       "thesis": {
         "title": "Tesis de inversión",
@@ -679,6 +680,24 @@
     "previewBody": "Datos públicos de la SEC con fuente y fecha en cada cifra, y lo que falta declarado como sin datos.",
     "previewCta": "Explorar la ficha de ejemplo",
     "previewFiled": "10-K SEC · presentado el {date}",
-    "previewNoData": "Esta muestra no incluye cotización en vivo."
+    "previewNoData": "Esta muestra no incluye cotización en vivo.",
+    "calculatedTag": "CALCULADO",
+    "derivedTitle": "Calculado desde el 10-K: FCF y márgenes",
+    "derivedIntro": "Estas cifras no las publica Microsoft: se calculan en código desde las cifras oficiales del mismo ejercicio, con la fórmula a la vista. Son los insumos (FCF y margen FCF) que alimentaría un DCF.",
+    "freeCashFlow": "Flujo de caja libre (FCF)",
+    "freeCashFlowFormula": "FCF = efectivo operativo ({operatingCashFlow}) − capex ({capex}), ejercicio {start} – {end}.",
+    "marginsTitle": "Márgenes sobre ingresos",
+    "marginGross": "Margen bruto / ingresos",
+    "marginOperating": "Margen operativo / ingresos",
+    "marginNet": "Margen neto / ingresos",
+    "marginFreeCashFlow": "Margen FCF / ingresos",
+    "marginsNote": "Cada margen es la cifra oficial (o el FCF calculado) dividida entre los ingresos del mismo ejercicio.",
+    "freeCashFlowPerDilutedShare": "FCF por acción diluida",
+    "perDilutedShareNote": "FCF del ejercicio dividido entre las acciones diluidas medias ponderadas del 10-K.",
+    "dilutedSharesTitle": "Acciones diluidas (media ponderada del ejercicio)",
+    "dilutedSharesValue": "{value} millones de acciones",
+    "dilutedSharesNote": "Según la cuenta de resultados del 10-K presentado el {date}, ejercicio {start} – {end}. El 10-K las publica en millones; es la cifra que corresponde a un valor por acción.",
+    "sharesValue": "{value} acciones",
+    "dcfNote": "Si este FCF entrara en un DCF, el valor terminal crecería el FCF del último año explícito al crecimiento terminal (TV = FCF_n·(1+g)/(WACC−g)), no al crecimiento de los años explícitos."
   }
 }
