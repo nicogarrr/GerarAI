@@ -5,6 +5,7 @@
  */
 
 import type { AdvancedScoreData } from './advancedStockScoring';
+import { missingScoreCategories } from './propicksValidation';
 
 export interface ProPickStrategy {
     id: string;
@@ -32,7 +33,9 @@ export interface ProPickStrategy {
  *
  * Pesos calibrados (suman 1.0): valor 20% + crecimiento 20% + rentabilidad 20% +
  * flujo de caja 15% + momentum 15% + deuda/liquidez 10%.
- * Fórmula: strategyScore = round(Σ categoría_i × peso_i).
+ * Fórmula: strategyScore = round(Σ categoría_i × peso_i / Σ pesos con datos).
+ * Criterio único de datos ausentes: la categoría sin datos queda fuera y los
+ * pesos se renormalizan (nunca entra como 50 neutro ni como 0).
  * Difiere del score general (que pondera rentabilidad 25% y momentum 10%):
  * la estrategia adaptativa equilibra valor/crecimiento/rentabilidad a partes
  * iguales para rotar entre estilos según el momento de mercado.
@@ -113,7 +116,11 @@ export function getStrategyById(id: string): ProPickStrategy | undefined {
 }
 
 /**
- * Calcula score ponderado según estrategia
+ * Calcula score ponderado según estrategia, renormalizando los pesos sobre
+ * las categorías con datos (criterio único: la ausente no vale 50 ni 0; se
+ * detecta por scoreCoverage del scoring avanzado o por los flags
+ * *_neutral_sin_datos de facts en picks del embudo). Sin ninguna categoría
+ * con datos, 0.
  */
 export function calculateStrategyScore(
     advancedScore: AdvancedScoreData,
@@ -121,14 +128,17 @@ export function calculateStrategyScore(
 ): number {
     const { categoryScores } = advancedScore;
     const { categoryWeights } = strategy;
-
+    const missing = new Set(
+        advancedScore.scoreCoverage?.missingCategories
+        ?? missingScoreCategories(advancedScore.facts ?? {}),
+    );
+    const keys = Object.keys(categoryWeights) as Array<keyof typeof categoryWeights>;
+    const present = keys.filter((key) => !missing.has(key));
+    const coveredWeight = present.reduce((sum, key) => sum + categoryWeights[key], 0);
+    if (coveredWeight <= 0) return 0;
     return Math.round(
-        categoryScores.value * categoryWeights.value +
-        categoryScores.growth * categoryWeights.growth +
-        categoryScores.profitability * categoryWeights.profitability +
-        categoryScores.cashFlow * categoryWeights.cashFlow +
-        categoryScores.momentum * categoryWeights.momentum +
-        categoryScores.debtLiquidity * categoryWeights.debtLiquidity
+        present.reduce((sum, key) => sum + categoryScores[key] * categoryWeights[key], 0)
+        / coveredWeight,
     );
 }
 
@@ -149,9 +159,15 @@ export function passesStrategyFilters(
         return false;
     }
 
-    // Verificar scores mínimos por categoría
+    // Verificar scores mínimos por categoría. Sin datos en la categoría el
+    // mínimo no es verificable: no pasa (el placeholder 50/0 no es evidencia).
     if (filters.minCategoryScores) {
+        const missing = new Set(
+            advancedScore.scoreCoverage?.missingCategories
+            ?? missingScoreCategories(advancedScore.facts ?? {}),
+        );
         for (const [category, minScore] of Object.entries(filters.minCategoryScores)) {
+            if (missing.has(category)) return false;
             if (advancedScore.categoryScores[category as keyof typeof advancedScore.categoryScores] < minScore!) {
                 return false;
             }
