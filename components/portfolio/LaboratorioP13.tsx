@@ -179,8 +179,8 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
     const resultadosBiblioteca = coincidenciasBiblioteca.slice(0, 10);
     const duplicados = useMemo(() => duplicadosBiblioteca(props.documentos), [props.documentos]);
 
-    const dinero = (v: number) => formatMoney(v, props.baseCurrency);
-    const pct = (v: number | null) => (v === null ? t('portfolio.laboratorio.sinDatos') : formatPercent(v));
+    const dinero = (v: number) => formatMoney(v, props.baseCurrency, undefined, undefined, locale);
+    const pct = (v: number | null) => (v === null ? t('portfolio.laboratorio.sinDatos') : formatPercent(v, undefined, undefined, locale));
 
     return (
         <div className="flex w-full min-w-0 flex-col gap-4 sm:gap-6">
