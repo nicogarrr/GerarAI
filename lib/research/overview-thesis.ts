@@ -23,6 +23,12 @@ export type OverviewThesisLike = {
   executive_summary?: string | null;
   shared?: boolean;
   rating?: string | null;
+  /** Texto narrativo para el resumen llano (qué hace / cómo gana / riesgos);
+   *  opcional: si el payload no lo trae, el panel simplemente no se pinta. */
+  narrative_sections?: Array<{ titulo: string; parrafos: string[] }> | null;
+  thesis_markdown?: string | null;
+  hypothesis?: string | null;
+  invalidation_criteria?: string[] | null;
   /** Sello Lean opcional (solo si la prueba compiló); ausente = sin insignia. */
   lean_seal?: unknown;
 };
