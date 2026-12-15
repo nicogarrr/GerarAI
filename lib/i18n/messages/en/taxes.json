@@ -282,6 +282,8 @@
     "noSnapshot": "no year-end snapshot"
   },
   "harvest": {
+    "unavailableForYear": "Tax-loss harvesting is only calculated for the current tax year. No harvesting simulation is available for {year}.",
+    "openCurrentYear": "View tax year {year}",
     "metaTitle": "Tax-loss harvesting",
     "metaDescription": "Year-end tax-loss harvesting candidates: unrealised losses, realised gains they could offset and the estimated saving.",
     "eyebrow": "Tax · Draft",
