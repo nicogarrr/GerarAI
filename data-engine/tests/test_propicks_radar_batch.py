@@ -88,3 +88,14 @@ def test_empty_resume_and_slow_provider_need_no_extra_sleep():
 def test_budget_cannot_disable_safety_limits(kwargs):
     with pytest.raises(ValueError):
         ScanBudget(**kwargs)
+
+
+def test_zero_interval_offline_scan_never_sleeps():
+    # El job DCA lee BD local: ritmo 0 explícito, sin sleep por empresa.
+    clock = Clock()
+    out = scan_batch([1, 2, 3], after_id=0,
+                     fetch_and_evaluate=lambda i: {},
+                     save_and_checkpoint=lambda *a: None,
+                     budget=ScanBudget(min_request_interval=0),
+                     clock=clock, sleep=lambda _: pytest.fail('offline scan slept'))
+    assert out['saved'] == 3 and out['duration_seconds'] == 0
