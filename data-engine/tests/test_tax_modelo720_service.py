@@ -167,6 +167,10 @@ def test_thresholds_per_category_below(db):
     result = Modelo720Service().check_thresholds(db, 2025)
 
     assert result["threshold_base"] == 50000.0
+    assert result["valuation_date"] == "2025-12-31"
+    assert result["categories"]["valores"]["valuation_date"] == "2025-12-31"
+    assert result["categories"]["valores"]["snapshot_date"] == "2025-12-31"
+    assert result["categories"]["valores"]["snapshot_lag_days"] == 0
     assert result["categories"]["valores"]["exceeds"] is False
     assert result["categories"]["valores"]["status"] == "por_debajo"
     assert result["categories"]["valores"]["total_base"] == 40000.0
