@@ -1026,13 +1026,17 @@ def _probe_llm(settings) -> str:
 
 
 # Latidos que prueban que las tareas programadas corren de verdad: el
-# watchdog de colas (5 min), la ingesta de noticias seguida (30 min) y las
-# notificaciones de noticias en la app (15 min). Umbrales con margen para
-# jitter y una corrida perdida; pasado eso el estado publico degrada en
-# vez de decir «Operativo» con tareas sin comprobar o ingestas viejas.
+# watchdog de colas (5 min), la ingesta de noticias seguida (2 h) y las
+# notificaciones de noticias en la app (15 min). Umbrales con margen sobre
+# la cadencia para jitter (news_refresh suma hasta 10 min) y una parada
+# breve de despliegue: con el umbral igual al intervalo, readiness
+# degradaba en cada ciclo antes del siguiente tick aunque todo corriera.
+# Pasado el umbral el estado publico degrada en vez de decir «Operativo»
+# con tareas sin comprobar o ingestas viejas; la muerte del scheduler la
+# sigue cazando queue_watchdog en 20 min.
 _SCHEDULER_HEARTBEAT_MAX_AGE_SECONDS = {
     "queue_watchdog": 20 * 60,
-    "news_refresh": 2 * 60 * 60,
+    "news_refresh": 3 * 60 * 60,
     "tracked_news_in_app": 60 * 60,
 }
 
