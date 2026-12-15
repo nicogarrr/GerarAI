@@ -2767,6 +2767,16 @@ class WatchlistMonitorItemOut(BaseModel):
     fair_value_as_of: str | None
     fair_value_publishable: bool
     fair_value_reason: str | None
+    # Misma puerta que la tarjeta de valoracion: caducado = cifra visible
+    # con fecha, sin margen actual ni juicio sobre/infra. El monitor lo
+    # omitia y la fila/cabecera contaban como vigente lo que la tarjeta
+    # declaraba caducado. Defaults para respuestas antiguas en cache.
+    fair_value_stale: bool = False
+    # Valor justo / precio comparable (ultimo cierre, divisa/unidad ya
+    # resueltas), tambien fuera de la banda 0,2x-5x: la cabecera re-aplica
+    # la banda con este ratio en vez de fiarse de un lado heredado.
+    fair_value_ratio: float | None = None
+    fair_value_currency: str | None = None
     valuation_side: Literal["infravalorada", "sobrevalorada"] | None
     valuation_rank: WatchlistValuationRankOut | None = None
     currency: str | None

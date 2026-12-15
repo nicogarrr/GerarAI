@@ -6,15 +6,29 @@ import { isUnofficialSource } from '@/lib/research/source-quality';
 import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { InfoTip } from '@/components/ui/info-tip';
-import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, safetyMargin, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, boundedSafetyMargin, reverseBaseRateMissing, healthMissingLabel, piotroskiSignalText, valuationSummaryText, type HealthEvidence, type ValuationSummary } from '@/lib/research/valuation-summary';
 import { isValidCurrencyCode, type Formatters } from '@/lib/format';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { intlLocale } from '@/lib/i18n/locale';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
 import { ABSENCE_TOKEN } from '@/lib/absence';
+import { fairValueReading } from '@/lib/watchlist/list-overview';
 
-export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number };
+/** Valor justo ya resuelto por la superficie que pinta la fila (monitor de
+ *  watchlist): la tarjeta lo usa tal cual en vez de re-pedir otra lectura
+ *  que puede diferir en cifra, caducidad o procedencia de la fila/cabecera. */
+export type SummaryFairValue = {
+  value: number | null;
+  publishable: boolean;
+  stale?: boolean;
+  currency: string | null;
+  label: string;
+  asOf: string | null;
+  reason: string | null;
+  source?: 'tesis' | 'motor' | 'motor_orientativo' | null;
+};
+export type SummaryQuote = { symbol: string; price: number | null; currency: string | null; quantity?: number; fairValue?: SummaryFairValue };
 
 /** Posiciones cerradas/residuales (0 acciones, p. ej. BABA) no ocupan
  *  tarjeta de valoración en Cartera: su valor justo vive en su ficha.
@@ -80,8 +94,24 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   const { formatMarketDate, formatPercent, formatPrice } = useFormat();
   // Hueco discreto, nunca «No evaluable» en grande: el porqué va tras la (i).
   const na = '—';
-  const fair = item.fair_value;
-  const margin = safetyMargin(quote.price, quote.currency, fair);
+  const fair = quote.fairValue
+    ? { ...item.fair_value, value: quote.fairValue.value, publishable: quote.fairValue.publishable, stale: quote.fairValue.stale === true, currency: quote.fairValue.currency, label: quote.fairValue.label, as_of: quote.fairValue.asOf, reason: quote.fairValue.reason }
+    : item.fair_value;
+  // Misma lectura que la fila de watchlist (fairValueReading): caducado,
+  // orientativo, fuera de banda o ratio <=0,5x = sin margen. Antes la
+  // tarjeta pintaba «≤ -100 %» donde la fila enseñaba el múltiplo, y un
+  // margen vigente donde la fila/cabecera ya lo daban por caducado.
+  const margin = fairValueReading({
+    fair_value: fair.value,
+    fair_value_publishable: fair.publishable,
+    fair_value_source: quote.fairValue?.source ?? null,
+    fair_value_label: fair.label,
+    valuation_side: null,
+    currency: fair.currency,
+    fair_value_as_of: fair.as_of,
+    fair_value_reason: fair.reason,
+    fair_value_stale: fair.stale,
+  }, quote.price, quote.currency).margin;
   const health = item.health;
   const p = health.piotroski;
   const z = health.altman;
@@ -214,7 +244,9 @@ type GridState = {
 export default function ValuationSummaryGrid({ quotes: allQuotes }: { quotes: SummaryQuote[] }) {
   const t = useT();
   const quotes = openQuotes(allQuotes);
-  const symbols = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort().slice(0, 60);
+  // Sin corte a 60: truncar dejaba tarjetas fuera sin declararlo mientras
+  // las filas sí estaban. Los lotes de 6 con concurrencia 2 ya acotan.
+  const symbols = [...new Set(quotes.map(q => q.symbol.toUpperCase()))].sort();
   const key = symbols.join(',');
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<GridState | null>(null);

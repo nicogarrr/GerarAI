@@ -22,6 +22,17 @@ export type ValuationMonitorLike = {
     currency?: string | null;
     fair_value_as_of?: string | null;
     fair_value_reason?: string | null;
+    /** Último cierre propio con el que el backend calculó valuation_side.
+        La cabecera lo usa para aplicar la MISMA banda 0,2x-5x que la fila:
+        sin él, un extremo con lado heredado contaba como sobre/infravalorado
+        mientras su fila decía «fuera de banda, sin margen». */
+    last_close?: number | null;
+    /** Valor justo caducado (misma puerta que la tarjeta: sin margen actual
+        ni juicio sobre/infra, aunque la cifra siga visible con su fecha). */
+    fair_value_stale?: boolean | null;
+    /** Valor justo / precio comparable ya calculado por el backend, si lo
+        trae: manda sobre last_close porque ya resolvió divisa/unidad. */
+    fair_value_ratio?: number | null;
 } | null | undefined;
 
 /**
@@ -74,6 +85,8 @@ export type FairValueReading = {
         enseña como orientación con aviso, nunca con margen ni ordenando
         el ranking decisorio (margen null la manda al final). */
     extreme: boolean;
+    /** Cifra caducada: visible con fecha, sin margen ni juicio decisorio. */
+    stale: boolean;
     source: 'tesis' | 'motor' | 'motor_orientativo' | null;
     label: string | null;
     asOf: string | null;
@@ -90,7 +103,7 @@ export function fairValueReading(
         ? monitor.fair_value : null;
     if (!monitor || value === null) {
         return {
-            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false,
+            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false, stale: monitor?.fair_value_stale === true,
             source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
             asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
         };
@@ -106,10 +119,11 @@ export function fairValueReading(
         // No publicable = sin margen decisorio (misma regla que
         // safetyMargin en Investigación); la cifra orientativa se queda
         // etiquetada, el porcentaje derivado no.
-        margin: monitor.fair_value_publishable ? comparableMargin : null,
+        margin: monitor.fair_value_publishable && monitor.fair_value_stale !== true ? comparableMargin : null,
         ratio,
         sanity: ratio === null ? 'unknown' : extreme ? 'extreme' : ratio >= 2 || ratio <= 0.5 ? 'review' : 'ok',
         extreme,
+        stale: monitor.fair_value_stale === true,
         source: monitor.fair_value_source,
         label: monitor.fair_value_label,
         asOf: monitor.fair_value_as_of ?? null,
@@ -129,12 +143,18 @@ export type ValuationBreakdown = {
     /** Valor justo publicable sin lado comparable (p. ej. sin precio): hay
         cifra en la fila, pero no entra en sobre/infravalorados. */
     valuedNoSide: number;
+    /** Subconjunto de valuedNoSide/indicative fuera de la banda 0,2x-5x. */
+    extreme: number;
+    /** Subconjunto con cifra caducada: sin juicio sobre/infra. */
+    stale: number;
     /** Sin valor justo: se declara, no se reparte. */
     unrated: number;
     /** Con cifra de valor justo en la fila (publicable u orientativa):
         numerador de la cobertura que la página declara una sola vez. */
     covered: number;
-    /** Procedencia de los valorados: tesis publicada frente a motor. */
+    /** Procedencia de TODOS los cubiertos (covered): tesis frente a motor.
+        Antes solo contaba sobre/infravalorados y la nota de procedencia no
+        cuadraba con la cobertura declarada encima. */
     byThesis: number;
     byEngine: number;
     /** Etiquetas de procedencia presentes entre los valorados (OFICIAL/INFERIDO…). */
@@ -146,8 +166,8 @@ export type ValuationBreakdown = {
 };
 
 /**
- * Conteos sobre/infravalorados SOLO con valor justo publicable y lado
- * declarado por el backend. El orientativo (cifra real del motor, no
+ * Conteos sobre/infravalorados SOLO con valor justo publicable, vigente,
+ * dentro de la banda 0,2x-5x y lado declarado por el backend. El orientativo (cifra real del motor, no
  * publicable) va en su propio segmento inferido: ni se mezcla con el
  * publicable ni se declara «sin valoración» teniendo cifra en la fila.
  */
@@ -158,6 +178,8 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         undervalued: 0,
         indicative: 0,
         valuedNoSide: 0,
+        extreme: 0,
+        stale: 0,
         unrated: 0,
         covered: 0,
         byThesis: 0,
@@ -167,38 +189,37 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
     };
     const reasonCounts = new Map<string | null, number>();
     for (const monitor of monitors) {
-        const rated = !!monitor
-            && monitor.fair_value_publishable
-            && typeof monitor.fair_value === 'number'
-            && Number.isFinite(monitor.fair_value)
-            && monitor.fair_value > 0
-            && (monitor.valuation_side === 'infravalorada' || monitor.valuation_side === 'sobrevalorada');
-        if (!rated) {
-            // Orientativo con cifra real del motor: no es «sin valoración»,
-            // es valoración inferida y la barra lo declara como tal. Solo
-            // entra en sobre/infravalorados el publicable con lado. El
-            // publicable sin lado comparable también tiene cifra en la fila:
-            // cuenta en la cobertura y en su segmento, nunca como
-            // «sin valoración» (la suma de segmentos debe dar el total).
-            const hasFigure = !!monitor
-                && typeof monitor.fair_value === 'number'
-                && Number.isFinite(monitor.fair_value)
-                && monitor.fair_value > 0;
-            if (hasFigure && monitor && !monitor.fair_value_publishable) breakdown.indicative += 1;
-            else if (hasFigure) breakdown.valuedNoSide += 1;
-            else {
-                breakdown.unrated += 1;
-                const reason = monitor?.fair_value_reason?.trim() || null;
-                reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
-            }
+        // UNA clasificación para cabecera, fila y tarjeta. El ratio del
+        // backend ya resolvió divisa/unidad (last_close crudo en peniques
+        // daría un falso extremo x100 en Londres). Un extremo fuera de
+        // 0,2x-5x o una cifra caducada
+        // nunca cuentan como sobre/infravalorados aunque el backend traiga
+        // un lado heredado: su fila los pinta como orientación sin margen.
+        const reading = fairValueReading(monitor, null, null);
+        const backendRatio = monitor && typeof monitor.fair_value_ratio === 'number'
+            && Number.isFinite(monitor.fair_value_ratio) && monitor.fair_value_ratio > 0
+            ? monitor.fair_value_ratio : null;
+        const extreme = reading.extreme
+            || (backendRatio !== null && (backendRatio < 0.2 * (1 - 1e-9) || backendRatio > 5 * (1 + 1e-9)));
+        if (reading.kind === 'none' || !monitor) {
+            breakdown.unrated += 1;
+            const reason = monitor?.fair_value_reason?.trim() || null;
+            reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
             continue;
         }
-        if (monitor.valuation_side === 'sobrevalorada') breakdown.overvalued += 1;
-        else breakdown.undervalued += 1;
+        if (extreme) breakdown.extreme += 1;
+        if (reading.stale) breakdown.stale += 1;
         if (monitor.fair_value_source === 'tesis') breakdown.byThesis += 1;
         else breakdown.byEngine += 1;
         const label = monitor.fair_value_label?.trim();
         if (label && !breakdown.labels.includes(label)) breakdown.labels.push(label);
+        const decisive = reading.kind === 'publishable' && !reading.stale && !extreme
+            && (monitor.valuation_side === 'infravalorada' || monitor.valuation_side === 'sobrevalorada');
+        if (decisive) {
+            if (monitor.valuation_side === 'sobrevalorada') breakdown.overvalued += 1;
+            else breakdown.undervalued += 1;
+        } else if (reading.kind === 'indicative') breakdown.indicative += 1;
+        else breakdown.valuedNoSide += 1;
     }
     breakdown.covered = breakdown.overvalued + breakdown.undervalued
         + breakdown.indicative + breakdown.valuedNoSide;

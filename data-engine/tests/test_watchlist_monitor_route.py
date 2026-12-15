@@ -24,7 +24,8 @@ ITEM_KEYS = {
     "high_52w", "high_52w_date", "change_1m_pct", "change_1y_pct",
     "last_close", "last_close_date",
     "fair_value", "fair_value_thesis_version", "fair_value_source", "fair_value_label",
-    "fair_value_as_of", "fair_value_publishable", "fair_value_reason", "valuation_side",
+    "fair_value_as_of", "fair_value_publishable", "fair_value_reason",
+    "fair_value_stale", "fair_value_ratio", "fair_value_currency", "valuation_side",
     "valuation_rank",
     "currency", "next_earnings_date", "next_earnings_source", "next_earnings_confirmed",
 }
@@ -81,6 +82,8 @@ def test_monitor_company_without_data_18_keys(monkeypatch) -> None:
     assert item["fair_value_source"] is None
     assert item["fair_value_label"] == "Sin valor justo"
     assert item["fair_value_publishable"] is False
+    assert item["fair_value_stale"] is False
+    assert item["fair_value_ratio"] is None
     assert item["valuation_side"] is None
     assert item["currency"] == "USD"
     assert item["next_earnings_date"] is None

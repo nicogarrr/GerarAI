@@ -465,6 +465,7 @@ def watchlist_monitor(
         fair_value = reading["value"]
         price = float(last_close.close) if last_close is not None else None
         side = None
+        fair_ratio = None
         if fair_value is not None and last_close is not None and fair_value > 0:
             # El valor justo va en la divisa de la empresa y el cierre en la
             # de la cotizacion: Londres guarda peniques (2.650 GBp frente a
@@ -478,13 +479,19 @@ def watchlist_monitor(
                 # valor justo va en libras (precio del modelo en divisa principal).
                 comparable = comparable / Decimal(normalize_currency(company.currency)[1])
                 ratio = value_ratio(fair_value, float(comparable))
+                fair_ratio = ratio
                 # Fuera de la banda de cordura 0,2x-5x (la misma que pinta la
                 # fila) la cifra es orientación, no juicio fiable: sin lado
                 # sobre/infravalorada y sin puesto relativo que la presente
                 # como la más barata/cara. La cifra y su motivo siguen en la
-                # fila con el badge de fuera de banda.
-                if ratio is not None and 0.2 <= ratio <= 5.0:
-                    side = "infravalorada" if float(comparable) < fair_value else "sobrevalorada"
+                # fila con el badge de fuera de banda. Caducada tampoco da
+                # lado ni puesto: la tarjeta ya le negaba el margen actual
+                # y la cabecera la contaba como juicio vigente. El lado solo
+                # existe para valor publicable; el orientativo conserva su
+                # puesto relativo etiquetado como inferido en la fila.
+                if ratio is not None and 0.2 <= ratio <= 5.0 and not reading.get("stale"):
+                    if reading["publishable"]:
+                        side = "infravalorada" if float(comparable) < fair_value else "sobrevalorada"
                     target_ratios[ticker] = ratio
                 else:
                     target_ratios[ticker] = None
@@ -508,6 +515,9 @@ def watchlist_monitor(
             # Por que no hay cifra (p. ej. «faltan revenue, shares_diluted, fcf»);
             # None cuando hay valor justo.
             "fair_value_reason": reading.get("reason"),
+            "fair_value_stale": bool(reading.get("stale")),
+            "fair_value_ratio": fair_ratio,
+            "fair_value_currency": reading.get("currency"),
             "valuation_side": side,
             "valuation_rank": None,
             "currency": company.currency,

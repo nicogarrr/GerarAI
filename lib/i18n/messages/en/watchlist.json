@@ -27,7 +27,7 @@
     "fairValue": {
       "byThesis": "{count} with a published thesis",
       "byEngine": "{count} from the valuation engine",
-      "summary": "Fair-value rank against {peers} valued companies: {cheap} in the cheapest 20% · {dear} in the most expensive 20%",
+      "summary": "Fair-value rank for {ranked} of {total} on your list, against {peers} valued companies: {cheap} in the cheapest 20% · {dear} in the most expensive 20%",
       "rankQ1": "In the cheapest 20%",
       "rankQ2": "In the cheapest 20–40%",
       "rankQ3": "Middle rank by value",
@@ -41,7 +41,8 @@
       "fromEngine": "valuation engine",
       "none": "No fair value: no published thesis and no engine valuation with enough data.",
       "extreme": "outside the 0.2x–5x band: guidance only, no margin",
-      "review": "Check: {ratio}× the price"
+      "review": "Check: {ratio}× the price",
+      "stale": "stale fair value · no current margin"
     },
     "earningsUnavailable": "Earnings calendar unavailable right now.",
     "earningsPartial": "Earnings calendar incomplete: some dates may be missing.",
@@ -122,7 +123,7 @@
       "unratedLast": "those without valuation come last",
       "valuedNoSide": "{count} with fair value but no over/under call (no comparable price or outside the band)",
       "barLabel": "Overvalued: {over}. Undervalued: {under}. With inferred indicative value: {indicative}. With fair value but no over/under call: {valuedNoSide}. Without valuation: {unrated}.",
-      "sourceNote": "Over/undervalued only with publishable fair value inside the 0.2x–5x sanity band ({labels}): {source}. The sky segment is inferred indicative value or fair value with no over/under call (outside the band it is guidance only, no margin); grey means no valuation.",
+      "sourceNote": "Over/undervalued only with publishable, current fair value inside the 0.2x–5x sanity band. Source of the {covered} with a figure ({labels}): {source}. The sky segment is inferred indicative value or fair value with no over/under call (outside the band or stale it is guidance only, no margin); grey means no valuation.",
       "high52": "52-wk high",
       "high52Title": "52-week high: {price} ({sessions} closes in our own series)",
       "earningsToday": "Earnings today",
@@ -134,7 +135,10 @@
       "indicative": "{count} with indicative value (inferred)",
       "unratedWhy": "No fair value: {reasons}",
       "unratedNoReason": "no reason declared by the server",
-      "unratedMore": "{count} with other reasons"
+      "unratedMore": "{count} with other reasons",
+      "unavailable": "Valuation unavailable right now: the monitor couldn't be read. Your list is still there; try again in a moment.",
+      "stale": "Showing the last valuation read: the refresh failed and these figures may be out of date.",
+      "partial": "Partial read: {count} companies with no monitor response don't count as unvalued."
     },
     "optionsOf": "Options for {symbol}",
     "options": "Options",
@@ -144,7 +148,8 @@
     },
     "range52wShortSessions": "52-week coverage could not be verified ({sessions} stored closes).",
     "thesisCoverageTotal": " · {total} on the watchlist",
-    "sessionAge": "{days} d ago"
+    "sessionAge": "{days} d ago",
+    "staleList": "Your list couldn't be refreshed: you're seeing the last version read."
   },
   "dca": {
     "engine": {

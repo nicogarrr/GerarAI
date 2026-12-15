@@ -18,12 +18,21 @@ import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
 import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { chunkSymbols, LastGoodStore } from '@/lib/watchlist/monitor-read';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
 // vía researchIdentityHeaders usando el usuario autenticado).
 async function getUserId(): Promise<string> {
     return (await requireAuthenticatedUser()).id;
 }
+
+// Última lectura buena (10 min) para que un fallo transitorio al refrescar
+// no borre la lista ni deje la valoración en 0/total: se sirve declarada
+// como anterior (stale), nunca como vigente. La lista es por usuario; el
+// monitor es dato de empresa (mismo para todos) y va por símbolo.
+type WatchlistStateItems = { symbol: string; addedAt: Date; analysis?: TrackedAnalysisStatus | null }[];
+const stateLastGood = new LastGoodStore<WatchlistStateItems>(50);
+const monitorLastGood = new LastGoodStore<WatchlistMonitorItem>(500);
 
 /** Resultado de una mutación de watchlist (serializable a cliente). */
 export interface WatchlistMutationResult {
@@ -47,26 +56,32 @@ type WatchlistEntry = components['schemas']['WatchlistItemOut'];
 // Obtener watchlist del usuario actual desde el backend research (/api/watchlist).
 // `unavailable` distingue un fallo del backend de una watchlist realmente vacía (F386).
 export async function getWatchlistState(): Promise<{
-    items: { symbol: string; addedAt: Date; analysis?: TrackedAnalysisStatus | null }[];
+    items: WatchlistStateItems;
     unavailable: boolean;
+    /** true = items es la última lectura buena, no una lectura vigente. */
+    stale: boolean;
 }> {
+    let userId: string | null = null;
     try {
-        await getUserId();
+        userId = await getUserId();
         // Membership is transactional user state. Process-local TTL cannot be
         // invalidated across Vercel instances after add/remove elsewhere.
+        // Por eso NO se cachea para servir en caliente: solo se rescata
+        // ante un fallo, declarado stale, en vez de borrar la lista.
         const items = await researchRequest<WatchlistEntry[]>('/api/watchlist');
-        if (!Array.isArray(items)) return { items: [], unavailable: true };
-        return {
-            items: items.map((item) => ({
-                symbol: item.symbol,
-                analysis: item.analysis,
-                addedAt: item.created_at ? new Date(item.created_at) : new Date()
-            })),
-            unavailable: false,
-        };
+        if (!Array.isArray(items)) throw new Error('watchlist state malformed');
+        const mapped = items.map((item) => ({
+            symbol: item.symbol,
+            analysis: item.analysis,
+            addedAt: item.created_at ? new Date(item.created_at) : new Date()
+        }));
+        stateLastGood.set(userId, mapped);
+        return { items: mapped, unavailable: false, stale: false };
     } catch (error) {
         console.error('getWatchlist error:', error);
-        return { items: [], unavailable: true };
+        const last = userId ? stateLastGood.get(userId) : null;
+        if (last) return { items: last, unavailable: true, stale: true };
+        return { items: [], unavailable: true, stale: false };
     }
 }
 
@@ -108,6 +123,7 @@ export async function addToWatchlist(symbol: string, company?: string): Promise<
             })
         });
         requestCache.invalidate(`watchlist:${userId}`);
+        stateLastGood.delete(userId);
         revalidatePath('/watchlist');
         revalidatePath(`/research/${encodeURIComponent(symbol.toUpperCase())}`);
         return { success: true };
@@ -147,6 +163,7 @@ export async function removeFromWatchlist(symbol: string): Promise<WatchlistMuta
             if (!(error instanceof AppError && error.statusCode === 404)) throw error;
         }
         requestCache.invalidate(`watchlist:${userId}`);
+        stateLastGood.delete(userId);
         revalidatePath('/watchlist');
         revalidatePath(`/research/${encodeURIComponent(symbol.toUpperCase())}`);
         return { success: true };
@@ -468,24 +485,67 @@ export type WatchlistMonitorItem = components['schemas']['WatchlistMonitorItemOu
 
 export async function getWatchlistMonitor(
     symbols: string[],
-): Promise<{ items: Record<string, WatchlistMonitorItem>; earningsStatus: string }> {
-    const wanted = symbols.map((s) => s.trim().toUpperCase()).filter(Boolean);
-    if (wanted.length === 0) return { items: {}, earningsStatus: 'skipped' };
-    try {
-        const data = await researchRequest<{
-            items: Record<string, WatchlistMonitorItem>;
-            earnings_status: string;
-        }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(wanted.join(','))}`, {
-            // Celdas por streaming: tope propio y sin reintento tras timeout
-            // (ver WATCHLIST_MONITOR_TIMEOUT_MS); un monitor lento resuelve
-            // a «unavailable»/N/D, no a ~24 s de celdas cargando.
-            timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
-            retryOnTimeout: false,
-        });
-        return { items: data?.items ?? {}, earningsStatus: data?.earnings_status ?? 'unavailable' };
-    } catch {
-        return { items: {}, earningsStatus: 'unavailable' };
+): Promise<{
+    items: Record<string, WatchlistMonitorItem>;
+    earningsStatus: string;
+    /** true = alguna lectura falló: los huecos NO son «sin valoración». */
+    unavailable: boolean;
+    /** true = parte de items es la última lectura buena, declarada anterior. */
+    stale: boolean;
+    /** Pedidos que el monitor no devolvió ni como último bueno. */
+    missing: string[];
+}> {
+    // Troceado a 60 (tope del backend): pedir más dejaba fuera el resto y
+    // la cabecera lo contaba como sin valoración. Una sola fuente para
+    // cabecera, filas, puesto y tarjetas: esta lectura fusionada.
+    const chunks = chunkSymbols(symbols);
+    if (chunks.length === 0) return { items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, missing: [] };
+    const results = await Promise.all(chunks.map(async (chunk) => {
+        try {
+            const data = await researchRequest<{
+                items: Record<string, WatchlistMonitorItem>;
+                earnings_status: string;
+            }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(chunk.join(','))}`, {
+                // Celdas por streaming: tope propio y sin reintento tras timeout
+                // (ver WATCHLIST_MONITOR_TIMEOUT_MS); un monitor lento resuelve
+                // a «unavailable»/N/D, no a ~24 s de celdas cargando.
+                timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
+                retryOnTimeout: false,
+            });
+            if (!data || typeof data.items !== 'object' || data.items === null || Array.isArray(data.items)) {
+                throw new Error('watchlist monitor malformed');
+            }
+            return { chunk, items: data.items, earningsStatus: data.earnings_status ?? 'unavailable', failed: false };
+        } catch {
+            return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true };
+        }
+    }));
+    const items: Record<string, WatchlistMonitorItem> = {};
+    let unavailable = false;
+    let stale = false;
+    for (const result of results) {
+        if (result.failed) {
+            unavailable = true;
+            // Rescate declarado: último bueno por símbolo antes que un
+            // 0/total que parece que la lista perdió su valoración.
+            for (const symbol of result.chunk) {
+                const last = monitorLastGood.get(symbol);
+                if (last) { items[symbol] = last; stale = true; }
+            }
+            continue;
+        }
+        for (const [symbol, item] of Object.entries(result.items)) {
+            const key = symbol.trim().toUpperCase();
+            items[key] = item;
+            monitorLastGood.set(key, item);
+        }
     }
+    const wanted = chunks.flat();
+    const missing = wanted.filter((symbol) => !(symbol in items));
+    const earningsStatus = results.every((r) => r.failed)
+        ? 'unavailable'
+        : results.some((r) => r.failed) ? 'partial' : results[0].earningsStatus;
+    return { items, earningsStatus, unavailable, stale, missing };
 }
 
 // Pre/post-mercado (Yahoo via backend propio, cache 60s por ticker).

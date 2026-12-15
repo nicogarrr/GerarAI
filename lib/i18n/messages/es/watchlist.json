@@ -27,7 +27,7 @@
     "fairValue": {
       "byThesis": "{count} con tesis publicada",
       "byEngine": "{count} con el motor de valoración",
-      "summary": "Puesto por valor justo frente a {peers} empresas valoradas: {cheap} entre el 20 % más barato · {dear} entre el 20 % más caro",
+      "summary": "Puesto por valor justo en {ranked} de {total} de tu lista, frente a {peers} empresas valoradas: {cheap} entre el 20 % más barato · {dear} entre el 20 % más caro",
       "rankQ1": "Entre el 20 % más barato",
       "rankQ2": "Entre el 20–40 % más barato",
       "rankQ3": "Puesto medio por valor",
@@ -41,7 +41,8 @@
       "fromEngine": "motor de valoración",
       "none": "Sin valor justo: ni tesis publicada ni valoración del motor con datos suficientes.",
       "extreme": "fuera de banda 0,2x–5x: orientación, sin margen",
-      "review": "Revisar: {ratio}× el precio"
+      "review": "Revisar: {ratio}× el precio",
+      "stale": "valor justo caducado · sin margen actual"
     },
     "earningsUnavailable": "Calendario de resultados no disponible ahora mismo.",
     "earningsPartial": "Calendario de resultados incompleto: puede faltar alguna fecha.",
@@ -122,7 +123,7 @@
       "unratedLast": "las sin valoración van al final",
       "valuedNoSide": "{count} con valor justo sin juicio sobre/infra (sin precio comparable o fuera de banda)",
       "barLabel": "Sobrevalorados: {over}. Infravalorados: {under}. Con valor orientativo inferido: {indicative}. Con valor justo sin juicio sobre/infra: {valuedNoSide}. Sin valoración: {unrated}.",
-      "sourceNote": "Sobre/infravalorados solo con valor justo publicable dentro de la banda de cordura 0,2x–5x ({labels}): {source}. El segmento celeste es valor orientativo inferido o sin juicio sobre/infra (fuera de banda va como orientación, sin margen); el gris, sin valoración.",
+      "sourceNote": "Sobre/infravalorados solo con valor justo publicable, vigente y dentro de la banda de cordura 0,2x–5x. Procedencia de los {covered} con cifra ({labels}): {source}. El segmento celeste es valor orientativo inferido o sin juicio sobre/infra (fuera de banda o caducado va como orientación, sin margen); el gris, sin valoración.",
       "high52": "Máximo 52 sem",
       "high52Title": "Máximo de 52 semanas: {price} ({sessions} cierres en la serie propia)",
       "earningsToday": "Resultados hoy",
@@ -134,7 +135,10 @@
       "indicative": "{count} con valor orientativo (inferido)",
       "unratedWhy": "Sin valor justo: {reasons}",
       "unratedNoReason": "sin motivo declarado por el servidor",
-      "unratedMore": "{count} con otros motivos"
+      "unratedMore": "{count} con otros motivos",
+      "unavailable": "Valoración no disponible ahora mismo: no se pudo leer el monitor. Tu lista sigue ahí; inténtalo de nuevo en un momento.",
+      "stale": "Mostrando la última valoración leída: la actualización falló y estas cifras pueden estar desfasadas.",
+      "partial": "Lectura parcial: {count} valores sin respuesta del monitor no cuentan como sin valoración."
     },
     "optionsOf": "Opciones de {symbol}",
     "options": "Opciones",
@@ -144,7 +148,8 @@
     },
     "range52wShortSessions": "No se pudo verificar la cobertura de 52 semanas ({sessions} cierres guardados).",
     "thesisCoverageTotal": " · {total} en la watchlist",
-    "sessionAge": "hace {days} d"
+    "sessionAge": "hace {days} d",
+    "staleList": "No se pudo actualizar tu lista: estás viendo la última versión leída."
   },
   "dca": {
     "engine": {

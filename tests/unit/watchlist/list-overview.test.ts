@@ -29,10 +29,13 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             undervalued: 2,
             indicative: 1,
             valuedNoSide: 1,
+            extreme: 0,
+            stale: 0,
             unrated: 2,
             covered: 5,
+            // Procedencia de TODOS los cubiertos: suma = covered.
             byThesis: 1,
-            byEngine: 2,
+            byEngine: 4,
             labels: ['OFICIAL', 'INFERIDO'],
             unratedReasons: [{ reason: null, count: 2 }],
         });
@@ -40,7 +43,7 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
 
     it('lista vacía: todo a cero, sin etiquetas inventadas', () => {
         expect(valuationBreakdown([])).toEqual({
-            total: 0, overvalued: 0, undervalued: 0, indicative: 0, valuedNoSide: 0, unrated: 0, covered: 0, byThesis: 0, byEngine: 0, labels: [], unratedReasons: [],
+            total: 0, overvalued: 0, undervalued: 0, indicative: 0, valuedNoSide: 0, extreme: 0, stale: 0, unrated: 0, covered: 0, byThesis: 0, byEngine: 0, labels: [], unratedReasons: [],
         });
     });
 
@@ -177,5 +180,36 @@ describe('valuationBreakdown motivos sin valoración', () => {
             { reason: null, count: 1 },
         ]);
         expect(breakdown.unratedReasons.reduce((sum, entry) => sum + entry.count, 0)).toBe(breakdown.unrated);
+    });
+});
+
+describe('valuationBreakdown extremos y caducados (cabecera = fila = tarjeta)', () => {
+    it('fuera de banda o caducado nunca cuenta sobre/infra aunque traiga lado', () => {
+        const breakdown = valuationBreakdown([
+            // Extremo 27x con lado heredado: su fila dice orientación sin margen.
+            { fair_value: 2700, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 27 },
+            { fair_value: 10, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'sobrevalorada', fair_value_ratio: 0.1 },
+            // Caducado publicable con lado: sin juicio vigente.
+            { fair_value: 120, fair_value_publishable: true, fair_value_source: 'tesis', fair_value_label: 'OFICIAL', valuation_side: 'infravalorada', fair_value_ratio: 1.2, fair_value_stale: true },
+            rated('infravalorada'),
+        ]);
+        expect(breakdown.overvalued).toBe(0);
+        expect(breakdown.undervalued).toBe(1);
+        expect(breakdown.valuedNoSide).toBe(3);
+        expect(breakdown.extreme).toBe(2);
+        expect(breakdown.stale).toBe(1);
+        expect(breakdown.covered).toBe(4);
+        expect(breakdown.byThesis + breakdown.byEngine).toBe(breakdown.covered);
+        expect(breakdown.covered + breakdown.unrated).toBe(breakdown.total);
+    });
+
+    it('fairValueReading caducado: cifra visible, sin margen', () => {
+        const r = fairValueReading(
+            { fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor', fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', currency: 'USD', fair_value_stale: true },
+            100, 'USD',
+        );
+        expect(r.value).toBe(125);
+        expect(r.stale).toBe(true);
+        expect(r.margin).toBeNull();
     });
 });
