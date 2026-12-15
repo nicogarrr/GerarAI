@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-    coerceInvalidationRules, describeInvalidationRule, formatThresholdEs, invalidationMetricLabel, invalidationRuleViews, isPercentMetric, parseThreshold,
+    coerceInvalidationRules, describeInvalidationRule, formatThresholdEs, invalidationMetricLabel, invalidationMetrics, invalidationRuleViews, isPercentMetric, parseThreshold,
 } from '@/lib/research/thesis-invalidation-rules';
 
 describe('parseThreshold', () => {
@@ -25,6 +25,11 @@ describe('metric helpers', () => {
         expect(invalidationMetricLabel('margen_seguridad_pct')).toBe('margen de seguridad');
         expect(invalidationMetricLabel('metrica: roic ')).toBe('roic');
         expect(invalidationMetricLabel('otra')).toBe('otra');
+    });
+    it('la ayuda ES distingue el último cierre y el umbral estricto del margen', () => {
+        const margin = invalidationMetrics('es').find(({ value }) => value === 'margen_seguridad_pct');
+        expect(margin?.hint).toContain('último cierre válido');
+        expect(margin?.hint).toContain('supera en más del 10 % el valor esperado');
     });
     it('formatThresholdEs', () => {
         expect(formatThresholdEs(-10, true)).toBe('-10,00 %');
