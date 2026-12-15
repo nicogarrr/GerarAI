@@ -401,6 +401,7 @@
     "auctionsInvestmentRate": "Investment rate: {rate}",
     "auctionsDiscountMargin": "High discount margin: {rate}",
     "auctionsRealYield": "High real yield: {rate}",
-    "auctionsHighYield": "High yield: {rate}"
+    "auctionsHighYield": "High yield: {rate}",
+    "countsLine": "{shown} events on this page of {total} in total · {ok} of {sources} sources with data"
   }
 }
