@@ -1,9 +1,10 @@
 /**
- * La página /precios se queda creada pero apagada hasta que el dueño active
- * la parte comercial (pago, términos y SLA). Sin `PRICING_PAGE_ENABLED=1`
- * responde 404, no aparece en la navegación pública ni en el sitemap; el
- * formulario de lista de espera sigue existiendo en el código para cuando se
- * encienda.
+ * /precios existe siempre y dice la verdad de cada momento: sin
+ * `PRICING_PAGE_ENABLED=1` es la página de beta gratuita (sin planes ni
+ * cifras, porque el precio sigue siendo decisión del dueño) y con el flag
+ * encendido muestra los planes previstos y el formulario de lista de
+ * espera. Antes respondía 404 vacío pese a estar permitida en robots.txt
+ * y anunciada como «Free beta» en agent-tools (retest 2026-12-15).
  *
  * No es `NEXT_PUBLIC_*`: la decisión se lee en el servidor (layout, sitemap y
  * page). Un cliente no debe decidir si la página existe.
