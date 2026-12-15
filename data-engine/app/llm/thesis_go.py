@@ -5,9 +5,17 @@ es síncrona en la API y en worker-thesis; inyectar env solo en el worker NO
 basta — la factoría resuelve en ambos porque vive en el código de la
 narrativa):
 
-- ``thesis_go_enabled`` falso (defecto): devuelve el provider GLOBAL de
-  siempre; comportamiento previo intacto, ni chat ni otros consumidores
-  estructurados se tocan.
+- ``thesis_go_enabled`` falso (defecto): primario GLOBAL OpenCode Go
+  (``deepseek-v4.1-flash``, orden 2026-12-16) con la misma cadena de
+  respaldo secuencial que fondo/chat: OpenCode free y despues Gemini
+  solo con plan gratuito confirmado. Antes la narrativa era el unico
+  frente sin respaldo: con la cuota Go agotada se omitia aunque los
+  respaldos gratuitos respondieran. El respaldo nunca corre en carrera
+  ni se presenta como Go: ``response.provider``/``model`` y
+  ``fallback_trail`` dicen quien respondio, y si toda la cadena falla
+  la narrativa se omite (fail-closed, sin respuesta fingida). Los
+  presupuestos de los respaldos son de tesis (16.000 tokens de salida),
+  no los cortos del chat, para no truncar la narrativa extensa.
 - Enabled + config válida: OpenCode Go dedicado con endpoint, key y modelo
   PROPIOS (``THESIS_GO_*``), sin fallback y sin overrides de rutas: el
   adaptador hereda el strip de ``response_format`` (fix #2181) y los
@@ -51,6 +59,23 @@ THESIS_GO_LEGACY_ENDPOINT = "https://opencode.ai/zen/go/v1"
 THESIS_GO_ALLOWED_MODELS = frozenset({"deepseek-v4.1-flash"})
 
 
+def _global_thesis_chain(
+    settings: Settings, client: httpx.AsyncClient | None
+) -> LLMProvider:
+    """Go primario + respaldo secuencial free/Gemini con presupuesto de tesis.
+
+    Es la cadena de fondo de plataforma (mismos builders verificados:
+    modelo free aprobado y Gemini solo con plan gratuito confirmado) con
+    el tope de salida de la narrativa extensa, para que el respaldo no
+    la trunque. Sin respaldos disponibles devuelve el primario solo.
+    """
+    from app.llm.chat_provider import create_background_llm_provider
+
+    return create_background_llm_provider(
+        settings, client=client, backup_max_output_tokens=16_000
+    )
+
+
 def create_thesis_narrative_provider(
     settings: Settings | None = None,
     *,
@@ -81,9 +106,11 @@ def create_thesis_narrative_provider(
     if promoted is not None:
         return promoted
     if current_tenant_llm_config() is not None:
+        # Clave propia del tenant: sin respaldos de plataforma, como en
+        # chat/fondo/debate. Su proveedor nunca se mezcla con el de GerarAI.
         return create_llm_provider(settings, client=client)
     if not getattr(settings, "thesis_go_enabled", False):
-        return create_llm_provider(settings, client=client)
+        return _global_thesis_chain(settings, client)
 
     base_url = (settings.thesis_go_base_url or "").strip().rstrip("/")
     model = (settings.thesis_go_model or "").strip()

@@ -728,13 +728,16 @@ def create_chat_llm_provider(settings: Settings | None = None, *, client: httpx.
     )
 
 
-def create_background_llm_provider(settings: Settings | None = None, *, client: httpx.AsyncClient | None = None) -> LLMProvider:
+def create_background_llm_provider(settings: Settings | None = None, *, client: httpx.AsyncClient | None = None, backup_max_output_tokens: int | None = None) -> LLMProvider:
     """Proveedor para trabajos en segundo plano: primario con reintento
     transitorio y la cadena de plataforma OpenCode free/Gemini en secuencia.
 
     Reutiliza las mismas claves y flags verificados del chat. Un respaldo mal
     configurado se salta con un aviso en el log en vez de romper el trabajo:
     el primario solo ya es el comportamiento anterior.
+    ``backup_max_output_tokens`` sube el tope de salida (y el plazo) de los
+    respaldos para trabajos largos (narrativa de tesis, expertos: 16.000),
+    que con los topes de fondo se truncarian al caer al respaldo.
     """
     settings = settings or get_settings()
     if settings.gemini_only:
@@ -762,16 +765,23 @@ def create_background_llm_provider(settings: Settings | None = None, *, client: 
     # ~6k tokens de entrada y hasta 3.000 de salida; con los 12-18 s del chat
     # los respaldos gratuitos caian en read timeout y el job de principios
     # moria como «La extracción tardó demasiado» (prod, 18 oct 2026).
+    large = backup_max_output_tokens is not None and backup_max_output_tokens > 8000
     try:
         backup = _opencode_free_backup(
-            settings, client, timeout_seconds=60, total_timeout_seconds=75,
+            settings, client,
+            timeout_seconds=90 if large else 60,
+            total_timeout_seconds=110 if large else 75,
+            max_output_tokens=backup_max_output_tokens or 4000,
         )
     except ValueError:
         logger.warning("background LLM fallback: OpenCode free mal configurado; se omite el respaldo")
         backup = None
     try:
         backup2 = _gemini_backup(
-            settings, client, timeout_seconds=90, total_timeout_seconds=110,
+            settings, client,
+            timeout_seconds=120 if large else 90,
+            total_timeout_seconds=140 if large else 110,
+            max_output_tokens=backup_max_output_tokens or 8000,
         )
     except ValueError:
         logger.warning("background LLM fallback: Gemini mal configurado; se omite el respaldo")

@@ -1,7 +1,11 @@
 """Puente del equipo de expertos con la app: LLM real, presupuesto y contexto.
 
-Solo se usa con ``EXPERT_TEAM_ENABLED`` encendido. El LLM es el proveedor
-único de la app (``create_llm_provider``); cada llamada pasa el control de
+Solo se usa con ``EXPERT_TEAM_ENABLED`` encendido. El LLM es la cadena de
+plataforma (OpenCode Go ``deepseek-v4.1-flash`` primario; respaldo
+secuencial OpenCode free y Gemini solo con plan gratuito confirmado, con
+presupuesto de salida de tesis): con la cuota Go agotada el experto degrada
+a un respaldo nombrado en la traza en vez de quedar en ``error``, y si toda
+la cadena falla sigue en ``error`` (sin veredicto fingido). Cada llamada pasa el control de
 salida (idioma/tokens rotos, un reintento) y gasta presupuesto del tenant como
 el debate de tesis: sin saldo no hay llamada y el experto queda en ``error``.
 """
@@ -39,9 +43,9 @@ def provider_reasoner(
 
         llm = provider
         if llm is None:
-            from app.llm.factory import create_llm_provider
+            from app.llm.chat_provider import create_background_llm_provider
 
-            llm = create_llm_provider()
+            llm = create_background_llm_provider(backup_max_output_tokens=16_000)
         budget = BudgetController() if db is not None else None
         hy4_mode = getattr(llm, "name", "") == "hy4-go-zero"
         if budget is not None and db is not None and not budget.can_spend(db, 0 if hy4_mode else SPEND_PER_CALL_EUR):

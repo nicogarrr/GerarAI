@@ -123,8 +123,18 @@ where it pays:
 Provider-level defaults (`OPENCODE_GO_REASONING_EFFORT`,
 `OPENCODE_GO_CHAT_REASONING_EFFORT`) are `low`; a per-request section
 effort always wins over the provider default. Thesis narratives use
-the global Go provider by default; `THESIS_GO_ENABLED=true` only
-separates key/quota accounting and fails closed without its own key.
+the global Go provider by default, with the same sequential backup
+chain as chat/background (OpenCode free, then Gemini only with the
+free plan confirmed) and thesis-sized output budgets (16,000 tokens),
+so an exhausted Go quota degrades the narrative to a named backup
+instead of omitting it; if the whole chain fails the narrative is
+omitted, never faked. The cost guard verifies that chain member by
+member (approved Go model, verified free model, Gemini only with
+`GEMINI_FREE_PLAN_CONFIRMED=true`); the generic cascade stays
+rejected by that guard. `THESIS_GO_ENABLED=true` only
+separates key/quota accounting, has no backup by design and fails
+closed without its own key. Tenant BYOK keys never mix with platform
+backups in any chain.
 
 `OPENCODE_GO_REASONING_EFFORT` is sent as `reasoning_effort` only to the models
 listed in `OPENCODE_GO_REASONING_EFFORT_MODELS` (default includes the Go model
