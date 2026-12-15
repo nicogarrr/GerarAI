@@ -12,6 +12,7 @@ from decimal import Decimal
 from sqlalchemy import desc, func, or_, select
 from sqlalchemy.orm import Session, object_session
 
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import (
     Claim,
@@ -667,7 +668,7 @@ def _esceptico_context(db: Session | None, ticker: str) -> tuple[float | None, d
             if str(mc_fact.unit or "").upper() == "USD":
                 market_cap_usd = float(mc_fact.value)
             elif mc_fact.unit:
-                conv = convert_amount(db, float(mc_fact.value), str(mc_fact.unit), "USD", date.today())
+                conv = convert_amount(db, float(mc_fact.value), str(mc_fact.unit), "USD", local_today())
                 if conv is not None and conv[0] > 0:
                     market_cap_usd = float(conv[0])
         if market_cap_usd is None:
@@ -680,7 +681,7 @@ def _esceptico_context(db: Session | None, ticker: str) -> tuple[float | None, d
                     if sp.currency == "USD":
                         market_cap_usd = raw_cap
                     else:
-                        conv = convert_amount(db, raw_cap, sp.currency, "USD", date.today())
+                        conv = convert_amount(db, raw_cap, sp.currency, "USD", local_today())
                         if conv is not None and conv[0] > 0:
                             market_cap_usd = float(conv[0])
             except Exception:  # noqa: BLE001

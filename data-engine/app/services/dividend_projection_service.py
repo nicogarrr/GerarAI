@@ -60,7 +60,7 @@ from app.services.dividend_records import (
     resolve_cross_provider_events,
     resolve_yahoo_events,
 )
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.tax_irpf_filing import calculate_savings_tax
 
 # Retención en origen verificada (consultado 2026-10-11). Solo entradas
@@ -320,6 +320,7 @@ class DividendProjectionService:
                 quote_currency=position.currency,
                 base_currency=base_currency,
                 as_of=today,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 fx_missing.append(company.ticker)

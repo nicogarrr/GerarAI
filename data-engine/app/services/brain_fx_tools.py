@@ -504,6 +504,9 @@ async def answer_fx_question(db: Session, question: str) -> ChatResponse | None:
             quote_currency=from_currency,
             base_currency=to_currency,
             as_of=asked if (historical and asked is not None) else today,
+            # Historica: el ultimo tipo a esa fecha, declarado. Actual: la
+            # misma ventana fresca que Cartera/Mercados, nunca un tipo viejo.
+            max_age_days=None if historical else MAX_FX_AGE_DAYS,
         )
         if found is None:
             sink = LIVE_FAILURES.get()

@@ -61,7 +61,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import CashBalance, Company, FxConversion, MarketPrice, Position, Transaction
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.position_value import position_base_value
 from app.services.price_units import price_unit_factor
@@ -527,7 +527,8 @@ class PortfolioReconstructionService:
                 qty[company_id] += dqty
                 if not full_accounting:
                     rate_flow = PortfolioFXService.rate_from_table(
-                        fx_table, quote_currency=flow_currency, base_currency=base, as_of=signed[index][0]
+                        fx_table, quote_currency=flow_currency, base_currency=base, as_of=signed[index][0],
+                        max_age_days=MAX_FX_AGE_DAYS,
                     )
                     if rate_flow is None:
                         return Reconstruction(
@@ -545,7 +546,8 @@ class PortfolioReconstructionService:
                     cash_balances[key] += amount
                     if is_external:
                         rate_flow = PortfolioFXService.rate_from_table(
-                            fx_table, quote_currency=event_currency, base_currency=base, as_of=event_day
+                            fx_table, quote_currency=event_currency, base_currency=base, as_of=event_day,
+                            max_age_days=MAX_FX_AGE_DAYS,
                         )
                         if rate_flow is None:
                             return Reconstruction(
@@ -570,7 +572,8 @@ class PortfolioReconstructionService:
                 cid_currency = currency[cid]
                 if cid_currency not in day_rates:
                     day_rates[cid_currency] = PortfolioFXService.rate_from_table(
-                        fx_table, quote_currency=cid_currency, base_currency=base, as_of=day
+                        fx_table, quote_currency=cid_currency, base_currency=base, as_of=day,
+                        max_age_days=MAX_FX_AGE_DAYS,
                     )
                 rate = day_rates[cid_currency]
                 if close is None:
@@ -588,7 +591,8 @@ class PortfolioReconstructionService:
                     cash_currency = cash_currency_by_key[key]
                     if cash_currency not in day_rates:
                         day_rates[cash_currency] = PortfolioFXService.rate_from_table(
-                            fx_table, quote_currency=cash_currency, base_currency=base, as_of=day
+                            fx_table, quote_currency=cash_currency, base_currency=base, as_of=day,
+                            max_age_days=MAX_FX_AGE_DAYS,
                         )
                     rate = day_rates[cash_currency]
                     if balance == 0:
@@ -770,7 +774,8 @@ class PortfolioReconstructionService:
             if current is None:
                 return
             rate = PortfolioFXService.rate_from_table(
-                fx_table, quote_currency=currency, base_currency=base, as_of=day
+                fx_table, quote_currency=currency, base_currency=base, as_of=day,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             totals[key] = None if rate is None else current + amount * rate
 

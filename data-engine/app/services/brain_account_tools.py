@@ -2329,7 +2329,12 @@ def affordability_answer(db: Session, company, question: str) -> ChatResponse | 
         if (normalize_currency(currency)[0] or currency) == price_cur:
             available += amount
             continue
-        found = fx.rate_with_provenance(db, quote_currency=currency, base_currency=price_cur, as_of=local_today())
+        from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS
+
+        found = fx.rate_with_provenance(
+            db, quote_currency=currency, base_currency=price_cur, as_of=local_today(),
+            max_age_days=MAX_FX_AGE_DAYS,
+        )
         if found is None or not found.get("rate"):
             unconverted.append((currency, amount))
             continue
