@@ -77,6 +77,8 @@
     "next": "Next",
     "noData": "no data",
     "noDataTimedOut": "no data: the read took more than 3 s, reload",
+    "slotUnavailable": "This data did not arrive in time.",
+    "slotRetry": "Retry",
     "noDataQuoteTimedOut": "no price: the quote did not arrive in time, reload",
     "closeOn": "Close {date}",
     "priceTimeMadrid": "Madrid time",
