@@ -58,7 +58,7 @@ export default function PortfolioAllocationChart({ chartData, currency }: { char
                         />
                     ))}
                 </Pie>
-                <Tooltip content={<AllocationTooltip currency={currency} f={f} labels={{ value: ti('portfolio.allocationTooltip.value'), weight: ti('portfolio.allocationTooltip.weight'), pnl: ti('portfolio.allocationTooltip.pnl') }} />} />
+                <Tooltip content={<AllocationTooltip currency={currency} f={f} labels={{ value: ti('portfolio.allocationTooltip.value'), weight: ti('portfolio.allocationTooltip.weight'), pnl: ti('portfolio.allocationTooltip.pnl'), cash: ti('portfolio.allocation.cash') }} />} />
             </PieChart>
         </ResponsiveContainer>
     );

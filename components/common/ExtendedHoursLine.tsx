@@ -6,7 +6,7 @@ import { fetchExtendedQuotes } from '@/lib/market/extended-quotes-fetch';
 import { batchedSymbol } from '@/lib/cache/batch-symbols';
 import { requestCache } from '@/lib/cache/requestCache';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
-import { extendedQuoteLabel, type ExtendedQuote } from '@/lib/market/extended-quote';
+import { extendedQuoteLabel, quoteChangeBasis, type ExtendedQuote } from '@/lib/market/extended-quote';
 import { useFormat, useLocale } from '@/lib/i18n/client';
 
 /**
@@ -61,8 +61,12 @@ export default function ExtendedHoursLine({
     if (quote.currency && currency && !sameTargetUnit(quote.currency, currency)) return null;
     const shownCurrency = currency ?? quote.currency ?? null;
     const priceText = shownCurrency ? formatPrice(quote.price, shownCurrency) : formatNumber(quote.price);
+    // El % solo si su base reconcilia (precio, cierre de referencia y
+    // fechas de la misma sesión): un % contra un cierre obsoleto de otra
+    // sesión se leía como movimiento de premercado sin serlo.
     const changeText =
-        typeof quote.change_percent === 'number' && Number.isFinite(quote.change_percent)
+        quoteChangeBasis(quote) !== null
+        && typeof quote.change_percent === 'number' && Number.isFinite(quote.change_percent)
             ? ` (${formatPercent(quote.change_percent, { fromRatio: false, digits: 2, signDisplay: 'always' })})`
             : '';
     return (

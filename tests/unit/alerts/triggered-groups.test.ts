@@ -451,6 +451,14 @@ describe('displaySeverity: dirección manda sobre materialidad', () => {
     expect(displaySeverity(news('UnitedHealth resultados mixtos del trimestre',
       { impactDirection: 'mixed' }))).toBe('high');
   });
+  it('positivo nunca crítica en ninguna familia (filing, tesis, earnings)', () => {
+    for (const [ticker, alertType] of [['NVDA', 'new_filing'], ['BBVA', 'thesis_watch'], ['ITX', 'earnings_release']] as const) {
+      const item = { ...news(`${ticker} supera las previsiones del trimestre`, { impactDirection: 'positive' }), ticker, alert_type: alertType };
+      expect(displaySeverity(item)).toBe('high');
+    }
+    const price = { ...news('Precio sobre el nivel fijado', { impactDirection: 'positive' }), alert_type: 'price_above' };
+    expect(displaySeverity(price)).toBe('critical');
+  });
   it('adversa material con titular y fuente sigue crítica', () => {
     expect(displaySeverity(news('UnitedHealth guidance cut, earnings miss',
       { impactDirection: 'negative' }))).toBe('critical');
