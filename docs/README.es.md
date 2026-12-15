@@ -213,7 +213,7 @@ Ver [docs/PRODUCT_VISION.md](PRODUCT_VISION.md) y la propia app en
 
 ## Producción
 
-- **Camino de despliegue**: la VM Oracle de Nicolás. Los usuarios abren Next.js en `https://gerarai.duckdns.org`. El backend va en `docker-compose.prod.yml` (Caddy + PostgreSQL + Redis + Qdrant + Garage + backend + workers + scheduler). Alta de la VM: [oracle-setup.md](oracle-setup.md). Despliegue, migraciones y copias: [deployment.md](deployment.md). El frontend de esa VM: [frontend-oracle.md](frontend-oracle.md).
+- **Camino de despliegue**: la VM Oracle de Nicolás. Los usuarios abren Next.js en `https://gerarai.es`. El backend va en `docker-compose.prod.yml` (Caddy + PostgreSQL + Redis + Qdrant + Garage + backend + workers + scheduler). Alta de la VM: [oracle-setup.md](oracle-setup.md). Despliegue, migraciones y copias: [deployment.md](deployment.md). El frontend de esa VM: [frontend-oracle.md](frontend-oracle.md).
 - **Autoarranque local (Windows)**: `arrancar_gerarai.bat` para uso personal en el PC. No es producción.
 - **Render**: `render.yaml` es experimental y no es un destino de producción.
 - En la imagen de producción las migraciones son `python -m alembic` (la imagen no trae `uv`). El seed solo instala taxonomía pública, nunca tu cartera.
