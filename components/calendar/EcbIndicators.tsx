@@ -7,6 +7,7 @@ type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
 
 const NAME: Record<EcbIndicator['id'], TranslationKey> = {
+    tipo_bce_dfr: 'calendar.macro.ecbDfr',
     tipo_bce_mro: 'calendar.macro.ecbMro',
     euribor_3m: 'calendar.macro.ecbEuribor',
     bono_aaa_10a: 'calendar.macro.ecbYield',
