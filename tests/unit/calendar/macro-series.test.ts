@@ -70,6 +70,38 @@ describe('dedupeMacroSeries', () => {
     });
 });
 
+describe('dedupeMacroSeries: identidades y periodos borde', () => {
+    it('una copia con valor NaN no desplaza a la cifra buena', () => {
+        const rows = dedupeMacroSeries([serie(), serie({ valor: Number.NaN, periodo: '2026-11' })]);
+        expect(rows).toHaveLength(1);
+        expect(rows[0]?.valor).toBe(10.3);
+    });
+
+    it('el periodo trimestral no gana al mensual posterior por orden alfabético', () => {
+        const rows = dedupeMacroSeries([
+            serie({ valor: 1, periodo: '2026-Q3' }),
+            serie({ valor: 2, periodo: '2026-10' }),
+        ]);
+        expect(rows[0]?.valor).toBe(2);
+    });
+
+    it('sin nombre ni id, cada fila conserva la suya', () => {
+        const rows = dedupeMacroSeries([
+            serie({ id: '', nombre: '', valor: 1 }),
+            serie({ id: '', nombre: '', valor: 2 }),
+        ]);
+        expect(rows).toHaveLength(2);
+    });
+
+    it('sin identidad no colapsa: dos filas sin CUSIP son dos subastas', () => {
+        const rows = dedupeByIdentity(
+            [{ cusip: '' }, { cusip: '' }, { cusip: '91282C' }, { cusip: '91282C' }],
+            (item) => item.cusip,
+        );
+        expect(rows).toHaveLength(3);
+    });
+});
+
 describe('dedupeByIdentity', () => {
     it('subastas: misma fecha y CUSIP exactas salen una vez', () => {
         const auction = { fecha_subasta: '2026-12-04', cusip: '91282C', tipo: 'Note' };
