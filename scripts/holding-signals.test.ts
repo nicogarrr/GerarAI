@@ -45,6 +45,7 @@ describe('valor justo único por posición', () => {
         assert.equal(fairValueGapPercent(null, 'USD', fair), null);
         assert.equal(fairValueGapPercent(0, 'USD', fair), null);
         assert.equal(fairValueGapPercent(100, 'USD', null), null);
+        assert.equal(fairValueGapPercent(100, 'USD', { ...fair, publishable: false }), null, 'orientativo: cifra etiquetada, sin potencial');
     });
 });
 

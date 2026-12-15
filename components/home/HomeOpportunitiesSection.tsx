@@ -84,16 +84,22 @@ export default function HomeOpportunitiesSection({ opportunities, dcfScope, load
                                                 {priceLabel}: {isValidCurrencyCode(op.currency) ? formatPrice(op.price, op.currency) : formatNumber(op.price)}
                                             </p>
                                         </div>
+                                        {/* Potencial solo con valor publicable: una respuesta
+                                            cacheada con orientativo no pinta % ni barra. */}
+                                        {(op.publishable ?? !op.orientation) ? (
                                         <Badge className="border-good/30 bg-good/10 text-good tabular-nums">
                                             {t('home.opportunities.potential', { value: formatPercent(op.upside, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}
                                         </Badge>
+                                        ) : null}
                                     </div>
+                                    {(op.publishable ?? !op.orientation) ? (
                                     <div className="w-full bg-gray-800 h-1.5 rounded-full mt-2 overflow-hidden">
                                         <div
                                             className="h-full bg-gradient-to-r from-good-strong to-good"
                                             style={{ width: `${Math.min(op.upside, 100)}%` }}
                                         />
                                     </div>
+                                    ) : null}
                                     <CanonicalFairValueInline
                                         align="right"
                                         asOf={op.fairValueAsOf ?? null}

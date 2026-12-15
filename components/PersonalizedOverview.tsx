@@ -600,8 +600,11 @@ function TodayPriority({
     }
 
     let opportunityRow: TodayRow | null = null;
-    if (!opportunitiesLoading && !opportunitiesError && opportunities.length > 0) {
-        const op = opportunities[0];
+    // Potencial solo de valor publicable (defensa frente a respuestas
+    // cacheadas con orientativo): la fila «Hoy» no lo anuncia.
+    const topOpportunity = opportunities.find((op) => (op.publishable ?? !op.orientation));
+    if (!opportunitiesLoading && !opportunitiesError && topOpportunity) {
+        const op = topOpportunity;
         opportunityRow = {
             icon: ChartNoAxesCombined,
             label: t('home.opportunities.title'),

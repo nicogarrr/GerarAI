@@ -193,12 +193,12 @@ describe('getHomeOpportunities', () => {
         expect(cara).toEqual({ evaluated: true, opportunity: null }); // upside = umbral exacto no supera
     });
 
-    it('DCF no publicable -> orientation true (orientación, no valoración final)', async () => {
+    it('DCF no publicable -> evaluada sin oportunidad: el potencial orientativo no se muestra ni rankea', async () => {
         getScreenerStocksReal.mockResolvedValue([row('X')]);
         getWatchlistEntryData.mockResolvedValue({ symbol: 'X', name: 'X', price: 100, currency: 'EUR' });
         getFairValueReading.mockResolvedValue({ value: 200, publishable: false, label: 'Motor de valoración', asOf: '2026-10-27', currency: 'EUR' });
         const [x] = await getHomeOpportunities({ marketCapMoreThan: 0, limit: 50, candidateLimit: 10 });
-        expect(x.opportunity).toMatchObject({ orientation: true, fairValueLabel: 'Motor de valoración' });
+        expect(x).toEqual({ evaluated: true, opportunity: null });
     });
 
     it('sin lectura o sin precio -> no evaluada; un fallo no tira el lote', async () => {
