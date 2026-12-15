@@ -250,16 +250,23 @@ class PreRevenueScenarioEngine(ValuationEngine):
         probabilities = evidence_weighted_probabilities(
             evidence_confidence=0.0, downside_risk=0.0
         )
-        weighted = probability_weighted_value(
-            [Scenario(name, probabilities[name], v) for name, v in scenario_values.items() if v is not None]
-            or [Scenario("base", 1.0, 0.0)]
-        )
-        # El esperado se pondera con los brutos disponibles; los N/D (no
-        # calculables) no pueden aportar y se declaran en scenario_notes.
-        expected_raw = weighted["expected_value"] if any(
-            v is not None for v in scenario_values.values()
-        ) else 0.0
-        expected, expected_note = expected_value_or_nd(expected_raw)
+        # Sin el reparto completo no hay esperado: renormalizar los pesos
+        # restantes cambiaría la tesis y sustituir un escenario por cero
+        # inventaría un valor. Los brutos disponibles (incluso negativos)
+        # siguen ponderando cuando están los tres.
+        missing_scenarios = [name for name, value in scenario_values.items() if value is None]
+        expected_raw = None
+        if missing_scenarios:
+            expected = None
+            expected_note = "Valor esperado N/D: falta al menos un escenario calculable."
+        else:
+            weighted = probability_weighted_value([
+                Scenario(name, probabilities[name], value)
+                for name, value in scenario_values.items()
+                if value is not None
+            ])
+            expected_raw = weighted["expected_value"]
+            expected, expected_note = expected_value_or_nd(expected_raw)
         display, scenario_notes = normalize_scenario_display(
             scenario_values, scenario_traces=scenario_traces
         )
@@ -316,6 +323,7 @@ class PreRevenueScenarioEngine(ValuationEngine):
                     "wacc": wacc,
                     "wacc_source": wacc_source,
                     "terminal_growth": terminal,
+                    "missing_valuation_scenarios": missing_scenarios,
                     "expected_value_raw": expected_raw,
                     "scenario_notes": scenario_notes,
                     "scenarios": scenario_traces,
