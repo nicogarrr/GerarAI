@@ -26,7 +26,8 @@ def db():
 
 
 def _company(db, ticker):
-    company = Company(ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD")
+    company = Company(ticker=ticker, name=ticker, exchange="NASDAQ", currency="USD",
+                      company_type="standard", valuation_model="standard_dcf")
     db.add(company)
     db.flush()
     return company
