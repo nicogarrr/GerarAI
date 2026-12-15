@@ -144,7 +144,6 @@ const FILINGS_PAGE_SIZE = 20;
 
 export default function InsiderSignalsView({ initialTicker, initialResult, initialFilings }: InsiderSignalsViewProps) {
     const ti = useT();
-    const f = useFormat();
     const router = useRouter();
     const [ticker, setTicker] = useState(initialTicker);
 
@@ -155,6 +154,41 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
         router.push(`/insider?ticker=${encodeURIComponent(clean)}`);
     };
 
+    // Reset only results when the initial ordering changes. The search stays
+    // mounted so text and focus survive an asynchronous same-ticker refresh.
+    const filingsScope = JSON.stringify([
+        initialTicker, initialFilings?.status, initialFilings?.total ?? initialFilings?.count,
+        initialFilings?.filings.map((filing) => filing.accession_number),
+    ]);
+    return (
+        <div className="grid w-full min-w-0 grid-cols-1 gap-6">
+            <form aria-label={ti('insider.searchFormAria')} onSubmit={handleSearch} className="flex w-full max-w-md items-start gap-2">
+                <TickerSearchInput
+                    value={ticker}
+                    onValueChange={setTicker}
+                    onSelect={(stock) => router.push(`/insider?ticker=${encodeURIComponent(stock.symbol.toUpperCase())}`)}
+                    placeholder={ti('insider.search.placeholder')}
+                    ariaLabel={ti('insider.searchPlaceholder')}
+                    className="h-11 w-full bg-gray-900"
+                />
+                <Button type="submit" className="h-11 shrink-0 gap-2">
+                    <Search aria-hidden="true" className="h-4 w-4" />
+                    {ti('insider.search.submit')}
+                </Button>
+            </form>
+            <InsiderResults
+                key={filingsScope}
+                initialTicker={initialTicker}
+                initialResult={initialResult}
+                initialFilings={initialFilings}
+            />
+        </div>
+    );
+}
+
+function InsiderResults({ initialTicker, initialResult, initialFilings }: InsiderSignalsViewProps) {
+    const ti = useT();
+    const f = useFormat();
     const signals: DataRecord[] = Array.isArray(initialResult?.signals)
         ? (initialResult.signals as DataRecord[])
         : [];
@@ -342,21 +376,7 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
     ) : null;
 
     return (
-        <div className="grid w-full min-w-0 grid-cols-1 gap-6">
-            <form aria-label={ti('insider.searchFormAria')} onSubmit={handleSearch} className="flex w-full max-w-md items-start gap-2">
-                <TickerSearchInput
-                    value={ticker}
-                    onValueChange={setTicker}
-                    onSelect={(stock) => router.push(`/insider?ticker=${encodeURIComponent(stock.symbol.toUpperCase())}`)}
-                    placeholder={ti('insider.search.placeholder')}
-                    ariaLabel={ti('insider.searchPlaceholder')}
-                    className="h-11 w-full bg-gray-900"
-                />
-                <Button type="submit" className="h-11 shrink-0 gap-2">
-                    <Search aria-hidden="true" className="h-4 w-4" />
-                    {ti('insider.search.submit')}
-                </Button>
-            </form>
+        <>
 
             {initialTicker && (!initialResult || !initialFilings || durable) ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/60 bg-surface-1 px-4 py-2">
@@ -501,6 +521,6 @@ export default function InsiderSignalsView({ initialTicker, initialResult, initi
                     <CardContent className="pt-4">{filingsSection}</CardContent>
                 </Card>
             ) : null}
-        </div>
+        </>
     );
 }

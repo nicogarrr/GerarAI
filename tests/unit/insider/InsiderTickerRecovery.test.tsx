@@ -1,10 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
+import { Children, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
     signals: vi.fn(), filings: vi.fn(), more: vi.fn(), push: vi.fn(), refresh: vi.fn(), locale: 'es',
 }));
 vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => ({ value: api.locale }) }), headers: async () => new Headers() }));
+vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: api.push, refresh: api.refresh }) }));
 vi.mock('@/lib/actions/insider.actions', () => ({
     getInsiderSignals: api.signals, getInsiderFilings: api.filings, loadMoreInsiderFilings: api.more,
@@ -31,9 +33,27 @@ const filings = (ticker: string, count = 1, total = count, offset = 0) => ({
     })),
 });
 
+type TickerStreamProps = { retryHref: string; ticker: string };
+type TickerStreamNode = ReactElement<TickerStreamProps, (props: TickerStreamProps) => Promise<ReactNode>>;
+
+function findTickerStream(node: ReactNode): TickerStreamNode | null {
+    if (!isValidElement<{ children?: ReactNode }>(node)) return null;
+    if (typeof node.type === 'function' && node.type.name === 'TickerSignalsStream') return node as TickerStreamNode;
+    for (const child of Children.toArray(node.props.children)) {
+        const found = findTickerStream(child);
+        if (found) return found;
+    }
+    return null;
+}
+
 async function page(ticker = ' aapl ', locale: 'es' | 'en' = 'es') {
     api.locale = locale;
-    const view = await InsiderPage({ searchParams: Promise.resolve({ ticker, lado: 'buy', dias: '30' }) });
+    // React Testing Library is a client renderer; Next executes this child
+    // on the server inside Suspense. Resolve that real server subtree first.
+    const shell = await InsiderPage({ searchParams: Promise.resolve({ ticker, lado: 'buy', dias: '30' }) });
+    const stream = findTickerStream(shell);
+    if (!stream) throw new Error('Missing ticker stream');
+    const view = await stream.type(stream.props);
     return <LocaleProvider locale={locale}>{view}</LocaleProvider>;
 }
 
@@ -97,5 +117,53 @@ describe('/insider?ticker: cada lectura conserva su alcance', () => {
         fireEvent.click(next());
         expect(await screen.findByText('META Person 20')).toBeVisible();
         expect(api.more).toHaveBeenLastCalledWith('META', 20);
+    });
+
+    it.each(['success', 'failure'] as const)('no mezcla una respuesta %s con la primera página revisada del mismo emisor', async (result) => {
+        const late = Promise.withResolvers<ReturnType<typeof filings>>();
+        api.filings.mockImplementationOnce(async () => filings('AAPL', 20, 21));
+        api.more.mockReturnValueOnce(late.promise);
+        const view = render(await page());
+        fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
+        expect(api.more).toHaveBeenCalledWith('AAPL', 20);
+        const newer = filings('AAPL', 20, 22, -1);  // Se añadió un filing al inicio.
+        api.filings.mockResolvedValueOnce(newer);
+        view.rerender(await page());
+        await act(async () => {
+            if (result === 'success') late.resolve(filings('AAPL', 1, 21, 20));
+            else late.reject(new Error('fetch failed'));
+        });
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.getByText('Página 1 de 2')).toBeInTheDocument();
+        expect(screen.getByText('AAPL Person -1')).toBeVisible();
+        expect(screen.queryByText('AAPL Person 20')).not.toBeInTheDocument();
+        api.more.mockResolvedValueOnce(filings('AAPL', 2, 22, 19));
+        fireEvent.click(screen.getByRole('button', { name: /Página siguiente/ }));
+        expect(await screen.findByText('AAPL Person 19')).toBeVisible();
+        expect(screen.getAllByText('AAPL Person 20')).toHaveLength(1);
+        expect(api.more).toHaveBeenLastCalledWith('AAPL', 20);
+    });
+
+    it('mantiene texto y foco si la lectura de reintento cambia la primera página mientras se escribe', async () => {
+        api.signals.mockRejectedValueOnce(offline);
+        api.filings.mockResolvedValueOnce(filings('AAPL', 20, 21));
+        const view = render(await page());
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        expect(api.refresh).toHaveBeenCalledOnce();
+        const search = screen.getByRole('combobox');
+        search.focus();
+        fireEvent.change(search, { target: { value: ' MSF' } });
+        expect(search).toHaveFocus();
+
+        const fresh = filings('AAPL', 20, 21);
+        fresh.filings.reverse();  // Mismo total, orden de offsets distinto.
+        api.filings.mockResolvedValueOnce(fresh);
+        view.rerender(await page());
+
+        expect(screen.getByRole('combobox')).toBe(search);
+        expect(search).toHaveValue(' MSF');
+        expect(search).toHaveFocus();
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(api.push).not.toHaveBeenCalled();
     });
 });
