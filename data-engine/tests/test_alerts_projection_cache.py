@@ -229,3 +229,19 @@ def test_cheap_projection_stays_exact_and_dated(db):
     page = alert_inbox(db=db)
     assert page.stale is False
     assert page.as_of is not None
+
+
+def test_store_projection_rejects_stale_generation_atomically():
+    """Una accion del usuario durante el refresco no resucita en la copia.
+
+    La generacion se comprueba y la copia se guarda bajo el mismo guard;
+    con la generacion movida, _store_projection no escribe nada.
+    """
+    key = (object(), f"tenant-gen-{uuid4().hex[:8]}", "open")
+    assert routes._store_projection(key, ("fp",), 1.0, ["vieja"], 2.0, 0)
+    with routes._projection_guard:
+        routes._projection_generations[key] = 1
+    assert not routes._store_projection(key, ("fp2",), 2.0, ["resucitada"], 2.0, 0)
+    assert routes._projection_cache[key][2] == ["vieja"]
+    assert routes._store_projection(key, ("fp2",), 2.0, ["nueva"], 2.0, 1)
+    assert routes._projection_cache[key][2] == ["nueva"]
