@@ -327,7 +327,10 @@
         "paperClosed": "Cerradas",
         "paperAvgPnl": "PnL medio",
         "paperWinRate": "Aciertos",
-        "paperNoData": "N/D"
+        "paperNoData": "N/D",
+        "marketCounts": "{withData} de {total} monedas con dato de Kraken{without}",
+        "marketCountsWithout": " · {count} sin dato",
+        "signalsCounts": "{vigentes} señales vigentes de {total} registradas · fuentes Kraken y OKX"
     },
     "horizon": {
         "title": "Accesos según tu plazo",
@@ -423,7 +426,11 @@
             "plan": "Plan",
             "dca": "DCA",
             "taxes": "Fiscalidad"
-        }
+        },
+        "mixedAsOf": "Fechas distintas por indicador: del {earliest} al {latest}. Cada fila lleva la suya; no es una foto de un solo día.",
+        "fxConversion": "Con este tipo de referencia: 100 € = {eur100} $ · 100 $ = {usd100} €. Es la referencia diaria del BCE; el EUR/USD intradía de la pestaña Divisas puede diferir.",
+        "officialMacroCounts": "{indicators} indicadores de {sources} fuentes oficiales",
+        "officialMacroSourceCounts": "{count} indicadores"
     },
     "hoy": {
         "metaTitle": "Hoy",
@@ -449,7 +456,9 @@
         "sesion": "Sesión del {date} (hora de Madrid): solo entran los índices de esa sesión",
         "otraSesion": "{count} índices de otra sesión quedan fuera de la mediana",
         "sinDatos": "Todavía no hay índices con cambio medible en esta sesión. La lectura aparecerá en cuanto el proveedor publique cotizaciones con cierre de referencia.",
-        "verMercados": "Ver todos los mercados"
+        "verMercados": "Ver todos los mercados",
+        "planosDetalle": "Suben {suben} · bajan {bajan} · sin cambio {planos} · medidos {medidos}",
+        "fuente": "Fuente: cotizaciones de Yahoo Finance, las mismas de Mercados."
     },
     "resumenes": {
         "metaTitle": "Resúmenes de sesión",
@@ -486,7 +495,11 @@
         "iaVuelve": "Vuelve el {date}.",
         "iaError": "No se ha podido generar la redacción. Inténtalo de nuevo más tarde.",
         "iaFuentes": "Fuentes citadas: {count}",
-        "verHoy": "Ver el pulso de hoy"
+        "verHoy": "Ver el pulso de hoy",
+        "llano": "En llano: {tono}. {suben} de {medidos} índices suben y la mediana de la sesión es {mediana}. El detalle completo está justo debajo, a un toque.",
+        "verDetalle": "Ver detalle completo",
+        "sesion": "Sesión del {date} (hora de Madrid)",
+        "otraSesion": "{count} índices de otra sesión quedan fuera"
     },
     "provenance": {
         "label": "Hora y fuente del precio",
