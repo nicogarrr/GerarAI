@@ -6,6 +6,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
+import type { components } from '@/lib/research/openapi.generated';
 
 /**
  * Comunidad de tesis: publicar la propia (privada/pública/de pago preparado),
@@ -14,37 +15,14 @@ import { AppError } from '@/lib/types/errors';
  * existan Stripe y revisión legal.
  */
 
-export type CommunityThesis = {
-  id: number;
-  title: string;
-  ticker: string | null;
-  summary: string;
-  author: string | null;
-  visibility: 'private' | 'public' | 'paid' | string;
-  price_cents: number | null;
-  currency: string;
-  paywall_status: string | null;
-  version: number;
-  mine: boolean;
-  can_read_full: boolean;
-  adopted: boolean;
-  adopted_version: number | null;
-  update_available: boolean;
-  corrections_count: number;
-  like_count: number;
-  my_like: boolean;
-  comment_count: number;
-  fork_count: number;
-  forked_from_publication_id: number | null;
-  forked_from_author: string | null;
-  updated_at: string | null;
-};
+// Tipos del contrato OpenAPI generado (response_model en el backend):
+// si el backend cambia la forma, estos tipos cambian al regenerar y el
+// frontend deja de compilar en vez de tipar a mano contra un dict.
+export type CommunityThesis = components['schemas']['CommunityThesisOut'];
 
-export type CommunityThesisCorrection = {
-  id: number;
-  kind: string;
-  claim_excerpt: string;
-  correction: string;
+export type CommunityThesisCorrection = Omit<
+  components['schemas']['CommunityThesisCorrectionOut'], 'citation'
+> & {
   citation: {
     page_number?: number | null;
     claimed_per?: number;
@@ -55,37 +33,17 @@ export type CommunityThesisCorrection = {
     news_source?: string;
     news_date?: string | null;
   };
-  status: string;
-  created_at: string | null;
 };
 
-export type CommunityThesisDetail = CommunityThesis & {
-  chunks: {
-    chunk_index: number;
-    content: string;
-    page_number: number | null;
-    section_title: string | null;
-  }[];
-  corrections: CommunityThesisCorrection[];
-};
+export type CommunityThesisDetail = Omit<
+  components['schemas']['CommunityThesisDetailOut'], 'corrections'
+> & { corrections: CommunityThesisCorrection[] };
 
-export type CommunityThesisComment = {
-  id: number;
-  author: string;
-  body: string;
-  mine: boolean;
-  can_delete: boolean;
-  created_at: string | null;
-};
+export type CommunityThesisComment =
+  components['schemas']['CommunityThesisCommentOut'];
 
-export type CommunityNotification = {
-  kind: 'comment' | 'like' | 'fork' | string;
-  actor: string | null;
-  publication_id: number;
-  publication_title: string;
-  excerpt: string | null;
-  created_at: string | null;
-};
+export type CommunityNotification =
+  components['schemas']['CommunityNotificationOut'];
 
 export type CommunityThesisActionResult =
   | { ok: true; message?: string }
