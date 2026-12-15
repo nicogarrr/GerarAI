@@ -1558,7 +1558,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 </p>
             ) : null}
             {!loading && inboxError ? (
-                <div role="status" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-amber-200">
+                <div role="status" className="mb-2 flex flex-wrap items-center gap-2 text-sm text-gray-400">
                     {ti('alerts.triggered.inboxError')}
                     <Button type="button" variant="outline" disabled={pageBusy} className="min-h-11"
                         onClick={() => {
