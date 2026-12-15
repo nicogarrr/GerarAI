@@ -192,6 +192,35 @@ _PROMOTIONAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
             re.IGNORECASE,
         ),
     ),
+    # Géneros que escapaban (ronda 2026-12-15b): renta pasiva, enriquecerse
+    # rápido, lista sin cuantificador («Stocks to watch: ...» no lleva
+    # top/best/dígito), predicción de precio en pregunta y «top picks».
+    (
+        "passive_income_hype",
+        re.compile(
+            r"\bpassive\s+income\b|\bingresos\s+pasivos\b"
+            r"|\bget\s+rich\s+quick\b|\bmake\s+money\s+fast\b"
+            r"|\bhacerse\s+ric[oa]\s+r[aá]pido\b|\bganar\s+dinero\s+r[aá]pido\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "stocks_to_buy_watch_listicle",
+        re.compile(
+            r"^\s*(?:dividend\s+|growth\s+|value\s+|ai\s+)?stocks\s+to\s+(?:buy|watch|own)\b"
+            r"|\b(?:dividend|growth|value)\s+stocks\s+to\s+(?:buy|watch|own)\b"
+            r"|\btop\s+(?:analyst\s+)?picks\b|\banalysts?'\s+top\s+picks\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "price_reach_prediction",
+        re.compile(
+            r"\bwill\b[^.?!]{0,40}\bstock\b[^.?!]{0,30}\b(?:reach|hit|be\s+worth)\b"
+            r"|\bprediction\b[^.?!]{0,40}\bworth\s+[\$€£]",
+            re.IGNORECASE,
+        ),
+    ),
 )
 
 
@@ -550,6 +579,37 @@ _EXECUTIVE_SUBJECT = re.compile(
     r"fundador|presidente|consejero delegado)\b",
     re.IGNORECASE,
 )
+# Deporte, tiempo, lotería y consumo (ofertas/viajes/vivienda): géneros que
+# el proveedor asocia a la empresa patrocinadora o vendedora y que pasaban
+# como material. Se comprueban ANTES del rescate genérico porque su propio
+# vocabulario lo activaba («weather FORECAST», «Black Friday SALES»): solo
+# rescata un hecho duro de resultados/operación, no la plantilla.
+_CONSUMER_NOISE = re.compile(
+    r"\b(?:wins?|won|beats?|defeats?|gana|gan[oó]|vence|venci[oó])\b[^.]{0,40}"
+    r"\b(?:championship|match|game|final|league|cup|partido|t[ií]tulo|liga|copa)\b"
+    r"|\b(?:scores?|scored|marca|marc[oó])\b[^.]{0,30}\b(?:goal|hat-trick|gol|goles)\b"
+    r"|\bweather\s+forecast\b|\bpron[oó]stico\s+del\s+tiempo\b"
+    r"|\bprevisi[oó]n\s+meteorol[oó]gica\b"
+    r"|\b(?:lottery|powerball|mega\s+millions|euromillones)\b[^.]{0,40}"
+    r"\b(?:numbers?|jackpot|winner|ticket|n[uú]meros?|premio|ganador)\b"
+    r"|\bwinning\s+(?:lottery\s+)?numbers\b|\bn[uú]meros\s+ganadores\b"
+    r"|\bloter[ií]a\b[^.]{0,40}\b(?:n[uú]meros?|premio|ganador|gordo)\b"
+    r"|\bbest\s+(?:black\s+friday\s+|cyber\s+monday\s+)?deals\b"
+    r"|\bdeals\s+on\b|\b\d{1,2}%\s+off\b|\bdiscounts?\s+on\b"
+    r"|\bcheap\s+flights\b|\bflight\s+deals\b|\bhotel\s+deals\b"
+    r"|\bvuelos\s+baratos\b|\bofertas\s+de\s+(?:vuelos|viajes|hoteles)\b"
+    r"|\bdescuentos\s+en\b|\brebajas\s+de\b"
+    r"|\b(?:home|house|apartment)\s+for\s+sale\b|\bhouse\s+tour\b"
+    r"|\b(?:piso|casa|vivienda)\s+en\s+venta\b",
+    re.IGNORECASE,
+)
+_HARD_MATERIAL_SIGNAL = re.compile(
+    r"\b(?:earnings|revenue|profit|guidance|dividend|buyback|acquisition|merger|"
+    r"layoffs?|lawsuit|antitrust|recall|production|shutdown|outage|"
+    r"resultados|ingresos|beneficio|dividendo|adquisici[oó]n|fusi[oó]n|despidos|"
+    r"demanda|producci[oó]n|parada)\b",
+    re.IGNORECASE,
+)
 _NONFINANCIAL_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     (
         "game_entertainment_review",
@@ -604,6 +664,8 @@ def nonfinancial_noise_reason(
     text = f"{headline or ''} {summary or ''}".strip()
     if not text:
         return None
+    if _CONSUMER_NOISE.search(text) and not _HARD_MATERIAL_SIGNAL.search(text):
+        return "consumer_sports_weather_noise"
     # Rescate: señal fuerte en el TITULAR, o hecho material específico en
     # el resumen. El boilerplate genérico del resumen no rescata.
     if _STRONG_FINANCIAL_SIGNAL.search(headline or ""):
