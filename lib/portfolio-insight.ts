@@ -21,6 +21,10 @@ export interface PortfolioInsightHolding {
     readonly quoteMissing?: boolean;
     /** Coste IBKR pendiente de revisión: no es base de coste fiable. */
     readonly costReviewMessage?: string | null;
+    /** Cantidad: 0 = fila cerrada, no es posición (fuera del cálculo y del parcial). */
+    readonly quantity?: number | null;
+    /** Valoración en suspenso: su G/P no es señal aunque traiga coste. */
+    readonly valuationHold?: unknown;
 }
 
 export interface PortfolioInsightSummary {
@@ -43,11 +47,20 @@ export type PortfolioInsight =
       };
 
 export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | undefined): PortfolioInsight {
-    if (!summary || summary.holdings.length === 0) return { kind: 'empty' };
-    const conCoste = summary.holdings.filter(
+    if (!summary) return { kind: 'empty' };
+    // Filas cerradas (cantidad 0) no son posiciones: ni cuentan como cartera
+    // ni convierten el movimiento en «parcial».
+    const abiertas = summary.holdings.filter(
+        (h) => h.quantity === undefined || h.quantity === null
+            || (Number.isFinite(h.quantity) && h.quantity !== 0),
+    );
+    if (abiertas.length === 0) return { kind: 'empty' };
+    const conCoste = abiertas.filter(
         (h): h is PortfolioInsightHolding & { cost: number; gain: number; gainPercent: number } =>
-            h.cost !== null && h.cost > 0 && h.gain !== null && h.gainPercent !== null
-            && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage,
+            h.cost !== null && Number.isFinite(h.cost) && h.cost > 0
+            && h.gain !== null && Number.isFinite(h.gain)
+            && h.gainPercent !== null && Number.isFinite(h.gainPercent)
+            && !h.fxMissing && !h.quoteMissing && !h.costReviewMessage && !h.valuationHold,
     );
     if (conCoste.length === 0) return { kind: 'no-cost-basis' };
     const topMover = conCoste.reduce((a, b) => (Math.abs(b.gainPercent) > Math.abs(a.gainPercent) ? b : a));
@@ -60,7 +73,7 @@ export function buildPortfolioInsight(summary: PortfolioInsightSummary | null | 
         totalPercent,
         topSymbol: topMover.symbol,
         topGainPercent: topMover.gainPercent,
-        partial: conCoste.length < summary.holdings.length,
+        partial: conCoste.length < abiertas.length,
     };
 }
 

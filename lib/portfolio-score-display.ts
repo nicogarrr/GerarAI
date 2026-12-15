@@ -15,7 +15,13 @@ export function portfolioScoreDisplay(
     value: number | null,
     isPercent = false,
 ): PortfolioScoreDisplay {
-    if (value == null) {
+    // NaN/Infinity o una banda fuera de 0-100 no es una medición: pintarla
+    // («NaN/100», «250/100» con la barra recortada) es un extremo inventado
+    // por un fallo aguas arriba. Ausencia declarada, como el null.
+    if (value == null || !Number.isFinite(value)) {
+        return { kind: 'no-data' };
+    }
+    if (!isPercent && (value < 0 || value > 100)) {
         return { kind: 'no-data' };
     }
     return { kind: 'score', value, isPercent };

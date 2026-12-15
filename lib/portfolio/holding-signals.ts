@@ -192,6 +192,9 @@ export function fairValueGapPercent(
     // su potencial no es señal aunque el precio de esta pantalla (otra
     // fecha/divisa) caiga ya dentro de 0,2x-5x.
     if (fair?.plausibilityWarning) return null;
+    // Tesis antigua (stale): la cifra se enseña etiquetada, pero su potencial
+    // no es señal vigente (misma puerta que safetyMargin en la ficha).
+    if (fair?.stale) return null;
     if (!fair || fair.publishable !== true || !(fair.value > 0) || !Number.isFinite(fair.value) || price == null || !(price > 0) || !Number.isFinite(price)) return null;
     // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Pasar a mayúsculas
     // igualaba 1.200 p con un valor justo de 15 £. El precio va a la unidad
@@ -209,22 +212,35 @@ export function fairValueGapPercent(
 }
 
 /**
- * Cobertura de valor justo con denominador único y declarado, para que
- * Cartera e Inicio cuenten lo mismo: símbolos únicos con cantidad > 0
- * (o sin cantidad registrada), sin caja y sin contar dos veces las filas
- * duplicadas de una misma empresa en varias carteras. El numerador es
- * cuántos de esos símbolos tienen valor justo publicado; nunca se
- * inventa un valor justo para completar la fracción.
+ * Cobertura de valor justo PUBLICABLE con denominador único y declarado,
+ * para que Cartera e Inicio cuenten lo mismo: símbolos únicos de posiciones
+ * abiertas (cantidad distinta de cero —un corto también es posición— o sin
+ * cantidad registrada), sin caja y sin contar dos veces las filas duplicadas
+ * de una misma empresa en varias carteras.
+ *
+ * El numerador cuenta solo cifras publicables y dentro de la banda de
+ * plausibilidad: el texto dice «valor justo publicado en X de Y» y antes un
+ * orientativo del motor o un extremo fuera de banda (27x el precio) sumaba
+ * como publicado, así que la fracción decía 6 de 7 cuando solo 1 era
+ * publicable. Esos símbolos van en `indicative` (cifra etiquetada, no
+ * señal) y también en `missing` (sin valor publicable), de modo que
+ * withFairValue + missing.length === total siempre.
  */
 export function fairValueCoverage(
     holdings: readonly { symbol: string; quantity?: number | null }[],
     fairValues: Record<string, HoldingFairValue> | null | undefined,
-): { withFairValue: number; total: number; missing: string[] } {
+): { withFairValue: number; total: number; missing: string[]; indicative: string[] } {
     const symbols = [...new Set(
         holdings
-            .filter((holding) => holding.quantity === undefined || holding.quantity === null || holding.quantity > 0)
+            .filter((holding) => holding.quantity === undefined || holding.quantity === null
+                || (Number.isFinite(holding.quantity) && holding.quantity !== 0))
             .map((holding) => holding.symbol.toUpperCase()),
     )].sort();
-    const missing = symbols.filter((symbol) => !fairValues?.[symbol]);
-    return { withFairValue: symbols.length - missing.length, total: symbols.length, missing };
+    const publishable = (symbol: string): boolean => {
+        const fair = fairValues?.[symbol];
+        return fair?.publishable === true && !fair.plausibilityWarning;
+    };
+    const missing = symbols.filter((symbol) => !publishable(symbol));
+    const indicative = symbols.filter((symbol) => fairValues?.[symbol] && !publishable(symbol));
+    return { withFairValue: symbols.length - missing.length, total: symbols.length, missing, indicative };
 }

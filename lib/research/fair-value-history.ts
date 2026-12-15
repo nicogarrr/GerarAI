@@ -84,7 +84,13 @@ export function buildFairValueHistory(
       value,
       price,
       change: null,
+      // Margen solo dentro de la banda de plausibilidad 0,2x-5x (la misma
+      // del potencial en Cartera/Inicio): con un valor publicado a 0,11x el
+      // precio el margen salía -809 % y a 27x +96 %, cifras extremas que se
+      // leían como señal. El valor y su cambio sí se enseñan (son el dato
+      // publicado); el derivado no se publica fuera de banda.
       margin: value !== null && price !== null && basisVerified(entry.valuation_basis)
+        && value / price >= 0.2 * (1 - 1e-9) && value / price <= 5 * (1 + 1e-9)
         ? (value - price) / value
         : null,
       basisLabel: display.label,

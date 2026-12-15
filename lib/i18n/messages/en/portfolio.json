@@ -66,7 +66,7 @@
     "colFairValue": "Fair value",
         "fairValueCoverage": "Published fair value for {withFair} of {total} positions (unique symbols, excluding cash)",
         "fairValueCoverageFailed": "Fair value: coverage could not be loaded",
-        "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. Without a fair value the position is not included in the scenario forecast.",
+        "fairValueCoverageHelp": "One fair value per position: published thesis or valuation engine, labelled as inferred with its date. The fraction counts only publishable values inside the plausibility band (0.2x-5x the price); an indicative or extreme value is shown labelled in its row, but does not count as published and enters neither the upside nor the scenario forecast.",
         "cashAsOf": "Cash as of {date}",
         "positionsAsOf": "positions as of {date}",
     "colAnalyst": "Analyst target",
@@ -391,7 +391,8 @@
       "basisUnverified": "Unverified valuation basis (thesis without the engine’s value per share): comparison with the price N/A, never assumed.",
       "noComputableIntrinsic": "Thesis without computable intrinsic values.",
       "noBaseValue": "No value in the base currency (conversion N/A): not added to the portfolio.",
-      "valuationHold": "Valuation pending: {reason}."
+      "valuationHold": "Valuation pending: {reason}.",
+      "outsidePlausibilityBand": "Thesis base value outside the plausibility band (0.2x-5x the price): excluded from the forecast."
     }
   },
   "importIbk": {

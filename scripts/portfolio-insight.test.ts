@@ -84,6 +84,37 @@ describe('buildPortfolioInsight', () => {
   });
 });
 
+describe('buildPortfolioInsight: extremos y filas que no son posición', () => {
+  it('ganancia NaN/Infinity no inventa un movimiento a la baja', () => {
+    assert.deepEqual(
+      buildPortfolioInsight({ holdings: [{ symbol: 'A', cost: 100, gain: Number.NaN, gainPercent: Number.NaN }] }),
+      { kind: 'no-cost-basis' },
+    );
+    assert.deepEqual(
+      buildPortfolioInsight({ holdings: [{ symbol: 'A', cost: Number.POSITIVE_INFINITY, gain: 1, gainPercent: 1 }] }),
+      { kind: 'no-cost-basis' },
+    );
+  });
+  it('cantidad 0 no es posición ni parcial; valoración en suspenso queda fuera y declara parcial', () => {
+    assert.deepEqual(
+      buildPortfolioInsight({ holdings: [{ symbol: 'A', cost: 100, gain: 10, gainPercent: 10, quantity: 0 }] }),
+      { kind: 'empty' },
+    );
+    const insight = buildPortfolioInsight({
+      holdings: [
+        { symbol: 'A', cost: 100, gain: 10, gainPercent: 10, quantity: 1 },
+        { symbol: 'B', cost: 100, gain: 50, gainPercent: 50, quantity: 1, valuationHold: { reason: 'split' } },
+        { symbol: 'C', cost: 100, gain: 99, gainPercent: 99, quantity: 0 },
+      ],
+    });
+    assert.equal(insight.kind, 'movement');
+    if (insight.kind === 'movement') {
+      assert.equal(insight.totalPercent, 10);
+      assert.equal(insight.partial, true);
+    }
+  });
+});
+
 describe('guardas de regresion de /inicio', () => {
   it('el insight se deriva del resumen por useMemo, sin estado ni waterfall (F38)', () => {
     const overview = source('components/PersonalizedOverview.tsx');
