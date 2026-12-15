@@ -21,6 +21,7 @@ from app.models.entities import (
     CompanyPost,
     CompanyPostReport,
     CompanyPostVote,
+    CommunityProfile,
     ConnectorState,
     CorporateAction,
     CustomMetricDefinition,
@@ -62,7 +63,6 @@ from app.models.entities import (
     InvestmentCaseStudy,
     InvestmentPlan,
     InvestmentPrinciple,
-    CommunityProfile,
     InvestorMovement,
     InvestorPosition,
     ITUNotice,
@@ -117,6 +117,13 @@ from app.models.entities import (
     TenantOwnedMixin,
     TenantProviderSettings,
     ThesisChange,
+    ThesisCollection,
+    ThesisCollectionItem,
+    ThesisCommentLike,
+    ThesisFork,
+    ThesisImprovementProposal,
+    ThesisSocialNotification,
+    ThesisSubscription,
     ThesisComment,
     ThesisCommentReport,
     ThesisDiff,
@@ -248,6 +255,13 @@ __all__ = [
     "SourceAudit",
     "TaxReport",
     "ThesisChange",
+    "ThesisSubscription",
+    "ThesisSocialNotification",
+    "ThesisImprovementProposal",
+    "ThesisFork",
+    "ThesisCommentLike",
+    "ThesisCollectionItem",
+    "ThesisCollection",
     "ThesisDiff",
     "ThesisEdge",
     "ThesisNode",
@@ -427,3 +441,10 @@ from app.models.strategy_lab_preregistration import StrategyLabPreregistration a
 from app.models.api_key import ApiKey as ApiKey  # noqa: E402
 
 __all__.append("ApiKey")
+
+from app.models.community_thesis import (  # noqa: E402
+    CommunityThesisAdoption as CommunityThesisAdoption,
+    CommunityThesisCorrection as CommunityThesisCorrection,
+    CommunityThesisEntitlement as CommunityThesisEntitlement,
+    CommunityThesisPublication as CommunityThesisPublication,
+)
