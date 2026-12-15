@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getPlan, getSavingsProjection, type PlanRecord } from '@/lib/actions/plan.actions';
 import PlanSetupButton from '@/components/plan/PlanSetupButton';
+import { InfoTip } from '@/components/ui/info-tip';
 import { parseLocalizedNumber, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import type { SavingsProjection as Projection } from '@/lib/plan/savings-projection';
@@ -128,7 +129,7 @@ export default function SavingsProjection() {
     const edit = () => { inputVersion.current += 1; setDirty(true); };
     return (
         <section className="mb-6 grid min-w-0 gap-4" aria-labelledby="savings-title" aria-busy={loading}>
-            <div><h2 id="savings-title" className="text-xl font-semibold text-gray-100">{ti('portfolio.savings.title')}</h2></div>
+            <div><h2 id="savings-title" className="flex items-center gap-1 text-xl font-semibold text-gray-100">{ti('portfolio.savings.title')}<InfoTip label={ti('portfolio.savings.title')}><p>{ti('portfolio.savings.assumptionsNote')}</p><p>{ti('portfolio.savings.disclaimer')}</p></InfoTip></h2></div>
             <form onSubmit={simulate} className={`${panel} grid gap-4`}>
                 <p className="text-sm text-teal-300">{plan ? ti('portfolio.savings.connectedPlan') : ti('portfolio.savings.exampleUnsaved')}</p>
                 <div className="grid gap-3 sm:grid-cols-2">
@@ -140,7 +141,6 @@ export default function SavingsProjection() {
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.dividendLabel')}<input id="savings-dividend" {...fieldA11y('dividend')} className={control} inputMode="decimal" value={dividendYield} onChange={(e) => { setDividendYield(e.target.value); edit(); }} /></label>
                     <label className="grid gap-1 text-sm">{ti('portfolio.savings.inflationLabel')}<input id="savings-inflation" {...fieldA11y('inflation')} className={control} inputMode="decimal" value={inflation} onChange={(e) => { setInflation(e.target.value); edit(); }} /></label>
                 </div></details>
-                <p className="rounded-lg bg-gray-800/60 p-3 text-sm text-gray-300">{ti('portfolio.savings.assumptionsNote')}</p>
                 <button disabled={simulating} aria-busy={simulating} className="min-h-[44px] rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white disabled:opacity-50">{simulating ? ti('portfolio.savings.calculating') : ti('portfolio.savings.simulateCta')}</button>
             </form>
             {error ? <p id="savings-error" role="alert" className="rounded-lg border border-gray-700 p-3 text-sm text-gray-300">{error}</p> : null}
@@ -156,7 +156,6 @@ export default function SavingsProjection() {
                 <p className="text-sm text-gray-400">{ti('portfolio.savings.dividendHypothesis', { yield: f.formatNumber(selected.terminal_dividend_yield * 100) })}</p>
                 <fieldset><legend className="mb-2 text-sm">{ti('portfolio.savings.compareLegend')}</legend><div className="grid gap-2">{projection.scenarios.map((item) => <button type="button" key={item.annual_total_return} onClick={() => setRate(item.annual_total_return)} aria-pressed={Math.abs(rate - item.annual_total_return) < 1e-8} className={`flex min-h-[44px] flex-wrap justify-between gap-2 rounded-lg border px-3 py-2 text-sm ${rate === item.annual_total_return ? 'border-teal-500 text-teal-200' : 'border-gray-700'}`}><span>{ti('portfolio.savings.scenarioLabel', { rate: f.formatNumber(item.annual_total_return * 100) })}</span><b>{money(item.terminal_value)}</b></button>)}</div></fieldset>
                 {projection.montecarlo ? <p className="border-t border-gray-700 pt-3 text-sm text-gray-300">{ti('portfolio.savings.montecarloLine', { p10: money(projection.montecarlo.terminal_today_money.p10), p50: money(projection.montecarlo.terminal_today_money.p50), p90: money(projection.montecarlo.terminal_today_money.p90), sigma: f.formatNumber(projection.montecarlo.assumptions.sigma_annual * 100) })}</p> : null}
-                <p className="text-sm text-gray-400">{ti('portfolio.savings.disclaimer')}</p>
             </div> : null}
             <div className={`${panel} grid gap-3 text-sm`}>
                 <h3 className="font-semibold">{ti('portfolio.savings.planPanelTitle')}</h3>
