@@ -96,9 +96,9 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
                     aria-label={collapsed ? t('shell.menu.expand') : t('shell.menu.collapse')}
                     aria-expanded={!collapsed}
                     aria-keyshortcuts="Control+B"
-                    className={`flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
+                    className={`flex min-h-12 min-w-12 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300 ${collapsed ? 'mx-auto' : 'ml-auto'}`}
                 >
-                    {collapsed ? <ChevronsRight aria-hidden="true" className="h-4 w-4" /> : <ChevronsLeft aria-hidden="true" className="h-4 w-4" />}
+                    {collapsed ? <ChevronsRight aria-hidden="true" className="h-5 w-5" /> : <ChevronsLeft aria-hidden="true" className="h-5 w-5" />}
                 </button>
             </div>
 
@@ -146,13 +146,13 @@ export default function Sidebar({ collapsed: initiallyCollapsed }: { collapsed: 
             <div data-sidebar-footer className="mt-auto shrink-0 border-t border-gray-700/50 px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
                 <IntentLink
                     href="/help"
-                    aria-label={t('nav.items.ayuda')}
-                    title={collapsed ? t('nav.items.ayuda') : undefined}
+                    aria-label={t('nav.items.ayudaStart')}
+                    title={collapsed ? t('nav.items.ayudaStart') : undefined}
                     aria-current={pathname === '/help' ? 'page' : undefined}
-                    className={linkClasses(pathname === '/help', collapsed, 'text-sm')}
+                    className={linkClasses(pathname === '/help', collapsed, 'text-base font-medium')}
                 >
-                    <CircleHelp aria-hidden="true" className={`h-4 w-4 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
-                    {!collapsed && <span className="truncate">{t('nav.items.ayuda')}</span>}
+                    <CircleHelp aria-hidden="true" className={`h-6 w-6 shrink-0 ${pathname === '/help' ? 'text-teal-400' : ''}`} />
+                    {!collapsed && <span>{t('nav.items.ayudaStart')}</span>}
                 </IntentLink>
             </div>
         </aside>
@@ -181,7 +181,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
 
     return (
         <>
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-2">
                 <IntentLink
                     href={item.href}
                     aria-label={t(item.labelKey)}
@@ -189,7 +189,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                     aria-current={ariaCurrent(active, isNavItemExact(pathname, item.href, search))}
                     className={`${linkClasses(active, collapsed, 'text-sm', branchActive)} min-w-0 flex-1`}
                 >
-                    {item.icon && <item.icon aria-hidden="true" className={`h-4 w-4 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
+                    {item.icon && <item.icon aria-hidden="true" className={`h-5 w-5 shrink-0 ${active ? 'text-teal-400' : ''}`} />}
                     {!collapsed && <span className="truncate">{t(item.labelKey)}</span>}
                 </IntentLink>
                 {!collapsed && item.children && (
@@ -199,9 +199,9 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
                         aria-expanded={open}
                         aria-controls={childrenId}
                         aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', { name: t(item.labelKey) })}
-                        className="flex min-h-11 min-w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-surface-2 hover:text-teal-300"
+                        className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-300"
                     >
-                        <ChevronDown aria-hidden="true" className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+                        <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
                     </button>
                 )}
             </div>
@@ -235,7 +235,7 @@ function NavLink({ item, pathname, search, collapsed, open, onToggle }: {
  */
 function linkClasses(active: boolean, collapsed: boolean, extra = 'text-sm', branch = false) {
     return [
-        'relative flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 transition-colors',
+        'relative flex min-h-12 items-center gap-3 rounded-lg px-3 py-2 transition-colors',
         extra,
         collapsed ? 'justify-center' : '',
         active
