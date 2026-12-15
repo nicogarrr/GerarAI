@@ -34,9 +34,35 @@ describe('researchValuabilityReason: motivo exacto del índice', () => {
 
     it('sin tesis publicada: tesis ausente o no publicada', () => {
         expect(researchValuabilityReason({ ...good, latest_thesis: null })).toBe('no_thesis');
-        for (const status of ['draft', 'approved', 'final', 'insufficient_data', 'blocked', 'preview_only']) {
+        // Borrador revisable con modelo y valoración publicables: listo
+        // para revisar y publicar, ese es el siguiente paso.
+        for (const status of ['draft', 'approved', 'final']) {
             expect(researchValuabilityReason({ ...good, latest_thesis: { status } })).toBe('thesis_not_published');
         }
+        // Estados que aprobar no arregla: hay que regenerar/completar.
+        for (const status of ['insufficient_data', 'blocked', 'preview_only', 'draft_failed_audit', 'archived']) {
+            expect(researchValuabilityReason({ ...good, latest_thesis: { status } })).toBe('thesis_not_publishable');
+        }
+    });
+
+    it('el bloqueo real manda sobre «sin publicar» (14 de 20)', () => {
+        // Borrador + modelo no publicable: aprobarla no daría valor justo
+        // publicable, el motivo es el modelo, no la falta de publicación.
+        expect(researchValuabilityReason({
+            ...good,
+            latest_thesis: { status: 'draft' },
+            model_summary: { status: 'ok', publishable: false },
+        })).toBe('model_not_publishable');
+        expect(researchValuabilityReason({
+            ...good,
+            latest_thesis: { status: 'draft' },
+            model_summary: null,
+        })).toBe('no_model');
+        expect(researchValuabilityReason({
+            ...good,
+            latest_thesis: { status: 'draft' },
+            valuation_summary: { status: 'draft' },
+        })).toBe('valuation_not_publishable');
     });
 
     it('modelo ausente o no publicable', () => {
@@ -68,7 +94,8 @@ describe('researchValuabilityReason: motivo exacto del índice', () => {
         const es = createTranslator('es');
         const en = createTranslator('en');
         expect(researchValuabilityReasonLabel('no_thesis', es)).toBe('Sin tesis publicada');
-        expect(researchValuabilityReasonLabel('thesis_not_published', es)).toBe('Tesis sin publicar');
+        expect(researchValuabilityReasonLabel('thesis_not_published', es)).toBe('Borrador listo: revísalo para publicar');
+        expect(researchValuabilityReasonLabel('thesis_not_publishable', es)).toBe('Borrador no publicable: hay que regenerarla');
         expect(researchValuabilityReasonLabel('no_model', es)).toBe('Sin modelo');
         expect(researchValuabilityReasonLabel('model_not_publishable', es)).toBe('Modelo no publicable');
         expect(researchValuabilityReasonLabel('no_valuation', es)).toBe('Sin valoración');
