@@ -96,8 +96,11 @@ export const getScreenerStocksReal = cache(
 /** Tope de la lectura del screener: sin él caía en el presupuesto global
  * (15 s + reintento tras timeout) y en frío la pantalla tardaba >25 s para
  * enseñar 0/35 y luego 9/35. Con tope y sin reintento resuelve a último
- * bueno fechado o a estado declarado, nunca a esqueleto sin fin. */
-export const SCREENER_READ_TIMEOUT_MS = 8_000;
+ * bueno fechado o a estado declarado, nunca a esqueleto sin fin.
+ * Sin `export`: un fichero 'use server' solo puede exportar funciones
+ * async; exportar este número invalidaba el módulo entero en el build
+ * («module has no exports» para getFairValueReading y compañía). */
+const SCREENER_READ_TIMEOUT_MS = 8_000;
 const SCREENER_LAST_GOOD_TTL_MS = 30 * 60_000;
 type ScreenerLastGood = { rows: RealScreenerRow[]; universeSize: number | null; at: number };
 const screenerLastGood = new Map<string, ScreenerLastGood>();
