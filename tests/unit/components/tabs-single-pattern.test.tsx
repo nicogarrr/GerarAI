@@ -2,13 +2,14 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it } from 'vitest';
 
-// A24-2 P1: un solo patron de pestanas (fila unica, scroll con indicio,
-// activa visible). Ningun consumidor vuelve a envolver ni a ocultar el
-// indicio de scroll.
+// A24-2 P1: un solo patron de pestanas. En pantallas anchas, fila unica
+// con scroll e indicio y activa visible; en móvil la tira envuelve sin
+// scroll horizontal (prueba 50 años: las pestañas escondidas no se
+// descubren). Ningun consumidor envuelve por su cuenta.
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('A24-2: componente de pestanas unico con indicio', () => {
-    it('TabsList impone nowrap + scroll-affordance + flecha + activa visible', () => {
+    it('TabsList impone nowrap + scroll-affordance + activa visible, y en móvil envuelve', () => {
         const src = read('components/ui/tabs.tsx');
         expect(src).toContain('scroll-affordance-x');
         expect(src).toContain('flex-nowrap');
@@ -17,6 +18,11 @@ describe('A24-2: componente de pestanas unico con indicio', () => {
         expect(src).toContain('[data-state="active"]');
         // Sin min-w-0 la barra empujaba fuera de su hueco y se cortaba.
         expect(src).toContain('min-w-0 max-w-full');
+        // Móvil sin scroll horizontal: la regla vive en globals.css y
+        // envuelve la tira con objetivos de 48 px.
+        const css = read('app/globals.css');
+        expect(css).toMatch(/@media \(max-width: 639\.98px\) \{\s*\[data-slot="tabs-list"\] \{[^}]*flex-wrap: wrap;[^}]*overflow-x: visible;/);
+        expect(css).toContain('[data-slot="tabs-trigger"]');
     });
 
     it('los consumidores ya no envuelven ni ocultan el scroll', () => {
