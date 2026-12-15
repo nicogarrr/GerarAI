@@ -108,7 +108,7 @@ def test_pagination_20_per_page_and_counts(client):
                                         "stale": 1, "implausible": 0,
                                         "latest_scan_date": "2026-10-30",
                                         "latest_price_date": "2026-10-29"}
-    assert page1["excluded"] == {"quality": None, "implausible": 0}
+    assert page1["excluded"] == {"quality": None, "implausible": 0, "quality_fallback": False}
     row = page1["items"][0]
     assert row["formula_version"] == FORMULA_VERSION
     assert row["status"] == "forming"
@@ -312,10 +312,25 @@ def test_quality_clear_filter(client, db_session):
     assert {i["ticker"] for i in clear["items"]} == {"QUAL"}
     assert clear["total"] == 1
     # Las excluidas por calidad/liquidez se cuentan para explicarlo.
-    assert clear["excluded"] == {"quality": 25, "implausible": 0}
+    assert clear["excluded"] == {"quality": 25, "implausible": 0, "quality_fallback": False}
 
     assert client.get("/api/propicks/radar/opportunities",
                       params={"quality": "bogus"}).status_code == 422
+
+
+def test_quality_clear_no_esconde_todas_las_vigentes(client):
+    # Regresion: el filtro de calidad viene activado por defecto y sus
+    # inputs no cubren todo el universo; si excluye a las 25 vigentes la
+    # vista quedaba vacia pese a haber barrido vigente. Se listan con su
+    # veredicto (ninguna pasa) y el repliegue se declara.
+    clear = client.get("/api/propicks/radar/opportunities",
+                       params={"quality": "clear"}).json()
+    assert clear["coverage"]["ok"] == 25
+    assert clear["total"] == 25
+    assert len(clear["items"]) == 20
+    assert clear["excluded"] == {"quality": 25, "implausible": 0,
+                                  "quality_fallback": True}
+    assert all(i["quality"]["passed"] is False for i in clear["items"])
 
 
 def test_quality_solo_se_calcula_para_la_pagina(client, monkeypatch):
@@ -391,7 +406,7 @@ def test_caida_extrema_precio_ajustado_dudoso_no_encabeza(client, db_session):
     assert "NOSNAP" not in {i["ticker"] for i in res["items"]}
     assert res["total"] == 3
     assert res["coverage"]["implausible"] == 1
-    assert res["excluded"] == {"quality": None, "implausible": 1}
+    assert res["excluded"] == {"quality": None, "implausible": 1, "quality_fallback": False}
     clear = client.get("/api/propicks/radar/opportunities",
                        params={"quality": "clear"}).json()
     assert "NOSNAP" not in {i["ticker"] for i in clear["items"]}
