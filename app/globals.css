@@ -114,7 +114,7 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * el final de la página y el control enfocado.
      */
     --bottom-nav-h: 3.5rem;
-    --bottom-nav-clearance: calc(var(--bottom-nav-h) + 1rem + env(safe-area-inset-bottom, 0px));
+    --bottom-nav-clearance: calc(var(--bottom-nav-h) + 1rem + env(safe-area-inset-bottom, 0px) + var(--compare-tray-clearance, 0px));
 }
 
 .dark {
@@ -324,14 +324,10 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         html:has(nav[data-bottom-nav]) {
             scroll-padding-bottom: var(--bottom-nav-clearance);
         }
-        /* Con la bandeja del comparador visible el hueco crece su alto
-           aproximado (una o dos filas de pastillas): ni el final del
-           contenido ni el foco quedan bajo bandeja + barra. */
+        /* Compartir el hueco observado con el padding del contenido y el
+           scroll-padding: dos reglas independientes pueden perder la cascada. */
         html:has([data-compare-tray]) {
-            scroll-padding-bottom: calc(var(--bottom-nav-clearance) + 6rem);
-        }
-        body:has([data-compare-tray]) .app-content {
-            padding-bottom: calc(var(--bottom-nav-clearance) + 6rem);
+            --compare-tray-clearance: calc(var(--compare-tray-h, 0px) + 0.75rem);
         }
     }
 

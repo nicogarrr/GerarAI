@@ -58,7 +58,11 @@ describe('barra inferior sin tapar contenido', () => {
         expect(tray).toContain('data-compare-tray');
         expect(tray).toContain('bottom-[calc(var(--bottom-nav-h)+0.75rem');
         const css = source('app/globals.css');
-        expect(css).toContain('body:has([data-compare-tray]) .app-content');
+        expect(css).toContain('html:has([data-compare-tray])');
+        expect(css).toContain('--compare-tray-clearance: calc(var(--compare-tray-h, 0px) + 0.75rem)');
+        expect(css).toContain('var(--compare-tray-clearance, 0px)');
+        expect(tray).toContain('new ResizeObserver(syncHeight)');
+        expect(tray).toContain("rootStyle.removeProperty('--compare-tray-h')");
         expect(source('app/(root)/layout.tsx')).toContain('app-content');
     });
 });

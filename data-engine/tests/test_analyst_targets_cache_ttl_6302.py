@@ -97,3 +97,29 @@ def test_each_symbol_has_its_own_entries(env):
     _get(service, "BBB")
     _get(service, "AAA")
     assert calls == ["AAA", "BBB"]
+
+
+class _FakeRedis:
+    def __init__(self):
+        self.store = {}
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def setex(self, key, _ttl, value):
+        self.store[key] = value
+
+
+def test_shared_cache_serves_other_worker_without_yahoo(env, monkeypatch):
+    # A23: 2 workers uvicorn; el consenso calentado por uno debe servir
+    # al otro desde Redis sin repetir la lectura a Yahoo en frío.
+    service, _clock, calls = env
+    fake = _FakeRedis()
+    monkeypatch.setattr(svc, "_redis", lambda: fake)
+    first = _get(service, "SHARED")
+    assert calls == ["SHARED"]
+    other_worker = svc.AnalystTargetsService()
+    second = _get(other_worker, "SHARED")
+    assert calls == ["SHARED"]
+    assert second.consensus is not None
+    assert second.consensus.mean == first.consensus.mean

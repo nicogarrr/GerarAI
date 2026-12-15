@@ -247,3 +247,61 @@ def test_concurrent_cold_batch_computes_once_and_never_blocks(db, monkeypatch, t
             threading.Event().wait(0.05)
     assert set(done["items"]) == {"AAA", "BBB"}
     assert len(calls) == 1
+
+
+class _FakeRedis:
+    """Redis mínimo en memoria: get/setex/set(nx,ex)/delete."""
+
+    def __init__(self):
+        self.store = {}
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def setex(self, key, _ttl, value):
+        self.store[key] = value
+
+    def set(self, key, value, nx=False, ex=None):
+        if nx and key in self.store:
+            return None
+        self.store[key] = value
+        return True
+
+    def delete(self, key):
+        self.store.pop(key, None)
+
+
+def test_shared_cache_serves_other_worker_without_recomputing(db, monkeypatch):
+    # A23: 2 workers uvicorn, caché en memoria por proceso. El lote que
+    # calculó un worker debe servir al otro desde Redis, sin pending.
+    fake = _FakeRedis()
+    monkeypatch.setattr(routes, "_redis", lambda: fake)
+    calls, _spawned = _warm(db, monkeypatch)
+    assert len(calls) == 1
+    # «Otro worker»: memoria local vacía, solo queda Redis.
+    routes._batch_cache.clear()
+    spawned = _capture_spawn(monkeypatch, db)
+    fresh = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert fresh["pending"] is False
+    assert fresh["stale"] is False
+    assert set(fresh["items"]) == {"AAA", "BBB"}
+    assert spawned == []
+    assert len(calls) == 1
+
+
+def test_shared_inflight_marker_avoids_duplicate_compute(db, monkeypatch):
+    fake = _FakeRedis()
+    monkeypatch.setattr(routes, "_redis", lambda: fake)
+    _fake_engine(monkeypatch)
+    spawned = _capture_spawn(monkeypatch, db)
+    cold = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert cold["pending"] is True
+    assert len(spawned) == 1
+    # Otro worker (memoria vacía, sin inflight local) ve el marcador:
+    # pending sin lanzar un segundo cálculo del mismo lote.
+    routes._batch_cache.clear()
+    routes._batch_inflight.clear()
+    again = routes.recommendations(tickers="AAA,BBB", db=db)
+    assert again["pending"] is True
+    assert len(spawned) == 1
+    spawned[0]()
