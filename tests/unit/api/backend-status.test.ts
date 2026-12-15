@@ -38,6 +38,7 @@ const ALL_CHECKS_OK = {
 
 const ALL_COMPONENTS_OK = {
     web: 'ok',
+    auth: 'ok',
     engine: 'ok',
     database: 'ok',
     schema: 'ok',
@@ -151,6 +152,7 @@ describe('/api/backend-status: estado por componente', () => {
             reason: 'unreachable',
             components: {
                 web: 'ok',
+                auth: 'ok',
                 engine: 'down',
                 database: 'unknown',
                 schema: 'unknown',
