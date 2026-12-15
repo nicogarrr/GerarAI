@@ -941,7 +941,7 @@
     "passed": "financial criteria passed",
     "missing": " ({count} without data)",
     "partial": "partial",
-    "footer": "Financial-quality check for {profile}, not proof of a competitive moat. Framework V2 ({version}); criteria without data do not count as passed. See /metodologia.",
+    "footer": "Financial-quality check for {profile}, not proof of a competitive moat. Framework {version}; criteria without data do not count as passed. See /metodologia.",
     "generalProfile": "general profile",
     "types": {
       "label": "Nico's moat types",
