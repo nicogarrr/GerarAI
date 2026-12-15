@@ -6,6 +6,7 @@ import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.
 const fixture = (over: Partial<WalkForwardBacktestResult> = {}): WalkForwardBacktestResult => ({
     months: 2, picksPorMes: 2, turnover: 50, retornoBruto: 14, retornoNeto: 12,
     spy: -3, sharpe: 1.25, sortino: 2.5, maxDD: -8.12, snapshots: [],
+    basis: { currency: 'USD', fxApplied: false, costBpsPerLeg: 15, benchmarkCostBps: 0, dividendsIncluded: false, taxesIncluded: false },
     tablaMensual: [
         { asOf: '2026-01-31T23:59:59Z', picks: ['AAA', 'BBB'], retBruto: 5.3, retNeto: 5, spy: -2, turnover: 50 },
         { asOf: '2026-02-28T23:59:59Z', picks: ['BBB', 'CCC'], retBruto: -0.7, retNeto: -1, spy: 0, turnover: 100 },
@@ -34,6 +35,12 @@ describe('Walk-forward results presentation', () => {
         expect(metric('Máx. drawdown')).toHaveTextContent('-8,12 %');
         expect(screen.getByText(/2 meses simulados, 2 picks por mes/)).toBeVisible();
         expect(screen.getByText(/No mide la selección de calidad y valor de ProPicks/)).toBeVisible();
+        // Etiqueta bruta/neta y base FX visibles junto a las cifras, no
+        // escondidas en metodología: USD sin conversión, SPY sin costes.
+        expect(screen.getByText(/Base: USD sin conversión FX/)).toBeVisible();
+        expect(metric('Retorno bruto')).toHaveTextContent(/Bruto en USD, sin FX, antes de costes/);
+        expect(metric('Retorno neto')).toHaveTextContent(/sin FX; descontados costes modelados/);
+        expect(metric('SPY (mismo período)')).toHaveTextContent(/USD precio, sin costes ni FX/);
         expect(screen.getByText(/Período:/)).toHaveTextContent('31 ene 2026 - 28 feb 2026');
     });
 
@@ -65,7 +72,8 @@ describe('Walk-forward results presentation', () => {
         expect(details).not.toHaveAttribute('open');
         fireEvent.click(summary);
         expect(details).toHaveAttribute('open');
-        expect(within(details).getByText(/15 pb por pata de rotación/)).toBeVisible();
+        expect(within(details).getByText(/15 pb por pata de rotación \(no es tarifa de bróker/)).toBeVisible();
+        expect(within(details).getByText(/sin conversión FX a euros/)).toBeVisible();
         expect(within(details).getByText(/Rotación media mensual: 50 %/)).toBeVisible();
         expect(within(details).getByText(/Sesgo de supervivencia/)).toBeVisible();
         expect(within(details).getByText(/sin impuestos ni deslizamiento/)).toBeVisible();
