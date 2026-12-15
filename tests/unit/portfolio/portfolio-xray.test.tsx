@@ -29,7 +29,7 @@ describe('PortfolioXray', () => {
     });
 
     it('una línea por hallazgo con severidad, valor y umbral (es)', () => {
-        render(<LocaleProvider locale="es"><PortfolioXray xray={xray} /></LocaleProvider>);
+        render(<LocaleProvider locale="es"><PortfolioXray locale="es" xray={xray} /></LocaleProvider>);
         expect(screen.getByTestId('portfolio-xray')).toBeTruthy();
         expect(screen.getByText(/Precio de AAA de hace 45 días \(umbral 7 días\)/)).toBeTruthy();
         expect(screen.getByText(/AAA pesa 35,0 % de la cartera \(umbral 20,0 %\)/)).toBeTruthy();
@@ -37,7 +37,7 @@ describe('PortfolioXray', () => {
     });
 
     it('misma tarjeta en Alertas con enlace a Cartera (en)', () => {
-        render(<LocaleProvider locale="en"><PortfolioXray xray={xray} variant="alerts" /></LocaleProvider>);
+        render(<LocaleProvider locale="en"><PortfolioXray locale="en" xray={xray} variant="alerts" /></LocaleProvider>);
         expect(screen.getByText(/AAA price is 45 days old \(threshold 7 days\)/)).toBeTruthy();
         expect(screen.getByRole('link', { name: /Open portfolio/ })).toBeTruthy();
     });
@@ -45,7 +45,7 @@ describe('PortfolioXray', () => {
     it('sin hallazgos no pinta nada', () => {
         const { container } = render(
             <LocaleProvider locale="es">
-                <PortfolioXray xray={{ ...xray, rules: xray.rules.filter((rule) => rule.status !== 'aviso') }} />
+                <PortfolioXray locale="es" xray={{ ...xray, rules: xray.rules.filter((rule) => rule.status !== 'aviso') }} />
             </LocaleProvider>,
         );
         expect(container.querySelector('[data-testid="portfolio-xray"]')).toBeNull();

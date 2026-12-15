@@ -141,10 +141,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const t = useT();
     const sourcePrefix = useId();
     const sourceIndex = useMemo(() => conversationCitations(messages, sourcePrefix), [messages, sourcePrefix]);
-    const locale = useLocale();
     const pathname = usePathname();
     const search = useSearchParams();
-    const page = brainPageContext(pathname, locale);
+    const page = brainPageContext(pathname, t);
     const view = brainPageView(page, search);
     const chatPage = page && view ? { ...page, view } : page;
     const contextKey = JSON.stringify([pathname, view]);

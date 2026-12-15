@@ -1,5 +1,3 @@
-'use client';
-
 import type { ReactNode } from 'react';
 import { AlertTriangle, Inbox, RefreshCcw } from 'lucide-react';
 
@@ -8,7 +6,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { BeginnerNote } from '@/components/ui/experience-mode';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useFormat, useT } from '@/lib/i18n/client';
+import { createFormatters } from '@/lib/format';
+import { createTranslator } from '@/lib/i18n/translate';
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import {
   ageAmount,
@@ -55,6 +55,7 @@ const PROVENANCE_CLASSES: Record<DataProvenance, string> = {
 };
 
 export type ProvenanceLineProps = {
+  locale?: Locale;
   /** Nombre legible de la fuente («SEC», «extracto IBKR»…), si consta. */
   source?: string | null;
   /** Etiqueta del motor (OFICIAL/INFERIDO/SIN_DATOS) o ya normalizada. */
@@ -80,6 +81,7 @@ export type ProvenanceLineProps = {
  */
 export function ProvenanceLine({
   source,
+  locale = DEFAULT_LOCALE,
   provenance,
   asOf,
   staleAfterMs,
@@ -88,8 +90,8 @@ export function ProvenanceLine({
   now,
   className,
 }: ProvenanceLineProps) {
-  const t = useT();
-  const fmt = useFormat();
+  const t = createTranslator(locale);
+  const fmt = createFormatters(locale);
   const kind = parseProvenance(provenance);
   const age = classifyDataAge(asOf, now ?? new Date(), staleAfterMs);
   const sourceText = source?.trim() ? source.trim() : null;
@@ -159,6 +161,7 @@ export function ProvenanceLine({
 }
 
 type DataStateBase = {
+  locale?: Locale;
   title?: string;
   description?: ReactNode;
   /** Acción principal (reintento o primer paso) ya construida. */
@@ -177,8 +180,8 @@ export type DataStateProps =
     });
 
 export function DataState(props: DataStateProps) {
-  const t = useT();
-  const { kind, title, description, action, className } = props;
+  const { kind, title, description, action, className, locale = DEFAULT_LOCALE } = props;
+  const t = createTranslator(locale);
 
   if (kind === 'loading') {
     return (
@@ -253,7 +256,7 @@ export function DataState(props: DataStateProps) {
         {title ?? t('ui.dataState.staleTitle')}
       </p>
       <p className="leading-6 text-gray-300">{description ?? t('ui.dataState.staleHint')}</p>
-      {props.provenance ? <ProvenanceLine {...props.provenance} /> : null}
+      {props.provenance ? <ProvenanceLine {...props.provenance} locale={locale} /> : null}
       <BeginnerNote className="text-sm leading-6 text-gray-400">
         {t('ui.dataState.staleBeginnerHint')}
       </BeginnerNote>

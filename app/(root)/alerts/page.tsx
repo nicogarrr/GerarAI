@@ -11,7 +11,7 @@ import SessionBriefingsToggle from '@/components/alerts/SessionBriefingsToggle';
 import { PageHeader } from '@/components/ui/page-header';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { JourneyHelpLink } from '@/components/help/JourneyHelpLink';
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { horizonDefaults } from '@/lib/profile/horizon';
@@ -100,6 +100,6 @@ export default async function AlertsPage() {
  * Cartera, sin crear alertas persistidas. En streaming para no retrasar
  * Alertas; un fallo simplemente no pinta la sección. */
 async function PortfolioXraySection() {
-    const xray = await getPortfolioXray().catch(() => null);
-    return <PortfolioXray xray={xray} variant="alerts" />;
+    const [xray, locale] = await Promise.all([getPortfolioXray().catch(() => null), getLocale()]);
+    return <PortfolioXray locale={locale} xray={xray} variant="alerts" />;
 }

@@ -1,7 +1,7 @@
-'use client';
-
 import Link from 'next/link';
-import { useT, useFormat } from '@/lib/i18n/client';
+import { createTranslator } from '@/lib/i18n/translate';
+import { createFormatters } from '@/lib/format';
+import type { Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { etiquetaSector } from '@/lib/labels';
 import { InfoTip } from '@/components/ui/info-tip';
@@ -23,12 +23,13 @@ const LINE_KEYS: Record<string, TranslationKey> = {
  * umbral y explicación), detalle tras la (i). La misma evaluación del
  * backend alimenta Cartera y Alertas; sin hallazgos no se pinta nada.
  */
-export default function PortfolioXray({ xray, variant = 'portfolio' }: {
+export default function PortfolioXray({ xray, locale, variant = 'portfolio' }: {
     xray: PortfolioXrayData | null;
+    locale: Locale;
     variant?: 'portfolio' | 'alerts';
 }) {
-    const ti = useT();
-    const f = useFormat();
+    const ti = createTranslator(locale);
+    const f = createFormatters(locale);
     const findings = xrayFindings(xray);
     if (findings.length === 0) return null;
 

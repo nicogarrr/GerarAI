@@ -8,7 +8,7 @@ import { BookOpen, CornerDownLeft, Loader2, Scale, Star, Terminal, TrendingUp, X
 import { searchStocksWithStatus } from "@/lib/actions/finnhub.actions";
 import { loadPopularStocks } from "@/lib/popular-stocks-loader";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
-import { isNextRedirectError } from "@/lib/types/errors";
+import { isNextRedirectError } from "@/lib/nav/next-redirect";
 import { flattenNavItems, ROUTE_CATALOG } from "@/lib/constants";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { useExperienceMode } from "@/components/ui/experience-mode";
@@ -19,7 +19,7 @@ import { directSymbolFor } from "@/lib/search/direct-symbol";
 import { closeSearchCommand } from "@/lib/search/search-command-store";
 import { parseTickerCommand } from "@/lib/research/ticker-commands";
 import { hashFromHref, scrollToHashAnchor } from "@/lib/search/scroll-to-hash";
-import { etiquetaTipoInstrumento } from "@/lib/labels";
+import { etiquetaTipoInstrumento } from "@/lib/search/instrument-label";
 import { paletteListMaxHeight } from "@/lib/search/palette-fit";
 import { boostPriorityStocks, clearRecentStocks, loadRecentStocks, restoreTickerCaseInName, saveRecentStock, type RecentStock } from "@/lib/search/recent-stocks";
 import { loadCompareStocks, loadFavoriteStocks, toggleCompareStock, toggleFavoriteStock, type SavedStock } from "@/lib/search/saved-stocks";
@@ -498,7 +498,7 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
                     <span className="search-item-name line-clamp-2 break-words" title={name}>{name}</span>{' '}
-                    {stock.type ? <span className="text-xs text-gray-500">{etiquetaTipoInstrumento(stock.type, locale)}</span> : null}
+                    {stock.type ? <span className="text-xs text-gray-500">{etiquetaTipoInstrumento(stock.type, locale, t)}</span> : null}
                 </div>
                 {stock.fichaCoverage === 'unknown' ? (
                     <div className="mt-0.5 text-xs text-warn">{t('ui.command.unverifiedCoverage')}</div>

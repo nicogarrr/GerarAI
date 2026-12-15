@@ -10,6 +10,8 @@
  * código del backend puede llevar espacios o '&', que la forma de clave i18n
  * no admite: cada catálogo cruza código -> clave con su mapa *_CODES.
  */
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { etiquetaTipoInstrumento as instrumentLabel } from './search/instrument-label.ts';
 import esLabels from './i18n/messages/es/labels.json' with { type: 'json' };
 import enLabels from './i18n/messages/en/labels.json' with { type: 'json' };
 
@@ -254,18 +256,6 @@ export const LABELS_KEY_LITERALS = [
     'labels.attributionComponents.dilution',
     'labels.attributionComponents.fx',
     'labels.attributionComponents.sizing',
-    'labels.instrumentTypes.common_stock',
-    'labels.instrumentTypes.preferred_stock',
-    'labels.instrumentTypes.canadian_dr',
-    'labels.instrumentTypes.adr',
-    'labels.instrumentTypes.etf',
-    'labels.instrumentTypes.etn',
-    'labels.instrumentTypes.etp',
-    'labels.instrumentTypes.reit',
-    'labels.instrumentTypes.warrant',
-    'labels.instrumentTypes.right',
-    'labels.instrumentTypes.unit',
-    'labels.instrumentTypes.public',
     'labels.macroThemes.gold_central_banks',
     'labels.macroThemes.interest_rates',
     'labels.macroThemes.commodities',
@@ -722,32 +712,11 @@ export function etiquetaComponenteAtribucion(value: string, locale: 'es' | 'en' 
 
 /** Etiqueta ES del tipo de instrumento del buscador (F174): Finnhub devuelve
  *  «Common Stock», «Canadian DR»... y se pintaban en inglés. */
-// «PUBLIC» es un securityType OpenFIGI (el estándar que usa Finnhub).
-// OpenFIGI no le da un significado de clase de activo: aparece también en
-// preferentes 144A (p. ej. BBG0001JJNS5 «SANTAN 6.41 PERP», marketSector
-// Pfd), así que cualquier traducción («acción», «emisión pública»…)
-// inferiría semántica que la fuente no afirma. Se muestra el código crudo
-// del estándar, sin traducir.
-const INSTRUMENTO_CODES: Record<string, string> = {
-  "Common Stock": 'common_stock',
-  "Preferred Stock": 'preferred_stock',
-  "Canadian DR": 'canadian_dr',
-  "ADR": 'adr',
-  "ETF": 'etf',
-  "ETN": 'etn',
-  "ETP": 'etp',
-  "REIT": 'reit',
-  "Warrant": 'warrant',
-  "Right": 'right',
-  "Unit": 'unit',
-  "PUBLIC": 'public',
-};
-const TIPOS_INSTRUMENTO: Record<string, string> = byCode(INSTRUMENTO_CODES, esLabels.instrumentTypes);
-
 export function etiquetaTipoInstrumento(value: string, locale: 'es' | 'en' = 'es'): string {
-  // En inglés el tipo ya llega en inglés desde el proveedor.
-  if (locale === 'en') return humanizarCodigo(value);
-  return TIPOS_INSTRUMENTO[value] ?? humanizarCodigo(value);
+  return instrumentLabel(value, locale, key => {
+    const code = key.slice('labels.instrumentTypes.'.length) as keyof typeof esLabels.instrumentTypes;
+    return esLabels.instrumentTypes[code];
+  });
 }
 
 /** Etiqueta ES de los temas macro GDELT (espejo de las claves de

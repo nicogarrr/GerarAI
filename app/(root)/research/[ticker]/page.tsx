@@ -1904,7 +1904,13 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
     return (
       <div className="space-y-6">
         {data.changes.length || data.reviews.length || data.alerts.length ? (
-          <ChangesFeed alerts={data.alerts} changes={data.changes} holding={changesHolding} reviews={data.reviews} ticker={ticker} />
+          <ChangesFeed
+            alerts={data.alerts.map(alert => ({ ...alert, severityLabel: etiquetaValor(alert.severity, locale) }))}
+            changes={data.changes}
+            holding={changesHolding}
+            reviews={data.reviews}
+            ticker={ticker}
+          />
         ) : (
           <Panel title={t('research.fichaWhatChanged')}>
             <EmptyState

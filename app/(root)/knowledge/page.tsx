@@ -3,7 +3,7 @@ import { ExtractionRefresh } from '@/components/knowledge/ExtractionRefresh';
 import { extractionResultText, hasDefaultCollections, noPrinciplesText } from '@/lib/knowledge/job-feedback';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { markdownComponents } from '@/components/research/ThesisMarkdown';
+import { markdownComponents } from '@/components/research/MarkdownComponents';
 import { LibraryChat } from '../inversores/_components/LibraryChat';
 import type { Metadata } from 'next';
 import Link from 'next/link';

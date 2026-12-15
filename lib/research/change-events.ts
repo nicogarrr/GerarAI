@@ -26,6 +26,8 @@ export type EventAlert = {
   id: number;
   review_id: number | null;
   severity: string;
+  /** Etiqueta de compatibilidad resuelta en el servidor. */
+  severityLabel?: string;
   message: string;
   created_at: string;
   source_url?: string | null;

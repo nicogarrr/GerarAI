@@ -1,3 +1,4 @@
+import { healthMissingReasonEnglish } from '@/lib/research/valuation-summary';
 import { metricLabel } from '@/lib/research/metric-labels';
 
 /**
@@ -33,4 +34,17 @@ export function readableMissingReason(text: string | null | undefined, locale: '
   const joiner = locale === 'en' || m[2] === 'missing' ? ' and ' : ' y ';
   const list = labels.length > 1 ? `${labels.slice(0, -1).join(', ')}${joiner}${labels.at(-1)}` : labels[0];
   return `${humanizeInlineKeys(text.slice(0, m.index), locale)}${m[1]}${verb} ${list}.`;
+}
+
+/**
+ * El backend (financial_health.py) señala el dato que falta como «métrica:FYaaaa»
+ * («total_assets:FY2024»). Se muestra con la etiqueta española y el ejercicio;
+ * los motivos que ya vienen redactados («periodos no comparables») pasan tal cual.
+ */
+export function healthMissingLabel(raw: string, locale: 'es' | 'en' = 'es'): string {
+  const text = raw.trim();
+  const dated = /^([a-z][a-z0-9_]*):FY(\d{4})$/.exec(text);
+  if (dated) return locale === 'en' ? `${metricLabel(dated[1], 'en')} (FY ${dated[2]})` : `${metricLabel(dated[1])} (ejercicio ${dated[2]})`;
+  if (/^[a-z][a-z0-9]*(?:_[a-z0-9]+)+$/.test(text)) return metricLabel(text, locale);
+  return locale === 'en' ? healthMissingReasonEnglish(text) ?? raw : raw;
 }

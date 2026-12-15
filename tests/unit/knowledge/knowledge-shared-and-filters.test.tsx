@@ -16,7 +16,7 @@ vi.mock('@/components/knowledge/ExtractionRefresh', () => ({ ExtractionRefresh: 
 vi.mock('@/components/knowledge/DeleteDocumentButton', () => ({ DeleteDocumentButton: () => null }));
 vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollectionButton: () => null }));
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
-vi.mock('@/components/research/ThesisMarkdown', () => ({ markdownComponents: {} }));
+vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
   getKnowledgeLibrary: library,
   getKnowledgeDocument: vi.fn(async () => null),

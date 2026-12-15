@@ -1,7 +1,8 @@
+import { healthMissingLabel } from '@/lib/research/missing-reason';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ValuationSummaryGrid, { ValuationSummaryCard, clearValuationSummaryCache, openQuotes } from '@/components/research/ValuationSummaryGrid';
-import { baseRateReach, baseRateText, healthMissingLabel, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
+import { baseRateReach, baseRateText, safetyMargin, type ValuationSummary } from '@/lib/research/valuation-summary';
 
 // El grid pide su route handler GET con window.fetch (antes server action
 // EN SERIE, medido en prod 8-dic-2026); aquí se mockea fetch con el
