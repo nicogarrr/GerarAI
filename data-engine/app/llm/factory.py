@@ -19,6 +19,63 @@ def _has_key(value: str | None) -> bool:
     return bool(value and value.strip())
 
 
+#: Cadena Gemini unico (LLM_PROVIDER=gemini), en orden. Mismos modelos que
+#: el respaldo Gemini del chat (app/llm/chat_provider.py GEMINI_MODELS).
+GEMINI_ONLY_MODELS = ("gemini-3.5-flash-lite", "gemini-3.8-flash")
+GEMINI_ONLY_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+
+
+def _gemini_only(
+    settings: Settings,
+    *,
+    client: httpx.AsyncClient | None = None,
+    timeout_seconds: float | None = None,
+    max_retries: int | None = None,
+    total_timeout_seconds: float | None = None,
+) -> LLMProvider:
+    """Gemini Flash-Lite -> Flash y nada mas. Sin clave/plan gratis: apagado.
+
+    Fail-closed: nunca cae a OpenCode Go/free, Groq ni OpenRouter. Las rutas
+    por tarea se fijan a cada modelo Gemini para que ningun alias de OpenCode
+    salga hacia Google ni al reves.
+    """
+    if not _has_key(settings.gemini_api_key) or not settings.gemini_free_plan_confirmed:
+        return DisabledProvider("gemini_not_configured")
+    total = (
+        settings.llm_total_timeout_seconds
+        if total_timeout_seconds is None
+        else total_timeout_seconds
+    )
+    members: list[LLMProvider] = []
+    for model in GEMINI_ONLY_MODELS:
+        members.append(
+            OpenAICompatibleProvider(
+                api_key=str(settings.gemini_api_key),
+                base_url=GEMINI_ONLY_BASE_URL,
+                default_model=model,
+                provider_name="gemini",
+                model_overrides=_pin_to_model(model),
+                reasoning_effort="low",
+                reasoning_effort_models={model},
+                hidden_reasoning_models=frozenset(GEMINI_ONLY_MODELS),
+                hidden_reasoning_min_tokens=settings.llm_hidden_reasoning_min_tokens,
+                response_cache=build_response_cache(settings),
+                client=client,
+                timeout_seconds=(
+                    settings.llm_timeout_seconds
+                    if timeout_seconds is None
+                    else timeout_seconds
+                ),
+                max_retries=(
+                    settings.llm_max_retries if max_retries is None else max_retries
+                ),
+                total_timeout_seconds=total,
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+        )
+    return CascadeProvider(members, total_timeout_seconds=total)
+
+
 def create_llm_provider(
     settings: Settings | None = None,
     *,
@@ -36,6 +93,18 @@ def create_llm_provider(
     settings.
     """
     settings = settings or get_settings()
+    if settings.gemini_only:
+        # Orden del dueno: Gemini unico. Gana a free-only, Hy4 y BYOK del
+        # tenant para que ninguna ruta gaste cuota OpenCode Go.
+        if not settings.llm_enabled:
+            return DisabledProvider("disabled_by_configuration")
+        return _gemini_only(
+            settings,
+            client=client,
+            timeout_seconds=timeout_seconds,
+            max_retries=max_retries,
+            total_timeout_seconds=total_timeout_seconds,
+        )
     from app.llm.free_only import free_only_provider, restricted
     if restricted(settings):
         return free_only_provider(settings, client)
@@ -62,7 +131,7 @@ def create_llm_provider(
         requested = "opencode-go"
     if requested not in {"opencode-go", "cascade", "disabled"}:
         raise ValueError(
-            "GerarAI supports the OpenCode Go provider or the free cascade; "
+            "GerarAI supports OpenCode Go, the free cascade or Gemini only; "
             f"received {settings.llm_provider!r}"
         )
     if requested == "disabled":
