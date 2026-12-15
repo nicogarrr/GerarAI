@@ -497,3 +497,70 @@ describe('priorización por peso en cartera', () => {
     expect(groups.slice(1).map((g) => g.portfolioWeightPct)).toEqual([0, 0]);
   });
 });
+
+describe('ruido/severidad: positivo sin dirección, dedup por sufijo y peso', () => {
+  const news = (eventHeadline: string, extra: Record<string, unknown> = {}) => ({
+    ...alert(1, 'critical', 'UNH', 'tracked_news'),
+    title: `Noticia sobre UNH: ${eventHeadline}`,
+    eventHeadline, sourceUrl: 'https://example.com/noticia', eventForm: null,
+    publicSourceHeadline: null, status: 'open', ...extra,
+  });
+
+  it('titular positivo sin dirección declarada nunca es crítica', () => {
+    expect(displaySeverity(news('UnitedHealth beats estimates and raises guidance'))).toBe('high');
+    expect(displaySeverity(news('UnitedHealth supera las previsiones del trimestre'))).toBe('high');
+    expect(displaySeverity(news('UnitedHealth earnings in line with estimates'))).toBe('medium');
+    // Mixto: positivo y adverso en el mismo titular, alta hasta confirmar.
+    expect(displaySeverity(news('UnitedHealth beats estimates but cuts guidance'))).toBe('high');
+    expect(displaySeverity(news('UnitedHealth misses estimates and cuts guidance'))).toBe('critical');
+  });
+
+  it('SAN y SAN.MC son la misma empresa al plegar y agrupar', () => {
+    const base = {
+      alert_type: 'tracked_news', title: 'Noticia sobre SAN: Santander recorta previsiones',
+      eventHeadline: 'Santander recorta su previsión anual de ingresos',
+      eventForm: null, eventDate: '2026-12-14', status: 'open',
+    };
+    const deduped = dedupeTriggeredAlerts([
+      { ...alert(1, 'high', 'SAN', 'tracked_news'), ...base, sourceUrl: 'https://medio-a.example/san' },
+      { ...alert(2, 'high', 'SAN.MC', 'tracked_news'), ...base, sourceUrl: 'https://medio-b.example/san' },
+      { ...alert(3, 'high', 'BRK.B', 'tracked_news'), ...base, sourceUrl: 'https://medio-a.example/san' },
+    ]);
+    expect(deduped.map((i) => i.id)).toEqual([1, 3]);
+    const groups = groupTriggeredAlerts([
+      { ...alert(1, 'high', 'SAN'), portfolioWeightPct: 10 },
+      { ...alert(2, 'medium', 'SAN.MC'), portfolioWeightPct: 10 },
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].items).toHaveLength(2);
+  });
+
+  it('el representante plegado conserva el peso en cartera de sus copias', () => {
+    const full = (id: number, over: Record<string, unknown> = {}) => ({
+      ...alert(id, 'high', 'ASTS', 'filing'), title: 'ASTS 8-K',
+      sourceUrl: 'https://sec.gov/doc', eventForm: '8-K',
+      eventDate: '2026-12-14', status: 'open', ...over,
+    });
+    const result = dedupeTriggeredAlerts([
+      full(1, { severity: 'critical', portfolioWeightPct: undefined }),
+      full(2, { portfolioWeightPct: 35 }),
+    ]);
+    expect(result).toHaveLength(1);
+    expect(result[0].portfolioWeightPct).toBe(35);
+  });
+
+  it('lo de hoy encabeza por cartera y severidad pintada, no por orden de muestra', () => {
+    const now = Date.parse('2026-12-14T12:00:00Z');
+    const picked = pickTodayTriggeredAlert([
+      { ...alert(1, 'critical', 'FUERA', 'price', '2026-12-14T11:30:00Z'), status: 'open' },
+      { ...alert(2, 'high', 'GRANDE', 'price', '2026-12-14T08:00:00Z'), status: 'open', portfolioWeightPct: 40 },
+    ], now);
+    expect(picked.item?.id).toBe(2);
+    // Positivo guardado «crítico» no encabeza sobre crítica adversa.
+    const adverse = pickTodayTriggeredAlert([
+      { ...news('UnitedHealth beats estimates and raises guidance'), id: 3, triggeredAt: '2026-12-14T11:30:00Z' },
+      { ...news('UnitedHealth misses estimates and cuts guidance'), id: 4, triggeredAt: '2026-12-14T08:00:00Z' },
+    ], now);
+    expect(adverse.item?.id).toBe(4);
+  });
+});

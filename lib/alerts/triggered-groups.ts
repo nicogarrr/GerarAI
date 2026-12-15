@@ -150,6 +150,25 @@ function capHigh(severity: string): string {
 // media, también sin dirección declarada si el titular es inequívoco.
 const FAVORABLE_RESOLUTION = /\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|favorable (?:ruling|decision)|fallo favorable|sentencia favorable|investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|no charges? (?:filed|brought)|sin cargos|archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b/i;
 
+// Dirección inferida del titular cuando el productor no la declaró:
+// espejo de alert_triage._POSITIVE/_NEUTRAL/_ADVERSE_HEADLINE. Sin esto
+// una copia guardada «crítica» de resultados por encima de lo previsto
+// se pintaba Crítica en la lista aunque la campana la contara alta:
+// positivo nunca crítica tampoco sin dirección declarada.
+const POSITIVE_HEADLINE = /\b(?:beats?|tops?|exceeds?|surpass\w*)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:raises?|raised|hikes?|lifts?|boosts?|increases?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend|buyback)\b|\b(?:dividend (?:increase|hike|raise)|increases? (?:the )?dividend|raises? (?:the )?dividend)\b|\b(?:share buyback|buyback (?:program|programme|authorization)|repurchase program)\b|\b(?:upgrad\w+|price target (?:raised|increased|hiked))\b|\b(?:record (?:revenue|profit|earnings|sales)|all-time high (?:revenue|profit))\b|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b|\b(?:recompra de acciones|dividendo extraordinario|beneficio r[eé]cord|ingresos r[eé]cord)\b|\bmejora (?:su |la )?recomendaci[oó]n\b/i;
+const NEUTRAL_HEADLINE = /\b(?:in line with|meets?)\b[^.]{0,30}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:reaffirms?|maintains?|keeps?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b|\b(?:en l[ií]nea con|cumple)\b[^.]{0,30}\b(?:previsiones|estimaciones|consenso)\b|\b(?:mantiene|confirma|reitera)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b|\bsin cambios en (?:las )?previsiones\b/i;
+const ADVERSE_HEADLINE = /\b(?:miss(?:es|ed)?|falls? short of|below)\b[^.]{0,40}\b(?:estimates?|expectations?|forecasts?|consensus)\b|\b(?:cuts?|lowers?|reduces?|slashes?|withdraws?|suspends?)\b[^.]{0,30}\b(?:guidance|outlook|forecast|dividend)\b|\b(?:downgrad\w+|price target (?:cut|lowered|reduced))\b|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b|\b(?:aviso de beneficios|rebaja (?:su |la )?recomendaci[oó]n)\b/i;
+
+function headlineDirectionCap(headlineText: string): 'high' | 'medium' | null {
+  if (!headlineText.trim()) return null;
+  const positive = POSITIVE_HEADLINE.test(headlineText);
+  const adverse = ADVERSE_HEADLINE.test(headlineText);
+  if (positive && adverse) return 'high'; // mixto: se lee, no alarma
+  if (positive) return 'high';
+  if (adverse) return null;
+  return NEUTRAL_HEADLINE.test(headlineText) ? 'medium' : null;
+}
+
 function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 'medium' | null {
   // Cualquier familia con dirección declarada (noticia, filing, tesis):
   // un hecho positivo nunca es «crítica» por materialidad. Los cruces de
@@ -162,7 +181,8 @@ function directionCap(item: TriggeredGroupable, headlineText: string): 'high' | 
   if (item.alert_type.toLowerCase() === 'news_material_positive' || direction === 'positive') return 'high';
   if (direction === 'neutral') return 'medium';
   if (direction === 'mixed') return 'high';
-  return null;
+  if (direction === 'negative') return null;
+  return headlineDirectionCap(headlineText);
 }
 
 /** Espejo de alert_triage._article_url: la portada del medio o un host
@@ -352,8 +372,26 @@ export type TriggeredDedupable = TriggeredGroupable & {
  *  con ticker, copias ASTS de ingestas distintas) son la misma empresa;
  *  con companyId primero nunca plegaban. Sin ticker manda companyId, para
  *  no plegar dos emisores sin ticker sobre el mismo documento. */
+// Sufijos de bolsa frecuentes (espejo de alert_triage._EXCHANGE_SUFFIXES):
+// SAN y SAN.MC son la misma empresa; sin esto el mismo hecho con distinto
+// sufijo no plegaba y ocupaba dos grupos. BRK.B no se toca («B» no es
+// sufijo de bolsa de esta lista).
+const EXCHANGE_SUFFIXES = new Set([
+  'MC', 'L', 'DE', 'PA', 'AS', 'MI', 'SW', 'VI', 'BR', 'LS', 'IR',
+  'HE', 'OL', 'ST', 'CO', 'TO', 'AX', 'HK', 'T', 'KS', 'SA', 'MX',
+  'BA', 'SN', 'F', 'BE', 'MU', 'SG', 'DU', 'HA', 'PR', 'WA', 'AT',
+]);
+
 function companyIdentity(item: TriggeredGroupable): string {
-  return item.ticker?.trim().toUpperCase() || String(item.companyId ?? '');
+  const ticker = item.ticker?.trim().toUpperCase().replace(/^\$/, '') ?? '';
+  if (ticker) {
+    const dot = ticker.lastIndexOf('.');
+    if (dot > 0 && EXCHANGE_SUFFIXES.has(ticker.slice(dot + 1))) {
+      return ticker.slice(0, dot);
+    }
+    return ticker;
+  }
+  return String(item.companyId ?? '');
 }
 
 function documentKey(item: TriggeredDedupable): string | null {
@@ -445,7 +483,15 @@ export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[])
       ? (isOpen(item) ? item : previous)
       : severityRank(displaySeverity(item)) < severityRank(displaySeverity(previous))
         ? item : previous;
-    result[index] = groupedCount > 0 ? { ...winner, groupedCount } : winner;
+    // El representante conserva el mayor peso declarado entre las copias:
+    // si ganaba la copia sin peso, el hecho perdía su priorización por
+    // cartera al plegarse.
+    const weight = Math.max(portfolioWeight(previous), portfolioWeight(item));
+    result[index] = {
+      ...winner,
+      ...(weight > 0 ? { portfolioWeightPct: weight } : {}),
+      ...(groupedCount > 0 ? { groupedCount } : {}),
+    };
   }
   return result;
 }
@@ -469,8 +515,23 @@ export function pickTodayTriggeredAlert<T extends TriggeredGroupable>(
   });
   const recent = eligible.filter(({ triggeredAt }) =>
     Date.parse(triggeredAt ?? '') >= nowMs - 24 * 60 * 60 * 1000);
+  // Encabeza el hecho que pide revisión, no el primero que trajo la
+  // muestra: accionable, en cartera, severidad pintada (un positivo
+  // «crítico» guardado ya va capado a alta), peso y recencia, el mismo
+  // orden de la bandeja. Sin titular verificable sigue sin encabezar
+  // si hay otro hecho reciente que sí lo trae.
+  const pool = recent.filter((entry) => !needsHeadlineReview(entry));
+  const candidates = pool.length > 0 ? pool : recent;
+  const at = (entry: T) => Date.parse(entry.triggeredAt ?? '') || 0;
+  const item = [...candidates].sort((a, b) =>
+    Number(isActionable(b)) - Number(isActionable(a))
+    || Number(portfolioWeight(b) > 0) - Number(portfolioWeight(a) > 0)
+    || severityRank(displaySeverity(a)) - severityRank(displaySeverity(b))
+    || portfolioWeight(b) - portfolioWeight(a)
+    || at(b) - at(a)
+    || b.id - a.id)[0] ?? eligible[0] ?? null;
   return {
-    item: recent.find((entry) => !needsHeadlineReview(entry)) ?? recent[0] ?? eligible[0] ?? null,
+    item,
     recentCount: new Set(recent.map((entry) => entry.id)).size,
   };
 }
@@ -482,7 +543,7 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   for (const item of alerts) {
     const ticker = item.ticker?.trim().toUpperCase() || null;
     const family = triggeredFamily(item.alert_type);
-    const key = ticker ? `ticker:${ticker}:${family}` : `type:${item.alert_type}`;
+    const key = ticker ? `ticker:${companyIdentity(item)}:${family}` : `type:${item.alert_type}`;
     let group = groups.get(key);
     if (!group) {
       group = {
