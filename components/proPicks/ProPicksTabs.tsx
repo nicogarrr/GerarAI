@@ -41,6 +41,7 @@ const PaperTradingView = dynamic(() => import('./PaperTradingView'), { loading: 
 const MonthlyRebalanceView = dynamic(() => import('./MonthlyRebalanceView'), { loading: TabFallback });
 const StrategyFactsheet = dynamic(() => import('./StrategyFactsheet'), { loading: TabFallback });
 const TrackRecordView = dynamic(() => import('./TrackRecordView'), { loading: TabFallback });
+const TrackRecordNotice = dynamic(() => import('./TrackRecordNotice'));
 const StrategySelector = dynamic(() => import('./StrategySelector'), { loading: TabFallback });
 const WalkForwardResults = dynamic(() => import('./WalkForwardResults'), { loading: TabFallback });
 const DcaBacktestPanel = dynamic(() => import('./DcaBacktestPanel'), { loading: TabFallback });
@@ -283,6 +284,10 @@ export default function ProPicksTabs({ headers, strategies, initialPicks, genera
                         </button>
                     ))}
                 </div>
+                {/* Sin historial vencido junto a la recomendación, no solo
+                    en la pestaña Backtest: la selección de hoy no debe
+                    leerse como probada si aún no venció ningún 90 días. */}
+                <TrackRecordNotice />
                 <div hidden={activeTab !== 'picks'}><EnhancedProPicksContent initialPicks={initialPicks} generatedAt={generatedAt} initialPassedCount={passedCount} initialUniverseSize={universeSize} initialFollowedSymbols={initialFollowedSymbols} onRunUpdated={handleRunUpdated} /></div>
                 {activeTab === 'joyas' && <GemsView />}
                 {activeTab === 'deepvalue' && <DeepValueView />}
