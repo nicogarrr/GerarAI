@@ -27,27 +27,40 @@ afterEach(() => {
 });
 
 describe('ServiceStatus: estado por componente en /estado', () => {
-    it('pinta agregado y cada componente con su estado', async () => {
+    // Capturas 2026-12-15: proveedores e IA degradados, resto operativo.
+    // Antes: titular genérico «Degradado: algún componente…», nota que
+    // especulaba con la cuota y 13 filas «Operativo» con jerga. Ahora:
+    // limitaciones nombradas con sus pantallas, resto en una línea y
+    // causa no afirmada porque la sonda no la distingue.
+    it('proveedores e IA degradados: limitaciones nombradas, resto compacto', async () => {
+        const components = { ...ALL_OK, providers: 'degraded' as const, llm: 'degraded' as const };
         vi.stubGlobal('fetch', vi.fn(async () =>
-            Response.json({
-                status: 'degraded',
-                components: { ...ALL_OK, redis: 'degraded' },
-            }),
+            Response.json({ status: 'degraded', components }),
         ));
-        render(
-            <ServiceStatus
-                initialStatus="degraded"
-                initialComponents={{ ...ALL_OK, redis: 'degraded' }}
-            />,
+        render(<ServiceStatus initialStatus="degraded" initialComponents={components} />);
+        expect(screen.getByText('Funcionando con limitaciones')).toBeInTheDocument();
+        expect(screen.getByText(/Con limitaciones: Proveedores de datos \(degradado\) e Inteligencia artificial \(degradado\)\. El resto \(13 de 15\) está operativo\./)).toBeInTheDocument();
+        expect(screen.getByText('Necesita atención')).toBeInTheDocument();
+        expect(screen.getByText(/Afecta a: precios y fundamentales de Inicio, Cartera, ficha y Watchlist/)).toBeInTheDocument();
+        expect(screen.getByText(/Afecta a: Cerebro, tesis con IA y resúmenes de noticias/)).toBeInTheDocument();
+        expect(screen.getByText(/no distingue la causa \(cuota, límites del proveedor u otro fallo\)/)).toBeInTheDocument();
+        expect(screen.queryByText(/cuota del proveedor agotada/)).not.toBeInTheDocument();
+        // El resto operativo es UNA línea, no 13 filas repetidas.
+        expect(screen.getByText(/^Operativo \(13 de 15\): Página web, Motor de datos/)).toBeInTheDocument();
+        expect(screen.getAllByText('Degradado')).toHaveLength(2);
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    it('todo operativo: una línea compacta, sin lista de 15 filas', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components: ALL_OK }),
+        ));
+        const { container } = render(
+            <ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />,
         );
-        expect(screen.getByText(/Degradado:/)).toBeInTheDocument();
-        expect(screen.getByText('Estado por componente')).toBeInTheDocument();
-        expect(screen.getByText('Motor de datos')).toBeInTheDocument();
-        expect(screen.getByText('Caché')).toBeInTheDocument();
-        expect(screen.getByText('Inteligencia artificial')).toBeInTheDocument();
-        expect(screen.getByText('Ingesta de noticias')).toBeInTheDocument();
-        expect(screen.getByText('Notificaciones')).toBeInTheDocument();
-        expect(screen.getByText('Proveedores de datos')).toBeInTheDocument();
+        expect(screen.getByText(/Operativo: todos los componentes/)).toBeInTheDocument();
+        expect(screen.getByText(/^Operativo \(15 de 15\):/)).toBeInTheDocument();
+        expect(container.querySelectorAll('li')).toHaveLength(0);
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
@@ -61,6 +74,7 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         expect(screen.getByText(/Operativo:/)).toBeInTheDocument();
         await waitFor(() => expect(screen.getByText(/Caído:/)).toBeInTheDocument());
         expect(screen.queryByText(/Operativo:/)).not.toBeInTheDocument();
+        expect(screen.getByText(/^Sin comprobar: Página web/)).toBeInTheDocument();
     });
 
     it('refresco sin red: desconocido, nunca el ok anterior', async () => {
@@ -69,6 +83,7 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         await waitFor(() =>
             expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument(),
         );
+        expect(screen.getByText(/^Sin comprobar:/)).toBeInTheDocument();
     });
 
     // La hora de /estado es la de Madrid (CET/CEST) en servidor y cliente:
@@ -91,82 +106,64 @@ describe('ServiceStatus: estado por componente en /estado', () => {
                 }}
             />,
         );
-        expect(screen.getByText(/Última comprobación:.*17:31 CET/)).toBeInTheDocument();
-        const memory = /Registro en memoria del proceso/;
-        const saved = /Registro guardado en el servidor/;
+        expect(screen.getByText(/Última comprobación:.*17:31 CET \(hora de Madrid\)/)).toBeInTheDocument();
+        const memory = /Registro desde el último despliegue/;
+        const saved = /Registro guardado entre despliegues/;
         expect(screen.getByText(persistent ? saved : memory)).toBeInTheDocument();
         expect(screen.queryByText(persistent ? memory : saved)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
-    it('IA y tareas degradadas: lo explica en texto, no solo con el punto', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () =>
-            Response.json({
-                status: 'degraded',
-                components: { ...ALL_OK, llm: 'degraded', scheduler: 'unknown' },
-            }),
-        ));
-        const { container } = render(
-            <ServiceStatus
-                initialStatus="degraded"
-                initialComponents={{ ...ALL_OK, llm: 'degraded', scheduler: 'unknown' }}
-            />,
-        );
-        expect(screen.getByText(/inteligencia artificial no está operativa/i)).toBeInTheDocument();
-        expect(screen.getByText(/tareas programadas.*no constan recientes/i)).toBeInTheDocument();
-        expect(container.innerHTML).not.toContain('amber');
-        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    });
-
-    it('IA sin comprobar no es IA caída, y dice qué pantallas toca', async () => {
+    it('IA sin comprobar no es IA caída, y dice qué pantallas tocaría', async () => {
         vi.stubGlobal('fetch', vi.fn(async () =>
             Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'unknown' } }),
         ));
         render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'unknown' }} />);
-        expect(screen.getByText(/No se pudo comprobar la inteligencia artificial/)).toBeInTheDocument();
-        expect(screen.queryByText(/inteligencia artificial no está operativa/i)).not.toBeInTheDocument();
+        expect(screen.getByText('Funcionando con limitaciones')).toBeInTheDocument();
+        expect(screen.getByText(/Inteligencia artificial \(sin comprobar\)/)).toBeInTheDocument();
         expect(screen.getByText(/si fallara, afectaría a: Cerebro, tesis con IA/)).toBeInTheDocument();
+        // Sin comprobar no se especula con la causa.
+        expect(screen.queryByText(/no distingue la causa/)).not.toBeInTheDocument();
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
-    it('IA caída con otro componente degradado: no dice que el resto sigue disponible', async () => {
+    // Historial sin ruido: resumen en una línea y estado actual desde
+    // cuándo, sin la lista degradado/caído/degradado de los parpadeos.
+    it('historial: resumen y estado actual, sin lista de transiciones', async () => {
+        const components = { ...ALL_OK, llm: 'degraded' as const };
         vi.stubGlobal('fetch', vi.fn(async () =>
-            Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'degraded', redis: 'degraded' } }),
+            Response.json({ status: 'degraded', components }),
         ));
-        render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'degraded', redis: 'degraded' }} />);
-        expect(screen.getByText(/no todo el resto del servicio está disponible/)).toBeInTheDocument();
-        expect(screen.queryByText(/El resto del servicio sigue disponible/)).not.toBeInTheDocument();
-        expect(screen.getByText(/Afecta a: velocidad de Inicio, Cartera y ficha/)).toBeInTheDocument();
-        expect(screen.getByText(/Afecta a: Cerebro, tesis con IA y resúmenes de noticias/)).toBeInTheDocument();
-        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    });
-
-    it('IA caída y resto comprobado ok: sí puede decir que el resto sigue disponible', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () =>
-            Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'degraded' } }),
-        ));
-        render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'degraded' }} />);
-        expect(screen.getByText(/El resto del servicio sigue disponible/)).toBeInTheDocument();
-        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    });
-
-    // Cajas negras/vacías (auditoría 2026-12-14): si el refresco falla, la
-    // lista por componente desaparecía y el panel oscuro quedaba vacío; y
-    // con checks=0 el historial ni se pintaba. Ahora cada fila dice
-    // «Sin comprobar» y el historial se explica en texto.
-    it('refresco fallido: la lista sigue, cada componente «Sin comprobar»', async () => {
-        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
-        render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
-        await waitFor(() =>
-            expect(screen.getByText(/No se pudo comprobar el estado/)).toBeInTheDocument(),
+        const { container } = render(
+            <ServiceStatus
+                initialStatus="degraded"
+                initialComponents={components}
+                initialHistory={{
+                    since: '2026-12-15T07:00:00.000Z',
+                    checkedAt: '2026-12-15T08:19:00.000Z',
+                    checks: 100,
+                    okChecks: 0,
+                    degradedChecks: 98,
+                    downChecks: 2,
+                    splitChecks: 100,
+                    persistent: true,
+                    transitions: [
+                        { status: 'degraded', at: '2026-12-15T07:30:00.000Z' },
+                        { status: 'down', at: '2026-12-15T07:29:00.000Z' },
+                        { status: 'degraded', at: '2026-12-15T07:00:00.000Z' },
+                    ],
+                }}
+            />,
         );
-        expect(screen.getByText('Estado por componente')).toBeInTheDocument();
-        expect(screen.getByText('Motor de datos')).toBeInTheDocument();
-        expect(screen.getAllByText('Sin comprobar').length).toBeGreaterThan(0);
-        expect(screen.queryByText('Operativo')).not.toBeInTheDocument();
+        expect(screen.getByText(/100 comprobaciones desde el .*\(hora de Madrid\): 98\s% sin caída y 98\s% con limitaciones\./)).toBeInTheDocument();
+        expect(screen.getByText(/Degradado desde el .*08:30 CET \(hora de Madrid\)/)).toBeInTheDocument();
+        expect(screen.queryByText(/Caído desde/)).not.toBeInTheDocument();
+        // Solo la fila del componente afectado, ninguna del historial.
+        expect(container.querySelectorAll('li')).toHaveLength(1);
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
-    it('historial sin comprobaciones ni transiciones: título y explicación, sin lista vacía', async () => {
+    it('historial sin comprobaciones: título y explicación, sin lista vacía', async () => {
         vi.stubGlobal('fetch', vi.fn(async () =>
             Response.json({ status: 'ok', components: ALL_OK }),
         ));
@@ -185,8 +182,8 @@ describe('ServiceStatus: estado por componente en /estado', () => {
             />,
         );
         expect(screen.getByText('Historial reciente')).toBeInTheDocument();
-        expect(screen.getByText(/Registro en memoria del proceso/)).toBeInTheDocument();
-        expect(container.querySelectorAll('ul')).toHaveLength(1);
+        expect(screen.getByText(/Registro desde el último despliegue/)).toBeInTheDocument();
+        expect(container.querySelectorAll('ul')).toHaveLength(0);
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 });
