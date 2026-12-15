@@ -40,6 +40,12 @@ describe('«Qué ha cambiado» y documentos en inglés', () => {
     expect(changeTypeLabel(null, 'en')).toBe('—');
   });
 
+  it.each([['es', 'actualización'], ['en', 'update']] as const)('la etiqueta resumida para un tipo nuevo está localizada en %s', (locale, label) => {
+    render(<LocaleProvider locale={locale}><ChangesFeed alerts={[]} changes={[{ ...mk(1), change_type: 'custom_future_event' }]} reviews={[]} ticker="ASTS" /></LocaleProvider>);
+    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(screen.queryByText(/custom[_ ]future[_ ]event/)).not.toBeInTheDocument();
+  });
+
   it('el buscador y el paginador de documentos salen en inglés', () => {
     const docs = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, title: `Doc ${i + 1}`, type: '10-K', tier: 'T1', tierRank: 1, published: '2026', publishedTs: `2026-01-${String(i + 1).padStart(2, '0')}`, url: null }));
     const { container } = render(<LocaleProvider locale="en"><DocumentsList documents={docs} /></LocaleProvider>);

@@ -22,8 +22,8 @@ const CHANGE_TYPE_KEYS: Record<string, TranslationKey> = {
 
 export function changeTypeLabel(value: string | null | undefined, locale: 'es' | 'en' = 'es'): string {
     if (!value) return locale === 'en' ? '—' : 'N/D';
-    if (Object.hasOwn(CHANGE_TYPE_KEYS, value)) return createTranslator(locale)(CHANGE_TYPE_KEYS[value]);
-    return value.replaceAll('_', ' ');
+    const key = Object.hasOwn(CHANGE_TYPE_KEYS, value) ? CHANGE_TYPE_KEYS[value] : 'researchShared.changeCopy.type.update';
+    return createTranslator(locale)(key);
 }
 
 const LEGACY_PREFIXES: Array<[RegExp, string]> = [

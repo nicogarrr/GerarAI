@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { changeHeadlineCopy, changeSummaryText, changeTypeLabel } from '@/lib/research/change-copy';
 
 describe('changeTypeLabel', () => {
-    it('vacío -> N/D; conocido en español; desconocido humanizado', () => {
+    it('vacío -> N/D; conocido en español; desconocido genérico traducido', () => {
         expect(changeTypeLabel(null)).toBe('N/D');
         expect(changeTypeLabel('')).toBe('N/D');
         expect(changeTypeLabel('earnings_update')).toBe('resultados');
-        expect(changeTypeLabel('some_new_type')).toBe('some new type');
+        expect(changeTypeLabel('some_new_type')).toBe('actualización');
+        expect(changeTypeLabel('some_new_type', 'en')).toBe('update');
         // Un id que resuelve al prototipo ('constructor') no debe devolver
-        // el constructor de Object: cae al fallback con guiones bajos.
-        expect(changeTypeLabel('constructor')).toBe('constructor');
-        expect(changeTypeLabel('constructor', 'en')).toBe('constructor');
+        // el constructor de Object: cae al fallback genérico.
+        expect(changeTypeLabel('constructor')).toBe('actualización');
+        expect(changeTypeLabel('constructor', 'en')).toBe('update');
         // Pineada la tabla completa enum -> etiqueta en ambos idiomas.
         const labels: Array<[string, string, string]> = [
             ['update', 'actualización', 'update'],
