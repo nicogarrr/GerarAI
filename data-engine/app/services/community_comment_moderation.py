@@ -80,12 +80,14 @@ def report_comment(db: Session, publication_id: int, comment_id: int, reason: st
     return {"reported": True}
 
 
-def _reported_condition(*, pending: bool):
+def _reported_condition(*, pending: bool, after_id: int):
     if pending:
-        return select(CommunityThesisCommentReport.id).where(
-            CommunityThesisCommentReport.comment_id == CommunityThesisComment.id,
-            CommunityThesisCommentReport.reviewed_at.is_(None),
-        ).exists()
+        # En las páginas con pocos reportes, el índice (reviewed_at,
+        # comment_id) acota candidatos sin empezar por todos los comentarios.
+        report = CommunityThesisCommentReport
+        return CommunityThesisComment.id.in_(
+            select(report.comment_id).where(report.reviewed_at.is_(None), report.comment_id > after_id)
+        )
     # El dueño de la tesis puede retirar y vaciar comentarios (BCT-12). Nunca
     # se presentan como restaurables ni se reponen los ocultos por saneado.
     return select(AuditLog.id).where(
@@ -104,7 +106,7 @@ def review_queue(db: Session, *, state: Literal["pending", "removed"] = "pending
         CommunityThesisComment.id > after_id,
         CommunityThesisComment.status == ("visible" if pending else "removed"),
         CommunityThesisComment.body != "",
-        _reported_condition(pending=pending),
+        _reported_condition(pending=pending, after_id=after_id),
     ).order_by(CommunityThesisComment.id).limit(limit + 1)
       .execution_options(include_all_tenants=True)).all()
     items = {row.id: {
