@@ -3,13 +3,16 @@ import Link from 'next/link';
 import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
+import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { InvestorDiscoverPanel, investorProfileHref } from '@/components/research/InvestorProfilePanel';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
+import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
 import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
+import { getThesisSocialOverview } from '@/lib/actions/thesis-social.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import { adoptCommunityThesis, getCommunityTheses } from '@/lib/actions/research-tools.actions';
 import { MutationForm } from '@/components/forms/MutationForm';
@@ -56,8 +59,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function CommunityHubPage() {
   const { id: userId, username } = await requireAuthenticatedUser();
-  const [t, fmt, watchlist, alerts, communityTheses] = await Promise.all([
-    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(),
+  const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
+    getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
   ]);
   const followedTickers = [...new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()))]
     .filter((symbol) => looksLikeTicker(symbol));
@@ -186,6 +189,8 @@ export default async function CommunityHubPage() {
           Comunidad del lateral (antes solo se llegaba por el menú). */}
       <HubChildren hubHref="/comunidad" compact />
 
+      <CommunityTheses />
+
       <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
           {t('research.forum.hubJumpTitle')}
@@ -212,6 +217,8 @@ export default async function CommunityHubPage() {
           <CommunityHubJump />
         </div>
       </section>
+
+      <ThesisSocialInbox overview={socialOverview} />
 
       {!noActivityAnywhere && (
       <section aria-labelledby="community-discover-title">
