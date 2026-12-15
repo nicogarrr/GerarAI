@@ -180,8 +180,13 @@ async def _record_hit(
     redis_url: str,
     degrade_to_local: bool,
     log_label: str | None = None,
+    retain_first: int | None = None,
 ) -> tuple[int, int]:
-    """Record one hit and return ``(hits_in_window, retry_after_seconds)``."""
+    """Record one hit and return ``(hits_in_window, retry_after_seconds)``.
+
+    Redis-only ``retain_first`` reports the attempted count but retains only
+    the accepted hits, so a denied retry cannot extend an MCP window.
+    """
     now = _now()
     if use_redis:
         try:
@@ -194,7 +199,9 @@ async def _record_hit(
                 pipe.zcard(key)
                 pipe.expire(key, window_seconds + 5)
                 pipe.zrange(key, 0, 0, withscores=True)
-                _, _, count, _, oldest = await pipe.execute()
+                if retain_first is not None:
+                    pipe.zremrangebyrank(key, retain_first, -1)
+                _, _, count, _, oldest = (await pipe.execute())[:5]
             retry_after = _retry_after(
                 oldest[0][1] if oldest else now, now, window_seconds
             )
@@ -387,6 +394,19 @@ def public_client_ip(request: Request, settings) -> str:
         return str(ipaddress.ip_address(last))
     except ValueError:
         return peer
+
+
+async def record_mcp_hit(bucket: str, *, redis_url: str, limit: int) -> tuple[int, int]:
+    """Presupuesto MCP compartido en producción, separado de la API v1."""
+    digest = hashlib.sha256(f"mcp:{bucket}".encode()).hexdigest()
+    return await _record_hit(
+        f"cavaai:rate:{digest}",
+        window_seconds=WINDOW_SECONDS,
+        use_redis=True,
+        redis_url=redis_url,
+        degrade_to_local=False,
+        retain_first=limit,
+    )
 
 
 async def record_public_api_hit(bucket: str) -> tuple[int, int]:

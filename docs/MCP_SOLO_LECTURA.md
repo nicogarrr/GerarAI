@@ -108,9 +108,13 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
   constante. Clave ausente o incorrecta: 401 con el formato esperado.
 - Origen de navegador no declarado: 403. Un cliente web legítimo se
   declara con `MCP_SOLO_LECTURA_ALLOWED_ORIGIN`.
-- Límite de ritmo por IP y huella de la clave, 60 peticiones/minuto por
-  defecto (`MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE`, 1–600): 429 con
-  `Retry-After`.
+- Máximo de 300 peticiones por minuto por IP. Además, por IP y credencial
+  se aplica el límite de la clave API o, para el token de operador,
+  `MCP_SOLO_LECTURA_RATE_LIMIT_PER_MINUTE` (por defecto 60, rango 1–600).
+  Al agotar un límite, la respuesta es 429 con `Retry-After`.
+- En producción los procesos comparten las ventanas de 60 segundos en
+  Redis. Si el contador no está disponible, se devuelve 503 con
+  `Retry-After`. En desarrollo y pruebas se usa un contador local acotado.
 - Cuerpo máximo de 64 KB, sin peticiones por lote, solo POST.
 - Protocolo negociado en `initialize`: 2024-11-05, 2025-03-26 o
   2025-06-18, con instrucciones del servidor para el cliente.
