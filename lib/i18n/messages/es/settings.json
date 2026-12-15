@@ -471,7 +471,7 @@
     "createKeyText": "En Ajustes → Conexiones → API pública eliges qué puede leer cada clave (empresas, valoración, tesis, cartera, watchlist o screener) y cuándo caduca. El secreto se enseña una sola vez; en GerarAI solo guardamos su huella. Puedes revocarla en cualquier momento.",
     "createKeyCta": "Crear mi clave",
     "authTitle": "2. Autentícate",
-    "authText": "Envía la clave como Bearer o o en la cabecera X-API-Key. Nunca la pongas en una URL ni la compartas: quien la tenga puede leer los bloques que le diste, incluida tu cartera si marcaste ese permiso.",
+    "authText": "Envía la clave como Bearer o en la cabecera X-API-Key. Nunca la pongas en una URL ni la compartas: quien la tenga puede leer los bloques que le diste, incluida tu cartera si marcaste ese permiso.",
     "endpointsTitle": "3. Endpoints",
     "endpointsText": "Todo es GET y responde {data, meta.request_id}. Los errores son {error: {code, message, request_id}} con códigos estables: unauthorized, forbidden_scope, not_found, rate_limited y validation_error.",
     "openapiCta": "Ver el OpenAPI completo",

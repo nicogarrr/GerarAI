@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import robots from '../../../app/robots';
 import sitemap from '../../../app/sitemap';
 import { siteUrl } from '@/lib/config/site';
+import { createTranslator } from '@/lib/i18n/translate';
 import {
     INDEXABLE_PUBLIC_ROUTES,
     publicPageMetadata,
@@ -95,5 +96,13 @@ describe('páginas públicas: CTA y aviso único', () => {
         expect(showPublicFooterDisclaimer('/help')).toBe(true);
         expect(showPublicFooterDisclaimer('/privacidad')).toBe(true);
         expect(showPublicFooterDisclaimer('')).toBe(true);
+    });
+});
+
+
+describe('páginas públicas: autenticación de la API', () => {
+    it('en español enumera las dos formas de autenticación sin repetir la conjunción', () => {
+        const auth = createTranslator('es')('settings.developers.authText');
+        expect(auth).toContain('como Bearer o en la cabecera X-API-Key');
     });
 });
