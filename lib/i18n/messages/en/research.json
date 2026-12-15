@@ -2282,6 +2282,7 @@
     "view": "View thesis v{version}",
     "failed": "Generation failed.",
     "addEvidence": "Add evidence",
+    "uploadOwnThesis": "Upload my thesis (PDF, DOCX, EPUB…)",
     "evidenceHint": "Without supporting documents, the thesis may come back with insufficient data. Uploading documents improves traceability.",
     "failedCause": {
       "unavailable": "The configured AI route is unavailable. The server did not specify whether this was a quota or provider problem.",

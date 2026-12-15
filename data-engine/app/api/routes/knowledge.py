@@ -508,6 +508,8 @@ async def upload_document(
     publication_date: date | None = Form(default=None),
     language: str = Form(default="en", max_length=20),
     ticker: str | None = Form(default=None, max_length=32),
+    version_of_document_id: int | None = Form(default=None),
+    visibility: str = Form(default="tenant_private", max_length=20),
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -533,6 +535,8 @@ async def upload_document(
             publication_date=publication_date,
             language=validated_language,
             ticker=validated_ticker,
+            version_of_document_id=version_of_document_id,
+            visibility=visibility.strip().lower() or "tenant_private",
             content=content,
             filename=file.filename or "knowledge-document.bin",
             content_type=file.content_type,
@@ -541,6 +545,120 @@ async def upload_document(
         raise _ref_error(400, "Knowledge upload rejected", exc) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Knowledge ingestion failed") from exc
+
+
+@router.get("/documents/{document_id}/download")
+def download_document(document_id: int, db: Session = Depends(get_db)) -> Response:
+    """Original privado: solo el tenant dueno, nunca documentos compartidos."""
+    from app.services.document_store import DocumentStore
+
+    document = _own_document_or_none(db, document_id)
+    if document is None or not document.storage_uri:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    content = DocumentStore().get_bytes(
+        document.storage_uri, tenant_id=session_tenant_id(db)
+    )
+    if content is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    meta = document.metadata_ or {}
+    filename = str(meta.get("filename") or f"documento-{document.id}").replace('"', "")
+    media_type = str(meta.get("content_type") or "application/octet-stream")
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
+
+
+@router.get("/documents/{document_id}/versions")
+def document_versions(document_id: int, db: Session = Depends(get_db)) -> list[dict]:
+    document = _own_document_or_none(db, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    return KnowledgeLibraryService.list_versions(db, document)
+
+
+class VisibilityUpdate(BaseModel):
+    visibility: str = Field(max_length=20)
+    # Precio declarado PREPARADO (sin cobro ni Stripe): solo se guarda.
+    price_cents: int | None = Field(default=None, ge=1, le=100_000)
+
+
+@router.patch("/documents/{document_id}/visibility")
+def update_document_visibility(
+    document_id: int, payload: VisibilityUpdate, db: Session = Depends(get_db)
+) -> dict:
+    document = _own_document_or_none(db, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    try:
+        return KnowledgeLibraryService.set_visibility(
+            db, document,
+            visibility=payload.visibility.strip().lower(),
+            price_cents=payload.price_cents,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/community/theses")
+def community_theses(
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    ticker: Annotated[str | None, Query(max_length=32)] = None,
+    db: Session = Depends(get_db),
+) -> list[dict]:
+    return KnowledgeLibraryService.community_theses(
+        db, limit=limit, ticker=normalize_knowledge_ticker(ticker) if ticker else None
+    )
+
+
+class AdoptRequest(BaseModel):
+    fork: bool = False
+    subscribe: bool = True
+
+
+@router.post("/documents/{document_id}/adopt")
+def adopt_document(
+    document_id: int, payload: AdoptRequest, db: Session = Depends(get_db)
+) -> dict:
+    try:
+        return KnowledgeLibraryService().adopt_document(
+            db, document_id, fork=payload.fork, subscribe=payload.subscribe
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/documents/{document_id}/subscription")
+def document_subscription(document_id: int, db: Session = Depends(get_db)) -> dict:
+    document = _own_document_or_none(db, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    return KnowledgeLibraryService.subscription_status(db, document)
+
+
+@router.post("/documents/{document_id}/subscription/sync")
+def sync_document_subscription(document_id: int, db: Session = Depends(get_db)) -> dict:
+    document = _own_document_or_none(db, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    return KnowledgeLibraryService().sync_subscription(db, document)
+
+
+@router.post("/documents/{document_id}/review")
+def review_document(document_id: int, db: Session = Depends(get_db)) -> dict:
+    """El Cerebro contrasta la tesis subida (PER citado, noticias que la
+    pueden invalidar) y devuelve hallazgos con fuente; no reescribe nada."""
+    from app.services.uploaded_thesis_review import review_uploaded_thesis
+
+    document = _own_document_or_none(db, document_id)
+    if document is None:
+        raise HTTPException(status_code=404, detail="Knowledge document not found")
+    return review_uploaded_thesis(db, document)
 
 
 @router.delete("/documents/{document_id}", status_code=204)

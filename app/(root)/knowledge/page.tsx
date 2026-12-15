@@ -33,6 +33,9 @@ import {
   mergeKnowledgePrinciple,
   reviseKnowledgePrincipleResult,
   setKnowledgeDocumentTicker,
+  setKnowledgeDocumentVisibility,
+  syncAdoptedThesis,
+  reviewUploadedThesis,
   uploadKnowledgeDocumentResult,
 } from '@/lib/actions/research-tools.actions';
 import BackendOffline from '@/components/system/BackendOffline';
@@ -69,7 +72,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const KNOWLEDGE_PAGE_SIZE = LIBRARY_PAGE_SIZE;
 
-type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string; collection?: string; docType?: string; docLang?: string }> };
+type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string; collection?: string; docType?: string; docLang?: string; type?: string; ticker?: string; versionOf?: string; title?: string }> };
 
 /** Pestañas de la página. El estado vive en la URL (?tab=): los disparadores
  *  son enlaces, así que la vista se puede compartir, recargar y usar sin
@@ -303,6 +306,14 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
   const uploadCollectionId = collections.some((collection) => String(collection.id) === query.collection)
     ? String(query.collection)
     : '';
+  // Precarga de subida: desde la ficha de tesis (?type=own_thesis&ticker=X)
+  // o «Nueva versión» de un documento (?versionOf=<id>). Solo valores con
+  // forma válida; el backend vuelve a validar tenant, tipo y ticker.
+  const UPLOAD_TYPES = ['book', 'fund_letter', 'article', 'paper', 'sector_report', 'personal_note', 'third_party_thesis', 'own_thesis', 'historical_case', 'personal_postmortem'];
+  const uploadType = query.type && UPLOAD_TYPES.includes(query.type) ? query.type : 'book';
+  const uploadTicker = query.ticker && /^[A-Za-z0-9.^=-]{1,32}$/.test(query.ticker) ? query.ticker.toUpperCase() : '';
+  const uploadVersionOf = query.versionOf && /^\d+$/.test(query.versionOf) ? query.versionOf : '';
+  const uploadTitle = (query.title ?? '').slice(0, 500);
   const latestJobByDocument = new Map<number, (typeof jobs)[number]>();
   jobs.forEach((job) => {
     if (job.entity_id && !latestJobByDocument.has(job.entity_id)) {
@@ -637,12 +648,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               language: document.language,
               desktopRow: (
                 <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/40" key={document.id}>
-                  <th className="py-3 pr-4 text-left text-sm font-normal" scope="row"><div className="flex flex-wrap items-center gap-2"><Link className="font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{document.title}</Link>{document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}</div><div className="text-sm text-gray-400">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div><DocumentFreshness chunkCount={document.chunk_count} ingestedAt={document.ingested_at} locale={locale} ragIndexedChunks={document.rag_indexed_chunks} stale={document.stale} staleReferenceDate={document.stale_reference_date} t={t} />{document.ticker ? <Link className="mt-1 inline-block text-xs font-medium text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(document.ticker)}?view=fuentes`}>{document.ticker}</Link> : null}</th>
+                  <th className="py-3 pr-4 text-left text-sm font-normal" scope="row"><div className="flex flex-wrap items-center gap-2"><Link className="font-medium text-gray-200 hover:text-teal-200 hover:underline" href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{document.title}</Link>{document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}{document.version ? <Badge variant="outline">{t('knowledge.versionBadge', { version: document.version })}</Badge> : null}{document.is_latest === false ? <Badge variant="outline">{t('knowledge.previousVersion')}</Badge> : null}{document.visibility === 'community' ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.communityBadge')}</Badge> : null}{document.adopted_from ? <Badge variant="outline">{t('knowledge.adoptedBadge', { version: document.adopted_from.version })}</Badge> : null}{document.forked_from ? <Badge variant="outline">{t('knowledge.forkedBadge', { version: document.forked_from.version })}</Badge> : null}{document.subscription?.update_available ? <Badge className="border-amber-700/60 text-amber-200" variant="outline">{t('knowledge.updateAvailable', { version: document.subscription.update_available.version })}</Badge> : null}</div><div className="text-sm text-gray-400">{document.author ?? t('knowledge.unknownAuthor')}{document.publication_date && formatDate(document.publication_date, undefined, '', locale) ? ` · ${formatDate(document.publication_date, undefined, undefined, locale)}` : ''}</div><DocumentFreshness chunkCount={document.chunk_count} ingestedAt={document.ingested_at} locale={locale} ragIndexedChunks={document.rag_indexed_chunks} stale={document.stale} staleReferenceDate={document.stale_reference_date} t={t} />{document.ticker ? <Link className="mt-1 inline-block text-xs font-medium text-teal-300 hover:text-teal-200" href={`/research/${encodeURIComponent(document.ticker)}?view=fuentes`}>{document.ticker}</Link> : null}</th>
                   <td className="py-3 pr-4 text-gray-400">{desktopCollection}</td>
                   <td className="py-3 pr-4 text-gray-400">{documentTypeLabel(document.document_type, t)}</td>
                   <td className="py-3 pr-4 text-gray-500">{parserLabel(document.metadata.parser, t)}</td>
                   <td className="py-3 pr-4"><Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge></td>
-                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><details className="relative"><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="absolute right-0 z-10 mt-1 rounded-lg border border-gray-700 bg-surface-1 p-2 shadow-lg"><DeleteDocumentButton documentId={document.id} title={document.title} /></div></details></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}</td>
+                  <td className="py-3"><div className="flex flex-wrap justify-end gap-2"><Button asChild size="sm" variant="outline"><Link href={documentReaderHref(document.id, documentOffset, searchQuery, libraryFilters)}>{t('knowledge.fragments')}</Link></Button>{!document.shared ? <><MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}><Button disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button></MutationForm><details className="relative"><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="absolute right-0 z-10 mt-1 grid gap-1 rounded-lg border border-gray-700 bg-surface-1 p-2 shadow-lg"><a className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-gray-200 hover:bg-surface-2" download href={`/api/knowledge/documents/${document.id}/download`}>{t('knowledge.downloadOriginal')}</a><Link className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-gray-200 hover:bg-surface-2" href={`/knowledge?tab=subir&versionOf=${document.id}&type=${document.document_type}${document.ticker ? `&ticker=${encodeURIComponent(document.ticker)}` : ''}&title=${encodeURIComponent(document.title)}`}>{t('knowledge.newVersion')}</Link>{document.document_type === 'own_thesis' ? <MutationForm action={setKnowledgeDocumentVisibility.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><input name="visibility" type="hidden" value={document.visibility === 'community' ? 'tenant_private' : 'community'} /><Button className="h-11 w-full justify-start" size="sm" type="submit" variant="ghost">{document.visibility === 'community' ? t('knowledge.makePrivate') : t('knowledge.shareCommunity')}</Button></MutationForm> : null}<MutationForm action={reviewUploadedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full justify-start" size="sm" type="submit" variant="ghost">{t('knowledge.reviewThesis')}</Button></MutationForm>{document.subscription?.update_available ? <MutationForm action={syncAdoptedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full justify-start" size="sm" type="submit" variant="ghost">{t('knowledge.syncUpdate')}</Button></MutationForm> : null}<DeleteDocumentButton documentId={document.id} title={document.title} /></div></details></> : null}</div>{extractionResultText(job, t) ? <p className="mt-1 max-w-xs text-right text-xs text-gray-400" role="status">{extractionResultText(job, t)}</p> : null}{document.review?.findings?.length ? <details className="mt-1 max-w-xs text-right text-xs text-amber-200"><summary className="cursor-pointer">{t('knowledge.reviewFindings', { count: document.review.findings.length })}</summary><ul className="mt-1 grid gap-1 text-left text-gray-300">{document.review.findings.map((finding, index) => <li key={index}>{finding.message}{finding.source?.url ? <> <a className="text-teal-300 underline" href={finding.source.url} rel="noreferrer" target="_blank">{finding.source.label ?? finding.source.title ?? 'Fuente'}</a></> : null}</li>)}</ul></details> : null}</td>
                 </tr>
               ),
               mobileCard: (
@@ -652,6 +663,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   <DocumentFreshness chunkCount={document.chunk_count} ingestedAt={document.ingested_at} locale={locale} ragIndexedChunks={document.rag_indexed_chunks} stale={document.stale} staleReferenceDate={document.stale_reference_date} t={t} />
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     {document.shared ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.sharedBadge')}</Badge> : null}
+                    {document.version ? <Badge variant="outline">{t('knowledge.versionBadge', { version: document.version })}</Badge> : null}
+                    {document.is_latest === false ? <Badge variant="outline">{t('knowledge.previousVersion')}</Badge> : null}
+                    {document.visibility === 'community' ? <Badge className="border-teal-700/60 text-teal-200" variant="outline">{t('knowledge.communityBadge')}</Badge> : null}
+                    {document.subscription?.update_available ? <Badge className="border-amber-700/60 text-amber-200" variant="outline">{t('knowledge.updateAvailable', { version: document.subscription.update_available.version })}</Badge> : null}
                     {mobileCollection}
                     <Badge variant="outline">{documentTypeLabel(document.document_type, t)}</Badge>
                     <Badge className={statusTone(document.display_status ?? document.status)} variant="outline">{label(document.display_status ?? document.status, t)}</Badge>
@@ -665,7 +680,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                         <MutationForm aria-label={t('knowledge.extractFormAria', { title: document.title })} action={extractKnowledgePrinciples.bind(null, document.id)} successMessage={t('knowledge.extractQueued')}>
                           <Button className="h-11 w-full" disabled={busy} size="sm" type="submit"><Sparkles aria-hidden="true" className="h-4 w-4" />{busy ? label(job?.status, t) : t('knowledge.extract')}</Button>
                         </MutationForm>
-                        <details><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm text-gray-400 hover:text-gray-200 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="mt-2"><DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} /></div></details>
+                        <details><summary aria-label={t('knowledge.moreActions')} className="inline-flex min-h-11 cursor-pointer list-none items-center text-sm text-gray-400 hover:text-gray-200 [&::-webkit-details-marker]:hidden">{t('knowledge.moreActions')}</summary><div className="mt-2 grid gap-2"><a className="inline-flex h-11 items-center justify-center rounded-md border border-gray-700 px-3 text-sm text-gray-200" download href={`/api/knowledge/documents/${document.id}/download`}>{t('knowledge.downloadOriginal')}</a><Link className="inline-flex h-11 items-center justify-center rounded-md border border-gray-700 px-3 text-sm text-gray-200" href={`/knowledge?tab=subir&versionOf=${document.id}&type=${document.document_type}${document.ticker ? `&ticker=${encodeURIComponent(document.ticker)}` : ''}&title=${encodeURIComponent(document.title)}`}>{t('knowledge.newVersion')}</Link>{document.document_type === 'own_thesis' ? <MutationForm action={setKnowledgeDocumentVisibility.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><input name="visibility" type="hidden" value={document.visibility === 'community' ? 'tenant_private' : 'community'} /><Button className="h-11 w-full" size="sm" type="submit" variant="outline">{document.visibility === 'community' ? t('knowledge.makePrivate') : t('knowledge.shareCommunity')}</Button></MutationForm> : null}<MutationForm action={reviewUploadedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full" size="sm" type="submit" variant="outline">{t('knowledge.reviewThesis')}</Button></MutationForm>{document.subscription?.update_available ? <MutationForm action={syncAdoptedThesis.bind(null, document.id)} successMessage={t('knowledge.uploadSuccess')}><Button className="h-11 w-full" size="sm" type="submit" variant="outline">{t('knowledge.syncUpdate')}</Button></MutationForm> : null}<DeleteDocumentButton className="h-11 w-full" documentId={document.id} title={document.title} /></div></details>
                       </>
                     ) : null}
                   </div>
@@ -741,7 +756,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   de ejemplo y campos sin nombre («Date», «book», «en»). */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-title">{t('knowledge.titleLabel')}</label>
-                <Input className="h-11 w-full" id="kw-title" name="title" placeholder={t('knowledge.titlePlaceholder')} required />
+                <Input className="h-11 w-full" defaultValue={uploadTitle} id="kw-title" name="title" placeholder={t('knowledge.titlePlaceholder')} required />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-collection">{t('knowledge.colCollection')}</label>
@@ -758,14 +773,14 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                   ficha de la empresa (vista Documentos de /research/[ticker]). */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-ticker">{t('knowledge.tickerOptionalLabel')}</label>
-                <Input autoCapitalize="characters" className="h-11 w-full uppercase" id="kw-ticker" maxLength={32} name="ticker" placeholder={t('knowledge.tickerExamplePlaceholder')} />
+                <Input autoCapitalize="characters" className="h-11 w-full uppercase" defaultValue={uploadTicker} id="kw-ticker" maxLength={32} name="ticker" placeholder={t('knowledge.tickerExamplePlaceholder')} />
               </div>
               {/* F142: tipo como textbox libre con «book» no decía qué vocabulario
                   acepta el backend. Select con los 9 tipos de
                   KNOWLEDGE_DOCUMENT_TYPES, etiquetados en español. */}
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-doctype">{t('knowledge.typeLabel')}</label>
-                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-doctype" name="document_type" defaultValue="book" required>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-doctype" name="document_type" defaultValue={uploadType} required>
                   <option value="book">{t('knowledge.documentTypes.book')}</option>
                   <option value="fund_letter">{t('knowledge.documentTypes.fundLetter')}</option>
                   <option value="article">{t('knowledge.documentTypes.article')}</option>
@@ -800,13 +815,22 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-source-url">{t('knowledge.sourceUrlLabel')}</label>
                 <Input className="h-11 w-full" id="kw-source-url" name="source_url" placeholder="https://…" type="url" />
               </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-visibility">{t('knowledge.visibilityLabel')}</label>
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-visibility" name="visibility" defaultValue="tenant_private">
+                  <option value="tenant_private">{t('knowledge.visibilityPrivate')}</option>
+                  <option value="community">{t('knowledge.visibilityCommunity')}</option>
+                </select>
+              </div>
+              {uploadVersionOf ? <input name="version_of_document_id" type="hidden" value={uploadVersionOf} /> : null}
               <div className="sm:col-span-2">
                 <span className="mb-1 block text-xs font-medium text-gray-400">{t('knowledge.fileLabel')}</span>
+                <p className="mb-1 text-xs text-gray-500">{t('knowledge.formatsHint')}</p>
                 {/* F287: sin h-11 - FileUploadInput es un compuesto (fila del boton
                 Elegir archivo + pista "Maximo N MB.") de ~70px; fijar 44px
                 hacia que la pista desbordara la caja y el boton Subir de la
                 siguiente fila del grid la solapara 8px en movil. */}
-                <FileUploadInput accept=".pdf,.docx,.txt,.md,.html,.xlsx,.csv" className="w-full" name="file" required />
+                <FileUploadInput accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp" className="w-full" name="file" required />
               </div>
               <Button className="h-11 w-full sm:col-span-2 sm:w-fit" type="submit"><UploadCloud aria-hidden="true" className="h-4 w-4" />{t('knowledge.uploadAction')}</Button>
             </div>

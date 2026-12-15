@@ -455,7 +455,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               action={
                 <div className="flex flex-wrap justify-center gap-2">
                   {latest ? <EmptyLink href={`/research/${encoded}?view=thesis`}>{t('research.thesisDoc.reviewVersion', { version: latest.version })}</EmptyLink> : <EmptyLink href={`/research/${encoded}`}>{t('research.thesisDoc.generateFirst')}</EmptyLink>}
-                  <EmptyLink href="/knowledge?tab=subir">{t('research.thesisGenerate.addEvidence')}</EmptyLink>
+                  <EmptyLink href={`/knowledge?tab=subir&type=own_thesis&ticker=${encoded}`}>{t('research.thesisGenerate.uploadOwnThesis')}</EmptyLink>
                 </div>
               }
               description={
@@ -511,6 +511,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                 </a>
                 <PrintButton />
                 <ThesisShareButton initialActive={Boolean(shareState?.active)} ticker={ticker} />
+                <Link className={EXPORT_LINK} href={`/knowledge?tab=subir&type=own_thesis&ticker=${encoded}`}>{t('research.thesisGenerate.uploadOwnThesis')}</Link>
               </div>
               ) : null}
               <ThesisToc items={toc} variant="inline" t={t} />

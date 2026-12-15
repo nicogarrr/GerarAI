@@ -2282,6 +2282,7 @@
     "view": "Ver tesis v{version}",
     "failed": "La generación falló.",
     "addEvidence": "Aportar evidencia",
+    "uploadOwnThesis": "Subir mi tesis (PDF, DOCX, EPUB…)",
     "evidenceHint": "Sin documentos de apoyo, la tesis puede salir con datos insuficientes. Subir documentos mejora la trazabilidad.",
     "failedCause": {
       "unavailable": "La vía de IA configurada no está disponible. El servidor no indicó si era un problema de cuota o del proveedor.",
