@@ -78,12 +78,33 @@ function fechaSesionDe(quote: LiveQuote): string | null {
     return FECHA_MADRID.format(new Date(quote.timestamp * 1000));
 }
 
+/** Una fila por símbolo: el mismo índice dos veces (caché y refresco
+ *  mezclados) contaba doble en medidos/suben y podía salir dos veces
+ *  entre líderes. Se queda la copia medible y, entre ellas, la de hora
+ *  del proveedor más reciente. Sin símbolo no hay identidad que compartir. */
+function sinDuplicados(quotes: readonly (LiveQuote | null)[]): LiveQuote[] {
+    const porSimbolo = new Map<string, LiveQuote>();
+    const sinSimbolo: LiveQuote[] = [];
+    const medible = (q: LiveQuote) => typeof q.changePercent === 'number' && Number.isFinite(q.changePercent);
+    const hora = (q: LiveQuote) => (typeof q.timestamp === 'number' && Number.isFinite(q.timestamp) ? q.timestamp : -Infinity);
+    for (const quote of quotes) {
+        if (quote === null) continue;
+        if (!quote.symbol) { sinSimbolo.push(quote); continue; }
+        const current = porSimbolo.get(quote.symbol);
+        if (!current
+            || (medible(quote) !== medible(current) ? medible(quote) : hora(quote) > hora(current))) {
+            porSimbolo.set(quote.symbol, quote);
+        }
+    }
+    return [...porSimbolo.values(), ...sinSimbolo];
+}
+
 export function pulsoHoy(quotes: readonly (LiveQuote | null)[]): PulsoHoy {
-    const vixBruto = quotes.find((q): q is LiveQuote => q !== null && q.symbol === VIX_SYMBOL) ?? null;
-    const medibles = quotes.filter(
+    const unicas = sinDuplicados(quotes);
+    const vixBruto = unicas.find((q) => q.symbol === VIX_SYMBOL) ?? null;
+    const medibles = unicas.filter(
         (q): q is LiveQuote =>
-            q !== null
-            && q.symbol !== VIX_SYMBOL
+            q.symbol !== VIX_SYMBOL
             && typeof q.changePercent === 'number'
             && Number.isFinite(q.changePercent),
     );
