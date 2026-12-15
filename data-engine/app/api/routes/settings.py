@@ -6,7 +6,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.auth import MSG_IDENTITY_REQUIRED
@@ -219,6 +219,7 @@ class LlmUsageLeg(BaseModel):
     limited_until: str | None = None
     quota: dict | None = None
     today: dict | None = None
+    today_by_model: dict | None = None
     published_limits: dict | None = None
 
 
@@ -240,17 +241,49 @@ def _tenant_usage_today(db: Session, tenant_id: int, models: list[str]) -> dict:
     clave de plataforma y no contiene datos de ningun tenant.
     """
     today = date.today()
+    # El modelo registrado es el que devuelve el proveedor (resp.model):
+    # algunos lo prefijan con su namespace («models/gemini-...»). Contar
+    # solo el id exacto dejaba el contador a 0 con respuestas reales.
+    def _escape(value: str) -> str:
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+    model_match = or_(
+        BudgetUsage.model.in_(models),
+        *(
+            BudgetUsage.model.like(f"%/{_escape(model)}", escape="\\")
+            for model in models
+            if model
+        ),
+    )
     calls, tokens = db.execute(
         select(
             func.count(BudgetUsage.id),
             func.coalesce(func.sum(BudgetUsage.token_count), 0),
         ).where(
             BudgetUsage.usage_date == today,
-            BudgetUsage.model.in_(models),
+            model_match,
             BudgetUsage.tenant_id == tenant_id,
         )
     ).one()
     return {"date": today.isoformat(), "calls": int(calls or 0), "tokens": int(tokens or 0)}
+
+
+def _tenant_usage_today_by_model(
+    db: Session, tenant_id: int, models: list[str]
+) -> dict[str, dict]:
+    """Contador propio de hoy separado por modelo.
+
+    Los topes gratuitos de Gemini son POR MODELO (p. ej. 500/día el
+    Flash-Lite y 20/día el Flash): sumar ambos en un solo número y
+    compararlo con el tope mayor pintaba un margen que no existe.
+    """
+    return {
+        model: {
+            "calls": (usage := _tenant_usage_today(db, tenant_id, [model]))["calls"],
+            "tokens": usage["tokens"],
+        }
+        for model in models
+    }
 
 
 def _sanitize_go_quota(raw: object) -> dict | None:
@@ -375,6 +408,13 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
     muestran los contadores propios marcados como estimados y el estado del
     breaker de cuota (abierto hasta el reset/Retry-After del proveedor).
     Tenants con clave propia (BYOK): su consumo es cosa de su proveedor.
+
+    Gemini unico (produccion desde 2026-12-15): solo viaja la pata de
+    Gemini. Pintar OpenCode Go/free como «Desactivado» junto a un subtitulo
+    de cadena Go->free->Gemini describia una cadena que ya no responde, y
+    el contador de Gemini se separa por modelo porque su tope gratuito
+    publicado es por modelo y sobre la clave compartida de la plataforma
+    (Google no expone el consumo real de esa clave).
     """
     app_settings = get_settings()
     tenant_id = _require_tenant(db)
@@ -477,14 +517,23 @@ async def get_llm_usage(db: Session = Depends(get_db)) -> dict:
         "id": "gemini",
         "label": "Gemini (AI Studio)",
         "provider": "gemini",
-        "model": GEMINI_MODEL,
+        # La cadena Gemini son DOS modelos en orden; declarar solo el
+        # primero ocultaba el segundo (y su tope de 20/dia).
+        "model": f"{GEMINI_MODEL} → {GEMINI_MODEL_2}",
         "active": gemini_active,
         "state": "off" if not gemini_active else ("limited" if gemini_until else "ok"),
         "estimated": True,
         "limited_until": gemini_until if gemini_active else None,
         "today": _tenant_usage_today(db, tenant_id, [GEMINI_MODEL, GEMINI_MODEL_2]),
+        "today_by_model": _tenant_usage_today_by_model(
+            db, tenant_id, [GEMINI_MODEL, GEMINI_MODEL_2]
+        ),
         "published_limits": GEMINI_FREE_PUBLISHED_LIMITS,
     })
+
+    if app_settings.gemini_only:
+        # Sin patas desactivadas de proveedores que no se llaman nunca.
+        legs = [leg for leg in legs if leg["id"] == "gemini"]
 
     return {
         "source": "platform",

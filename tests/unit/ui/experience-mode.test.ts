@@ -8,6 +8,8 @@ import {
   isExperienceMode,
   parseExperienceMode,
   parseExperienceModeChoice,
+  plainDescriptionKey,
+  plainLabelKey,
   resolveExperienceMode,
 } from '@/lib/ui/experience-mode';
 
@@ -67,5 +69,32 @@ describe('elección guardada y precedencia cuenta > cookie', () => {
     expect(resolveExperienceMode(null, null)).toBe('principiante');
     expect(hasExperienceModeChoice('intermedio', null)).toBe(true);
     expect(hasExperienceModeChoice(null, 'avanzado')).toBe(true);
+  });
+});
+
+describe('lenguaje llano por nivel en la navegación', () => {
+  it('en Simple la jerga se llama por lo que hace', () => {
+    expect(plainLabelKey('nav.items.watchlist', 'principiante')).toBe('nav.itemsPlain.watchlist');
+    expect(plainLabelKey('nav.items.insider', 'principiante')).toBe('nav.itemsPlain.insider');
+    expect(plainLabelKey('nav.items.ownership', 'principiante')).toBe('nav.itemsPlain.ownership');
+    expect(plainLabelKey('nav.items.oportunidadesDca', 'principiante')).toBe('nav.itemsPlain.oportunidadesDca');
+    expect(plainLabelKey('nav.items.propicks', 'principiante')).toBe('nav.itemsPlain.propicks');
+    expect(plainLabelKey('nav.items.whatIf', 'principiante')).toBe('nav.itemsPlain.whatIf');
+    expect(plainDescriptionKey('nav.descriptions.ownership', 'principiante')).toBe('nav.descriptionsPlain.ownership');
+  });
+
+  it('Intermedio y Experto conservan el nombre técnico', () => {
+    for (const mode of ['intermedio', 'avanzado'] as const) {
+      expect(plainLabelKey('nav.items.watchlist', mode)).toBe('nav.items.watchlist');
+      expect(plainLabelKey('nav.items.ownership', mode)).toBe('nav.items.ownership');
+      expect(plainDescriptionKey('nav.descriptions.ownership', mode)).toBe('nav.descriptions.ownership');
+    }
+  });
+
+  it('las etiquetas ya llanas no cambian en ningún nivel', () => {
+    for (const mode of EXPERIENCE_MODES) {
+      expect(plainLabelKey('nav.items.inicio', mode)).toBe('nav.items.inicio');
+      expect(plainLabelKey('nav.portfolio', mode)).toBe('nav.portfolio');
+    }
   });
 });

@@ -53,6 +53,7 @@ def _app_settings(**overrides):
         "opencode_free_chat_fallback_active": True,
         "opencode_free_model": "free-model",
         "gemini_chat_fallback_active": False,
+        "gemini_only": False,
         "app_env": "test",
         "fmp_api_key": "",
         "ibkr_flex_token": "",
@@ -365,6 +366,45 @@ def test_llm_usage_breaker_abierto_marca_limited_until(db, monkeypatch):
     assert legs["gemini"]["state"] == "limited"
     # Go inactivo sigue off aunque no tenga breaker.
     assert legs["opencode-go"]["state"] == "off"
+
+
+def test_llm_usage_gemini_unico_solo_pata_gemini_y_contador_por_modelo(db, monkeypatch):
+    # Produccion 2026-12-15: Gemini unico. Antes viajaban tambien Go/free
+    # «Desactivado» y el contador sumaba los dos modelos Gemini contra el
+    # tope mayor (500), ocultando el de 20/dia del segundo modelo.
+    from app.llm.chat_provider import GEMINI_MODEL, GEMINI_MODEL_2
+
+    today = date.today()
+    db.add_all(
+        [
+            BudgetUsage(tenant_id=1, usage_date=today, model=GEMINI_MODEL, workflow="chat", token_count=10),
+            # resp.model puede venir prefijado con el namespace del proveedor.
+            BudgetUsage(tenant_id=1, usage_date=today, model=f"models/{GEMINI_MODEL}", workflow="chat", token_count=5),
+            BudgetUsage(tenant_id=1, usage_date=today, model=GEMINI_MODEL_2, workflow="thesis", token_count=7),
+            BudgetUsage(tenant_id=1, usage_date=today, model="go-model", workflow="chat", token_count=99),
+        ]
+    )
+    db.commit()
+    out = _usage_platform(
+        monkeypatch,
+        db,
+        gemini_only=True,
+        gemini_chat_fallback_active=True,
+        opencode_free_chat_fallback_active=False,
+        chat_go_subscription_enabled=True,
+        opencode_go_api_key="go-key",
+    )
+    assert [leg["id"] for leg in out["legs"]] == ["gemini"]
+    gemini = out["legs"][0]
+    assert gemini["active"] is True
+    assert gemini["model"] == f"{GEMINI_MODEL} \u2192 {GEMINI_MODEL_2}"
+    assert gemini["today"] == {"date": today.isoformat(), "calls": 3, "tokens": 22}
+    assert gemini["today_by_model"] == {
+        GEMINI_MODEL: {"calls": 2, "tokens": 15},
+        GEMINI_MODEL_2: {"calls": 1, "tokens": 7},
+    }
+    assert gemini["published_limits"][GEMINI_MODEL]["rpd"] == 500
+    assert gemini["published_limits"][GEMINI_MODEL_2]["rpd"] == 20
 
 
 # --- /settings raiz -------------------------------------------------------

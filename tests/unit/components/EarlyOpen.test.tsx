@@ -11,13 +11,15 @@ import { ChangesFeed } from '@/components/research/ChangesFeed';
 import { ChatIntentLinks } from '@/components/research/ChatIntentLinks';
 import { GuideBrainButton } from '@/components/research/GuideBrainButton';
 import { GuideContextPanel } from '@/components/research/GuideContextPanel';
-import { EARLY_OPEN_CAPTURE_JS, EARLY_OPEN_NAV_KEY, consumeEarlyNavOpen } from '@/lib/early-open';
+import SearchCommand from '@/components/SearchCommand';
+import { EARLY_OPEN_CAPTURE_JS, EARLY_OPEN_NAV_KEY, EARLY_OPEN_SEARCH_KEY, consumeEarlyNavOpen, consumeEarlySearchOpen } from '@/lib/early-open';
+import { closeSearchCommand, getSearchCommandSnapshot } from '@/lib/search/search-command-store';
 import { BRAIN_OWNER_ATTR, OPEN_BRAIN_PENDING_KEY, markBrainReady } from '@/lib/brain/open-brain';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/inicio', useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }) }));
 vi.mock('@/lib/actions/finnhub.actions', () => ({ searchStocksWithStatus: vi.fn(async () => []) }));
 vi.mock('@/lib/search/popular-stocks-fetch', () => ({ fetchPopularStocks: vi.fn(async () => ({ status: 'ok' as const, stocks: [] })) }));
-vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async () => []) }));
+vi.mock('@/lib/popular-stocks-loader', () => ({ loadPopularStocks: vi.fn(async () => []), warmPopularStocks: vi.fn() }));
 
 // Execute the exact inline source once, as the initial HTML does. All tests
 // click real SSR/component output, not synthetic hand-written buttons.
@@ -112,6 +114,42 @@ describe('initial HTML clicks before React hydration', () => {
         fireEvent.pointerDown(trigger);
         fireEvent.focus(trigger);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    it('retains a real SSR mobile search tap and opens the palette on mount', async () => {
+        const html = ssr(<SearchCommand renderAs="icon" />);
+        fireEvent.click(html.querySelector('button')!);
+        expect(JSON.parse(sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY)!)).toMatchObject({ variant: 'icon', path: location.pathname });
+        html.remove();
+        render(<SearchCommand renderAs="icon" />);
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(getSearchCommandSnapshot().open).toBe(true);
+        expect(sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY)).toBeNull();
+        closeSearchCommand();
+    });
+    it('the hidden desktop variant does not consume a retained mobile tap', async () => {
+        const html = ssr(<SearchCommand renderAs="icon" />);
+        fireEvent.click(html.querySelector('button')!);
+        html.remove();
+        // En móvil conviven botón (oculto) y lupa: el botón monta primero
+        // en la cabecera y no debe quedarse la apertura de la lupa.
+        const { unmount } = render(<SearchCommand renderAs="button" />);
+        expect(getSearchCommandSnapshot().open).toBe(false);
+        expect(sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY)).not.toBeNull();
+        unmount();
+        render(<SearchCommand renderAs="icon" />);
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY)).toBeNull();
+        closeSearchCommand();
+    });
+    it('a hydrated search tap goes to React alone: nothing retained, no replay', async () => {
+        render(<SearchCommand renderAs="icon" />);
+        const trigger = screen.getByRole('button', { name: 'Abrir buscador' });
+        expect(trigger).toHaveAttribute('data-hydrated', '1');
+        fireEvent.click(trigger);
+        expect(await screen.findByRole('dialog')).toBeInTheDocument();
+        expect(sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY)).toBeNull();
+        expect(consumeEarlySearchOpen('icon')).toBe(false);
+        closeSearchCommand();
     });
     it('has no pending navigation on the server', () => {
         vi.stubGlobal('window', undefined);

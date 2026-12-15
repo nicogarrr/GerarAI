@@ -12,6 +12,9 @@ export const EARLY_OPEN_NAV_KEY = 'gerarai:open-nav:pending';
 /** Marca de apertura pendiente de la alerta rápida de la ficha de research. */
 export const EARLY_OPEN_ALERT_KEY = 'gerarai:open-alert:pending';
 
+/** Marca de apertura pendiente del buscador (lupa móvil / botón / texto). */
+export const EARLY_OPEN_SEARCH_KEY = 'gerarai:open-search:pending';
+
 /** Atributo que marca un gatillo cubierto por la captura pre-hidratación. */
 export const EARLY_OPEN_ATTR = 'data-early-open';
 
@@ -76,7 +79,7 @@ export const EARLY_OPEN_CAPTURE_JS = `(function(){
         // abriria el panel DOS veces (o una, en la siguiente navegacion).
         if (trigger.closest('[data-hydrated="1"]')) return;
         var kind = trigger.getAttribute('${EARLY_OPEN_ATTR}');
-        if (kind !== 'brain' && kind !== 'mobile-nav' && kind !== 'alert') return;
+        if (kind !== 'brain' && kind !== 'mobile-nav' && kind !== 'alert' && kind !== 'search') return;
         // Este clic ya tiene dueño: no dejar que React lo reproduzca además
         // cuando hidrate su raíz. El siguiente clic hidratado sí llega a React.
         // preventDefault frena el submit nativo de un formulario aún sin
@@ -89,6 +92,16 @@ export const EARLY_OPEN_CAPTURE_JS = `(function(){
         } else if (kind === 'mobile-nav') {
             try { window.sessionStorage.setItem(${JSON.stringify(EARLY_OPEN_NAV_KEY)}, '1'); } catch (err) {}
             // sessionStorage bloqueado: el usuario reintenta ya hidratado.
+        } else if (kind === 'search') {
+            // La lupa móvil es el gesto de búsqueda en pantallas estrechas y
+            // era el único gatillo de cabecera sin retención: tocarla antes
+            // de hidratar (red lenta) no hacía nada y el toque se perdía.
+            // Se guarda la variante del gatillo (icon/button/text) para que
+            // solo esa instancia abra la paleta al montar —en móvil conviven
+            // el botón de escritorio oculto y la lupa— y la ruta, para que
+            // una intención abandonada no abra el buscador en otra página.
+            var variant = trigger.getAttribute('${EARLY_OPEN_DETAIL_ATTR}') || '';
+            try { window.sessionStorage.setItem(${JSON.stringify(EARLY_OPEN_SEARCH_KEY)}, JSON.stringify({ variant: variant, path: window.location.pathname, at: Date.now() })); } catch (err) {}
         } else if (kind === 'alert') {
             // Alerta rápida de la ficha: la intención guarda la IDENTIDAD del
             // gatillo (data-early-open-detail con {ticker}). Si el usuario
@@ -114,6 +127,38 @@ export const EARLY_OPEN_CAPTURE_JS = `(function(){
 /** Callback-ref que marca un gatillo como hidratado al hacer commit React. */
 export function markEarlyOpenHydrated(el: Element | null): void {
     el?.setAttribute('data-hydrated', '1');
+}
+
+/**
+ * Consume la intención de buscador retenida pre-hidratación: true solo si
+ * la variante retenida es la de ESTA instancia y sigue en la misma ruta.
+ * Otra variante no la consume (la suya monta en el mismo commit de
+ * cabecera); una intención de otra ruta o caducada se descarta.
+ */
+export function consumeEarlySearchOpen(variant: string): boolean {
+    if (typeof window === 'undefined') return false;
+    let raw: string | null;
+    try {
+        raw = window.sessionStorage.getItem(EARLY_OPEN_SEARCH_KEY);
+    } catch {
+        return false;
+    }
+    if (!raw) return false;
+    try {
+        const parsed: unknown = JSON.parse(raw);
+        const pending = parsed as { variant?: unknown; path?: unknown; at?: unknown } | null;
+        const fresh = typeof pending?.at === 'number' && Date.now() - pending.at < 30_000;
+        if (!fresh || pending?.path !== window.location.pathname) {
+            window.sessionStorage.removeItem(EARLY_OPEN_SEARCH_KEY);
+            return false;
+        }
+        if (pending?.variant !== variant) return false;
+        window.sessionStorage.removeItem(EARLY_OPEN_SEARCH_KEY);
+        return true;
+    } catch {
+        try { window.sessionStorage.removeItem(EARLY_OPEN_SEARCH_KEY); } catch { /* bloqueado */ }
+        return false;
+    }
 }
 
 /** Lee y borra una marca de apertura pendiente (una sola vez); null si no hay. */

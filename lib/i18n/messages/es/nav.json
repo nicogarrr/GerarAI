@@ -56,6 +56,22 @@
     "operaciones": "Operaciones y movimientos",
     "ayudaStart": "Ayuda · Empieza aquí"
   },
+  "itemsPlain": {
+    "screeners": "Buscadores de empresas",
+    "watchlist": "Empresas que sigo",
+    "watchlistShort": "Sigo",
+    "insider": "Compras de directivos",
+    "ownership": "Grandes fondos",
+    "oportunidadesDca": "Comprar poco a poco",
+    "propicks": "Ideas seleccionadas",
+    "whatIf": "Simulador «¿y si…?»",
+    "exposiciones": "Dónde está tu dinero",
+    "accionesCorp": "Dividendos y cambios",
+    "estresHistorico": "Qué pasaría en una crisis",
+    "calendarioMacro": "Fechas clave de la economía",
+    "temas": "Tendencias de mercado",
+    "cripto": "Criptomonedas"
+  },
   "descriptions": {
     "screener": "Explora empresas por sector y gestiona tus filtros guardados, con cobertura y ranking.",
     "panoramaMercado": "Índices, futuros, acciones, materias primas y divisas con la hora de cada cotización.",
@@ -71,6 +87,18 @@
     "recomendaciones": "Qué estudiar hoy: veredicto, puntuación y confianza de tu cartera y tu watchlist.",
     "comparador": "Hasta cuatro empresas lado a lado, con favoritos y recientes del buscador.",
     "comunidad": "Debate por empresa con otros miembros: actividad de tu watchlist y foro de cada cotizada."
+  },
+  "descriptionsPlain": {
+    "screener": "Busca empresas por sector y guarda tus filtros para volver a ellos.",
+    "watchlist": "Empresas que sigues sin tenerlas compradas: precio, valor estimado, resultados y avisos.",
+    "insider": "Compras de acciones hechas por los propios directivos de cada empresa.",
+    "ownership": "Qué acciones tienen los grandes fondos y qué han comprado o vendido.",
+    "inversores": "Qué tiene cada inversor conocido y qué ha cambiado en su cartera.",
+    "propicks": "Empresas seleccionadas con reglas claras, y cómo les habría ido antes.",
+    "temas": "Cómo van las grandes tendencias del mercado este año y este mes.",
+    "calendarioMacro": "Fechas de tipos de interés, inflación y empleo, con resúmenes de los avisos de tus empresas.",
+    "recomendaciones": "Qué estudiar hoy de tu cartera y de las empresas que sigues, y por qué.",
+    "comunidad": "Habla de cada empresa con otros miembros y sigue la actividad de las que te interesan."
   },
   "subroutes": {
     "foro": "Foro",

@@ -36,6 +36,7 @@ from app.services.alert_triage import (
     SEVERITIES,
     TRIAGED_NEWS_TYPES,
     TriageRow,
+    company_identity,
     effective_severity,
     is_open,
     price_rule_event,
@@ -812,6 +813,47 @@ def _alert_sample(db, statement, now, limit):
         & ResearchAlert.metadata_["news_event_id"].as_string().is_(None)
     )
     no_evidence = generic_title | news_without_evidence
+    # El corte de la muestra también es priorización: ordenar solo por la
+    # severidad guardada dejaba que cientos de positivas «críticas» (que el
+    # triaje capa a alta) y de valores sin posición llenaran las 200 filas
+    # y expulsaran la alta de tu mayor posición o la crítica adversa, que
+    # nunca llegaban al triaje ni al orden por peso de la bandeja. El
+    # ranking previo al corte espeja ese orden final: banda accionable,
+    # en cartera, severidad ya capada por dirección declarada, peso y
+    # recencia. La dirección del evento enlazado o inferida del titular
+    # la sigue aplicando el triaje sobre lo que entra.
+    weights = _portfolio_weights(db)
+    weight_expr = case(
+        *(
+            (ResearchAlert.company_id == company_id, weight)
+            for company_id, weight in weights.items()
+        ),
+        else_=0.0,
+    ) if weights else case(
+        (ResearchAlert.company_id.is_(None), 0.0), else_=0.0,
+    )
+    direction = func.lower(func.coalesce(
+        ResearchAlert.metadata_["impact_direction"].as_string(), "",
+    ))
+    positive = or_(
+        kind == "news_material_positive",
+        direction.in_(("positive", "positivo", "positiva", "bullish",
+                       "favorable", "alcista", "mixed", "mixto", "mixta")),
+    )
+    neutral = direction.in_(("neutral", "neutro", "neutra"))
+    severity_rank = case(
+        (
+            ResearchAlert.severity.in_(("critical", "high"))
+            & (automatic | no_evidence | neutral),
+            2,
+        ),
+        ((ResearchAlert.severity == "critical") & positive, 1),
+        (ResearchAlert.severity == "critical", 0),
+        (ResearchAlert.severity == "high", 1),
+        (ResearchAlert.severity == "medium", 2),
+        (ResearchAlert.severity == "low", 3),
+        else_=4,
+    )
     ranked = statement.order_by(
         case(
             (or_(ResearchAlert.status == "open", expired), 0),
@@ -819,19 +861,10 @@ def _alert_sample(db, statement, now, limit):
             (ResearchAlert.status == "snoozed", 2),
             else_=3,
         ),
-        case(
-            (
-                ResearchAlert.severity.in_(("critical", "high")),
-                case(
-                    (automatic | no_evidence, 2),
-                    (ResearchAlert.severity == "critical", 0),
-                    else_=1,
-                ),
-            ),
-            (ResearchAlert.severity == "medium", 2),
-            (ResearchAlert.severity == "low", 3),
-            else_=4,
-        ),
+        case((severity_rank <= 1, 0), else_=1),
+        case((weight_expr > 0, 0), else_=1),
+        severity_rank,
+        desc(weight_expr),
         desc(func.coalesce(ResearchAlert.last_triggered_at, ResearchAlert.created_at)),
         desc(ResearchAlert.id),
     )
@@ -1154,11 +1187,40 @@ def _portfolio_weights(db) -> dict[int, float]:
     total = sum(float(amount or 0) for _, amount in rows)
     if total <= 0:
         return {}
-    return {
+    by_company = {
         company_id: round(100.0 * float(amount or 0) / total, 2)
         for company_id, amount in rows
         if company_id is not None and float(amount or 0) > 0
     }
+    # La misma empresa puede tener dos filas Company (SAN y SAN.MC):
+    # la posición cuelga de una y la alerta de la otra, y el peso no
+    # priorizaba la alerta de tu mayor posición (ni en la bandeja ni
+    # en el ranking previo al corte de la muestra). Se agrega por
+    # identidad sin sufijo de bolsa y se declara en todas sus filas.
+    tickers = dict(db.execute(
+        select(Company.id, Company.ticker)
+        .where(Company.id.in_(by_company.keys()))
+    ).all())
+    by_identity: dict[str, float] = {}
+    for company_id, weight in by_company.items():
+        identity = company_identity(tickers.get(company_id))
+        if identity:
+            by_identity[identity] = round(by_identity.get(identity, 0.0) + weight, 2)
+    if not by_identity:
+        return by_company
+    for company_id, ticker in db.execute(
+        select(Company.id, Company.ticker).where(or_(*(
+            func.upper(Company.ticker).like(
+                identity.replace("\\", "\\\\").replace("%", "\\%")
+                .replace("_", "\\_") + ".%", escape="\\")
+            | (func.upper(Company.ticker) == identity)
+            for identity in by_identity
+        )))
+    ).all():
+        weight = by_identity.get(company_identity(ticker))
+        if weight:
+            by_company[company_id] = weight
+    return by_company
 
 
 def _ordered_inbox(representatives, now, ticker, weights=None):
@@ -1207,7 +1269,10 @@ def _ordered_inbox(representatives, now, ticker, weights=None):
             per_company = {}
             deferred = []
             for row in segment:
-                key = row.company_id if row.company_id is not None else row.alert_type
+                # SAN y SAN.MC cuentan juntas: si no, la misma empresa
+                # ocupaba seis huecos seguidos con dos filas Company.
+                key = company_identity(row.ticker) or (
+                    row.company_id if row.company_id is not None else row.alert_type)
                 if not ticker and per_company.get(key, 0) >= 3:
                     deferred.append(row)
                 else:

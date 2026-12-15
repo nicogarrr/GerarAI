@@ -1,11 +1,12 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from decimal import Decimal, ROUND_HALF_UP
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.models import CashBalance, Company, Position
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.core.local_date import local_today
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_scope import scope_declaration
 from app.services.position_value import position_base_value
 from app.services.provenance import Coverage, SourceKind, provenance
@@ -35,6 +36,20 @@ class RiskService:
         ).all()
         positions = []
         fx_used: dict[tuple, dict] = {}
+        # Una sola tabla/fuente para posiciones y caja: el tipo que se
+        # declara es el de fx_rates (BCE) con SU fecha, no la del precio ni
+        # la del saldo. Antes cada ambito fechaba el tipo con su propio
+        # as_of y la caja convertia sin ventana: EUR/USD distinto en cada
+        # pantalla para la misma conversion.
+        cash_rows_all = list(db.scalars(select(CashBalance)).all())
+        fx_dates = [p.as_of for p, _ in rows if p.as_of] + [r.as_of for r in cash_rows_all if r.as_of]
+        fx_table = fx.fx_table(
+            db,
+            currencies={p.currency for p, _ in rows if p.currency}
+            | {r.currency for r in cash_rows_all if r.currency},
+            base_currency=base_currency,
+            as_of_max=max(fx_dates, default=None) or local_today(),
+        ) if base_currency else {}
         for position, company in rows:
             # Comparación con la base insensible a mayúsculas («eur» es la
             # base, no una posición sin FX que desaparece del total de
@@ -53,12 +68,35 @@ class RiskService:
                 and position.fx_rate is not None
                 and position.as_of is not None
             ):
-                fx_used[("positions", pos_currency, float(position.fx_rate), position.as_of)] = {
-                    "scope": "positions",
-                    "currency": pos_currency,
-                    "rate": float(position.fx_rate),
-                    "as_of": position.as_of.isoformat(),
-                }
+                found = PortfolioFXService.rate_from_table_with_provenance(
+                    fx_table,
+                    quote_currency=pos_currency,
+                    base_currency=base_currency,
+                    as_of=position.as_of,
+                    max_age_days=MAX_FX_AGE_DAYS,
+                )
+                stored = Decimal(str(position.fx_rate))
+                if found is not None and abs(found["rate"] - stored) <= abs(stored) * Decimal("0.000001"):
+                    fx_used[("positions", pos_currency, float(found["rate"]), found["rate_date"], found["source"])] = {
+                        "scope": "positions",
+                        "currency": pos_currency,
+                        "rate": float(found["rate"]),
+                        "as_of": found["rate_date"].isoformat(),
+                        "source": found["source"],
+                    }
+                elif not position.valuation_hold_reason:
+                    # El tipo guardado en la posicion no es el canonico
+                    # fresco de fx_rates: el total queda declarado parcial
+                    # en vez de publicar un EUR/USD de otra fecha/fuente.
+                    missing_fx.append(
+                        {
+                            "kind": "position_fx_stale",
+                            "ticker": company.ticker,
+                            "quote_currency": pos_currency,
+                            "base_currency": base_currency,
+                            "as_of": position.as_of.isoformat(),
+                        }
+                    )
             if position.valuation_hold_reason:
                 # Valoracion en suspenso: no entra con peso 0 ni con precio guardado;
                 # queda declarada como excluida.
@@ -107,22 +145,19 @@ class RiskService:
         cash_base = 0.0
         cash_assets_base = 0.0
         margin_debt_base = 0.0
-        cash_rows = list(db.scalars(select(CashBalance)).all())
-        cash_table = fx.fx_table(
-            db,
-            currencies={row.currency for row in cash_rows if row.currency},
-            base_currency=base_currency,
-            as_of_max=max((row.as_of for row in cash_rows if row.as_of), default=None) or date.today(),
-        ) if cash_rows else {}
+        cash_rows = cash_rows_all
+        cash_table = fx_table
         for row in cash_rows:
             row_currency = row.currency or ""  # GBp intacto, ver posiciones
             cash_native[row_currency] = cash_native.get(row_currency, 0.0) + float(row.balance)
-            rate = PortfolioFXService.rate_from_table(
+            found = PortfolioFXService.rate_from_table_with_provenance(
                 cash_table,
                 quote_currency=row_currency,
                 base_currency=base_currency,
                 as_of=row.as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
+            rate = found["rate"] if found else None
             if rate is None:
                 missing_fx.append(
                     {
@@ -133,12 +168,13 @@ class RiskService:
                     }
                 )
                 continue
-            if row_currency.upper() != base_currency and row.as_of:
-                fx_used[("cash", row_currency, float(rate), row.as_of)] = {
+            if row_currency.upper() != base_currency and row.as_of and found and found["rate_date"]:
+                fx_used[("cash", row_currency, float(rate), found["rate_date"], found["source"])] = {
                     "scope": "cash",
                     "currency": row_currency,
                     "rate": float(rate),
-                    "as_of": row.as_of.isoformat(),
+                    "as_of": found["rate_date"].isoformat(),
+                    "source": found["source"],
                 }
             converted = float(row.balance * rate)
             cash_base += converted
@@ -182,7 +218,7 @@ class RiskService:
         )
         result["trace"] = {
             "method": "portfolio_risk_snapshot_fx_v2",
-            "fx_policy": "quote amount multiplied by latest rate on or before as_of",
+            "fx_policy": "fx_rates (ECB) rate on or before as_of, at most MAX_FX_AGE_DAYS old; declared date/source are the rate's own",
             "excluded_for_missing_fx": len(missing_fx),
             "excluded_for_valuation_hold": len(held_valuation),
         }

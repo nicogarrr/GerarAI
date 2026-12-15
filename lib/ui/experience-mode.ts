@@ -29,6 +29,8 @@
  *   las cifras son las mismas; solo cambia cuánto contexto las
  *   acompaña y si el detalle viene abierto o plegado.
  */
+import type { TranslationKey } from '@/lib/i18n/messages';
+
 export const EXPERIENCE_MODE_COOKIE = 'gerarai_experience_mode';
 
 export type ExperienceMode = 'principiante' | 'intermedio' | 'avanzado';
@@ -84,4 +86,52 @@ export function hasExperienceModeChoice(
 ): boolean {
   return parseExperienceModeChoice(account) !== null
     || parseExperienceModeChoice(cookie) !== null;
+}
+
+/**
+ * Jerga visible en la navegación (auditoría principiante 2026-12-15:
+ * «jerga desde el primer minuto»): en Simple, los destinos cuyo nombre
+ * es una sigla o un anglicismo (Watchlist, Insider, 13F, DCA, ProPicks,
+ * What-If…) se llaman por lo que hacen, en lenguaje llano. Intermedio y
+ * Experto conservan el nombre técnico de siempre: mismo destino, misma
+ * ruta, solo cambia la etiqueta. Las claves llanas viven en
+ * `nav.itemsPlain.*` / `nav.descriptionsPlain.*` (es y en).
+ */
+const PLAIN_LABEL_KEYS: Readonly<Partial<Record<TranslationKey, TranslationKey>>> = {
+  'nav.screeners': 'nav.itemsPlain.screeners',
+  'nav.items.watchlist': 'nav.itemsPlain.watchlist',
+  'nav.items.insider': 'nav.itemsPlain.insider',
+  'nav.items.ownership': 'nav.itemsPlain.ownership',
+  'nav.items.oportunidadesDca': 'nav.itemsPlain.oportunidadesDca',
+  'nav.items.propicks': 'nav.itemsPlain.propicks',
+  'nav.items.whatIf': 'nav.itemsPlain.whatIf',
+  'nav.items.exposiciones': 'nav.itemsPlain.exposiciones',
+  'nav.items.accionesCorp': 'nav.itemsPlain.accionesCorp',
+  'nav.items.estresHistorico': 'nav.itemsPlain.estresHistorico',
+  'nav.items.calendarioMacro': 'nav.itemsPlain.calendarioMacro',
+  'nav.items.temas': 'nav.itemsPlain.temas',
+  'nav.items.cripto': 'nav.itemsPlain.cripto',
+};
+
+const PLAIN_DESCRIPTION_KEYS: Readonly<Partial<Record<TranslationKey, TranslationKey>>> = {
+  'nav.descriptions.screener': 'nav.descriptionsPlain.screener',
+  'nav.descriptions.watchlist': 'nav.descriptionsPlain.watchlist',
+  'nav.descriptions.insider': 'nav.descriptionsPlain.insider',
+  'nav.descriptions.ownership': 'nav.descriptionsPlain.ownership',
+  'nav.descriptions.inversores': 'nav.descriptionsPlain.inversores',
+  'nav.descriptions.propicks': 'nav.descriptionsPlain.propicks',
+  'nav.descriptions.temas': 'nav.descriptionsPlain.temas',
+  'nav.descriptions.calendarioMacro': 'nav.descriptionsPlain.calendarioMacro',
+  'nav.descriptions.recomendaciones': 'nav.descriptionsPlain.recomendaciones',
+  'nav.descriptions.comunidad': 'nav.descriptionsPlain.comunidad',
+};
+
+/** Etiqueta de navegación según nivel: llana en Simple, técnica en el resto. */
+export function plainLabelKey(labelKey: TranslationKey, mode: ExperienceMode): TranslationKey {
+  return mode === 'principiante' ? (PLAIN_LABEL_KEYS[labelKey] ?? labelKey) : labelKey;
+}
+
+/** Descripción de destino según nivel: llana en Simple, técnica en el resto. */
+export function plainDescriptionKey(descriptionKey: TranslationKey, mode: ExperienceMode): TranslationKey {
+  return mode === 'principiante' ? (PLAIN_DESCRIPTION_KEYS[descriptionKey] ?? descriptionKey) : descriptionKey;
 }

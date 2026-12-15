@@ -5,6 +5,7 @@ import {usePathname, useSearchParams} from 'next/navigation'
 import {isNavItemActive, isNavItemExact, navHubForPathname, NAV_SECTIONS, showsNavSectionTitle, type NavItem} from '@/lib/constants'
 import {useT} from '@/lib/i18n/client'
 import {useExperienceMode} from '@/components/ui/experience-mode'
+import {plainLabelKey} from '@/lib/ui/experience-mode'
 import {ChevronDown, CircleHelp} from 'lucide-react'
 import {useState} from 'react'
 
@@ -80,7 +81,9 @@ function ItemLink({item, pathname, search, open, onToggle}: {
     onToggle: () => void
 }) {
     const t = useT()
-    const simple = useExperienceMode() === 'principiante'
+    const mode = useExperienceMode()
+    const simple = mode === 'principiante'
+    const label = t(plainLabelKey(item.labelKey, mode))
     const active = isNavItemActive(pathname, item.href, search)
     const branchActive = active || (item.children ?? []).some((child) => isNavItemActive(pathname, child.href, search))
     const childrenId = `drawer-hub-${item.href.replace(/[^a-z0-9]+/gi, '-')}`
@@ -94,7 +97,7 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                     className={`${classes(active, 'text-base', branchActive, simple)} min-w-0 flex-1`}
                 >
                     {item.icon && <item.icon aria-hidden="true" className="h-5 w-5 shrink-0" />}
-                    <span className="truncate">{t(item.labelKey)}</span>
+                    <span className="truncate">{label}</span>
                 </IntentLink>
                 {item.children && (
                     <button
@@ -102,7 +105,7 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                         onClick={onToggle}
                         aria-expanded={open}
                         aria-controls={childrenId}
-                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: t(item.labelKey)})}
+                        aria-label={t(open ? 'shell.nav.collapseHub' : 'shell.nav.expandHub', {name: label})}
                         className="flex min-h-12 min-w-12 shrink-0 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-gray-800/70 hover:text-teal-300"
                     >
                         <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -120,7 +123,7 @@ function ItemLink({item, pathname, search, open, onToggle}: {
                                     aria-current={ariaCurrent(childActive, isNavItemExact(pathname, child.href, search))}
                                     className={classes(childActive, 'text-base', false, simple)}
                                 >
-                                    <span className="truncate">{t(child.labelKey)}</span>
+                                    <span className="truncate">{t(plainLabelKey(child.labelKey, mode))}</span>
                                 </IntentLink>
                             </li>
                         )

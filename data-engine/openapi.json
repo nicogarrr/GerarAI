@@ -211,7 +211,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "As Of"
           },
           "items": {
@@ -1377,6 +1376,24 @@
         "title": "AnalystTargets",
         "type": "object"
       },
+      "ArchiveBacklogIn": {
+        "properties": {
+          "dry_run": {
+            "default": true,
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 5000,
+            "maximum": 20000.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "ArchiveBacklogIn",
+        "type": "object"
+      },
       "ArgumentIn": {
         "properties": {
           "argument": {
@@ -1813,6 +1830,38 @@
         "title": "AssumptionsIn",
         "type": "object"
       },
+      "BacktestCriterion": {
+        "properties": {
+          "metric": {
+            "pattern": "^[a-z][a-z0-9_]{1,119}$",
+            "title": "Metric",
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              ">",
+              ">=",
+              "<",
+              "<=",
+              "==",
+              "!="
+            ],
+            "title": "Operator",
+            "type": "string"
+          },
+          "threshold": {
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "operator",
+          "threshold"
+        ],
+        "title": "BacktestCriterion",
+        "type": "object"
+      },
       "Beta": {
         "properties": {
           "source": {
@@ -2209,6 +2258,19 @@
           "signals"
         ],
         "title": "BottlenecksOut",
+        "type": "object"
+      },
+      "BulkSnoozeAutomaticIn": {
+        "properties": {
+          "days": {
+            "default": 30,
+            "maximum": 90.0,
+            "minimum": 1.0,
+            "title": "Days",
+            "type": "integer"
+          }
+        },
+        "title": "BulkSnoozeAutomaticIn",
         "type": "object"
       },
       "CalculatedMetricOut": {
@@ -2701,6 +2763,14 @@
             },
             "title": "Sources",
             "type": "array"
+          },
+          "tool_trace": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Tool Trace",
+            "type": "array"
           }
         },
         "required": [
@@ -2960,10 +3030,26 @@
             "title": "Confidence",
             "type": "string"
           },
+          "core": {
+            "default": false,
+            "title": "Core",
+            "type": "boolean"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
             "type": "string"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
           },
           "document_chunk_id": {
             "anyOf": [
@@ -2987,6 +3073,29 @@
             ],
             "title": "Document Id"
           },
+          "document_published_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Published At"
+          },
+          "document_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Title"
+          },
           "evidence_type": {
             "title": "Evidence Type",
             "type": "string"
@@ -2994,6 +3103,24 @@
           "id": {
             "title": "Id",
             "type": "integer"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period"
           },
           "quote": {
             "anyOf": [
@@ -3023,6 +3150,11 @@
           },
           "summary": {
             "title": "Summary",
+            "type": "string"
+          },
+          "verification": {
+            "default": "sin_verificar",
+            "title": "Verification",
             "type": "string"
           }
         },
@@ -6993,12 +7125,33 @@
             ],
             "title": "First Maturity Date"
           },
+          "horizon_counts": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/HorizonCountsOut"
+            },
+            "default": {},
+            "title": "Horizon Counts",
+            "type": "object"
+          },
           "horizon_days": {
             "items": {
               "type": "integer"
             },
             "title": "Horizon Days",
             "type": "array"
+          },
+          "pending_sample": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PendingSampleOut"
+            },
+            "title": "Pending Sample",
+            "type": "array"
+          },
+          "pending_total": {
+            "default": 0,
+            "title": "Pending Total",
+            "type": "integer"
           },
           "status": {
             "enum": [
@@ -7622,7 +7775,7 @@
             "type": "integer"
           },
           "note": {
-            "default": "Candidatos INFERIDOS por un modelo a partir de evidencias almacenadas; son hip\u00f3tesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca del modelo",
+            "default": "Candidatos INFERIDOS a partir de evidencias almacenadas; son hip\u00f3tesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca de la inferencia",
             "title": "Note",
             "type": "string"
           },
@@ -7647,6 +7800,18 @@
       },
       "DiscoveryEvidenceOut": {
         "properties": {
+          "date": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -12074,6 +12239,34 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "HorizonCountsOut": {
+        "properties": {
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unverifiable": {
+            "title": "Unverifiable",
+            "type": "integer"
+          },
+          "verified": {
+            "title": "Verified",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "verified",
+          "pending",
+          "unverifiable"
+        ],
+        "title": "HorizonCountsOut",
+        "type": "object"
+      },
       "HorizonSummary": {
         "properties": {
           "bottom": {
@@ -13736,6 +13929,17 @@
             ],
             "title": "Market Cap As Of"
           },
+          "market_cap_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Market Cap Basis"
+          },
           "market_cap_source": {
             "anyOf": [
               {
@@ -13833,6 +14037,28 @@
               }
             ]
           },
+          "shares_diluted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Diluted"
+          },
+          "shares_diluted_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Diluted As Of"
+          },
           "shares_outstanding": {
             "anyOf": [
               {
@@ -13843,6 +14069,28 @@
               }
             ],
             "title": "Shares Outstanding"
+          },
+          "shares_outstanding_as_of": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Outstanding As Of"
+          },
+          "shares_outstanding_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shares Outstanding Basis"
           },
           "symbol": {
             "title": "Symbol",
@@ -17412,6 +17660,71 @@
         "title": "ParsedTransaction",
         "type": "object"
       },
+      "PendingHorizonOut": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "status": {
+            "const": "pending",
+            "default": "pending",
+            "title": "Status",
+            "type": "string"
+          },
+          "target_date": {
+            "title": "Target Date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "target_date"
+        ],
+        "title": "PendingHorizonOut",
+        "type": "object"
+      },
+      "PendingSampleOut": {
+        "properties": {
+          "decision_date": {
+            "title": "Decision Date",
+            "type": "string"
+          },
+          "decision_type": {
+            "title": "Decision Type",
+            "type": "string"
+          },
+          "horizons": {
+            "items": {
+              "$ref": "#/components/schemas/PendingHorizonOut"
+            },
+            "title": "Horizons",
+            "type": "array"
+          },
+          "registered": {
+            "default": true,
+            "title": "Registered",
+            "type": "boolean"
+          },
+          "stance": {
+            "title": "Stance",
+            "type": "string"
+          },
+          "ticker": {
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker",
+          "decision_type",
+          "decision_date",
+          "stance",
+          "horizons"
+        ],
+        "title": "PendingSampleOut",
+        "type": "object"
+      },
       "PlanTarget": {
         "properties": {
           "band_pct": {
@@ -17956,7 +18269,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Base Currency"
           },
           "benchmark_annualized": {
@@ -18264,6 +18576,18 @@
       "PortfolioCostReconciliationOut": {
         "description": "Resultado de reconcile_ibkr_costs para una posicion IBKR.",
         "properties": {
+          "cost_derived": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Derived"
+          },
           "cost_unit_verified": {
             "anyOf": [
               {
@@ -18382,6 +18706,17 @@
             ],
             "title": "Average Cost"
           },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis"
+          },
           "cost_basis_native": {
             "anyOf": [
               {
@@ -18392,6 +18727,28 @@
               }
             ],
             "title": "Cost Basis Native"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "trades_quantity": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trades Quantity"
           },
           "unrealized_pnl_native": {
             "anyOf": [
@@ -21389,7 +21746,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Cvar 99"
           },
           "drawdown_series": {
@@ -21452,7 +21808,6 @@
                 "type": "null"
               }
             ],
-            "default": null,
             "title": "Var 99"
           },
           "volatility": {
@@ -26572,6 +26927,76 @@
         "title": "ScreenCreate",
         "type": "object"
       },
+      "ScreenerBacktestRequest": {
+        "properties": {
+          "commission_bps": {
+            "default": 5.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Commission Bps",
+            "type": "number"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/BacktestCriterion"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "title": "Criteria",
+            "type": "array"
+          },
+          "ranking_direction": {
+            "default": "desc",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Ranking Direction",
+            "type": "string"
+          },
+          "ranking_metric": {
+            "pattern": "^[a-z][a-z0-9_]{1,119}$",
+            "title": "Ranking Metric",
+            "type": "string"
+          },
+          "rebalance": {
+            "default": "quarterly",
+            "enum": [
+              "monthly",
+              "quarterly"
+            ],
+            "title": "Rebalance",
+            "type": "string"
+          },
+          "slippage_bps": {
+            "default": 10.0,
+            "maximum": 1000.0,
+            "minimum": 0.0,
+            "title": "Slippage Bps",
+            "type": "number"
+          },
+          "top_n": {
+            "default": 10,
+            "maximum": 50.0,
+            "minimum": 1.0,
+            "title": "Top N",
+            "type": "integer"
+          },
+          "years": {
+            "default": 10,
+            "maximum": 15.0,
+            "minimum": 1.0,
+            "title": "Years",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "criteria",
+          "ranking_metric"
+        ],
+        "title": "ScreenerBacktestRequest",
+        "type": "object"
+      },
       "ScreenerCriterionOut": {
         "properties": {
           "left": {
@@ -31347,6 +31772,21 @@
             "title": "Basis",
             "type": "string"
           },
+          "capex_filing_sources": {
+            "anyOf": [
+              {
+                "items": {
+                  "const": "SEC",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capex Filing Sources"
+          },
           "fact_ids": {
             "items": {
               "type": "integer"
@@ -32992,6 +33432,17 @@
             ],
             "title": "Fair Value As Of"
           },
+          "fair_value_currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value Currency"
+          },
           "fair_value_label": {
             "title": "Fair Value Label",
             "type": "string"
@@ -32999,6 +33450,17 @@
           "fair_value_publishable": {
             "title": "Fair Value Publishable",
             "type": "boolean"
+          },
+          "fair_value_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fair Value Ratio"
           },
           "fair_value_reason": {
             "anyOf": [
@@ -33026,6 +33488,11 @@
               }
             ],
             "title": "Fair Value Source"
+          },
+          "fair_value_stale": {
+            "default": false,
+            "title": "Fair Value Stale",
+            "type": "boolean"
           },
           "fair_value_thesis_version": {
             "anyOf": [
@@ -35360,6 +35827,472 @@
         ]
       }
     },
+    "/api/alerts/backlog/archive": {
+      "post": {
+        "description": "Poda del backlog sin perder cr\u00edticas reales.\n\nCandidatas: abiertas/reconocidas de m\u00e1s de 30 d\u00edas cuya severidad\n*efectiva* (triaje editorial) ya es baja/info y de familia\ninformativa. Nunca cr\u00edtica/alta efectiva, nunca cruces de precio\nni invalidaciones de tesis (ver services/alert_backlog). Archivar\npasa la fila a resuelta con motivo y fecha: queda en el historial,\nno se borra. ``dry_run`` (defecto) solo cuenta.",
+        "operationId": "archive_alert_backlog_api_alerts_backlog_archive_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveBacklogIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Archive Alert Backlog Api Alerts Backlog Archive Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Archive Alert Backlog",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/alerts/backlog/summary": {
+      "get": {
+        "description": "\u00abQu\u00e9 cambi\u00f3 y si requiere acci\u00f3n\u00bb, en una sola lectura.\n\nHechos abiertos deduplicados por severidad efectiva (misma\nproyecci\u00f3n cacheada que la campana), cu\u00e1ntos exigen acci\u00f3n hoy,\ncu\u00e1ntos son archivados seguros en bloque y el desglose de reglas\npor origen (propias frente a autom\u00e1ticas). Sin canal externo: el\nresumen es en la app; ning\u00fan canal se inventa aqu\u00ed.",
+        "operationId": "alert_backlog_summary_api_alerts_backlog_summary_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Alert Backlog Summary Api Alerts Backlog Summary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Alert Backlog Summary",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
     "/api/alerts/delivery-test": {
       "post": {
         "description": "Prueba de entrega al destino propio verificado, 1/hora y canal.\n\nAcredita que el canal llega sin crear alertas ni tocar el outbox; el\nmensaje va rotulado como prueba. Sin destino/configuracion no envia\nnada y no consume el enfriamiento.",
@@ -36339,7 +37272,7 @@
     },
     "/api/alerts/open-count": {
       "get": {
-        "description": "Abiertas por severidad efectiva antes de paginar la bandeja.\n\nUn hecho por empresa y documento; sin operativas internas ni copias\nresueltas. Los silencios caducados cuentan como abiertos.",
+        "description": "Abiertas por severidad efectiva antes de paginar la bandeja.\n\nUn hecho por empresa y documento; sin operativas internas ni copias\nresueltas. Los silencios caducados cuentan como abiertos. Mismo\ntriaje que la bandeja (badge=lista), servido stale-while-revalidate:\nfresco 120 s, vencido se sirve la copia y se refresca en un hilo con\nsesion propia (ver _SingleFlightTTLCache); solo el primer sondeo en\nfrio paga la proyeccion en la request.",
         "operationId": "open_alerts_count_api_alerts_open_count_get",
         "parameters": [
           {
@@ -38023,6 +38956,472 @@
           }
         },
         "summary": "List Alert Rules",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/alerts/rules/bulk-snooze-automatic": {
+      "post": {
+        "description": "Pausa en bloque las reglas autom\u00e1ticas (738 de 741 en producci\u00f3n).\n\nSolo autom\u00e1ticas activas: las propias y las heredadas sin origen no\nse tocan. Es un silencio con fecha (no un borrado ni una\ndesactivaci\u00f3n): caduca solo y se puede deshacer en bloque con\n/rules/bulk-unsnooze-automatic, que solo retira silencios puestos\npor esta v\u00eda (marca ``bulk_snoozed_until``). Un silencio manual m\u00e1s\nlargo que el del bloque se respeta y no se marca.",
+        "operationId": "bulk_snooze_automatic_rules_api_alerts_rules_bulk_snooze_automatic_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BulkSnoozeAutomaticIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Bulk Snooze Automatic Rules Api Alerts Rules Bulk Snooze Automatic Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Snooze Automatic Rules",
+        "tags": [
+          "alerts"
+        ]
+      }
+    },
+    "/api/alerts/rules/bulk-unsnooze-automatic": {
+      "post": {
+        "description": "Deshace la pausa en bloque sin tocar silencios manuales.\n\nSolo retira el silencio si sigue siendo exactamente el que puso el\nbloque; si el usuario lo alarg\u00f3 a mano, se respeta.",
+        "operationId": "bulk_unsnooze_automatic_rules_api_alerts_rules_bulk_unsnooze_automatic_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Bulk Unsnooze Automatic Rules Api Alerts Rules Bulk Unsnooze Automatic Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Bulk Unsnooze Automatic Rules",
         "tags": [
           "alerts"
         ]
@@ -45265,7 +46664,7 @@
     },
     "/api/calendar/catalysts": {
       "get": {
-        "description": "Calendario unico de catalizadores de la cartera (por defecto, 14 dias).\n\nUne resultados y fecha ex-dividendo (NASDAQ publico, posiciones y\nwatchlist en bolsa US y USD), acciones corporativas registradas sin\naplicar y, desde el historial de dividendos ya ingerido (posiciones y\nwatchlist de cualquier mercado), las fechas de PAGO declaradas y los\nex-dividendos no-US que NASDAQ no cubre. Cuando la fila de NASDAQ trae\nfecha de pago se muestra en el detalle del evento ex. Nada se estima:\nsi la fuente no trae fecha de pago, no hay evento de pago. Si NASDAQ no\nresponde, ``status`` lo declara (``partial``/``unavailable``) y las\nacciones corporativas propias y los dividendos ingeridos se siguen\nmostrando; nunca devuelve 5xx por un fallo del proveedor.",
+        "description": "Calendario unico de catalizadores de la cartera (por defecto, 30 dias).\n\nUne resultados y fecha ex-dividendo (NASDAQ publico, posiciones y\nwatchlist en bolsa US y USD), acciones corporativas registradas sin\naplicar y, desde el historial de dividendos ya ingerido (posiciones y\nwatchlist de cualquier mercado), las fechas de PAGO declaradas y los\nex-dividendos no-US que NASDAQ no cubre. Los resultados ya guardados\n(``earnings_dates``, cualquier mercado) se unen a los de NASDAQ en vivo\nsin duplicar ticker+dia: con la ventana corta y solo lineas US el\ncalendario quedaba vacio aunque la proxima fecha ya constara en BD.\nLa ventana por defecto es de 30 dias (el tope del conector es 31):\n14 dias sin resultados ni dividendos de lo seguido era lo normal, no\nla excepcion, y la pagina se leia como rota. Cuando la fila de NASDAQ trae\nfecha de pago se muestra en el detalle del evento ex. Nada se estima:\nsi la fuente no trae fecha de pago, no hay evento de pago. Si NASDAQ no\nresponde, ``status`` lo declara (``partial``/``unavailable``) y las\nacciones corporativas propias y los dividendos ingeridos se siguen\nmostrando; nunca devuelve 5xx por un fallo del proveedor.",
         "operationId": "catalysts_calendar_api_calendar_catalysts_get",
         "parameters": [
           {
@@ -86300,6 +87699,40 @@
             }
           },
           {
+            "in": "query",
+            "name": "document_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -86559,6 +87992,40 @@
               "minimum": 0,
               "title": "Offset",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "document_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Document Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "language",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 20,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Language"
             }
           },
           {
@@ -88219,6 +89686,269 @@
           }
         },
         "summary": "Extract Principles",
+        "tags": [
+          "knowledge"
+        ]
+      }
+    },
+    "/api/knowledge/index/backfill-missing": {
+      "post": {
+        "description": "Indexa un lote seguro de fragmentos pendientes del tenant.\n\nEl aviso de Biblioteca (\u00abN fragmentos pendientes\u00bb) era un callejon:\nla unica salida era el script de operador\n``reindex_tenant_vectors.py --missing-only``. Esto expone la misma\nreparacion (``RAGIndex.backfill_missing_documents``: no borra el\nindice, ids deterministas, acotada al tenant de la sesion) en un\nlote acotado por documentos y por fragmentos a re-embeber, para que\nuna peticion no embeba miles de fragmentos de golpe. Repetir la\nllamada sigue donde quedo; sin pendientes es un no-op con conteos.\nLos documentos sin texto no tienen fragmentos: no los toca ni los\ncuenta como reparados. ``exclude`` lleva los que ya fallaron en esta\npasada para que no encabecen cada lote y tapen a los de detras; la\nrespuesta devuelve sus ids (``error_document_ids``) para acumularlos.",
+        "operationId": "backfill_missing_index_api_knowledge_index_backfill_missing_post",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit_documents",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit Documents",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit_chunks",
+            "required": false,
+            "schema": {
+              "default": 300,
+              "maximum": 1000,
+              "minimum": 1,
+              "title": "Limit Chunks",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "exclude",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 8000,
+              "title": "Exclude",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Backfill Missing Index Api Knowledge Index Backfill Missing Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Backfill Missing Index",
         "tags": [
           "knowledge"
         ]
@@ -96873,6 +98603,16 @@
                 }
               ],
               "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "include_superseded",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
             }
           },
           {
@@ -125055,6 +126795,23 @@
             }
           },
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 80,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,
@@ -127375,6 +129132,234 @@
           }
         },
         "summary": "Track Record",
+        "tags": [
+          "propicks"
+        ]
+      }
+    },
+    "/api/propicks/track-record/summary": {
+      "get": {
+        "description": "Resumen ligero del historial para junto a la recomendacion.\n\nSin las filas: medidos/maduros a 90 dias, conteos que cuadran y el\nprimer vencimiento, para declarar \u00absin historial vencido todavia\u00bb\nal lado de la seleccion de hoy sin cargar el track record entero.",
+        "operationId": "track_record_summary_api_propicks_track_record_summary_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Track Record Summary Api Propicks Track Record Summary Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Track Record Summary",
         "tags": [
           "propicks"
         ]
@@ -130488,6 +132473,244 @@
         "summary": "Historical Stress",
         "tags": [
           "risk"
+        ]
+      }
+    },
+    "/api/screeners/backtest": {
+      "post": {
+        "description": "Backtest PIT del filtro: solo datos publicados antes de cada decisi\u00f3n.\n\nEjecuci\u00f3n en la sesi\u00f3n siguiente, costes por lado sobre lo negociado y\nbenchmark SPY comprar-y-mantener. Los sesgos que no se pueden eliminar\n(supervivencia, reexpresi\u00f3n) viajan declarados en ``avisos``.",
+        "operationId": "screener_backtest_api_screeners_backtest_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-cavaai-user",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-User"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-tenant",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Tenant"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-timestamp",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Timestamp"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-nonce",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Nonce"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-method",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Method"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-path",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Path"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-body-hash",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Body-Hash"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-email-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Email-Signature"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-cavaai-username-signature",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Cavaai-Username-Signature"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenerBacktestRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Screener Backtest Api Screeners Backtest Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Screener Backtest",
+        "tags": [
+          "screeners"
         ]
       }
     },
@@ -142049,7 +144272,7 @@
     },
     "/api/strategy-lab/runs": {
       "post": {
-        "description": "Corre el lote sobre los datos guardados y guarda un veredicto por candidata (idempotente).\n\nSin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.",
+        "description": "Corre el lote sobre los datos guardados y guarda un veredicto por candidata (idempotente).\n\nSin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.\nSin flag de entorno: ver el docstring del m\u00f3dulo.",
         "operationId": "run_lote_endpoint_api_strategy_lab_runs_post",
         "parameters": [
           {
@@ -156553,7 +158776,7 @@
     },
     "/api/valuation/fair-value": {
       "get": {
-        "description": "Valor justo \u00fanico por ticker (tesis o motor), con su procedencia.\n\nPor lotes no se recalcula el motor: se usa su \u00faltima valoraci\u00f3n persistida.",
+        "description": "Valor justo \u00fanico por ticker (tesis o motor), con su procedencia.\n\nPor lotes se usa la \u00faltima valoraci\u00f3n persistida; con\n``live_missing`` (solo lo pide Cartera para las posiciones del\nusuario) se derivan en vivo, etiquetadas, hasta N lecturas ausentes.",
         "operationId": "fair_values_api_valuation_fair_value_get",
         "parameters": [
           {
@@ -156565,6 +158788,20 @@
               "description": "CSV de tickers, m\u00e1x. 60",
               "title": "Tickers",
               "type": "string"
+            }
+          },
+          {
+            "description": "Derivar en vivo hasta N tickers sin valor persistido (cartera)",
+            "in": "query",
+            "name": "live_missing",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "description": "Derivar en vivo hasta N tickers sin valor persistido (cartera)",
+              "maximum": 12,
+              "minimum": 0,
+              "title": "Live Missing",
+              "type": "integer"
             }
           },
           {
@@ -161330,7 +163567,6 @@
     },
     "/api/watchlist/metrics/{symbol}": {
       "get": {
-        "description": "Market cap y PER de respaldo para emisoras sin cobertura del\nproveedor US (QA AENA/ASML): market_cap del proveedor o derivado\n(precio x acciones, servicio derived_market_cap) y PER can\u00f3nico =\nultimo cierre / BPA diluido TTM (el mismo BPA que la ficha, A15-4),\ncon respaldo cierre / EPS diluido del ultimo ejercicio anual cuando\nno hay TTM vigente. Nulo honesto cuando no hay base: nunca se\nfabrica el numero.",
         "operationId": "watchlist_metrics_api_watchlist_metrics__symbol__get",
         "parameters": [
           {

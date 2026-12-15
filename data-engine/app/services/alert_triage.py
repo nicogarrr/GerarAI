@@ -272,7 +272,16 @@ _POSITIVE_HEADLINE = re.compile(
     r"|\b(?:supera|bate)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
     r"|\b(?:sube|eleva|mejora|aumenta)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
     r"|\b(?:recompra de acciones|dividendo extraordinario|beneficio r[eé]cord|ingresos r[eé]cord)\b"
-    r"|\bmejora (?:su |la )?recomendaci[oó]n\b",
+    r"|\bmejora (?:su |la )?recomendaci[oó]n\b"
+    # Aprobación regulatoria, contrato ganado y salto de beneficio/
+    # ingresos: hecho positivo material, no riesgo que defender hoy.
+    r"|\b(?:fda|regulator\w*|ema) (?:approv\w+|approval|clearance)\b"
+    r"|\bapprov\w+\b[^.]{0,30}\b(?:drug|treatment|therapy|device|vaccine)\b"
+    r"|\bwins?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b"
+    r"|\b(?:profit|revenue|sales|earnings|income) (?:jumps?|surges?|soars?|rises?|grows?|climbs?)\b"
+    r"|\baprobaci[oó]n\b[^.]{0,30}\b(?:f[aá]rmaco|medicamento|tratamiento|vacuna)\b"
+    r"|\bgana\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b"
+    r"|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:crece\w*|sube\w*|aumenta\w*|se dispara\w*)\b",
     re.IGNORECASE,
 )
 _NEUTRAL_HEADLINE = re.compile(
@@ -290,7 +299,12 @@ _ADVERSE_HEADLINE = re.compile(
     r"|\b(?:profit warning|warns? on (?:profit|earnings)|guidance cut)\b"
     r"|\b(?:por debajo de|incumple)\b[^.]{0,40}\b(?:previsiones|estimaciones|consenso)\b"
     r"|\b(?:recorta|rebaja|reduce|suspende|retira)\b[^.]{0,30}\b(?:previsiones|dividendo|gu[ií]a)\b"
-    r"|\b(?:aviso de beneficios|profit warning|rebaja (?:su |la )?recomendaci[oó]n)\b",
+    r"|\b(?:aviso de beneficios|profit warning|rebaja (?:su |la )?recomendaci[oó]n)\b"
+    r"|\b(?:fda|regulator\w*|ema) (?:reject\w+|denies|refus\w+)\b"
+    r"|\bloses?\b[^.]{0,30}\b(?:contract|deal|order|tender)\b"
+    r"|\b(?:profit|revenue|sales|earnings|income) (?:falls?|drops?|declines?|slumps?|shrinks?)\b"
+    r"|\bpierde\b[^.]{0,30}\b(?:contrato|concurso|licitaci[oó]n|pedido)\b"
+    r"|\b(?:beneficio|ingresos|ventas)\b[^.]{0,30}\b(?:cae\w*|baja\w*|retrocede\w*|se desploma\w*)\b",
     re.IGNORECASE,
 )
 
@@ -313,6 +327,44 @@ def _headline_direction_cap(row: TriageRow) -> str | None:
     return None
 
 
+# Sinónimos que escriben productores distintos (LLM, reglas, importes):
+# sin normalizar, «bullish»/«favorable»/«alcista» no capaba y la positiva
+# heredaba «crítica» de la materialidad.
+_DIRECTION_SYNONYMS = {
+    "positivo": "positive", "positiva": "positive", "bullish": "positive",
+    "favorable": "positive", "alcista": "positive", "up": "positive",
+    "negativo": "negative", "negativa": "negative", "bearish": "negative",
+    "adverse": "negative", "adverso": "negative", "bajista": "negative",
+    "down": "negative",
+    "neutro": "neutral", "neutra": "neutral", "neutral": "neutral",
+    "mixto": "mixed", "mixta": "mixed", "mixed": "mixed",
+}
+
+
+def normalize_direction(value: str | None) -> str:
+    raw = (value or "").strip().lower()
+    return _DIRECTION_SYNONYMS.get(raw, raw)
+
+
+# Sinónimos que escriben productores distintos (LLM, reglas, importes):
+# sin normalizar, «bullish»/«favorable»/«alcista» no capaba y la positiva
+# heredaba «crítica» de la materialidad.
+_DIRECTION_SYNONYMS = {
+    "positivo": "positive", "positiva": "positive", "bullish": "positive",
+    "favorable": "positive", "alcista": "positive", "up": "positive",
+    "negativo": "negative", "negativa": "negative", "bearish": "negative",
+    "adverse": "negative", "adverso": "negative", "bajista": "negative",
+    "down": "negative",
+    "neutro": "neutral", "neutra": "neutral", "neutral": "neutral",
+    "mixto": "mixed", "mixta": "mixed", "mixed": "mixed",
+}
+
+
+def normalize_direction(value: str | None) -> str:
+    raw = (value or "").strip().lower()
+    return _DIRECTION_SYNONYMS.get(raw, raw)
+
+
 def _direction_cap(row: TriageRow) -> str | None:
     """Techo de severidad por dirección del hecho, o None si no capa.
 
@@ -322,9 +374,12 @@ def _direction_cap(row: TriageRow) -> str | None:
     de su materialidad. Los cruces de precio conservan su criterio: su
     evidencia es la condición que el usuario fijó, no una dirección.
     """
-    if (row.alert_type or "").lower() in _PRICE_TYPES:
+    # El cruce de la regla explícita del usuario conserva su criterio;
+    # un cruce automático positivo tampoco es «crítica»: una subida no
+    # invalida una tesis.
+    if (row.alert_type or "").lower() in _PRICE_TYPES and row.user_rule:
         return None
-    direction = {"positivo": "positive", "negativo": "negative", "neutro": "neutral", "mixto": "mixed"}.get((row.impact_direction or "").strip().lower(), (row.impact_direction or "").strip().lower())
+    direction = normalize_direction(row.impact_direction)
     if _FAVORABLE_RESOLUTION.search(_evidence_headline(row)):
         return "medium"
     if row.alert_type == "news_material_positive" or direction == "positive":
@@ -359,12 +414,19 @@ _EXCHANGE_SUFFIXES = frozenset({
 })
 
 
+def company_identity(ticker: str | None) -> str:
+    """Ticker sin sufijo de bolsa: SAN y SAN.MC son la misma empresa
+    para dedup, cupo accionable y peso en cartera."""
+    value = (ticker or "").strip().upper().lstrip("$")
+    base, dot, suffix = value.rpartition(".")
+    if dot and base and suffix in _EXCHANGE_SUFFIXES:
+        return base
+    return value
+
+
 def _company_key(row: TriageRow):
-    ticker = (row.ticker or "").strip().upper().lstrip("$")
+    ticker = company_identity(row.ticker)
     if ticker:
-        base, dot, suffix = ticker.rpartition(".")
-        if dot and base and suffix in _EXCHANGE_SUFFIXES:
-            ticker = base
         return ticker
     return row.company_id or ""
 

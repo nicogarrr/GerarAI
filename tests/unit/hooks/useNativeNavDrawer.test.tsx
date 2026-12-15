@@ -91,8 +91,9 @@ describe('useNativeNavDrawer React wiring (not native focus/inert simulation)', 
         expect(dialog.open).toBe(false);
         expect(onClose).toHaveBeenCalledTimes(1);
     });
-    describe('cierre por fondo manual (Safari, sin closedby="any")', () => {
-        // jsdom no implementa closedBy: el fallback queda instalado por defecto.
+    describe('cierre por fondo manual (siempre, con o sin closedby="any")', () => {
+        // El fallback se instala siempre: exponer closedBy no garantiza
+        // que el navegador honre el light-dismiss.
         // Rectángulo real para distinguir dentro/fuera (jsdom devuelve todo 0).
         const rect = { left: 100, right: 300, top: 100, bottom: 400 } as DOMRect;
         const down = (x: number, y: number) => act(() => { dialog.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y })); });
@@ -131,6 +132,16 @@ describe('useNativeNavDrawer React wiring (not native focus/inert simulation)', 
             up(50, 50);
             expect(dialog.open).toBe(true);
             expect(onClose).not.toHaveBeenCalled();
+        });
+        it('también cierra por fondo cuando closedBy existe (no depende del nativo)', () => {
+            Object.defineProperty(HTMLDialogElement.prototype, 'closedBy', { configurable: true, value: 'any' });
+            try {
+                renderHook(() => useNativeNavDrawer(options()));
+                down(50, 50);
+                up(50, 50);
+                expect(dialog.open).toBe(false);
+                expect(onClose).toHaveBeenCalledTimes(1);
+            } finally { Reflect.deleteProperty(HTMLDialogElement.prototype, 'closedBy'); }
         });
         it('al desmontar se retiran los listeners del fallback', () => {
             const { unmount } = renderHook(() => useNativeNavDrawer(options()));

@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, FxConversion, IbkrRawRow, Position, Transaction
 from app.services.number_parsing import parse_localized_number
-from app.services.portfolio_fx_service import PortfolioFXService, currency_key
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import PortfolioLedgerService
 from app.valuation.currency import MINOR_UNITS, SUFFIX_QUOTE_UNIT, canonical_currency_code
 
@@ -1831,6 +1831,7 @@ class IBKRImportService:
                     quote_currency=position.currency,
                     base_currency=portfolio.base_currency,
                     as_of=position.as_of,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 position.fx_rate = rate
                 position.market_value_base = market_value * rate if rate is not None else None

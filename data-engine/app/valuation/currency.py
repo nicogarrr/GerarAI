@@ -297,11 +297,13 @@ class FxQuote:
         }
 
 
-def _leg(db: Session, from_ccy: str, to_ccy: str, on: date) -> tuple[float, date | None, str | None] | None:
+def _leg(
+    db: Session, from_ccy: str, to_ccy: str, on: date, *, max_age_days: int = FX_MAX_AGE_DAYS
+) -> tuple[float, date | None, str | None] | None:
     from app.services.portfolio_fx_service import PortfolioFXService
 
     found = PortfolioFXService().rate_with_provenance(
-        db, quote_currency=from_ccy, base_currency=to_ccy, as_of=on
+        db, quote_currency=from_ccy, base_currency=to_ccy, as_of=on, max_age_days=max_age_days
     )
     if not found or found.get("rate") is None:
         return None
@@ -362,15 +364,15 @@ def _resolve_fx_uncached(
     def fresh(rate_date: date | None) -> bool:
         return rate_date is not None and (on - rate_date).days <= max_age_days
 
-    direct = _leg(db, src, dst, on)
+    direct = _leg(db, src, dst, on, max_age_days=max_age_days)
     if direct is not None and fresh(direct[1]):
         return FxQuote(src, dst, direct[0], direct[1], direct[2], (src, dst))
     for pivot in pivots:
         pivot = pivot.upper()
         if pivot in {src_major, dst_major}:
             continue
-        first = _leg(db, src, pivot, on)
-        second = _leg(db, pivot, dst, on)
+        first = _leg(db, src, pivot, on, max_age_days=max_age_days)
+        second = _leg(db, pivot, dst, on, max_age_days=max_age_days)
         if first is None or second is None:
             continue
         if not (fresh(first[1]) and fresh(second[1])):

@@ -77,15 +77,15 @@ def test_fx_table_same_rows_no_orm_entities_and_tenant_scoped(engine):
             .order_by(FXRate.rate_date, FXRate.created_at)
         ):
             expected.setdefault((row.base_currency, row.quote_currency), []).append(
-                (row.rate_date, row.rate)
+                (row.rate_date, row.rate, row.source)
             )
     assert table == expected
     assert len(table[("EUR", "USD")]) == 20
-    assert all(rate != Decimal("5") for _, rate in table[("EUR", "USD")])
+    assert all(rate != Decimal("5") for _, rate, _ in table[("EUR", "USD")])
 
     with Session(engine) as s:
         s.info["tenant_id"] = b_id
         other = PortfolioFXService().fx_table(
             s, currencies={"USD"}, base_currency="EUR", as_of_max=date(2025, 1, 20)
         )
-    assert {k: {r for _, r in v} for k, v in other.items()} == {("EUR", "USD"): {Decimal("5")}}
+    assert {k: {r for _, r, _ in v} for k, v in other.items()} == {("EUR", "USD"): {Decimal("5")}}

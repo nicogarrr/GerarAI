@@ -22,9 +22,14 @@ type NativeNavDrawerOptions = {
  *   (evento 'close' -> onClose, que desmonta el componente);
  * - cerrar al cruzar el breakpoint de escritorio (un modal
  *   nativo invisible no puede quedar activo);
- * - cierre por fondo donde closedby="any" no existe (Safari, ver guía):
- *   se mide la posición del puntero, no el target - el propio <dialog> es
- *   target de su padding y de los huecos entre sus hijos;
+ * - cierre por fondo SIEMPRE, tambien donde closedby="any" existe: el
+ *   atributo se pone como mejora, pero el cierre no puede depender de
+ *   que el navegador lo honre (exponer la propiedad no garantiza el
+ *   light-dismiss; si no lo hace, tocar fuera no cerraba el menu). Se
+ *   mide la posición del puntero, no el target - el propio <dialog> es
+ *   target de su padding y de los huecos entre sus hijos. Cerrar dos
+ *   veces (fondo manual + nativo) es inocuo: close() sobre un dialog
+ *   cerrado no hace nada y onClose se notifica una sola vez;
  * - foco inicial en el botón de cerrar (paridad con la versión manual).
  *
  * No se modifica el scroll del body: la contención va en CSS con
@@ -58,41 +63,57 @@ export function useNativeNavDrawer({
         // breakpoint): se propaga a React, que desmonta el drawer. Si el
         // cierre fue por resize a escritorio el disparador está oculto y el foco no
         // puede quedar en un elemento invisible (#1076): se suelta al documento.
-        const onNativeClose = () => {
-            // Ignore an old queued close event after a StrictMode reopen.
-            if (dialog.open) return;
+        // Una sola notificacion por apertura: el cierre manual (fondo,
+        // breakpoint) avisa en sincrono sin esperar al evento nativo
+        // 'close' (encolado como tarea; si se pierde en una navegacion
+        // el estado React quedaba abierto y el menu no cerraba), y el
+        // evento que llegue despues no vuelve a avisar.
+        let notified = false;
+        const notifyClose = () => {
+            if (notified) return;
+            notified = true;
             const trigger = triggerRef.current;
             if (trigger && trigger.getClientRects().length === 0) {
                 (document.activeElement as HTMLElement | null)?.blur?.();
             }
             onCloseRef.current();
         };
+        const onNativeClose = () => {
+            // Ignore an old queued close event after a StrictMode reopen.
+            if (dialog.open) return;
+            notifyClose();
+        };
         dialog.addEventListener('close', onNativeClose);
 
-        // closedby="any" no existe en Safari: cierre por fondo manual como
-        // mejora progresiva, exigiendo presión Y suelta fuera (un arrastre de
-        // selección que termina en el fondo no despide el drawer).
-        let removeLightDismiss: (() => void) | undefined;
-        if (!('closedBy' in HTMLDialogElement.prototype)) {
-            const outside = (e: PointerEvent) => {
-                const r = dialog.getBoundingClientRect();
-                return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-            };
-            let pressedOutside = false;
-            const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
-            const onUp = (e: PointerEvent) => { if (pressedOutside && outside(e)) dialog.close(); };
-            dialog.addEventListener('pointerdown', onDown);
-            dialog.addEventListener('pointerup', onUp);
-            removeLightDismiss = () => {
-                dialog.removeEventListener('pointerdown', onDown);
-                dialog.removeEventListener('pointerup', onUp);
-            };
-        }
+        // Cierre por fondo manual siempre (ver cabecera), exigiendo
+        // presión Y suelta fuera (un arrastre de selección que termina
+        // en el fondo no despide el drawer).
+        const outside = (e: PointerEvent) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        const onDown = (e: PointerEvent) => { pressedOutside = outside(e); };
+        const onUp = (e: PointerEvent) => {
+            if (pressedOutside && outside(e)) {
+                dialog.close();
+                notifyClose();
+            }
+        };
+        dialog.addEventListener('pointerdown', onDown);
+        dialog.addEventListener('pointerup', onUp);
+        const removeLightDismiss = () => {
+            dialog.removeEventListener('pointerdown', onDown);
+            dialog.removeEventListener('pointerup', onUp);
+        };
 
         // Cuando desaparece el disparador, no puede quedar un modal invisible.
         const mq = window.matchMedia(desktopQuery);
         const onBreakpoint = () => {
-            if (mq.matches && dialog.open) dialog.close();
+            if (mq.matches && dialog.open) {
+                dialog.close();
+                notifyClose();
+            }
         };
         mq.addEventListener('change', onBreakpoint);
 
@@ -104,7 +125,7 @@ export function useNativeNavDrawer({
 
         return () => {
             mq.removeEventListener('change', onBreakpoint);
-            removeLightDismiss?.();
+            removeLightDismiss();
             dialog.removeEventListener('close', onNativeClose);
             if (dialog.open) dialog.close();
         };

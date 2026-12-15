@@ -236,7 +236,7 @@
     "formAria": "AI model settings",
     "billingTenant": "The key and the cost are yours",
     "billingPlatform": "Paid by GerarAI",
-    "byokPitch": "Your AI, your key: to avoid depending on the platform's shared weekly limit, add your own API key. Pick a provider (Claude via OpenRouter, OpenAI, Gemini, Groq, OpenCode Go or another OpenAI-compatible one), type the model and paste the key below. The key and the cost are yours: GerarAI doesn't cover your usage.",
+    "byokPitch": "Your AI, your key: to avoid depending on the platform's shared limit, add your own API key. Pick a provider (Claude via OpenRouter, OpenAI, Gemini, Groq, OpenCode Go or another OpenAI-compatible one), type the model and paste the key below. The key and the cost are yours: GerarAI doesn't cover your usage.",
     "noEncryptionBody": "Encryption isn't set up on the server. You can choose a provider and model, but you can't save your own API key.",
     "provider": "Provider",
     "providerPlaceholder": "Choose a provider",
@@ -266,6 +266,7 @@
     "test": "Test connection",
     "usage": {
       "subtitle": "Platform AI chain: OpenCode Go, then OpenCode free, finally Gemini. No per-use cost.",
+      "subtitleGeminiOnly": "Platform AI: Gemini only (Flash-Lite, then Flash if it runs out), on its free tier. No per-use cost.",
       "state": {
         "ok": "Operational",
         "limited": "Quota exhausted",
@@ -277,8 +278,10 @@
       "weekly": "Weekly",
       "monthly": "Monthly",
       "resetsAt": "resets {date}",
-      "today": "Today: {calls} calls · {tokens} tokens",
+      "today": "Today on your account: {calls} calls · {tokens} tokens",
       "publishedLimits": "Published free cap: up to {rpd} requests/day depending on model",
+      "publishedLimitsPerModel": "{model}: {calls} calls of yours today · published free cap {rpd}/day",
+      "publishedLimitsSharedNote": "The cap belongs to the platform's shared key and Google does not expose its real usage: your counter covers only your account.",
       "tenant": "You use your own key: your usage is managed by your provider and is not shown here.",
       "generatedAt": "Updated {date}"
     },

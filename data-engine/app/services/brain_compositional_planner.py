@@ -68,7 +68,7 @@ from app.services.memory_service import MemoryService
 from app.services.moat_service import MoatService
 from app.services.non_recurring_service import build_non_recurring
 from app.services.politician_trades import ticker_trades
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_whatif_service import (
     PortfolioWhatIfService,
     WhatIfError,
@@ -322,7 +322,8 @@ def build_compositional_registry(
                     db, currencies={sale_ccy}, base_currency="EUR", as_of_max=today
                 )
                 rate = PortfolioFXService().rate_from_table(
-                    fx_table, quote_currency=sale_ccy, base_currency="EUR", as_of=today
+                    fx_table, quote_currency=sale_ccy, base_currency="EUR", as_of=today,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 if rate is not None:
                     sale_value_eur = Decimal(str(args.sale_price)) * qty * rate
