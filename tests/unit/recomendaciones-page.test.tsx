@@ -109,9 +109,10 @@ describe('estado vacío (A14)', () => {
 
 describe('cero explicado (auditoría 4f)', () => {
   const rec = (ticker: string, fair: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
-    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
-    confidence: 0.8, score_components: { valoracion: 0 },
-    confidence_blocks_present: [], confidence_blocks_total: 10,
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 65, score_max: 100,
+    confidence: 0.8,
+    score_components: { valoracion: 0, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 5 },
+    confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'], confidence_blocks_total: 10,
     confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
     fair_value: { value: 266, currency: 'EUR', source: 'motor', rule: 'motor_orientativo',
       stale: false, publishable: false, as_of: null, thesis_version: null, reason: null,
@@ -159,9 +160,10 @@ describe('carga sin atasco', () => {
 
 describe('vacío honesto y conteos (auditoría 15-dic)', () => {
   const rec = (ticker: string) => ({
-    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
-    confidence: 0.8, score_components: { valoracion: 0 },
-    confidence_blocks_present: [], confidence_blocks_total: 10,
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 65, score_max: 100,
+    confidence: 0.8,
+    score_components: { valoracion: 0, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 5 },
+    confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'], confidence_blocks_total: 10,
     confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
     fair_value: null, price: 100, what: 'x', why: [], risks: [], invalidators: [],
     sources: [], missing_data: [], disabled_sources: [], disclaimer: 'x', language: 'es',
@@ -194,9 +196,10 @@ describe('vacío honesto y conteos (auditoría 15-dic)', () => {
 
 describe('extremos r62: duplicados y extras no inflan conteos', () => {
   const rec = (ticker: string) => ({
-    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 70, score_max: 100,
-    confidence: 0.8, score_components: { valoracion: 0 },
-    confidence_blocks_present: [], confidence_blocks_total: 10,
+    ticker, verdict: 'vigilar', verdict_label: 'Vigilar', score: 65, score_max: 100,
+    confidence: 0.8,
+    score_components: { valoracion: 0, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 5 },
+    confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'], confidence_blocks_total: 10,
     confidence_cap: null, confidence_cap_reason: null, upside_pct: null,
     fair_value: null, price: 100, what: 'x', why: [], risks: [], invalidators: [],
     sources: [], missing_data: [], disabled_sources: [], disclaimer: 'x', language: 'es',

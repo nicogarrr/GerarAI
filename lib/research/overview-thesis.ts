@@ -45,14 +45,39 @@ export type OverviewThesisResolution =
   | { state: 'none' }
   | { state: 'unknown' };
 
+/** Versión publicable en la ficha: entero positivo; v0, v-3, v1.5 o NaN
+ *  no es una tesis, es una lectura rota (unknown, nunca «no hay tesis»). */
+function validVersion(version: unknown): version is number {
+  return Number.isInteger(version) && (version as number) > 0;
+}
+
+/** Fecha enseñable: real, no anterior a 1990 ni futura (un día de
+ *  tolerancia por husos). Una imposible se lee como no declarada. */
+function usableDate(value: string | null | undefined, now: Date): string | null {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  const parsed = new Date(value);
+  if (!Number.isFinite(parsed.getTime())) return null;
+  if (parsed.getUTCFullYear() < 1990) return null;
+  if (parsed.getTime() > now.getTime() + 24 * 60 * 60 * 1000) return null;
+  return value;
+}
+
 export function resolveOverviewThesis(
   snapshotThesis: OverviewThesisLike | null,
   workspace: OverviewThesisWorkspace | null,
+  now: Date = new Date(),
 ): OverviewThesisResolution {
   if (workspace === null) return { state: 'unknown' };
   if (workspace.thesis === null) return { state: 'none' };
-  const updatedAt = workspace.latestUpdatedAt ?? workspace.thesis.created_at ?? null;
-  if (snapshotThesis !== null && snapshotThesis.version === workspace.thesis.version) {
+  if (!validVersion(workspace.thesis.version)) return { state: 'unknown' };
+  const updatedAt =
+    usableDate(workspace.latestUpdatedAt, now) ??
+    usableDate(workspace.thesis.created_at, now);
+  if (
+    snapshotThesis !== null &&
+    validVersion(snapshotThesis.version) &&
+    snapshotThesis.version === workspace.thesis.version
+  ) {
     return { state: 'ok', thesis: snapshotThesis, updatedAt, fromWorkspace: false };
   }
   return { state: 'ok', thesis: workspace.thesis, updatedAt, fromWorkspace: true };

@@ -5,22 +5,11 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, SCORE_COMPONENT_MAX, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
-/** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
-export const SCORE_BLOCK_MAX: Record<string, number> = {
-  valoracion: 35,
-  tesis: 10,
-  analistas: 10,
-  screener: 10,
-  catalizadores: 10,
-  noticias: 5,
-  insider: 5,
-  institucional: 5,
-  dca: 5,
-  cartera: 5,
-};
+/** Puntos máximos por bloque: la tabla única vive en lib/research/recommendations. */
+export const SCORE_BLOCK_MAX: Record<string, number> = SCORE_COMPONENT_MAX;
 
 const SCORE_BLOCK_ORDER = [
   'valoracion',

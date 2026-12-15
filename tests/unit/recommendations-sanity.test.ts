@@ -25,7 +25,7 @@ const base: Recommendation = {
   score_max: 100,
   confidence: 0.8,
   score_components: { valoracion: 35, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 0 },
-  confidence_blocks_present: [],
+  confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'],
   confidence_blocks_total: 10,
   confidence_cap: null,
   confidence_cap_reason: null,
@@ -188,5 +188,42 @@ describe('extremos r63: cobertura, histórico y veredicto desconocido', () => {
   it('un veredicto desconocido se lee sin base y suma en los conteos', () => {
     const row = rankingItem({ ...base, verdict: 'comprar' as Recommendation['verdict'] });
     expect(effectiveVerdict(row)).toBe('sin_base');
+  });
+});
+
+describe('coherencia bloques/confianza/puntuación (ronda 15-dic b)', () => {
+  it('0 bloques presentes con confianza 80 % no sostiene estudiar', () => {
+    const row = rankingItem({ ...base, confidence_blocks_present: [] });
+    expect(effectiveVerdict(row)).toBe('vigilar');
+    expect(recommendationFunnel([row])).toMatchObject({ confidence: 0, study: 0 });
+  });
+  it('confianza por encima de la cobertura declarada baja a vigilar', () => {
+    const row = rankingItem({
+      ...base, confidence: 0.9,
+      confidence_blocks_present: ['fair_value', 'price'],
+    });
+    expect(effectiveVerdict(row)).toBe('vigilar');
+  });
+  it('la puntuación no supera lo que ganan los bloques declarados', () => {
+    // 90 puntos con solo 30 en bloques, y 95 con todos los bloques a cero.
+    expect(decisionScore(rankingItem({
+      ...base, score: 90, upside_pct: 0.5, score_components: { valoracion: 30 },
+    }))).toBe(30);
+    expect(decisionScore(rankingItem({
+      ...base, score_components: { valoracion: 0, tesis: 0, analistas: 0 },
+    }))).toBe(0);
+    // Un bloque extremo se acota a su máximo también en la suma.
+    expect(decisionScore(rankingItem({
+      ...base, score_components: { valoracion: 0, tesis: 999, analistas: -4 },
+    }))).toBe(10);
+  });
+  it('una puntuación por debajo del desglose no se resta dos veces', () => {
+    // 20 puntos con 35 de valoración desactualizada leía 0 y el ranking
+    // perdía el orden entre filas bajas.
+    const row = rankingItem({
+      ...base, score: 20, confidence_cap: 0.6, confidence_cap_reason: 'stale_fair_value',
+      fair_value: { ...base.fair_value!, stale: true },
+    });
+    expect(decisionScore(row)).toBe(20);
   });
 });

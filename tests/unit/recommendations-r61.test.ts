@@ -14,8 +14,8 @@ import {
 const base: Recommendation = {
   ticker: 'ACME', verdict: 'estudiar', verdict_label: 'Comprar ya',
   score: 90, score_max: 100, confidence: 0.9,
-  score_components: { valoracion: 30 },
-  confidence_blocks_present: ['fair_value', 'price'], confidence_blocks_total: 10,
+  score_components: { valoracion: 30, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 0 },
+  confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f', 'dca'], confidence_blocks_total: 10,
   confidence_cap: null, confidence_cap_reason: null, upside_pct: 0.5,
   fair_value: {
     value: 150, currency: 'EUR', source: 'motor', rule: 'dcf', stale: false,

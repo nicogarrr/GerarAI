@@ -68,4 +68,24 @@ describe('resolveOverviewThesis', () => {
       fromWorkspace: true,
     });
   });
+
+  it('una versión imposible es lectura rota, no tesis v0 en la ficha', () => {
+    for (const version of [0, -3, 1.5, Number.NaN]) {
+      expect(resolveOverviewThesis(null, {
+        thesis: { ...workspaceThesis, version }, latestUpdatedAt: null,
+      })).toEqual({ state: 'unknown' });
+    }
+  });
+
+  it('una fecha futura o imposible no se enseña; cae a created_at válida', () => {
+    const now = new Date('2026-12-15T12:00:00Z');
+    const resolved = resolveOverviewThesis(null, {
+      thesis: workspaceThesis, latestUpdatedAt: '9999-01-01T00:00:00Z',
+    }, now);
+    expect(resolved).toMatchObject({ state: 'ok', updatedAt: '2026-12-11T10:00:00Z' });
+    const noDate = resolveOverviewThesis(null, {
+      thesis: { ...workspaceThesis, created_at: 'ayer' }, latestUpdatedAt: 'no-es-fecha',
+    }, now);
+    expect(noDate).toMatchObject({ state: 'ok', updatedAt: null });
+  });
 });

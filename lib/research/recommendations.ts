@@ -428,6 +428,47 @@ export function valuationDecisionGrade(
   );
 }
 
+/**
+ * Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100 y
+ * el desglose suma la puntuación. Fuente única: la barra del ranking y la
+ * puntuación decisoria acotan con la misma tabla.
+ */
+export const SCORE_COMPONENT_MAX: Record<string, number> = {
+  valoracion: 35,
+  tesis: 10,
+  analistas: 10,
+  screener: 10,
+  catalizadores: 10,
+  noticias: 5,
+  insider: 5,
+  institucional: 5,
+  dca: 5,
+  cartera: 5,
+};
+
+/**
+ * Confianza coherente con la cobertura declarada: es la fracción de
+ * bloques presentes (con topes que solo la bajan), así que nunca puede
+ * superar presentes/total. Con 0 bloques presentes una confianza del
+ * 80 % no sostiene un «estudiar» aunque el resto de la puerta pase: es
+ * una respuesta antigua/cacheada incoherente. Sin lista de bloques
+ * (backend anterior) no hay cobertura que contrastar y no se inventa.
+ * Un total declarado absurdo se lee como el canónico, como en
+ * coverageBlocks; uno menor que el canónico no infla la fracción.
+ */
+export function confidenceCoherent(
+  rec: Pick<RankingItem, 'confidence' | 'confidence_blocks_present' | 'confidence_blocks_total'>,
+): boolean {
+  if (!Number.isFinite(rec.confidence) || rec.confidence < 0 || rec.confidence > 1) return false;
+  const coverage = coverageBlocks(rec);
+  if (coverage === null) return true;
+  const declared = rec.confidence_blocks_total;
+  const total = Number.isInteger(declared) && (declared as number) > 0 && (declared as number) <= 20
+    ? Math.max(RECOMMENDATION_DATA_BLOCKS.length, declared as number)
+    : RECOMMENDATION_DATA_BLOCKS.length;
+  return rec.confidence <= coverage.present / total + 0.001;
+}
+
 /** Puntos de valoración que de verdad cuentan: 0 tras la puerta cerrada y
  *  acotados por la curva de cordura si el potencial es extremo. */
 export function cappedValuationPoints(rec: RankingItem): number {
@@ -437,9 +478,17 @@ export function cappedValuationPoints(rec: RankingItem): number {
   return Math.max(0, Math.min(raw, valuationPointsCap(rec.upside_pct)));
 }
 
-/** Puntuación decisoria: sin los puntos de valoración tras la puerta
- *  cerrada ni el exceso sobre la curva de cordura (el motor ya puntúa así;
- *  esto corrige respuestas antiguas/cacheadas incoherentes). */
+/**
+ * Puntuación decisoria: la que los bloques declarados ganan de verdad.
+ * El desglose suma la puntuación (docs/recomendaciones-motor.md), así que
+ * con desglose presente la puntuación no puede superar la suma de bloques
+ * acotados a su máximo —valoración tras la puerta y la curva de cordura—:
+ * 90 puntos con 30 en bloques, o 95 con todos los bloques a cero, es una
+ * respuesta incoherente, no una señal. Y tampoco se resta el exceso de
+ * valoración de una puntuación que ya viene por debajo del desglose
+ * (20 puntos con 35 de valoración leía 0 y el ranking perdía el orden).
+ * Sin desglose (backend anterior) se lee la puntuación tal cual.
+ */
 export function decisionScore(rec: RankingItem): number | null {
   // Puntuación imposible (NaN, negativa, por encima del máximo o máximo
   // inválido) no es una puntuación alta: es respuesta rota y se lee sin
@@ -453,10 +502,17 @@ export function decisionScore(rec: RankingItem): number | null {
     rec.score < 0 ||
     rec.score > rec.score_max
   ) return null;
-  const rawValuation = rec.score_components?.valoracion ?? 0;
-  const valuation = Number.isFinite(rawValuation) ? Math.max(0, rawValuation) : 0;
-  const excess = valuation - cappedValuationPoints(rec);
-  return Math.min(rec.score_max, Math.max(0, rec.score - Math.max(0, excess)));
+  const components = rec.score_components;
+  if (!components || typeof components !== 'object' || Array.isArray(components)) {
+    return rec.score;
+  }
+  let earned = cappedValuationPoints(rec);
+  for (const [block, max] of Object.entries(SCORE_COMPONENT_MAX)) {
+    if (block === 'valoracion') continue;
+    const raw = components[block] ?? 0;
+    earned += Number.isFinite(raw) ? Math.min(max, Math.max(0, raw)) : 0;
+  }
+  return Math.min(rec.score, earned);
 }
 
 /**
@@ -481,6 +537,9 @@ export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
     Number.isFinite(rec.confidence) &&
     rec.confidence >= 0.5 &&
     rec.confidence <= 1 &&
+    // Confianza por encima de la cobertura declarada (0 bloques y
+    // 80 %): no sostiene un «estudiar» de hoy.
+    confidenceCoherent(rec) &&
     // Precio/tesis fechados en el futuro o con fecha imposible no
     // sostienen un «estudiar» de hoy.
     declaredDateIsUsable(rec.price_as_of) &&
@@ -521,6 +580,7 @@ export function recommendationFunnel(rawItems: RankingItem[]): RecommendationFun
   const score = upside.filter((r) => (decisionScore(r) ?? -1) >= 65);
   const confidence = score.filter(
     (r) => Number.isFinite(r.confidence) && r.confidence >= 0.5 && r.confidence <= 1 &&
+      confidenceCoherent(r) &&
       declaredDateIsUsable(r.price_as_of) && declaredDateIsUsable(r.thesis_as_of),
   );
   return {
