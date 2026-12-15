@@ -18,7 +18,7 @@ describe('drainLibraryBackfill', () => {
         const progress: Array<[number, number]> = [];
         const result = await drainLibraryBackfill(run, (indexed, remaining) => progress.push([indexed, remaining]));
         expect(run).toHaveBeenCalledTimes(4);
-        expect(result).toEqual({ ok: true, chunksIndexed: 1200, chunksMissingAfter: 0, batches: 4 });
+        expect(result).toEqual({ ok: true, chunksIndexed: 1200, chunksMissingAfter: 0, batches: 4, failedDocuments: 0 });
         expect(progress.at(-1)).toEqual([1200, 0]);
     });
 
@@ -45,7 +45,28 @@ describe('drainLibraryBackfill', () => {
             { ok: false },
         ]);
         const result = await drainLibraryBackfill(run);
-        expect(result).toEqual({ ok: false, chunksIndexed: 300, chunksMissingAfter: 600, batches: 1 });
+        expect(result).toEqual({ ok: false, chunksIndexed: 300, chunksMissingAfter: 600, batches: 1, failedDocuments: 0 });
+    });
+
+    it('los que fallan se apartan y los de detrás sí se intentan', async () => {
+        // Diez documentos que siempre fallan llenaban cada lote y el
+        // drenaje paraba con 0 indexados sin llegar al resto.
+        const seen: string[][] = [];
+        const results: BackfillBatchResult[] = [
+            { ok: true, chunksIndexed: 0, chunksMissingAfter: 100, failedIds: ['knowledge:1', 'knowledge:2'] },
+            { ok: true, chunksIndexed: 60, chunksMissingAfter: 40, failedIds: [] },
+            { ok: true, chunksIndexed: 0, chunksMissingAfter: 40, failedIds: [] },
+        ];
+        let index = 0;
+        const result = await drainLibraryBackfill(async (excludeIds) => {
+            seen.push(excludeIds);
+            return results[Math.min(index++, results.length - 1)];
+        });
+        expect(seen[0]).toEqual([]);
+        expect(seen[1]).toEqual(['knowledge:1', 'knowledge:2']);
+        expect(result.chunksIndexed).toBe(60);
+        expect(result.failedDocuments).toBe(2);
+        expect(result.batches).toBe(3);
     });
 
     it('respeta el tope de lotes', async () => {
