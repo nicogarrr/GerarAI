@@ -20,7 +20,7 @@ from __future__ import annotations
 import re
 from datetime import timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ from app.models import (
     Company,
     CommunityProfile,
     SharedList,
+    ThesisCollection,
     ThesisInvestorFollow,
     ThesisInvestorFollowEvent,
     ThesisVersion,
@@ -42,6 +43,11 @@ MAX_THESES = 20
 MAX_LISTS = 10
 DISCOVER_PAGE = 30
 NOT_FOUND = "Perfil no disponible."
+# La bio es texto de presentación, no un tablón: sin enlaces ni correos se
+# corta el spam de captación y que el titular publique su email sin darse
+# cuenta de que el perfil lo ve cualquier miembro.
+_BIO_CONTACT_RE = re.compile(
+    r"https?://|www\.|[\w.+-]+@[\w-]+\.[\w.-]+", re.IGNORECASE)
 
 
 def _actor(db: Session) -> tuple[int, str]:
@@ -93,9 +99,10 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
                        portfolio_public: bool) -> dict:
     """Única vía de opt-in: guardar ajustes. Exige nombre público firmado.
 
-    La cartera pública sin perfil público no tiene dónde verse: se guarda
-    tal cual (el titular puede abrir el perfil después), pero ninguna
-    lectura la expone mientras el perfil siga cerrado.
+    La cartera pública exige el perfil público en el mismo guardado: si el
+    perfil se cierra, la cartera se cierra con él y no queda un opt-in
+    latente que exponga los pesos al reabrir el perfil meses después sin
+    acordarse de que aquel interruptor seguía encendido.
     """
     tenant_id, user_id = _actor(db)
     username = db.info.get("username")
@@ -105,6 +112,9 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     bio = (bio or "").strip()
     if len(bio) > 280:
         raise CommentError(422, "La descripción supera 280 caracteres.")
+    if _BIO_CONTACT_RE.search(bio):
+        raise CommentError(
+            422, "La descripción no puede llevar enlaces ni correos.")
     row = _mine(db, tenant_id, user_id)
     if row is None:
         row = CommunityProfile(user_id=user_id, username=username)
@@ -112,13 +122,23 @@ def update_my_settings(db: Session, bio: str, profile_public: bool,
     row.username = username
     row.bio = bio
     row.profile_public = bool(profile_public)
-    row.portfolio_public = bool(portfolio_public)
+    row.portfolio_public = bool(portfolio_public and profile_public)
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise CommentError(
             409, "Ese nombre de usuario ya tiene un perfil inversor.") from None
+    # El username pudo cambiar en Ajustes desde el último guardado: las
+    # listas y colecciones de comunidad firmaban con el nombre anterior,
+    # que ya no resuelve a este perfil (y podría registrarlo otra cuenta).
+    for model in (SharedList, ThesisCollection):
+        db.execute(
+            update(model)
+            .where(model.tenant_id == tenant_id, model.user_id == user_id)
+            .values(author_username=username)
+            .execution_options(include_all_tenants=True))
+    db.commit()
     db.refresh(row)
     return _settings(row, username)
 
@@ -148,14 +168,27 @@ def _published_theses(db: Session, tenant_id: int) -> list[dict]:
 
     Solo estado ``published``: un borrador nunca sale por el perfil, y el
     enlace lleva a la tesis compartida de esa empresa, no al texto crudo.
+    La última versión por empresa se resuelve en SQL y se acota a
+    ``MAX_THESES`` recientes: cargar el historial entero del tenant en cada
+    visita al perfil no escala con un autor prolífico.
     """
+    latest = (
+        select(ThesisVersion.company_id,
+               func.max(ThesisVersion.version).label("version"))
+        .where(ThesisVersion.tenant_id == tenant_id,
+               ThesisVersion.status == "published")
+        .group_by(ThesisVersion.company_id)
+        .subquery())
     rows = db.execute(
         select(Company.ticker, Company.name, ThesisVersion.version,
                ThesisVersion.rating, ThesisVersion.updated_at)
         .join(Company, Company.id == ThesisVersion.company_id)
+        .join(latest, (latest.c.company_id == ThesisVersion.company_id)
+              & (latest.c.version == ThesisVersion.version))
         .where(ThesisVersion.tenant_id == tenant_id,
                ThesisVersion.status == "published")
-        .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
+        .order_by(ThesisVersion.updated_at.desc(), ThesisVersion.id.desc())
+        .limit(MAX_THESES * 2)
         .execution_options(include_all_tenants=True)).all()
     seen: set[str] = set()
     theses = []
@@ -182,7 +215,8 @@ def _community_lists(db: Session, row: CommunityProfile) -> list[dict]:
         ).order_by(SharedList.id.desc()).limit(MAX_LISTS)
         .execution_options(include_all_tenants=True)).all()
     return [
-        {**shared_lists._public(item), "items": (item.items or [])[:10],
+        {**shared_lists._public(item), "author": row.username,
+         "items": (item.items or [])[:10],
          "items_total": len(item.items or [])}
         for item in rows
     ]
@@ -198,8 +232,10 @@ def get_profile(db: Session, username: str) -> dict:
         portfolio = {
             "items": shared_lists._model_items(
                 db, row.tenant_id, raise_on_empty=False),
-            "note": "Pesos en vivo sobre el valor de mercado. Solo símbolos "
-                    "y pesos: sin importes ni cantidades.",
+            "note": "Pesos en vivo sobre la exposición bruta en posiciones "
+                    "(largos en positivo, cortos en negativo; el efectivo y "
+                    "la deuda de margen quedan fuera). Solo símbolos y "
+                    "pesos: sin importes ni cantidades.",
         }
     return {
         "username": row.username,
@@ -238,7 +274,9 @@ def discover(db: Session) -> dict:
     rows = db.scalars(
         select(CommunityProfile).where(
             CommunityProfile.profile_public.is_(True))
-        .order_by(CommunityProfile.updated_at.desc(), CommunityProfile.id.desc())
+        # Por alta, no por edición: guardar la bio cada hora no debe
+        # mantener un perfil clavado arriba del descubrimiento (spam).
+        .order_by(CommunityProfile.created_at.desc(), CommunityProfile.id.desc())
         .limit(DISCOVER_PAGE)
         .execution_options(include_all_tenants=True)).all()
     return {"profiles": [_summary(db, row, tenant_id, user_id) for row in rows]}
@@ -256,9 +294,11 @@ def following(db: Session) -> dict:
         return {"profiles": []}
     rows = db.scalars(
         select(CommunityProfile).where(
-            CommunityProfile.profile_public.is_(True))
+            CommunityProfile.profile_public.is_(True),
+            tuple_(CommunityProfile.tenant_id, CommunityProfile.user_id)
+            .in_(sorted(pairs)))
         .execution_options(include_all_tenants=True)).all()
-    mine = [row for row in rows if (row.tenant_id, row.user_id) in pairs]
+    mine = list(rows)
     mine.sort(key=lambda row: row.username)
     return {"profiles": [_summary(db, row, tenant_id, user_id) for row in mine]}
 
@@ -299,11 +339,22 @@ def follow(db: Session, username: str) -> dict:
 
 
 def unfollow(db: Session, username: str) -> dict:
-    """Idempotente y sin oráculo: siempre 200, exista o no el perfil."""
+    """Idempotente y sin oráculo: siempre 200, exista o no el perfil.
+
+    Borra el follow aunque el titular haya cerrado su perfil: antes se
+    respondía «ya no le sigues» sin borrar nada, y al reabrir el perfil el
+    follow resucitaba con su contador y sus avisos. La respuesta es la
+    misma exista, esté cerrado o no exista, así que no filtra nada.
+    """
     tenant_id, user_id = _actor(db)
     try:
-        row = _public_profile(db, username)
+        name = _clean_username(username)
     except CommentError:
+        return {"followed": False}
+    row = db.scalar(
+        select(CommunityProfile).where(CommunityProfile.username == name)
+        .execution_options(include_all_tenants=True))
+    if row is None:
         return {"followed": False}
     db.execute(
         delete(ThesisInvestorFollow).where(
@@ -330,15 +381,23 @@ def copy_portfolio(db: Session, username: str) -> dict:
     if not items:
         raise CommentError(
             422, "Esa cartera pública no tiene posiciones con valor ahora.")
-    existing = set(db.scalars(select(WatchItem.symbol)).all())
+    existing = {symbol.upper()
+                for symbol in db.scalars(select(WatchItem.symbol)).all()}
     added = 0
     for item in items:
-        if item["symbol"] in existing:
+        if item["symbol"].upper() in existing:
             continue
+        existing.add(item["symbol"].upper())
         db.add(WatchItem(symbol=item["symbol"], company=item.get("company")))
         added += 1
     if added:
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            # Otra copia simultánea ganó la carrera: mismo resultado que
+            # copiar dos veces, sin duplicar ni responder 500.
+            db.rollback()
+            added = 0
     return {
         "added": added,
         "already": len(items) - added,
