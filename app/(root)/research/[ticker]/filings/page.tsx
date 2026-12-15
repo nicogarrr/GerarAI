@@ -56,6 +56,10 @@ export default async function FilingsYoyPage({ params, searchParams }: {
   const data = await researchRequest<Yoy>(
     `/api/companies/${encodeURIComponent(ticker)}/filing-yoy?form=${form}&page=${page}`,
   ).catch(() => null);
+  const total = data?.total ?? 0;
+  const outsideHistory = total > 0 && page > total;
+  // A stale bookmark does not mean the company has no stored filings.
+  const unavailableReason = outsideHistory ? undefined : filingsYoyText(data?.reason, locale);
   const href = (f: string, p: number) => `/research/${encodeURIComponent(ticker)}/filings?form=${f}&page=${p}`;
   return <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-4xl flex-col gap-6">
     <PageHeader title={t('research.filingsYoy.title', { ticker })}
@@ -65,7 +69,7 @@ export default async function FilingsYoyPage({ params, searchParams }: {
         className={`inline-flex min-h-11 min-w-11 items-center justify-center ${f === form ? 'font-semibold text-teal-200' : 'text-gray-400 hover:text-teal-300'}`} href={href(f, 1)}>{f}</Link>)}
     </nav>
     {!data ? <p role="status" className="text-gray-400">{t('research.filingsYoy.loadError')}</p>
-      : data.status !== 'ready' || !data.current || !data.previous ? <p role="status" className="text-gray-400">{filingsYoyText(data.reason, locale) ?? t('research.filingsYoy.noData')}</p>
+      : data.status !== 'ready' || !data.current || !data.previous ? <p role="status" className="text-gray-400">{unavailableReason ?? t('research.filingsYoy.noData')}</p>
       : <>
         <p className="text-sm text-gray-400">
           {t('research.filingsYoy.periodLine', { form, current: data.current.reported_period ? formatDate(data.current.reported_period, undefined, undefined, locale) : fmt.na, previous: data.previous.reported_period ? formatDate(data.previous.reported_period, undefined, undefined, locale) : fmt.na })}
@@ -112,12 +116,14 @@ export default async function FilingsYoyPage({ params, searchParams }: {
             </section>)}</div></>
             : <p className="text-gray-400">{filingsYoyText(data.text_reason, locale) ?? t('research.filingsYoy.noTextAnalysis')}</p>}
         </Panel>
-        <nav aria-label={t('research.filingsYoy.pagesAria')} className="flex items-center gap-4 text-sm">
-          {page > 1 && <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300" href={href(form, page - 1)}>{t('research.filingsYoy.newer')}</Link>}
-          <span>{page} / {data.total}</span>
-          {page < data.total && <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300" href={href(form, page + 1)}>{t('research.filingsYoy.older')}</Link>}
-          <span className="sr-only">{t('research.filingsYoy.perPageNote')}</span>
-        </nav>
       </>}
+    {total > 0 ? (
+      <nav aria-label={t('research.filingsYoy.pagesAria')} className="flex items-center gap-4 text-sm">
+        {page > 1 && <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300" href={href(form, Math.min(page - 1, total))}>{t('research.filingsYoy.newer')}</Link>}
+        {!outsideHistory && <span>{page} / {total}</span>}
+        {page < total && <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300" href={href(form, page + 1)}>{t('research.filingsYoy.older')}</Link>}
+        <span className="sr-only">{t('research.filingsYoy.perPageNote')}</span>
+      </nav>
+    ) : null}
   </main>;
 }

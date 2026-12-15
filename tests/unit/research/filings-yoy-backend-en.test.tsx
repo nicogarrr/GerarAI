@@ -58,6 +58,7 @@ describe('report vs. prior year: backend texts in English', () => {
     researchRequest.mockResolvedValueOnce({ form: '10-K', page: 1, total: 0, status: 'insufficient_data', items: [], reason: 'Sin 10-K oficial de la SEC guardado para esta empresa.' });
     await page();
     expect(screen.getByRole('status')).toHaveTextContent('No official SEC 10-K stored for this company.');
+    expect(screen.queryByRole('navigation', { name: 'Report pages' })).not.toBeInTheDocument();
   });
 
   it('no stored report with the SEC download cause: the reason is in English', async () => {
@@ -98,4 +99,33 @@ describe('report vs. prior year: backend texts in English', () => {
     await page();
     expect(screen.getByText('Text analysis not generated yet for this report.')).toBeTruthy();
   });
+});
+
+it('keeps pagination when a stored filing has no comparable prior-year report', async () => {
+  researchRequest.mockResolvedValueOnce({
+    form: '10-Q', page: 2, total: 4, status: 'insufficient_data',
+    current: { url: null, reported_period: '2025-09-30' }, previous: null,
+    reason: 'Sin informe comparable del mismo periodo del año anterior.',
+  });
+  render(await FilingsYoyPage({
+    params: Promise.resolve({ ticker: 'aapl' }), searchParams: Promise.resolve({ form: '10-Q', page: '2' }),
+  }));
+  expect(screen.getByRole('status')).toHaveTextContent('No comparable report for the same period of the prior year.');
+  expect(screen.queryByRole('table')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Newer' })).toHaveAttribute('href', '/research/AAPL/filings?form=10-Q&page=1');
+  expect(screen.getByRole('link', { name: 'Older' })).toHaveAttribute('href', '/research/AAPL/filings?form=10-Q&page=3');
+});
+
+it('an out-of-range bookmark recovers without claiming there are no stored reports', async () => {
+  researchRequest.mockResolvedValueOnce({
+    form: '10-Q', page: 8, total: 4, status: 'insufficient_data', items: [],
+    reason: 'Sin 10-Q oficial de la SEC guardado para esta empresa.',
+  });
+  render(await FilingsYoyPage({
+    params: Promise.resolve({ ticker: 'aapl' }), searchParams: Promise.resolve({ form: '10-Q', page: '8' }),
+  }));
+  expect(screen.getByRole('status')).not.toHaveTextContent('No official SEC 10-Q stored for this company.');
+  expect(screen.getByRole('link', { name: 'Newer' })).toHaveAttribute('href', '/research/AAPL/filings?form=10-Q&page=4');
+  expect(screen.queryByRole('link', { name: 'Older' })).not.toBeInTheDocument();
+  expect(screen.queryByText('8 / 4')).not.toBeInTheDocument();
 });
