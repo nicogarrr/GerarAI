@@ -123,6 +123,19 @@ describe('motivo llano de no llegar a estudiar', () => {
       ...base, verdict: 'vigilar', upside_pct: 26.06,
     }))).toBe('upside_out_of_band');
     expect(studyBlocker(rankingItem(base))).toBeNull();
+    // Bloqueos declarados por el motor que la recomputación perdía:
+    // sin valor justo y divisa no comparable tienen motivo propio.
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', fair_value: null, study_blockers: ['no_fair_value'],
+    }))).toBe('no_fair_value');
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', study_blockers: ['currency_mismatch'],
+    }))).toBe('currency_mismatch');
+    // Un bloqueo desconocido no se pinta crudo: cae a la recomputación.
+    expect(studyBlocker(rankingItem({
+      ...base, verdict: 'vigilar', study_blockers: ['bloqueo_nuevo'],
+      fair_value: { ...base.fair_value!, stale: true },
+    }))).toBe('stale');
   });
   it('el embudo acaba en el conteo «para estudiar» del resumen', () => {
     const funnel = recommendationFunnel([rankingItem(base), rankingItem({ ...base, ticker: 'OTRA', verdict: 'vigilar' })]);
