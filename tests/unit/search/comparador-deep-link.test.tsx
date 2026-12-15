@@ -10,7 +10,7 @@ vi.mock('@/lib/i18n/client', () => ({
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));
 
 import ComparadorPage from '@/app/(root)/comparador/page';
-import { loadCompareStocks } from '@/lib/search/saved-stocks';
+import { loadCompareStocks, saveCompareStocks } from '@/lib/search/saved-stocks';
 
 const view = (symbols?: string | string[]) => ComparadorPage({ searchParams: Promise.resolve({ symbols }) });
 const stockLink = (symbol: string) => screen.queryByRole('link', { name: `ui.compare.openPage:${symbol}` });
@@ -95,5 +95,29 @@ describe('Comparador, enlaces de la misma ruta', () => {
         render(await view('AAPL,MSFT'));
         expect(await screen.findByText('ui.compare.failed')).toBeVisible();
         expect(screen.getAllByRole('button', { name: 'ui.compare.retry' })).toHaveLength(1);
+    });
+});
+
+describe('Comparador, vigencia de cotizaciones al editar la bandeja', () => {
+    it('no recupera precios anteriores al volver a una selección que ya se había consultado', async () => {
+        const requests: Array<(quotes: Record<string, { price: number }>) => void> = [];
+        fetchQuotes.mockImplementation(() => new Promise((resolve) => { requests.push(resolve); }));
+        render(await view('AAPL,MSFT'));
+        await act(async () => { requests[0]({ AAPL: { price: 254 } }); });
+        expect(screen.getByText('price:254')).toBeVisible();
+
+        const original = loadCompareStocks();
+        act(() => { saveCompareStocks(original.slice(0, 1)); });
+        act(() => { saveCompareStocks(original); });
+        expect(fetchQuotes.mock.calls.map(([symbols]) => symbols)).toEqual([
+            ['AAPL', 'MSFT'], ['AAPL'], ['AAPL', 'MSFT'],
+        ]);
+        expect(screen.queryByText('price:254')).not.toBeInTheDocument();
+        expect(screen.getByText('ui.compare.loading')).toBeVisible();
+
+        await act(async () => { requests[1]({ AAPL: { price: 270 } }); });
+        expect(screen.queryByText('price:270')).not.toBeInTheDocument();
+        await act(async () => { requests[2]({ AAPL: { price: 280 } }); });
+        expect(screen.getByText('price:280')).toBeVisible();
     });
 });
