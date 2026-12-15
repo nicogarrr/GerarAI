@@ -374,7 +374,7 @@
     "back": "Volver a Research",
     "link": "Cómo acertamos",
     "pendingTitle": "Muestra pendiente de madurar",
-    "pendingBody": "{count} empresas aún no cumplen 6 o 12 meses desde su tesis con valor razonable: están en seguimiento y no cuentan como acierto ni como fallo."
+    "pendingBody": "Empresas en seguimiento: {count}. Aún no cumplen 6 o 12 meses desde su tesis con valor razonable y no cuentan como acierto ni como fallo."
   },
   "decisionLedger": {
     "title": "Libro de decisiones: qué dijimos y qué pasó",
@@ -420,8 +420,9 @@
     "outcome": "{days} días: retorno {realized}, exceso frente a {benchmark} {excess}",
     "other": "Otra",
     "pendingSampleTitle": "Muestra pendiente de verificar",
-    "pendingSampleBody": "{count} decisiones aún no cumplen 30, 90 o 365 días: están en seguimiento y no cuentan como acierto ni como fallo.",
-    "verifiedCounts": "{days} d: {verified} verificadas de {total} · {pending} pendientes",
+    "pendingSampleBody": "Decisiones en seguimiento: {count}. Aún no cumplen 30, 90 o 365 días y no cuentan como acierto ni como fallo.",
+    "pendingSampleShowing": "Se muestran {shown} de {total}.",
+    "verifiedCounts": "{days} d: verificadas {verified} de {total} · pendientes {pending}",
     "horizonPending": "{days} d: pendiente hasta el {date}",
     "horizonUnverifiable": "{days} d: no verificable"
   },

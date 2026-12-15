@@ -81,5 +81,11 @@ describe('Temas: flujo de dinero, fundamentales y botones en inglés', () => {
         expect(formatFlowAmount(12_300_000, 'EUR', 'N/A', 'en')).toBe('12.3M EUR');
         expect(formatFlowAmount(null, 'USD', 'N/A', 'en')).toBe('N/A');
         expect(formatFlowAmount(35.7e9, 'USD').replace(/\u00a0/g, ' ')).toBe('35,7 mil M US$');
+        // La escala se elige con la cifra redondeada y sin cero con signo;
+        // en español la B no se usa (billion/billón ambiguo).
+        expect(formatFlowAmount(999_950_000, 'USD').replace(/\u00a0/g, ' ')).toBe('1 mil M US$');
+        expect(formatFlowAmount(-0.04, 'USD').replace(/\u00a0/g, ' ')).toBe('0 US$');
+        expect(formatFlowAmount(35.7e9, 'EUR')).toBe('35,7 mil M EUR');
+        expect(formatFlowAmount(999_950_000, 'EUR', 'N/A', 'en')).toBe('1B EUR');
     });
 });

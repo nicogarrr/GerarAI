@@ -26,7 +26,7 @@ describe('getMoneyFlow', () => {
     it('detalle válido: escapa el themeId en la URL', async () => {
         researchRequest.mockResolvedValue({ spenders: [] });
         expect(await getMoneyFlow('IA & chips')).toEqual({ spenders: [] });
-        expect(researchRequest).toHaveBeenCalledWith('/api/market/flows/themes/IA%20%26%20chips', { timeoutMs: 60_000 });
+        expect(researchRequest).toHaveBeenCalledWith('/api/market/flows/themes/IA%20%26%20chips', { timeoutMs: 8_000, retryOnTimeout: false });
     });
 
     it('payload sin lista de spenders -> null, nunca un flujo incompleto', async () => {

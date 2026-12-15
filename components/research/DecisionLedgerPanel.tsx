@@ -130,10 +130,13 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedgerData |
         decision_date: entry.decision_date,
         stance: entry.stance,
         registered: true,
-        horizons: HORIZONS.filter(
-          (days) => evaluationOf(entry, days)?.status !== 'matured'
-            && !['no_price', 'unit_mismatch', 'no_entry_price'].includes(evaluationOf(entry, days)?.status ?? ''),
-        ).map((days) => ({
+        // Pendiente solo si el horizonte está pendiente o aún sin crear: un
+        // estado desconocido es no verificable (como en horizonCounts), no
+        // «pendiente» para siempre en la muestra.
+        horizons: HORIZONS.filter((days) => {
+          const status = evaluationOf(entry, days)?.status;
+          return !status || status === 'pending';
+        }).map((days) => ({
           days,
           target_date: evaluationOf(entry, days)?.target_date ?? targetDate(entry.decision_date, days),
           status: 'pending',
@@ -163,6 +166,9 @@ export async function DecisionLedgerPanel({ data }: { data: DecisionLedgerData |
       </h3>
       <p className="mt-1 text-xs leading-5 text-gray-400">
         {t('research.decisionLedger.pendingSampleBody', { count: pendingTotal })}
+        {pendingTotal > pendingSample.length
+          ? ` ${t('research.decisionLedger.pendingSampleShowing', { shown: pendingSample.length, total: pendingTotal })}`
+          : ''}
       </p>
       <ul className="mt-2 divide-y divide-gray-700/40">
         {pendingSample.map((item, index) => (

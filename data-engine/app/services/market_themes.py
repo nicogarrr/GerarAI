@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import math
 import threading
+from bisect import bisect_right
 import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -476,14 +477,10 @@ def _bars(candles: dict | None, as_of: date | None = None) -> list[tuple[date, f
 def _last_on_or_before(
     bars: list[tuple[date, float]], limit: date, floor: date | None = None
 ) -> float | None:
-    chosen: tuple[date, float] | None = None
-    for when, close in bars:
-        if when <= limit:
-            chosen = (when, close)
-        else:
-            break
-    if chosen is None:
+    index = bisect_right(bars, limit, key=lambda pair: pair[0]) - 1
+    if index < 0:
         return None
+    chosen = bars[index]
     if floor is not None and chosen[0] < floor:
         return None
     return chosen[1]
@@ -500,7 +497,14 @@ def symbol_returns(candles: dict | None, session: date) -> dict:
     1M = cierre de la sesion frente al ultimo cierre en o antes de la fecha de hace un
     mes (hasta BASE_MAX_LAG_DAYS antes por fin de semana/festivo; mas atras es un hueco).
     """
-    bars = _bars(candles, session)
+    return _returns_from_bars(_bars(candles, session), session)
+
+
+def _returns_from_bars(bars: list[tuple[date, float]], session: date) -> dict:
+    # Recorte a la sesión sin reparsear: compute_themes ya parseó las velas
+    # una vez para hallar la sesión de referencia (177 símbolos x ~260 velas
+    # se parseaban dos veces en cada refresco).
+    bars = bars[: bisect_right(bars, session, key=lambda pair: pair[0])]
     result: dict = {"last_date": None, "ytd": None, "m1": None}
     if not bars:
         return result
@@ -537,9 +541,10 @@ def compute_themes(
     """Ranking de temas a partir de velas ya descargadas (puro: sin red ni reloj)."""
     baskets = baskets if baskets is not None else BASKETS
     generated_at = generated_at or datetime.now(UTC)
-    last_dates = [bars[-1][0] for bars in (
-        _bars(c, generated_at.astimezone(UTC).date()) for c in candles.values()
-    ) if bars]
+    parsed = {
+        sym: _bars(c, generated_at.astimezone(UTC).date()) for sym, c in candles.items()
+    }
+    last_dates = [bars[-1][0] for bars in parsed.values() if bars]
     universe = all_symbols(baskets)
     if not last_dates:
         return {
@@ -563,7 +568,7 @@ def compute_themes(
     ordered = sorted(last_dates, reverse=True)
     session = ordered[len(ordered) // 2]
 
-    per_symbol = {sym: symbol_returns(candles.get(sym), session) for sym in universe}
+    per_symbol = {sym: _returns_from_bars(parsed.get(sym) or [], session) for sym in universe}
     with_data = sum(1 for r in per_symbol.values() if r["ytd"] is not None or r["m1"] is not None)
 
     themes: list[dict] = []

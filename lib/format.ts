@@ -59,7 +59,9 @@ export function noCorridoFor(locale: Locale = DEFAULT_LOCALE): string {
 
 
 function toFinite(value: NumericInput): number | null {
-  if (value === null || value === undefined || value === '') return null;
+  // Una cadena en blanco es ausencia, no cero: Number(' ') === 0 pintaba
+  // «0,00 €» para un importe que el backend no trajo.
+  if (value === null || value === undefined || (typeof value === 'string' && value.trim() === '')) return null;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -95,6 +97,25 @@ export function formatNumberForInput(value: number, locale: Locale = DEFAULT_LOC
   return /^-?[1-9]\d*[.,]\d{3}$/.test(text) ? `${text}0` : text;
 }
 
+/**
+ * ¿Es un día real del calendario? `new Date(2026, 1, 31)` rueda en silencio
+ * al 3 de marzo: una fecha imposible del backend se pintaba como otra fecha
+ * válida en vez de N/D. Se comprueba que los componentes sobreviven al viaje.
+ */
+function isRealCalendarDay(year: number, month: number, day: number): boolean {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day;
+}
+
+/** Literal UTC de un `YYYY-MM-DD` real; null si la forma no es esa o el día no existe. */
+function dateOnlyLiteral(value: unknown): Date | null {
+  const match = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  return isRealCalendarDay(year, month, day) ? new Date(Date.UTC(year, month - 1, day)) : null;
+}
+
 function toDate(value: string | number | Date | null | undefined): Date | null {
   if (value === null || value === undefined || value === '') return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
@@ -103,6 +124,7 @@ function toDate(value: string | number | Date | null | undefined): Date | null {
   // fecha de transacción, vencimiento de CFD: son días de calendario, no
   // instantes). Cualquier otra cadena (ISO con hora, etc.) sí es un instante.
   const dateOnly = typeof value === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(value) : null;
+  if (dateOnly && !isRealCalendarDay(Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3]))) return null;
   const date = dateOnly
     ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
     : new Date(value);
@@ -553,11 +575,9 @@ export function formatMarketDate(
   fallback?: string,
   locale: Locale = DEFAULT_LOCALE,
 ): string {
-  const dateOnly = typeof value === 'string' ? DATE_ONLY_RE.exec(value) : null;
-  if (dateOnly) {
-    const literal = new Date(
-      Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])),
-    );
+  if (typeof value === 'string' && DATE_ONLY_RE.test(value)) {
+    const literal = dateOnlyLiteral(value);
+    if (!literal) return fallback ?? naFor(locale);
     return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: 'UTC' }).format(literal);
   }
   return formatDate(value, { ...options, timeZone: MARKET_TZ }, fallback, locale);
@@ -575,11 +595,9 @@ export function formatUserDate(
   // Un string YYYY-MM-DD ya ES el dia de calendario (asOf de una tesis,
   // fecha de transaccion): renderizarlo literal, sin pasar por ninguna zona
   // (medianoche local parseada + USER_TZ puede desplazar el dia).
-  const dateOnly = typeof value === 'string' ? DATE_ONLY_RE.exec(value) : null;
-  if (dateOnly) {
-    const literal = new Date(
-      Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])),
-    );
+  if (typeof value === 'string' && DATE_ONLY_RE.test(value)) {
+    const literal = dateOnlyLiteral(value);
+    if (!literal) return fallback ?? naFor(locale);
     return new Intl.DateTimeFormat(intlLocale(locale), { ...options, timeZone: 'UTC' }).format(literal);
   }
   return formatDate(value, { ...options, timeZone: USER_TZ }, fallback, locale);
@@ -634,6 +652,7 @@ export function formatGeneratedDate(
   locale: Locale = DEFAULT_LOCALE,
 ): string | null {
   if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && !dateOnlyLiteral(value)) return null;
   const parsed = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(parsed.getTime())) return null;
   return formatUserDate(parsed, options, undefined, locale);
@@ -655,11 +674,9 @@ export function formatUserDateTime(
   // medianoche en la zona del PROCESO (UTC en el servidor, Madrid en el navegador),
   // y al formatearlo en Madrid salía "02:00" en el SSR y "00:00" en el cliente
   // (React #418 en /risk, "Datos a fecha de"). Se pinta el día literal, sin hora.
-  const dateOnly = typeof value === 'string' ? DATE_ONLY_RE.exec(value) : null;
-  if (dateOnly) {
-    const literal = new Date(
-      Date.UTC(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3])),
-    );
+  if (typeof value === 'string' && DATE_ONLY_RE.test(value)) {
+    const literal = dateOnlyLiteral(value);
+    if (!literal) return fallback ?? naFor(locale);
     const { hour: _hour, minute: _minute, second: _second, ...dayOnly } = options;
     return new Intl.DateTimeFormat(intlLocale(locale), { ...dayOnly, timeZone: 'UTC' }).format(literal);
   }

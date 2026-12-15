@@ -89,8 +89,8 @@ describe('libro de decisiones', () => {
     expect(markup).toContain('borrador');
     expect(markup).toMatch(/30d: \+10[,.]0\s*%/);
     expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
-    expect(markup).toContain('30 d: 1 verificadas de 1 · 0 pendientes');
-    expect(markup).toContain('365 d: 0 verificadas de 1 · 1 pendientes');
+    expect(markup).toContain('30 d: verificadas 1 de 1 · pendientes 0');
+    expect(markup).toContain('365 d: verificadas 0 de 1 · pendientes 1');
     expect(markup).toContain('Muestra pendiente de verificar');
     expect(markup).toContain('05/01/2026');
     // Detalle (tesis, disenso, invalidación, citas) dentro de <details>.
@@ -178,5 +178,35 @@ describe('libro de decisiones', () => {
     const zero = await html({ ...data, entries: [{ ...entry, price_at_decision: 0 }] });
     expect(absent).not.toContain('Precio al decidir');
     expect(zero).toContain('Precio al decidir: 0,00 US$');
+  });
+
+  it('muestra pendiente: un estado desconocido no es pendiente y el truncado se declara', async () => {
+    const entry = {
+      ...data.entries[0],
+      evaluations: [
+        { horizon_days: 30, status: 'no_benchmark' },
+        { horizon_days: 90, status: 'pending' },
+        { horizon_days: 365, status: 'matured', realized_return: 0.1, excess_return: 0.05 },
+      ],
+    };
+    const markup = await html({ ...data, entries: [entry] });
+    // Solo el horizonte 90 d entra en la muestra pendiente; el desconocido
+    // cuenta como no verificable en los conteos, no como pendiente eterno.
+    expect(markup).toContain('Decisiones en seguimiento: 1.');
+    expect(markup).toContain('90 d: pendiente hasta el 05/04/2026');
+    expect(markup).not.toContain('30 d: pendiente');
+    expect(markup).toContain('30 d: verificadas 0 de 1 · pendientes 0');
+
+    const truncated = await html({
+      ...data, status: 'pending', entries_total: 0, entries: [],
+      pending_total: 3,
+      pending_sample: [{
+        ticker: 'DEMO', decision_type: 'recommendation', decision_date: '2026-01-05',
+        stance: 'estudiar', registered: false,
+        horizons: [{ days: 30, status: 'pending', target_date: '2026-02-04' }],
+      }],
+    } as DecisionLedger);
+    expect(truncated).toContain('Decisiones en seguimiento: 3.');
+    expect(truncated).toContain('Se muestran 1 de 3.');
   });
 });

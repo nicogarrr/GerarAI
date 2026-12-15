@@ -102,7 +102,7 @@ describe('/track-record', () => {
         });
         const markup = await html();
         expect(markup).toContain('track-record-pending-sample');
-        expect(markup).toContain('1 empresas aún no cumplen 6 o 12 meses');
+        expect(markup).toContain('Empresas en seguimiento: 1.');
         expect(markup).toContain('Por empresa');
         expect(markup).toContain('6M: N/D');
         expect(markup).toContain('12M: N/D');
