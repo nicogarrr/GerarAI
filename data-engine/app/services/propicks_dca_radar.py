@@ -110,7 +110,11 @@ def evaluate_candidate(
     if not usable:
         return {"status": "invalid", "reason": "no_settled_prices"}
     if not is_fresh(usable[-1].day, as_of=as_of):
-        return {"status": "invalid", "reason": "stale"}
+        # Caducada, no inválida a secas, y con la fecha del último cierre
+        # asentado: sin price_date la cobertura no podía fechar el hueco
+        # de frescura y contaba estas filas como inválidas.
+        return {"status": "invalid", "reason": "stale",
+                "price_date": usable[-1].day.isoformat()}
     if len({r.day for r in usable}) != len(usable):
         return {"status": "invalid", "reason": "duplicate_session"}
     if any(r.currency != expected_currency for r in usable):
@@ -203,9 +207,13 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
     # La puerta de precio plausible también aquí: ningún llamante puede
     # encabezar la lista con caídas del 99-100 % ni precios 0,00 saltándose
     # el filtro de la ruta. La ruta ya las contó como excluidas.
+    # Ticker normalizado en los dos lados: la ruta pasa los seguidos en
+    # mayúsculas y un ticker guardado en minúsculas escapaba al filtro,
+    # así que counts_by_level (que sí normaliza) no sumaba el total.
+    tracked = None if outside_tracked is None else {str(s).upper() for s in outside_tracked}
     selected = [row for row in candidates if not implausible_adjusted_price(row)
                 and (level is None or row.get('level') == level)
-                and (outside_tracked is None or row['ticker'] not in outside_tracked)]
+                and (tracked is None or str(row['ticker']).upper() not in tracked)]
     selected.sort(key=lambda r: (
         -int(r.get('level') or 0),
         0 if r.get('clear_price_signal') else 1,
@@ -216,6 +224,13 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
         str(r['ticker']),
     ))
     page = max(1, page)
+    # Página fuera de rango (URL guardada/compartida o el barrido encogió
+    # entre visitas): antes devolvía items=[] con total>0 y la vista lo
+    # leía como «sin oportunidades con estos filtros» pese a haber
+    # candidatos vigentes. Se acota a la última página con filas y se
+    # declara esa página, nunca una vacía fingiendo un vacío real.
+    last_page = max(1, (len(selected) + PAGE_SIZE - 1) // PAGE_SIZE)
+    page = min(page, last_page)
     return {'page': page, 'page_size': PAGE_SIZE, 'total': len(selected),
             'items': selected[(page - 1) * PAGE_SIZE:page * PAGE_SIZE],
             'has_more': page * PAGE_SIZE < len(selected)}
