@@ -338,7 +338,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                 {picks.length < appliedFilters.limit
                                     ? t('propicks.content.cutBelowLimit', { limit: appliedFilters.limit, shown: picks.length, score: appliedFilters.minScore, sector: appliedFilters.sector !== 'all' ? t('propicks.content.sectorSuffix', { sector: sectorLabel(appliedFilters.sector) }) : '' })
                                     : t('propicks.content.cutAtLimit', { limit: appliedFilters.limit, shown: picks.length })}
-                                {passedCount !== null ? ` ${t('propicks.content.passedBeforeFilters', { count: passedCount })}` : ''}
+                                {passedCount !== null && universeSize !== null ? ` ${t('propicks.content.passedBeforeFilters', { count: passedCount, universe: universeSize })}` : ''}
                             </p>
                         </>
                     ) : null}
@@ -505,7 +505,11 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                         <span className="text-sm text-gray-300">
                                             {t('propicks.content.confidence')}{' '}
                                             <span className="font-semibold text-teal-300">
-                                                {pick.confidence === null ? t('common.na') : `${formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100`}
+                                                {pick.confidence === null
+                                                    ? (typeof pick.facts['cobertura_score_pct'] === 'number'
+                                                        ? t('propicks.content.confidenceCoverage', { pct: formatNumber(pick.facts['cobertura_score_pct'], { maximumFractionDigits: 0 }) })
+                                                        : t('common.na'))
+                                                    : `${formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100`}
                                             </span>
                                         </span>
                                     </div>
