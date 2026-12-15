@@ -275,7 +275,11 @@
     "completeData": "Completar datos fiscales",
     "missingIsin": "Sin ISIN (necesario para declarar el valor): {tickers}",
     "shortPosition": "posición corta, no cuenta como bien en el 720",
-    "notGenerated": "Todavía no hay chequeo del Modelo 720 para este ejercicio. Genera el informe fiscal para calcularlo."
+    "notGenerated": "Todavía no hay chequeo del Modelo 720 para este ejercicio. Genera el informe fiscal para calcularlo.",
+    "valuationDate": "Valoración a {date}",
+    "snapshotDate": "último snapshot {date}",
+    "snapshotLag": "{days} días antes del cierre",
+    "noSnapshot": "sin snapshot de cierre"
   },
   "harvest": {
     "metaTitle": "Cosecha fiscal",
