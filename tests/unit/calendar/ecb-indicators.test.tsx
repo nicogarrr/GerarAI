@@ -12,6 +12,9 @@ const base = { fuente: 'BCE' as const, fuente_url: 'https://data.ecb.europa.eu/d
 const mro = (over: Partial<EcbIndicator> = {}): EcbIndicator => ({
     ...base, id: 'tipo_bce_mro', nombre: 'x', unidad: '%', tipo: 'cambio', valor: 2.65, periodo: '2026-09-16', estado: 'ok', ...over,
 });
+const dfr = (over: Partial<EcbIndicator> = {}): EcbIndicator => ({
+    ...base, id: 'tipo_bce_dfr', nombre: 'x', unidad: '%', tipo: 'cambio', valor: 2.4, periodo: '2026-09-16', estado: 'ok', ...over,
+});
 const eur = (over: Partial<EcbIndicator> = {}): EcbIndicator => ({
     ...base, id: 'euribor_3m', nombre: 'x', unidad: '%', tipo: 'mensual', valor: 2.79, periodo: '2026-11', estado: 'ok', ...over,
 });
@@ -33,6 +36,12 @@ describe('EcbSection', () => {
         expect(container.textContent).toContain('Dato del FECHA 2026-12-04');
         expect(screen.getAllByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveLength(3);
         expect(screen.queryByRole('status')).toBeNull();
+    });
+    it('la facilidad de depósito (DFR) se pinta con su nombre y fecha de vigencia', () => {
+        const { container } = view(data(dfr(), mro()));
+        expect(screen.getByText('Tipo de la facilidad de depósito')).toBeInTheDocument();
+        expect(screen.getByText('2,40 %')).toBeInTheDocument();
+        expect(container.textContent).toContain('En vigor desde el FECHA 2026-09-16');
     });
     it('la nota de los 4 decimales vive en la viñeta (i), no en la vista por defecto', () => {
         view(data(bono()));

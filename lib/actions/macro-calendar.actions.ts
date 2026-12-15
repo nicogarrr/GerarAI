@@ -137,7 +137,7 @@ export async function getEurostatIndicators(): Promise<EurostatIndicatorsResult>
 }
 
 export type EcbIndicator = {
-    id: 'tipo_bce_mro' | 'euribor_3m' | 'bono_aaa_10a';
+    id: 'tipo_bce_dfr' | 'tipo_bce_mro' | 'euribor_3m' | 'bono_aaa_10a';
     nombre: string;
     unidad: string;
     fuente: 'BCE';
@@ -156,7 +156,7 @@ export type EcbIndicatorsResult = {
     indicators: EcbIndicator[];
 };
 
-/** GET /api/macro-calendar/ecb: tipo del BCE, Euribor 3M y bono AAA a 10 años con fuente y periodo. */
+/** GET /api/macro-calendar/ecb: tipos del BCE (depósito y MRO), Euribor 3M y bono AAA a 10 años con fuente y periodo. */
 export async function getEcbIndicators(): Promise<EcbIndicatorsResult> {
     await requireAuthenticatedUser();
     return indicatorRequest<EcbIndicatorsResult>('/api/macro-calendar/ecb');

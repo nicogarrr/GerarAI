@@ -1129,6 +1129,7 @@
     "lookthroughLine": "{ticker}: {direct} direct + {indirect} via {funds} = {total} effective.",
     "lookthroughNone": "No repeated companies were observed in the available holdings of your ETFs/funds and your direct portfolio.",
     "lookthroughCoverage": "{ticker}: included holdings account for {percent} of the fund, based on their published weights.",
+    "lookthroughPair": "{fundA} and {fundB} share {count} companies: across the included holdings they overlap by {percent} (sum of the smaller weight of each common company).",
     "lookthroughScope": "We only checked holdings with current published data. Holdings without data are excluded from the results.",
     "lookthroughPartial": "No recent official data for {funds}. Their holdings are excluded; actual exposure may be higher.",
     "top1": "Top 1 over equity",
