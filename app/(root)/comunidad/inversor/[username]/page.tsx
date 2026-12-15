@@ -58,7 +58,7 @@ export default async function InvestorProfilePage({
         title={`@${profile.username}`}
         description={profile.bio || undefined}
       />
-      <p className="text-sm text-gray-400">
+      <p className="text-sm text-gray-400 [overflow-wrap:anywhere]">
         {t('research.investorProfile.followers', {
           count: fmt.formatNumber(profile.followers),
         })}
@@ -102,7 +102,7 @@ export default async function InvestorProfilePage({
                     prefetch={false}
                     className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-gray-800 px-4 py-2 hover:border-teal-500/40"
                   >
-                    <span className="min-w-0 text-sm text-gray-300">
+                    <span className="min-w-0 text-sm text-gray-300 [overflow-wrap:anywhere]">
                       <span className="font-semibold text-gray-100">{item.symbol}</span>
                       {item.company ? ` · ${item.company}` : ''}
                     </span>
@@ -139,11 +139,11 @@ export default async function InvestorProfilePage({
             {profile.theses.map((thesis) => (
               <li key={thesis.ticker}>
                 <Link
-                  href={`/research/${encodeURIComponent(thesis.ticker)}/tesis`}
+                  href={`/research/${encodeURIComponent(thesis.ticker)}#tesis-actual`}
                   prefetch={false}
                   className="flex min-h-11 flex-col justify-center rounded-lg border border-gray-800 px-4 py-2 hover:border-teal-500/40"
                 >
-                  <span className="text-sm font-semibold text-gray-100">
+                  <span className="min-w-0 text-sm font-semibold text-gray-100 [overflow-wrap:anywhere]">
                     {t('research.investorProfile.thesisVersion', {
                       ticker: thesis.ticker, version: thesis.version,
                     })}
@@ -169,11 +169,11 @@ export default async function InvestorProfilePage({
           <ul className="mt-3 grid gap-3">
             {profile.lists.map((list) => (
               <li key={list.id} className="rounded-lg border border-gray-800 px-4 py-3">
-                <span className="text-base font-semibold text-gray-100">{list.title}</span>
+                <span className="text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{list.title}</span>
                 {list.description && (
-                  <p className="mt-1 text-sm text-gray-400">{list.description}</p>
+                  <p className="mt-1 text-sm text-gray-400 [overflow-wrap:anywhere]">{list.description}</p>
                 )}
-                <p className="mt-2 text-sm text-gray-300">
+                <p className="mt-2 text-sm text-gray-300 [overflow-wrap:anywhere]">
                   {list.items.slice(0, 8).map((item) => item.weight_pct !== null
                     && item.weight_pct !== undefined
                     ? `${item.symbol} ${t('research.investorProfile.weight', {
