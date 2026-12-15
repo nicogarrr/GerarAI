@@ -98,7 +98,9 @@
     "ledgerPnlText": "In {currency}: {amount}{pct} · from your trades, not reconciled",
     "snapshotPnlText": "In {currency}: {amount}{pct} · from the statement, unverified",
     "costQuantityMismatch": "Cost computed from {trades} shares in your trades; the position holds {position}. It is an estimate, not the reconciled cost.",
-    "fairValueCoverageIndicative": " · {n} more only as a labelled indicative figure in their row (not publishable, stale or out of band: not a signal)"
+    "fairValueCoverageIndicative": " · {n} more only as a labelled indicative figure in their row (not publishable, stale or out of band: not a signal)",
+    "plainSummary": "In plain terms: each row is a company you hold. “Value” is what your stake is worth today, “Weight” is its share of the portfolio and “P/L” is the gain or loss versus what you paid. If the purchase cost is missing, P/L is left blank with the reason stated, never invented.",
+    "plainNext": "Next step: tap the symbol to open that company’s page; analyst and fair-value detail lives in Intermediate and Expert."
   },
   "dividends": {
     "covNoData": "No declared dividends on record",
@@ -191,7 +193,9 @@
     "chartRange": "Chart data: {start} – {end} (last verified snapshot).",
     "chartCutoffMismatch": "The valuation above is as of {valuedAt}: later sessions without a verified return are not drawn or extended.",
     "chartRangeValuation": "Chart data: {start} – {end} (last point: current valuation, the same figure as the summary).",
-    "chartGap": "No verified snapshots between {from} and {to}: the line breaks across that gap instead of interpolating it."
+    "chartGap": "No verified snapshots between {from} and {to}: the line breaks across that gap instead of interpolating it.",
+    "plainSummary": "In plain terms: above is what your portfolio is worth and how much it has gained or lost since you bought; below, how it splits between companies and cash. Each figure carries the date of its snapshot: if cash and positions are from different days, the total mixes both.",
+    "plainNext": "Next step: open “Positions” to see, company by company, how much you hold, its weight and its gain or loss."
   },
   "glance": {
     "title": "At a glance",
@@ -993,7 +997,8 @@
     "companyLabel": "Company",
     "analyze": "Analyze",
     "myPortfolio": "My portfolio",
-    "filterFormAria": "Analyze a company's historical stress"
+    "filterFormAria": "Analyze a company's historical stress",
+    "plainNext": "Next step: look first at the largest fall and how long recovery took; then at which position weighed most in that fall."
   },
   "benchmarkComponentLabels": {
     "euroAggregate": "Euro aggregate bonds (IEAG)",
@@ -1406,7 +1411,8 @@
       "sinDatos": "No data for this scenario (not zero).",
       "reconciliation": "Reconciliation: contributions add up to {sum} and the total impact is {total}."
     },
-    "helpJourney": "How to read a What-If scenario"
+    "helpJourney": "How to read a What-If scenario",
+    "plainNext": "Next step: pick a company, enter how many shares you would buy or sell, and see how the split would look before touching anything real."
   },
   "wealth": {
     "title": "Consolidated wealth",
@@ -1569,7 +1575,8 @@
     "biblioMostrando": "Showing {mostrados} of {total} matches in the loaded documents.",
     "biblioDuplicados": "{n} groups of exact duplicate documents among those loaded.",
     "biblioSinDuplicados": "No exact duplicates among the loaded documents.",
-    "biblioAbrir": "Open the Library"
+    "biblioAbrir": "Open the Library",
+    "plainNext": "Next step: start with the financial twin and the monthly report; the rest is detail for when you want to go deeper."
   },
   "decision": {
     "title": "Today",

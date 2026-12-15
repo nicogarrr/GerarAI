@@ -98,7 +98,9 @@
     "ledgerPnlText": "En {currency}: {amount}{pct} · desde tus operaciones, sin conciliar",
     "snapshotPnlText": "En {currency}: {amount}{pct} · del extracto, sin verificar",
     "costQuantityMismatch": "Coste calculado con {trades} acciones de tus operaciones; la posición tiene {position}. Es una estimación, no el coste conciliado.",
-    "fairValueCoverageIndicative": " · {n} más solo como cifra orientativa etiquetada en su fila (no publicable, antigua o fuera de banda: no es una señal)"
+    "fairValueCoverageIndicative": " · {n} más solo como cifra orientativa etiquetada en su fila (no publicable, antigua o fuera de banda: no es una señal)",
+    "plainSummary": "En llano: cada fila es una empresa que tienes. «Valor» es lo que vale hoy tu parte, «Peso» qué trozo de la cartera ocupa y «G/P» lo ganado o perdido frente a lo que pagaste. Si falta el coste de compra, la G/P se deja en blanco y se dice por qué, no se inventa.",
+    "plainNext": "Siguiente paso: pulsa el símbolo para abrir la ficha de esa empresa; el detalle de analistas y valor justo está en Intermedio y Experto."
   },
   "dividends": {
     "covNoData": "Sin dividendos declarados registrados",
@@ -191,7 +193,9 @@
     "chartRange": "Datos del gráfico: {start} – {end} (última foto verificada).",
     "chartCutoffMismatch": "La valoración de arriba es del {valuedAt}: las sesiones posteriores sin retorno verificado no se dibujan ni se prolongan.",
     "chartRangeValuation": "Datos del gráfico: {start} – {end} (último punto: valoración actual, la misma cifra que el resumen).",
-    "chartGap": "Sin fotos verificadas entre el {from} y el {to}: la línea se corta en ese hueco, no se interpola."
+    "chartGap": "Sin fotos verificadas entre el {from} y el {to}: la línea se corta en ese hueco, no se interpola.",
+    "plainSummary": "En llano: arriba está cuánto vale tu cartera y cuánto ha ganado o perdido desde que compraste; debajo, cómo se reparte entre empresas y caja. Las fechas de cada foto van junto a cada cifra: si la caja y las posiciones son de días distintos, el total mezcla ambas.",
+    "plainNext": "Siguiente paso: abre «Posiciones» para ver empresa a empresa cuánto tienes, cuánto pesa y su ganancia o pérdida."
   },
   "glance": {
     "title": "De un vistazo",
@@ -993,7 +997,8 @@
     "companyLabel": "Compañía",
     "analyze": "Analizar",
     "myPortfolio": "Mi cartera",
-    "filterFormAria": "Analizar el estrés histórico de una empresa"
+    "filterFormAria": "Analizar el estrés histórico de una empresa",
+    "plainNext": "Siguiente paso: mira primero la caída mayor y cuánto tardó en recuperarse; después, qué posición pesaba más en esa caída."
   },
   "benchmarkComponentLabels": {
     "euroAggregate": "Renta fija agregada euro (IEAG)",
@@ -1406,7 +1411,8 @@
       "sinDatos": "Sin datos para este escenario (no es cero).",
       "reconciliation": "Cuadre: las contribuciones suman {sum} y el impacto total es {total}."
     },
-    "helpJourney": "Cómo leer un escenario What-If"
+    "helpJourney": "Cómo leer un escenario What-If",
+    "plainNext": "Siguiente paso: elige una empresa, escribe cuántas acciones comprarías o venderías y mira cómo quedaría el reparto antes de tocar nada real."
   },
   "wealth": {
     "title": "Patrimonio consolidado",
@@ -1569,7 +1575,8 @@
     "biblioMostrando": "Mostrando {mostrados} de {total} coincidencias en los documentos cargados.",
     "biblioDuplicados": "{n} grupos de documentos duplicados exactos entre los cargados.",
     "biblioSinDuplicados": "Sin duplicados exactos entre los documentos cargados.",
-    "biblioAbrir": "Abrir la Biblioteca"
+    "biblioAbrir": "Abrir la Biblioteca",
+    "plainNext": "Siguiente paso: empieza por el gemelo financiero y el informe del mes; el resto es detalle para cuando quieras profundizar."
   },
   "decision": {
     "title": "Hoy",
