@@ -30,7 +30,7 @@ Diseño (fail-closed, sin inventar):
   sí solo una señal direccional.
 
 Frescura: el actor ``ingest_cnmv_oir`` corre cada 30 min tras el flag
-``CNMV_OIR_INGESTION_ENABLED`` (apagado por defecto: sin flag no hay
+``CNMV_OIR_INGESTION_ENABLED`` (encendido por defecto desde 2026-12-15: sin flag no hay
 red). Una corrida = 1 GET por tenant (ventana de 3 días, cubre fin de
 semana) a través del pacer compartido CNMV (1 req/s global, respeta
 Retry-After). La cuota de polling CNMV no está acreditada: 30 min es
