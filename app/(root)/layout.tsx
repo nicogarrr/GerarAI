@@ -24,6 +24,7 @@ import { cookies, headers } from "next/headers";
 import { redirectToSignIn } from "@/lib/auth/sign-in-redirect";
 import React from "react";
 import { PrivateViewCacheScope } from "@/components/PrivateViewCacheScope";
+import { LastGoodScreen } from "@/components/cache/LastGoodScreen";
 import { getT } from "@/lib/i18n/server";
 import { createSsrTimer, MW_START_HEADER } from "@/lib/home/ssr-timing";
 import { REQUESTED_PATH_HEADER } from "@/lib/auth/safe-redirect";
@@ -118,7 +119,10 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     {pestanasEnabled() ? <OpenStockTabs userId={user.id} /> : null}
                     <Breadcrumbs />
                     <ErrorBoundary>
-                        <PrivateViewCacheScope key={user.id} userId={user.id}>{children}</PrivateViewCacheScope>
+                        {/* Último dato bueno de las pantallas motor: si una
+                            cae, sirve su última copia buena fechada. Fuera
+                            del registro (cartera, alertas, DCA…) no envuelve. */}
+                        <PrivateViewCacheScope key={user.id} userId={user.id}><LastGoodScreen>{children}</LastGoodScreen></PrivateViewCacheScope>
                     </ErrorBoundary>
                     <footer className="mt-12 border-t border-gray-800 pt-6 pb-2">
                         <nav aria-label={t('landing.footer.navAria')} className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
