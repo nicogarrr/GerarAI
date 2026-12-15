@@ -229,9 +229,9 @@ export async function CommunityTheses(
           <p className="text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
           <p className="mt-1 text-sm leading-6 text-gray-400">{t('research.communityTheses.emptyHint')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <a className={BUTTON} href="#community-theses-upload">
+            <Link className={BUTTON} href="#community-theses-upload">
               {t('research.communityTheses.upload')}
-            </a>
+            </Link>
             <Link className={QUIET} href="/screener" prefetch={false}>
               {t('research.communityTheses.emptyFindCompany')}
             </Link>
