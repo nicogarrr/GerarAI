@@ -329,6 +329,22 @@ def track_record(db: Session = Depends(get_db)) -> dict:
     return build_track_record_cached(db)
 
 
+@router.get("/track-record/summary")
+def track_record_summary(db: Session = Depends(get_db)) -> dict:
+    """Resumen ligero del historial para junto a la recomendacion.
+
+    Sin las filas: medidos/maduros a 90 dias, conteos que cuadran y el
+    primer vencimiento, para declarar «sin historial vencido todavia»
+    al lado de la seleccion de hoy sin cargar el track record entero.
+    """
+    from app.services.propicks_track_record_service import (
+        build_track_record_cached,
+        track_record_summary as _summary,
+    )
+
+    return _summary(build_track_record_cached(db))
+
+
 @router.get("/snapshots")
 def list_snapshots(db: Session = Depends(get_db)) -> list[dict]:
     from app.models.propick_snapshot import PropickSnapshot
