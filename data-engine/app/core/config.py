@@ -271,6 +271,15 @@ class Settings(BaseSettings):
     # quedan muy por debajo de max_connections=200 del Postgres de prod.
     db_pool_size: int = Field(default=10, ge=1, le=200)
     db_max_overflow: int = Field(default=10, ge=0, le=200)
+    # Espera maxima por una conexion del pool. 30 s es el valor de los
+    # workers (una tarea encolada puede esperar); en el proceso HTTP esa
+    # espera supera el presupuesto del cliente web (8 s lecturas rapidas,
+    # 15 s global, lib/research/client.ts): la pagina ya declaro timeout y
+    # reintento apilando otra peticion, mientras el hilo del backend seguia
+    # retenido hasta 30 s esperando conexion para acabar en un 500 que ya
+    # nadie leia. El proceso HTTP baja a 5 s por defecto (ver
+    # apply_pool_timeout_default) y responde 503 reintentable dentro del
+    # presupuesto del cliente.
     db_pool_timeout: float = Field(default=30.0, gt=0, le=300)
     db_pool_recycle: int = Field(default=3600, ge=0)
     # Defensa de red tras los commits de #1657: una transaccion abierta y
@@ -1240,6 +1249,22 @@ class Settings(BaseSettings):
         """
         if "db_statement_timeout_ms" not in self.model_fields_set and not self.workers_enabled:
             self.db_statement_timeout_ms = 60_000
+        return self
+
+    @model_validator(mode="after")
+    def apply_pool_timeout_default(self) -> Self:
+        """Espera de pool de 5 s por defecto en el proceso HTTP.
+
+        Mismo patron que el techo SQL: el defecto seguro no depende de que
+        el compose de la VM declare la variable (leccion A16). 5 s cabe en
+        el presupuesto rapido del cliente web (8 s) dejando margen para la
+        consulta, y al vencer el handler de main.py responde 503 con
+        Retry-After en vez de retener el hilo 30 s. Workers/scheduler sin
+        declarar conservan 30 s (sus tareas pueden esperar conexion) y un
+        valor explicito del operador se respeta siempre.
+        """
+        if "db_pool_timeout" not in self.model_fields_set and not self.workers_enabled:
+            self.db_pool_timeout = 5.0
         return self
 
     @model_validator(mode="after")
