@@ -138,12 +138,12 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         expect(captured.data.Candlestick).toEqual([]);
     });
 
-    it('con potencial: «Objetivo analistas · +50,00 %» en verde, línea violeta y precio en el eje', async () => {
+    it('con potencial: «Objetivo analistas · +50,0 %» en verde, línea violeta y precio en el eje', async () => {
         captured.target = 241.5;
         render(<CompanyTechnicalChart snapshot={snapshot} />);
         await waitFor(() => expect(targetLine()).toBeDefined());
         const line = targetLine()!;
-        expect(nb(line.title)).toBe('Objetivo analistas · +50,00 %');
+        expect(nb(line.title)).toBe('Objetivo analistas · +50,0 %');
         expect(line.color).toBe('#a78bfa');
         expect(line.axisLabelColor).toBe('#22c55e');
         expect(line.axisLabelVisible).toBe(true);
@@ -154,15 +154,15 @@ describe('CompanyTechnicalChart: línea del objetivo con su % y sin panel del in
         render(<CompanyTechnicalChart snapshot={snapshot} />);
         await waitFor(() => expect(targetLine()).toBeDefined());
         const line = targetLine()!;
-        expect(nb(line.title)).toBe('Objetivo analistas · -25,00 %');
+        expect(nb(line.title)).toBe('Objetivo analistas · -25,0 %');
         expect(line.axisLabelColor).toBe('#ef4444');
     });
 
-    it('en inglés: «Analyst target · +50.00%»', async () => {
+    it('en inglés: «Analyst target · +50.0%»', async () => {
         captured.target = 241.5;
         render(<LocaleProvider locale="en"><CompanyTechnicalChart snapshot={snapshot} /></LocaleProvider>);
         await waitFor(() => expect(targetLine()).toBeDefined());
-        expect(nb(targetLine()!.title)).toBe('Analyst target · +50.00%');
+        expect(nb(targetLine()!.title)).toBe('Analyst target · +50.0%');
         expect(targetLine()!.axisLabelColor).toBe('#22c55e');
     });
 });
@@ -176,10 +176,10 @@ it('uses distance only when actual chart container is narrow',async()=>{
   const {unmount}=render(<CompanyTechnicalChart snapshot={snapshot}/>);
   await waitFor(()=>expect(targetLine()).toBeDefined());
   await act(async()=>resize([{contentRect:{width:358}} as ResizeObserverEntry],{} as ResizeObserver));
-  await waitFor(()=>expect(nb(targetLine()!.title)).toBe('+50,00 %'));
+  await waitFor(()=>expect(nb(targetLine()!.title)).toBe('+50,0 %'));
   expect(targetLine()!.price).toBe(241.5);expect(targetLine()!.axisLabelVisible).toBe(true);
   await act(async()=>resize([{contentRect:{width:900}} as ResizeObserverEntry],{} as ResizeObserver));
-  await waitFor(()=>expect(nb(targetLine()!.title)).toBe('Objetivo analistas · +50,00 %'));
+  await waitFor(()=>expect(nb(targetLine()!.title)).toBe('Objetivo analistas · +50,0 %'));
   unmount();
  }finally{globalThis.ResizeObserver=original}
 });

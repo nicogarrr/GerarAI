@@ -23,6 +23,8 @@ import TechnicalSignalsCard from '@/components/research/TechnicalSignalsCard';
 import ChartLoadRecovery from './ChartLoadRecovery';
 import { CHART_LOAD_LIMIT_MS, loadChartEngine } from './technical-chart-chunks';
 import { storedEventText } from '@/lib/market/price-events-text';
+import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
+import { valuationSummaryText } from '@/lib/research/valuation-summary';
 
 function price(value: number, currency: string | null, { formatMoney, formatNumber }: Pick<Formatters, 'formatMoney' | 'formatNumber'>) {
     return isValidCurrencyCode(currency) ? formatMoney(value, currency) : formatNumber(value);
@@ -120,7 +122,12 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     // Distancia al objetivo (objetivo frente al último precio del tramo), junto a la etiqueta de la línea:
     // sustituye al antiguo panel «Distancia al objetivo» bajo el precio (lo pidió el dueño, 3-nov-2026).
     const lastClose = visible.at(-1)?.close ?? null;
-    const targetDistance = target != null ? targetDistancePercent(target, lastClose) : null;
+    // Misma banda 0,2x-5x que el valor justo y el resto de la ficha: fuera
+    // de ella la línea se dibuja sin % (un +2.606 % al objetivo no es una
+    // señal legible y contradecía el potencial retenido en Vistazo).
+    const targetDistanceRaw = target != null ? targetDistancePercent(target, lastClose) : null;
+    const targetDistance = targetDistanceRaw !== null && targetDistanceRaw >= -80 && targetDistanceRaw <= 400
+        ? targetDistanceRaw : null;
     const spikes = useMemo(() => volumeSpikeFlags(visible), [visible]);
     const [hiddenKinds, setHiddenKinds] = useState<ReadonlySet<PriceEventKind>>(() => new Set());
     // Burbujas de eventos en el gráfico (auditoría 8, hallazgo 4): se pueden
@@ -139,11 +146,15 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
         ? eventData.fairValue : null;
     const fairDistanceRaw = fairValue ? targetDistancePercent(fairValue.value, lastClose) : null;
     // Fuera de la banda 0,2x-5x la línea se dibuja sin %: un +2.606 % o un
-    // -89 % junto a la etiqueta no es una señal legible (PRM/AMD).
-    const fairDistance = fairDistanceRaw !== null && fairDistanceRaw >= -80 && fairDistanceRaw <= 400
+    // -89 % junto a la etiqueta no es una señal legible (PRM/AMD). Y con
+    // valor orientativo o antiguo tampoco hay %: es la misma puerta que
+    // safetyMargin/FairValueCard/tesis; el gráfico pintaba el % que la
+    // tarjeta vecina retenía para la misma cifra.
+    const fairDistance = fairValue?.publishable && !fairValue.stale
+        && fairDistanceRaw !== null && fairDistanceRaw >= -80 && fairDistanceRaw <= 400
         ? fairDistanceRaw : null;
     const priceLines = useMemo(() => [
-        ...(fairValue ? [fairValuePriceLine(fairValue.value, fairValue.label, fairDistance, t, fmt)] : []),
+        ...(fairValue ? [fairValuePriceLine(fairValue.value, valuationSummaryText(fairValueLabelText(fairValue.label, fmt.locale), fmt.locale), fairDistance, t, fmt)] : []),
         ...(target != null ? [targetPriceLine(target, targetDistance, t, fmt)] : []),
         ...(averageCost != null ? [{ label: t('research.chart.lineAverageCost'), price: averageCost, color: '#93c5fd', narrowLabel: '', narrowLegend: true }] : []),
     ], [fairValue, fairDistance, target, targetDistance, averageCost, t, fmt]);
@@ -253,13 +264,14 @@ const DOWNSIDE_COLOR = '#ef4444';
 
 /**
  * Línea discontinua «Objetivo analistas» con la distancia al objetivo al lado de la etiqueta
- * («Objetivo analistas · +52,18 %»). La línea sigue en violeta; la etiqueta (título y precio en el
+ * («Objetivo analistas · +52,2 %», 1 decimal como el potencial de Vistazo
+ * para la misma cifra). La línea sigue en violeta; la etiqueta (título y precio en el
  * eje) va en verde si hay potencial y en rojo si el precio ya está por encima del objetivo.
  */
 export function targetPriceLine(target: number, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
     if (distance == null) return { label: t('research.chart.lineTarget'), narrowLabel: '', price: target, color: TARGET_LINE_COLOR };
     const sign = distance > 0 ? '+' : '';
-    const value = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
+    const value = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` });
     return {
         label: t('research.chart.lineTargetDistance', { distance: value }),
         narrowLabel: value,
@@ -281,7 +293,7 @@ const FAIR_VALUE_LINE_COLOR = '#2dd4bf';
 export function fairValuePriceLine(value: number, sourceLabel: string, distance: number | null, t: TranslateFn, fmt: Pick<Formatters, 'formatNumber'>): CanvasPriceLine {
     if (distance == null) return { label: t('research.chart.lineFairValue', { source: sourceLabel }), narrowLabel: '', price: value, color: FAIR_VALUE_LINE_COLOR };
     const sign = distance > 0 ? '+' : '';
-    const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` });
+    const pct = t('research.chart.fibRatio', { value: `${sign}${fmt.formatNumber(distance, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}` });
     return {
         label: t('research.chart.lineFairValueDistance', { source: sourceLabel, distance: pct }),
         narrowLabel: pct,

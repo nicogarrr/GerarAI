@@ -64,6 +64,16 @@ describe('detalle de oportunidad en la ficha', () => {
     expect(readable({ ...market, top_down: { ...market.top_down, tam: {} } })).toBe(false);
   });
 
+  it('un TAM/SAM/SOM desordenado o negativo en la misma unidad no se pinta como hecho', () => {
+    const usd = (value: number) => ({ value, unit: 'USD' });
+    expect(readable({ ...market, top_down: { tam: usd(100), sam: usd(50), som: usd(10) } })).toBe(true);
+    expect(readable({ ...market, top_down: { tam: usd(100), sam: usd(150), som: usd(10) } })).toBe(false);
+    expect(readable({ ...market, top_down: { tam: usd(100), sam: usd(50), som: usd(80) } })).toBe(false);
+    expect(readable({ ...market, top_down: { tam: usd(-1), sam: usd(50), som: usd(10) } })).toBe(false);
+    // Unidades distintas: no se compara ni se inventa conversión.
+    expect(readable({ ...market, top_down: { tam: usd(100), sam: { value: 150, unit: 'EUR' }, som: usd(10) } })).toBe(true);
+  });
+
   it.each([
     undefined, {}, { implied_by_valuation: { share: 0 } },
     MODELO_SIN_VALORACION.market_opportunity,

@@ -17,6 +17,7 @@ import { modelIsPublishable } from '@/lib/research/coverage-state';
 import { canonical52WeekRange, canonicalAnalystTarget, canonicalEpsTtm, canonicalEpsTtmPeriodEnd, canonicalEpsTtmProvenance, canonicalPayout, canonicalPer, adrBasis } from '@/lib/research/canonical-metrics';
 import { ttmProvenanceLabel } from '@/lib/research/ttm-display';
 import { dividendYieldReading } from '@/lib/research/canonical-dividend';
+import { plausibleUpsidePct } from '@/lib/research/valuation-summary';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 
 const GRADE_KEYS = {
@@ -156,8 +157,13 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
   const analystTarget = canonicalAnalystTarget(analysts);
   if (analystTarget !== null) {
     const sameUnit = sameTargetUnit(analystTarget.currency, liveCurrency);
-    const recorrido = sameUnit && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
+    // Misma banda 0,2x-5x que gráfico/valor justo: fuera de ella no se
+    // publica el potencial (objetivo de otra base/unidad disfrazado).
+    const recorridoRaw = sameUnit && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
       ? (analystTarget.value - livePrice) / livePrice
+      : null;
+    const recorrido = recorridoRaw !== null && plausibleUpsidePct(recorridoRaw * 100) !== null
+      ? recorridoRaw
       : null;
     const firms = analysts?.rows?.length ?? 0;
     const firmsDate = analystTarget.fetchedAt > 0

@@ -149,6 +149,13 @@ describe('dedupeNewsEvents', () => {
         expect(dedupeNewsEvents([english, spanish])).toEqual([english]);
     });
 
+    it('agrupa la misma historia sindicada con prefijo ticker y sufijo fuente', () => {
+        const a = { title: 'ASTS: AST SpaceMobile lanza satélite - Reuters', ticker: 'ASTS', source: 'Reuters' };
+        const b = { title: 'AST SpaceMobile lanza satélite', ticker: 'ASTS', source: 'EFE' };
+        const c = { title: 'AST SpaceMobile lanza satélite - EFE', ticker: 'ASTS', source: 'EFE' };
+        expect(dedupeNewsEvents([a, b, c])).toEqual([a]);
+    });
+
     it('titulares parecidos sin coincidir no se juntan', () => {
         const a = { title: 'Apple anuncia resultados trimestrales' };
         const b = { title: 'Apple anuncia resultados anuales' };

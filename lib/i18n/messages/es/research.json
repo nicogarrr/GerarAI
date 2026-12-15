@@ -941,7 +941,7 @@
     "passed": "criterios financieros superados",
     "missing": " ({count} sin datos)",
     "partial": "parcial",
-    "footer": "Diagnóstico de calidad financiera para {profile}, no una prueba de foso competitivo. Marco V2 ({version}); los criterios sin datos no cuentan como superados. Consulta /metodologia.",
+    "footer": "Diagnóstico de calidad financiera para {profile}, no una prueba de foso competitivo. Marco {version}; los criterios sin datos no cuentan como superados. Consulta /metodologia.",
     "generalProfile": "perfil general",
     "types": {
       "label": "Tipos de foso de Nico",
