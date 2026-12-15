@@ -26,6 +26,7 @@ FAKE_SETTINGS = SimpleNamespace(
     retention_dry_run=True,
     financial_document_retention_days=30,
     chat_telemetry_retention_days=7,
+    product_event_retention_days=400,
     retention_batch_limit=500,
 )
 
@@ -60,6 +61,7 @@ def test_run_recorre_solo_tenants_activos_y_totaliza(session_local_doblada):
         "documents_examined": 0,
         "chunks_deleted": 0,
         "telemetry_deleted": 0,
+        "product_events_deleted": 0,
         "external_failures": 0,
         "documents_deferred_evidence": 0,
         "database_failures": 0,
