@@ -35,18 +35,54 @@ class FakeRedis:
 def registry(monkeypatch):
     fake = FakeRedis()
     monkeypatch.setattr(dsh, "_shared_client", lambda: fake)
-    reg = get_data_source_registry()
-    guardado = {k: (s.last_checked_at, s.state, s.consecutive_failures) for k, s in reg.sources.items()}
-    for source in reg.sources.values():
-        source.last_checked_at = None
-        source.consecutive_failures = 0
-    reg._last_published.clear()
-    yield reg, fake
-    for key, (checked, state, failures) in guardado.items():
-        reg.sources[key].last_checked_at = checked
-        reg.sources[key].state = state
-        reg.sources[key].consecutive_failures = failures
-    reg._last_published.clear()
+    # Un registro nuevo evita heredar sondas y tiempos de otra prueba;
+    # monkeypatch restaura el singleton original al terminar.
+    monkeypatch.setattr(dsh.DataSourceHealthRegistry, "_instance", None)
+    return get_data_source_registry(), fake
+
+
+def test_fallos_al_arrancar_no_acreditan_salud_ni_adelantan_el_circuito(registry):
+    reg, fake = registry
+    source = reg.get_status("yahoo_finance")
+    for n in range(1, source.failure_threshold):
+        reg.record_failure("yahoo_finance", "timeout")
+        assert source.consecutive_failures == n
+        assert source.last_checked_at is not None
+        assert source.state == dsh.CircuitState.CLOSED and source.can_attempt()
+        assert source.as_dict()["status"] == "unknown"
+        assert fake.hash["yahoo_finance"].startswith("unknown|closed|")
+        assert reg.overall_status() == "unknown"
+
+    reg.record_failure("yahoo_finance", "timeout")
+    assert source.state == dsh.CircuitState.OPEN
+    assert reg.overall_status() == "degraded"
+    reg.record_success("yahoo_finance", 21.0)
+    assert reg.overall_status() == "healthy"
+
+
+def test_tres_fuentes_solo_con_fallos_no_prueban_salud_en_otro_proceso(registry):
+    reg, _fake = registry
+    for key in ("yahoo_finance", "ecb", "stooq"):
+        reg.record_failure(key, "timeout")
+    assert reg._shared_status() is None
+    assert reg.summary()["overall_status"] == "unknown"
+
+
+def test_un_fallo_aislado_tras_exito_mantiene_la_tolerancia_del_circuito(registry):
+    reg, _fake = registry
+    reg.record_success("yahoo_finance")
+    reg.record_failure("yahoo_finance", "timeout")
+    assert reg.get_status("yahoo_finance").state == dsh.CircuitState.CLOSED
+    assert reg.overall_status() == "healthy"
+
+
+def test_senal_compartida_sin_circuito_valido_no_prueba_salud(registry):
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    fake.hash["stooq"] = f"healthy|unknown|{now:.0f}"
+    assert reg.overall_status() == "unknown"
 
 
 def test_sin_senal_compartida_sigue_unknown(registry):

@@ -6,7 +6,7 @@ Expected Behavior:
 - Patrón Circuit Breaker para fuentes con fallos consecutivos
 - Conmutación automática por error (failover) a fuentes secundarias
 - Registro y trazabilidad de fallos en fuentes de datos
-- Una fuente nunca sondeada se reporta como "unknown", nunca como "healthy"
+- Una fuente nunca sondeada o con solo fallos iniciales no acredita salud
 - La salud se comparte entre procesos por Redis (2026-12-15): la ingesta
   corre en los workers y el backend HTTP nunca registraba un exito, asi que
   /estado decia "Proveedores de datos (sin comprobar)" y degradaba el
@@ -85,6 +85,7 @@ class DataSourceStatus:
     # Instante (perf_counter) en que salio la unica sonda de HALF_OPEN; None si no hay.
     probe_started: float | None = field(default=None, repr=False, compare=False)
     _transition_lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
+    _has_success: bool = field(default=False, init=False, repr=False, compare=False)
 
     def record_success(self, elapsed_ms: float = 0.0) -> None:
         with self._transition_lock:
@@ -93,6 +94,7 @@ class DataSourceStatus:
             self.probe_started = None
             self.last_checked_at = datetime.now(UTC).isoformat()
             self.response_time_ms = elapsed_ms
+            self._has_success = True
 
     def record_failure(self, error: str) -> None:
         with self._transition_lock:
@@ -165,6 +167,11 @@ class DataSourceStatus:
             # Nunca sondeada: no se afirma salud que no se ha comprobado.
             return "unknown"
         if self.state == CircuitState.CLOSED:
+            # CLOSED permite otro intento, pero no prueba que una fuente que
+            # solo ha fallado haya funcionado. Tras un éxito sí se conserva
+            # la tolerancia a fallos aislados hasta que se abra el circuito.
+            if self.consecutive_failures and not self._has_success:
+                return "unknown"
             return "healthy"
         if self.state == CircuitState.HALF_OPEN:
             return "degraded"
@@ -601,7 +608,7 @@ class DataSourceHealthRegistry:
                 "failing",
             ):
                 return "degraded"
-            if state == "healthy":
+            if state == "healthy" and circuit == CircuitState.CLOSED.value:
                 healthy += 1
         return "healthy" if healthy >= self.SHARED_MIN_HEALTHY else None
 
