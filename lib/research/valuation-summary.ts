@@ -1,7 +1,7 @@
 import { translateMessage } from '@/lib/i18n/translate';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { metricLabel } from '@/lib/research/metric-labels';
-import { FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
+import { EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN, EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES, FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
 
 /** «¿Con qué frecuencia lo consiguieron?» (data-engine app/services/estimate_base_rates.share_reaching). */
 export type BaseRateCheck = { share: number | null; bound?: '=' | '<' | '>' | string | null; growth?: number | null; horizon_years?: number | null; n?: number | null; group?: string | null; formula?: string | null; reason?: string | null };
@@ -146,6 +146,7 @@ const SUMMARY_EN: Record<string, string> = {
   'Sin valor justo': 'No fair value',
   'Motor de valoración': 'Valuation engine',
   'Motor de valoración (orientativo)': 'Valuation engine (indicative)',
+  [EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES]: EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN,
 };
 
 const SUMMARY_REASON_KEYS = [
