@@ -14,6 +14,9 @@ se loguea y NUNCA rompe la aprobacion: la decision ya esta persistida.
 from __future__ import annotations
 
 import logging
+from hashlib import sha256
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -103,10 +106,29 @@ def _export_thesis_to_rag_v2(
         from app.services.knowledge_rag.domain import DocType, SourceMetadata
         from app.services.knowledge_rag.ingest import register_source, resolve_inbox_path
 
-        relative = f"theses/t{thesis.tenant_id}/thesis-{company.ticker.lower()}-v{thesis.version}.md"
-        inbox = settings.knowledge_rag_inbox_dir
-        (inbox / "theses" / f"t{thesis.tenant_id}").mkdir(parents=True, exist_ok=True)
-        (inbox / relative).write_text(markdown, encoding="utf-8")
+        tenant_id = thesis.tenant_id
+        if type(tenant_id) is not int or tenant_id <= 0 or db.info.get("tenant_id") != tenant_id:
+            raise ValueError("thesis export requires its own tenant session")
+        body = markdown.encode("utf-8")
+        if len(body) > settings.knowledge_rag_max_file_mb * 1024 * 1024:
+            raise ValueError("thesis export exceeds the inbox file size limit")
+        relative = f"theses/t{tenant_id}/v{thesis.version}-{sha256(body).hexdigest()}.md"
+        inbox = settings.knowledge_rag_inbox_dir.resolve()
+        destination = inbox / relative
+        if destination.parent.resolve() != destination.parent:
+            raise ValueError("invalid thesis staging directory")
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        # El worker nunca ve una escritura parcial. Una colisión de nombre solo
+        # es posible para los mismos bytes dentro del mismo tenant y versión.
+        temporary: Path | None = None
+        try:
+            with NamedTemporaryFile(dir=destination.parent, delete=False) as handle:
+                temporary = Path(handle.name)
+                handle.write(body)
+            temporary.replace(destination)
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
         path = resolve_inbox_path(inbox, relative, settings.knowledge_rag_max_file_mb)
         published_date = thesis.updated_at.date() if thesis.updated_at else local_today()
         meta = SourceMetadata(
