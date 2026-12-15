@@ -636,7 +636,9 @@ function PriceCanvas({ bars, levels, currency, candleMode = false, hourly = fals
     const readoutIndex = readout ? bars.indexOf(readout) : -1;
     const readoutChange = readout && readoutIndex > 0 && bars[readoutIndex - 1].close ? ((readout.close - bars[readoutIndex - 1].close) / bars[readoutIndex - 1].close) * 100 : null;
     return <div className="relative">
-        <p className="mb-1 flex h-6 flex-wrap items-center gap-x-2 overflow-hidden text-xs tabular-nums text-gray-400" data-testid="chart-readout">
+        {/* min-h, no h fija con overflow-hidden: al envolver a dos líneas
+            (panel estrecho, OHLC/volumen) la segunda quedaba recortada. */}
+        <p className="mb-1 flex min-h-6 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-gray-400" data-testid="chart-readout">
             {readout ? <><span className="font-medium text-gray-200">{fmt.formatMarketDate(readout.date)}</span><span className="font-semibold text-gray-50">{price(readout.close, currency, fmt)}</span>{readoutChange != null ? <span className={readoutChange >= 0 ? 'text-emerald-300' : 'text-rose-300'}>{fmt.formatPercent(readoutChange, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}{candleMode && readout.open != null ? <span className="hidden sm:inline">O {price(readout.open, currency, fmt)} · H {price(readout.high ?? readout.close, currency, fmt)} · L {price(readout.low ?? readout.close, currency, fmt)}</span> : null}{!simple && typeof readout.volume === 'number' ? <span className="hidden md:inline">Vol {fmt.formatNumber(readout.volume, { notation: 'compact', maximumFractionDigits: 1 })}</span> : null}</> : null}
         </p>
         <div ref={container} className="h-[340px] w-full rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-400 sm:h-[440px] xl:h-[520px]" role="figure" tabIndex={keyboardDay ? 0 : undefined} onKeyDown={onCanvasKeyDown} aria-label={keyboardDay ? `${canvasLabel}. ${t('research.chart.canvasKeyboardHint')}` : canvasLabel} data-testid="technical-price-canvas" />

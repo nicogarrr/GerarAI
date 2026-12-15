@@ -28,6 +28,7 @@ describe('ServiceStatusBanner', () => {
         visibility = 'visible';
         vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
         vi.stubGlobal('fetch', probe.mockReset());
+        window.sessionStorage.clear();
     });
 
     afterEach(() => {
@@ -170,4 +171,21 @@ describe('ServiceStatusBanner', () => {
         expect(screen.getByRole('status')).toHaveTextContent('Sin conexión');
         expect(screen.queryByRole('button')).not.toBeInTheDocument();
     });
+    it('el aviso de limitaciones se puede cerrar por sesión y una caída lo reabre', async () => {
+        probe.mockResolvedValueOnce(Response.json({ status: 'degraded' }))
+            .mockResolvedValueOnce(Response.json({ status: 'degraded' }))
+            .mockResolvedValueOnce(Response.json({ status: 'down' }, { status: 503 }));
+        await show();
+        expect(screen.getByRole('status')).toHaveTextContent(labels.degraded);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Cerrar' })); });
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        // El sondeo con el mismo degradado no lo resucita.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        // Una caída real sí vuelve a pintarse y no ofrece cierre.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        expect(screen.getByRole('status')).toHaveTextContent(t('ui.system.maintenanceBanner'));
+        expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument();
+    });
+
 });

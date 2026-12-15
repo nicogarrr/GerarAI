@@ -32,11 +32,27 @@ export function RecommendationsPendingRetry() {
     return () => clearTimeout(timer);
   }, [attempt, exhausted, router]);
 
+  // Al agotarse el sondeo el texto dice «pulsa Reintentar», pero en las
+  // vistas parcial/obsoleta no había ningún botón: el «Calculando…»
+  // quedaba congelado hasta recargar a mano. El botón reinicia el
+  // ciclo de sondeo y refresca al instante.
+  if (!exhausted) {
+    return (
+      <p className="text-xs text-teal-300/80" role="status">
+        {t('recommendations.page.preparingWaiting')}
+      </p>
+    );
+  }
   return (
-    <p className="text-xs text-teal-300/80" role="status">
-      {exhausted
-        ? t('recommendations.page.preparingDone')
-        : t('recommendations.page.preparingWaiting')}
+    <p className="flex flex-wrap items-center gap-2 text-xs text-teal-300/80" role="status">
+      {t('recommendations.page.preparingDone')}
+      <button
+        type="button"
+        className="inline-flex min-h-11 items-center rounded-md px-2 font-semibold text-teal-200 underline underline-offset-4 hover:bg-gray-800 focus-visible:outline-2 focus-visible:outline-teal-300"
+        onClick={() => { setAttempt(0); router.refresh(); }}
+      >
+        {t('common.actions.retry')}
+      </button>
     </p>
   );
 }
