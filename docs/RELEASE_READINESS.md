@@ -244,6 +244,17 @@ Producción usa `docker-compose.prod.yml` con `.env.production` en la VM
 | `WORKERS_ENABLED` | sí | el compose la fuerza a `"false"` en el servicio backend: workers y scheduler corren en servicios separados |
 | `RETENTION_JOB_ENABLED`, `RETENTION_DRY_RUN`, `ACCESS_REQUEST_RETENTION_DAYS` | recomendadas | retención de datos (privacidad) |
 
+### Dos workers de API y límites
+
+El compose usa dos procesos Uvicorn por defecto. Con Redis disponible, los
+límites HTTP de producción usan el mismo contador por identidad, IP y tipo de
+ruta entre ambos procesos; no se dividen entre workers. Si Redis falla, las
+escrituras y las rutas caras responden 503. Las lecturas GET/HEAD no caras
+pueden seguir con un contador **por proceso**: el máximo agregado de ese
+fallback es de hasta N veces el cupo, con N procesos (hasta 2× con el valor
+por defecto). El log `rate_limit_degraded_local` indica ese caso. No contar
+ese fallback como cuota global ni como prueba de funcionamiento normal.
+
 ### Servidor propio (docker compose)
 
 Receta **local** (no producción): las mismas variables de ambos bloques en

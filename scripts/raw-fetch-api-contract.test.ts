@@ -42,6 +42,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { signInSocial } from 'better-auth/api';
+import ts from 'typescript';
 
 const ROOT = process.cwd();
 
@@ -123,7 +125,13 @@ function nextRoutes(): { route: string; segs: RouteSeg[] }[] {
 
 function backendRoutes(): { route: string; segs: RouteSeg[] }[] {
     const spec = JSON.parse(readFileSync(join(ROOT, 'data-engine', 'openapi.json'), 'utf8'));
-    return Object.keys(spec.paths ?? {}).map((p) => ({ route: p, segs: parseRouteSegs(p) }));
+    const main = readFileSync(join(ROOT, 'data-engine/main.py'), 'utf8');
+    const hidden: string[] = [];
+    if (/^app\.include_router\(public_api_router\)/m.test(main)) {
+        const source = readFileSync(join(ROOT, 'data-engine/app/api/routes/public_api.py'), 'utf8');
+        hidden.push(...Array.from(source.matchAll(/^@public_router\.get\("(\/api\/v1\/[^"\n]+)"\)/gm), ([, path]) => path));
+    }
+    return [...Object.keys(spec.paths ?? {}), ...hidden].map((p) => ({ route: p, segs: parseRouteSegs(p) }));
 }
 
 /** Match anclado segmento a segmento; 'rest' exige al menos un segmento. */
@@ -149,23 +157,75 @@ function matchRoute(call: CallSeg[], routes: { route: string; segs: RouteSeg[] }
 
 // --- Extraccion de fetch() ---------------------------------------------------
 
-type Call = { file: string; line: number; raw: string };
+type Call = { file: string; line: number; raw: string; method: string | undefined };
 
-function rawFetchCalls(file: string): { calls: Call[]; dynamic: number } {
-    const src = readFileSync(file, 'utf8');
+function extractFetchCalls(file: string, src: string): { calls: Call[]; dynamic: number } {
+    const source = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
     const calls: Call[] = [];
     let dynamic = 0;
-    for (const m of src.matchAll(/\bfetch\(\s*/g)) {
-        const rest = src.slice(m.index! + m[0].length);
-        const q = rest[0];
-        if (q !== '`' && q !== "'" && q !== '"') { dynamic++; continue; }
-        const endIdx = rest.indexOf(q, 1);
-        if (endIdx === -1) continue;
-        const raw = rest.slice(1, endIdx);
-        if (!raw.includes('/api/')) continue;
-        calls.push({ file: relative(ROOT, file), line: src.slice(0, m.index).split('\n').length, raw });
+    function visit(node: ts.Node): void {
+        if (ts.isCallExpression(node)) {
+            const callee = node.expression;
+            const isFetch = ts.isIdentifier(callee) && callee.text === 'fetch'
+                || ts.isPropertyAccessExpression(callee) && callee.name.text === 'fetch';
+            if (isFetch) {
+                const [input, options] = node.arguments;
+                if (!input || !(ts.isStringLiteralLike(input) || ts.isTemplateExpression(input))) {
+                    dynamic++;
+                } else {
+                    // Conservar las interpolaciones del path, sin escanear
+                    // comentarios ni snippets de documentación.
+                    const raw = input.getText(source).slice(1, -1);
+                    if (raw.includes('/api/')) {
+                        const property = options && ts.isObjectLiteralExpression(options)
+                            ? options.properties.find((item) => ts.isPropertyAssignment(item)
+                                && (ts.isIdentifier(item.name) || ts.isStringLiteralLike(item.name)) && item.name.text === 'method')
+                            : undefined;
+                        const method = property && ts.isPropertyAssignment(property) && ts.isStringLiteralLike(property.initializer)
+                            ? property.initializer.text.toUpperCase() : options ? undefined : 'GET';
+                        calls.push({ file, line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1, raw, method });
+                    }
+                }
+            }
+        }
+        ts.forEachChild(node, visit);
     }
+    visit(source);
     return { calls, dynamic };
+}
+
+function rawFetchCalls(file: string) {
+    return extractFetchCalls(relative(ROOT, file), readFileSync(file, 'utf8'));
+}
+
+function matchesDelegatedContract(call: Call, back: ReturnType<typeof backendRoutes>): boolean | undefined {
+    const src = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+    if (call.raw === '/api/auth/sign-in/social' && call.method === 'POST') {
+        const oauth = signInSocial();
+        // Probar la ruta concreta de la dependencia, no aceptar todo /api/auth.
+        const route = src('app/api/auth/[...all]/route.ts');
+        const auth = src('lib/better-auth/auth.ts');
+        return oauth.path === '/sign-in/social' && oauth.options.method === 'POST'
+            && /auth\.handler\(request\)/.test(route) && /export \{[^}]*handler as POST/.test(route)
+            && !/\bbasePath\s*:\s*(?!['"]\/api\/auth['"])/.test(auth);
+    }
+    if (call.file === 'app/api/mcp/route.ts' && call.raw === '${BACKEND_URL}/api/mcp' && call.method === 'POST') {
+        return /^app\.include_router\(mcp_readonly_router\)/m.test(src('data-engine/main.py'))
+            && /^@router\.post\("\/api\/mcp", include_in_schema=False\)/m.test(src('data-engine/app/api/routes/mcp_readonly.py'));
+    }
+    if (call.file === 'app/api/v1/[...path]/route.ts') {
+        // Probar el relay antes del matcher normal: un hueco genérico no puede
+        // quedar validado por casualidad al coincidir con v1/me o v1/portfolio.
+        if (call.raw !== '${BACKEND_URL}/api/v1/${safePath}${url.search}' || call.method !== 'GET') return false;
+        // Solo el relay concreto recibe una lista de segmentos de Next. No
+        // tratar un path de v1 desconocido en otros llamantes como válido.
+        const relay = src(call.file);
+        return /safePath = path\.map\(\(segment\) => encodeURIComponent\(segment\)\)\.join\('\/'\)/.test(relay)
+            && /\brelay\(request, path\)/.test(relay)
+            && back.some(({ route }) => route === '/api/v1/openapi.json')
+            && back.some(({ route }) => route === '/api/v1/companies/{ticker}/valuation');
+    }
+    return undefined;
 }
 
 /**
@@ -197,6 +257,10 @@ const DYNAMIC_KNOWN: Record<string, number> = {
     'lib/research/zip-proxy.ts': 1,
     'components/export/ObsidianVaultCard.tsx': 1,
     'lib/actions/export.actions.ts': 1,
+    // Fetch dinámico a dos URLs del Tesoro compuestas desde FISCAL, y a
+    // la referencia BCE desde una URL fija de Frankfurter: ambos externos.
+    'lib/actions/free-sources.actions.ts': 1,
+    'lib/free-sources/ecb-eurusd.ts': 1,
     'lib/actions/live-quotes.actions.ts': 1,
     'lib/actions/newsSources.actions.ts': 3,
     'lib/actions/privacy.actions.ts': 2,
@@ -231,7 +295,7 @@ test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => 
             const parsed = toCallSegs(c.raw);
             if (!parsed) continue;
             checked++;
-            const hit = matchRoute(parsed.segs, parsed.backend ? back : next);
+            const hit = matchesDelegatedContract(c, back) ?? matchRoute(parsed.segs, parsed.backend ? back : next);
             if (!hit) misses.push(`${c.file}:${c.line} -> ${parsed.backend ? 'FastAPI' : 'Next'} ${c.raw}`);
         }
     }
@@ -241,6 +305,28 @@ test('contrato: todo fetch() crudo a /api/ apunta a una ruta que existe', () => 
     // unico fetch auditado en lib/thesis/fetch-memo.ts; eran 2 llamadas.
     assert.ok(checked >= 9, `solo ${checked} fetch crudos auditados (habia 9+ en 2026-11): fallo cerrado`);
     assert.deepEqual(misses, [], `fetch() a rutas inexistentes:\n${misses.join('\n')}`);
+});
+
+test('scanner: un snippet no es una llamada; una URL real sí cuenta', () => {
+    const sample = [
+        'const docs = `fetch("/api/v1/no-ejecutable")`;',
+        '// fetch("/api/comentario");',
+        'fetch(`/api/v1/companies/${ticker}/valuation`, { method: "GET" });',
+        'globalThis.fetch(url);',
+    ].join('\n');
+    const { calls, dynamic } = extractFetchCalls('fixture.ts', sample);
+    assert.deepEqual(calls, [{ file: 'fixture.ts', line: 3, raw: '/api/v1/companies/${ticker}/valuation', method: 'GET' }]);
+    assert.equal(dynamic, 1);
+});
+
+test('los contratos delegados son concretos y no abren otros catch-all', () => {
+    const back = backendRoutes();
+    const relay = { file: 'app/api/v1/[...path]/route.ts', line: 1, raw: '${BACKEND_URL}/api/v1/${safePath}${url.search}', method: 'GET' };
+    assert.ok(matchesDelegatedContract(relay, back));
+    assert.equal(matchesDelegatedContract({ ...relay, file: 'components/Other.tsx' }, back), undefined);
+    assert.equal(matchesDelegatedContract({ ...relay, method: 'POST' }, back), false);
+    assert.equal(matchRoute(toCallSegs('https://gerarai.es/api/v1/no-existe')!.segs, back), null);
+    assert.equal(matchRoute(toCallSegs('/api/auth/no-existe')!.segs, nextRoutes()), null);
 });
 
 test('matcher: ruta inventada falla aunque el prefijo exista', () => {
