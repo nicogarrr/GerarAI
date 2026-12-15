@@ -1721,6 +1721,8 @@ def alert_backlog_summary(db: Session = Depends(get_db)) -> dict:
 class ArchiveBacklogIn(BaseModel):
     # Por defecto solo cuenta: archivar exige pedirlo explícitamente.
     dry_run: bool = True
+    # Máximo de filas archivadas por llamada (el escaneo avanza por
+    # lotes hasta encontrarlas o agotar las viejas).
     limit: int = Field(default=5000, ge=1, le=20000)
 
 
@@ -1739,35 +1741,49 @@ def archive_alert_backlog(
     """
     now = datetime.now(UTC)
     cutoff = now - ARCHIVE_MIN_AGE
-    statement = (
-        _visible_alerts(db, now)
-        .where(
-            ResearchAlert.status.in_(("open", "acknowledged")),
-            func.coalesce(
-                ResearchAlert.last_triggered_at, ResearchAlert.created_at
-            ) < cutoff,
-        )
-        .order_by(
-            func.coalesce(
-                ResearchAlert.last_triggered_at, ResearchAlert.created_at
-            ),
-            ResearchAlert.id,
-        )
-        .limit(payload.limit)
+    # Escaneo por lotes SIN mutar hasta recoger las candidatas: con un
+    # solo ``limit`` sobre las más viejas, las filas conservadas (precio,
+    # tesis, interna visible…) ocupaban siempre la ventana y las
+    # candidatas posteriores nunca se alcanzaban; el backlog no drenaba
+    # aunque se pulsara archivar cada día. ``limit`` acota cuántas se
+    # archivan por llamada, no cuántas se miran.
+    base = _visible_alerts(db, now).where(
+        ResearchAlert.status.in_(("open", "acknowledged")),
+        func.coalesce(
+            ResearchAlert.last_triggered_at, ResearchAlert.created_at
+        ) < cutoff,
+    ).order_by(
+        func.coalesce(
+            ResearchAlert.last_triggered_at, ResearchAlert.created_at
+        ),
+        ResearchAlert.id,
     )
-    alerts = db.scalars(statement).all()
-    companies, events = _alert_relations(db, alerts)
-    rows = _triage_rows(alerts, companies, events)
-    candidate_ids = set()
-    for row in rows:
-        row.effective_severity = effective_severity(row, now)
-        if is_archive_candidate(row, now):
-            candidate_ids.add(row.id)
+    scanned = 0
+    candidates: list[ResearchAlert] = []
+    batch_size = 1000
+    while len(candidates) < payload.limit:
+        alerts = db.scalars(
+            base.offset(scanned).limit(batch_size)
+        ).all()
+        if not alerts:
+            break
+        scanned += len(alerts)
+        companies, events = _alert_relations(db, alerts)
+        # _triage_rows descarta noticias ajenas: se casa por id, nunca
+        # por posición, o una descartada desalineaba el resto del lote.
+        by_id = {alert.id: alert for alert in alerts}
+        for row in _triage_rows(alerts, companies, events):
+            alert = by_id[row.id]
+            row.effective_severity = effective_severity(row, now)
+            if is_archive_candidate(row, now):
+                candidates.append(alert)
+                if len(candidates) >= payload.limit:
+                    break
+        if len(alerts) < batch_size:
+            break
     archived = 0
-    if not payload.dry_run and candidate_ids:
-        for alert in alerts:
-            if alert.id not in candidate_ids:
-                continue
+    if not payload.dry_run and candidates:
+        for alert in candidates:
             alert.status = "resolved"
             alert.metadata_ = {
                 **(alert.metadata_ or {}),
@@ -1779,10 +1795,10 @@ def archive_alert_backlog(
         _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
     return {
         "dry_run": payload.dry_run,
-        "scanned": len(alerts),
-        "candidates": len(candidate_ids),
+        "scanned": scanned,
+        "candidates": len(candidates),
         "archived": archived,
-        "kept": len(alerts) - len(candidate_ids),
+        "kept": scanned - len(candidates),
         "cutoff": cutoff.isoformat(),
         "min_age_days": ARCHIVE_MIN_AGE.days,
     }
