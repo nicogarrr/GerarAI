@@ -5,7 +5,7 @@ import { canShowThesisFigures, canShowThesisText } from '@/components/research/T
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { thesisMoney, thesisEps } from '@/lib/research/thesis-number-format';
 import { thesisScenarioDisplay } from '@/lib/research/listed-share-values';
-import { displayProbabilitiesPercent } from '@/lib/research/scenario-probabilities';
+import { displayProbabilitiesPercent, probabilitiesFootToExpected } from '@/lib/research/scenario-probabilities';
 import { createFormatters, isValidCurrencyCode, type Formatters, marginOfSafetyDisplay, NA, naFor } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
@@ -244,10 +244,7 @@ export default function ThesisMemo({
   const hideFigures = cashBurn || !canShowThesisFigures(thesis, model);
   const hideText = cashBurn || !canShowThesisText(thesis, model);
   const withheldReason = modelBlocked ? model?.publishable === false ? t('research.memo.withheldNotPublishable') : t('research.memo.withheldUnverified') : t('research.memo.withheldNotPublished');
-  const probabilities = thesis.scenario_probabilities ?? {};
-  // Enteros que suman 100 exacto (mayor resto): redondear cada una por
-  // su cuenta daba 13+64+24=101.
-  const displayProbabilities = displayProbabilitiesPercent(probabilities);
+  const rawProbabilities = thesis.scenario_probabilities ?? {};
   // Missing provenance stays unknown even against an older backend returning raw margin.
   const knownMargin = thesis.valuation_basis?.margin_of_safety_convention === 'discount_to_value_v1';
   const archivedMargin = thesis.archived_margin_of_safety ?? thesis.margin_of_safety;
@@ -264,6 +261,14 @@ export default function ThesisMemo({
     thesis.valuation_basis,
     locale,
   );
+  // Solo probabilidades que cuadran con valores y esperado de ESTA tabla:
+  // las de otro modelo (UBER: ponderaban 144,16 frente a 160,54) se omiten.
+  const probabilities = probabilitiesFootToExpected(
+    rawProbabilities, scenarios.values, scenarios.values.expected,
+  ) ? rawProbabilities : {};
+  // Enteros que suman 100 exacto (mayor resto): redondear cada una por
+  // su cuenta daba 13+64+24=101.
+  const displayProbabilities = displayProbabilitiesPercent(probabilities);
   const generatedLabel = formatGeneratedDate(thesis.created_at);
   // Precio de la celda: el guardado al generar; si la tesis no lo trae
   // (N/D habiendo cotización en la cabecera, auditoría 5ab72dc7), la
