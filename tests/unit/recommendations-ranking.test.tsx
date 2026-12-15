@@ -235,3 +235,27 @@ describe('cordura: potencial extremo y plausibilidad explícita', () => {
     expect(text).toContain('Puntuación 60/100');
   });
 });
+
+describe('extremos r62: fechas precio/tesis y bloques acotados', () => {
+  it('enseña fecha de tesis y una fecha de precio imposible se lee no declarada', () => {
+    const row = rankingItem({
+      ...freshFixture, ticker: 'FECH', price_as_of: '9999-01-01', thesis_as_of: '2026-12-09',
+    });
+    render(<RecommendationsRanking items={[row]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-dates-FECH').textContent ?? '');
+    expect(text).toContain('precio sin fecha de sesión declarada');
+    expect(text).toContain('tesis a 2026-12-09');
+    expect(text).not.toContain('9999');
+  });
+  it('un bloque con 999 puntos se acota a su máximo en la leyenda', () => {
+    const row = rankingItem({
+      ...freshFixture, ticker: 'BLOC',
+      score_components: { ...freshFixture.score_components, tesis: 999, analistas: -4 },
+    });
+    render(<RecommendationsRanking items={[row]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-BLOC').textContent ?? '');
+    expect(text).toContain('Tesis 10/10');
+    expect(text).toContain('Analistas 0/10');
+    expect(text).not.toContain('999');
+  });
+});
