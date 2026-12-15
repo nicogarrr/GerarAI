@@ -13,6 +13,10 @@ export type LetterDoc = {
 export type AuthorGroup = {
     key: string;
     name: string;
+    /** Nombres de autor tal como están guardados en los documentos del
+     *  grupo (variantes fusionadas incluidas): el chat de biblioteca
+     *  filtra por el nombre guardado, no por el canónico que se pinta. */
+    aliases?: string[];
     letters: LetterDoc[];
 };
 
@@ -35,35 +39,81 @@ export function authorKey(name: string): string {
 /** Nombre del grupo de cartas sin autor (clave interna; la página lo traduce al pintarlo). */
 export const NO_AUTHOR = 'Sin autor';
 
-/** Solo cartas de fondo listas para leer, agrupadas por autor; sin autor van a "Sin autor". Más recientes primero. */
-export function groupLetters(docs: LetterDoc[]): AuthorGroup[] {
-    const groups = new Map<string, AuthorGroup>();
-    // La misma carta ingerida dos veces (mismo título normalizado y misma
-    // fecha o año del título, dentro del mismo autor) salía duplicada en
-    // la lista. Se conserva la copia más completa: con PDF y con fecha.
-    const seen = new Map<string, LetterDoc>();
-    const completeness = (doc: LetterDoc) =>
-        (doc.source_url ? 2 : 0) + (doc.publication_date ? 1 : 0);
+/**
+ * Variantes del mismo autor que la biblioteca guarda con nombres
+ * distintos y salían como autores duplicados (auditoría 9fb0e4cc:
+ * Howard Marks dos veces). Solo identidades explícitas, sin coincidencia
+ * por subcadena: «Oaktree» es el fondo de Howard Marks y sus memos son
+ * las cartas de ese grupo; cualquier otro autor conserva su nombre.
+ */
+const CANONICAL_AUTHORS: Record<string, string> = {
+    'howard-marks': 'Howard Marks',
+    'howard-s-marks': 'Howard Marks',
+    'marks-howard': 'Howard Marks',
+    'howard-marks-oaktree': 'Howard Marks',
+    'howard-marks-oaktree-capital': 'Howard Marks',
+    'howard-marks-oaktree-capital-management': 'Howard Marks',
+    oaktree: 'Howard Marks',
+    'oaktree-capital': 'Howard Marks',
+    'oaktree-capital-management': 'Howard Marks',
+};
+
+/** Nombre que se pinta para un autor guardado (canónico si es variante conocida). */
+export function canonicalAuthorName(name: string): string {
+    return CANONICAL_AUTHORS[authorKey(name)] ?? name;
+}
+
+const completeness = (doc: LetterDoc) =>
+    (doc.source_url ? 4 : 0) + (doc.publication_date ? 2 : 0) + (doc.author?.trim() ? 1 : 0);
+
+/**
+ * Clave de duplicado de una carta: título normalizado y año. El año sale
+ * primero del título (la pista que ambas copias comparten) y solo si el
+ * título no lo trae, de la fecha de publicación: una copia con fecha
+ * completa y otra solo con el año en el título son la misma carta, y
+ * antes no deduplicaban porque la clave exigía la fecha exacta.
+ * Títulos cortos y genéricos («Carta anual 2023») solo deduplican dentro
+ * del mismo autor canónico; los largos, también entre variantes de autor.
+ */
+function dedupeKey(doc: LetterDoc): string {
+    const titleKey = authorKey(doc.title);
+    const year = titleYear(doc.title) ?? (doc.publication_date ? Number(doc.publication_date.slice(0, 4)) : '');
+    const scope = titleKey.split('-').filter(Boolean).length >= 4
+        ? ''
+        : `${authorKey(canonicalAuthorName(doc.author?.trim() || NO_AUTHOR))}|`;
+    return `${scope}${titleKey}|${year}`;
+}
+
+/**
+ * Quita copias de la misma carta (ver dedupeKey) conservando la más
+ * completa: con PDF, con fecha y con autor, en ese orden.
+ */
+export function dedupeLetters(docs: LetterDoc[]): LetterDoc[] {
+    const seen = new Map<string, number>();
+    const out: LetterDoc[] = [];
     for (const doc of docs) {
-        if (doc.document_type !== 'fund_letter' || doc.status !== 'ready') continue;
-        const name = doc.author?.trim() || NO_AUTHOR;
-        const key = authorKey(name) || 'sin-autor';
-        const titleKey = authorKey(doc.title);
-        const when = doc.publication_date ?? String(titleYear(doc.title) ?? '');
-        const dedupeKey = `${key}|${titleKey}|${when}`;
-        const previous = seen.get(dedupeKey);
-        if (previous) {
-            if (completeness(doc) <= completeness(previous)) continue;
-            const group = groups.get(key);
-            if (group) {
-                const index = group.letters.indexOf(previous);
-                if (index !== -1) group.letters[index] = doc;
-            }
-            seen.set(dedupeKey, doc);
-            continue;
+        const key = dedupeKey(doc);
+        const index = seen.get(key);
+        if (index === undefined) {
+            seen.set(key, out.length);
+            out.push(doc);
+        } else if (completeness(doc) > completeness(out[index])) {
+            out[index] = doc;
         }
-        seen.set(dedupeKey, doc);
-        const group = groups.get(key) ?? { key, name, letters: [] };
+    }
+    return out;
+}
+
+/** Solo cartas de fondo listas para leer, agrupadas por autor canónico; sin autor van a "Sin autor". Más recientes primero. */
+export function groupLetters(docs: LetterDoc[]): AuthorGroup[] {
+    const ready = docs.filter((doc) => doc.document_type === 'fund_letter' && doc.status === 'ready');
+    const groups = new Map<string, AuthorGroup>();
+    for (const doc of dedupeLetters(ready)) {
+        const stored = doc.author?.trim() || NO_AUTHOR;
+        const name = canonicalAuthorName(stored);
+        const key = authorKey(name) || 'sin-autor';
+        const group = groups.get(key) ?? { key, name, aliases: [], letters: [] };
+        if (!group.aliases.includes(stored)) group.aliases.push(stored);
         group.letters.push(doc);
         groups.set(key, group);
     }
