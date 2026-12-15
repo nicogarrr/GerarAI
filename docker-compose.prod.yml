@@ -1359,6 +1359,7 @@ services:
       GLOBAL_ALERT_OWNER_USER_ID: ${GLOBAL_ALERT_OWNER_USER_ID:-}
       <<: [*app-env, *worker-db-env, *llm-env]
       EIA_API_KEY: ${EIA_API_KEY:-}
+      FINNHUB_API_KEY: ${FINNHUB_API_KEY:-}
       IBKR_FLEX_TOKEN: ${IBKR_FLEX_TOKEN:-}
       IBKR_FLEX_QUERY_ID: ${IBKR_FLEX_QUERY_ID:-}
       IBKR_FLEX_TENANT_ID: ${IBKR_FLEX_TENANT_ID:-}
