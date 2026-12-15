@@ -26,7 +26,7 @@ from app.models import (
     PlanContribution,
     Position,
 )
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.position_value import position_base_value
 
 
@@ -288,6 +288,7 @@ class InvestmentPlanService:
                     quote_currency=currency,
                     base_currency=base_currency,
                     as_of=contribution.date,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 if base_currency is not None
                 else None
@@ -427,6 +428,7 @@ class InvestmentPlanService:
                 quote_currency=plan_currency,
                 base_currency=base_currency,
                 as_of=due_date,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             rate = found["rate"] if found else None
             if rate is None:
@@ -507,6 +509,7 @@ class InvestmentPlanService:
                 quote_currency=row.currency,
                 base_currency=portfolio.base_currency,
                 as_of=row.as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 # Never count unpriced FX at par: exclude and report, same
