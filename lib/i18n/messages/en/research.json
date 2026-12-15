@@ -1814,6 +1814,7 @@
     "viewRecords": "View the {count} original records",
     "changeMeta": "Change · {date} · materiality {score}",
     "review": "Review",
+    "severityUnclassified": "unclassified",
     "alertMeta": "Alert ({severity}) · {date}",
     "title": "What has changed",
     "filterAria": "Filter events",
