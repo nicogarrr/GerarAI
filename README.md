@@ -1,8 +1,8 @@
 # GerarAI
 
-**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. El estado del servicio se puede consultar en [/estado](https://gerarai.es/estado).
+**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. La aplicación vive en **[gerarai.es](https://gerarai.es)**; si llegas desde la dirección anterior, redirige a esa. Puedes probarla sin cuenta en la [demo pública](https://gerarai.es/demo), ver la [versión en inglés](https://gerarai.es/en) y consultar el estado del servicio en [/estado](https://gerarai.es/estado).
 
-[Qué incluye hoy](#qué-incluye-hoy) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
+[Qué incluye hoy](#qué-incluye-hoy) · [Comunidad de tesis](#comunidad-de-tesis) · [API, MCP y CLI](#api-pública-mcp-y-cli) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
 
 1. **Empresa.** Busca un valor por nombre o símbolo. En su ficha, comprueba la fecha de los datos y qué información falta.
 2. **Fuentes y tesis.** Contrasta las cuentas y los documentos con la valoración. Anota qué tendría que ocurrir para cambiar de opinión.
@@ -34,18 +34,26 @@
 - **Valoración determinista**: motores por tipo de empresa con traza de cálculo, DCF inverso, margen de seguridad y potencial rotulados con su fórmula, Piotroski y Altman Z, y puerta de publicación del valor justo. Cuando un supuesto procede de inferencia sobre datos reales, la procedencia se declara donde la cifra decide.
 - **Tesis vivas**: narrativa completa —empresa, historia, dirección, producto, clientes, competencia, situación actual, finanzas, foso, escenarios, riesgos, hitos y decisión— versionada, con citas exactas y PDF legible.
 - **Recomendaciones validadas**: seguimiento frente a SPY con intervalos de confianza del 95 %, panel histórico de acierto (n, empresas distintas y calibración) y screener con precios fechados, fuente declarada y tarjetas de valoración compactas.
-- **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis; degradación explícita cuando la cuota del proveedor de IA se agota. Clave propia (BYOK).
+- **Cerebro y expertos**: respuestas con citas sobre cartera, tesis y biblioteca; panel de expertos cuyo veredicto persiste como borrador de tesis. En producción el Cerebro usa **Gemini como único proveedor** (sin OpenCode Go hasta nuevo aviso), con degradación explícita cuando la cuota se agota. Clave propia (BYOK) para quien despliega su copia.
 
 ### Estrategia, laboratorio y fuentes
 
 - **Herramientas cuantitativas**: análisis factorial, escenarios, VaR, Monte Carlo, backtest, puntuación profesional, optimizador fiscal y detección de anomalías en alertas.
 - **Laboratorio**: superficie visible para los motores diferenciadores (P13), con sus resultados y límites declarados en la propia pantalla.
 - **Fuentes con derechos claros**: SEC/EDGAR, BCE, Eurostat, Treasury, Frankfurter, Bank of England y Bundesbank, con panel de fuentes, salud de proveedores y catálogo de derechos. Las fuentes sin licencia de visualización verificada no se sirven a terceros; los precios muestran fecha y retraso de cada fuente.
-- **Comunidad**: foro por cotizada con autorrelleno de ticker, nombre de usuario elegido al crear la cuenta y cambiable en Ajustes si está libre, seguimiento de inversores, listas compartibles, reputación y moderación.
+- **Comunidad**: foro por cotizada con autorrelleno de ticker, nombre de usuario elegido al crear la cuenta y cambiable en Ajustes si está libre, seguimiento de inversores y autores, listas compartibles, reputación y moderación. La **cartera pública es opt-in** (solo con tu permiso explícito, solo para miembros con sesión) y muestra **solo pesos**, nunca importes ni posiciones en euros.
 
-### MCP y Cerebro con traza
+### Comunidad de tesis
 
-- **Servidor MCP de solo lectura** (`POST /api/mcp`, apagado por defecto): 37 herramientas estilo ROIC —maestro, screener estructurado y en lenguaje natural, tesis, valoración, ProPicks, moat, noticias, watchlist, alertas, DCA, métricas y cartera— con clave API, permisos por nivel (maestro/cuenta/cartera) y límite de ritmo. Instalación en 1 clic para Cursor y VS Code (deep links), Claude Code (un comando) y Claude Desktop/Windsurf (puente stdio sin dependencias): [docs/MCP_SOLO_LECTURA.md](docs/MCP_SOLO_LECTURA.md).
+- **Sube tu tesis** en PDF, DOCX, EPUB, HTML, MD, TXT, XLSX o CSV. Queda en tu biblioteca y se publica con visibilidad **privada** (solo tú), **pública** (comunidad) o **de pago** (precio fijado por el autor). El pago está **preparado pero no cobra**: activarlo exige cuenta de Stripe y revisión legal, así que hoy ninguna tesis de pago genera cargos ni derechos de acceso.
+- **Adopta una tesis ajena en tu Cerebro**: se copia a tu biblioteca con su procedencia (autor, publicación, versión) y tu Cerebro la recupera y cita con el RAG habitual. Cuando el autor publica una **versión nueva**, la sincronización trae la versión y las correcciones; el chequeo de correcciones compara afirmaciones de la tesis con datos calculados y noticias posteriores, citando el fragmento y la fuente.
+- **Fork, comentarios y me gusta**: bifurca una tesis pública a una copia propia editable que nace privada y diverge de la original, comenta y marca me gusta (uno por persona, reversible) y **sigue a autores** para ver sus publicaciones. Detalle en [docs/COMUNIDAD_TESIS.md](docs/COMUNIDAD_TESIS.md).
+
+### API pública, MCP y CLI
+
+- **API pública v1 de solo lectura** (`/api/v1/*`): claves `gerar_live_…` creadas en Ajustes → Conexiones → API pública (se enseñan una sola vez; en el servidor solo vive su hash), con **scopes** por bloque (`research:read`, `valuation:read`, `thesis:read`, `watchlist:read`, `screener:read` y `portfolio:read`, este último solo si lo pides), caducidad opcional y revocación inmediata. **Límite de ritmo** por clave (60 peticiones/minuto por defecto, configurable hasta 120) con cabeceras `X-RateLimit-*` y `429` con `Retry-After`. Contrato **OpenAPI 3.1** importable sin clave en [`/api/v1/openapi.json?format=raw`](https://gerarai.es/api/v1/openapi.json?format=raw) y página para desarrolladores con ejemplos en [gerarai.es/developers](https://gerarai.es/developers). Guía: [docs/api-publica.md](docs/api-publica.md).
+- **Servidor MCP de solo lectura** (`POST /api/mcp`, apagado por defecto): **36 herramientas** estilo ROIC —maestro, screener estructurado y en lenguaje natural, tesis, valoración, ProPicks, moat, noticias, watchlist, alertas, DCA, métricas y cartera— con la misma clave API y sus scopes (solo se anuncian las herramientas de tus permisos) y límite de ritmo. Instalación en 1 clic para Cursor y VS Code (deep links), Claude Code (un comando) y Claude Desktop/Windsurf (puente stdio sin dependencias): [docs/MCP_SOLO_LECTURA.md](docs/MCP_SOLO_LECTURA.md).
+- **CLI `@gerarai/cli`** (Node ≥ 20, cero dependencias): cartera, watchlist, valoración, tesis, ProPicks, foso, noticias, screener y alertas desde la terminal, con `--json` para scripts. **Aún no está publicado en npm**: hoy se instala desde este repositorio (`npm install -g ./cli` tras clonarlo, o `npx --package ./cli gerarai doctor`). Guía: [cli/README.md](cli/README.md).
 - **Screening en lenguaje natural en el Cerebro**: «busca bancos en euros con ROIC mayor del 12 %» se parsea a filtros y se ejecuta sobre datos registrados, diciendo qué se entendió y cuántas empresas quedaron fuera sin métrica.
 - **Traza de herramientas**: cada respuesta del Cerebro muestra desplegable qué herramienta o ruta se llamó, con qué argumentos y qué salió.
 
@@ -53,6 +61,7 @@
 
 - Navegación por **hubs en acordeón** (Inicio, Cartera, Explorar, Mercados, Investigación, Estrategia y Comunidad), buscador global con Ctrl+K y plegado del lateral con Ctrl+B/Cmd+B.
 - Explicaciones y avisos tras la viñeta **(i)** junto al título: la pantalla muestra primero la cifra y la decisión; el detalle queda a un toque, con táctil y teclado.
+- **Niveles de experiencia Simple, Intermedio y Experto**, elegibles en el onboarding y ajustables desde el perfil: el mismo dato con distinta densidad (lenguaje llano y siguiente paso en Simple; detalle técnico de entrada en Experto). **Tamaño de letra ajustable y persistente** (94 %, 100 %, 113 % o 125 %). Demo pública sin cuenta en [/demo](https://gerarai.es/demo) y portada en inglés en [/en](https://gerarai.es/en).
 - Interfaz en español (es-ES) con inglés (en) en paridad de claves, diseño con shadcn/ui + Radix + Tailwind v4 y reglas propias en [docs/FRONTEND_DESIGN_RULES.md](docs/FRONTEND_DESIGN_RULES.md): un CTA primario por vista, foco visible, suelo tipográfico, cifras tabulares y estados de carga/vacío/error por superficie.
 - Rendimiento cuidado en backend y frontend: caché y singleflight, colas con Redis dimensionado, salud de proveedores y presupuestos de carga por página.
 
@@ -119,7 +128,7 @@ Con esta configuración no hay trabajos programados ni generación con IA. Algun
 
 ### B. Web y API en contenedores
 
-Configura en el `.env` de la raíz la clave de OpenCode Go (`OPENCODE_GO_API_KEY`) para el modelo previsto en la plantilla. Desde la raíz:
+Configura en el `.env` de la raíz el Cerebro con Gemini, el único proveedor en producción: `LLM_PROVIDER=gemini`, tu `GEMINI_API_KEY` y `GEMINI_FREE_PLAN_CONFIRMED=true` (clave de un proyecto sin facturación). OpenCode Go no se usa hasta nuevo aviso. Desde la raíz:
 
 ```bash
 docker compose config --quiet
@@ -132,7 +141,7 @@ Compose inicia también las dependencias, incluido PostgreSQL. El [contenedor de
 ### Comprobar el arranque
 
 - `http://127.0.0.1:8000/health/live` indica si la API responde. **No confirma que haya datos ni que funcione la IA.**
-- `http://127.0.0.1:8000/health/ready` comprueba, entre otras cosas, la base de datos y la configuración del modelo. Con la plantilla sin clave devuelve **503** y `checks.llm` indica `error:opencode_go_api_key_not_configured`. En la opción A puedes seguir probando la interfaz. En la B esto bloquea el inicio de la web: revisa la configuración y repite el arranque.
+- `http://127.0.0.1:8000/health/ready` comprueba, entre otras cosas, la base de datos y la configuración del modelo. Sin clave de Gemini configurada devuelve **503** y `checks.llm` indica el motivo. En la opción A puedes seguir probando la interfaz. En la B esto bloquea el inicio de la web: revisa la configuración y repite el arranque.
 - Para detener el entorno, usa `Ctrl+C` en los procesos locales y `docker compose stop` desde la raíz. Los volúmenes se conservan.
 
 ## Configuración
@@ -141,8 +150,8 @@ Compose inicia también las dependencias, incluido PostgreSQL. El [contenedor de
 | --- | --- |
 | Cotizaciones, noticias y documentos | [Fuentes disponibles](docs/providers/README.md), cobertura por mercado, fechas y condiciones de uso. Algunas fuentes requieren una clave. |
 | Tesis y preguntas con IA | Proveedor, modelo, cuota y documentos disponibles. Una configuración válida no garantiza que el proveedor responda. |
-| Inicio de sesión con Google, Apple o GitHub | Desactivado sin credenciales OAuth en el entorno; la cuenta nueva se crea automáticamente aprobada. Alta de credenciales y callbacks en [docs/auth/oauth.md](docs/auth/oauth.md). |
-| Alertas en Telegram | El [canal de Telegram](docs/TELEGRAM_BOT.md) está desactivado por defecto. Crear una alerta no lo activa. |
+| Inicio de sesión con Google, Apple o GitHub | **No activo en producción**: faltan las credenciales OAuth en el entorno. El código está preparado (la cuenta nueva se crearía automáticamente aprobada) y el alta de credenciales y callbacks está en [docs/auth/oauth.md](docs/auth/oauth.md). |
+| Alertas fuera de la app | Sin canal externo activo por defecto: el [canal de Telegram](docs/TELEGRAM_BOT.md) está desactivado y crear una alerta no lo activa. Las alertas se consultan dentro de GerarAI. |
 | Fiscalidad española | Revisa la integridad de las operaciones importadas y los tipos de cambio. Los informes son borradores, no declaraciones presentadas. |
 
 ## Arquitectura
