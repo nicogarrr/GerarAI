@@ -27,6 +27,8 @@ import { getCandles } from '@/lib/actions/finnhub.actions';
 export interface WalkForwardMonthRow {
     /** Corte de selección (fin de mes, ISO). Solo se usó precio <= asOf. */
     asOf: string;
+    /** Fin del mes de tenencia; ausente en resultados anteriores. */
+    through?: string;
     picks: string[];
     /** Retorno % del mes siguiente (bruto, equiponderado). */
     retBruto: number;
@@ -53,8 +55,10 @@ export interface WalkForwardBacktestResult {
     retornoBruto: number;
     /** Retorno total % compuesto neto de costes. */
     retornoNeto: number;
-    /** Retorno total % de SPY solo sobre meses con precio; null si ninguno. */
+    /** Retorno total % de SPY solo si cubre todo el intervalo solicitado. */
     spy: number | null;
+    /** Si faltan cortes, ambos retornos se componen solo sobre los meses comunes. */
+    partialComparison?: { net: number; spy: number };
     sharpe: number;
     sortino: number;
     /** Máximo drawdown sobre la curva neta, en puntos y con signo (<= 0: -8,12 = caída del 8,12 %). */
@@ -103,6 +107,7 @@ const WF_DEFAULT_TOP_N = 5;
 const WF_MAX_TOP_N = 10;
 const WF_COST_BPS_PER_LEG = 15; // 15pb por pata de rotación (venta y compra = 2 patas)
 const WF_MIN_SESSIONS = 253; // 252 sesiones + la del corte
+const WF_MAX_CLOSE_AGE_DAYS = 7; // margen para festivos y fines de semana, no arrastrar otro mes
 const WF_PREFETCH_DAYS = 420; // margen en días naturales para ~253 sesiones + festivos
 const WF_BATCH = 8;
 // Budget for candle prefetch only. The client separately bounds the whole
@@ -136,15 +141,18 @@ function wfPriceIndexAtOrBefore(series: PriceSeries, dateMs: number): number {
         if (series.t[i] * 1000 <= dateMs) idx = i;
         else break; // las velas vienen ordenadas: corte temprano, sin bucle infinito
     }
-    return idx;
+    if (idx < 0 || !Number.isFinite(series.t[idx])) return -1;
+    const ageDays = Math.floor(dateMs / 86400000) - Math.floor(series.t[idx] / 86400);
+    return ageDays <= WF_MAX_CLOSE_AGE_DAYS ? idx : -1;
 }
 
-/** Precio de cierre en/antes de la fecha, o null si no existe. */
-function wfPriceAtOrBefore(series: PriceSeries, dateMs: number): number | null {
+/** La hora de una vela diaria puede variar por proveedor; comparamos el día UTC. */
+function wfClose(series: PriceSeries, dateMs: number) {
     const idx = wfPriceIndexAtOrBefore(series, dateMs);
     if (idx < 0) return null;
     const price = series.c[idx];
-    return typeof price === 'number' && Number.isFinite(price) && price > 0 ? price : null;
+    if (!Number.isFinite(price) || price <= 0) return null;
+    return { day: Math.floor(series.t[idx] / 86400), price };
 }
 
 function rankDesc(values: Map<string, number>): Map<string, number> {
@@ -233,7 +241,7 @@ export async function runWalkForwardBacktest(
                 const s = series.get(symbol);
                 if (!s) continue;
                 const idx = wfPriceIndexAtOrBefore(s, asOfMs);
-                if (idx < WF_MIN_SESSIONS) continue; // sin 252 sesiones: no elegible ese mes
+                if (idx + 1 < WF_MIN_SESSIONS) continue; // sin 252 sesiones: no elegible ese mes
                 const priceNow = s.c[idx];
                 const price1M = s.c[idx - 21];
                 const price6M = s.c[idx - 126];
@@ -264,17 +272,22 @@ export async function runWalkForwardBacktest(
 
             // Retorno del mes siguiente por pick, con precios <= cada corte.
             const rets: number[] = [];
+            let holding: { start: number; end: number } | undefined;
+            let mismatched = false;
             picksTotal += picks.length;
             for (const pick of picks) {
                 const s = series.get(pick.symbol);
                 if (!s) continue;
-                const entry = wfPriceAtOrBefore(s, asOfMs);
-                const exit = wfPriceAtOrBefore(s, nextMs);
-                if (entry === null || exit === null) continue;
-                rets.push(exit / entry - 1);
+                const entry = wfClose(s, asOfMs);
+                const exit = wfClose(s, nextMs);
+                if (!entry || !exit) continue;
+                holding ??= { start: entry.day, end: exit.day };
+                if (entry.day !== holding.start || exit.day !== holding.end) mismatched = true;
+                rets.push(exit.price / entry.price - 1);
                 picksPriced++;
             }
-            if (rets.length === 0) { monthsOmitted++; continue; }
+            // No reponderar a posteriori solo entre las acciones que sí tienen salida.
+            if (!holding || mismatched || rets.length !== picks.length) { monthsOmitted++; continue; }
 
             const gross = wfMean(rets);
             const turnoverFrac = prevPicks.length === 0
@@ -286,9 +299,11 @@ export async function runWalkForwardBacktest(
             // RM-02: sin serie/precio de SPY el benchmark es null, no 0,00 %.
             let spyRet: number | null = null;
             if (spySeries) {
-                const spyEntry = wfPriceAtOrBefore(spySeries, asOfMs);
-                const spyExit = wfPriceAtOrBefore(spySeries, nextMs);
-                if (spyEntry !== null && spyExit !== null) spyRet = spyExit / spyEntry - 1;
+                const spyEntry = wfClose(spySeries, asOfMs);
+                const spyExit = wfClose(spySeries, nextMs);
+                if (spyEntry?.day === holding.start && spyExit?.day === holding.end) {
+                    spyRet = spyExit.price / spyEntry.price - 1;
+                }
             }
 
             const asOfIso = cutoffs[k].toISOString();
@@ -297,6 +312,7 @@ export async function runWalkForwardBacktest(
             snapshots.push({ asOf: asOfIso, symbols: picks.map((p) => p.symbol), scores });
             tablaMensual.push({
                 asOf: asOfIso,
+                through: cutoffs[k + 1].toISOString(),
                 picks: picks.map((p) => p.symbol),
                 retBruto: wfPct2(gross),
                 retNeto: wfPct2(net),
@@ -312,7 +328,8 @@ export async function runWalkForwardBacktest(
 
         const grossW = tablaMensual.map((r) => r.retBruto / 100);
         const netW = tablaMensual.map((r) => r.retNeto / 100);
-        const spyW = tablaMensual.flatMap((r) => (r.spy === null ? [] : [r.spy / 100]));
+        const common = tablaMensual.filter((r): r is WalkForwardMonthRow & { spy: number } => r.spy !== null);
+        const spyW = common.map((r) => r.spy / 100);
         const compound = (rs: number[]): number => rs.reduce((acc, r) => acc * (1 + r), 1) - 1;
 
         const netStd = wfStd(netW);
@@ -338,7 +355,13 @@ export async function runWalkForwardBacktest(
             turnover: wfPct2(wfMean(tablaMensual.map((r) => r.turnover / 100))),
             retornoBruto: wfPct2(compound(grossW)),
             retornoNeto: wfPct2(compound(netW)),
-            spy: spyW.length ? wfPct2(compound(spyW)) : null,
+            spy: common.length === months ? wfPct2(compound(spyW)) : null,
+            ...(common.length > 0 && common.length < months ? {
+                partialComparison: {
+                    net: wfPct2(compound(common.map((r) => r.retNeto / 100))),
+                    spy: wfPct2(compound(spyW)),
+                },
+            } : {}),
             sharpe: Math.round(sharpe * 100) / 100,
             sortino: Math.round(sortino * 100) / 100,
             // Convención firmada como el backend (_drawdown) y /portfolio/intelligence:

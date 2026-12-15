@@ -39,6 +39,24 @@ describe('strategy factsheet honest performance display',()=>{
   }
   expect(screen.getByText(/Período:/)).not.toHaveTextContent('Sin dato');
  });
+ it('RM-02: compara el neto de los mismos meses y muestra el cierre de salida en fecha de mercado',()=>{
+  const backtest=fixture({
+    retornoNeto:97.46,spy:null,partialComparison:{net:-1.27,spy:11.1},
+    basis:{coverage:{monthsCompared:2,monthsOmitted:2}},
+    tablaMensual:[{asOf:'2026-01-31T23:59:59Z',through:'2026-02-28T23:59:59Z'}],
+  });
+  render(<StrategyFactsheet {...props} backtest={backtest}/>);
+  expect(screen.getByText('Retorno neto').parentElement).toHaveTextContent('+97,46 %');
+  expect(screen.getByText('SPY (meses comparables)').parentElement).toHaveTextContent('+11,10 %');
+  expect(screen.getByText('Exceso vs SPY').parentElement).toHaveTextContent('-12,37 %');
+  expect(screen.getByText('Exceso vs SPY').parentElement).toHaveTextContent('Neto en esos meses: -1,27 %');
+  expect(screen.getByText(/Período:/)).toHaveTextContent(/31 ene 2026.*28 feb 2026/);
+ });
+ it('RM-02: no resta el SPY parcial de un informe antiguo del neto de todo el periodo',()=>{
+  render(<StrategyFactsheet {...props} backtest={fixture({basis:{coverage:{monthsCompared:1,monthsOmitted:1}}})}/>);
+  expect(screen.getByText('Exceso vs SPY').parentElement).toHaveTextContent('Sin dato');
+  expect(screen.queryByText('+4,00 %')).not.toBeInTheDocument();
+ });
  it('does not fabricate absent metrics or period in an older payload',()=>{
   render(<StrategyFactsheet {...props} backtest={fixture({spy:null,sharpe:null,maxDD:null,turnover:null,tablaMensual:[]})}/>);
   expect(screen.getAllByText('Sin dato').length).toBeGreaterThanOrEqual(5);
