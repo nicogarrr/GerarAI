@@ -1,4 +1,5 @@
 """MCP de solo lectura: flag, auth fail-closed y escritura rechazada."""
+from collections import deque
 from datetime import date
 from types import SimpleNamespace
 
@@ -407,3 +408,30 @@ def test_limite_ignora_xff_falsificada_de_peer_fuera_de_allowlist(db, monkeypatc
     with pytest.raises(HTTPException) as blocked:
         asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.77")))
     assert blocked.value.status_code == 429
+
+
+def test_rate_limit_rejects_new_key_when_all_slots_are_live(monkeypatch):
+    now = 120.0
+    capacity = 8192
+    hits = {f"bucket-{i}": deque([now]) for i in range(capacity)}
+    monkeypatch.setattr(routes, "_rate_hits", hits)
+    monkeypatch.setattr(routes.time, "monotonic", lambda: now)
+    with pytest.raises(HTTPException) as rejected:
+        routes._enforce_rate_limit("new-key", 3)
+    assert rejected.value.status_code == 429
+    assert rejected.value.headers == {"Retry-After": "60"}
+    assert len(hits) == capacity and "new-key" not in hits
+    routes._enforce_rate_limit("bucket-0", 3)
+    assert list(hits["bucket-0"]) == [now, now]
+
+
+def test_rate_limit_reuses_an_expired_slot_without_growing_the_map(monkeypatch):
+    now = 120.0
+    capacity = 8192
+    hits = {f"bucket-{i}": deque([now]) for i in range(capacity)}
+    hits["bucket-0"] = deque([now - 60])
+    monkeypatch.setattr(routes, "_rate_hits", hits)
+    monkeypatch.setattr(routes.time, "monotonic", lambda: now)
+    routes._enforce_rate_limit("replacement", 3)
+    assert len(hits) == capacity and "bucket-0" not in hits
+    assert list(hits["replacement"]) == [now]
