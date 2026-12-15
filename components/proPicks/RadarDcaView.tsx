@@ -10,6 +10,7 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { dcaPrice } from '@/lib/dca/format';
 import { dcaEngineText } from '@/lib/dca/engine-text';
+import { etiquetaSector, hasSectorIndustry } from '@/lib/labels';
 import {
     getRadarDcaOpportunities,
     type RadarDcaOpportunity,
@@ -172,7 +173,9 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                             <span className="font-semibold text-gray-100 underline-offset-4 hover:underline">{item.ticker}</span>
                             {item.name && <span className="text-sm text-gray-400">{item.name}</span>}
                         </Link>
-                        {item.sector && <div className="text-xs text-gray-500">{item.sector}</div>}
+                        {hasSectorIndustry(item.sector, null) && item.sector && (
+                            <div className="text-xs text-gray-500">{etiquetaSector(item.sector, locale === 'en' ? 'en' : 'es')}</div>
+                        )}
                     </div>
                     <LevelBadge item={item} />
                 </div>
@@ -221,6 +224,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
 
 export default function RadarDcaView() {
     const t = useT();
+    const locale = useLocale();
     const { formatMarketDate } = useFormat();
     const search = useSearchParams();
     const [filters, setFilters] = useState(() => readFilters(search));
@@ -348,7 +352,7 @@ export default function RadarDcaView() {
                 >
                     <option value="">{t('propicks.radarDca.allSectors')}</option>
                     {sectorOptions.map((s) => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{etiquetaSector(s, locale === 'en' ? 'en' : 'es')}</option>
                     ))}
                 </select>
                 )}
@@ -386,6 +390,7 @@ export default function RadarDcaView() {
                         universe: result.coverage.universe,
                         invalid: result.coverage.invalid,
                         stale: result.coverage.stale,
+                        penny: result.coverage.penny ?? result.excluded?.penny ?? 0,
                     })}
                     {/* Hueco fechado: si hay antiguas, de cuándo es la
                         última señal evaluada, no solo cuántas caducaron. */}
@@ -399,10 +404,10 @@ export default function RadarDcaView() {
                 </p>
             )}
 
-            {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0) && (
+            {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0 || (result.excluded.penny ?? 0) > 0) && (
                 <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
                     <span>
-                        {result.excluded.quality == null
+                        {result.excluded.quality == null || result.excluded.quality_fallback
                             // Filtro de calidad apagado: no se aplicó, así que
                             // no hay un «0 por calidad» que contar.
                             ? t('propicks.radarDca.excludedImplausibleOnly', {
@@ -412,6 +417,9 @@ export default function RadarDcaView() {
                                 quality: result.excluded.quality,
                                 implausible: result.excluded.implausible,
                             })}
+                        {(result.excluded.penny ?? 0) > 0 && (
+                            <> {t('propicks.radarDca.excludedPenny', { penny: result.excluded.penny ?? 0 })}</>
+                        )}
                     </span>
                     <InfoTip label={t('propicks.radarDca.excludedLabel')}>
                         <p>{t('propicks.radarDca.excludedHelp')}</p>
