@@ -442,7 +442,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               <p className="pb-1 text-sm leading-6 text-gray-400">{t('screener.expertText')}</p>
             </details>
             {screenerStaleAsOf ? (
-              <p className="mt-1 text-sm font-medium text-amber-300" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
+              <p className="mt-1 text-sm font-medium text-gray-400" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
             ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
@@ -491,7 +491,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             ) : (
               <>
               {freshness.mixed && oldestPriceDate && latestPriceDate ? (
-                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
+                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
                   {t('screener.mixedSessions', {
                     fresh: freshness.fresh,
                     total: freshness.total,
@@ -501,7 +501,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {freshness.undated > 0 ? ` ${t('screener.undatedRows', { count: freshness.undated })}` : ''}
                 </p>
               ) : freshness.undated > 0 ? (
-                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
+                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
                   {t('screener.undatedRows', { count: freshness.undated })}
                 </p>
               ) : null}
@@ -574,7 +574,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
                             {r.evidence.date && r.evidence.date !== tablePriceDate ? (
-                              <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
+                              <div className="text-sm font-medium text-gray-400">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
                             ) : !r.evidence.date ? (
                               <div className="text-sm text-gray-400">{quoteObserved(r.evidence.timestamp, r.priceTimestampKind, locale)}</div>
                             ) : null}
