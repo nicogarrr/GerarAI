@@ -109,6 +109,8 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/plan/PlanCachedView.tsx': 'useState/useEffect + useT: vista cacheada del plan.',
   'components/portfolio/PortfolioMoves.tsx': 'useT/useFormat: movimientos de cartera con formato e idioma del cliente.',
   'components/portfolio/TwrRebuildSection.tsx': 'useState + onClick: reconstruye el TWR bajo demanda.',
+  'components/research/RecommendationsCacheWriter.tsx': 'useEffect: escribe la cache del ranking de Recomendaciones en el cliente tras hidratar.',
+  'components/research/RecommendationsCachedView.tsx': 'useState/useEffect + useT/useFormat: vista cacheada del ranking de Recomendaciones.',
   'components/research/ChartLoadRecovery.tsx': 'onClick + useT: boton de recarga cuando el grafico no carga (directiva anadida 2026-12-12, faltaba).',
   'components/research/CompanyNavigationTabs.tsx': 'useState/useEffect/useRef + window: pestanas de la ficha con scroll horizontal.',
   'components/research/sections/ResearchRetryButton.tsx': 'useRouter/useTransition + onClick: reintenta la seccion de la ficha.',
