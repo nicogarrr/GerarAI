@@ -34,6 +34,21 @@ export function ResumenIA({ slot, pausaInicial = null }: {
         }
     }
 
+    // IA degradada/en pausa conocida al cargar: una línea honesta, no una
+    // tarjeta entera invitando a generar lo que no puede generar. El
+    // resumen de datos de arriba sigue siendo el contenido útil.
+    if (pausaInicial && resultado?.estado === 'en_pausa') {
+        return (
+            <p role="status" className="mt-4 text-sm text-gray-400">
+                {t('markets.resumenes.iaTitulo')}: {t('markets.resumenes.iaEnPausa')}
+                {resultado.resetsAt ? (
+                    <> {t('markets.resumenes.iaVuelve', {
+                        date: fmt.formatUserDate(resultado.resetsAt, { day: 'numeric', month: 'long' }),
+                    })}</>
+                ) : null}
+            </p>
+        );
+    }
     return (
         <section aria-label={t('markets.resumenes.iaTitulo')} className="mt-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
             <h2 className="text-sm font-semibold text-gray-200">{t('markets.resumenes.iaTitulo')}</h2>
