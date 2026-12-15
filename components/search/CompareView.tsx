@@ -25,6 +25,12 @@ import {
     type SavedStock,
 } from "@/lib/search/saved-stocks";
 
+type Piotroski = ValuationSummary['health']['piotroski'];
+
+function isPartialPiotroski(p: Piotroski): boolean {
+    return p.score == null || p.partial === true || p.evaluated !== 9;
+}
+
 type SourceResult<T> = { key: string; status: 'ready'; data: T } | { key: string; status: 'failed' };
 
 async function loadValuations(symbols: string[]): Promise<Record<string, ValuationSummary>> {
@@ -195,12 +201,15 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 );
             }
             case "health": {
-                const p = summary?.health.piotroski;
+                const p = summary?.health?.piotroski;
                 if (!p) return noData;
                 // Mismo formato X/9 que la ficha: sin nota no se pinta el recuento
                 // de evaluados como si fuera la nota, y con nota parcial se
                 // declara cuántos criterios se evaluaron.
-                return p.score == null ? `— (${p.evaluated}/9)` : p.partial ? `${p.score}/9 · ${p.evaluated}/9` : `${p.score}/9`;
+                if (p.score == null) return t("researchShared.valuationSummary.piotroskiPartial", { count: p.evaluated });
+                return isPartialPiotroski(p)
+                    ? t("researchShared.valuationSummary.piotroskiPartialScore", { score: p.score, count: p.evaluated })
+                    : `${p.score}/9`;
             }
             case "reverseDcf": {
                 const r = summary?.reverse_dcf;
@@ -226,20 +235,30 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                 const fair = summary?.fair_value ?? null;
                 return fair ? safetyMargin(quote?.price ?? null, quote?.currency ?? null, fair) : null;
             }
-            case "health":
-                return summary?.health.piotroski.score ?? null;
-            case "reverseDcf":
-                return summary?.reverse_dcf.status === "ok"
-                    ? summary.reverse_dcf.required_revenue_growth
-                    : null;
+            case "health": {
+                const p = summary?.health?.piotroski;
+                // Los puntos sin evaluar no son puntos perdidos. Una nota
+                // parcial se puede leer, pero no compite con notas de 9/9.
+                return p && !isPartialPiotroski(p) ? p.score : null;
+            }
+            case "reverseDcf": {
+                const r = summary?.reverse_dcf;
+                return r?.status === "ok" ? r.required_revenue_growth : null;
+            }
             default:
                 return null;
         }
     };
+    // Con una nota parcial visible, «Mejor» junto a una nota completa
+    // inferior seguiría pareciendo una contradicción. No se etiqueta la fila.
+    const hasVisiblePartialHealth = stocks.some(({ symbol }) => {
+        const p = summaries.data?.[symbol]?.health?.piotroski;
+        return p != null && isPartialPiotroski(p);
+    });
     const bestDirection: Record<string, "higher" | "lower"> = {
         change: "higher",
         margin: "higher",
-        health: "higher",
+        ...(hasVisiblePartialHealth ? {} : { health: "higher" as const }),
         reverseDcf: "lower",
     };
 
