@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import LaboratorioP13 from '@/components/portfolio/LaboratorioP13';
+import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
 import BackendOffline from '@/components/system/BackendOffline';
 import { Button } from '@/components/ui/button';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
@@ -161,9 +162,14 @@ export default async function LaboratorioPage(
                     </Link>
                 </Button>
                 <h1 className="text-3xl font-bold text-gray-100">{ti('portfolio.laboratorio.title')}</h1>
-                <p className="mt-2 max-w-3xl text-sm text-gray-400">
-                    {ti('portfolio.laboratorio.intro')}
-                </p>
+                <div className="mt-3 flex flex-wrap items-start gap-3">
+                    <div className="max-w-3xl flex-1">
+                        <PlainSummary nextStep={ti('portfolio.laboratorio.plainNext')}>
+                            {ti('portfolio.laboratorio.intro')}
+                        </PlainSummary>
+                    </div>
+                    <ExperienceLevelLink />
+                </div>
             </header>
             <LaboratorioP13
                 baseCurrency={summary.baseCurrency}
