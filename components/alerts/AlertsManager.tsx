@@ -1589,7 +1589,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             <h4 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-gray-200">
                               {group.ticker ?? ti('alerts.triggered.groupGeneral')}
-                              {group.ticker ? <span className="font-normal text-gray-400"> · {ti(`alerts.triggered.groupFamily.${['news', 'insider', 'filing', 'price'].includes(group.alertType) ? group.alertType : 'other'}`)}</span> : null}{' '}
+                              {group.ticker ? <span className="font-normal text-gray-400"> · {ti(group.alertType === 'news' ? 'alerts.triggered.groupFamily.news' : group.alertType === 'insider' ? 'alerts.triggered.groupFamily.insider' : group.alertType === 'filing' ? 'alerts.triggered.groupFamily.filing' : group.alertType === 'price' ? 'alerts.triggered.groupFamily.price' : 'alerts.triggered.groupFamily.other')}</span> : null}{' '}
                               <span className="font-normal text-gray-400">
                                 {([
                                     ['critical', 'alerts.triggered.groupSeverityCritical'],
