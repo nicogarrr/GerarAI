@@ -1,14 +1,20 @@
-"""PR 11: el job horario del escaner cripto obedece el flag (apagado por defecto)."""
+"""PR 11: el job horario del escaner cripto obedece el flag (encendido por defecto, solo tenant personal)."""
 from __future__ import annotations
 
 from app.core.config import get_settings
 from app.workers.scheduler import cripto_escaner_job
 
 
-def test_job_apagado_por_defecto_no_sondea():
+def test_job_encendido_por_defecto_solo_tenant_personal(monkeypatch):
+    monkeypatch.delenv("CRIPTO_ESCANER_ACTIVO", raising=False)
     get_settings.cache_clear()
-    assert get_settings().cripto_escaner_activo is False
+    assert get_settings().cripto_escaner_activo is True
+    # El mercado sigue cerrado a todos: solo el tenant personal.
+    assert get_settings().cripto_market_open_to_all is False
+    monkeypatch.setenv("CRIPTO_ESCANER_ACTIVO", "false")
+    get_settings.cache_clear()
     assert cripto_escaner_job() == {"skipped": "flag_off"}
+    get_settings.cache_clear()
 
 
 def test_job_encendido_encola_en_worker_alerts(monkeypatch):
