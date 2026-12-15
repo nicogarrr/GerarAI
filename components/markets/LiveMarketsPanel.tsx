@@ -104,8 +104,10 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                     <div className="text-xs text-gray-500">{spec.symbol}</div>
                 </td>
                 <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>
-                    <span aria-hidden="true">{na}</span>
-                    <span className="sr-only">{t('markets.live.noQuote')}</span>
+                    {/* N/D con motivo visible, no solo para lector de
+                        pantalla: sin cotización del proveedor. */}
+                    <span>{na}</span>
+                    <span className="block text-xs">{t('markets.live.noQuote')}</span>
                 </td>
             </tr>
         );
