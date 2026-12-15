@@ -30,6 +30,19 @@ export type ShareholderIrrResponse = {
   sensitivity?: { years: number; growths: number[]; multiples: number[]; irr: (number | null)[][] };
   warnings?: string[];
   method?: { chosen?: string; kind_reason?: string };
+  /** Divisa/base del motor (starting_point del backend): sin misma divisa
+   * que el canónico no se reconcilia ninguna cifra entre motores. */
+  starting_point?: { currency?: string | null } | null;
+  /** Reconciliación interna del backend (scenario_model.build_reconciliation):
+   * el ponderado cuadra con Σ p·valor de SUS escenarios. Viaja en la
+   * respuesta desde H5 pero el tipo la descartaba y el panel no la pintaba. */
+  reconciliation?: {
+    engine?: string;
+    official_key?: string;
+    official_fair_value?: number | null;
+    base_value?: number | null;
+    expected_note?: string | null;
+  } | null;
 };
 
 export const IRR_SCENARIOS: IrrScenario[] = ['bear', 'base', 'bull'];
