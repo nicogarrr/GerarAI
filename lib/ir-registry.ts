@@ -207,6 +207,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'webcast', url: 'https://ir.tesla.com/webcast-2026-10-21', source: 'https://ir.tesla.com/' },
                 ],
             },
+            {
+                // Verificado el 2026-12-15: deck oficial abierto (portada "Q2 2026 Update") y
+                // pagina oficial del evento fechada (titulo "Tesla, Inc. Q2 2026 Financial
+                // Results and Q&A Webcast"), que confirma la fecha 2026-07-22. Esa pagina ES la
+                // pagina oficial del evento y se enlaza como tal. Sin chip de webcast: la
+                // reproduccion del video embebido no se ha podido certificar de forma independiente.
+                date: '2026-07-22',
+                period: 'T2 2026',
+                url: 'https://ir.tesla.com/webcast-2026-07-22',
+                assets: [
+                    { kind: 'presentacion', url: 'https://assets-ir.tesla.com/tesla-contents/IR/TSLA-Q2-2026-Update.pdf', source: 'https://ir.tesla.com/' },
+                ],
+            },
         ],
         // Pagina de webcast del T3 reverificada el 2026-12-10 por contenido renderizado
         // (curl recibe 403): titulo "Tesla, Inc. Q3 2026 Financial Results and Q&A Webcast".
@@ -491,6 +504,17 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'presentacion', url: 'https://investors.rocketlabcorp.com/static-files/211ee3e7-2c43-4f30-bca9-f7b8969a8ff3', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' },
                 ],
                 call: { date: '2026-11-09', time: '17:00', tz: 'America/New_York', quote: 'Third Quarter 2026 Financial Results Update and Conference Call November 9, 2026 5:00 PM EST', source: 'https://investors.rocketlabcorp.com/events/event-details/third-quarter-2026-financial-results-update-and-conference-call' } },
+            {
+                // Verificado el 2026-12-15 en la pagina oficial del evento: fecha "August 10, 2026"
+                // y "SUPPORTING MATERIALS: Presentation PDF" (portada "Q2 2026 INVESTOR UPDATE").
+                // El webcast (media-server, replay de ventana limitada ya pasada) no se enlaza.
+                date: '2026-08-10',
+                period: 'T2 2026',
+                url: 'https://investors.rocketlabcorp.com/events/event-details/second-quarter-2026-financial-results-update-and-conference-call',
+                assets: [
+                    { kind: 'presentacion', url: 'https://investors.rocketlabcorp.com/static-files/3dde8e68-7ce6-4685-8c0b-17afc94dbb86', source: 'https://investors.rocketlabcorp.com/events/event-details/second-quarter-2026-financial-results-update-and-conference-call' },
+                ],
+            },
         ],
         verifiedOn: '2026-12-10',
     },
@@ -526,6 +550,19 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     { kind: 'presentacion', url: 'https://s201.q4cdn.com/141608511/files/doc_financials/2027/Q327/NVDA-F3Q27-Quarterly-Presentation.pdf', source: 'https://investor.nvidia.com/financial-info/quarterly-results/default.aspx' },
                     { kind: 'webcast', url: 'https://events.q4inc.com/attendee/902213296', source: 'https://investor.nvidia.com/events-and-presentations/events-and-presentations/event-details/2026/NVIDIA-3rd-Quarter-FY27-Financial-Results/default.aspx' },
                     { kind: 'transcripcion', url: 'https://s201.q4cdn.com/141608511/files/content_files/NVDA-3Q27-Earnings-Transcript.pdf', source: 'https://investor.nvidia.com/financial-info/quarterly-results/' },
+                ],
+            },
+            {
+                // Verificado el 2026-12-15: evento en el listado oficial y transcripcion abierta
+                // ("Corrected Transcript 26-Aug-2026, Q2 2027 Earnings Call", FactSet). La pagina de
+                // resultados trimestrales no publica deck del T2 (solo comentario del CFO, otro tipo)
+                // y el webcast q4inc del 2026-08-26 ya no tiene evidencia de reproduccion vigente:
+                // solo se enlaza la transcripcion oficial.
+                date: '2026-08-26',
+                period: 'T2 fiscal 2027',
+                url: 'https://investor.nvidia.com/events-and-presentations/events-and-presentations/event-details/2026/NVIDIA-2nd-Quarter-FY27-Financial-Results/default.aspx',
+                assets: [
+                    { kind: 'transcripcion', url: 'https://s201.q4cdn.com/141608511/files/content_files/TRANSCRIPT_-NVIDIA-Corp-NVDA-US-Q2-2027-Earnings-Call-26-August-2026-5_00-PM-ET.pdf', source: 'https://investor.nvidia.com/financial-info/quarterly-results/default.aspx' },
                 ],
             },
         ],
@@ -928,6 +965,18 @@ export const IR_REGISTRY: Record<string, IrEntry> = {
                     // at 9.00am (UK time) today. [...] Register at: https://brrmedia.news/WOSG_H1_FY27".
                     // Sin frase de replay; la llamada (9:00 UK) no entra en `call`: la higiene solo admite citas ET/CT.
                     { kind: 'webcast', url: 'https://brrmedia.news/WOSG_H1_FY27', source: 'https://www.thewosgroupplc.com/media/dkdjnsup/wosg-h1-fy27.pdf' },
+                ],
+            },
+            {
+                // Results centre oficial (leido el 2026-12-15): resultados del ejercicio FY26
+                // (53 semanas hasta el 3 may 2026), statement fechado el 14 jul 2026. Presentacion
+                // y transcripcion verificadas por contenido (portada y "FY26 Results, 14th July 2026").
+                date: '2026-07-14',
+                period: 'F2026',
+                url: 'https://www.thewosgroupplc.com/media/spwhxg4u/wosg-fy26-results-statement-final.pdf',
+                assets: [
+                    { kind: 'presentacion', url: 'https://www.thewosgroupplc.com/media/k0hmplfu/wosg-fy26-results-final.pdf', source: 'https://www.thewosgroupplc.com/investors/results-centre/' },
+                    { kind: 'transcripcion', url: 'https://www.thewosgroupplc.com/media/g2pn4fbb/wosg-fy26-results-transcript.pdf', source: 'https://www.thewosgroupplc.com/investors/results-centre/' },
                 ],
             },
         ],
