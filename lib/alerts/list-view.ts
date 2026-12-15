@@ -1,7 +1,34 @@
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 
-/** Filtro de la lista de reglas: todas, disparadas, sin disparar nunca, silenciadas o un tipo. */
-export type AlertListFilter = 'all' | 'fired' | 'never_fired' | 'snoozed' | AlertType | 'thesis_invalidation';
+/** Filtro de la lista de reglas: todas, por origen, disparadas, sin disparar nunca, silenciadas o un tipo. */
+export type AlertListFilter = 'all' | 'mine' | 'automatic' | 'fired' | 'never_fired' | 'snoozed' | AlertType | 'thesis_invalidation';
+
+/**
+ * Origen de una regla según metadata.source del motor. Con cientos de
+ * reglas (741 en vivo) la mayoría no las creó el usuario: son de tesis
+ * u otro productor automático, y sin clasificarlas la lista era ruido
+ * indistinguible de las propias. «unknown» = heredada sin origen
+ * guardado: no se afirma ni tuya ni automática.
+ */
+export type AlertOrigin = 'mine' | 'automatic' | 'unknown';
+
+export function alertOrigin(alert: Alert): AlertOrigin {
+    const source = alert.source?.trim().toLowerCase();
+    if (source === 'user') return 'mine';
+    if (source) return 'automatic';
+    // La invalidación de tesis la sincroniza el motor aunque una fila
+    // heredada no traiga source: nunca la tecleó el usuario.
+    if (alert.ruleType === 'thesis_invalidation') return 'automatic';
+    return 'unknown';
+}
+
+/** Conteo por origen de TODAS las reglas (sin filtrar): explica de un
+ *  vistazo cuántas de las 741 son propias y cuántas automáticas. */
+export function alertOriginCounts(alerts: Alert[]): Record<AlertOrigin, number> {
+    const counts: Record<AlertOrigin, number> = { mine: 0, automatic: 0, unknown: 0 };
+    for (const alert of alerts) counts[alertOrigin(alert)] += 1;
+    return counts;
+}
 
 /** Una regla con el número de copias idénticas plegadas en ella (0 = única). */
 export type DedupedAlert = { alert: Alert; duplicates: number };
@@ -60,15 +87,20 @@ function firedAt(alert: Alert): number {
  * silenciadas disparadas (la más reciente arriba), luego las no
  * silenciadas sin disparar, y las silenciadas al final aunque hayan
  * disparado hace poco — están pausadas por decisión del usuario y no
- * deben encabezar la lista de trabajo. Dentro de cada banda se conserva
- * el orden recibido.
+ * deben encabezar la lista de trabajo. Entre las nunca disparadas las
+ * propias van antes que las automáticas genéricas (cientos de reglas
+ * de tesis/productores enterraban las que el usuario creó a mano);
+ * una automática ya disparada sigue arriba por recencia. Dentro de
+ * cada banda se conserva el orden recibido.
  */
 export function sortFiredFirst(
     alerts: Alert[],
     isSnoozed: (alert: Alert) => boolean = () => false,
 ): Alert[] {
+    const originRank = (alert: Alert): number =>
+        isFiredAlert(alert) ? 0 : { mine: 0, unknown: 1, automatic: 2 }[alertOrigin(alert)];
     const band = (alert: Alert): number =>
-        (isSnoozed(alert) ? 2 : 0) + (isFiredAlert(alert) ? 0 : 1);
+        (isSnoozed(alert) ? 6 : 0) + (isFiredAlert(alert) ? 0 : 3) + originRank(alert);
     return alerts
         .map((alert, index) => ({ alert, index }))
         .sort((a, b) => {
@@ -96,6 +128,7 @@ export function filterAlerts(
     return alerts.filter((alert) => {
         if (needle && !normalizeSymbol(alert.symbol).includes(needle)) return false;
         if (filter === 'all') return true;
+        if (filter === 'mine' || filter === 'automatic') return alertOrigin(alert) === filter;
         if (filter === 'fired') return isFiredAlert(alert);
         if (filter === 'never_fired') return !isFiredAlert(alert);
         if (filter === 'snoozed') return isSnoozed(alert);

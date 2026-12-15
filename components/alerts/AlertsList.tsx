@@ -8,6 +8,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 import { DEFAULT_PAGE_SIZE, paginateItems } from '@/lib/ux/pagination';
 import {
+    alertOriginCounts,
     filterAlerts,
     groupAlertEntries,
     groupRuleCount,
@@ -307,6 +308,7 @@ export function AlertsList(props: Props) {
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
 
     const types = useMemo(() => presentAlertTypes(alerts), [alerts]);
+    const origins = useMemo(() => alertOriginCounts(alerts), [alerts]);
     /**
      * Cabecera y pie comparten la misma base: `visible` son las reglas tras
      * filtro/búsqueda y `entries` esas mismas reglas agrupadas por valor
@@ -400,6 +402,12 @@ export function AlertsList(props: Props) {
             : '';
     const total = visibleCount === 1 ? ti('alerts.view.totalOne') : `${ti('alerts.view.total', { total: visibleCount })}${groupsSuffix}`;
     const fired = firedCount === 1 ? ti('alerts.view.firedOne') : ti('alerts.view.fired', { fired: firedCount });
+    // Desglose por origen solo cuando clasifica: con 741 reglas, «741
+    // reglas · X disparadas» no decía que casi ninguna era del usuario.
+    // Sin origen conocido en ninguna (heredadas) no se afirma nada.
+    const originSummary = origins.mine + origins.automatic > 0 && alerts.length > 1
+        ? ` · ${ti('alerts.view.originSummary', { mine: origins.mine, automatic: origins.automatic })}`
+        : '';
     const chip = (value: AlertListFilter, text: string) => (
         <button
             key={value}
@@ -416,11 +424,13 @@ export function AlertsList(props: Props) {
         <div className="space-y-3">
             <p className="flex flex-wrap items-baseline gap-x-1 text-sm tabular-nums text-gray-300" data-testid="alerts-summary">
                 <strong className="text-base font-semibold text-gray-100">{total}</strong>
-                {' · '}{fired}
+                {' · '}{fired}{originSummary}
             </p>
             {props.channelsNotice}
             <div role="group" aria-label={ti('alerts.view.filterAria')} className="flex flex-wrap gap-2">
                 {chip('all', ti('alerts.view.filterAll'))}
+                {origins.mine > 0 ? chip('mine', ti('alerts.view.filterMine')) : null}
+                {origins.automatic > 0 ? chip('automatic', ti('alerts.view.filterAutomatic')) : null}
                 {chip('fired', ti('alerts.view.filterFired'))}
                 {chip('never_fired', ti('alerts.view.filterNeverFired'))}
                 {chip('snoozed', ti('alerts.view.filterSnoozed'))}

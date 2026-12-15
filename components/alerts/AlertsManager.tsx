@@ -17,7 +17,7 @@ import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
 import { ALERT_INBOX_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
-import { inactiveChannelReasons, summarizeAlertChannels } from '@/lib/alerts/channel-status';
+import { inactiveChannelReasons, rulesChannelScope, summarizeAlertChannels } from '@/lib/alerts/channel-status';
 import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
@@ -822,7 +822,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         };
     };
 
-    const listChannelSummary = channelsData !== null && telegram !== null
+    // El aviso se calcula sobre las reglas que hay: antes siempre como
+    // precio, y con solo noticias/resultados mandaba a activar canales
+    // que por diseño nunca entregarían esas reglas.
+    const channelScope = rulesChannelScope(alerts);
+    const listChannelSummary = channelsData !== null && telegram !== null && channelScope === 'external'
         ? summarizeAlertChannels(telegram, channelsData, 'price_above')
         : null;
     const createChannelSummary = summarizeAlertChannels(telegram, channelsData, formData.type);
@@ -1243,7 +1247,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     // ellos (ahí se leen las críticas y ahí importa saber que ningún canal
     // externo avisa); si no, junto a la lista de reglas. Nunca en los dos.
     const inactiveReasons = listChannelSummary ? inactiveChannelReasons(listChannelSummary) : [];
-    const channelsNotice = showingCache ? null : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
+    const channelsNotice = showingCache ? null : channelScope === 'app_only' ? (
+            <p className="flex flex-wrap items-center gap-x-3 border-b border-gray-700/50 pb-2 text-sm text-gray-300" role="status" data-testid="alerts-channels-once">
+                <span>{ti('alerts.channels.appOnlyRules')}</span>
+            </p>
+        ) : listChannelSummary && listChannelSummary.allKnown && !listChannelSummary.hasActiveOutbound ? (
             <p className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-700/50 pb-2 text-sm text-gray-200" role="alert" data-testid="alerts-channels-once">
                 <span>{ti(listChannelSummary.allServerOff ? 'alerts.form.noChannelServer' : 'alerts.form.noChannel')}</span>
                 {/* Motivo exacto + paso existente por canal, en el aviso
@@ -1278,7 +1286,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                     {ti('alerts.form.goToChannels')}
                 </Link>
             </p>
-        ) : channelsChecked ? (
+        ) : channelsChecked && channelScope === 'external' ? (
             // Sin dato completo no se afirma «solo en la app» (antes esta
             // rama lo pintaba durante la carga y con canales sin comprobar,
             // con dos enlaces y la etiqueta interna de Telegram): una sola

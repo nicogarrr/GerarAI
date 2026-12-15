@@ -122,6 +122,7 @@
   },
   "channels": {
     "label": "Canales",
+    "appOnlyRules": "Tus reglas actuales solo avisan en la app: las de noticias y resultados no tienen canal externo.",
     "emailPush": "correo y push: estado en Canales de entrega",
     "telegramConfigured": "Telegram configurado en el servidor",
     "telegramMissing": "Telegram sin configurar"
@@ -396,6 +397,9 @@
     "filterThesis": "Invalidación de tesis",
     "duplicateCount": "×{count} idénticas",
     "filterNeverFired": "Sin disparar nunca",
+    "filterMine": "Creadas por ti",
+    "filterAutomatic": "Automáticas",
+    "originSummary": "{mine} tuyas · {automatic} automáticas",
     "selectRowAria": "Seleccionar alerta: {label}",
     "selectGroupAria": "Seleccionar las {count} alertas de {symbol}",
     "selectPage": "Seleccionar esta página",

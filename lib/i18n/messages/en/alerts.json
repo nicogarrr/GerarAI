@@ -122,6 +122,7 @@
   },
   "channels": {
     "label": "Channels",
+    "appOnlyRules": "Your current rules only notify in the app: news and earnings rules have no external channel.",
     "emailPush": "email and push: status in Delivery channels",
     "telegramConfigured": "Telegram configured on the server",
     "telegramMissing": "Telegram not configured"
@@ -396,6 +397,9 @@
     "filterThesis": "Thesis invalidation",
     "duplicateCount": "×{count} identical",
     "filterNeverFired": "Never triggered",
+    "filterMine": "Created by you",
+    "filterAutomatic": "Automatic",
+    "originSummary": "{mine} yours · {automatic} automatic",
     "selectRowAria": "Select alert: {label}",
     "selectGroupAria": "Select the {count} alerts for {symbol}",
     "selectPage": "Select this page",
