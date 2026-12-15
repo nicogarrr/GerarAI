@@ -1,6 +1,12 @@
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
   adoptCommunityThesis,
+  commentCommunityThesis,
+  deleteCommunityThesisComment,
+  forkCommunityThesis,
+  getCommunityNotifications,
+  getCommunityThesisComments,
+  toggleCommunityThesisLike,
   checkCommunityThesisCorrections,
   checkoutCommunityThesis,
   getCommunityTheses,
@@ -23,7 +29,15 @@ const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg borde
  * citadas al sincronizar.
  */
 export async function CommunityTheses() {
-  const [t, theses] = await Promise.all([getT(), getCommunityTheses()]);
+  const [t, theses, notifications] = await Promise.all([
+    getT(), getCommunityTheses(), getCommunityNotifications(),
+  ]);
+  const commentsByThesis = new Map<number, Awaited<ReturnType<typeof getCommunityThesisComments>>>();
+  if (theses) {
+    await Promise.all(theses.map(async (thesis) => {
+      commentsByThesis.set(thesis.id, await getCommunityThesisComments(thesis.id));
+    }));
+  }
   const price = (thesis: CommunityThesis) =>
     thesis.price_cents != null
       ? `${(thesis.price_cents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 })} €`
@@ -35,6 +49,29 @@ export async function CommunityTheses() {
         {t('research.communityTheses.title')}
       </h2>
       <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.description')}</p>
+
+      {notifications && notifications.items.length > 0 ? (
+        <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
+          <h3 className="text-sm font-semibold text-gray-100">
+            {t('research.communityTheses.notificationsTitle')}
+          </h3>
+          <ul className="mt-2 grid gap-1 text-sm text-gray-300">
+            {notifications.items.slice(0, 10).map((item, index) => (
+              <li key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
+                {item.kind === 'comment'
+                  ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
+                  : item.kind === 'fork'
+                    ? t('research.communityTheses.notificationFork', { actor: item.actor ?? '', title: item.publication_title })
+                    : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
+                {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-gray-400">
+            {t('research.communityTheses.notificationsChannels')}
+          </p>
+        </div>
+      ) : null}
 
       <MutationForm
         action={uploadCommunityThesis}
@@ -110,6 +147,18 @@ export async function CommunityTheses() {
                 </span>
               </div>
               {thesis.summary ? <p className="mt-1 text-sm text-gray-400">{thesis.summary}</p> : null}
+              {thesis.forked_from_author ? (
+                <p className="mt-1 text-sm text-gray-400">
+                  {t('research.communityTheses.forkedFrom', { author: thesis.forked_from_author })}
+                </p>
+              ) : null}
+              <p className="mt-1 text-sm text-gray-400">
+                {t('research.communityTheses.likes', { count: thesis.like_count ?? 0 })}
+                {' · '}
+                {t('research.communityTheses.commentsCount', { count: thesis.comment_count ?? 0 })}
+                {' · '}
+                {t('research.communityTheses.forks', { count: thesis.fork_count ?? 0 })}
+              </p>
               {thesis.visibility === 'paid' && !thesis.mine ? (
                 <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.paidPrepared')}</p>
               ) : null}
@@ -123,6 +172,16 @@ export async function CommunityTheses() {
               ) : null}
 
               <div className="mt-3 flex flex-wrap gap-2">
+                <MutationForm action={toggleCommunityThesisLike.bind(null, thesis.id)}>
+                  <button aria-pressed={thesis.my_like} className={thesis.my_like ? BUTTON : QUIET} type="submit">
+                    {thesis.my_like ? t('research.communityTheses.liked') : t('research.communityTheses.like')}
+                  </button>
+                </MutationForm>
+                {!thesis.mine && thesis.can_read_full ? (
+                  <MutationForm action={forkCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
+                    <button className={QUIET} type="submit">{t('research.communityTheses.fork')}</button>
+                  </MutationForm>
+                ) : null}
                 {!thesis.mine && !thesis.adopted && thesis.can_read_full ? (
                   <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
                     <button className={BUTTON} type="submit">{t('research.communityTheses.adopt')}</button>
@@ -145,6 +204,48 @@ export async function CommunityTheses() {
                 ) : null}
                 <MutationForm action={checkCommunityThesisCorrections.bind(null, thesis.id)}>
                   <button className={QUIET} type="submit">{t('research.communityTheses.checkCorrections')}</button>
+                </MutationForm>
+              </div>
+
+              <div className="mt-4 border-t border-gray-800 pt-3">
+                <h4 className="text-sm font-semibold text-gray-200">
+                  {t('research.communityTheses.comments')}
+                </h4>
+                {(commentsByThesis.get(thesis.id) ?? []).length > 0 ? (
+                  <ul className="mt-2 grid gap-2">
+                    {(commentsByThesis.get(thesis.id) ?? []).map((comment) => (
+                      <li className="flex flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
+                        <span className="font-medium text-teal-300">@{comment.author}</span>
+                        <span className="text-gray-300">{comment.body}</span>
+                        {comment.can_delete ? (
+                          <MutationForm action={deleteCommunityThesisComment.bind(null, thesis.id, comment.id)}>
+                            <button className="inline-flex min-h-11 items-center text-sm text-gray-400 hover:text-gray-100" type="submit">
+                              {t('research.communityTheses.deleteComment')}
+                            </button>
+                          </MutationForm>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                <MutationForm
+                  action={commentCommunityThesis.bind(null, thesis.id)}
+                  className="mt-2 flex flex-wrap gap-2"
+                  resetOnSuccess
+                  successMessage={t('research.communityTheses.commented')}
+                >
+                  <label className="sr-only" htmlFor={`community-comment-${thesis.id}`}>
+                    {t('research.communityTheses.comments')}
+                  </label>
+                  <input
+                    className="h-11 min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm"
+                    id={`community-comment-${thesis.id}`}
+                    maxLength={2000}
+                    name="body"
+                    placeholder={t('research.communityTheses.commentPlaceholder')}
+                    required
+                  />
+                  <button className={QUIET} type="submit">{t('research.communityTheses.comment')}</button>
                 </MutationForm>
               </div>
 

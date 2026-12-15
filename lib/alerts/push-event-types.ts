@@ -11,6 +11,7 @@ export const PUSH_EVENT_TYPES = [
     'earnings',
     'price_alert',
     'screen_new_matches',
+    'community_activity',
 ] as const;
 
 export type PushEventType = (typeof PUSH_EVENT_TYPES)[number];

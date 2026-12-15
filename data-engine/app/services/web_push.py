@@ -184,3 +184,40 @@ def send_to_user(db: Session, settings, alert: ResearchAlert) -> dict:
     if retry_after is not None:
         result["retry_after"] = retry_after
     return result
+
+
+def send_community_payload(db: Session, settings, *, tenant_id: int,
+                           user_id: str, title: str, body: str,
+                           url: str = "/comunidad") -> dict:
+    """Push de actividad de comunidad al autor, si el canal está activo.
+
+    El opt-in «community_activity» lo comprueba quien llama; aquí solo se
+    exige VAPID configurado y dispositivos del autor. Sin escrituras
+    cross-tenant: un dispositivo caducado no se borra desde la sesión de
+    otro miembro, lo limpia su propio flujo de alertas.
+    """
+    if not is_configured(settings):
+        return {"status": "not_configured", "error": "Web Push no configurado"}
+    devices = list(db.scalars(
+        select(PushSubscription).where(
+            PushSubscription.tenant_id == tenant_id,
+            PushSubscription.user_id == user_id,
+        ).order_by(PushSubscription.id)
+        .execution_options(include_all_tenants=True)).all())
+    if not devices:
+        return {"status": "skipped", "error": "Sin dispositivos"}
+    data = json.dumps(
+        {"title": title[:120], "body": " ".join(body.split())[:MAX_BODY_CHARS],
+         "url": url, "tag": "community-activity"},
+        ensure_ascii=False)
+    delivered = 0
+    for device in devices:
+        info = {"endpoint": device.endpoint,
+                "keys": {"p256dh": device.p256dh, "auth": device.auth_secret}}
+        try:
+            _send(info, data, settings)
+            delivered += 1
+        except Exception:  # noqa: BLE001 - best-effort, sin filtrar endpoint
+            continue
+    return {"status": "delivered" if delivered else "failed",
+            "error": None if delivered else "WebPushError"}

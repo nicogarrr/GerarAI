@@ -13,6 +13,9 @@
     "title": "Insider signals",
     "tabsLabel": "Insider or politicians",
     "tabInsider": "Insider",
+    "titlePlain": "Insider buying",
+    "tabsLabelPlain": "Insider buying or politicians",
+    "tabInsiderPlain": "Insider buying",
     "tabPoliticians": "Politicians",
     "excludedFutureRows": "Activity feed and company totals · Future-dated transactions excluded: at least {count}."
   },

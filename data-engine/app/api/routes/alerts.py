@@ -1880,6 +1880,7 @@ OutboundEventType = Literal[
     "earnings",
     "price_alert",
     "screen_new_matches",
+    "community_activity",
 ]
 
 

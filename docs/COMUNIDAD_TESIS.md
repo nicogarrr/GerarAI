@@ -23,6 +23,23 @@ Tipo Substack/GitHub dentro de Comunidad (`/comunidad`):
   viaja a las copias adoptadas como fragmento «Correcciones del Cerebro»
   para que el Cerebro no repita el error.
 
+- **Social sobre tesis subidas** (no solo generadas): comentarios de
+  miembros (con nombre público, borrado por quien comenta o por el autor),
+  me gusta (uno por persona, reversible) y **fork** tipo GitHub: copia
+  propia editable que nace privada, diverge de la original sin
+  sincronización y muestra su procedencia (`forked_from_*`). Adoptar sigue
+  siendo la vía que sigue las versiones del autor. De pago sin derecho:
+  se puede comentar el resumen, no hacer fork.
+- **Avisos al autor**: bandeja derivada en Comunidad (comentarios, me
+  gusta y forks sobre tus tesis, sin escrituras cross-tenant). El aviso
+  por correo o push solo sale si activas el tipo «Comentarios, me gusta y
+  forks» (`community_activity`) en ese canal y el canal está configurado;
+  sin opt-in no sale nada externo ni se usa el destino global de alertas.
+- **Perfil inversor**: decisión de privacidad vigente — solo para miembros
+  con sesión, `noindex`, y solo existe con opt-in explícito del titular.
+  No hay perfil SEO público por defecto.
+
 API: `/api/community-theses` (feed, upload, detalle, visibilidad, nueva
-versión, adopt/sync/unadopt, checkout preparado, corrections/check).
-Migración `0189_comunidad_tesis`.
+versión, adopt/sync/unadopt, checkout preparado, corrections/check,
+`{id}/comments`, `{id}/like`, `{id}/fork`, `notifications`).
+Migraciones `0189_comunidad_tesis` y `0192_comunidad_social`.
