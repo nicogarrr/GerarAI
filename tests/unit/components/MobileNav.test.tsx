@@ -15,8 +15,9 @@ afterEach(() => {
     window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
 });
 
+const navState = vi.hoisted(() => ({ pathname: '/inicio' }));
 vi.mock('next/navigation', () => ({
-    usePathname: () => '/inicio',
+    usePathname: () => navState.pathname,
     useSearchParams: () => new URLSearchParams(),
     useRouter: () => ({ push: vi.fn(), prefetch: vi.fn(), refresh: vi.fn() }),
 }));
@@ -42,6 +43,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+    navState.pathname = '/inicio';
     markBrainReady(false);
     window.sessionStorage.removeItem(OPEN_BRAIN_PENDING_KEY);
     vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -79,7 +81,7 @@ describe('MobileNav (dialog nativo)', () => {
         const hubHrefs = NAV_SECTIONS.flatMap((section) => section.items.map((item) => item.href));
         const visible = () => [...dialog.querySelectorAll('nav a[href]')]
             .map((link) => link.getAttribute('href'));
-        expect(visible()).toEqual([...hubHrefs, '/help']);
+        expect(visible()).toEqual(['/help', ...hubHrefs]);
         const seen = new Set<string | null>(visible());
         for (const hub of ['Cartera', 'Explorar', 'Mercados', 'Investigación', 'Estrategia', 'Comunidad']) {
             fireEvent.click(screen.getByRole('button', { name: `Desplegar ${hub}` }));
@@ -89,7 +91,7 @@ describe('MobileNav (dialog nativo)', () => {
         expect([...seen].sort()).toEqual(
             [...flattenNavItems(NAV_SECTIONS).map((item) => item.href), '/help'].sort(),
         );
-        for (const link of dialog.querySelectorAll('nav a[href]')) expect(link).toHaveClass('min-h-11');
+        for (const link of dialog.querySelectorAll('nav a[href]')) expect(link).toHaveClass('min-h-12');
     });
 
     it('no bloquea el scroll del body (ni al abrir ni al cerrar)', async () => {
@@ -199,6 +201,42 @@ describe('MobileNav (handoffs y breakpoints)', () => {
         render(<MobileNav />);
         await openDrawer();
         fireEvent.click(screen.getByRole('link', { name: 'Cartera' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('la X cierra aunque el evento nativo close nunca llegue (regresión: menú no cerraba)', async () => {
+        render(<MobileNav />);
+        await openDrawer();
+        const dialog = dialogEl();
+        // El navegador cierra el dialog pero el evento 'close' encolado
+        // se pierde en la navegación: el cierre debe ser síncrono.
+        const closeSpy = vi.spyOn(HTMLDialogElement.prototype, 'close')
+            .mockImplementation(function (this: HTMLDialogElement) { this.open = false; });
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Cerrar menú de navegación' }));
+            expect(dialog.open).toBe(false);
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Abrir menú de navegación' }))
+                .toHaveAttribute('aria-expanded', 'false');
+        } finally { closeSpy.mockRestore(); }
+    });
+
+    it('un enlace cierra aunque el evento nativo close nunca llegue', async () => {
+        render(<MobileNav />);
+        await openDrawer();
+        const closeSpy = vi.spyOn(HTMLDialogElement.prototype, 'close')
+            .mockImplementation(function (this: HTMLDialogElement) { this.open = false; });
+        try {
+            fireEvent.click(screen.getByRole('link', { name: 'Cartera' }));
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        } finally { closeSpy.mockRestore(); }
+    });
+
+    it('cambiar de ruta cierra el menú abierto', async () => {
+        const { rerender } = render(<MobileNav />);
+        await openDrawer();
+        navState.pathname = '/portfolio';
+        rerender(<MobileNav />);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
