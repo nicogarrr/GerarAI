@@ -113,6 +113,15 @@ async def portfolio(request: Request):
                         service.portfolio_payload(db, key.tenant_id))
 
 
+@public_router.get("/api/v1/propicks")
+async def propicks(
+    request: Request,
+    limit: int = Query(default=20, ge=1, le=100),
+):
+    return await _serve(request, "research:read", lambda db, key:
+                        service.propicks_payload(db, key.tenant_id, limit))
+
+
 @public_router.get("/api/v1/watchlist")
 async def watchlist(
     request: Request,
