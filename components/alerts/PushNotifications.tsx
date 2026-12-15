@@ -307,7 +307,7 @@ export default function PushNotifications({ refreshSignal = 0 }: { refreshSignal
                             </Button>
                         </div>
                     ) : !serverReady ? (
-                        <p className="text-xs text-gray-500">{ti('alerts.push.serverOff')}</p>
+                        <p className="text-sm text-gray-300">{ti('alerts.push.serverOff')}</p>
                     ) : null}
                 </>
             ) : (
