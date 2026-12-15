@@ -66,3 +66,45 @@ def test_add_alias_wire(monkeypatch) -> None:
     assert payload["price"] == 20.0
     assert payload["trade_date"] == "2026-10-30"
     assert payload["id"] > 0
+
+
+def test_manual_attempt_retries_once_and_identical_new_orders_remain_distinct(monkeypatch) -> None:
+    client, tenant, user = _client(monkeypatch)
+    other_client, other_tenant, _ = _client(monkeypatch)
+    ticker = f"RETRY{uuid4().hex[:4].upper()}"
+    with SessionLocal() as db:
+        db.add(Company(
+            ticker=ticker, name="Retry test co", exchange="TEST",
+            currency="EUR", company_type="stock", valuation_model="dcf",
+        ))
+        db.commit()
+    url = "/api/portfolio/transactions"
+    key = str(uuid4())
+    buy = {"ticker": ticker, "action": "buy", "quantity": "2", "price": "20",
+           "trade_date": "2026-10-30", "currency": "EUR", "idempotency_key": key}
+
+    def send(body, path=url):
+        return signed_request(client, SECRET, tenant, user, "POST", path, json_body=body)
+
+    first = send(buy)
+    assert first.status_code == 201, first.text
+    repeat = send({**buy, "quantity": "2.0"}, "/api/portfolio/add")
+    assert repeat.status_code == 201, repeat.text
+    assert repeat.json()["id"] == first.json()["id"]
+    different_body = send({**buy, "price": "21"})
+    assert different_body.status_code == 409, different_body.text
+    second = send({**buy, "idempotency_key": str(uuid4())})
+    assert second.status_code == 201 and second.json()["id"] != first.json()["id"]
+    other = signed_request(other_client, SECRET, other_tenant, user, "POST", url, json_body=buy)
+    assert other.status_code == 201 and other.json()["id"] != first.json()["id"]
+
+    # This attempt sells every share: the replay must bypass oversell checks
+    # and must not credit cash again.
+    sell = {**buy, "action": "sell", "quantity": "4", "price": "25", "credit_cash": True,
+            "idempotency_key": str(uuid4())}
+    sale = send(sell)
+    assert sale.status_code == 201, sale.text
+    assert send(sell).json()["id"] == sale.json()["id"]
+    cash = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/cash")
+    assert cash.status_code == 200, cash.text
+    assert [(row["currency"], float(row["balance"])) for row in cash.json()] == [("EUR", 100.0)]

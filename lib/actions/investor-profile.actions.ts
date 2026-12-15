@@ -36,7 +36,11 @@ export type InvestorProfile = {
   followers: number;
   following_count: number;
   portfolio_public: boolean;
-  portfolio: { items: PortfolioWeight[]; note: string } | null;
+  portfolio: {
+    items: PortfolioWeight[];
+    note: string;
+    weights_unavailable_reason?: 'mixed_valuation_bases' | null;
+  } | null;
   theses: {
     ticker: string;
     company: string | null;

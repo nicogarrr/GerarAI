@@ -5,6 +5,7 @@ iniciado sesión, no para internet abierto. Sin opt-in del titular el
 perfil responde 404, igual que uno inexistente.
 """
 from datetime import datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -47,6 +48,7 @@ class PortfolioItem(BaseModel):
 class PublicPortfolio(BaseModel):
     items: list[PortfolioItem]
     note: str
+    weights_unavailable_reason: Literal["mixed_valuation_bases"] | None = None
 
 
 class ProfileThesis(BaseModel):

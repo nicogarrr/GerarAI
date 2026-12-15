@@ -1,14 +1,16 @@
+import hashlib
+import json
 import logging
 import math
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Annotated, Any, Literal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
 from pydantic import BaseModel, Field, field_validator, model_validator
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +21,7 @@ from app.core.database import get_db
 from app.core.errors import safe_detail
 from app.core.gc_pause import gc_paused
 from app.core.local_date import local_today
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.core.ui_errors import ui_error
 from app.models import (
     CashBalance,
@@ -409,6 +411,13 @@ class PortfolioTransactionInput(BaseModel):
         if value > local_today():
             raise ValueError("trade_date cannot be in the future")
         return value
+
+
+class ManualTransactionInput(PortfolioTransactionInput):
+    idempotency_key: UUID | None = Field(
+        default=None,
+        description="Reuse only when retrying the same manual submission.",
+    )
 
 
 def _not_in_the_future(value: date | None) -> date | None:
@@ -1583,9 +1592,48 @@ def transactions_page(
     }
 
 
+def _manual_attempt(
+    db: Session, payload: ManualTransactionInput,
+) -> tuple[int, str, str] | None:
+    if getattr(payload, "idempotency_key", None) is None:
+        return None
+    tenant_id = session_tenant_id(db)
+    if tenant_id is None:
+        raise HTTPException(status_code=401, detail="Tenant context is required")
+    external_id = f"manual-attempt-{payload.idempotency_key.hex}"
+    # Serializa el intento antes de validar saldo disponible o escribir caja.
+    # El constraint (tenant_id, external_id) también protege la unicidad.
+    if db.get_bind().dialect.name == "postgresql":
+        lock = hashlib.sha256(f"{tenant_id}:{external_id}".encode()).digest()[:8]
+        db.execute(text("SELECT pg_advisory_xact_lock(:key)"),
+                   {"key": int.from_bytes(lock, "big", signed=True)})
+    request_data = (
+        payload.ticker.upper(), payload.action, payload.trade_date.isoformat(),
+        str(payload.quantity.normalize()), str(payload.price.normalize()),
+        str(payload.fees.normalize()), canonical_currency_code(payload.currency),
+        payload.notes or None, payload.action == "sell" and payload.credit_cash,
+    )
+    fingerprint = hashlib.sha256(json.dumps(request_data).encode()).hexdigest()
+    return tenant_id, external_id, fingerprint
+
+
+def _replay_manual_attempt(db: Session, attempt: tuple[int, str, str]) -> dict | None:
+    tenant_id, external_id, fingerprint = attempt
+    existing = db.execute(
+        select(Transaction, Company).outerjoin(Company, Company.id == Transaction.company_id)
+        .where(Transaction.tenant_id == tenant_id, Transaction.external_id == external_id)
+    ).one_or_none()
+    if existing is None:
+        return None
+    transaction, company = existing
+    if company is None or (transaction.raw_payload or {}).get("manual_attempt_fingerprint") != fingerprint:
+        raise HTTPException(status_code=409, detail="Idempotency key already used for a different transaction")
+    return _transaction_payload(transaction, company)
+
+
 @router.post("/add", status_code=201, response_model=PortfolioTransactionCreateOut)
 def add_portfolio_transaction(
-    payload: PortfolioTransactionInput, db: Session = Depends(get_db)
+    payload: ManualTransactionInput, db: Session = Depends(get_db)
 ) -> dict:
     """Añade una transacción/posición a la cartera (alias para contratos de API)."""
     return create_transaction(payload, db)
@@ -1593,11 +1641,16 @@ def add_portfolio_transaction(
 
 @router.post("/transactions", status_code=201, response_model=PortfolioTransactionCreateOut)
 def create_transaction(
-    payload: PortfolioTransactionInput, db: Session = Depends(get_db)
+    payload: ManualTransactionInput, db: Session = Depends(get_db)
 ) -> dict:
     _reject_noncanonical_cash_row(payload)
     _reject_zero_amount_row(payload)
     service = PortfolioLedgerService()
+    attempt = _manual_attempt(db, payload)
+    if attempt is not None:
+        replay = _replay_manual_attempt(db, attempt)
+        if replay is not None:
+            return replay
     try:
         transaction = service.create_transaction(
             db,
@@ -1610,7 +1663,12 @@ def create_transaction(
             currency=payload.currency,
             notes=payload.notes,
             credit_cash=payload.credit_cash,
+            external_id=attempt[1] if attempt else None,
         )
+        if attempt is not None:
+            transaction.raw_payload = {
+                **(transaction.raw_payload or {}), "manual_attempt_fingerprint": attempt[2],
+            }
         if payload.action == "sell" and payload.credit_cash:
             # Venta manual desde la ficha/cartera: el efectivo entra en la
             # misma transacción. Antes la posición desaparecía, la caja seguía
@@ -1654,6 +1712,13 @@ def create_transaction(
             except Exception:  # noqa: BLE001 - la cola nunca rompe la compra
                 db.rollback()
         return _transaction_payload(transaction, company)
+    except IntegrityError:
+        db.rollback()
+        if attempt is not None:
+            replay = _replay_manual_attempt(db, attempt)
+            if replay is not None:
+                return replay
+        raise
     except PortfolioOversellError as exc:
         db.rollback()
         raise HTTPException(

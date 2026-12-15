@@ -111,6 +111,25 @@ describe('Nueva inversión: errores accesibles', () => {
         expect(screen.queryByText('No puedes vender más de lo que tienes.')).toBeNull();
     });
 
+    it('reutiliza la clave del intento al reintentar y la cambia si se corrige la operación', async () => {
+        addTransaction.mockReset().mockResolvedValue({ success: false, error: 'Pendiente.' });
+        render(<AddTransactionDialog userId="u" onClose={vi.fn()} />);
+        submitWithSymbol('1', '10');
+        await screen.findByText('Pendiente.');
+        const key = addTransaction.mock.calls[0][9];
+        expect(key).toMatch(/^[\da-f-]{36}$/i);
+        const quantity = screen.getByLabelText('Cantidad');
+        const form = quantity.closest('form')!;
+        fireEvent.submit(form);
+        await screen.findByText('Pendiente.');
+        expect(addTransaction.mock.calls[1][9]).toBe(key);
+        fireEvent.change(quantity, { target: { value: '2' } });
+        fireEvent.submit(form);
+        await screen.findByText('Pendiente.');
+        expect(addTransaction.mock.calls[2][9]).toMatch(/^[\da-f-]{36}$/i);
+        expect(addTransaction.mock.calls[2][9]).not.toBe(key);
+    });
+
     it('mientras se reintenta el aviso del ledger anterior desaparece', async () => {
         let finish!: (value: unknown) => void;
         addTransaction.mockReset().mockResolvedValueOnce({ success: false, error: 'Rechazado por el ledger.' }).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
