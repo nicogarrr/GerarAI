@@ -1167,7 +1167,11 @@ def refresh_thesis_graph(ticker: str, db: Session = Depends(get_db)) -> dict:
 
 
 @router.post("/{ticker}/debate")
-async def debate_thesis_endpoint(ticker: str, db: Session = Depends(get_db)) -> dict:
+async def debate_thesis_endpoint(
+    ticker: str,
+    db: Session = Depends(get_db),
+    thesis_version_id: Annotated[int | None, Query(ge=1, le=2**31 - 1)] = None,
+) -> dict:
     """Debate bull/bear sobre la última tesis y persiste el veredicto.
 
     Sin LLM gratuito se devuelve 503, nunca se persiste un debate inventado.
@@ -1180,6 +1184,8 @@ async def debate_thesis_endpoint(ticker: str, db: Session = Depends(get_db)) -> 
     thesis = await run_in_threadpool(ThesisService().latest, db, ticker)
     if not thesis:
         raise HTTPException(status_code=404, detail="No thesis for ticker")
+    if thesis_version_id is not None and thesis.id != thesis_version_id:
+        raise HTTPException(status_code=409, detail="Displayed thesis version is stale")
     reason = await run_in_threadpool(thesis_withheld_reason, db, thesis)
     if reason:
         raise HTTPException(status_code=409, detail=archived_thesis_notice(thesis, reason))

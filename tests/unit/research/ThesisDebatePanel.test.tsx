@@ -20,19 +20,19 @@ beforeEach(() => {
 
 describe('Thesis bull bear panel with mocked generation', () => {
     it('does not generate on mount and explains missing persisted debate', () => {
-        render(<ThesisDebatePanel ticker="TEST" />);
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" />);
         expect(screen.getByText(/Sin debate persistido/)).toBeVisible(); expect(mocks.run).not.toHaveBeenCalled();
         expect(screen.queryByText('juez LLM')).not.toBeInTheDocument();
     });
     it('preserves an initial verdict until a new result and blocks duplicate runs', async () => {
         let finish!: (result: ReturnType<typeof outcome>) => void;
         mocks.run.mockReturnValue(new Promise(resolve => { finish = resolve; }));
-        render(<ThesisDebatePanel ticker="TEST" initialVerdict="Veredicto previo local" />);
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" initialVerdict="Veredicto previo local" />);
         fireEvent.click(screen.getByRole('button'));
         expect(screen.getByText('Veredicto previo local')).toBeVisible();
         const busy = await screen.findByRole('button', { name: 'Debatiendo…' });
         expect(busy).toBeDisabled(); expect(busy).toHaveAttribute('aria-busy', 'true');
-        fireEvent.click(busy); expect(mocks.run).toHaveBeenCalledOnce(); expect(mocks.run).toHaveBeenCalledWith('TEST');
+        fireEvent.click(busy); expect(mocks.run).toHaveBeenCalledOnce(); expect(mocks.run).toHaveBeenCalledWith('TEST', 70);
         await act(async () => finish(outcome()));
         expect(screen.queryByText('Veredicto previo local')).not.toBeInTheDocument();
         expect(screen.getByText('juez LLM')).toBeVisible();
@@ -45,7 +45,7 @@ describe('Thesis bull bear panel with mocked generation', () => {
     });
     it('labels degraded fallback and nonpersisted verdict without inventing missing arguments', async () => {
         mocks.run.mockResolvedValue(outcome({ degraded: true, model: null, llm_calls: 0, persisted: false, verdict: 'bearish', bull_case: '', bear_case: '' }));
-        render(<ThesisDebatePanel ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
         expect(await screen.findByText('degradado · veredicto determinista')).toBeVisible();
         expect(screen.getByText('0 llamadas LLM · modelo determinista')).toBeVisible();
         expect(screen.getByText('Sin caso alcista registrado.')).toBeVisible();
@@ -57,7 +57,7 @@ describe('Thesis bull bear panel with mocked generation', () => {
         if (mode === 'returned') mocks.run.mockResolvedValueOnce({ ok: false, error: 'Fuera de servicio' });
         else mocks.run.mockRejectedValueOnce(mode === 'error' ? new Error('Fuera de servicio') : 'offline');
         mocks.run.mockResolvedValueOnce(outcome());
-        render(<ThesisDebatePanel ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
+        render(<ThesisDebatePanel thesisVersionId={70} ticker="TEST" />); fireEvent.click(screen.getByRole('button'));
         expect(await screen.findByRole('alert')).toHaveTextContent(mode === 'unknown' ? 'No se pudo generar el debate' : 'Fuera de servicio');
         expect(screen.getByRole('button', { name: 'Generar debate bull/bear' })).toBeEnabled();
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
@@ -99,13 +99,28 @@ describe('Thesis bull bear panel with mocked generation', () => {
         mocks.run.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
         const view = render(<ThesisDebatePanel ticker="TEST" thesisVersionId={70} initialVerdict="Veredicto v3" />);
         fireEvent.click(screen.getByRole('button', { name: 'Generar debate bull/bear' }));
-        await waitFor(() => expect(mocks.run).toHaveBeenCalledExactlyOnceWith('TEST'));
+        await waitFor(() => expect(mocks.run).toHaveBeenCalledExactlyOnceWith('TEST', 70));
         view.rerender(<ThesisDebatePanel ticker="TEST" thesisVersionId={71} initialVerdict="Veredicto v4" />);
         await act(async () => finish(result));
         expect(screen.getByText('Veredicto v4')).toBeVisible();
         expect(screen.queryByText('Caso alcista sintético')).not.toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
         expect(screen.getByRole('button', { name: 'Generar debate bull/bear' })).toBeEnabled();
+    });
+
+    it('requires a fresh page when the selected version is stale, without offering another submit', async () => {
+        mocks.run.mockResolvedValue({ ok: false, error: 'El debate no está disponible.', needsReload: true });
+        render(<ThesisDebatePanel ticker="TEST" thesisVersionId={70} initialVerdict="Veredicto de v3" />);
+        const start = screen.getByRole('button', { name: 'Generar debate bull/bear' });
+        fireEvent.click(start);
+        const warning = await screen.findByRole('alert');
+        expect(warning).toHaveTextContent('El debate no está disponible.');
+        expect(screen.getByRole('button', { name: 'Recargar página' })).toBeEnabled();
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+        expect(screen.getByText('Veredicto de v3')).toBeVisible();
+        expect(start).toBeDisabled();
+        fireEvent.click(start);
+        expect(mocks.run).toHaveBeenCalledExactlyOnceWith('TEST', 70);
     });
 
 });

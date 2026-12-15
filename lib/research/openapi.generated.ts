@@ -47441,7 +47441,9 @@ export interface operations {
     };
     debate_thesis_endpoint_api_thesis__ticker__debate_post: {
         parameters: {
-            query?: never;
+            query?: {
+                thesis_version_id?: number | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
