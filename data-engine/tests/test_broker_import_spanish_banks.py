@@ -203,11 +203,11 @@ def test_norma43_wrong_final_balance_is_an_error():
 def test_self_bank_tolerant_cash_headers_and_fund_headers():
     # Self Bank no publica formato máquina: lectura tolerante por cabeceras.
     cash = (
-        "Fecha;Concepto;Importe;Saldo\n"
-        "05/03/2025;Dividendo sintetico;25,50;1.275,50\n"
-        "04/03/2025;Transferencia sintetica;-100,00;1.250,00\n"
-        "03/03/2025;Ingreso sintetico;350,00;1.350,00\n"
-    ).encode()
+        b"Fecha;Concepto;Importe;Saldo\n"
+        b"05/03/2025;Dividendo sintetico;25,50;1.275,50\n"
+        b"04/03/2025;Transferencia sintetica;-100,00;1.250,00\n"
+        b"03/03/2025;Ingreso sintetico;350,00;1.350,00\n"
+    )
     res = TransactionImportService().preview_import(cash, "extracto.csv")
     assert res.detected_columns == {"broker": "banca_es_movimientos"}
     assert any("cuadra al centimo" in w.message for w in res.warnings)
