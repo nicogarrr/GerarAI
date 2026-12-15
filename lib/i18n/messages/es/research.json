@@ -2059,7 +2059,8 @@
       "ppChange": "{from}–{to}: {pp} pp",
       "exportPng": "Exportar PNG",
       "chartAria": "Gráfico anual de precio y fundamentales de {ticker}, en índices"
-    }
+    },
+    "provenancePublishedNoAge": "publicado el {date}"
   },
   "sectionLoadError": "No se pudo cargar {title}.",
   "companyPaper": {
