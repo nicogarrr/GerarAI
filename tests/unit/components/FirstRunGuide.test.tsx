@@ -9,6 +9,10 @@ import home from '@/lib/i18n/messages/es/home.json';
 vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh: vi.fn() }),
 }));
+vi.mock('@/lib/actions/username.actions', () => ({
+    updateUsername: vi.fn(),
+    checkUsernameAvailability: vi.fn(async () => 'free'),
+}));
 
 describe('FirstRunGuide (primera entrada del principiante)', () => {
     it('abre con «Empieza aquí» y el resumen en lenguaje llano', () => {
@@ -43,6 +47,15 @@ describe('FirstRunGuide (primera entrada del principiante)', () => {
             expect(within(steps[index]).getByText(copy.body)).toBeInTheDocument();
             expect(within(steps[index]).getByRole('link', { name: copy.cta })).toBeInTheDocument();
         }
+    });
+
+    it('sin username (cuenta antigua u OAuth) ofrece elegirlo en onboarding; con él, no', () => {
+        const { unmount } = render(<FirstRunGuide username={null} />);
+        expect(screen.getByTestId('onboarding-username')).toBeInTheDocument();
+        expect(screen.getByTestId('username-form')).toBeInTheDocument();
+        unmount();
+        render(<FirstRunGuide username="ya_tiene" />);
+        expect(screen.queryByTestId('onboarding-username')).toBeNull();
     });
 
     it('la ruta corta enlaza los tres pasos y la salida al panel', () => {
