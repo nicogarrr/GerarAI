@@ -29,6 +29,7 @@ from app.models import (
     CommunityProfile,
     SharedList,
     ThesisCollection,
+    ThesisComment,
     ThesisInvestorFollow,
     ThesisInvestorFollowEvent,
     ThesisVersion,
@@ -360,7 +361,9 @@ def following(db: Session) -> dict:
     """Inversores que sigues y cuyo perfil sigue abierto.
 
     Si alguien cierra su perfil deja de listarse: seguirle no le obliga a
-    seguir visible.
+    seguir visible. Quien nunca abrio perfil pero se le sigue desde un
+    comentario si se lista con su nombre publico (ya lo viste al seguirle):
+    sin eso el follow era invisible e imposible de deshacer desde aqui.
     """
     tenant_id, user_id = _actor(db)
     _sync_my_username(db, tenant_id, user_id)
@@ -369,13 +372,34 @@ def following(db: Session) -> dict:
         return {"profiles": []}
     rows = db.scalars(
         select(CommunityProfile).where(
-            CommunityProfile.profile_public.is_(True),
             tuple_(CommunityProfile.tenant_id, CommunityProfile.user_id)
             .in_(sorted(pairs)))
         .execution_options(include_all_tenants=True)).all()
-    mine = list(rows)
-    mine.sort(key=lambda row: row.username)
-    return {"profiles": [_summary(db, row, tenant_id, user_id) for row in mine]}
+    by_pair = {(row.tenant_id, row.user_id): row for row in rows}
+    profiles = []
+    for pair in sorted(pairs):
+        row = by_pair.get(pair)
+        if row is not None:
+            if row.profile_public:
+                profiles.append(_summary(db, row, tenant_id, user_id))
+            continue
+        username = db.scalar(
+            select(ThesisComment.author_username).where(
+                ThesisComment.tenant_id == pair[0],
+                ThesisComment.user_id == pair[1],
+                ThesisComment.author_username.is_not(None),
+                ThesisComment.status == "visible",
+            ).order_by(ThesisComment.id.desc()).limit(1)
+            .execution_options(include_all_tenants=True))
+        if username:
+            followers, _ = _follow_counts(db, pair[0], pair[1])
+            profiles.append({
+                "username": username, "bio": "", "mine": False,
+                "following": True, "followers": followers,
+                "portfolio_public": False,
+            })
+    profiles.sort(key=lambda item: item["username"])
+    return {"profiles": profiles}
 
 
 def follow(db: Session, username: str) -> dict:
@@ -429,14 +453,27 @@ def unfollow(db: Session, username: str) -> dict:
     row = db.scalar(
         select(CommunityProfile).where(CommunityProfile.username == name)
         .execution_options(include_all_tenants=True))
-    if row is None:
-        return {"followed": False}
+    if row is not None:
+        followed = (row.tenant_id, row.user_id)
+    else:
+        # Sin fila de perfil (seguido desde un comentario): el nombre
+        # publico firmado en sus comentarios resuelve la identidad, igual
+        # que al seguir. La respuesta no cambia exista o no.
+        comment = db.scalar(
+            select(ThesisComment).where(
+                ThesisComment.author_username == name,
+                ThesisComment.status == "visible",
+            ).order_by(ThesisComment.id.desc()).limit(1)
+            .execution_options(include_all_tenants=True))
+        if comment is None:
+            return {"followed": False}
+        followed = (comment.tenant_id, comment.user_id)
     db.execute(
         delete(ThesisInvestorFollow).where(
             ThesisInvestorFollow.tenant_id == tenant_id,
             ThesisInvestorFollow.user_id == user_id,
-            ThesisInvestorFollow.followed_tenant_id == row.tenant_id,
-            ThesisInvestorFollow.followed_user_id == row.user_id,
+            ThesisInvestorFollow.followed_tenant_id == followed[0],
+            ThesisInvestorFollow.followed_user_id == followed[1],
         ).execution_options(include_all_tenants=True))
     db.commit()
     return {"followed": False}
