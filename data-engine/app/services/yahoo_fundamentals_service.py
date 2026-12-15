@@ -492,7 +492,7 @@ def _refresh(
             if metric == "total_debt"
         }
 
-    # Testigo de contraste EDGAR vs Yahoo (flag apagado por defecto): se
+    # Testigo de contraste EDGAR vs Yahoo (flag encendido por defecto): se
     # graba aunque todo tenga hecho oficial, porque contrastar exige el
     # segundo testigo del MISMO periodo que la regla de complemento descarta.
     if contrast_enabled is None:
