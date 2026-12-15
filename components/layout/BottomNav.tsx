@@ -51,16 +51,16 @@ export default function BottomNav() {
                                 href={item.href}
                                 aria-label={t(item.labelKey)}
                                 aria-current={active ? (isNavItemExact(pathname, item.href) ? 'page' : 'true') : undefined}
-                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-0.5 px-0.5 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 active:bg-surface-2 ${
+                                className={`relative flex h-full min-h-14 flex-col items-center justify-center gap-1 px-0.5 font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-teal-300 active:bg-surface-2 ${
                                     active
                                         ? 'bg-teal-400/10 font-semibold text-teal-300 before:absolute before:top-0 before:h-[3px] before:w-8 before:rounded-full before:bg-teal-400'
                                         : 'text-gray-400 hover:bg-surface-2 hover:text-gray-100'
                                 }`}
                             >
-                                <item.icon aria-hidden="true" className={simple ? 'h-6 w-6' : 'h-5 w-5'} />
-                                {/* Sin truncate: la etiqueta corta («Investigar»)
-                                    cabe entera en la celda; el nombre completo
-                                    va en el aria-label del enlace. */}
+                                <item.icon aria-hidden="true" className="h-6 w-6" />
+                                {/* Sin recorte: la etiqueta corta («Investigar»,
+                                    shortLabelKey) cabe entera en la celda; el
+                                    nombre completo va en el aria-label. */}
                                 <span className={`max-w-full whitespace-nowrap text-xs ${simple ? 'font-semibold' : 'font-medium'}`}>{t(item.shortLabelKey ?? item.labelKey)}</span>
                             </IntentLink>
                         </li>
