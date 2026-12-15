@@ -82,6 +82,7 @@ export function MarketSnapshotGrid({
                     const quoteTime = validCut && quoteMs !== null && quoteMs > 0 && quoteMs <= fetchedAt
                         ? `${dayFormatter.format(quoteMs) !== dayFormatter.format(fetchedAt) ? `${dayFormatter.format(quoteMs)} ` : ''}${timeFormatter.format(quoteMs)}`
                         : null;
+                    const dated = quoteTime !== null;
                     const session = quote?.session === 'pre'
                         ? t('markets.live.premarket')
                         : quote?.session === 'post'
@@ -90,7 +91,7 @@ export function MarketSnapshotGrid({
                     return (
                         <li key={spec!.symbol} className="min-w-0 bg-surface-1 px-3 py-2.5 last:col-span-2 xl:last:col-span-1">
                             <p className="wrap-anywhere text-xs font-medium text-gray-400">{name}</p>
-                            {quote ? (
+                            {quote && dated ? (
                                 <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                                     <span className="min-w-0 wrap-anywhere text-[15px] font-semibold tracking-tight text-gray-100 tabular-nums">
                                         {fmt.formatNumber(quote.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {t('screener.indexPoints')}
@@ -100,6 +101,9 @@ export function MarketSnapshotGrid({
                                             ? t('home.market.changeMissing')
                                             : fmt.formatPercent(changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                     </span>
+                                    {changePercent !== null && quote.changeReferenceDate ? (
+                                        <span className="text-xs tabular-nums text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</span>
+                                    ) : null}
                                 </p>
                             ) : (
                                 <p className="mt-0.5 text-[15px] font-semibold text-gray-500 tabular-nums">{fmt.na}</p>
