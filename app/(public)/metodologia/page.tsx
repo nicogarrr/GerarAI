@@ -1,5 +1,6 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import {
   BookOpen,
   Calculator,
@@ -21,6 +22,8 @@ import MetodologiaToc from '@/components/landing/MetodologiaToc';
 import { GlossaryTerm } from '@/components/GlossaryTerm';
 import { Button } from '@/components/ui/button';
 import { getT } from '@/lib/i18n/server';
+import { readSessionWhenCookies } from '@/lib/anonymous-session';
+import { getAuth } from '@/lib/better-auth/auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +39,19 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function MetodologiaPage() {
   const t = await getT();
+  // Misma detección que Ayuda y el shell público: con sesión, esta página
+  // no debe pedir crear cuenta ni avisar de que los enlaces exigen cuenta
+  // (la cabecera ya decía «Ir a mi panel» y el cuerpo lo contradecía).
+  const browserTestBypass = process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
+  let signedIn = false;
+  if (!browserTestBypass) {
+    const requestHeaders = await headers();
+    const session = await readSessionWhenCookies(requestHeaders, async () => {
+      const auth = await getAuth().catch(() => null);
+      return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
+    });
+    signedIn = Boolean(session?.user);
+  }
 
   const sources = [
     {
@@ -239,6 +255,7 @@ export default async function MetodologiaPage() {
       {/* La página es pública, pero los módulos que enlaza viven dentro de la
           app: se dice aquí, en vez de dejar que un visitante sin cuenta
           descubra el muro de sesión al pulsarlos. */}
+      {!signedIn ? (
       <p className="rounded-xl border border-gray-700/50 bg-surface-overlay p-4 text-sm leading-6 text-gray-300">
         {t('landing.metodologia.publicNotice.body')}{' '}
         <Link href="/sign-up" className="public-footer-link inline-flex min-h-11 items-center">
@@ -250,6 +267,7 @@ export default async function MetodologiaPage() {
         </Link>
         .
       </p>
+      ) : null}
 
       <section id="capas" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.layers.title')}</h2>
@@ -506,7 +524,11 @@ export default async function MetodologiaPage() {
         <p className="mt-2 text-sm leading-6 text-gray-300">{t('landing.metodologia.cta.text')}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button asChild className="h-11">
-            <Link href="/sign-up">{t('landing.metodologia.cta.signUp')}</Link>
+            {signedIn ? (
+              <Link href="/inicio">{t('landing.header.dashboard')}</Link>
+            ) : (
+              <Link href="/sign-up">{t('landing.metodologia.cta.signUp')}</Link>
+            )}
           </Button>
           <Button asChild className="h-11" variant="outline">
             <Link href="/help">{t('landing.metodologia.cta.help')}</Link>
