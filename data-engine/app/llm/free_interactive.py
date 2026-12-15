@@ -63,6 +63,21 @@ class FreeInteractiveProvider(CascadeProvider):
 
 def create_free_interactive_provider(settings: Settings | None = None, *, client: httpx.AsyncClient | None = None):
     settings = settings or get_settings()
+    if settings.gemini_only:
+        # Debate Gemini unico: ni Go ni OpenCode free ni BYOK.
+        if not settings.llm_enabled:
+            raise FreeLLMUnavailable()
+        members = []
+        for model in GEMINI_MODELS:
+            gemini = _gemini_backup(settings, client, timeout_seconds=8,
+                                    total_timeout_seconds=9, max_output_tokens=4000)
+            if gemini is None:
+                raise FreeLLMUnavailable()
+            from app.llm.routing import TaskModelRouter
+            gemini.interactive_quota_breaker = True
+            gemini.model_router = TaskModelRouter(model, _pin_to_model(model), "gemini")
+            members.append(gemini)
+        return FreeInteractiveProvider(members, total_timeout_seconds=28)
     from app.llm.free_only import free_only_provider, restricted
     if restricted(settings):
         return free_only_provider(settings, client)
