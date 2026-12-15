@@ -308,6 +308,9 @@ async def enforce_limits(
                 f"Límite de {limit} peticiones por minuto superado.",
                 headers={**headers, "Retry-After": str(retry_after)},
             )
+    # Los manejadores globales de FastAPI también responden en nombre de v1.
+    # Conservar solo las tres cifras medidas para esta petición, nunca la clave.
+    request.state.public_api_rate_headers = headers
     return headers
 
 
@@ -724,7 +727,15 @@ def _op(summary: str, scope: str | None, params: list | None = None, *, success_
                     "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
             "404": {"description": "No existe (o no es de tu cuenta)",
                     "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "422": {"description": "Parámetros no válidos",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
             "429": {"description": "Límite por clave/IP superado; mira Retry-After",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "500": {"description": "Error interno; conserva X-Request-Id",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "502": {"description": "Proveedor externo no disponible",
+                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "503": {"description": "Servicio temporalmente no disponible",
                     "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
         },
     }
