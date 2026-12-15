@@ -28,7 +28,7 @@ import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
 import { contextualTags, fairValueReading, valuationBreakdown } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
-import { formatPriceProvenance, priceSourceLabel } from '@/lib/market/price-provenance';
+import { formatPriceProvenance } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
 import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
@@ -164,7 +164,9 @@ async function AnalystTargetStream({ promise, stock }: {
     // tarda, la línea sale sin conversión (objetivo en su divisa, etiquetado)
     // en vez de quedarse en «…» sin fin tras esta promesa (móvil 14-dic).
     // El propio objetivo ya tiene su timeout de UI con reintento.
-    const fx = await withinBudget(promise.catch(() => null), 4000).then((r) => r.value);
+    // Presupuesto corto: la línea (y su petición en cliente) no espera al FX;
+    // si no llega, el objetivo sale en su divisa etiquetada, sin conversión.
+    const fx = await withinBudget(promise.catch(() => null), 300).then((r) => r.value);
     return <AnalystTargetLine discreetEmpty symbol={stock.symbol} quoteSymbol={stock.quoteSymbol} currency={stock.currency} referencePrice={stock.price} fxRates={fx?.fxRates} baseCurrency={fx?.baseCurrency} />;
 }
 
@@ -657,14 +659,14 @@ export default async function WatchlistPage({
         return note ? t(note.key, note.params) : null;
     };
 
-    // Celda sin dato discreta: un guion gris, nunca «N/D» en serie por la
-    // tabla. El motivo (si lo hay) vive en title y en el texto sr-only, una
-    // sola vez por celda para el lector de pantalla; nunca se rellena con
-    // una cifra inferida sin etiquetar (la cap derivada sí se etiqueta).
+    // Celda sin dato: «N/D» corto y el motivo tras la viñeta (i) a un toque
+    // (el title era invisible en móvil); sin frases en la fila. Nunca se
+    // rellena con una cifra inferida sin etiquetar (la cap derivada sí).
     const emptyCell = (reason?: string | null): ReactNode => (
-        <span className="text-gray-500" title={reason ?? undefined}>
+        <span className="inline-flex items-center justify-end gap-0.5 text-gray-500">
             <span aria-hidden="true">{NA}</span>
             <span className="sr-only">{reason ? `${spokenNA}: ${reason}` : spokenNA}</span>
+            {reason ? <InfoTip label={spokenNA} align="end" className="-my-2"><p>{reason}</p></InfoTip> : null}
         </span>
     );
     const noQuoteReason = (stock: WatchlistStock): string =>
@@ -999,23 +1001,24 @@ export default async function WatchlistPage({
                                         <TableCell className="block min-w-0 font-mono text-lg font-semibold text-gray-100 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
                                             {stock.price === null ? emptyCell(noQuoteReason(stock)) : (
-                                                <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
+                                                <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null, stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
                                             )}
                                             {(() => {
-                                                // Hora y fuente junto al precio: en vivo, instante
-                                                // (Madrid) y proveedor; en cierre, su fecha ya va
-                                                // en «Cierre <fecha>» y solo se añade la fuente,
-                                                // sin duplicar la fecha en la misma línea.
-                                                const provenance = stock.price === null ? null
-                                                    : stock.priceKind === 'live'
-                                                        ? formatPriceProvenance({ source: stock.priceSource, timestamp: stock.priceTimestamp }, locale === 'en' ? 'en' : 'es')
-                                                        : priceSourceLabel(stock.priceSource);
+                                                // Sesión compacta por fila: solo «Cierre <fecha>»
+                                                // (+ antigüedad si la sesión es vieja); fuente y
+                                                // cierre anterior viven en el title del precio,
+                                                // no en una segunda línea que envuelve por fila.
+                                                const provenance = stock.price === null || stock.priceKind !== 'live' ? null
+                                                    : formatPriceProvenance({ source: stock.priceSource, timestamp: stock.priceTimestamp }, locale === 'en' ? 'en' : 'es');
+                                                const sessionDay = stock.priceAsOf?.match(/^(\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+                                                const sessionAgeDays = sessionDay ? Math.round((Date.parse(`${new Date().toISOString().slice(0, 10)}T00:00:00Z`) - Date.parse(`${sessionDay}T00:00:00Z`)) / 86_400_000) : null;
+                                                const stale = stock.priceKind === 'close' && sessionAgeDays !== null && sessionAgeDays >= 4;
                                                 const parts = [
                                                     stock.priceKind === 'close' && stock.price !== null ? (stock.priceAsOf ? t('watchlist.page.closeOn', { date: formatMarketDate(stock.priceAsOf) }) : t('watchlist.page.closeUndated')) : null,
+                                                    stale ? t('watchlist.page.sessionAge', { days: sessionAgeDays ?? 0 }) : null,
                                                     provenance,
-                                                    stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null,
                                                 ].filter(Boolean);
-                                                return parts.length ? <div className="font-sans text-sm font-normal wrap-anywhere text-gray-400" title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
+                                                return parts.length ? <div className={`font-sans text-sm font-normal whitespace-nowrap ${stale ? 'text-amber-300' : 'text-gray-400'}`} title={stock.priceKind === 'live' && stock.priceTimestamp ? t('watchlist.page.priceTimeMadrid') : undefined}>{parts.join(' · ')}</div> : null;
                                             })()}
                                             <ExtendedHoursLine symbol={stock.symbol} currency={stock.currency} />
                                         </TableCell>
@@ -1023,18 +1026,25 @@ export default async function WatchlistPage({
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
                                             const reading = fairValueReading(monitored.monitor, monitored.price, monitored.currency);
                                             const bounded = reading.margin === null ? null : boundedSafetyMargin(reading.margin);
-                                            const sourceText = (reading.extreme ? `${t('watchlist.page.fairValue.extreme')} · ` : '')
-                                                + (reading.kind === 'indicative'
+                                            // Margen ≤-100 % no se pinta como %: el múltiplo
+                                            // precio/valor de la banda de cordura dice lo mismo
+                                            // sin un «≤ -100 %» que se lee como dato roto.
+                                            const showMargin = bounded !== null && !bounded.capped;
+                                            const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
+                                            const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
+                                                : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
+                                            const sourceText = reading.kind === 'indicative'
                                                 ? t('watchlist.page.fairValue.indicative')
-                                                : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine'));
+                                                : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
                                             const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
                                             return <TableCell data-testid="watchlist-fair-value" className="block font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
                                                 {reading.value === null ? emptyCell(reading.reason ?? t('watchlist.page.fairValue.none')) : <>
                                                     <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>
+                                                    {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-amber-400/50 text-amber-300'}`}>{sanityText}</span> : null}
                                                     <span className="block font-sans text-sm text-gray-400">
-                                                        {bounded ? <span className={bounded.value > 0 ? 'text-good' : bounded.value < 0 ? 'text-bad' : undefined}>{bounded.capped ? '≤ ' : ''}{formatPercent(bounded.value, { digits: 1, signDisplay: 'always' })}</span> : null}
-                                                        {bounded ? ' · ' : null}{sourceText}{reading.asOf ? ` · ${formatMarketDate(reading.asOf)}` : ''}
+                                                        {showMargin && bounded ? <span className={bounded.value > 0 ? 'text-good' : bounded.value < 0 ? 'text-bad' : undefined}>{formatPercent(bounded.value, { digits: 1, signDisplay: 'always' })}</span> : null}
+                                                        {showMargin ? ' · ' : null}{sourceText}{reading.asOf ? ` · ${formatMarketDate(reading.asOf)}` : ''}
                                                     </span>
                                                 </>}
                                             </TableCell>;
@@ -1136,7 +1146,7 @@ export default async function WatchlistPage({
                                         </TableCell>}
                                         <TableCell className="block min-w-0 text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden" title={t('watchlist.page.analystTitle')}>{t('watchlist.page.analystTarget')}</span>
-                                            <Suspense fallback={<span className="text-gray-600" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}><span aria-hidden="true">—</span></span>}>
+                                            <Suspense fallback={<span className="inline-block min-h-5" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol: stock.symbol })}><span aria-hidden="true" className="block h-4 w-16 animate-pulse rounded bg-gray-800 xl:ml-auto" /></span>}>
                                                 <AnalystTargetStream promise={fxPromise} stock={stock} />
                                             </Suspense>
                                         </TableCell>

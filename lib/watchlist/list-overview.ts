@@ -51,11 +51,21 @@ function rowRatio(price: number | null, priceCurrency: string | null, value: num
     if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
     return value / (price / quoteUnit.divisor);
 }
+export type FairValueSanity = 'ok' | 'review' | 'extreme' | 'unknown';
+
 export type FairValueReading = {
     kind: 'publishable' | 'indicative' | 'none';
     value: number | null;
     currency: string | null;
     margin: number | null;
+    /** Valor justo / precio comparable, o null sin precio/divisa comparable.
+        Es la cifra de cordura que la fila enseña cuando se sale de banda:
+        un múltiplo se lee de un vistazo, un margen ≤-100 % no. */
+    ratio: number | null;
+    /** Banda de cordura visible: 'review' desde 2x o hasta 0,5x el precio
+        (ahí el margen ya es ≤-100 % o ≥+50 %), 'extreme' fuera de
+        0,2x-5x (sin margen), 'unknown' sin ratio comparable. */
+    sanity: FairValueSanity;
     /** Valor/precio fuera de la banda de cordura 0,2x-5x: la cifra se
         enseña como orientación con aviso, nunca con margen ni ordenando
         el ranking decisorio (margen null la manda al final). */
@@ -76,13 +86,15 @@ export function fairValueReading(
         ? monitor.fair_value : null;
     if (!monitor || value === null) {
         return {
-            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, extreme: false,
+            kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false,
             source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
             asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
         };
     }
     const currency = monitor.currency ?? priceCurrency ?? null;
     const comparableMargin = rowSafetyMargin(price ?? null, priceCurrency ?? null, value, currency);
+    const ratio = rowRatio(price ?? null, priceCurrency ?? null, value, currency);
+    const extreme = ratio !== null && (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9));
     return {
         kind: monitor.fair_value_publishable ? 'publishable' : 'indicative',
         value,
@@ -91,7 +103,9 @@ export function fairValueReading(
         // safetyMargin en Investigación); la cifra orientativa se queda
         // etiquetada, el porcentaje derivado no.
         margin: monitor.fair_value_publishable ? comparableMargin : null,
-        extreme: comparableMargin === null && rowRatio(price ?? null, priceCurrency ?? null, value, currency) !== null,
+        ratio,
+        sanity: ratio === null ? 'unknown' : extreme ? 'extreme' : ratio >= 2 || ratio <= 0.5 ? 'review' : 'ok',
+        extreme,
         source: monitor.fair_value_source,
         label: monitor.fair_value_label,
         asOf: monitor.fair_value_as_of ?? null,
