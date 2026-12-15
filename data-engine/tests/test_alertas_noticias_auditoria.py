@@ -34,13 +34,14 @@ def test_generica_y_lifestyle_nunca_criticas_ni_altas():
         _news(1, "Stock market today: Dow closes higher"),
         _news(2, "Stocks to watch this week", severity="high"),
         _news(3, "Parenting coach shares career tips"),
-        _news(4, "Brookfield Corporation earnings beat, guidance raised"),
+        _news(4, "Brookfield Corporation guidance cut, earnings miss",
+              impact_direction="negative"),
     ], NOW)
     by_id = {row.id: row.effective_severity for row in rows}
     assert by_id[1] == "medium"
     assert by_id[2] == "medium"
     assert by_id[3] == "medium"
-    # Hecho material con titular y fuente verificable: crítica legítima.
+    # Hecho adverso material con titular y fuente: crítica legítima.
     assert by_id[4] == "critical"
 
 
@@ -52,11 +53,12 @@ def test_mismo_evento_distinta_url_un_solo_hecho():
         _news(3, "BN Brookfield Corporation raises dividend",
               source_url="https://tercero.example/x"),
     ], NOW)
-    # 1 y 2: mismo evento enlazado. 3: mismo titular (prefijo ticker fuera).
-    # Sin evento común, 3 no se pliega con 1/2 por titular: son dos hechos
-    # declarados; lo que no puede pasar es contar 1 y 2 dos veces.
-    assert len(rows) == 2
-    assert sum(row.grouped_count for row in rows) == 1
+    # 1 y 2: mismo evento enlazado. 3: mismo titular el mismo día
+    # (prefijo ticker fuera) por otro medio: es la misma historia
+    # sindicada y se agrupa en el mismo representante (duplicado BN
+    # sin agrupar, auditoría 2026-12-15), no un segundo hecho.
+    assert len(rows) == 1
+    assert rows[0].grouped_count == 2
 
 
 def test_mismo_ticker_distinta_fila_company_deduplica():
@@ -67,3 +69,36 @@ def test_mismo_ticker_distinta_fila_company_deduplica():
     ], NOW)
     assert len(rows) == 1
     assert rows[0].grouped_count == 1
+
+
+def test_direccion_manda_sobre_materialidad():
+    """Crítica = riesgo adverso de hoy, no «noticia importante»."""
+    rows = triage([
+        # Desestimación favorable (caso UNH): cierra el riesgo -> media,
+        # aunque la dirección declarada viniera mal como negativa.
+        _news(1, "Judge dismisses shareholder lawsuit against UnitedHealth",
+              ticker="UNH", impact_direction="negative"),
+        _news(2, "UnitedHealth desestima la demanda de los accionistas",
+              ticker="UNH", impact_direction="positive"),
+        # Positiva material: se lee (alta), no alarma (nunca crítica).
+        _news(3, "Brookfield Corporation earnings beat, guidance raised",
+              ticker="BN", impact_direction="positive"),
+        _news(4, "Brookfield Corporation presenta su plan anual",
+              ticker="BAM", impact_direction="neutral"),
+        _news(5, "Brookfield Corporation resultados mixtos del trimestre",
+              ticker="BIP", impact_direction="mixed"),
+        # Adversa material con titular y fuente: crítica legítima.
+        _news(6, "Brookfield Corporation guidance cut, earnings miss",
+              ticker="BEP", impact_direction="negative"),
+        # Tipo positivo explícito sin dirección declarada: alta como mucho.
+        _news(7, "Brookfield Corporation raises dividend", ticker="BEPC",
+              alert_type="news_material_positive"),
+    ], NOW)
+    by_id = {row.id: row.effective_severity for row in rows}
+    assert by_id[1] == "medium"
+    assert by_id[2] == "medium"
+    assert by_id[3] == "high"
+    assert by_id[4] == "medium"
+    assert by_id[5] == "high"
+    assert by_id[6] == "critical"
+    assert by_id[7] == "high"
