@@ -31,14 +31,15 @@
   },
   "recommendations": {
     "open": "Ver ProPicks",
-    "scoreLabel": "Puntuación",
-    "scoreExplain": "La cifra de la derecha es la puntuación ProPicks de 0 a 100 (más alta, mejor encaja en el embudo; mínimo 70 para entrar en esta lista); la letra es su grado. No es una recomendación de compra. Las Ideas de abajo usan otro criterio (elegibilidad unificada y margen de seguridad) y pueden tener otro corte de datos: ambas listas pueden diferir sin contradecirse.",
+    "scoreLabel": "Puntuación 0-100",
+    "dataAsOf": "Dato de la empresa: {date}",
+    "scoreExplain": "La cifra de la derecha es la puntuación ProPicks de 0 a 100 (más alta, mejor encaja en el embudo; mínimo 70 para entrar en esta lista); la letra es su grado. Es una lista para investigar, no una recomendación de compra: abre la ficha de cada empresa antes de decidir. La fecha de cada fila es el dato de esa empresa; el corte del embudo va al pie de la lista.",
     "confidence": {
       "high": "Alta",
       "medium": "Media",
       "low": "Baja"
     },
-    "empty": "ProPicks no tiene selección con puntuación mínima de 70 en este corte. Las Ideas de abajo usan otro filtro (elegibilidad y margen de seguridad) y pueden diferir."
+    "empty": "ProPicks no tiene empresas para investigar con puntuación mínima de 70 en este corte."
   },
   "week": {
     "title": "Esta semana",
