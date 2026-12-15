@@ -236,6 +236,14 @@ export default function RadarDcaView() {
     const search = useSearchParams();
     const [filters, setFilters] = useState(() => readFilters(search));
     const { page, level, sector, outsideTracked, qualityClear } = filters;
+    // El filtro de calidad viene marcado por defecto (sin dcaQuality en la
+    // URL): si ese defecto excluye a TODAS las vigentes, la lista a cero no
+    // ayuda a nadie. Se apaga una sola vez y se avisa en llano; si lo marca
+    // el usuario (dcaQuality presente o re-marcado tras el aviso), se
+    // respeta y el vacío se explica con sus conteos.
+    const qualityDefaultRef = useRef(search?.get('dcaQuality') == null);
+    const qualityFallbackDoneRef = useRef(false);
+    const [qualityFallbackCount, setQualityFallbackCount] = useState<number | null>(null);
     const region = useRef<HTMLElement>(null);
     const focusNext = useRef<string | null>(null);
     const [knownSectors, setKnownSectors] = useState<string[]>([]);
@@ -261,6 +269,20 @@ export default function RadarDcaView() {
         // el total listado y parecía que faltaban filas.
         ...(trimCount > 0 ? [t('propicks.radarDca.trimCount', { count: trimCount })] : []),
     ].join(' · ');
+    // Partición de la cobertura: vigentes + fuera = evaluadas. Fuera se
+    // suma por causas (inválidas + antiguas + precio dudoso + penny); sin
+    // el precio dudoso la cuenta no cuadraba (1.000 evaluadas, 785
+    // vigentes y solo 189 fuera declaradas: faltaban 26).
+    const implausibleCount = result?.coverage.implausible ?? result?.excluded?.implausible ?? 0;
+    const pennyCount = result?.coverage.penny ?? result?.excluded?.penny ?? 0;
+    const outsideCount = result
+        ? result.coverage.invalid + result.coverage.stale + implausibleCount + pennyCount
+        : 0;
+    // Tras el repliegue las de calidad están listadas: no se cuentan como
+    // excluidas aunque una respuesta vieja trajera el conteo.
+    const qualityExcluded = qualityFallbackCount !== null && !qualityClear
+        ? null
+        : result?.excluded?.quality;
     const loading = active === null;
     const error = active?.kind === 'error'
         ? t('propicks.radarDca.unavailable')
@@ -314,6 +336,25 @@ export default function RadarDcaView() {
         withTimeout(getRadarDcaOpportunities({ page, level, sector: sector || null, outsideTracked, qualityClear }), RADAR_DCA_LOAD_TIMEOUT_MS)
             .then((data) => {
                 if (cancelled) return;
+                if (data !== null) {
+                    const excludedQuality = data.excluded?.quality ?? 0;
+                    const backendFallback = data.excluded?.quality_fallback === true && excludedQuality > 0;
+                    const defaultExcludesAll = qualityClear && qualityDefaultRef.current
+                        && !qualityFallbackDoneRef.current
+                        && page === 1 && level === null && sector === '' && !outsideTracked
+                        && data.total === 0 && data.coverage.ok > 0
+                        && excludedQuality >= data.coverage.ok;
+                    if (backendFallback || defaultExcludesAll) {
+                        qualityFallbackDoneRef.current = true;
+                        setQualityFallbackCount(excludedQuality);
+                        if (qualityClear) {
+                            setFilters((prev) => ({ ...prev, page: 1, qualityClear: false }));
+                            // Sin pintar el vacío intermedio: la siguiente
+                            // lectura ya trae todas las vigentes.
+                            if (!backendFallback) return;
+                        }
+                    }
+                }
                 if (data === null) {
                     setSettled({ key: queryKey, kind: 'timeout' });
                     return;
@@ -383,6 +424,12 @@ export default function RadarDcaView() {
                 </label>
             </div>
 
+            {qualityFallbackCount !== null && !qualityClear && (
+                <p data-testid="radar-dca-quality-fallback" role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-100">
+                    {t('propicks.radarDca.qualityFallback', { count: qualityFallbackCount })}
+                </p>
+            )}
+
             <BeginnerNote className="text-base leading-7 text-gray-300">
                 {t('propicks.radarDca.beginnerSummary')}
             </BeginnerNote>
@@ -402,11 +449,13 @@ export default function RadarDcaView() {
                     <p className="text-xs text-gray-500">
                         {t('propicks.radarDca.coverage', {
                             ok: result.coverage.ok,
+                            outside: outsideCount,
                             evaluated: result.coverage.evaluated,
                             universe: result.coverage.universe,
                             invalid: result.coverage.invalid,
                             stale: result.coverage.stale,
-                            penny: result.coverage.penny ?? result.excluded?.penny ?? 0,
+                            implausible: implausibleCount,
+                            penny: pennyCount,
                         })}
                         {/* Hueco fechado: si hay antiguas, de cuándo es la
                             última señal evaluada, no solo cuántas caducaron. */}
@@ -420,22 +469,24 @@ export default function RadarDcaView() {
                     </p>
                 )}
 
-                {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0 || (result.excluded.penny ?? 0) > 0) && (
+                {result?.excluded && ((qualityExcluded ?? 0) > 0 || implausibleCount > 0 || pennyCount > 0) && (
                     <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
                         <span>
-                            {result.excluded.quality == null
+                            {qualityExcluded == null
                                 // Filtro de calidad apagado: no se aplicó, así que
-                                // no hay un «0 por calidad» que contar.
+                                // no hay un «0 por calidad» que contar. Precio
+                                // dudoso y penny ya están en la cobertura: se
+                                // nombran como parte de esa cuenta, no aparte.
                                 ? t('propicks.radarDca.excludedImplausibleOnly', {
-                                    implausible: result.excluded.implausible,
+                                    implausible: implausibleCount,
+                                    penny: pennyCount,
                                 })
                                 : t('propicks.radarDca.excluded', {
-                                    quality: result.excluded.quality,
-                                    implausible: result.excluded.implausible,
+                                    quality: qualityExcluded,
+                                    ok: result.coverage.ok,
+                                    implausible: implausibleCount,
+                                    penny: pennyCount,
                                 })}
-                            {(result.excluded.penny ?? 0) > 0 && (
-                                <> {t('propicks.radarDca.excludedPenny', { penny: result.excluded.penny ?? 0 })}</>
-                            )}
                         </span>
                         <InfoTip label={t('propicks.radarDca.excludedLabel')}>
                             <p>{t('propicks.radarDca.excludedHelp')}</p>
