@@ -184,7 +184,7 @@ function AccountTabs({ userId }: { userId: string }) {
                 {tabs.length > 0 && (
                     // Mantener los recuentos sr-only absolutos dentro de la
                     // tira: fuera del scroll ensanchan la página en móvil.
-                    <div ref={strip} className="relative flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain">
+                    <div ref={strip} className="relative flex min-w-0 flex-wrap items-center gap-2.5">
                         {tabs.map((tab) => (
                             <span
                                 key={tab.id}
@@ -199,7 +199,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                         href={`/research/${encodeURIComponent(tab.tickers[0])}`}
                                         aria-current={tab.id === activeId ? 'page' : undefined}
                                         title={tab.titulo}
-                                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                        className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
                                     >
                                         <span className="truncate">{tab.titulo}</span>
                                     </Link>
@@ -211,7 +211,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                         aria-controls={openListId === tab.id ? panelId : undefined}
                                         title={tab.titulo}
                                         onClick={() => setOpenListId(openListId === tab.id ? null : tab.id)}
-                                        className="inline-flex min-h-11 min-w-11 items-center gap-1.5 rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px] aria-expanded:text-teal-300"
+                                        className="inline-flex min-h-12 min-w-12 items-center gap-2 rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px] aria-expanded:text-teal-300"
                                     >
                                         <span className="truncate">{tab.titulo}</span>
                                         <span aria-hidden="true" className="shrink-0 rounded-full bg-gray-700 px-1.5 text-xs tabular-nums text-gray-300">
@@ -235,9 +235,9 @@ function AccountTabs({ userId }: { userId: string }) {
                                         setTabs((previous) => eliminarPestana(previous, tab.id));
                                         if (openListId === tab.id) setOpenListId(null);
                                     }}
-                                    className="inline-flex size-11 shrink-0 items-center justify-center rounded-md text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
+                                    className="inline-flex size-12 shrink-0 items-center justify-center rounded-md text-gray-300 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
                                 >
-                                    <X aria-hidden="true" className="size-3.5" />
+                                    <X aria-hidden="true" className="size-5" />
                                 </button>
                             </span>
                         ))}
@@ -296,7 +296,7 @@ function AccountTabs({ userId }: { userId: string }) {
                             <span className="hidden truncate sm:inline">{ti('watchlist.tabs.addCurrent', { ticker: currentTicker })}</span>
                         </Button>
                     )}
-                    <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto overscroll-x-contain">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
                         {openList.tickers.map((ticker) => (
                             <span
                                 key={ticker}
@@ -304,7 +304,7 @@ function AccountTabs({ userId }: { userId: string }) {
                             >
                                 <Link
                                     href={`/research/${encodeURIComponent(ticker)}`}
-                                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md pl-2.5 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
+                                    className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-md pl-3 pr-1 font-medium hover:text-teal-200 focus-visible:outline-offset-[-2px]"
                                 >
                                     {ticker}
                                 </Link>
@@ -317,7 +317,7 @@ function AccountTabs({ userId }: { userId: string }) {
                                     }}
                                     className="inline-flex size-11 items-center justify-center rounded text-gray-400 hover:text-gray-100 focus-visible:outline-offset-[-2px]"
                                 >
-                                    <X aria-hidden="true" className="size-3" />
+                                    <X aria-hidden="true" className="size-5" />
                                 </button>
                             </span>
                         ))}
