@@ -81,12 +81,17 @@ export function formatPriceProvenance(
         when = new Intl.DateTimeFormat(tag, {
             timeZone: 'Europe/Madrid',
             day: 'numeric', month: 'short', year: 'numeric',
-            hour: '2-digit', minute: '2-digit', hour12: false, timeZoneName: 'short',
+            hour: '2-digit', minute: '2-digit', hourCycle: 'h23', hour12: false, timeZoneName: 'short',
         }).format(new Date(ms));
     } else if (provenance.date && /^\d{4}-\d{2}-\d{2}$/.test(provenance.date)) {
-        when = new Intl.DateTimeFormat(tag, {
-            timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
-        }).format(new Date(`${provenance.date}T12:00:00Z`));
+        // Día imposible (2026-02-31) no rueda a marzo: sin fecha válida
+        // no se declara ninguna, en vez de pintar otra sesión.
+        const literal = new Date(`${provenance.date}T12:00:00Z`);
+        if (literal.toISOString().slice(0, 10) === provenance.date) {
+            when = new Intl.DateTimeFormat(tag, {
+                timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
+            }).format(literal);
+        }
     }
     const parts = [when, source].filter(Boolean);
     return parts.length ? parts.join(' · ') : null;
