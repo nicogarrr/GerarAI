@@ -13,6 +13,8 @@ vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () =
 import {
     ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
     ANALYST_TARGETS_REQUEST_TIMEOUT_MS,
+} from '@/lib/market/analyst-targets-budget';
+import {
     getListingAnalystTargets,
     getListingAnalystTargetsBatch,
 } from '@/lib/actions/analyst-targets.actions';
