@@ -215,7 +215,7 @@ es el siguiente.
 
 - Producción en la VM Oracle de Nicolás: frontend y backend en la misma máquina
   (`docker-compose.frontend.yml` y `docker-compose.prod.yml`). Los usuarios
-  entran por `https://gerarai.duckdns.org` (acceso por solicitud). Alta:
+  entran por `https://gerarai.es` (acceso por solicitud). Alta:
   `docs/oracle-setup.md`. Despliegue: `docs/deployment.md`. Frontend:
   `docs/frontend-oracle.md`.
 - No hay un segundo hosting del frontend. `render.yaml` sigue como
@@ -247,7 +247,7 @@ Desde la instantanea de 2026-08-23 se han mergeado 145 PRs de endurecimiento: te
 
 Pendiente conocido:
 1. Despliegue del backend en Oracle Always Free: completado — producción en
-   `gerarai.duckdns.org` (v0.7.0, 3-dic-2026). El barrido visual de producción
+   `gerarai.es` (v0.7.0, 3-dic-2026). El barrido visual de producción
    (desktop + móvil 390px) queda pendiente, ya sin el bloqueo de capacidad A1;
    es el único ítem abierto del programa.
 2. Regla de los dos meses (wash sale, IRPF): decision de producto pendiente del propietario; no implementada a proposito hasta que la confirme.
