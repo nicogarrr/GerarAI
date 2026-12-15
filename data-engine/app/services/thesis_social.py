@@ -22,6 +22,7 @@ Las respuestas nunca llevan tenant ni user_id de otro usuario.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import delete, func, select
@@ -364,6 +365,36 @@ def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
         ))
 
 
+def _published_comments():
+    return (
+        select(ThesisComment)
+        .join(ThesisVersion, ThesisVersion.id == ThesisComment.thesis_version_id)
+        .where(ThesisComment.status == "visible", ThesisVersion.status == "published",
+               ThesisVersion.company_id == ThesisComment.company_id)
+    )
+
+
+def _notified_comments(
+    db: Session, rows: Sequence[ThesisSocialNotification],
+) -> dict[str, ThesisComment]:
+    # Una sola lectura de las fuentes de esta página, no otra copia del
+    # cuerpo por cada seguidor. No rehidratar avisos ya anonimizados.
+    ids = []
+    for row in rows:
+        if row.kind != "author_comment" or row.title in UNAVAILABLE:
+            continue
+        match = re.fullmatch(r"author_comment:([1-9][0-9]{0,9})", row.dedup_key)
+        if match and int(match[1]) <= 2_147_483_647:
+            ids.append(int(match[1]))
+    if not ids:
+        return {}
+    comments = db.scalars(
+        _published_comments().where(ThesisComment.id.in_(ids))
+        .execution_options(include_all_tenants=True, populate_existing=True)
+    )
+    return {f"author_comment:{comment.id}": comment for comment in comments}
+
+
 def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> None:
     """Genera los avisos pendientes del destinatario al leer su bandeja.
 
@@ -454,10 +485,9 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
                     thesis_version_id=thesis.id,
                 )
         comments = db.scalars(
-            select(ThesisComment)
+            _published_comments()
             .where(ThesisComment.tenant_id == follow.followed_tenant_id,
                    ThesisComment.user_id == follow.followed_user_id,
-                   ThesisComment.status == "visible",
                    ThesisComment.created_at >= max(since, _aware(follow.created_at)))
             .order_by(ThesisComment.created_at.desc())
             .limit(10)
@@ -469,7 +499,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
                 db, user_id, kind="author_comment",
                 dedup_key=f"author_comment:{comment.id}",
                 title=notice_title("author_comment", ticker, author=comment.author_username),
-                body=comment.body[:500], company_id=comment.company_id,
+                company_id=comment.company_id,
                 thesis_version_id=comment.thesis_version_id,
             )
         forum_posts = db.scalars(
@@ -581,9 +611,17 @@ def list_notifications(db: Session) -> dict:
     notifications = []
     scrubbed = False
     english = current_language_is_english()
+    comments = _notified_comments(db, rows)
+    company_ids = {row.company_id for row in rows if row.company_id is not None}
+    symbols = {
+        company_id: ticker for company_id, ticker in db.execute(
+            select(Company.id, Company.ticker).where(Company.id.in_(company_ids))
+            .execution_options(include_all_tenants=True)
+        )
+    } if company_ids else {}
     for row in rows:
         title, body = row.title, row.body
-        ticker = _ticker_of(db, row.company_id) if row.company_id else None
+        ticker = symbols.get(row.company_id, "") if row.company_id else None
         # Solo hechos comprobados abajo. Nunca extraer el alias de un texto
         # antiguo, ni traducir el comentario o la nota del usuario.
         display = None
@@ -593,18 +631,18 @@ def list_notifications(db: Session) -> dict:
             body = ""
             if row.thesis_version_id is None:
                 title = "Una tesis que seguías ya no está publicada"
-        # Moderacion/privacidad: el aviso materializado copia el texto del
-        # comentario o el resumen de la version. Si despues se oculta,
-        # retira o despublica, la bandeja no puede seguir ensenandolo.
-        if row.kind == "author_comment" and row.dedup_key.startswith("author_comment:"):
-            comment_id = row.dedup_key.split(":", 1)[1]
-            comment = db.get(ThesisComment, int(comment_id),
-                             execution_options={"include_all_tenants": True}) \
-                if comment_id.isdigit() else None
-            if comment is None or comment.status != "visible":
+        if row.kind == "author_comment":
+            comment = comments.get(row.dedup_key)
+            # El autor puede borrar y volver a comentar en la misma fila.
+            # El mensaje nuevo no pertenece a la notificación anterior.
+            if (comment is None or comment.company_id != row.company_id
+                    or comment.thesis_version_id != row.thesis_version_id
+                    or _aware(comment.created_at) > _aware(row.created_at)):
                 title, body = "Un comentario que seguías ya no está disponible", ""
-            elif ticker:
-                display = notice_title(row.kind, ticker, author=comment.author_username, english=english)
+            else:
+                body = comment.body[:500]
+                if ticker:
+                    display = notice_title(row.kind, ticker, author=comment.author_username, english=english)
         elif row.kind in ("forum_reply", "author_forum_post") \
                 and ":" in row.dedup_key:
             post_id = row.dedup_key.split(":", 1)[1]
@@ -653,10 +691,13 @@ def list_notifications(db: Session) -> dict:
                 title, body = "Una propuesta ya no está disponible", ""
             elif ticker:
                 display = notice_title(row.kind, ticker, status=proposal.status, english=english)
-        if (title, body) != (row.title, row.body):
+        # Los avisos antiguos aún pueden contener el texto anterior a la
+        # edición. El texto vigente solo se incluye en la respuesta.
+        stored_body = "" if row.kind == "author_comment" else body
+        if (title, stored_body) != (row.title, row.body):
             # Purga tambien la copia persistida: enmascarar solo al leer
             # dejaba el texto moderado/borrado en DB, export y backups.
-            row.title, row.body = title, body
+            row.title, row.body = title, stored_body
             scrubbed = True
         # Un aviso ya retirado no recupera datos aunque vuelva a abrirse el perfil.
         if title in UNAVAILABLE:
