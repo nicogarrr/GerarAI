@@ -52,6 +52,7 @@ from app.api.routes import (
     product_metrics,
     propicks,
     propicks_radar,
+    public_api,
     public_deals,
     recommendations,
     research_assistant,
@@ -173,6 +174,8 @@ api_router.include_router(memory.router, prefix="/memory", tags=["memory"])
 api_router.include_router(sources.router, prefix="/sources", tags=["sources"])
 api_router.include_router(settings.router, prefix="/settings", tags=["settings"])
 api_router.include_router(settings_providers.router, prefix="/settings", tags=["settings"])
+# Claves de la API publica v1: crear/listar/revocar con la sesion firmada.
+api_router.include_router(public_api.management_router, prefix="/settings", tags=["settings"])
 # /settings/language: preferencia de idioma de generacion del tenant (i18n B).
 api_router.include_router(language.router, prefix="/settings", tags=["settings"])
 api_router.include_router(market.router, prefix="/market", tags=["market"])
