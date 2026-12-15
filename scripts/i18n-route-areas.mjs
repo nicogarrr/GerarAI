@@ -224,9 +224,22 @@ ${body}
 }
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg !== '--check' && arg !== '--verbose')) {
+    console.error('Uso: node scripts/i18n-route-areas.mjs [--check] [--verbose]');
+    process.exit(1);
+  }
   const result = computeRouteAreas();
-  writeFileSync(OUT, renderGenerated(result));
-  if (process.argv.includes('--verbose')) {
+  const generated = renderGenerated(result);
+  if (args.includes('--check')) {
+    if (!existsSync(OUT) || !readFileSync(OUT).equals(Buffer.from(generated, 'utf8'))) {
+      console.error('i18n: lib/i18n/route-areas.generated.ts falta o está desactualizado; regenera con `node scripts/i18n-route-areas.mjs`.');
+      process.exitCode = 1;
+    }
+  } else {
+    writeFileSync(OUT, generated);
+  }
+  if (args.includes('--verbose')) {
     for (const [r, a] of Object.entries(result.routes)) console.log(r, a.join(','));
     if (result.unresolved.length) console.log('unresolved:', result.unresolved);
   }

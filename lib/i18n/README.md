@@ -26,8 +26,9 @@ committed map. `npm run prebuild` rewrites both generated files.
 
 Before tests or build, run `node scripts/i18n-compact-en.mjs --check` in a
 clean checkout of the exact candidate, after applying it to its target base.
-It reports stale areas without writing files. If the candidate introduced
-stale output, regenerate on that tree, review and commit the generated diff,
+It reports stale areas without writing files. Run
+`node scripts/i18n-route-areas.mjs --check` to verify the committed route map
+without rewriting it. If the candidate introduced stale output, regenerate on that tree, review and commit the generated diff,
 then check the updated candidate. Do not copy generated output from another
 base or use a build to make a stale candidate pass. If the base is already
 stale and the change is unrelated, keep that repair separate.
