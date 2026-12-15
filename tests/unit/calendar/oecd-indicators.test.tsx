@@ -40,13 +40,15 @@ describe('OecdSection', () => {
         expect(screen.getByText(CITA)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Fuente: OCDE (SDMX)' })).toHaveAttribute('href', base.fuente_url);
     });
-    it('sin ninguna serie con valor no pinta bloque vacío ni cifra inventada', () => {
+    it('sin ninguna serie con valor declara el vacío en el cuerpo, sin cifra inventada', () => {
         const { container } = view(data(
             paro('oecd_paro_esp', { valor: null, periodo: null, estado: 'sin_datos', aviso: 'x' }),
             // Payload incoherente (cifra con estado sin_datos): el estado manda.
             paro('oecd_ipc_esp', { valor: 9, estado: 'sin_datos', aviso: 'x' }),
         ));
-        expect(container).toBeEmptyDOMElement();
+        expect(container).not.toBeEmptyDOMElement();
+        expect(screen.getByText(/La OCDE no publica este dato/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
     });
     it('paro e IPC del mismo país no comparten etiqueta ni unidad', () => {
         // Regresión auditoría 2026-12-15: el IPC salía como «tasa de paro».
@@ -66,8 +68,20 @@ describe('OecdSection', () => {
         expect(screen.getByText('10,3 %')).toBeInTheDocument();
         expect(screen.getByRole('status').textContent).toContain('desfasado');
     });
-    it('backend caído (data null): sin bloque vacío y sin romper la página', () => {
+    it('backend caído (data null): vacío declarado con reintento, sin romper la página', () => {
         const { container } = view(null);
-        expect(container).toBeEmptyDOMElement();
+        expect(container).not.toBeEmptyDOMElement();
+        expect(screen.getByText(/Sin datos de la OCDE/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
+    });
+
+    it('series duplicadas bajo la misma etiqueta: una sola fila, la más reciente', () => {
+        view(data(
+            paro('oecd_paro_esp', { valor: 10.3, periodo: '2026-09' }),
+            paro('oecd_paro_esp', { valor: 10.1, periodo: '2026-10' }),
+        ));
+        expect(screen.getAllByText('Tasa de paro (desestacionalizada) · España')).toHaveLength(1);
+        expect(screen.getByText('10,1 %')).toBeInTheDocument();
+        expect(screen.queryByText('10,3 %')).toBeNull();
     });
 });
