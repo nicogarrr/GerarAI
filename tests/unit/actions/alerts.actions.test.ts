@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { researchRequest, requireAuthenticatedUser, invalidate } = vi.hoisted(() => ({
+const { researchRequest, requireAuthenticatedUser, invalidate, invalidatePrefix } = vi.hoisted(() => ({
     researchRequest: vi.fn(),
     requireAuthenticatedUser: vi.fn(),
     invalidate: vi.fn(),
+    invalidatePrefix: vi.fn(),
 }));
 vi.mock('@/lib/research/client', () => ({ researchRequest, jsonBody: JSON.stringify }));
 vi.mock('@/lib/cache/memoryTTL', () => ({ cachedFetch: (_key: string, fetcher: () => Promise<unknown>) => fetcher() }));
-vi.mock('@/lib/cache/requestCache', () => ({ requestCache: { invalidate } }));
+vi.mock('@/lib/cache/requestCache', () => ({ requestCache: { invalidate, invalidatePrefix } }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser }));
 
 import { AppError } from '@/lib/types/errors';
@@ -71,7 +72,7 @@ describe('updateAlert / setAlertSnooze (PATCH compartido)', () => {
             body: JSON.stringify({ ticker: 'AAPL', alert_type: 'price_below', operator: '<', value: 120 }),
         });
         expect(alert).toMatchObject({ _id: '7', symbol: 'AAPL' });
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+        expect(invalidatePrefix).toHaveBeenCalledWith('alerts:user:tenant-one:');
     });
 
     it('una regla sin campos opcionales mapea los valores por defecto (canal in_app, 0 disparos, sin fecha)', async () => {
@@ -117,12 +118,10 @@ describe('createAlert', () => {
     it('invalida solo las claves de caché del usuario autenticado', async () => {
         researchRequest.mockResolvedValueOnce({}).mockResolvedValueOnce(rule);
         await createAlert({ symbol: 'AAPL', type: 'news', condition: { operator: '==', value: 'any' } });
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:3');
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:10');
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:20');
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:recent:30');
-        expect(invalidate).toHaveBeenCalledTimes(5);
+        // Una sola invalidación por prefijo: reglas, muestra, bandeja y
+        // campana del usuario caen juntas tras la mutación.
+        expect(invalidatePrefix).toHaveBeenCalledWith('alerts:user:tenant-one:');
+        expect(invalidatePrefix).toHaveBeenCalledTimes(1);
     });
 
     it.each(['', 'a b', 'MSFT;DROP', 'símbolo-larguísimo-de-más-de-veinte', 'AAPL$'])(
@@ -232,7 +231,7 @@ describe('deleteAlert', () => {
         researchRequest.mockResolvedValue({});
         await deleteAlert('7');
         expect(researchRequest).toHaveBeenCalledWith('/api/alerts/rules/7', { method: 'DELETE' });
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+        expect(invalidatePrefix).toHaveBeenCalledWith('alerts:user:tenant-one:');
     });
 });
 
@@ -369,7 +368,7 @@ describe('actOnTriggeredAlert y getAlertAnalysis', () => {
             body: JSON.stringify({ action: 'acknowledge', actor: 'user' }),
         });
         expect(result.status).toBe('acknowledged');
-        expect(invalidate).toHaveBeenCalledWith('alerts:user:tenant-one:active');
+        expect(invalidatePrefix).toHaveBeenCalledWith('alerts:user:tenant-one:');
     });
 
     it('rechaza ids o acciones inválidas antes de llamar al backend', async () => {
