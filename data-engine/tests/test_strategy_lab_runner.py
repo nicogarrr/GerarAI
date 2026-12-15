@@ -113,6 +113,36 @@ class TestCargarPanel:
         assert resumen["series"]["DTB3"] == {
             "sesiones": 300, "desde": dias[0].isoformat(), "hasta": dias[-1].isoformat()}
 
+    @pytest.mark.parametrize("offset,compatible", [(-8, False), (-7, True), (0, True), (1, False)])
+    def test_resumen_aplica_la_misma_ventana_dtb3_que_el_runner(self, db, offset, compatible):
+        dia = _sembrar(db, 1, tbill=False)[0]
+        db.add(BenchmarkPrice(symbol="DTB3", date=dia + timedelta(days=offset),
+                              close=Decimal("0"), adj_close=None, source="fred"))
+        db.commit()
+
+        panel = rn.cargar_panel(db)
+        resumen = rn.panel_resumen(db)
+        assert resumen["series"]["DTB3"]["sesiones"] == 1
+        assert resumen["estado"] == ("listo" if compatible else "datos_pendientes")
+        assert resumen["faltan"] == panel.get("faltan", [])
+        assert resumen["sesiones_comunes"] == len(panel.get("fechas", []))
+        assert resumen["desde"] == resumen["hasta"] == (dia.isoformat() if compatible else None)
+
+    def test_resumen_excluye_el_hueco_sin_perder_fechas_compatibles(self, db):
+        dias = _sembrar(db, 12, tbill=False)
+        for dia in (dias[0], dias[-1]):
+            db.add(BenchmarkPrice(symbol="DTB3", date=dia, close=Decimal("2"),
+                                  adj_close=None, source="fred"))
+        db.commit()
+
+        esperadas = [d for d in dias if (d - dias[0]).days <= 7 or d == dias[-1]]
+        assert len(esperadas) < len(dias)
+        assert rn.cargar_panel(db)["fechas"] == esperadas
+        resumen = rn.panel_resumen(db)
+        assert resumen["estado"] == "listo" and not resumen["faltan"]
+        assert resumen["sesiones_comunes"] == len(esperadas)
+        assert (resumen["desde"], resumen["hasta"]) == (dias[0].isoformat(), dias[-1].isoformat())
+
     def test_dtb3_se_lee_de_close_no_de_adj_close(self, db):
         # Una fila heredada con adj_close no debe mandar: el tipo es close.
         dias = _sembrar(db, 40, tbill=False)
