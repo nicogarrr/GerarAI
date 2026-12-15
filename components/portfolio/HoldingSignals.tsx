@@ -140,7 +140,7 @@ export function FairValueLine({
             warnings={fair.warnings}
         />
         {plausibility ? (
-            <p className="mt-0.5 text-right text-xs font-medium text-amber-300" title={plausibility.message} data-testid="fair-value-plausibility-warning">
+            <p className="mt-0.5 text-right text-xs font-medium text-muted-foreground" title={plausibility.message} data-testid="fair-value-plausibility-warning">
                 {plausibility.ratioToPrice !== null && plausibility.band
                     ? ti('portfolio.holdingSignals.plausibilityWarning', {
                         ratio: ratio(plausibility.ratioToPrice),
