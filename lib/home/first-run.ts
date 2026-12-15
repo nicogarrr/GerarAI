@@ -28,9 +28,24 @@ export function shouldShowFirstRun(input: {
 
 /** Ruta corta de la primera entrada: tres pasos, en orden. */
 export const FIRST_RUN_ROUTE = [
-    { key: 'follow', href: '/watchlist?anadir=1' },
-    { key: 'read', href: '/research' },
-    { key: 'alert', href: '/alerts' },
+    {
+        key: 'follow', href: '/watchlist?anadir=1',
+        titleKey: 'home.firstRun.steps.follow.title',
+        bodyKey: 'home.firstRun.steps.follow.body',
+        ctaKey: 'home.firstRun.steps.follow.cta',
+    },
+    {
+        key: 'read', href: '/research',
+        titleKey: 'home.firstRun.steps.read.title',
+        bodyKey: 'home.firstRun.steps.read.body',
+        ctaKey: 'home.firstRun.steps.read.cta',
+    },
+    {
+        key: 'alert', href: '/alerts',
+        titleKey: 'home.firstRun.steps.alert.title',
+        bodyKey: 'home.firstRun.steps.alert.body',
+        ctaKey: 'home.firstRun.steps.alert.cta',
+    },
 ] as const;
 
 export type FirstRunStepKey = (typeof FIRST_RUN_ROUTE)[number]['key'];
