@@ -227,3 +227,14 @@ def test_resubir_mismo_fichero_aplica_la_visibilidad_pedida(db):
     db.refresh(doc)
     assert doc.metadata_["visibility"] == "tenant_private"
     assert "public" not in doc.metadata_
+
+def test_buscar_en_el_feed_por_titulo_ticker_y_autor(db):
+    as_user(db, 2, "reader", "marco")
+    assert [i["title"] for i in service.feed(db, query="SAN")["items"]] == ["Tesis SAN"]
+    assert [i["title"] for i in service.feed(db, query="luz")["items"]] == \
+        ["Tesis SAN", "De pago"] or \
+        {i["title"] for i in service.feed(db, query="luz")["items"]} == {"Tesis SAN", "De pago"}
+    # La privada ajena no aparece ni buscando su título exacto.
+    assert service.feed(db, query="Privada")["items"] == []
+    # Comodines literales: % no devuelve todo el feed.
+    assert service.feed(db, query="%")["items"] == []

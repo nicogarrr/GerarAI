@@ -251,15 +251,28 @@ def _delete_copy_points(db: Session, tenant_id: int, document_id: int) -> None:
         logger.warning("community thesis copy %s points not deleted", document_id)
 
 
-def feed(db: Session, *, limit: int = 50) -> dict[str, Any]:
+def feed(db: Session, *, limit: int = 50,
+         query: str | None = None) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
-    rows = list(db.scalars(
-        select(CommunityThesisPublication)
-        .where(or_(
-            CommunityThesisPublication.visibility.in_(("public", "paid")),
-            (CommunityThesisPublication.tenant_id == tenant_id)
-            & (CommunityThesisPublication.user_id == user_id),
+    stmt = select(CommunityThesisPublication).where(or_(
+        CommunityThesisPublication.visibility.in_(("public", "paid")),
+        (CommunityThesisPublication.tenant_id == tenant_id)
+        & (CommunityThesisPublication.user_id == user_id),
+    ))
+    needle = (query or "").strip()[:120]
+    if needle:
+        # Sin comodines del usuario: % y _ se buscan literales.
+        pattern = "%" + needle.replace("\\", "\\\\").replace(
+            "%", "\\%").replace("_", "\\_") + "%"
+        stmt = stmt.where(or_(
+            CommunityThesisPublication.title.ilike(pattern, escape="\\"),
+            CommunityThesisPublication.summary.ilike(pattern, escape="\\"),
+            CommunityThesisPublication.ticker.ilike(pattern, escape="\\"),
+            CommunityThesisPublication.author_username.ilike(
+                pattern, escape="\\"),
         ))
+    rows = list(db.scalars(
+        stmt
         .order_by(CommunityThesisPublication.updated_at.desc(),
                   CommunityThesisPublication.id.desc())
         .limit(max(1, min(limit, 100)))

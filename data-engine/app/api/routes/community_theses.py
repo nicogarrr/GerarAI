@@ -38,8 +38,9 @@ async def _read_limited(file: UploadFile) -> bytes:
 
 
 @router.get("")
-def feed(limit: int = 50, db: Session = Depends(get_db)) -> dict:
-    return _call(service.feed, db, limit=limit)
+def feed(limit: int = 50, q: str | None = None,
+         db: Session = Depends(get_db)) -> dict:
+    return _call(service.feed, db, limit=limit, query=q)
 
 
 @router.post("/upload")
