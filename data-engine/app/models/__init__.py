@@ -444,6 +444,8 @@ __all__.append("ApiKey")
 
 from app.models.community_thesis import (  # noqa: E402
     CommunityThesisAdoption as CommunityThesisAdoption,
+    CommunityThesisComment as CommunityThesisComment,
+    CommunityThesisLike as CommunityThesisLike,
     CommunityThesisCorrection as CommunityThesisCorrection,
     CommunityThesisEntitlement as CommunityThesisEntitlement,
     CommunityThesisPublication as CommunityThesisPublication,
