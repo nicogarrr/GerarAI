@@ -104,8 +104,11 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         expect(p.facts['spread_cfroi_wacc']).toBe(6);
     });
 
-    it('métrica ausente -> categoría 50 neutral marcada en facts, nunca inventada', async () => {
+    it('métrica ausente -> categoría marcada n/d y FUERA del score, nunca 50 neutro', async () => {
         const p = await getPick({});
+        // El 50 interno es placeholder de forma (la tarjeta pinta n/d); no
+        // puntúa: sin ninguna categoría con datos el score es 0 y la
+        // cobertura insuficiente queda declarada.
         expect(p.categoryScores).toEqual({
             value: 50, growth: 50, profitability: 50, cashFlow: 50, momentum: 50, debtLiquidity: 50,
         });
@@ -113,8 +116,26 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
             'fcf_neutral_sin_datos', 'momentum_neutral_sin_datos', 'deuda_neutral_sin_datos']) {
             expect(p.facts[flag]).toBe('si');
         }
+        expect(p.score).toBe(0);
+        expect(p.facts['cobertura_score_pct']).toBe(0);
+        expect(p.facts['cobertura_score_insuficiente']).toBe('si');
         expect(p.confidenceReasons).toEqual([]);
         expect(p.reasons).toEqual([]);
+    });
+
+    it('ausencia parcial -> pesos renormalizados sobre las categorías con datos', async () => {
+        // Sin momentum (peso 0,10): el score renormaliza sobre el 90 % del
+        // peso, igual que el embudo backend; con 50 neutro saldría menor.
+        const sinMomentum = { ...fullMetrics, momentum_12m: null };
+        const p = await getPick(sinMomentum);
+        const w = PROPICKS_SCORING_WEIGHTS;
+        const weighted = 73.1 * w.value + 73.1 * w.growth + 75 * w.profitability
+            + 50 * w.cashFlow + 50 * w.debtLiquidity;
+        expect(p.score).toBe(Math.round(weighted / 0.9));
+        expect(p.facts['momentum_neutral_sin_datos']).toBe('si');
+        expect(p.facts['cobertura_score_pct']).toBe(90);
+        expect(p.facts['categorias_con_datos']).toBe(5);
+        expect(p.facts).not.toHaveProperty('cobertura_score_insuficiente');
     });
 
     it('los motivos llevan el número en formato es-ES (coma decimal)', async () => {
