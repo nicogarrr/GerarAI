@@ -338,25 +338,26 @@ def test_approve_emite_thesis_published_una_sola_vez(db_thesis):
     db, thesis_id, _ = db_thesis
     user = f"activacion-{uuid4().hex[:8]}"
     db.info["user_id"] = user
+
+    def events():
+        return sorted(
+            (row.id, row.event, (row.props or {}).get("step"))
+            for row in db.query(ProductEvent).filter(ProductEvent.actor_key == actor_key(user))
+        )
+
     try:
         approval.apply_approval_decision(db, thesis_id, "approve")
+        first = events()
+        # La primera publicación también completa el paso de tesis. No es
+        # otra publicación y ninguno de los dos eventos debe repetirse.
+        assert sorted((event, step) for _, event, step in first) == [
+            ("onboarding_step_completed", "tesis"),
+            ("thesis_published", None),
+        ]
         approval.apply_approval_decision(db, thesis_id, "approve")
-        rows = (
-            db.query(ProductEvent)
-            .filter(
-                ProductEvent.actor_key == actor_key(user),
-                ProductEvent.event == "thesis_published",
-            )
-            .all()
-        )
-        assert len(rows) == 1
+        assert events() == first
         approval.apply_approval_decision(db, thesis_id, "reject")
-        assert (
-            db.query(ProductEvent)
-            .filter(ProductEvent.actor_key == actor_key(user))
-            .count()
-            == 1
-        )
+        assert events() == first
     finally:
         db.query(ProductEvent).filter(
             ProductEvent.actor_key == actor_key(user)
