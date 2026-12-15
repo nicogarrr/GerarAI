@@ -234,27 +234,23 @@ def _comment_for_follow(db: Session, comment_id: int) -> ThesisComment:
     return row
 
 
-def follow_comment_author(db: Session, comment_id: int) -> dict:
-    """Seguir al autor de un comentario (fase 3). Anclado al comentario porque
-    no existe directorio nombre -> identidad: la fila ya trae (tenant, user).
-    Idempotente; topes: 50 seguidos activos y 20 altas al dia."""
+def follow_author_identity(db: Session, followed_tenant_id: int,
+                           followed_user_id: str, author_username: str | None) -> dict:
+    """Seguir a un autor ya resuelto desde su fila (comentario de tesis o
+    del foro): no existe directorio nombre -> identidad y la identidad
+    nunca viaja en la respuesta. Idempotente; topes: 50 seguidos activos
+    y 20 altas al dia."""
     tenant_id, user_id = _identity(db)
     user_id = str(user_id)
-    row = _comment_for_follow(db, comment_id)
-    self_follow = row.tenant_id == tenant_id and row.user_id == user_id
-    if row.status == "removed" or (row.status == "hidden" and not self_follow):
-        # Como en el listado: lo oculto o retirado no existe para otros, y un
-        # 404 no revela ni el estado ni el nombre del autor.
-        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
-    if self_follow:
+    if followed_tenant_id == tenant_id and followed_user_id == user_id:
         raise CommentError(422, message("No puedes seguirte a ti mismo.", "You cannot follow yourself."))
-    if not row.author_username:
+    if not author_username:
         raise CommentError(422, message(
             "No puedes seguir a un autor sin nombre público.",
             "You cannot follow an author without a public username.",
         ))
-    if _existing_follow(db, tenant_id, user_id, row.tenant_id, row.user_id) is not None:
-        return {"followed": True, "author": row.author_username}
+    if _existing_follow(db, tenant_id, user_id, followed_tenant_id, followed_user_id) is not None:
+        return {"followed": True, "author": author_username}
     active = db.scalar(
         select(func.count(ThesisInvestorFollow.id)).where(
             ThesisInvestorFollow.tenant_id == tenant_id,
@@ -281,32 +277,53 @@ def follow_comment_author(db: Session, comment_id: int) -> dict:
             "You have reached the daily limit for following new investors.",
         ))
     db.add(ThesisInvestorFollowEvent(user_id=user_id))
-    db.add(ThesisInvestorFollow(user_id=user_id, followed_tenant_id=row.tenant_id,
-                                followed_user_id=row.user_id))
+    db.add(ThesisInvestorFollow(user_id=user_id, followed_tenant_id=followed_tenant_id,
+                                followed_user_id=followed_user_id))
     try:
         db.commit()
     except IntegrityError:
         # Carrera de follows simultaneos: el par ya existe, mismo resultado.
         db.rollback()
-    return {"followed": True, "author": row.author_username}
+    return {"followed": True, "author": author_username}
+
+
+def follow_comment_author(db: Session, comment_id: int) -> dict:
+    """Seguir al autor de un comentario de tesis (fase 3), anclado al
+    comentario porque la fila ya trae (tenant, user)."""
+    tenant_id, user_id = _identity(db)
+    row = _comment_for_follow(db, comment_id)
+    self_follow = row.tenant_id == tenant_id and row.user_id == str(user_id)
+    if row.status == "removed" or (row.status == "hidden" and not self_follow):
+        # Como en el listado: lo oculto o retirado no existe para otros, y un
+        # 404 no revela ni el estado ni el nombre del autor.
+        raise CommentError(404, message("Comentario no encontrado.", "Comment not found."))
+    return follow_author_identity(db, row.tenant_id, row.user_id, row.author_username)
 
 
 def unfollow_comment_author(db: Session, comment_id: int) -> dict:
     """Dejar de seguir al autor de un comentario. Idempotente, siempre 200:
     ni el id inexistente ni el estado (oculto/retirado) cambian la respuesta,
     asi no hay oraculo de IDs y el follow nunca queda atascado."""
-    tenant_id, user_id = _identity(db)
     row = db.get(ThesisComment, comment_id, execution_options={"include_all_tenants": True})
     if row is not None:
-        db.execute(
-            delete(ThesisInvestorFollow).where(
-                ThesisInvestorFollow.tenant_id == tenant_id,
-                ThesisInvestorFollow.user_id == str(user_id),
-                ThesisInvestorFollow.followed_tenant_id == row.tenant_id,
-                ThesisInvestorFollow.followed_user_id == row.user_id,
-            ).execution_options(include_all_tenants=True)
-        )
-        db.commit()
+        return unfollow_author_identity(db, row.tenant_id, row.user_id)
+    _identity(db)
+    return {"followed": False}
+
+
+def unfollow_author_identity(db: Session, followed_tenant_id: int,
+                             followed_user_id: str) -> dict:
+    """Dejar de seguir a un autor ya resuelto. Idempotente, siempre 200."""
+    tenant_id, user_id = _identity(db)
+    db.execute(
+        delete(ThesisInvestorFollow).where(
+            ThesisInvestorFollow.tenant_id == tenant_id,
+            ThesisInvestorFollow.user_id == str(user_id),
+            ThesisInvestorFollow.followed_tenant_id == followed_tenant_id,
+            ThesisInvestorFollow.followed_user_id == followed_user_id,
+        ).execution_options(include_all_tenants=True)
+    )
+    db.commit()
     return {"followed": False}
 
 

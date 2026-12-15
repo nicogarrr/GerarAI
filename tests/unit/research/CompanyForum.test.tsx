@@ -9,6 +9,7 @@ import type { ForumFeed, ForumPost } from '@/lib/actions/company-forum.actions';
 const forum = vi.hoisted(() => ({
   publishCompanyPost: vi.fn(), getCompanyForum: vi.fn(), reportCompanyPost: vi.fn(),
   deleteCompanyPost: vi.fn(), moderateCompanyPost: vi.fn(), toggleHelpfulCompanyPost: vi.fn(),
+  followForumAuthor: vi.fn(), unfollowForumAuthor: vi.fn(),
 }));
 const other = vi.hoisted(() => ({ updateUsername: vi.fn(), checkUsernameAvailability: vi.fn(async () => 'free'), moderateThesisComment: vi.fn() }));
 vi.mock('@/lib/actions/company-forum.actions', () => forum);
@@ -192,5 +193,25 @@ describe('Foro por empresa', () => {
     fireEvent.click(screen.getByTestId('forum-moderation-suspend-yes-7'));
     await screen.findByText('No hay reportes pendientes en el foro.');
     expect(forum.moderateCompanyPost).toHaveBeenCalledWith(7, 'suspend');
+  });
+});
+
+
+describe('Seguir al autor desde el foro', () => {
+  it('sigue y deja de seguir sin salir del comentario', async () => {
+    forum.followForumAuthor.mockResolvedValue(ok({ followed: true, author: 'norte' }));
+    forum.unfollowForumAuthor.mockResolvedValue(ok({ followed: false }));
+    renderForum();
+    fireEvent.click(button('Seguir a norte'));
+    await waitFor(() => expect(button('Dejar de seguir a norte')).toBeTruthy());
+    expect(forum.followForumAuthor).toHaveBeenCalledWith('NVDA', post.id);
+    fireEvent.click(button('Dejar de seguir a norte'));
+    await waitFor(() => expect(button('Seguir a norte')).toBeTruthy());
+    expect(forum.unfollowForumAuthor).toHaveBeenCalledWith('NVDA', post.id);
+  });
+
+  it('en tu propio comentario no ofrece seguirte', () => {
+    renderForum({ ...feed, posts: [{ ...post, mine: true, can_report: false }] });
+    expect(screen.queryByRole('button', { name: /Seguir a/ })).toBeNull();
   });
 });

@@ -1,11 +1,11 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2 } from 'lucide-react';
+import { ArrowLeft, Flag, MessageCircle, RefreshCw, Reply, ThumbsUp, Trash2, UserCheck, UserPlus } from 'lucide-react';
 
 import {
-  deleteCompanyPost, getCompanyForum, getCompanyForumAtPost, publishCompanyPost, reportCompanyPost,
-  toggleHelpfulCompanyPost,
+  deleteCompanyPost, followForumAuthor, getCompanyForum, getCompanyForumAtPost, publishCompanyPost, reportCompanyPost,
+  toggleHelpfulCompanyPost, unfollowForumAuthor,
   type ForumFeed, type ForumPost, type ForumPreview,
 } from '@/lib/actions/company-forum.actions';
 import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-community.actions';
@@ -169,6 +169,22 @@ export function CompanyForum({ ticker, initial, username: initialUsername, selec
     });
   }
 
+  function toggleFollow(post: ForumPost) {
+    if (!feed) return;
+    return run(async () => {
+      const result = post.followed
+        ? await unfollowForumAuthor(ticker, post.id)
+        : await followForumAuthor(ticker, post.id);
+      if (!result.ok) return setError(result.message);
+      // Solo el comentario pulsado: el alias puede reasignarse y otro
+      // comentario con el mismo alias podría ser de otra persona. Al
+      // actualizar, el feed marca todos los del autor seguido.
+      const followed = result.data.followed === true;
+      setFeed({ ...feed, posts: feed.posts.map(item => item.id === post.id
+        ? { ...item, followed } : item) });
+    });
+  }
+
   function report(post: ForumPost, reason: ThesisReportReason) {
     if (!feed) return;
     if (target?.id === post.id && draft.trim()) return finishDraft();
@@ -182,7 +198,7 @@ export function CompanyForum({ ticker, initial, username: initialUsername, selec
     });
   }
 
-  const listProps = { inThread: !!parent, busy, prompt, setPrompt, reply, load, remove, report, vote };
+  const listProps = { inThread: !!parent, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow };
   return (
     <div ref={top} tabIndex={-1} className="min-w-0 scroll-mt-24 space-y-4 focus:outline-none">
       {selected ? (
@@ -324,7 +340,7 @@ export function CompanyForum({ ticker, initial, username: initialUsername, selec
   );
 }
 
-function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote }: {
+function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remove, report, vote, toggleFollow }: {
   posts: ForumPost[];
   inThread: boolean;
   busy: boolean;
@@ -335,6 +351,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
   remove: (post: ForumPost) => void;
   report: (post: ForumPost, reason: ThesisReportReason) => void;
   vote: (post: ForumPost) => void;
+  toggleFollow: (post: ForumPost) => void;
 }) {
   const t = useT();
   const fmt = useFormat();
@@ -407,6 +424,15 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 aria-pressed={post.voted} disabled={busy} onClick={() => vote(post)}>
                 <ThumbsUp aria-hidden className="size-4" />
                 {t('research.forum.helpful')}{post.helpful > 0 ? ` ${post.helpful}` : ''}
+              </button>}
+              {!post.mine && !post.hidden && post.author && <button type="button" className={action}
+                aria-pressed={post.followed === true} disabled={busy} onClick={() => toggleFollow(post)}
+                aria-label={t(post.followed ? 'ui.thesisCommunity.unfollowAria' : 'ui.thesisCommunity.followAria', { name: post.author })}
+                data-testid={`forum-follow-${post.id}`}>
+                {post.followed
+                  ? <UserCheck aria-hidden className="size-4" />
+                  : <UserPlus aria-hidden className="size-4" />}
+                {t(post.followed ? 'ui.thesisCommunity.following' : 'ui.thesisCommunity.follow')}
               </button>}
               {post.mine ? <button type="button" className={action} disabled={busy}
                 onClick={() => setPrompt({ kind: 'delete', id: post.id })}>
