@@ -7,14 +7,18 @@
  *
  * Veracidad: cada categoria se deriva de metricas reales del run con escalas
  * fijas documentadas aqui; el score general reproduce PROPICKS_SCORING_WEIGHTS
- * por construccion (regla R4 del guard). Nada se inventa: si una metrica
- * falta, la categoria cae a 50 neutral y queda marcada en `facts`.
+ * por construccion (regla R4 del guard). Nada se inventa: CRITERIO UNICO de
+ * datos ausentes, el mismo del embudo backend: la categoria sin datos se
+ * marca en `facts`, se muestra n/d y queda FUERA del score general (los pesos
+ * se renormalizan sobre las categorias con datos y la cobertura se declara
+ * en facts; bajo el minimo, cobertura_score_insuficiente). El 50 interno de
+ * una categoria ausente es solo placeholder de forma: no puntua.
  */
 
 import { researchRequest } from '@/lib/research/client';
 import { getGrade } from '@/lib/utils/grade-scale';
 import { moatChecksToScore, MOAT_V2_MAX_CHECKS } from '@/lib/propicks/moat-scale';
-import { PROPICKS_SCORING_WEIGHTS } from '@/lib/utils/propicksValidation';
+import { missingScoreCategories, renormalizedCategoryScore } from '@/lib/utils/propicksValidation';
 import type { ConfidenceReason, ProPick } from '@/lib/actions/proPicks.actions';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 
@@ -118,8 +122,12 @@ const esNum = (n: number) => new Intl.NumberFormat('es-ES', { maximumFractionDig
  *    lineales dejaban todo el top empatado a 100 junto a categorías N/D.
  *    Ninguna categoría continua pinta 0 ni 100 (tope 0,1-99,9); solo
  *    profitability puede dar 100, porque es un recuento cerrado (8/8).
- *    Momentum sin dato (runs anteriores al F2) cae a 50 neutral marcado;
- *    bancos (sin deuda neta/EBITDA aplicable) igual, facts['deuda_neutral_banco'].
+ *    Momentum sin dato (runs anteriores al F2) queda fuera del score y
+ *    marcado; bancos (sin deuda neta/EBITDA aplicable) igual. Ojo al sesgo:
+ *    el RANKING del embudo no pondera valoracion (yield) ni momentum —es un
+ *    ranking de calidad/crecimiento y puede liderar una empresa cara—; el
+ *    momentum de esta tarjeta solo entra en el score general mostrado, y la
+ *    valoracion solo desempata empates exactos del embudo (ver metodologia).
  */
 function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick {
   const m = c.metrics ?? {};
@@ -168,15 +176,15 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
     momentum: momentumScore,
     debtLiquidity,
   };
-  const w = PROPICKS_SCORING_WEIGHTS;
-  const score = Math.round(
-    categoryScores.value * w.value +
-      categoryScores.growth * w.growth +
-      categoryScores.profitability * w.profitability +
-      categoryScores.cashFlow * w.cashFlow +
-      categoryScores.momentum * w.momentum +
-      categoryScores.debtLiquidity * w.debtLiquidity
-  );
+  // Criterio unico: renormalizar sobre categorias con datos (las marcadas
+  // *_neutral_sin_datos no entran; antes entraban como 50 neutro, en
+  // contradiccion con el embudo backend que renormaliza). Cobertura
+  // declarada en facts para que el score sea auditable (R4).
+  const renormalized = renormalizedCategoryScore(categoryScores, missingScoreCategories(facts));
+  const score = renormalized.score;
+  facts['cobertura_score_pct'] = Math.round(renormalized.coveredWeight * 100);
+  facts['categorias_con_datos'] = renormalized.presentCategories.length;
+  if (!renormalized.sufficient) facts['cobertura_score_insuficiente'] = 'si';
   (Object.keys(categoryScores) as Array<keyof typeof categoryScores>).forEach((key) => {
     facts[`cat_${key}`] = categoryScores[key];
   });
@@ -233,8 +241,8 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
   const topReasons = confidenceReasons.slice(0, 3);
 
   // This blend measures signal strength, not the chance a pick is correct.
-  // Require all six inputs used by the weighted score; internal neutral
-  // defaults are useful for ranking, but never evidence for this index.
+  // Require all six inputs used by the weighted score; a renormalized score
+  // over partial coverage is declared as such, never evidence for this index.
   const hasFullCoverage = [moat, cfroi, wacc, cagr, fcfMargin, momentum, leverage].every((input) => input !== null);
   const bestCategory = Math.max(...Object.values(categoryScores));
   const confidence = hasFullCoverage ? Math.max(5, Math.min(97, Math.round(score * 0.8 + bestCategory * 0.2))) : null;
