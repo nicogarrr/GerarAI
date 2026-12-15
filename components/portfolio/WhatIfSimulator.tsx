@@ -8,8 +8,21 @@ import { Input } from '@/components/ui/input';
 import { Panel } from '@/components/ui/panel';
 import { simulatePortfolioWhatIf, type PortfolioWhatIf } from '@/lib/actions/portfolio.actions';
 import { whatIfDecimal, whatIfDefaultQuantity } from '@/lib/portfolio/what-if-decimal';
+import { portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { useWhatIfError } from './useWhatIfError';
+
+/** Total canónico de Inicio/Cartera (misma lectura de la página) y fechas
+ *  de su foto: la base contra la que se explica el total actual simulado. */
+export type WhatIfCanonicalBase = {
+    totalValue: number;
+    baseCurrency: string;
+    cash: number;
+    cashAssets?: number | null;
+    marginDebt?: number | null;
+    cashAsOf?: string | null;
+    positionsAsOf?: string | null;
+};
 
 export type WhatIfHolding = {
     symbol: string;
@@ -23,7 +36,7 @@ function pct(value: number | null | undefined, f: ReturnType<typeof useFormat>):
     return f.formatPercent(value, { fromRatio: true });
 }
 
-export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[] }) {
+export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings: WhatIfHolding[]; canonicalBase?: WhatIfCanonicalBase }) {
     const ti = useT();
     const f = useFormat();
     // Primera posición vendible: si la primera tiene cantidad nula/negativa
@@ -219,6 +232,36 @@ export default function WhatIfSimulator({ holdings }: { holdings: WhatIfHolding[
                             {ti('portfolio.whatIf.staleResult')}
                         </p>
                     )}
+                    {canonicalBase && result.current.total_value_base != null ? (() => {
+                        // Coherencia con Inicio: el total actual simulado se
+                        // compara con el canónico de la misma foto; si la
+                        // foto cambió entre cargar y simular, la diferencia
+                        // se explica en vez de dejar dos totales mudos.
+                        const asOf = portfolioAsOf(canonicalBase);
+                        const difference = result.current.total_value_base - canonicalBase.totalValue;
+                        return (
+                            <p className="mb-3 text-sm text-gray-400" data-testid="whatif-canonical-base">
+                                {ti('portfolio.whatIf.canonicalBase', {
+                                    total: f.formatMoney(canonicalBase.totalValue, canonicalBase.baseCurrency),
+                                })}{' '}
+                                {asOf.kind === 'mixed'
+                                    ? ti('portfolio.summary.cashPositionsAsOf', { cash: f.formatDate(asOf.cash), positions: f.formatDate(asOf.positions) })
+                                    : asOf.kind === 'single'
+                                        ? ti('portfolio.summary.asOfSingle', { date: f.formatDate(asOf.date) })
+                                        : asOf.kind === 'cash-undated'
+                                            ? ti('portfolio.summary.cashUndatedPositions', { positions: f.formatDate(asOf.positions) })
+                                            : asOf.kind === 'positions-undated'
+                                                ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
+                                                : ti('portfolio.summary.asOfUndated')}{' '}
+                                {Math.abs(difference) <= 0.01
+                                    ? ti('portfolio.whatIf.baseMatches')
+                                    : ti('portfolio.whatIf.baseDiffers', {
+                                        current: f.formatMoney(result.current.total_value_base, result.base_currency),
+                                        difference: f.formatMoney(difference, result.base_currency, { signDisplay: 'always' }),
+                                    })}
+                            </p>
+                        );
+                    })() : null}
                     <table className="w-full text-sm">
                         <thead>
                             <tr className="border-b border-gray-700 text-left">
