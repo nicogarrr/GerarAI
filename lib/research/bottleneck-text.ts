@@ -123,14 +123,20 @@ export function bottleneckText<T extends string | null | undefined>(text: T, loc
   return Object.hasOwn(FIXED_EN, text) ? FIXED_EN[text] : stripModelName(text);
 }
 
-/** La hipótesis de un candidato; si no encaja con la plantilla actual, pasa tal cual. */
+/**
+ * La hipótesis de un candidato, sin la coletilla repetida en cada tarjeta
+ * («Hipótesis del modelo, no un hecho: … Se infiere de las evidencias
+ * citadas»): la etiqueta INFERIDO y el aviso de la sección ya lo dicen una
+ * vez; por tarjeta queda solo lo sustantivo (quién, exposición y canal).
+ * Si no encaja con la plantilla actual, pasa tal cual.
+ */
 export function bottleneckReasoningText(text: string, locale: Locale): string {
   if (!text) return text;
-  if (locale !== 'en') return fixAccents(stripModelName(text));
   const match = REASONING.exec(fixAccents(text.trim()));
-  if (!match) return text;
+  if (!match) return locale !== 'en' ? fixAccents(stripModelName(text)) : text;
   const [, who, exposure, channel] = match;
+  if (locale !== 'en') return `${who} podría resultar ${exposure} porque ${channel}.`;
   if (!Object.hasOwn(EXPOSURES_EN, exposure) || !Object.hasOwn(CHANNELS_EN, channel)) return text;
   const subject = who === UNIDENTIFIED_ES ? UNIDENTIFIED_EN : who;
-  return `Inferred hypothesis, not a fact: ${subject} could be ${EXPOSURES_EN[exposure]} by this bottleneck because ${CHANNELS_EN[channel]}. Inferred from the cited evidence.`;
+  return `${subject} could be ${EXPOSURES_EN[exposure]} because ${CHANNELS_EN[channel]}.`;
 }
