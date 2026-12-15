@@ -18,7 +18,11 @@ MAX_PRICE_CENTS = 100_000  # 1.000 EUR: tope de cordura hasta que haya pagos rea
 PER_TOLERANCE = 0.15  # 15 % de desviación antes de marcar el PER como erróneo.
 
 _PER_RE = re.compile(
-    r"\b(?:PER|P\s*/\s*E|price[- ]to[- ]earnings)\b[^0-9]{0,24}"
+    r"\b(?:PER|P\s*/\s*E|price[- ]to[- ]earnings)\b"
+    # Año de referencia opcional («PER 2025E de 18x», «PER en 2024 era de
+    # 30»): se consume como año, nunca como múltiplo.
+    r"(?:\s+(?:en\s+)?20\d{2}\s*[Ee]?\b[^0-9]{0,16}?)?"
+    r"[^0-9]{0,24}"
     # (?![0-9]) evita leer un año («PER en 2024») como múltiplo 202.
     r"(\d{1,3}(?:[.,]\d{1,2})?)(?![0-9])\s*(?:x|veces)?",
     re.IGNORECASE,
@@ -59,14 +63,29 @@ def can_see_in_feed(visibility: str, *, is_owner: bool) -> bool:
 
 def extract_per_claims(text: str) -> list[float]:
     """PER afirmados en un fragmento (``PER de 12,5x``, ``P/E 18``...)."""
-    claims: list[float] = []
-    for match in _PER_RE.finditer(text or ""):
+    return [value for value, _ in extract_per_claim_excerpts(text)]
+
+
+def extract_per_claim_excerpts(text: str) -> list[tuple[float, str]]:
+    """PER afirmados con la frase que los afirma, para citarla tal cual.
+
+    La corrección debe citar la afirmación («cotiza a un PER de 8x…»),
+    no el principio del fragmento, que puede hablar de otra cosa.
+    """
+    claims: list[tuple[float, str]] = []
+    clean = " ".join((text or "").split())
+    for match in _PER_RE.finditer(clean):
         try:
             value = float(match.group(1).replace(",", "."))
         except ValueError:
             continue
-        if 1 <= value <= 500:
-            claims.append(value)
+        if not 1 <= value <= 500:
+            continue
+        start = max(clean.rfind(". ", 0, match.start()),
+                    clean.rfind("; ", 0, match.start())) + 1
+        end = clean.find(". ", match.end())
+        sentence = clean[start: end + 1 if end != -1 else len(clean)].strip()
+        claims.append((value, excerpt(sentence or match.group(0))))
     return claims
 
 
