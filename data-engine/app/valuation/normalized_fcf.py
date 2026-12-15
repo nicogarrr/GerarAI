@@ -25,6 +25,18 @@ cap. 13 sobre capex de mantenimiento vs. de crecimiento; McKinsey,
 2. Crecimiento multietapa: si la empresa crece ≥ 10 %, los años 1–5 crecen al
    CAGR histórico de ingresos a 3 años (o al último crecimiento si no hay
    historia) y los años 6–10 bajan linealmente hasta el crecimiento terminal.
+3. Freno de reinversión (auditoría 15-dic-2026, bug 9): los topes de
+   crecimiento (45 %) y margen FCF (50 %) eran independientes, así que el
+   modelo podía proyectar 5 años planos al 45 % con margen del 50 %. Crecer
+   exige reinvertir (g ≈ tasa de reinversión × ROIC): sostener un 45 % con
+   un ROIC ya excepcional del 50 % pediría reinvertir el 90 % del NOPAT y
+   dejaría un FCF del 10 % del NOPAT, incompatible con un margen FCF del
+   50 % de ingresos salvo márgenes operativos imposibles. Sin ROIC en los
+   hechos del snapshot no se inventa uno: el exceso de crecimiento sobre el
+   25 % se desvanece linealmente dentro de la etapa 1 (año 5 = 25 %) en vez
+   de ir plano 5 años y caer después. Es continuo en el crecimiento de
+   partida, no toca crecimientos ≤ 25 % y los escenarios/reverso/
+   sensibilidad usan la misma trayectoria (``growth_path``).
 
 Todo sale de hechos con id; nada se inventa. El resultado se etiqueta
 «estimado» con el método en la traza.
@@ -59,6 +71,10 @@ CAPEX_NORM_MAX_REAL_MARGIN_YEARS = 5
 GROWTH_CEILING = 0.45
 GROWTH_FLOOR = -0.15
 MARGIN_CEILING = 0.50
+#: Freno de reinversión: por encima de este crecimiento de etapa 1, el exceso
+#: se desvanece linealmente hasta llegar a él en el año 5 (ver docstring).
+#: 25 % sostenido ya triplica ingresos en 5 años (1,25^5 ≈ 3,1x).
+EXTREME_GROWTH_FADE_THRESHOLD = 0.25
 
 CAPEX_LABEL = "estimado, capex normalizado"
 MULTISTAGE_LABEL = "estimado, DCF multietapa"
@@ -300,10 +316,17 @@ class ProjectionPlan:
         return STAGE1_YEARS + (FADE_YEARS if self.growth_fade else 0)
 
     def growth_path(self, stage1_growth: float, terminal_growth: float) -> list[float]:
-        path = [stage1_growth] * STAGE1_YEARS
+        # Freno de reinversión: el exceso sobre el umbral se desvanece dentro
+        # de la etapa 1; sin exceso, trayectoria idéntica a la histórica.
+        excess = max(0.0, stage1_growth - EXTREME_GROWTH_FADE_THRESHOLD)
+        path = [
+            stage1_growth - excess * year / (STAGE1_YEARS - 1)
+            for year in range(STAGE1_YEARS)
+        ]
         if self.growth_fade:
-            step = (stage1_growth - terminal_growth) / FADE_YEARS
-            path += [stage1_growth - step * k for k in range(1, FADE_YEARS + 1)]
+            start = path[-1]
+            step = (start - terminal_growth) / FADE_YEARS
+            path += [start - step * k for k in range(1, FADE_YEARS + 1)]
         return path
 
     def margin_path(self, target_margin: float, base_target: float) -> list[float]:
@@ -674,8 +697,16 @@ def build_projection(
             if growth_basis == "revenue_cagr_3y" and cagr
             else "último crecimiento de ingresos"
         )
+        if stage1 > EXTREME_GROWTH_FADE_THRESHOLD:
+            stage1_note = (
+                f"años 1–{STAGE1_YEARS} bajando del {_pct_es(stage1)} ({source}) al "
+                f"{_pct_es(EXTREME_GROWTH_FADE_THRESHOLD, 0)} (freno de reinversión: el exceso "
+                "sobre el 25 % no se sostiene plano junto al margen FCF)"
+            )
+        else:
+            stage1_note = f"años 1–{STAGE1_YEARS} al {_pct_es(stage1)} ({source})"
         notes.append(
-            f"DCF multietapa: años 1–{STAGE1_YEARS} al {_pct_es(stage1)} ({source}); años "
+            f"DCF multietapa: {stage1_note}; años "
             f"{STAGE1_YEARS + 1}–{STAGE1_YEARS + FADE_YEARS} bajando linealmente hasta el crecimiento terminal."
         )
     return {
