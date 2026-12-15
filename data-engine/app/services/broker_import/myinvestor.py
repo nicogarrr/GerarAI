@@ -27,7 +27,13 @@ import re
 import unicodedata
 from decimal import Decimal, InvalidOperation
 
-from app.services.broker_import.common import SkipLedger, amount_matches, amount_mismatch, material_mismatch, mismatch_warning
+from app.services.broker_import.common import (
+    SkipLedger,
+    amount_matches,
+    amount_mismatch,
+    material_mismatch,
+    mismatch_warning,
+)
 from app.services.broker_import.html_table import Cell
 from app.services.transaction_import_service import (
     _ISIN_RE,
