@@ -27,6 +27,9 @@ describe('PlanView sin plan configurado', () => {
         const out = renderEmpty();
         expect(out).toContain('No hay plan de inversión configurado todavía');
         expect(out).toContain('Configurar plan');
+        expect(out).toContain('Decide tu aportación mensual');
+        expect(out).toContain('Reparte el objetivo');
+        expect(out).toContain('reparto sugerido');
     });
 
     it('no pinta las secciones a medias (posiciones, desviación, aportaciones)', () => {
