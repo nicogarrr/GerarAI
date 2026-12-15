@@ -55,7 +55,53 @@ export function needsHeadlineReview(item: TriggeredGroupable): boolean {
  */
 const GENERIC_TITLE = /^(revision necesaria|revisión necesaria|review needed|noticia material|material news|sin titular|untitled|alerta de revision|alerta de revisión)\b/i;
 
+/** Familia del hecho para agrupar por empresa+tipo: la misma empresa con
+ *  una noticia y un cruce de precio son dos trabajos distintos, no un
+ *  grupo mezclado. Espejo de alert_triage._family. */
+export function triggeredFamily(alertType: string): string {
+  const kind = alertType.toLowerCase();
+  if (kind.includes('news') || kind === 'thesis_invalidation') return 'news';
+  if (kind.startsWith('insider')) return 'insider';
+  if (kind.includes('filing') || kind === 'new_filing' || kind === 'earnings_release') return 'filing';
+  if (kind.startsWith('price')) return 'price';
+  return kind;
+}
+
+// Oportunidad/resumen/seguimiento: nunca crítica ni alta en la vista,
+// aunque una copia antigua traiga la severidad guardada al máximo.
+// Espejo de alert_triage.OPPORTUNITY_PREFIXES.
+const OPPORTUNITY_PREFIXES = [
+  'dca', 'valuation', 'daily_digest', 'session_briefing', 'screener',
+  'screen_', 'savings', 'portfolio_data', 'earnings_reminder',
+  'macro_reminder', 'entry_level', 'watchlist_digest',
+];
+
+// Genérica de mercado / lifestyle / explicador sin hecho material de la
+// empresa: visible, pero no encabeza como crítica/alta (espejo reducido
+// de alert_triage._GENERIC_NEWS; el servidor sigue siendo la autoridad
+// del conteo, esto solo evita pintar la copia antigua como crítica).
+const GENERIC_NEWS = /\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b|\bstocks?\s+(?:to watch|making the biggest moves|in focus|to buy now)\b|\b(?:bolsa|mercado|ibex(?:\s?35)?)\s+(?:hoy|en directo|al cierre|a la apertura)\b|\b(?:valores|acciones)\s+(?:a seguir|a vigilar)\b|\b(?:best|top)\s+(?:stocks?|acciones)\s+(?:to buy|para comprar)\b|\bwhy\s+[^.]{0,60}\bstock\s+is\s+(?:rising|falling|up|down)\b|\bpor qu[eé]\s+(?:sube|baja|cae)\b[^.]{0,40}\bhoy\b|\b(?:horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|gift guide)\b/i;
+const MATERIAL_EVENT = /\b(?:earnings|revenue|guidance|merger|acquisition|bankruptcy|lawsuit|fda|approval|dividend|buyback|layoffs?|recall|resultados|ingresos|beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|dimite|contrato|multa)\b/i;
+
+function capMedium(severity: string): string {
+  return severity === 'critical' || severity === 'high' ? 'medium' : severity;
+}
+
 export function displaySeverity(item: TriggeredGroupable): string {
+  // Ya triada (reconocida, silenciada o descartada) no encabeza ni
+  // etiqueta su grupo como crítica: el trabajo pendiente es lo abierto.
+  if (item.status === 'acknowledged' || item.status === 'snoozed' || item.status === 'resolved') {
+    return capMedium(item.severity);
+  }
+  const kind = item.alert_type.toLowerCase();
+  if (OPPORTUNITY_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
+    return capMedium(item.severity);
+  }
+  const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
+  if (triggeredFamily(item.alert_type) === 'news'
+    && GENERIC_NEWS.test(headlineText) && !MATERIAL_EVENT.test(headlineText)) {
+    return capMedium(item.severity);
+  }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
   // titular verificable tampoco encabeza: misma regla que alert_triage.
   if (!item.alert_type.includes('news')) {
@@ -199,15 +245,38 @@ function documentKey(item: TriggeredDedupable): string | null {
 
 /** Un documento por empresa. A igualdad se conserva el orden del motor;
  * ni una copia resuelta ni una sin evidencia ocultan una activa más útil. */
+function headlineDayKey(item: TriggeredDedupable): string | null {
+  // Sindicación: mismo titular normalizado, empresa y día, aunque cada
+  // medio enlace su copia. Espejo de alert_triage.dedup_key.
+  if (triggeredFamily(item.alert_type) !== 'news') return null;
+  if (item.alert_type === 'news_potential_invalidation' || item.alert_type === 'news_material_positive') return null;
+  const raw = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? '';
+  const normalized = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+    .replace(/\s+-\s+[^-]{2,60}$/, '');
+  const ticker = item.ticker?.trim().toLowerCase() ?? '';
+  const headline = ticker && normalized.startsWith(`${ticker} `)
+    ? normalized.slice(ticker.length + 1) : normalized;
+  if (headline.split(' ').filter(Boolean).length < 4) return null;
+  const at = Date.parse(item.eventDate ?? item.triggeredAt ?? item.createdAt);
+  if (!Number.isFinite(at)) return null;
+  const day = new Date(at).toISOString().slice(0, 10);
+  const company = item.companyId ?? item.ticker?.trim().toUpperCase() ?? '';
+  return JSON.stringify([company, 'news-headline-day', headline, day]);
+}
+
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {
   const seen = new Map<string, number>();
   const result: T[] = [];
   for (const item of alerts) {
     const id = `id:${item.id}`;
     const doc = documentKey(item);
-    const index = seen.get(id) ?? (doc ? seen.get(doc) : undefined);
+    const headline = headlineDayKey(item);
+    const index = seen.get(id) ?? (doc ? seen.get(doc) : undefined)
+      ?? (headline ? seen.get(headline) : undefined);
     seen.set(id, index ?? result.length);
     if (doc) seen.set(doc, index ?? result.length);
+    if (headline) seen.set(headline, index ?? result.length);
     if (index === undefined) {
       result.push(item);
       continue;
@@ -253,11 +322,12 @@ export function groupTriggeredAlerts<T extends TriggeredGroupable>(
   const groups = new Map<string, TriggeredGroup<T>>();
   for (const item of alerts) {
     const ticker = item.ticker?.trim().toUpperCase() || null;
-    const key = ticker ? `ticker:${ticker}` : `type:${item.alert_type}`;
+    const family = triggeredFamily(item.alert_type);
+    const key = ticker ? `ticker:${ticker}:${family}` : `type:${item.alert_type}`;
     let group = groups.get(key);
     if (!group) {
       group = {
-        key, ticker, alertType: item.alert_type,
+        key, ticker, alertType: family,
         severity: displaySeverity(item), severityCounts: {}, items: [],
       };
       groups.set(key, group);
