@@ -308,6 +308,8 @@
     "saved": "View saved in this browser.",
     "copied": "Link copied.",
     "copyFailed": "The link could not be copied.",
+    "saveFailed": "Could not save the view in this browser.",
+    "deleteFailed": "Could not delete the view in this browser.",
     "delete": "Delete the {name} view"
   },
   "thesisSocial": {

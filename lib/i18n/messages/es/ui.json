@@ -308,6 +308,8 @@
     "saved": "Vista guardada en este navegador.",
     "copied": "Enlace copiado.",
     "copyFailed": "No se pudo copiar el enlace.",
+    "saveFailed": "No se pudo guardar la vista en este navegador.",
+    "deleteFailed": "No se pudo borrar la vista en este navegador.",
     "delete": "Borrar la vista {name}"
   },
   "thesisSocial": {
