@@ -279,6 +279,13 @@ def _group_buys(buys: list[dict]) -> list[dict]:
     return grouped
 
 
+def _es_number(value: float, digits: int = 0) -> str:
+    """Importe en formato es-ES (1.025.401 / 12,50): el detail se pinta tal
+    cual en la UI en castellano, no con separadores en-US."""
+    text = f"{value:,.{digits}f}"
+    return text.replace(",", "\0").replace(".", ",").replace("\0", ".")
+
+
 def detect_signals(transactions: list[dict]) -> list[dict]:
     """Detecta cluster_buy, c_suite_buy y big_buy sobre transacciones Form 4.
 
@@ -321,10 +328,10 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                     "form": tx.get("form"),
                     "multi_reporter": tx.get("multi_reporter", False),
                     "detail": (
-                        f"{tx.get('insider')} compra ${amount:,.0f} "
-                        f"({tx.get('shares'):,.0f} acc. @ ${tx.get('price'):,.2f})"
+                        f"{tx.get('insider')} compra {_es_number(amount)} $ "
+                        f"({_es_number(tx.get('shares'))} acc. a {_es_number(tx.get('price'), 2)} $)"
                         if tx.get("shares") is not None and tx.get("price") is not None
-                        else f"{tx.get('insider')} compra ${amount:,.0f}"
+                        else f"{tx.get('insider')} compra {_es_number(amount)} $"
                     ),
                 }
             )
@@ -383,8 +390,8 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
         amount_note = (
             "importe total sin datos: compras sin importe verificable"
             if known_total is None else
-            f"${known_total:,.0f} como mínimo; {missing} de {len(window)} compras sin importe"
-            if missing else f"${known_total:,.0f}"
+            f"{_es_number(known_total)} $ como mínimo; {missing} de {len(window)} compras sin importe"
+            if missing else f"{_es_number(known_total)} $"
         )
         signals.append(
             {
@@ -394,14 +401,18 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                 "insider_count": len(insiders),
                 "window_days": CLUSTER_WINDOW_DAYS,
                 "window_start": window_start.isoformat(),
-                "date": window_start.isoformat(),
+                # La fecha de la señal es la ÚLTIMA compra de la ventana:
+                # fecharla por el inicio la hacía parecer hasta 30 días más
+                # antigua y contaminaba la frescura declarada del feed.
+                "window_end": max(d for d, _ in window).isoformat(),
+                "date": max(d for d, _ in window).isoformat(),
                 "buy_count": len(window),
                 "total_value": total,
                 "known_total_value": known_total,
                 "window_value_missing": missing,
                 "detail": (
                     f"{len(insiders)} insiders compran {ticker} "
-                    f"en {CLUSTER_WINDOW_DAYS} dias ({amount_note})"
+                    f"en {CLUSTER_WINDOW_DAYS} días ({amount_note})"
                 ),
             }
         )
