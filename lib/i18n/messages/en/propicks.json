@@ -547,7 +547,11 @@
     "excludedImplausibleOnly": "Always excluded: {implausible} for a fall of 95% or more from the high (implausible adjusted price).",
     "emptyNoValid": "No current opportunities: of those evaluated, {invalid} are invalid, {stale} have an outdated close or scan and {implausible} were left out for a fall of 95% or more from the high (dubious adjusted price). Clearing filters does not turn them into opportunities.",
     "noSignalDate": "no signal date",
-    "trimCount": "Pullback {count}"
+    "trimCount": "Pullback {count}",
+    "emptyPageBeyond": "There are {total} opportunities with these filters, but this page no longer has any rows. Go back to the first page to see them.",
+    "firstPage": "See first page",
+    "emptyQualityWithFilters": "No opportunities with these filters: {quality} stocks were left out for quality/liquidity and {implausible} for a fall of 95% or more from the high (dubious adjusted price). Other filters are also active: clear or widen them to see the rest of the scan.",
+    "lastScan": "last scan {date}"
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
