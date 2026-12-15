@@ -1,7 +1,23 @@
+import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const RELAY_TIMEOUT_MS = 15_000;
+
+function localError(status: number, code: string, message: string, headers: Record<string, string> = {}) {
+    // Solo para respuestas generadas aquí; las del motor conservan su propio ID.
+    const requestId = randomUUID().replaceAll('-', '').slice(0, 16);
+    return NextResponse.json(
+        { error: { code, message, request_id: requestId } },
+        { status, headers: { ...headers, 'Cache-Control': 'no-store', 'X-Request-Id': requestId } },
+    );
+}
+
+function methodNotAllowed() {
+    return localError(405, 'method_not_allowed', 'La API pública v1 es de solo lectura: usa GET.', {
+        Allow: 'GET, HEAD',
+    });
+}
 
 /**
  * Relay de la API pública v1 (GET /api/v1/*): reenvía la clave del usuario
@@ -12,29 +28,10 @@ const RELAY_TIMEOUT_MS = 15_000;
  * forwarded_allow_ips, así el límite por IP es por cliente y no global.
  * Solo lectura: cualquier método que no sea GET/HEAD es 405 estándar.
  */
-function methodNotAllowed() {
-    return NextResponse.json(
-        {
-            error: {
-                code: 'method_not_allowed',
-                message: 'La API pública v1 es de solo lectura: usa GET.',
-                request_id: null,
-            },
-        },
-        {
-            status: 405,
-            headers: { Allow: 'GET, HEAD', 'Cache-Control': 'no-store' },
-        },
-    );
-}
-
 async function relay(request: Request, path: string[]) {
     // URL parsers normalize exact dot segments, even after encodeURIComponent.
     if (path.some((segment) => segment === '.' || segment === '..')) {
-        return NextResponse.json(
-            { error: { code: 'invalid_path', message: 'La ruta de la API no es válida.', request_id: null } },
-            { status: 400, headers: { 'Cache-Control': 'no-store' } },
-        );
+        return localError(400, 'invalid_path', 'La ruta de la API no es válida.');
     }
     const safePath = path.map((segment) => encodeURIComponent(segment)).join('/');
     const url = new URL(request.url);
@@ -79,15 +76,8 @@ async function relay(request: Request, path: string[]) {
             headers: responseHeaders,
         });
     } catch {
-        return NextResponse.json(
-            {
-                error: {
-                    code: 'engine_unavailable',
-                    message: 'El motor de datos no responde. Reinténtalo en unos segundos.',
-                    request_id: null,
-                },
-            },
-            { status: 502, headers: { 'Cache-Control': 'no-store' } },
+        return localError(
+            502, 'engine_unavailable', 'El motor de datos no responde. Reinténtalo en unos segundos.',
         );
     }
 }
