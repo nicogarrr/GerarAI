@@ -491,3 +491,116 @@ def test_daily_follow_limit_explains_itself_without_internal_terms(engine, monke
         tc.follow_comment_author(_s(engine, 2), comment["id"])
     assert exc.value.status_code == 429
     assert exc.value.detail == "Hoy ya has alcanzado el límite de nuevos seguimientos."
+
+
+@pytest.fixture
+def notified_comment(engine):
+    from app.models.entities import Portfolio, Position, ThesisInvestorFollow
+
+    version_id = _publish(engine)
+    reader = _s(engine, 2, username="seguidor")
+    reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=3, followed_user_id="u"))
+    reader.commit()
+    author = _s(engine, 3, username="autor")
+    pf = Portfolio(name="Main")
+    author.add(pf)
+    author.flush()
+    author.add(Position(portfolio_id=pf.id, company_id=1, quantity=10))
+    author.commit()
+    comment = tc.create_comment(author, "PLTR", "Primera opinión sobre el margen.")
+    yield reader, author, version_id, comment["id"]
+    author.close()
+    reader.close()
+
+
+def test_comment_notification_follows_edit_without_keeping_the_old_text(notified_comment):
+    from app.models.entities import ThesisSocialNotification
+
+    reader, author, _, _ = notified_comment
+    first = ts.list_notifications(reader)["notifications"][0]
+    assert first["body"] == "Primera opinión sobre el margen."
+    assert ts.mark_notifications_read(reader)["marked_read"] == 1
+    # Simula una copia materializada antes de la corrección.
+    notice = reader.query(ThesisSocialNotification).one()
+    notice.body = first["body"]
+    reader.commit()
+    tc.edit_comment(author, "PLTR", "Corrección sobre el margen de la empresa.")
+    current = ts.list_notifications(reader)
+    assert current["unread"] == 0
+    assert [(row["id"], row["body"]) for row in current["notifications"]] == [
+        (first["id"], "Corrección sobre el margen de la empresa."),
+    ]
+    reader.expire_all()
+    assert notice.body == ""
+    assert ts.list_notifications(reader) == current
+
+
+def test_new_comment_notification_does_not_duplicate_the_body(notified_comment):
+    from app.models.entities import ThesisSocialNotification
+
+    reader, _, _, _ = notified_comment
+    ts.list_notifications(reader)
+    assert reader.query(ThesisSocialNotification).one().body == ""
+
+
+@pytest.mark.parametrize("already_sent", [False, True])
+def test_unpublished_thesis_never_exposes_its_comments(engine, notified_comment, already_sent):
+    reader, _, version_id, _ = notified_comment
+    if already_sent:
+        assert ts.list_notifications(reader)["notifications"][0]["body"]
+    with _s(engine, 1) as owner:
+        owner.get(ThesisVersion, version_id).status = "draft"
+        owner.commit()
+    items = ts.list_notifications(reader)["notifications"]
+    if already_sent:
+        assert len(items) == 1 and items[0]["body"] == ""
+        assert "autor" not in items[0]["title"]
+    else:
+        assert items == []
+
+
+def test_reposting_in_a_reused_row_does_not_rewrite_the_old_notice(notified_comment):
+    reader, author, _, comment_id = notified_comment
+    original = ts.list_notifications(reader)["notifications"][0]
+    tc.delete_comment(author, "PLTR")
+    new = tc.create_comment(author, "PLTR", "Otro comentario posterior al borrado.")
+    assert new["id"] == comment_id
+    items = ts.list_notifications(reader)["notifications"]
+    assert [(row["id"], row["body"]) for row in items] == [(original["id"], "")]
+    assert "autor" not in items[0]["title"]
+
+
+def test_notification_page_batches_comments_and_symbols(engine):
+    from sqlalchemy import event
+
+    from app.models.entities import ThesisComment, ThesisSocialNotification
+
+    reader = _s(engine, 2)
+    for company in (1, 2):
+        version = _publish(engine, company=company)
+        with _s(engine, 3) as author:
+            comment = ThesisComment(thesis_version_id=version, company_id=company,
+                                    user_id="u", body=f"Comentario {company}", author_username="autor")
+            author.add(comment)
+            author.commit()
+            reader.add(ThesisSocialNotification(
+                user_id="u", kind="author_comment", company_id=company, thesis_version_id=version,
+                dedup_key=f"author_comment:{comment.id}", title="Aviso anterior", body="Texto anterior",
+            ))
+    reader.commit()
+    queries = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        shown = ts.list_notifications(reader)["notifications"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+        reader.close()
+    assert {(item["ticker"], item["body"]) for item in shown} == {
+        ("PLTR", "Comentario 1"), ("MSFT", "Comentario 2"),
+    }
+    assert sum("FROM thesis_comments" in sql for sql in queries) == 1
+    assert sum("FROM companies" in sql for sql in queries) == 1
