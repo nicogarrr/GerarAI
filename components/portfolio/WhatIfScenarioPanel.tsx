@@ -92,9 +92,9 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
         value == null ? '—' : f.formatPercent(value, { fromRatio: true });
 
     return (
-        <Panel title={ti('portfolio.whatIf.scenario.title')}>
+        <Panel className="min-w-0 p-4 sm:p-6" title={ti('portfolio.whatIf.scenario.title')}>
             <p className="text-sm text-gray-300">{ti('portfolio.whatIf.scenario.subtitle')}</p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-3">
+            <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-3">
                 <label className="block text-sm">
                     <span className="mb-1 block font-medium">{ti('portfolio.whatIf.scenario.kind')}</span>
                     <select
@@ -163,7 +163,7 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
                             {ti('portfolio.whatIf.staleResult')}
                         </p>
                     )}
-                    <dl className="grid gap-3 text-sm sm:grid-cols-3">
+                    <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-3">
                         <div>
                             <dt className="text-gray-400">{ti('portfolio.whatIf.scenario.baseTotal')}</dt>
                             <dd className="font-medium">{money(result.base_total_known_base)}</dd>
@@ -190,7 +190,7 @@ function ScenarioInputs({ currencies }: { currencies: string[] }) {
                             {ti('portfolio.whatIf.scenario.subject', { ticker: result.subject_ticker })}
                         </p>
                     )}
-                    <div className="scroll-affordance-x overflow-x-auto" role="region" tabIndex={0} aria-label={ti('portfolio.whatIf.results')}>
+                    <div className="scroll-affordance-x max-w-full overflow-x-auto [overscroll-behavior-x:contain]" role="region" tabIndex={0} aria-label={ti('portfolio.whatIf.results')}>
                         <table className="w-full min-w-[480px] text-sm">
                             <thead>
                                 <tr className="border-b border-gray-700 text-left">

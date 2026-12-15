@@ -165,8 +165,8 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
         : null;
 
     return (
-        <div className="space-y-6">
-            <Panel title={ti('portfolio.whatIf.openSimulator')}>
+        <div className="min-w-0 space-y-6">
+            <Panel className="min-w-0 p-4 sm:p-6" title={ti('portfolio.whatIf.openSimulator')}>
                 <p className="text-base leading-relaxed text-gray-200">{ti('portfolio.whatIf.subtitle')}</p>
                 <p className="mt-2 text-sm text-gray-400">{ti('portfolio.whatIf.disclaimer')}</p>
                 <p className="mt-2 text-sm font-medium text-gray-400">{ti('portfolio.whatIf.notPersisted')}</p>
@@ -270,7 +270,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
             </Panel>
 
             {result && (
-                <Panel title={ti('portfolio.whatIf.results')}>
+                <Panel className="min-w-0 p-4 sm:p-6" title={ti('portfolio.whatIf.results')}>
                     {resultStale && (
                         <p role="status" className="mb-3 rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
                             {ti('portfolio.whatIf.staleResult')}
@@ -306,7 +306,8 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             </p>
                         );
                     })() : null}
-                    <table className="w-full text-base">
+                    <div className="max-w-full overflow-x-auto [overscroll-behavior-x:contain]">
+                    <table className="w-full min-w-[19rem] text-base">
                         <thead>
                             <tr className="border-b border-gray-700 text-left">
                                 <th scope="col" className="py-3 pr-3 font-medium" />
@@ -336,6 +337,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                             ))}
                         </tbody>
                     </table>
+                    </div>
                     {result.hypothetical.valuation_sin_datos.length > 0 && (
                         <p className="mt-3 text-sm text-gray-400">
                             {ti('portfolio.whatIf.valuationNoData')} ({result.hypothetical.valuation_sin_datos.join(', ')})

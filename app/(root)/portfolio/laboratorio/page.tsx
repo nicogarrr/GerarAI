@@ -153,7 +153,7 @@ export default async function LaboratorioPage(
     const mesAnteriorFecha = new Date(Date.UTC(ahora.getUTCFullYear(), ahora.getUTCMonth() - 1, 1));
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-[1600px] flex-col gap-6">
             <header className="border-b border-gray-800 pb-5">
                 <Button asChild className="mb-4" size="sm" variant="ghost">
                     <Link href="/portfolio">
@@ -162,13 +162,13 @@ export default async function LaboratorioPage(
                     </Link>
                 </Button>
                 <h1 className="text-3xl font-bold text-gray-100">{ti('portfolio.laboratorio.title')}</h1>
-                <div className="mt-3 flex flex-wrap items-start gap-3">
-                    <div className="max-w-3xl flex-1">
+                <div className="mt-3 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+                    <div className="w-full min-w-0 max-w-3xl flex-1">
                         <PlainSummary nextStep={ti('portfolio.laboratorio.plainNext')}>
                             {ti('portfolio.laboratorio.intro')}
                         </PlainSummary>
                     </div>
-                    <ExperienceLevelLink />
+                    <ExperienceLevelLink className="self-start" />
                 </div>
             </header>
             <LaboratorioP13

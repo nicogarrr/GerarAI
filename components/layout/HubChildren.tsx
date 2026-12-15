@@ -50,12 +50,12 @@ export function HubChildren({
   if (compact) {
     return (
       <nav aria-label={hub ? t(plainLabelKey(hub.labelKey, mode)) : undefined}>
-        <ul className="flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
+        <ul className="flex flex-wrap gap-2">
           {items.map(({ href, labelKey, icon: Icon }) => (
-            <li key={href} className="shrink-0">
+            <li key={href} className="min-w-0 max-w-full">
               <Link
                 href={href}
-                className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
+                className="inline-flex min-h-11 min-w-11 max-w-full items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
                 {t(plainLabelKey(labelKey, mode))}
@@ -69,12 +69,12 @@ export function HubChildren({
 
   return (
     <nav aria-label={hub ? t(plainLabelKey(hub.labelKey, mode)) : undefined}>
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {items.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
-          <li key={href}>
+          <li key={href} className="min-w-0">
             <Link
               href={href}
-              className="surface-card group flex h-full flex-col rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/60"
+              className="surface-card group flex h-full min-h-11 w-full min-w-0 flex-col rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/60"
             >
               <span className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/20 bg-teal-500/10">
@@ -89,7 +89,7 @@ export function HubChildren({
                 />
               </span>
               {descriptionKey ? (
-                <span className="mt-2 text-sm leading-relaxed text-gray-400">
+                <span className="mt-2 break-words text-sm leading-relaxed text-gray-400">
                   {t(plainDescriptionKey(descriptionKey, mode))}
                 </span>
               ) : null}

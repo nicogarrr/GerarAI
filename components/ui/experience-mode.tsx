@@ -125,7 +125,7 @@ export function BeginnerNote({
 export function PlainSummary({
   children,
   nextStep,
-  className = 'rounded-xl border border-gray-800 bg-surface-1 p-4 text-base leading-7 text-gray-300',
+  className = 'w-full min-w-0 break-words rounded-xl border border-gray-800 bg-surface-1 p-4 text-base leading-7 text-gray-300',
 }: {
   children: ReactNode;
   nextStep?: ReactNode;
@@ -174,7 +174,7 @@ export function ExperienceLevelLink({ className = '' }: { className?: string }) 
       data-testid="experience-level-link"
       data-experience-mode={mode}
       aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`}
-      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200 ${className}`}
+      className={`inline-flex min-h-11 min-w-11 shrink-0 items-center gap-1.5 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200 ${className}`}
     >
       <span className="text-gray-500">{t('settings.experience.title')}</span>
       <span className="font-semibold text-teal-200">{t(`settings.experience.options.${mode}`)}</span>
