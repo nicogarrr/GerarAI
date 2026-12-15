@@ -111,3 +111,84 @@ def test_gemini_only_live_call_hits_only_google() -> None:
     )
     assert response.provider == "gemini"
     assert calls == [("generativelanguage.googleapis.com", "gemini-3.5-flash-lite")]
+
+
+def test_gemini_only_availability_ignores_stale_opencode_quota(monkeypatch) -> None:
+    """Breaker viejo de Go + Gemini libre: Enviar habilitado, proveedor Gemini."""
+    import time
+
+    from app.llm import base
+    from app.services.llm_availability import availability
+
+    monkeypatch.setitem(
+        base._interactive_quota_breaker,
+        ("opencode-go", "deepseek-v4.1-flash"),
+        time.monotonic() + 999_999,
+    )
+    monkeypatch.setitem(
+        base._interactive_quota_breaker,
+        ("opencode-go-subscription", "deepseek-v4.1-flash"),
+        time.monotonic() + 999_999,
+    )
+    for feature in ("chat", "thesis", "analysis", "debate"):
+        result = availability(feature, _settings())  # type: ignore[arg-type]
+        assert result["can_start"] is True, (feature, result)
+        assert result["state"] == "unverified", (feature, result)
+        assert result["provider"] == "gemini", (feature, result)
+        assert result["resets_at"] is None
+
+
+def test_gemini_only_degraded_names_gemini_and_wait_is_not_go(monkeypatch) -> None:
+    """Un modelo Gemini en cuota y otro libre: degradado can_start, sin espera de Go."""
+    import time
+
+    from app.llm import base
+    from app.services.llm_availability import availability
+
+    monkeypatch.setitem(
+        base._interactive_quota_breaker,
+        ("gemini", GEMINI_ONLY_MODELS[0]),
+        time.monotonic() + 3600,
+    )
+    monkeypatch.setitem(
+        base._interactive_quota_breaker,
+        ("opencode-go", "deepseek-v4.1-flash"),
+        time.monotonic() + 999_999,
+    )
+    result = availability("chat", _settings())
+    assert result["state"] == "degraded"
+    assert result["can_start"] is True
+    assert result["provider"] == "gemini"
+    assert result["reason"] == "quota"
+    assert result["retry_after_seconds"] <= 3600
+
+
+def test_gemini_only_readiness_ok_despite_opencode_quota(monkeypatch) -> None:
+    """Readiness llm=ok si Gemini responde; nunca degraded:quota por Go."""
+    import time
+
+    import main
+
+    from app.llm import base
+
+    monkeypatch.setitem(
+        base._interactive_quota_breaker,
+        ("opencode-go", "deepseek-v4.1-flash"),
+        time.monotonic() + 999_999,
+    )
+    settings = _settings(opencode_go_base_url="http://127.0.0.1:4098/v1")
+    assert main._llm_quota_degraded(settings) is False
+    assert main._probe_llm(settings) == "ok"
+
+
+def test_gemini_only_headline_translation_never_pins_opencode(monkeypatch) -> None:
+    """Titulares: la cadena gratuita no fija opencode-go en Gemini unico."""
+    from app.services import public_headline_translation as headlines
+
+    monkeypatch.setattr(headlines, "get_settings", lambda: _settings())
+    chain = headlines.free_provider_chain()
+    assert len(chain) == 1
+    provider, model = chain[0]
+    assert model is None
+    assert set(getattr(provider, "member_names", [provider.name])) == {"gemini"}
+    assert all("opencode.ai" not in h for h in _hosts(provider))
