@@ -55,14 +55,14 @@ describe('Posiciones: densidad por nivel', () => {
         renderHoldings('intermedio');
         expect(screen.getByText(/En llano: cada fila es una empresa/)).toBeInTheDocument();
         expect(screen.queryByText(/Siguiente paso: pulsa el símbolo/)).toBeNull();
-        expect(screen.getByText('Obj. analistas')).toBeInTheDocument();
-        expect(screen.getByText('DCA · Valor justo')).toBeInTheDocument();
+        expect(screen.getAllByText('Obj. analistas').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('DCA · Valor justo').length).toBeGreaterThan(0);
     });
 
     it('Experto: sin resumen llano y con columnas de detalle', () => {
         renderHoldings('avanzado');
         expect(screen.queryByText(/En llano: cada fila es una empresa/)).toBeNull();
-        expect(screen.getByText('Obj. analistas')).toBeInTheDocument();
-        expect(screen.getByText('DCA · Valor justo')).toBeInTheDocument();
+        expect(screen.getAllByText('Obj. analistas').length).toBeGreaterThan(0);
+        expect(screen.getAllByText('DCA · Valor justo').length).toBeGreaterThan(0);
     });
 });
