@@ -1,0 +1,183 @@
+import { MutationForm } from '@/components/forms/MutationForm';
+import {
+  adoptCommunityThesis,
+  checkCommunityThesisCorrections,
+  checkoutCommunityThesis,
+  getCommunityTheses,
+  syncCommunityThesis,
+  unadoptCommunityThesis,
+  updateCommunityThesisVisibility,
+  uploadCommunityThesis,
+  type CommunityThesis,
+} from '@/lib/actions/community-theses.actions';
+import { getT } from '@/lib/i18n/server';
+
+const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
+const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
+const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100';
+
+/**
+ * Tesis de la comunidad: sube la tuya en cualquier formato de la biblioteca,
+ * elige privada/pública/de pago (preparado, sin cobrar) y adopta tesis
+ * ajenas en tu Cerebro personal, con sus actualizaciones y correcciones
+ * citadas al sincronizar.
+ */
+export async function CommunityTheses() {
+  const [t, theses] = await Promise.all([getT(), getCommunityTheses()]);
+  const price = (thesis: CommunityThesis) =>
+    thesis.price_cents != null
+      ? `${(thesis.price_cents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 })} €`
+      : null;
+
+  return (
+    <section aria-labelledby="community-theses-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+      <h2 className="text-base font-semibold text-gray-100" id="community-theses-title">
+        {t('research.communityTheses.title')}
+      </h2>
+      <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.description')}</p>
+
+      <MutationForm
+        action={uploadCommunityThesis}
+        className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2"
+        resetOnSuccess
+        successMessage={t('research.communityTheses.uploaded')}
+      >
+        <label className="grid gap-1 text-sm text-gray-300">
+          {t('research.communityTheses.titleLabel')}
+          <input className={INPUT} maxLength={400} name="title" required />
+        </label>
+        <label className="grid gap-1 text-sm text-gray-300">
+          {t('research.communityTheses.tickerLabel')}
+          <input autoCapitalize="characters" className={`${INPUT} uppercase`} maxLength={32} name="ticker" placeholder="AAPL" />
+        </label>
+        <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
+          {t('research.communityTheses.summaryLabel')}
+          <textarea className="min-h-[72px] w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm" maxLength={2000} name="summary" />
+        </label>
+        <label className="grid gap-1 text-sm text-gray-300">
+          {t('research.communityTheses.visibilityLabel')}
+          <select className={INPUT} defaultValue="private" name="visibility">
+            <option value="private">{t('research.communityTheses.private')}</option>
+            <option value="public">{t('research.communityTheses.public')}</option>
+            <option value="paid">{t('research.communityTheses.paid')}</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm text-gray-300">
+          {t('research.communityTheses.priceLabel')}
+          <input className={INPUT} inputMode="decimal" name="price_eur" placeholder="9,00" />
+        </label>
+        <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
+          {t('research.communityTheses.fileLabel')}
+          <input
+            accept=".pdf,.docx,.epub,.txt,.md,.html,.htm,.xlsx,.csv"
+            className="min-h-11 w-full text-sm text-gray-300 file:mr-3 file:min-h-11 file:rounded-lg file:border file:border-teal-500/40 file:bg-transparent file:px-3 file:text-teal-300"
+            name="file"
+            required
+            type="file"
+          />
+        </label>
+        <button className={`${BUTTON} sm:col-span-2 sm:w-fit`} type="submit">
+          {t('research.communityTheses.upload')}
+        </button>
+      </MutationForm>
+
+      {theses === null ? (
+        <p className="mt-4 text-sm text-gray-400" role="status">
+          {t('research.communityTheses.unavailable')}
+        </p>
+      ) : theses.length === 0 ? (
+        <p className="mt-4 text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
+      ) : (
+        <ul className="mt-4 grid grid-cols-1 gap-3">
+          {theses.map((thesis) => (
+            <li className="rounded-xl border border-gray-800 bg-surface-2/40 p-4" key={thesis.id}>
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <h3 className="text-base font-semibold text-gray-100">{thesis.title}</h3>
+                {thesis.ticker ? <span className="text-sm font-medium text-teal-300">{thesis.ticker}</span> : null}
+                <span className="text-xs uppercase tracking-wide text-gray-500">
+                  {thesis.mine
+                    ? t('research.communityTheses.mine')
+                    : thesis.author
+                      ? `@${thesis.author}`
+                      : ''}
+                  {' · '}
+                  {thesis.visibility === 'paid'
+                    ? `${t('research.communityTheses.paid')} ${price(thesis) ?? ''}`
+                    : thesis.visibility === 'public'
+                      ? t('research.communityTheses.public')
+                      : t('research.communityTheses.private')}
+                  {' · v'}{thesis.version}
+                </span>
+              </div>
+              {thesis.summary ? <p className="mt-1 text-sm text-gray-400">{thesis.summary}</p> : null}
+              {thesis.visibility === 'paid' && !thesis.mine ? (
+                <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.paidPrepared')}</p>
+              ) : null}
+              {thesis.corrections_count > 0 ? (
+                <p className="mt-1 text-sm text-amber-300">
+                  {t('research.communityTheses.corrections', { count: thesis.corrections_count })}
+                </p>
+              ) : null}
+              {thesis.update_available ? (
+                <p className="mt-1 text-sm text-teal-300">{t('research.communityTheses.updateAvailable')}</p>
+              ) : null}
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                {!thesis.mine && !thesis.adopted && thesis.can_read_full ? (
+                  <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
+                    <button className={BUTTON} type="submit">{t('research.communityTheses.adopt')}</button>
+                  </MutationForm>
+                ) : null}
+                {!thesis.mine && thesis.adopted ? (
+                  <>
+                    <MutationForm action={syncCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.synced')}>
+                      <button className={BUTTON} type="submit">{t('research.communityTheses.sync')}</button>
+                    </MutationForm>
+                    <MutationForm action={unadoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.unadopted')}>
+                      <button className={QUIET} type="submit">{t('research.communityTheses.unadopt')}</button>
+                    </MutationForm>
+                  </>
+                ) : null}
+                {!thesis.mine && thesis.visibility === 'paid' && !thesis.can_read_full ? (
+                  <MutationForm action={checkoutCommunityThesis.bind(null, thesis.id)}>
+                    <button className={BUTTON} type="submit">{t('research.communityTheses.checkout')}</button>
+                  </MutationForm>
+                ) : null}
+                <MutationForm action={checkCommunityThesisCorrections.bind(null, thesis.id)}>
+                  <button className={QUIET} type="submit">{t('research.communityTheses.checkCorrections')}</button>
+                </MutationForm>
+              </div>
+
+              {thesis.mine ? (
+                <MutationForm
+                  action={updateCommunityThesisVisibility.bind(null, thesis.id)}
+                  className="mt-3 flex flex-wrap items-end gap-2"
+                  successMessage={t('research.communityTheses.visibilitySaved')}
+                >
+                  <label className="grid gap-1 text-sm text-gray-300">
+                    {t('research.communityTheses.visibilityLabel')}
+                    <select className={INPUT} defaultValue={thesis.visibility} name="visibility">
+                      <option value="private">{t('research.communityTheses.private')}</option>
+                      <option value="public">{t('research.communityTheses.public')}</option>
+                      <option value="paid">{t('research.communityTheses.paid')}</option>
+                    </select>
+                  </label>
+                  <label className="grid gap-1 text-sm text-gray-300">
+                    {t('research.communityTheses.priceLabel')}
+                    <input
+                      className={INPUT}
+                      defaultValue={thesis.price_cents != null ? String(thesis.price_cents / 100) : ''}
+                      inputMode="decimal"
+                      name="price_eur"
+                    />
+                  </label>
+                  <button className={QUIET} type="submit">{t('research.communityTheses.save')}</button>
+                </MutationForm>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
