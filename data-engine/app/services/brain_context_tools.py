@@ -249,8 +249,9 @@ def _snapshot_metrics(
 
 
 _RISK_ALERT_EN = (
-    (re.compile(r"^(?P<t>\S+) supera el 20 % de peso en la cartera$"), "{t} is over 20% of the portfolio"),
-    (re.compile(r"^(?P<t>\S+) es pre-FCF y supera el 10 % de peso en la cartera$"),
+    (re.compile(r"^(?P<t>\S+) supera el 20 % de peso en la cartera(?:: es el (?P<p>[\d,]+) % de tu patrimonio neto)?(?: \(posición corta\))?$"),
+     "{t} is over 20% of the portfolio"),
+    (re.compile(r"^(?P<t>\S+) es pre-FCF y supera el 10 % de peso en la cartera(?:: es el (?P<p>[\d,]+) % de tu patrimonio neto)?$"),
      "{t} is pre-FCF (no free cash flow yet) and over 10% of the portfolio"),
     (re.compile(r"^El saldo neto de caja, convertido a (?P<c>\S+), es negativo(?: \(saldo negativo en (?P<n>.+)\))?$"),
      "The net cash balance, converted to {c}, is negative"),
@@ -265,6 +266,8 @@ def _risk_alert_en(message: str) -> str:
         match = pattern.match(message)
         if match:
             text = template.format(**{k: v for k, v in match.groupdict().items() if v is not None})
+            if match.groupdict().get("p"):
+                text += f": it is {match.group('p').replace(',', '.')}% of your net worth"
             if match.groupdict().get("n"):
                 text += f" (negative balance in {match.group('n')})"
             return text
