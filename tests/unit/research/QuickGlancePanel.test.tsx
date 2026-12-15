@@ -92,6 +92,15 @@ describe('QuickGlancePanel', () => {
         expect(screen.getByText('7/8')).toBeVisible();
     });
 
+    it('el título se anuncia una sola vez: heading sin landmark complementary que lo repita (QA 15-dic-2026)', async () => {
+        // Era <aside aria-label="Vistazo rápido"> con el h2 homónimo dentro:
+        // el árbol de accesibilidad leía el título dos veces, la misma clase
+        // de duplicado que «Resumen de decisión».
+        render(await view());
+        expect(screen.getAllByRole('heading', { name: 'Vistazo rápido' })).toHaveLength(1);
+        expect(screen.queryByRole('complementary')).toBeNull();
+    });
+
     it('does not price a legacy base valuation in the quote currency', async () => {
         render(await view({ model: model({ scenarios: { base: { valuation: { value_per_share: 123.45 } } } }) }));
         expect(screen.queryByRole('link', { name: /Escenario base del modelo/ })).not.toBeInTheDocument();

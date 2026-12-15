@@ -155,9 +155,11 @@ export function ThesisDecisionCard({
     .slice(0, 3);
   const invalidations = (thesis.invalidation_criteria ?? []).map(text).filter((item): item is string => Boolean(item)).slice(0, 3);
 
+  // div, no <section aria-label>: un region nombrado con el MISMO texto que
+  // el h3 hacía que «Resumen de decisión» se anunciara dos veces en el árbol
+  // de accesibilidad (QA 15-dic-2026). El h3 ya da nombre y estructura.
   return (
-    <section
-      aria-label={t('research.thesisDecision.title')}
+    <div
       className={`surface-card rounded-xl border border-teal-500/30 bg-surface-1 p-4 sm:p-5 ${compact ? '' : 'mt-4'}`}
       data-testid="thesis-decision-card"
     >
@@ -257,6 +259,6 @@ export function ThesisDecisionCard({
         </div>
         </>
       )}
-    </section>
+    </div>
   );
 }

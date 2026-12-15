@@ -1253,7 +1253,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           </Suspense>
         </div>
         <div className={`min-w-0 space-y-6 ${mobileDecisionFirst ? 'order-1' : 'order-2'} xl:order-1`}>
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
+        {/* Sin posición, CompanyPositionPanel devuelve null y la rejilla
+            xl:grid-cols-2 dejaba media columna muerta entre «Última tesis» y
+            el Vistazo (hueco medido en prod a 1280px, 15 dic 2026). La
+            segunda columna solo existe cuando el panel se pinta. */}
+        <div className={`grid grid-cols-1 gap-6 ${holdingContext !== null && holdingContext.status !== 'not_held' ? 'xl:grid-cols-2' : ''}`}>
           <Panel density="compact" title={t('research.fichaLatestThesis')}>
             {overviewThesis.state === 'ok' ? (
               <>
@@ -1320,7 +1324,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
               estado, ya presente en el chip «Modelo» de la cabecera (enlazado
               a la vista Modelo con el contenido completo). Redundante: se
               retira del overview; motor, datos y vista Modelo intactos. */}
-          <CompanyPositionPanel context={holdingContext} locale={locale} />
+          {holdingContext !== null && holdingContext.status !== 'not_held' ? <CompanyPositionPanel context={holdingContext} locale={locale} /> : null}
         </div>
         {/* Ficha integral: cobertura, trazabilidad y saltos en un solo panel
             justo tras la decisión. Antes las capas faltantes iban a mitad
@@ -2574,7 +2578,11 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
         ) : null}
         <div className="space-y-10">
           {sections.map((section, index) => (section.id ? (
-            <section aria-label={section.title} className="scroll-mt-24 space-y-5" id={section.id} key={section.id} tabIndex={-1}>
+            // Sin aria-label: el h2 ya nombra la sección; un region con el
+            // MISMO nombre hacía que cada título se anunciara dos veces en
+            // el árbol de accesibilidad (QA 15-dic-2026: «Resumen de
+            // decisión» repetido). Section sin nombre no es landmark.
+            <section className="scroll-mt-24 space-y-5" id={section.id} key={section.id} tabIndex={-1}>
               {section.title ? <h2 className="flex items-center gap-1 text-lg font-semibold text-gray-100">{section.title}{section.id && SECTION_INTRO_KEYS[section.id] ? <InfoTip label={section.title}><p>{t(SECTION_INTRO_KEYS[section.id])}</p></InfoTip> : null}</h2> : null}
               {section.node}
             </section>
