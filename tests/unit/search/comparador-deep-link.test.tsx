@@ -1,12 +1,22 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const fetchQuotes = vi.hoisted(() => vi.fn());
+const labels = vi.hoisted(() => ({ locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/market/extended-quotes-fetch', () => ({ fetchExtendedQuotes: fetchQuotes }));
-vi.mock('@/lib/i18n/client', () => ({
-    useT: () => (key: string, vars?: { symbol?: string; feature?: string }) => vars?.symbol || vars?.feature ? `${key}:${vars.symbol ?? vars.feature}` : key,
-    useFormat: () => ({ formatPercent: String, formatPrice: (value: number) => `price:${value}`, formatMarketDate: String }),
-}));
+vi.mock('@/lib/i18n/client', async () => {
+    const es = (await import('@/lib/i18n/messages/es/researchShared.json')).default;
+    const en = (await import('@/lib/i18n/messages/en/researchShared.json')).default;
+    return {
+        useT: () => (key: string, vars?: { symbol?: string; feature?: string; score?: number; count?: number }) => {
+            const dict = (labels.locale === 'en' ? en : es).valuationSummary;
+            if (key === 'researchShared.valuationSummary.piotroskiPartialScore') return dict.piotroskiPartialScore.replace('{score}', String(vars?.score)).replace('{count}', String(vars?.count));
+            if (key === 'researchShared.valuationSummary.piotroskiPartial') return dict.piotroskiPartial.replace('{count}', String(vars?.count));
+            return vars?.symbol || vars?.feature ? `${key}:${vars.symbol ?? vars.feature}` : key;
+        },
+        useFormat: () => ({ formatPercent: String, formatPrice: (value: number) => `price:${value}`, formatMarketDate: String }),
+    };
+});
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));
 
 import ComparadorPage from '@/app/(root)/comparador/page';
@@ -16,6 +26,7 @@ const view = (symbols?: string | string[]) => ComparadorPage({ searchParams: Pro
 const stockLink = (symbol: string) => screen.queryByRole('link', { name: `ui.compare.openPage:${symbol}` });
 
 beforeEach(() => {
+    labels.locale = 'es';
     localStorage.clear();
     fetchQuotes.mockReset().mockResolvedValue({});
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ data: {} }) })));
@@ -95,6 +106,55 @@ describe('Comparador, enlaces de la misma ruta', () => {
         render(await view('AAPL,MSFT'));
         expect(await screen.findByText('ui.compare.failed')).toBeVisible();
         expect(screen.getAllByRole('button', { name: 'ui.compare.retry' })).toHaveLength(1);
+    });
+});
+
+describe('Comparador: cobertura de salud financiera', () => {
+    const company = (score: number | null, evaluated: number, partial: boolean) => ({
+        health: { piotroski: { score, evaluated, total: 9, partial } },
+        reverse_dcf: { status: 'unavailable' },
+    });
+    const healthRow = () => screen.getByRole('rowheader', { name: 'ui.compare.health' }).closest('tr')!;
+
+    it('no llama mejor a una puntuación parcial por superar una completa', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+            data: { AAPL: company(8, 8, false), MSFT: company(7, 9, false) },
+        }) })));
+        render(await view('AAPL,MSFT'));
+        expect(await within(healthRow()).findByText('8/9 · 8/9 criterios evaluados')).toBeVisible();
+        expect(within(healthRow()).getByText('7/9')).toBeVisible();
+        expect(within(healthRow()).queryByText('ui.compare.best')).not.toBeInTheDocument();
+    });
+
+    it('con cobertura mixta no destaca una nota inferior como mejor', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+            data: { AAPL: company(8, 8, true), MSFT: company(7, 9, false), NVDA: company(6, 9, false) },
+        }) })));
+        render(await view('AAPL,MSFT,NVDA'));
+        expect(await within(healthRow()).findByText('8/9 · 8/9 criterios evaluados')).toBeVisible();
+        expect(within(healthRow()).queryByText('ui.compare.best')).not.toBeInTheDocument();
+    });
+    it.each([
+        ['es', '8/9 · 9/9 criterios evaluados', '— (4/9 puntos con datos)'],
+        ['en', '8/9 · 9/9 criteria assessed', '— (4/9 points with data)'],
+    ] as const)('una marca parcial explícita y una nota ausente conservan su explicación (%s)', async (locale, partialLabel, noScoreLabel) => {
+        labels.locale = locale;
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+            data: { AAPL: company(8, 9, true), MSFT: company(null, 4, false), NVDA: company(7, 9, false) },
+        }) })));
+        render(await view('AAPL,MSFT,NVDA'));
+        expect(await within(healthRow()).findByText(partialLabel)).toBeVisible();
+        expect(within(healthRow()).getByText(noScoreLabel)).toBeVisible();
+        expect(within(healthRow()).queryByText('ui.compare.best')).not.toBeInTheDocument();
+    });
+
+    it('destaca la mejor nota cuando se comparan puntuaciones completas', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({
+            data: { AAPL: company(8, 9, false), MSFT: company(7, 9, false) },
+        }) })));
+        render(await view('AAPL,MSFT'));
+        const badge = await within(healthRow()).findByText('ui.compare.best');
+        expect(badge.closest('td')).toHaveTextContent('8/9');
     });
 });
 
