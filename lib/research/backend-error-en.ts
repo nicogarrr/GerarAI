@@ -181,6 +181,7 @@ const KNOWN: ReadonlyArray<readonly [RegExp, string]> = [
   [/^La sesión no tiene email; no se puede confirmar el borrado\.?$/, 'The session lacks an email address, so the deletion cannot be confirmed.'],
   [/^Escribe exactamente el email de tu cuenta para confirmar\.?$/, 'Type your account email exactly to confirm.'],
   [/^Introduce tu contraseña para reautenticarte\.?$/, 'Enter your password to re-authenticate.'],
+  [/^Por seguridad, cierra sesión, vuelve a entrar con tu proveedor y repite el borrado justo después\. No se ha borrado nada\.?$/, 'For security, sign out, sign back in with your provider and repeat the deletion right after. Nothing has been deleted.'],
   [/^Demasiados intentos\. Espera un momento antes de volver a intentarlo\.?$/, 'Too many attempts. Wait a moment before retrying.'],
   [/^Contraseña incorrecta\. No se ha borrado nada\.?$/, 'Wrong password. Nothing has been deleted.'],
   [/^No se pudo verificar la sesión\. No se ha borrado nada; inténtalo de nuevo\.?$/, 'The session could not be verified. Nothing has been deleted; please retry.'],
