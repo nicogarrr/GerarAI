@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { changeDirection, changeToneClass } from '@/lib/format';
+import { changeDirection, changeToneClass, formatPrice, formatPriceChange } from '@/lib/format';
 
 describe('changeToneClass', () => {
     it('lo que se verá como «0,00 %» es neutro, nunca verde ni rojo', () => {
@@ -40,5 +40,20 @@ describe('changeDirection', () => {
         expect(changeDirection(NaN)).toBe('neutral');
         expect(changeDirection(Infinity)).toBe('neutral');
         expect(changeDirection(-Infinity)).toBe('neutral');
+    });
+});
+
+describe('cordura de decimales en premercado', () => {
+    it('una resta diminuta no sale con 10 decimales ni signo', () => {
+        expect(formatPrice(-0.0000003052, 'USD')).toBe('0,00 US$');
+        expect(formatPriceChange(-0.0000003052, 'USD')).toBe('0,00 US$');
+        expect(formatPriceChange(-0.004, 'USD')).toBe('0,00 US$');
+    });
+    it('microcap real y penny conservan decimales útiles, máximo 4', () => {
+        expect(formatPrice(0.0011, 'USD')).toContain('0,0011');
+        expect(formatPriceChange(0.123456, 'USD')).toBe('+0,1235 US$');
+        expect(formatPriceChange(-1.5, 'EUR')).toBe('−1,50 €');
+        expect(formatPriceChange(1.5, null)).toBe('+1,50');
+        expect(formatPriceChange(null, 'USD')).toBeNull();
     });
 });
