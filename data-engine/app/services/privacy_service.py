@@ -63,6 +63,7 @@ from app.models import (
     InvestmentCaseStudy,
     InvestmentPlan,
     InvestmentPrinciple,
+    CommunityProfile,
     KnowledgeCollection,
     KnowledgeDocument,
     KnowledgeGraphEdge,
@@ -275,6 +276,8 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     # P6: listas compartibles/carteras modelo (sin token_hash: sensible) y
     # objetivos financieros declarados por el titular.
     ("shared_lists", SharedList),
+    # Perfil inversor opt-in: viaja con el titular; sin secretos.
+    ("community_profiles", CommunityProfile),
     ("financial_goals", FinancialGoal),
 )
 
