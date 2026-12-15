@@ -432,3 +432,27 @@ def test_cerebro_history_uses_session_and_horizon():
         other_answer = answer_data_question(db, "Historial de recomendaciones")
         assert other_answer and "no hay recomendaciones" in other_answer.answer
         assert "12,5" not in other_answer.answer
+
+
+def test_score_snapshots_cuenta_fotos_unicas_sin_nameerror():
+    """Regresión P1: score_snapshots devolvía len(seen_snapshots), variable
+    que solo existía en recommendation_history: NameError al cerrar el
+    relleno diario. Un duplicado empresa/día tampoco infla el conteo."""
+    init_db()
+    suffix = uuid4().hex[:4].upper()
+    with SessionLocal() as db:
+        tenant_id = _tenant(db, "rh-score-count")
+        company = _company(db, f"RS{suffix}")
+        other = _company(db, f"RS{suffix}X")
+        db.add_all([
+            _snapshot(tenant_id, company),
+            # Duplicado histórico: mismo ticker y día, otro company_id.
+            _snapshot(tenant_id, other, ticker=company.ticker),
+        ])
+        db.commit()
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant_id
+        scored = svc.score_snapshots(db, today=DAY)
+        payload = svc.recommendation_history(db)
+    assert scored["snapshots"] == 1
+    assert payload["snapshots"] == 1
