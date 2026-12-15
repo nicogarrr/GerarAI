@@ -33,6 +33,9 @@ def calc(facts=None, **kw):
 def test_nine_signals_source_citable_and_exact_formulas():
     out = calc()
     assert out["piotroski"]["score"] == 9
+    # Base anual declarada: no es TTM trimestral.
+    assert out["period_basis"] == "annual_fiscal_year"
+    assert out["period_end"]
     assert out["piotroski"]["evaluated"] == 9
     for signal in out["piotroski"]["signals"]:
         assert signal["formula"] and signal["evidence"]
