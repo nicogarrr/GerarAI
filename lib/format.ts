@@ -193,9 +193,12 @@ export function isValidCurrencyCode(currency: string | null | undefined): curren
  * da 0 y `Number(undefined) * 100` da NaN; pintarlos como confianza medida
  * engaña (hoy el esquema no deja nulos, mañana puede dejarlos).
  */
-export function formatConfidence(value: NumericInput, fallback: string = NA): string {
+export function formatConfidence(value: NumericInput, fallback: string = NA, locale: Locale = DEFAULT_LOCALE): string {
   const parsed = toFinite(value);
-  return parsed === null ? fallback : `${Math.round(parsed * 100)}%`;
+  if (parsed === null) return fallback;
+  const pct = formatNumber(Math.round(parsed * 100), { maximumFractionDigits: 0 }, fallback, locale);
+  // es-ES: espacio antes de % como formatPercent («90 %»); en: «90%».
+  return locale === 'en' ? `${pct}%` : `${pct} %`;
 }
 
 /**
@@ -208,6 +211,12 @@ const PENCE_CODES = new Set(['GBp', 'GBX', 'GBx', 'GBPENCE']);
 
 function isPence(currency: string | null | undefined): boolean {
   return typeof currency === 'string' && PENCE_CODES.has(currency.trim());
+}
+
+/** Espacio normal en vez del NBSP/NNBSP de Intl: en tarjeta y en texto
+ * extraído se leía pegado («44,85GBP», «15,0%»); el importe no cambia. */
+export function visibleIntlSpaces(text: string): string {
+  return text.replace(/\u00a0|\u202f/g, ' ');
 }
 
 function formatCurrencyParts(value: number, currency: string, options: Intl.NumberFormatOptions, locale: Locale = DEFAULT_LOCALE): string {
@@ -224,15 +233,13 @@ function formatCurrencyParts(value: number, currency: string, options: Intl.Numb
     currency = currency.trim();
     // Espacio normal importe-divisa: el NBSP de Intl se leía pegado en la
     // tarjeta («44,85GBP», auditoría 14-dic); el importe no cambia.
-    return new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency })
-      .format(value)
-      .replace(/\u00a0|\u202f/g, ' ');
+    return visibleIntlSpaces(new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency })
+      .format(value));
   }
-  return new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency: 'GBP' })
+  return visibleIntlSpaces(new Intl.NumberFormat(intlLocale(locale), { ...options, style: 'currency', currency: 'GBP' })
     .formatToParts(value)
     .map((part) => (part.type === 'currency' ? 'p' : part.value))
-    .join('')
-    .replace(/\u00a0|\u202f/g, ' ');
+    .join(''));
 }
 
 const MONEY_MAX_FRACTION_DIGITS = 2;
@@ -315,13 +322,13 @@ export function formatCompact(
   if (locale === 'en') {
     // en-US sí renderiza la escala compacta de forma consistente («4.9B»),
     // así que no hace falta la escala fija «mil M» del español.
-    return new Intl.NumberFormat('en-US', {
+    return visibleIntlSpaces(new Intl.NumberFormat('en-US', {
       notation: 'compact',
       maximumFractionDigits,
       useGrouping: 'always',
       signDisplay: 'negative',
       ...rest,
-    }).format(parsed);
+    }).format(parsed));
   }
   // La escala se elige con la cifra YA redondeada (ECMA-402, notation
   // «compact»): 999.999.999 redondea a 1.000 M y debe salir «1 mil M».
@@ -332,14 +339,14 @@ export function formatCompact(
   // en palabras (Intl compactDisplay long), no con «B»: en español «B» se lee
   // como billion (10^9) en inglés aunque la cifra sea 10^12.
   if (abs >= 1e12 || roundsTo(abs / 1e9) >= 1000) {
-    return new Intl.NumberFormat(intlLocale(locale), {
+    return visibleIntlSpaces(new Intl.NumberFormat(intlLocale(locale), {
       notation: 'compact',
       compactDisplay: 'long',
       maximumFractionDigits,
       useGrouping: 'always',
       signDisplay: 'negative',
       ...rest,
-    }).format(parsed);
+    }).format(parsed));
   }
   if (abs >= 1e9 || roundsTo(abs / 1e6) >= 1000) {
     return `${formatNumber(parsed / 1e9, { maximumFractionDigits, ...rest }, fallback, locale)} mil M`;
@@ -347,13 +354,13 @@ export function formatCompact(
   if (abs >= 1e6 || roundsTo(abs) >= 1e6) {
     return `${formatNumber(parsed / 1e6, { maximumFractionDigits, ...rest }, fallback, locale)} M`;
   }
-  return new Intl.NumberFormat(intlLocale(locale), {
+  return visibleIntlSpaces(new Intl.NumberFormat(intlLocale(locale), {
     notation: 'compact',
     maximumFractionDigits,
     useGrouping: 'always',
     signDisplay: 'negative',
     ...rest,
-  }).format(parsed);
+  }).format(parsed));
 }
 
 /** Símbolo localizado de una divisa; p para peniques, código si Intl no la conoce. */
@@ -443,12 +450,15 @@ export function formatPercent(
   // A displayed zero is neutral, even if a tiny signed value rounds to zero.
   const roundedZero = Math.abs(rawRatio * 100) < 0.5 * 10 ** -digits;
   const ratio = roundedZero ? 0 : rawRatio;
-  return new Intl.NumberFormat(intlLocale(locale), {
+  return visibleIntlSpaces(new Intl.NumberFormat(intlLocale(locale), {
     style: 'percent',
+    // Miles siempre agrupados: el defecto es-ES deja 4 cifras sin separador
+    // («1234,5 %» junto a «12.345,6 %» en la misma columna).
+    useGrouping: 'always',
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
     ...(signDisplay ? { signDisplay: roundedZero && signDisplay === 'always' ? 'auto' : signDisplay } : {}),
-  }).format(ratio);
+  }).format(ratio));
 }
 
 export type ChangeDirection = 'up' | 'down' | 'neutral';
@@ -499,7 +509,12 @@ export function formatDate(
 ): string {
   const date = toDate(value);
   if (!date) return fallback ?? naFor(locale);
-  return new Intl.DateTimeFormat(intlLocale(locale), options).format(date);
+  // es-ES es 24 h: un hour12 del llamante pintaba «06:30 p. m.» en una UI
+  // en español. En inglés se respeta lo que pida el llamante.
+  const opts = locale !== 'en' && (options.hour || options.minute)
+    ? { ...options, hourCycle: 'h23' as const, hour12: false }
+    : options;
+  return visibleIntlSpaces(new Intl.DateTimeFormat(intlLocale(locale), opts).format(date));
 }
 
 /**
@@ -864,7 +879,7 @@ export function createFormatters(locale: Locale = DEFAULT_LOCALE): Formatters {
     formatMarketCapUsd: (value, fallback) => formatMarketCapUsd(value, fallback, locale),
     formatMarketCap: (value, currency, fallback) => formatMarketCap(value, currency, fallback, locale),
     formatPercent: (value, options, fallback) => formatPercent(value, options, fallback, locale),
-    formatConfidence: (value, fallback) => formatConfidence(value, fallback),
+    formatConfidence: (value, fallback) => formatConfidence(value, fallback, locale),
     formatCount: (value, singular, pluralForm) => formatCountEs(value, singular, pluralForm, locale),
     currencySymbol: (currency) => currencySymbolEs(currency, locale),
     formatDate: (value, options, fallback) => formatDate(value, options, fallback, locale),
