@@ -108,10 +108,13 @@ describe('/temas: cobertura de ramas', () => {
     mocks.getMarketThemes.mockResolvedValueOnce(payload([], { status: 'sin_datos', as_of: null, generated_at: null }));
     const html = await renderHtml();
     expect(html).toContain('Sin datos de mercado');
+    expect(html).toContain('Reintentar');
   });
 
-  it('paginación: 8 temas, página 2 con enlace Anterior y Siguiente desactivado', async () => {
-    const many = Array.from({ length: 8 }, (_, i) => themeOf(`tema-${i}`, { rank: i + 1, rank_1m: i + 1 }));
+  it('paginación: 61 temas, página 2 con enlace Anterior y Siguiente desactivado', async () => {
+    // El catálogo real (17 temas) cabe en una página (tamaño 60): el
+    // paginador solo aparece si el catálogo crece por encima del techo.
+    const many = Array.from({ length: 61 }, (_, i) => themeOf(`tema-${i}`, { rank: i + 1, rank_1m: i + 1 }));
     mocks.getMarketThemes.mockResolvedValueOnce(payload(many));
     const html = await renderHtml({ pagina: '2' });
     expect(html).toContain('Página 2 de 2');
@@ -119,7 +122,7 @@ describe('/temas: cobertura de ramas', () => {
   });
 
   it('paginación: página 1 de 2 con Siguiente activo y Anterior desactivado', async () => {
-    const many = Array.from({ length: 7 }, (_, i) => themeOf(`tema-${i}`));
+    const many = Array.from({ length: 61 }, (_, i) => themeOf(`tema-${i}`));
     mocks.getMarketThemes.mockResolvedValueOnce(payload(many));
     const html = await renderHtml({ pagina: '1' });
     expect(html).toContain('rel="next"');
