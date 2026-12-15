@@ -113,3 +113,30 @@ def test_history_envelope_and_derived_diff(monkeypatch) -> None:
     assert v2["diff"]["rating_changed"] is True
     # Primera version: sin anterior, diff null.
     assert v1["diff"] is None
+
+
+def test_history_count_is_total_not_capped_list(monkeypatch) -> None:
+    """count = total real (55) aunque la lista devuelta vaya topada a 50:
+    la ficha enseñaba «50 versiones» junto a una última v75 (ASTS)."""
+    client, tenant, user = _client(monkeypatch)
+    ticker = _seed_company_with_versions(tenant)
+    db = SessionLocal()
+    company = db.query(Company).filter(Company.ticker == ticker).one()
+    tenant_pk = _tenant_pk(tenant)
+    for version in range(3, 56):
+        db.add(ThesisVersion(
+            tenant_id=tenant_pk, company_id=company.id, version=version,
+            status="published", thesis_markdown="t", executive_summary="e",
+            rating="watch", expected_value=100, bear_value=80, base_value=110,
+            bull_value=150, current_price=90, margin_of_safety=0.25,
+        ))
+    db.commit()
+    db.close()
+
+    res = signed_request(client, SECRET, tenant, user, "GET", f"/api/thesis/{ticker}/history")
+
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    assert payload["count"] == 55
+    assert len(payload["history"]) == 50
+    assert payload["history"][0]["version"] == 55
