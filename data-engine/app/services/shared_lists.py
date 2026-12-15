@@ -57,19 +57,28 @@ def _watchlist_items(db: Session) -> list[dict]:
             for row in rows[:MAX_ITEMS]]
 
 
-def _model_items(db: Session) -> list[dict]:
+def _model_items(db: Session, tenant_id: int | None = None,
+                 *, raise_on_empty: bool = True) -> list[dict]:
     """Pesos por posición desde el valor de mercado en divisa base.
 
     Sin valor de mercado fiable no hay peso: la posición se excluye y, si
     no queda ninguna, crear la cartera modelo es un 422 honesto, no una
-    lista de pesos inventados a partes iguales.
+    lista de pesos inventados a partes iguales. Con ``tenant_id`` lee la
+    cartera de otro tenant (cartera pública opt-in: el llamador ya comprobó
+    el interruptor) cruzando el guard con filtro explícito por ese tenant;
+    ``raise_on_empty=False`` devuelve [] para pintar «sin posiciones con
+    valor» en vez de un error.
     """
-    rows = db.execute(
+    stmt = (
         select(Company.ticker, Company.name, Position.market_value_base,
                Position.market_value)
         .join(Company, Company.id == Position.company_id)
         .where(Position.quantity != 0)
-    ).all()
+    )
+    if tenant_id is not None:
+        stmt = stmt.where(Position.tenant_id == tenant_id).execution_options(
+            include_all_tenants=True)
+    rows = db.execute(stmt).all()
     values: dict[str, tuple[str | None, Decimal]] = {}
     for ticker, name, value_base, value in rows:
         amount = value_base if value_base is not None else value
@@ -79,6 +88,8 @@ def _model_items(db: Session) -> list[dict]:
         values[ticker] = (prev_name or name, prev + Decimal(amount))
     total = sum((amount for _, amount in values.values()), Decimal("0"))
     if not values or total == 0:
+        if not raise_on_empty:
+            return []
         raise CommentError(
             422, "Tu cartera no tiene valores de mercado para calcular pesos.")
     items = [
