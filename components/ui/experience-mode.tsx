@@ -37,9 +37,10 @@ export function useExperienceMode(): ExperienceMode {
  * En avanzado no ocupa sitio ni se repite en cada visita.
  */
 /**
- * Detalle técnico por sección (P2.7): en principiante va plegado tras
- * un resumen a un toque (no se borra ni se esconde del DOM: sigue
- * accesible y buscable); en avanzado se pinta abierto, como siempre.
+ * Detalle técnico por sección (P2.7): en principiante e intermedio va
+ * plegado tras un resumen a un toque grande (48 px, pensado también
+ * para quien usa poco el móvil; no se borra ni se esconde del DOM:
+ * sigue accesible y buscable); en avanzado (experto) se pinta abierto.
  * Independiente del horizonte de inversión: solo manda el modo.
  */
 export function AdvancedDetail({
@@ -52,12 +53,12 @@ export function AdvancedDetail({
   className?: string;
 }) {
   const mode = useExperienceMode();
-  if (mode !== 'principiante') {
+  if (mode === 'avanzado') {
     return <div className={className}>{children}</div>;
   }
   return (
     <details className={className}>
-      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 text-sm font-medium text-gray-300 [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 text-base font-medium text-gray-200 [&::-webkit-details-marker]:hidden">
         {title}
       </summary>
       <div className="space-y-2 pb-3">{children}</div>
@@ -75,4 +76,31 @@ export function BeginnerNote({
   const mode = useExperienceMode();
   if (mode !== 'principiante') return null;
   return <p className={className}>{children}</p>;
+}
+
+/**
+ * Resumen llano progresivo, misma pantalla para los tres perfiles:
+ * principiante e intermedio lo ven sin tocar nada; solo principiante
+ * ve además el siguiente paso. En experto no ocupa sitio (el detalle
+ * ya va abierto y la explicación básica no se repite).
+ */
+export function PlainSummary({
+  children,
+  nextStep,
+  className = 'rounded-xl border border-gray-800 bg-surface-1 p-4 text-base leading-7 text-gray-300',
+}: {
+  children: ReactNode;
+  nextStep?: ReactNode;
+  className?: string;
+}) {
+  const mode = useExperienceMode();
+  if (mode === 'avanzado') return null;
+  return (
+    <div className={className}>
+      <p>{children}</p>
+      {mode === 'principiante' && nextStep ? (
+        <p className="mt-2 font-medium text-teal-200">{nextStep}</p>
+      ) : null}
+    </div>
+  );
 }
