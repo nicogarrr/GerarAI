@@ -1,0 +1,180 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useT } from '@/lib/i18n/client';
+import { lazyToast as toast } from '@/lib/lazy-toast';
+import {
+    archiveAlertBacklog,
+    bulkSnoozeAutomaticRules,
+    bulkUnsnoozeAutomaticRules,
+    getAlertBacklogSummary,
+    type AlertBacklogSummary,
+} from '@/lib/actions/alerts.actions';
+
+/**
+ * «Qué cambió y si requiere acción», poda del backlog y pausa en bloque
+ * de reglas automáticas (auditoría 2026-12-15: 4.661 hechos y 738 de
+ * 741 reglas automáticas). Una sola lectura al montar; si el motor aún
+ * no expone el resumen, el panel no se pinta (la bandeja sigue igual).
+ * Archivar y pausar piden confirmación con el conteo exacto y nunca
+ * tocan crítica/alta efectiva ni reglas propias.
+ */
+export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
+    const ti = useT();
+    const [summary, setSummary] = useState<AlertBacklogSummary | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [confirm, setConfirm] = useState<'archive' | 'pause' | null>(null);
+
+    const reload = async () => {
+        try {
+            setSummary(await getAlertBacklogSummary());
+        } catch {
+            setSummary(null);
+        }
+    };
+
+    useEffect(() => {
+        let cancelled = false;
+        getAlertBacklogSummary()
+            .then((data) => { if (!cancelled) setSummary(data); })
+            .catch(() => { if (!cancelled) setSummary(null); });
+        return () => { cancelled = true; };
+    }, []);
+
+    if (!summary) return null;
+
+    const runArchive = async () => {
+        setBusy(true);
+        try {
+            const result = await archiveAlertBacklog(false);
+            toast.success(ti('alerts.backlog.archiveDone', { count: result.archived }));
+            await reload();
+            onChanged?.();
+        } catch {
+            toast.error(ti('alerts.backlog.archiveError'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const runPause = async () => {
+        setBusy(true);
+        try {
+            const result = await bulkSnoozeAutomaticRules(30);
+            toast.success(ti('alerts.backlog.pauseDone', { count: result.snoozed }));
+            await reload();
+            onChanged?.();
+        } catch {
+            toast.error(ti('alerts.backlog.rulesError'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const runResume = async () => {
+        setBusy(true);
+        try {
+            const result = await bulkUnsnoozeAutomaticRules();
+            toast.success(ti('alerts.backlog.resumeDone', { count: result.restored }));
+            await reload();
+            onChanged?.();
+        } catch {
+            toast.error(ti('alerts.backlog.rulesError'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <section aria-label={ti('alerts.backlog.title')} className="mb-4 rounded-lg border border-gray-700/50 bg-surface-2 p-3">
+            <p className="text-sm text-gray-200">
+                <span className="font-semibold">{ti('alerts.backlog.title')}: </span>
+                {summary.requiresAction
+                    ? ti('alerts.backlog.requiresAction', {
+                        count: summary.actionRequired,
+                        critical: summary.bySeverity.critical,
+                        high: summary.bySeverity.high,
+                    })
+                    : ti('alerts.backlog.noAction')}
+                {summary.groupedCopies > 0
+                    ? ` ${ti('alerts.backlog.grouped', { count: summary.groupedCopies })}`
+                    : ''}
+            </p>
+            <p className="mt-1 text-sm text-gray-400">
+                {ti('alerts.backlog.rulesSummary', {
+                    total: summary.rules.total,
+                    mine: summary.rules.mine,
+                    automatic: summary.rules.automatic,
+                })}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+                {summary.archiveCandidates > 0 ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setConfirm('archive')}
+                        className="min-h-[44px] px-3 text-sm sm:min-h-11"
+                    >
+                        {ti('alerts.backlog.archiveButton')}
+                    </Button>
+                ) : null}
+                {summary.rules.automatic > summary.rules.automaticBulkSnoozed ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => setConfirm('pause')}
+                        className="min-h-[44px] px-3 text-sm sm:min-h-11"
+                    >
+                        {ti('alerts.backlog.pauseAutomatic')}
+                    </Button>
+                ) : null}
+                {summary.rules.automaticBulkSnoozed > 0 ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void runResume()}
+                        className="min-h-[44px] px-3 text-sm sm:min-h-11"
+                    >
+                        {ti('alerts.backlog.resumeAutomatic', { count: summary.rules.automaticBulkSnoozed })}
+                    </Button>
+                ) : null}
+            </div>
+            {summary.archiveCandidates > 0 ? (
+                <p className="mt-2 text-sm text-gray-400">
+                    {ti('alerts.backlog.archiveHint', { days: summary.archiveMinAgeDays })}
+                </p>
+            ) : null}
+            <ConfirmDialog
+                open={confirm === 'archive'}
+                onOpenChange={(next) => { if (!next) setConfirm(null); }}
+                title={ti('alerts.backlog.archiveConfirmTitle')}
+                description={ti('alerts.backlog.archiveConfirm', {
+                    count: summary.archiveCandidates,
+                    days: summary.archiveMinAgeDays,
+                })}
+                confirmLabel={ti('alerts.backlog.confirm')}
+                cancelLabel={ti('alerts.backlog.cancel')}
+                tone="default"
+                onConfirm={() => { setConfirm(null); void runArchive(); }}
+            />
+            <ConfirmDialog
+                open={confirm === 'pause'}
+                onOpenChange={(next) => { if (!next) setConfirm(null); }}
+                title={ti('alerts.backlog.pauseConfirmTitle')}
+                description={ti('alerts.backlog.pauseConfirm', { count: summary.rules.automatic - summary.rules.automaticBulkSnoozed })}
+                confirmLabel={ti('alerts.backlog.confirm')}
+                cancelLabel={ti('alerts.backlog.cancel')}
+                tone="default"
+                onConfirm={() => { setConfirm(null); void runPause(); }}
+            />
+        </section>
+    );
+}
