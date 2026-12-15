@@ -496,8 +496,8 @@ def test_alerts_disabled_still_updates_state(db, monkeypatch):
 def test_actor_with_alerts_disabled_persists_levels_and_sends_no_email(db, monkeypatch):
     """Extremo a extremo por el actor diario con los avisos apagados.
 
-    Es el default de la rama ``corr/dca-defaults-off`` (DCA_ALERTS_ENABLED=false
-    y sin correo): la evaluacion tiene que guardar el nivel (UBER cae un 45 %
+    Con DCA_ALERTS_ENABLED=false explicito (encendido por defecto desde
+    2026-12-15, canal in_app): la evaluacion guarda el nivel (UBER cae 45 %
     -> 4X) y no debe salir ningun aviso ni ningun correo.
     """
     from app.services.notification_service import NotificationService
