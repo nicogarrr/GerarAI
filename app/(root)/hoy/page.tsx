@@ -81,6 +81,14 @@ export default async function HoyPage() {
                                 <dd className="mt-1 text-xl font-semibold tabular-nums text-bad">{pulso.bajan}</dd>
                             </div>
                         </dl>
+                        {pulso.fechaSesion !== null ? (
+                            <p className="mt-4 text-sm text-gray-400">
+                                {t('markets.hoy.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
+                                {pulso.excluidosOtraSesion > 0
+                                    ? <> · {t('markets.hoy.otraSesion', { count: pulso.excluidosOtraSesion })}</>
+                                    : null}
+                            </p>
+                        ) : null}
                         {pulso.actualizadoEn !== null ? (
                             <p className="mt-4 text-sm text-gray-400">
                                 {t('markets.hoy.actualizado', {
