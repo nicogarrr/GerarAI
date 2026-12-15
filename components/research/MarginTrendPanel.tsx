@@ -9,6 +9,7 @@ import {
   marginLabelKey,
   type MarginTrendResponse,
 } from '@/lib/research/margin-trend';
+import { assessMarginRisk, coherenceText } from '@/lib/research/model-coherence';
 
 function formatChange(points: number | null, locale: Locale): string {
   if (!Number.isFinite(points)) return naFor(locale);
@@ -34,12 +35,24 @@ export function MarginTrendPanel({ data, locale = DEFAULT_LOCALE }: { data: Marg
       </div>
     );
   }
+  const risk = assessMarginRisk(data);
+  const ct = coherenceText(locale);
+  const riskLabel = risk.level === 'low' ? ct.riskLow
+    : risk.level === 'medium' ? ct.riskMedium
+    : risk.level === 'high' ? ct.riskHigh : ct.riskUnknown;
+  const pp = (value: number | null) => value === null ? null : formatChange(value, locale);
+  const gapText = ct.gap(pp(risk.grossToNetPp), pp(risk.operatingToNetPp));
   return (
-    <div>
+    <div className="min-w-0">
+      <p className="mb-3 min-w-0 text-sm leading-6 text-gray-200 [overflow-wrap:anywhere]" data-testid="margin-risk">
+        <span className="font-medium">{ct.marginRisk}: {riskLabel}</span>
+        <span className="text-gray-400">{' · '}{risk.reasons.map((r) => ct.riskReasons[r]).join(' · ')}</span>
+        {gapText ? <span className="block text-gray-400">{gapText}</span> : null}
+      </p>
       {/* Una sola tabla. Por debajo de 42 rem de panel, apilar por cierre;
           con texto ampliado, pasar primero la etiqueta y luego la fuente
           a su propia línea para que nunca se aplaste el nombre del margen. */}
-      <div className="@container overflow-x-auto overscroll-x-contain" role="region" aria-label={t('research.marginTrend.title')} tabIndex={0}>
+      <div className="@container min-w-0 overflow-x-hidden" role="region" aria-label={t('research.marginTrend.title')} tabIndex={0}>
         <table className="block w-full text-left text-sm @2xl:table">
           <thead className="@max-2xl:sr-only">
             <tr className="border-b border-gray-800 text-xs uppercase tracking-wide text-gray-400">
