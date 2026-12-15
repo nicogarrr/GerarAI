@@ -16,7 +16,7 @@ import ConceptPage from '@/app/(root)/inversores/conceptos/[slug]/page';
 import { OptionPayoff } from '@/app/(root)/inversores/conceptos/OptionPayoff';
 import { InvestorConcepts } from '@/app/(root)/inversores/_components/InvestorConcepts';
 import { CONCEPTS } from '@/app/(root)/inversores/conceptos/concepts';
-import { conceptsFor } from '@/app/(root)/inversores/conceptos/concepts-i18n';
+import { BEGINNER_CONCEPT_SLUGS, conceptsFor } from '@/app/(root)/inversores/conceptos/concepts-i18n';
 import { LocaleProvider } from '@/lib/i18n/client';
 
 const withLocale = (ui: React.ReactNode) => render(<LocaleProvider locale={mocks.locale as 'es' | 'en'}>{ui}</LocaleProvider>);
@@ -24,14 +24,27 @@ const withLocale = (ui: React.ReactNode) => render(<LocaleProvider locale={mocks
 describe('Conceptos de inversión en inglés', () => {
     it('cada concepto tiene su versión inglesa y el español no cambia', () => {
         const en = conceptsFor('en');
+        const esBySlug = new Map(CONCEPTS.map((concept) => [concept.slug, concept]));
         expect(en).toHaveLength(CONCEPTS.length);
-        en.forEach((concept, index) => {
-            const es = CONCEPTS[index];
-            expect(concept.slug).toBe(es.slug);
-            expect(concept.source.url).toBe(es.source.url);
-            for (const field of ['summary', 'body', 'application', 'risk'] as const) expect(concept[field]).not.toBe(es[field]);
+        en.forEach((concept) => {
+            const es = esBySlug.get(concept.slug);
+            expect(es).toBeTruthy();
+            expect(concept.source.url).toBe(es?.source.url);
+            for (const field of ['summary', 'body', 'application', 'risk'] as const) expect(concept[field]).not.toBe(es?.[field]);
         });
-        expect(conceptsFor('es')).toEqual(CONCEPTS);
+        // Mismo conjunto en español, en orden de lectura (rampa principiante).
+        expect(new Set(conceptsFor('es').map((concept) => concept.slug)))
+            .toEqual(new Set(CONCEPTS.map((concept) => concept.slug)));
+    });
+
+    it('la rampa principiante abre la lista en ambos idiomas', () => {
+        for (const locale of ['es', 'en'] as const) {
+            expect(conceptsFor(locale).slice(0, BEGINNER_CONCEPT_SLUGS.length).map((concept) => concept.slug))
+                .toEqual([...BEGINNER_CONCEPT_SLUGS]);
+        }
+        // Opciones/WACC/CFROI exigen base: nunca entre los seis de Aprender.
+        const firstSix = conceptsFor('es').slice(0, 6).map((concept) => concept.slug);
+        for (const slug of ['opciones', 'wacc', 'cfroi']) expect(firstSix).not.toContain(slug);
     });
 
     it('la lista de conceptos sale en inglés', async () => {
