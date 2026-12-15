@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextualTags, daysUntil, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { contextualTags, daysUntil, extremeRatioSide, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 
 const rated = (side: 'infravalorada' | 'sobrevalorada', source: 'tesis' | 'motor' = 'motor', label = 'INFERIDO'): ValuationMonitorLike => ({
     fair_value: 120,
@@ -147,6 +147,15 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(fx.margin).toBeNull();
         expect(fx.ratio).toBeNull();
         expect(fx.sanity).toBe('unknown');
+    });
+    it('extremo se capa por lado: 12,5x y 0,08x no van como titular preciso', () => {
+        expect(extremeRatioSide(12.5)).toBe('above');
+        expect(extremeRatioSide(0.08)).toBe('below');
+        expect(extremeRatioSide(5)).toBeNull();
+        expect(extremeRatioSide(0.2)).toBeNull();
+        expect(extremeRatioSide(1)).toBeNull();
+        expect(extremeRatioSide(null)).toBeNull();
+        expect(extremeRatioSide(Number.NaN)).toBeNull();
     });
     it('banda de cordura: múltiplo o mitad del precio se marca revisar', () => {
         const high = fairValueReading({ ...base, fair_value: 300, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');

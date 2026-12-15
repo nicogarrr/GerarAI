@@ -88,6 +88,22 @@ describe('InsiderFeed', () => {
         expect(screen.getByRole('link', { name: 'CCC' })).toHaveAttribute('href', '/insider?ticker=CCC');
     });
 
+    it('ticker con nombre de empresa en señal y operación; sin nombre no se inventa', () => {
+        render(
+            <InsiderFeed
+                side="all"
+                days={90}
+                feed={feed({
+                    clusters: [{ ticker: 'NVDA', issuer_name: 'NVIDIA CORP', insider_count: 3, total_value: 900000, window_start: '2026-09-01' }],
+                    transactions: [tx({ issuer_name: 'AST SPACEMOBILE INC' }), tx({ ticker: 'ZZZ', issuer_name: 'ZZZ', accession_number: 'a-9' })],
+                })}
+            />,
+        );
+        expect(screen.getByText('Nvidia Corp')).toBeInTheDocument();
+        expect(screen.getByText('Ast Spacemobile Inc')).toBeInTheDocument();
+        expect(screen.getAllByText('ZZZ')).toHaveLength(1);
+    });
+
     it('cluster con importes ausentes: mínimo conocido con aviso, nunca como total; sin dato, N/D', () => {
         render(
             <InsiderFeed

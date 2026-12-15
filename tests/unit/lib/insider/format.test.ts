@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import {
-    INSIDER_FORMAT_KEY_LITERALS, insiderCodeLabel, insiderName, insiderRole, isInstitutionalInsiderName,
+    INSIDER_FORMAT_KEY_LITERALS, insiderCodeLabel, insiderName, insiderRole, isInstitutionalInsiderName, issuerDisplayName,
     signalLabel, signalTooltip, sideLabel,
 } from '@/lib/insider/format';
 
@@ -24,6 +24,18 @@ describe('insiderName', () => {
         expect(insiderName('')).toBe('—');
         expect(insiderName(null)).toBe('—');
         expect(insiderName('   ')).toBe('—');
+    });
+});
+
+describe('issuerDisplayName: ticker con nombre de empresa', () => {
+    it('nombre SEC en mayúsculas pasa a «Nombre Empresa»', () => {
+        expect(issuerDisplayName('NVDA', 'NVIDIA CORP')).toBe('Nvidia Corp');
+        expect(issuerDisplayName('ASTS', 'AST SpaceMobile, Inc.')).toBe('AST SpaceMobile, Inc.');
+    });
+    it('vacío, ausente o igual al ticker: null, no se repite', () => {
+        expect(issuerDisplayName('NVDA', null)).toBeNull();
+        expect(issuerDisplayName('NVDA', '  ')).toBeNull();
+        expect(issuerDisplayName('NVDA', 'nvda')).toBeNull();
     });
 });
 

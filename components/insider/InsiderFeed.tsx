@@ -12,7 +12,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import type { InsiderFeedResult, InsiderFeedSignal, InsiderFeedTransaction } from '@/lib/actions/insider.actions';
-import { insiderName, insiderRole, isInstitutionalInsiderName, sideLabel } from '@/lib/insider/format';
+import { insiderName, insiderRole, isInstitutionalInsiderName, issuerDisplayName, sideLabel } from '@/lib/insider/format';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 // La divisa es por operacion y siempre declarada (SEC = USD, PDMR UK = GBP);
@@ -88,6 +88,7 @@ function SignalLine({ signal, children }: { signal: InsiderFeedSignal; children?
             <Link className="inline-flex min-h-11 min-w-11 items-center font-semibold text-teal-300 hover:text-teal-200" href={`/insider?ticker=${signal.ticker}`}>
                 {signal.ticker}
             </Link>
+            {issuerDisplayName(signal.ticker, signal.issuer_name) ? <span className="text-gray-400">{issuerDisplayName(signal.ticker, signal.issuer_name)}</span> : null}
             {signal.insider ? <span className="text-gray-100">{insiderName(signal.insider)}</span> : null}
             {signal.role || signal.officer_title ? (
                 <span className="text-gray-400">{insiderRole(signal.role, signal.officer_title, f.locale)}</span>
@@ -339,6 +340,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
                                                     <Link className="inline-flex min-h-11 min-w-11 items-center text-teal-300 hover:text-teal-200" href={`/insider?ticker=${tx.ticker}`}>
                                                         {tx.ticker}
                                                     </Link>
+                                                    {issuerDisplayName(tx.ticker, tx.issuer_name) ? <span className="block max-w-44 truncate text-xs font-normal text-gray-400" title={issuerDisplayName(tx.ticker, tx.issuer_name) ?? undefined}>{issuerDisplayName(tx.ticker, tx.issuer_name)}</span> : null}
                                                     {tx.form === 'PDMR' ? <span className="block text-xs font-normal text-gray-500">{t('insider.feed.pdmrBadge')}</span> : null}
                                                     {tx.form === 'CA-INSIDER' ? <span className="block text-xs font-normal text-gray-500">{t('insider.feed.canadaBadge')}</span> : null}
                                                 </TableCell>

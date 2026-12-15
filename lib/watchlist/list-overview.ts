@@ -68,6 +68,17 @@ function rowRatio(price: number | null, priceCurrency: string | null, value: num
 }
 export type FairValueSanity = 'ok' | 'review' | 'extreme' | 'unknown';
 
+/** Lado del extremo fuera de la banda de cordura 0,2x-5x, o null dentro.
+ *  La fila capa el titular a «>5x» / «<0,2x»: un 12,5x o un 0,08x preciso
+ *  en negrita se lee como cifra fiable y no lo es (auditoría 15-dic-2026);
+ *  el bruto queda en el detalle, no se oculta la incertidumbre. */
+export function extremeRatioSide(ratio: number | null | undefined): 'above' | 'below' | null {
+    if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return null;
+    if (ratio > 5 * (1 + 1e-9)) return 'above';
+    if (ratio < 0.2 * (1 - 1e-9)) return 'below';
+    return null;
+}
+
 export type FairValueReading = {
     kind: 'publishable' | 'indicative' | 'none';
     value: number | null;
