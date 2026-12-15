@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import { ArrowRight, BellRing, Briefcase, Compass, FileSearch, Library, Target } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
+import LandingResearchPreview from '@/components/landing/LandingResearchPreview';
 import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
@@ -91,6 +92,7 @@ export default async function PublicLanding() {
                     {t('landing.hero.notBroker')}
                 </p>
 
+                <LandingResearchPreview />
                 <LandingMockup />
 
                 <p className="mx-auto mt-16 max-w-xl text-base leading-7 text-gray-300">

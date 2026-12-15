@@ -41,6 +41,9 @@ const PUBLIC_PATHS = new Set([
     // rechazado: la cuenta pendiente/rechazada NUNCA tiene sesión, así que
     // exigir cookie aquí la redirigía a /sign-in en bucle.
     '/cuenta-pendiente',
+    // Ejemplo público de research (QA 15-dic-2026): ficha de muestra con
+    // datos SEC, fuente y fecha; sin sesión y sin datos de mercado en vivo.
+    '/ejemplo',
     '/forgot-password',
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.

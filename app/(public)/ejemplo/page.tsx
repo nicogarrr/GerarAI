@@ -1,0 +1,313 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ArrowLeft, ArrowRight, ExternalLink, FileText } from 'lucide-react';
+
+import { Badge } from '@/components/ui/badge';
+import { buttonVariants } from '@/components/ui/button';
+import { isPublicSignUpOpen } from '@/lib/config/product';
+import { getFormat, getT } from '@/lib/i18n/server';
+import type { TranslationKey } from '@/lib/i18n/t';
+import {
+    MSFT_DEMO_10Q_FILED,
+    MSFT_DEMO_10Q_URL,
+    MSFT_DEMO_COMPANY,
+    MSFT_DEMO_FIGURES,
+    MSFT_DEMO_FILING_INDEX_URL,
+    MSFT_DEMO_SHARES,
+} from '@/lib/demo/msft-example';
+import { cn } from '@/lib/utils';
+
+export const dynamic = 'force-dynamic';
+
+export async function generateMetadata(): Promise<Metadata> {
+    const t = await getT();
+    return {
+        title: t('landing.demoExample.metaTitle'),
+        description: t('landing.demoExample.metaDescription'),
+        // Ejemplo público y estable: indexable, como /metodologia.
+        robots: { index: true, follow: true },
+        alternates: { canonical: '/ejemplo' },
+    };
+}
+
+const OFFICIAL_CHIP = 'border-teal-800/70 bg-teal-950/40 text-teal-300';
+const NO_DATA_CHIP = 'border-gray-700 bg-surface-2/80 text-gray-400';
+
+/** Clave del dato -> clave i18n completa (tipada: una etiqueta sin traducción falla en typecheck). */
+const FIGURE_LABEL_KEYS: Record<string, TranslationKey> = {
+    revenue: 'landing.demoExample.figures.revenue',
+    operatingIncome: 'landing.demoExample.figures.operatingIncome',
+    netIncome: 'landing.demoExample.figures.netIncome',
+    operatingCashFlow: 'landing.demoExample.figures.operatingCashFlow',
+    capex: 'landing.demoExample.figures.capex',
+    assets: 'landing.demoExample.figures.assets',
+};
+
+export default async function PublicExamplePage() {
+    const [t, f] = await Promise.all([getT(), getFormat()]);
+    const company = MSFT_DEMO_COMPANY;
+
+    const filed10k = f.formatUserDate(MSFT_DEMO_FIGURES[0].filed, { dateStyle: 'long' }, f.na);
+    const fyEnd = f.formatUserDate(MSFT_DEMO_FIGURES[0].periodEnd, { dateStyle: 'long' }, f.na);
+
+    const unavailable = [
+        {
+            key: 'price',
+            title: t('landing.demoExample.unavailable.price.title'),
+            body: t('landing.demoExample.unavailable.price.body'),
+        },
+        {
+            key: 'valuation',
+            title: t('landing.demoExample.unavailable.valuation.title'),
+            body: t('landing.demoExample.unavailable.valuation.body'),
+        },
+        {
+            key: 'thesis',
+            title: t('landing.demoExample.unavailable.thesis.title'),
+            body: t('landing.demoExample.unavailable.thesis.body'),
+        },
+    ];
+
+    return (
+        <main id="content" tabIndex={-1} className="w-full">
+            <article className="container mx-auto py-8 sm:py-12">
+                <Link
+                    className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-gray-400 hover:text-gray-200"
+                    href="/"
+                >
+                    <ArrowLeft aria-hidden="true" className="h-4 w-4" />
+                    {t('landing.demoExample.backToLanding')}
+                </Link>
+
+                <header className="mt-6 border-b border-gray-800 pb-6">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Badge className="border-teal-700/60 text-teal-200" variant="outline">
+                            {t('landing.demoExample.badge')}
+                        </Badge>
+                        <span
+                            className={cn(
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                OFFICIAL_CHIP,
+                            )}
+                        >
+                            {t('landing.demoExample.officialTag')}
+                        </span>
+                        <span className="text-xs text-gray-400">
+                            {t('landing.demoExample.headerSource', { date: filed10k })}
+                        </span>
+                    </div>
+                    <h1 className="mt-3 text-3xl font-semibold tracking-tight text-gray-50 sm:text-4xl">
+                        {company.name}
+                    </h1>
+                    <p className="mt-1 font-mono text-sm text-gray-400">
+                        {t('landing.demoExample.tickerLine')}
+                    </p>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-300">
+                        {t('landing.demoExample.intro')}
+                    </p>
+                </header>
+
+                <section aria-label={t('landing.demoExample.figuresTitle', { end: fyEnd })} className="mt-8">
+                    <h2 className="text-xl font-semibold text-gray-100">
+                        {t('landing.demoExample.figuresTitle', { end: fyEnd })}
+                    </h2>
+                    <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {MSFT_DEMO_FIGURES.map((figure) => {
+                            const period =
+                                figure.periodKind === 'duration'
+                                    ? t('landing.demoExample.periodDuration', {
+                                          start: f.formatUserDate(figure.periodStart ?? '', { dateStyle: 'medium' }, f.na),
+                                          end: f.formatUserDate(figure.periodEnd, { dateStyle: 'medium' }, f.na),
+                                      })
+                                    : t('landing.demoExample.periodInstant', {
+                                          end: f.formatUserDate(figure.periodEnd, { dateStyle: 'medium' }, f.na),
+                                      });
+                            return (
+                                <li
+                                    className="rounded-xl border border-gray-800 bg-surface-1 p-4"
+                                    data-demo-figure={figure.labelKey}
+                                    data-demo-concept={figure.concept}
+                                    key={figure.labelKey}
+                                >
+                                    <div className="flex items-start justify-between gap-3">
+                                        <p className="text-sm font-medium text-gray-400">
+                                            {t(FIGURE_LABEL_KEYS[figure.labelKey])}
+                                        </p>
+                                        <span
+                                            className={cn(
+                                                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                                OFFICIAL_CHIP,
+                                            )}
+                                        >
+                                            {t('landing.demoExample.officialTag')}
+                                        </span>
+                                    </div>
+                                    <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
+                                        {f.formatMoney(figure.value, company.currency, { maximumFractionDigits: 0 }, f.na)}
+                                    </p>
+                                    <p className="mt-1 text-xs text-gray-400">{period}</p>
+                                    <p className="mt-1 text-xs text-gray-400">
+                                        {t('landing.demoExample.filedLine', {
+                                            form: figure.form,
+                                            date: f.formatUserDate(figure.filed, { dateStyle: 'long' }, f.na),
+                                        })}
+                                    </p>
+                                    <p className="mt-1 break-all font-mono text-xs text-gray-400">
+                                        {t('landing.demoExample.conceptLabel', { concept: figure.concept })}
+                                    </p>
+                                    <a
+                                        className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                        href={figure.sourceUrl}
+                                        rel="noopener noreferrer"
+                                        target="_blank"
+                                    >
+                                        {t('landing.demoExample.sourceLink')}
+                                        <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                    </a>
+                                </li>
+                            );
+                        })}
+                        <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-figure="shares">
+                            <div className="flex items-start justify-between gap-3">
+                                <p className="text-sm font-medium text-gray-400">
+                                    {t('landing.demoExample.sharesTitle')}
+                                </p>
+                                <span
+                                    className={cn(
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        OFFICIAL_CHIP,
+                                    )}
+                                >
+                                    {t('landing.demoExample.officialTag')}
+                                </span>
+                            </div>
+                            <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100 sm:text-2xl">
+                                {f.formatNumber(MSFT_DEMO_SHARES.value, { useGrouping: 'always', maximumFractionDigits: 0 }, f.na)}
+                            </p>
+                            <p className="mt-1 text-xs text-gray-400">
+                                {t('landing.demoExample.sharesNote', {
+                                    date: f.formatUserDate(MSFT_DEMO_SHARES.filed, { dateStyle: 'long' }, f.na),
+                                    asOf: f.formatUserDate(MSFT_DEMO_SHARES.asOf, { dateStyle: 'long' }, f.na),
+                                })}
+                            </p>
+                            <a
+                                className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                href={MSFT_DEMO_SHARES.sourceUrl}
+                                rel="noopener noreferrer"
+                                target="_blank"
+                            >
+                                {t('landing.demoExample.sourceLink')}
+                                <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                            </a>
+                        </li>
+                    </ul>
+                </section>
+
+                <section aria-label={t('landing.demoExample.unavailableTitle')} className="mt-10">
+                    <h2 className="text-xl font-semibold text-gray-100">
+                        {t('landing.demoExample.unavailableTitle')}
+                    </h2>
+                    <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {unavailable.map((item) => (
+                            <li
+                                className="rounded-xl border border-dashed border-gray-700 bg-surface-2/40 p-4"
+                                data-demo-unavailable={item.key}
+                                key={item.key}
+                            >
+                                <span
+                                    className={cn(
+                                        'inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide',
+                                        NO_DATA_CHIP,
+                                    )}
+                                >
+                                    {t('landing.demoExample.noDataTag')}
+                                </span>
+                                <h3 className="mt-2 text-base font-semibold text-gray-200">{item.title}</h3>
+                                <p className="mt-1 text-sm leading-6 text-gray-400">{item.body}</p>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
+
+                <section aria-label={t('landing.demoExample.sourcesTitle')} className="mt-10">
+                    <h2 className="text-xl font-semibold text-gray-100">
+                        {t('landing.demoExample.sourcesTitle')}
+                    </h2>
+                    <ul className="mt-4 space-y-3">
+                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
+                            <div>
+                                <p className="text-sm text-gray-200">
+                                    {t('landing.demoExample.sources10k', { date: filed10k })}
+                                </p>
+                                <a
+                                    className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                    href={MSFT_DEMO_FIGURES[0].sourceUrl}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                >
+                                    {t('landing.demoExample.sourcesOpenSec')}
+                                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                </a>
+                            </div>
+                        </li>
+                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
+                            <div>
+                                <p className="text-sm text-gray-200">
+                                    {t('landing.demoExample.sources10q', {
+                                        date: f.formatUserDate(MSFT_DEMO_10Q_FILED, { dateStyle: 'long' }, f.na),
+                                    })}
+                                </p>
+                                <a
+                                    className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                    href={MSFT_DEMO_10Q_URL}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                >
+                                    {t('landing.demoExample.sourcesOpenSec')}
+                                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                </a>
+                            </div>
+                        </li>
+                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
+                            <div>
+                                <p className="text-sm text-gray-200">{t('landing.demoExample.sourcesIndex')}</p>
+                                <a
+                                    className="mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-teal-300 hover:text-teal-200"
+                                    href={MSFT_DEMO_FILING_INDEX_URL}
+                                    rel="noopener noreferrer"
+                                    target="_blank"
+                                >
+                                    {t('landing.demoExample.sourcesOpenSec')}
+                                    <ExternalLink aria-hidden="true" className="h-3.5 w-3.5" />
+                                </a>
+                            </div>
+                        </li>
+                    </ul>
+                </section>
+
+                <p className="mt-10 rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-sm leading-6 text-gray-400">
+                    {t('landing.demoExample.disclaimer')}
+                </p>
+
+                <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
+                    <Link
+                        className={cn(buttonVariants({ size: 'lg' }), 'bg-primary text-primary-foreground hover:bg-primary/90')}
+                        href="/sign-up"
+                    >
+                        {(isPublicSignUpOpen() ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess'))}
+                        <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
+                    </Link>
+                    <Link
+                        className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                        href="/metodologia"
+                    >
+                        {t('landing.demoExample.ctaMethodology')}
+                    </Link>
+                </div>
+            </article>
+        </main>
+    );
+}
