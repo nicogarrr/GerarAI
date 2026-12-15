@@ -573,6 +573,7 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
     rows: list[dict] = []
     prev_rev = None
     prev_invested = None
+    prev_year = None
     for y in years:
         rev = v("revenue", y)
         oi, da = v("operating_income", y), v("depreciation_amortization", y)
@@ -623,11 +624,18 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
                         if x is None]
         invested_now = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
         invested = invested_now
-        if invested is not None and prev_invested is not None:
+        # Solo el ejercicio INMEDIATAMENTE anterior promedia: con un hueco
+        # (2020 y 2025 en las citas) promediar con el capital de hace cinco
+        # años no es el capital medio del ejercicio, y el «crecimiento» de
+        # ingresos entre esos años no es anual. Sin año consecutivo, el
+        # fallback canónico es el capital de cierre y crecimiento N/D.
+        consecutive = prev_year is not None and y == prev_year + 1
+        if invested is not None and prev_invested is not None and consecutive:
             invested = (invested + prev_invested) / 2
         roic = (oi * (1 - tax) / invested) if (oi is not None and invested and invested > 0) else None
         rows.append({
-            "year": y, "revenue": rev, "growth": (rev / prev_rev - 1) if rev and prev_rev else None,
+            "year": y, "revenue": rev,
+            "growth": (rev / prev_rev - 1) if (rev and prev_rev and consecutive) else None,
             "ebitda": ebitda, "net_income": ni,
             "margin": ((ni / eq) if (ni is not None and eq) else None) if basis == "pb" else
                       ((earnings / rev) if earnings is not None and rev else None),
@@ -645,6 +653,7 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         })
         prev_rev = rev
         prev_invested = invested_now
+        prev_year = y
     return rows
 
 
