@@ -278,3 +278,19 @@ def test_source_row_lista_para_el_registro_unico():
     assert row["id"] == "bea" and row["fuente"] == "BEA"
     assert row["periodo"] == "2026-Q3" and row["actualizado"] == "2026-11-25" and row["estado"] == "ok"
     assert "BEA" in row["licencia"]
+
+
+def test_future_period_does_not_replace_latest_completed_period():
+    s = BeaSeries("T10101", "1", "A191RL", None,
+                  [BeaPoint("2026Q3", 0.0), BeaPoint("2026Q4", 5.0)])
+    ind = svc.build_indicator(svc.SPECS[0], s, TODAY)
+    assert (ind["estado"], ind["periodo"], ind["valor"]) == ("ok", "2026-Q3", 0.0)
+    assert "4.º trimestre de 2026" in ind["aviso"]
+
+
+def test_future_only_series_is_unavailable_until_period_end():
+    s = BeaSeries("T10101", "1", "A191RL", None, [BeaPoint("2026Q4", 5.0)])
+    ind = svc.build_indicator(svc.SPECS[0], s, TODAY)
+    assert (ind["estado"], ind["periodo"], ind["valor"]) == ("sin_datos", None, None)
+    assert "fecha de corte" in ind["aviso"]
+    assert svc.build_indicator(svc.SPECS[0], s, date(2026, 12, 31))["valor"] == 5.0

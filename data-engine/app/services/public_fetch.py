@@ -323,7 +323,10 @@ async def fetch_public_url_async(
     max_bytes: int = DEFAULT_MAX_BYTES,
     timeout: float = DEFAULT_TIMEOUT_SECONDS,
     headers: dict[str, str] | None = None,
+    allowed_url: Callable[[str], bool] | None = None,
 ) -> tuple[bytes, str | None, str]:
+    if allowed_url is not None and not allowed_url(url):
+        raise ValueError("Public fetch URL denied by source policy")
     target = await _resolve_public_url_async(url)
     request_headers = {"User-Agent": USER_AGENT, "Accept": "*/*"}
     if headers:
@@ -345,6 +348,8 @@ async def fetch_public_url_async(
             ) as response:
                 target_value = _redirect_target(response, target.url)
                 if target_value is not None:
+                    if allowed_url is not None and not allowed_url(target_value):
+                        raise ValueError("Public fetch redirect denied by source policy")
                     target = await _resolve_public_url_async(target_value)
                     continue
                 response.raise_for_status()

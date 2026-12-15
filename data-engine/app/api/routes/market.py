@@ -606,15 +606,15 @@ def market_candles(
 
     Fallback del frontend (getCandles) para mercados que Finnhub free no
     cubre (IBEX .MC y otros). Caché en memoria de 15 min por
-    (símbolo, resolución, rango horario).
+    (símbolo, resolución y límites exactos).
     """
     normalized = symbol.strip().upper()
     if not normalized or not normalized.isprintable() or len(normalized) > 32 or to_ts <= from_ts:
         raise HTTPException(status_code=404, detail=ui_error(404, "no_candles_available").detail)
     interval = _YAHOO_INTERVAL_BY_RESOLUTION[resolution]
-    # El rango exacto cambia en cada petición; se agrupa por hora de fin para
-    # que el gráfico de la ficha (ventana de 1 año) comparta caché.
-    cache_key = (normalized, interval, from_ts // 86400, to_ts // 3600)
+    # Dos rangos de una hora pueden contener velas distintas. La clave debe
+    # usar los mismos límites que recibe el proveedor.
+    cache_key = (normalized, interval, from_ts, to_ts)
     now = time.monotonic()
     with _candles_cache_lock:
         cached = _candles_cache.get(cache_key)

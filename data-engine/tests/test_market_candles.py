@@ -173,3 +173,20 @@ def test_candles_carry_currency_declared_in_same_yahoo_response():
 def test_candles_without_meta_currency_have_no_currency_key():
     out = market._fetch_yahoo_candles(_Client(resp=_Resp(200, _payload())), "SAN.MC", 0, 9999, "1d")
     assert out is not None and "currency" not in out
+
+
+@pytest.mark.parametrize("other_range", [(1, 4000), (0, 4001)])
+def test_candle_cache_keeps_exact_range(monkeypatch, other_range):
+    monkeypatch.setattr(market, "_candles_cache", {})
+    monkeypatch.setattr(market, "_shared_yahoo_client", lambda: object())
+    calls = []
+
+    def fetch(_client, _symbol, start, end, _interval):
+        calls.append((start, end))
+        return {"s": "ok", "t": [start, end]}
+
+    monkeypatch.setattr(market, "_fetch_yahoo_candles", fetch)
+    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 4000]
+    assert market.market_candles("AAA", from_ts=other_range[0], to_ts=other_range[1])["t"] == list(other_range)
+    assert market.market_candles("AAA", from_ts=0, to_ts=4000)["t"] == [0, 4000]
+    assert calls == [(0, 4000), other_range]

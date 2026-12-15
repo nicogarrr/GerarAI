@@ -2,7 +2,7 @@
 
 import asyncio
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import ANY, AsyncMock
 
 import pytest
 
@@ -29,11 +29,16 @@ def test_ir_ausente_error_sin_pdf_y_redireccion(monkeypatch):
         {},
         "https://cdn.test/reports/",
     )
+    assert asyncio.run(svc.discover_reports(company)) == ([], "ir_redireccion_no_verificada")
+    fetch.return_value = (fetch.return_value[0], {}, "https://example.test/reports/")
     links, reason = asyncio.run(svc.discover_reports(company))
     assert reason == "ok" and len(links) == 1
-    assert links[0].url == "https://cdn.test/reports/annual-report-2026.pdf"
+    assert links[0].url == "https://example.test/reports/annual-report-2026.pdf"
     assert links[0].date == "2026"
-    fetch.assert_awaited_with(company.ir_url, timeout=30)
+    fetch.assert_awaited_with(company.ir_url, timeout=30, allowed_url=ANY)
+    policy = fetch.call_args.kwargs["allowed_url"]
+    assert policy(company.ir_url)
+    assert not policy("https://cdn.test/reports/")
 
 
 @pytest.mark.parametrize("outcome", ["error", "empty", "no_url"])
@@ -64,3 +69,13 @@ def test_ir_descarta_sin_fecha_y_extensiones_no_pdf():
 
 def test_unico_pdf_sin_fecha_se_rechaza():
     assert svc.pick_ir_reports('<a href="annual-report.pdf">Annual Report</a>', "https://example.test/") == []
+
+
+def test_async_transport_enforces_supplied_source_policy_before_resolution(monkeypatch):
+    resolve = AsyncMock()
+    monkeypatch.setattr(public_fetch, "_resolve_public_url_async", resolve)
+    with pytest.raises(ValueError, match="denied by source policy"):
+        asyncio.run(public_fetch.fetch_public_url_async(
+            "https://example.test/report.pdf", allowed_url=lambda _url: False,
+        ))
+    resolve.assert_not_awaited()

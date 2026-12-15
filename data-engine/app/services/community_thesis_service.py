@@ -23,6 +23,7 @@ from __future__ import annotations
 import logging
 import os
 from datetime import UTC, datetime, timedelta
+from html import unescape
 from typing import Any
 
 from sqlalchemy import case, delete, func, or_, select
@@ -159,6 +160,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         comment_count = db.scalar(
             select(func.count()).select_from(CommunityThesisComment).where(
                 CommunityThesisComment.publication_id == pub.id,
+                CommunityThesisComment.status == "visible",
             ).execution_options(include_all_tenants=True)) or 0
         fork_count = db.scalar(
             select(func.count()).select_from(CommunityThesisPublication).where(
@@ -368,23 +370,22 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
     if not pub_ids:
         return empty
 
-    def counts(model, column) -> dict[int, int]:
+    def counts(column, *filters) -> dict[int, int]:
         return {
             pub_id: int(total) for pub_id, total in db.execute(
-                select(column, func.count()).where(column.in_(pub_ids))
+                select(column, func.count()).where(column.in_(pub_ids), *filters)
                 .group_by(column)
                 .execution_options(include_all_tenants=True)).all()
         }
 
     empty["like_counts"] = counts(
-        CommunityThesisLike, CommunityThesisLike.publication_id)
+        CommunityThesisLike.publication_id)
     empty["comment_counts"] = counts(
-        CommunityThesisComment, CommunityThesisComment.publication_id)
+        CommunityThesisComment.publication_id, CommunityThesisComment.status == "visible")
     empty["fork_counts"] = counts(
-        CommunityThesisPublication,
         CommunityThesisPublication.forked_from_publication_id)
     empty["correction_counts"] = counts(
-        CommunityThesisCorrection, CommunityThesisCorrection.publication_id)
+        CommunityThesisCorrection.publication_id)
     empty["my_likes"] = set(db.scalars(
         select(CommunityThesisLike.publication_id).where(
             CommunityThesisLike.publication_id.in_(pub_ids),
@@ -904,7 +905,8 @@ def list_comments(db: Session, publication_id: int, *, limit: int = 100) -> dict
     pub = _visible_publication(db, publication_id, tenant_id, user_id)
     rows = list(db.scalars(
         select(CommunityThesisComment)
-        .where(CommunityThesisComment.publication_id == pub.id)
+        .where(CommunityThesisComment.publication_id == pub.id,
+               CommunityThesisComment.status == "visible")
         .order_by(CommunityThesisComment.created_at, CommunityThesisComment.id)
         .limit(max(1, min(limit, 200)))
         .execution_options(include_all_tenants=True)
@@ -932,6 +934,8 @@ def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any
     if _thesis_comments._LINK_RE.search(clean) or _thesis_comments._MENTION_RE.search(clean):
         raise CommunityThesisError(
             422, "Sin enlaces ni menciones: solo texto.")
+    if _thesis_comments._MARKUP_RE.search(unescape(clean)):
+        raise CommunityThesisError(422, "Sin marcado: solo texto.")
     if not username:
         raise CommunityThesisError(
             422, "Elige un nombre público en Comunidad antes de comentar.")
@@ -958,15 +962,25 @@ def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any
 def delete_comment(db: Session, publication_id: int, comment_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     pub = _visible_publication(db, publication_id, tenant_id, user_id)
-    row = db.get(CommunityThesisComment, comment_id,
-                 execution_options={"include_all_tenants": True})
-    if row is None or row.publication_id != pub.id:
+    row = db.scalar(
+        select(CommunityThesisComment)
+        .where(CommunityThesisComment.id == comment_id,
+               CommunityThesisComment.publication_id == pub.id)
+        .with_for_update()
+        .execution_options(include_all_tenants=True)
+    )
+    if row is None:
         raise CommunityThesisError(404, "Comentario no encontrado.")
     mine = row.tenant_id == tenant_id and row.user_id == user_id
     if not mine and not _is_owner(pub, tenant_id, user_id):
         raise CommunityThesisError(
             403, "Solo quien comentó o el autor de la tesis puede borrarlo.")
-    db.delete(row)
+    if mine:
+        db.delete(row)
+    else:
+        # El dueño ya puede moderar solo su propia publicación. Conserva
+        # el incidente para cuotas, sin retener el texto ni mostrar avisos.
+        row.status, row.body = "removed", ""
     db.commit()
     return {"deleted": True, "id": comment_id}
 
@@ -1105,6 +1119,7 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
         comments = db.scalars(
             select(CommunityThesisComment).where(
                 CommunityThesisComment.publication_id.in_(list(mine)),
+                CommunityThesisComment.status == "visible",
                 ~((CommunityThesisComment.tenant_id == tenant_id)
                   & (CommunityThesisComment.user_id == user_id)),
             ).order_by(CommunityThesisComment.created_at.desc(),

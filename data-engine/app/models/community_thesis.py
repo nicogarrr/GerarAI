@@ -140,6 +140,7 @@ class CommunityThesisComment(TenantOwnedMixin, Base, TimestampMixin):
         ForeignKey("community_thesis_publications.id", ondelete="CASCADE"), index=True
     )
     body: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="visible", server_default="visible")
 
 
 class CommunityThesisLike(TenantOwnedMixin, Base, TimestampMixin):

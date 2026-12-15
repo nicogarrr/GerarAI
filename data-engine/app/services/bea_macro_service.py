@@ -152,24 +152,33 @@ def build_indicator(spec: IndicatorSpec, series: BeaSeries, today: date) -> dict
         "periodo": None,
         "periodo_texto": None,
     }
-    with_value = [p for p in series.points if p.value is not None]
+    dated = [(end, p) for p in series.points if (end := _period_end(p.period)) is not None]
+    eligible = sorted(((end, p) for end, p in dated if end <= today), key=lambda item: item[0])
+    future_values = [(end, p) for end, p in dated if end > today and p.value is not None]
+    with_value = [(end, p) for end, p in eligible if p.value is not None]
     if not with_value:
         return {
             **base,
             "estado": "sin_datos",
-            "aviso": "La BEA no publica valor para esta serie en este periodo. No se muestra ninguna cifra.",
+            "aviso": (
+                "La BEA no tiene un valor elegible a la fecha de corte. No se muestra ninguna cifra."
+                if future_values else
+                "La BEA no publica valor para esta serie en este periodo. No se muestra ninguna cifra."
+            ),
         }
-    last = with_value[-1]
+    end, last = with_value[-1]
     periodo = last.period.replace("Q", "-Q") if "Q" in last.period else last.period
-    end = _period_end(last.period)
     avisos = []
     estado = "ok"
-    newest = series.points[-1]
+    _, newest = eligible[-1]
     if newest.value is None:
         avisos.append(
             f"La BEA aún no publica {period_text(newest.period)}; se muestra {period_text(last.period)}."
         )
-    if end is None or (today - end).days > MAX_AGE_DAYS_QUARTERLY:
+    if future_values:
+        _, future = max(future_values, key=lambda item: item[0])
+        avisos.append(f"Se excluye {period_text(future.period)} porque no ha terminado en la fecha de corte.")
+    if (today - end).days > MAX_AGE_DAYS_QUARTERLY:
         estado = "desfasado"
         avisos.append(f"Dato desfasado: el último periodo publicado es {period_text(last.period)}.")
     return {

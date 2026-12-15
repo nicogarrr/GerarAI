@@ -478,3 +478,36 @@ def test_adopt_fork_sync_and_unadopt_with_v2_without_shared_inbox(db, monkeypatc
     service.unadopt(db, pub_id)
     assert db.get(KnowledgeRagSource, current_id) is None
     assert db.get(KnowledgeRagSource, source_ids[1]) is not None
+
+
+@pytest.mark.parametrize("body", ["<b>Opinión</b>", "&lt;b&gt;Opinión&lt;/b&gt;", "**Opinión**"])
+def test_uploaded_thesis_comments_accept_plain_text_only(db, body):
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.create_comment(db, pub_id, body)
+    assert exc.value.status == 422
+    assert service.list_comments(db, pub_id)["items"] == []
+
+
+def test_publisher_moderation_keeps_tombstone_but_no_public_content(db):
+    from app.models.community_thesis import CommunityThesisComment
+
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    comment = service.create_comment(db, pub_id, "Opinión sobre el negocio")
+    as_user(db, 3, "other", "otra")
+    with pytest.raises(service.CommunityThesisError) as exc:
+        service.delete_comment(db, pub_id, comment["id"])
+    assert exc.value.status == 403
+    as_user(db, 1, "author", "luz")
+    assert service.delete_comment(db, pub_id, comment["id"])["deleted"]
+    row = db.get(CommunityThesisComment, comment["id"], execution_options={"include_all_tenants": True})
+    assert row is not None and row.status == "removed" and row.body == ""
+    assert service.list_comments(db, pub_id)["items"] == []
+    assert service.detail(db, pub_id)["comment_count"] == 0
+    assert not any(item["kind"] == "comment" for item in service.notifications(db)["items"])
+    assert next(item for item in service.feed(db)["items"] if item["id"] == pub_id)["comment_count"] == 0
+    as_user(db, 2, "reader", "marco")
+    assert service.delete_comment(db, pub_id, comment["id"])["deleted"]
+    assert db.get(CommunityThesisComment, comment["id"], execution_options={"include_all_tenants": True}) is None
