@@ -226,3 +226,42 @@ def test_generic_first_word_with_dotted_legal_suffix_resolves(db, suffix):
     assert resolved is not None and resolved.ticker == "SAN"
     path, _ = _route(db, "¿Cómo va Banco Santander?")
     assert path not in {"unknown_ticker", "company_ambiguous", "general"}
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_general_chat_v2_wiring_independent_of_legacy_flag(db, monkeypatch, enabled):
+
+    from app.core import config
+    from app.services import unified_retrieval as unified
+
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_CHAT", "0")
+    real_settings = config.get_settings
+    monkeypatch.setattr(config, "get_settings", lambda: real_settings().model_copy(
+        update={"knowledge_rag_enabled": enabled},
+    ))
+    calls = []
+
+    def v2(question, **kwargs):
+        calls.append(kwargs)
+        assert kwargs["tenant_id"] == db.info["tenant_id"]
+        assert kwargs["legacy_search"](question, 1, 3) == []
+        return unified.UnifiedResult(passages=[unified.RetrievedPassage(
+            origin="knowledge_rag_v2", text="Doctrine from the verified index.",
+            title="Doctrine", label="kr:verified", verified=True,
+            verification="citation_hash", source_id=11, point_id="verified",
+        )])
+
+    monkeypatch.setattr(unified, "retrieve_unified", v2)
+    captured = []
+    real_retrieve = chat_service.retrieve_library_context
+
+    def capture(*args, **kwargs):
+        rows = real_retrieve(*args, **kwargs)
+        captured.extend(rows)
+        return rows
+
+    monkeypatch.setattr(chat_service, "retrieve_library_context", capture)
+    _route(db, "¿En qué consiste el margen de seguridad en inversión?")
+    assert bool(calls) is enabled
+    if enabled:
+        assert any(row["retrieval_origin"] == "knowledge_rag_v2" and row["source_id"] == 11 for row in captured)

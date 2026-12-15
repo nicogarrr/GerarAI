@@ -5025,6 +5025,7 @@ class ChatService:
                 db,
                 question,
                 vector=vector_chat,
+                enable_v2_with_legacy_off=True,
                 lexical_fallback=True,
                 diagnostics=retrieval_diagnostics,
             )

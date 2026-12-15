@@ -839,6 +839,7 @@ def to_library_row(passage: RetrievedPassage) -> dict:
         "text": (passage.text or "")[:1600],
         "evidence_role": "investment_doctrine_not_company_fact",
         "retrieval_origin": passage.origin,
+        "source_id": passage.source_id,
         "verified": passage.verified,
         # Solo la pata legacy los trae: la hidratacion SQL verifica que el
         # punto Qdrant sea el del chunk antes de usar su texto.
