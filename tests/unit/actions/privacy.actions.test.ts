@@ -23,11 +23,13 @@ const m = vi.hoisted(() => ({
     billingFindOne: vi.fn(),
     sessionFind: vi.fn(),
     accountFind: vi.fn(),
+    credentialState: vi.fn(),
 }));
 
 vi.mock('next/headers', () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined }) }));
 vi.mock('@/lib/better-auth/auth', () => ({ getAuth: async () => ({ api: { getSession: m.getSession } }) }));
 vi.mock('@/lib/auth/endpoint', () => ({ callAuthEndpoint: m.callAuth }));
+vi.mock('@/lib/auth/credential-account', () => ({ getCredentialState: m.credentialState }));
 vi.mock('@/lib/auth/delete-reauth', () => ({ DELETE_REAUTH_HEADER: 'x-delete-reauth', createDeleteReauthToken: m.createToken }));
 vi.mock('@/lib/better-auth/account-residue', () => ({ deleteAuthAccountResidue: m.residue }));
 vi.mock('@/lib/auth/research-identity', () => ({ researchIdentityHeaders: m.identity }));
@@ -64,6 +66,7 @@ let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     m.requireUser.mockResolvedValue(USER);
+    m.credentialState.mockResolvedValue({ hasPassword: true, providers: ['credential'], sessionFresh: true });
     m.callAuth.mockResolvedValue({});
     m.identity.mockResolvedValue({ 'x-research-user': 'u1' });
     m.connect.mockResolvedValue({ connection: { db: { collection: (name: string) => (
@@ -244,5 +247,26 @@ describe('exportAccountData', () => {
     it('backend responde error: propaga su estado sin devolver datos', async () => {
         fetchMock.mockResolvedValueOnce(okResponse({}, 500));
         await expect(exportAccountData()).rejects.toMatchObject({ code: 'PRIVACY_EXPORT_FAILED', statusCode: 500 });
+    });
+});
+
+
+describe('deleteAccount - cuenta OAuth-only (PAS-01)', () => {
+    it('con sesión fresca borra sin contraseña: ni verify-password ni password en delete-user', async () => {
+        m.credentialState.mockResolvedValue({ hasPassword: false, providers: ['google'], sessionFresh: true });
+        const r = await deleteAccount({ confirmation: 'nico@example.com', password: '' });
+        expect(r.success).toBe(true);
+        expect(m.callAuth.mock.calls).toEqual([
+            ['/delete-user', {}, { 'x-delete-reauth': 'reauth-token' }],
+        ]);
+    });
+
+    it('con sesión vieja no borra nada y pide reautenticarse con el proveedor', async () => {
+        m.credentialState.mockResolvedValue({ hasPassword: false, providers: ['github'], sessionFresh: false });
+        const r = await deleteAccount({ confirmation: 'nico@example.com', password: '' });
+        expect(r.success).toBe(false);
+        expect(r.message).toContain('vuelve a entrar con tu proveedor');
+        expect(m.callAuth).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
     });
 });
