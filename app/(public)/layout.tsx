@@ -12,7 +12,6 @@ import { SUPPORT_EMAIL_DISPLAY } from '@/lib/config/brand';
 import { AppVersion } from '@/components/layout/AppVersion';
 import PublicMobileNav from '@/components/PublicMobileNav';
 import BottomNav from '@/components/layout/BottomNav';
-import { isPricingPageEnabled } from '@/lib/config/pricing';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getT } from '@/lib/i18n/server';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
@@ -65,9 +64,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
     const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
     const legalLinks = [
-        ...(isPricingPageEnabled()
-            ? [{ href: '/precios', label: t('landing.nav.pricing') }]
-            : []),
+        { href: '/precios', label: t('landing.nav.pricing') },
         { href: '/metodologia', label: t('landing.nav.methodology') },
         { href: '/help', label: t('landing.nav.help') },
         { href: '/privacidad', label: t('landing.nav.privacy') },
