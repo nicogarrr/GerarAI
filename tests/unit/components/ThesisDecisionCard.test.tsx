@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { ThesisDecisionCard } from '@/components/research/ThesisDecisionCard';
@@ -41,15 +41,17 @@ describe('ThesisDecisionCard', () => {
         expect(screen.getAllByRole('heading', { name: 'Resumen de decisión' })).toHaveLength(1);
     });
 
-    it('el veredicto lleva junto el aviso de investigación (no asesoramiento) y la fecha es de generación, no de revisión', () => {
+    it('el aviso de investigación (no asesoramiento) va tras la (i) del título y la fecha es de generación, no de revisión', async () => {
         render(<ThesisDecisionCard thesis={thesis} model={{ publishable: true }} currency="USD" locale="es" />);
         const card = screen.getByTestId('thesis-decision-card');
-        expect(card).toHaveTextContent('Investigación, no asesoramiento financiero');
+        expect(card).not.toHaveTextContent('Investigación, no asesoramiento financiero');
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+        expect(await screen.findByRole('dialog')).toHaveTextContent('Investigación, no asesoramiento financiero');
         expect(card).toHaveTextContent(/Generada: /);
         expect(card).not.toHaveTextContent('Última revisión');
     });
 
-    it('quema de caja también lleva el aviso junto al veredicto', () => {
+    it('quema de caja también lleva el aviso tras la (i)', async () => {
         const row = {
             ...thesis,
             status: 'quema_de_caja',
@@ -58,7 +60,9 @@ describe('ThesisDecisionCard', () => {
         };
         render(<ThesisDecisionCard thesis={row} model={{ publishable: false }} currency="USD" locale="es" />);
         expect(screen.getByTestId('thesis-decision-cash-burn')).toBeInTheDocument();
-        expect(screen.getByTestId('thesis-decision-cash-burn').parentElement).toHaveTextContent('Investigación, no asesoramiento financiero');
+        expect(screen.getByTestId('thesis-decision-cash-burn')).not.toHaveTextContent('Investigación, no asesoramiento financiero');
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
+        expect(await screen.findByRole('dialog')).toHaveTextContent('Investigación, no asesoramiento financiero');
     });
 
     it('las cifras no se solapan en tarjetas estrechas: grid auto-fit en vez de 3 columnas fijas', () => {
@@ -124,8 +128,9 @@ describe('ThesisDecisionCard', () => {
             expect(card).not.toHaveTextContent('Margen bruto < 40 %');
             expect(card.querySelectorAll('ul')).toHaveLength(0);
             expect(screen.queryByRole('link', { name: /Cómo acertamos/ })).toBeNull();
-            // La variante compacta también lleva el aviso junto al veredicto.
-            expect(card).toHaveTextContent('Investigación, no asesoramiento financiero');
+            // La variante compacta no repite el disclaimer visible: va en la (i).
+            expect(card).not.toHaveTextContent('Investigación, no asesoramiento financiero');
+            expect(screen.getByRole('button', { name: /Más información/ })).toBeInTheDocument();
         });
 
         it('la tarjeta completa sigue pintando las listas (contraste con compact)', () => {
@@ -262,7 +267,8 @@ describe('coherencia precio/catalizadores (15-dic-2026)', () => {
         expect(lists).toHaveLength(2);
         expect(lists[0].parentElement?.parentElement?.className).toContain('hidden');
         expect(lists[0].parentElement?.parentElement?.className).toContain('xl:grid');
-        // El aviso va una sola vez.
-        expect(card.textContent?.match(/Investigación, no asesoramiento financiero/g)).toHaveLength(1);
+        // El aviso no va visible: solo tras la (i) del título.
+        expect(card).not.toHaveTextContent('Investigación, no asesoramiento financiero');
+        expect(screen.getByRole('button', { name: /Más información/ })).toBeInTheDocument();
     });
 });
