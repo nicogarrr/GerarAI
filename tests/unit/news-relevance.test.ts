@@ -111,3 +111,17 @@ describe('ruido asociado a empresa en cartera (auditoría 4f486e06)', () => {
         })).toBe(true);
     });
 });
+
+describe('paridad con backend (auditoría a05b9d3f)', () => {
+    it('best games / temporada / dieta / hospitalizado no entran por related', () => {
+        expect(isFinanciallyRelevant({ headline: 'Best Xbox games to play this weekend', related: 'MSFT' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Review: the new season of the Microsoft series', related: 'MSFT' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Fashion diet tips from a celebrity chef', related: 'AAPL' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Worker hospitalised after incident near Apple store', related: 'AAPL' })).toBe(false);
+    });
+
+    it('el directivo solo rescata el suceso, no la boda del CEO', () => {
+        expect(isFinanciallyRelevant({ headline: 'Microsoft CEO wedding draws celebrity guests', related: 'MSFT' })).toBe(false);
+        expect(isFinanciallyRelevant({ headline: 'Microsoft president dies at 70', related: 'MSFT' })).toBe(true);
+    });
+});
