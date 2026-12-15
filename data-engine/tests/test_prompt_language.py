@@ -26,7 +26,9 @@ from app.services.llm_output_guard import (
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    monkeypatch.delenv("I18N_GENERATION_ENABLED", raising=False)
+    # Encendido por defecto desde 2026-12-15: TestFlagOff pide el apagado
+    # explicito; TestFlagOn lo enciende con su fixture.
+    monkeypatch.setenv("I18N_GENERATION_ENABLED", "false")
     get_settings.cache_clear()
     prompt_registry.reset_cache()
     yield
