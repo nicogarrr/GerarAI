@@ -15,6 +15,11 @@ function check(href) {
   };
   try {
     put('lib/constants.ts', 'export const NAV_ITEMS = [];');
+    // check-routes.mjs lee los redirects legacy de lib/routing; sin el
+    // fichero en el fixture el checker muere con ENOENT (Ola0 G2).
+    put('lib/routing/legacy-redirects.ts', 'export const LEGACY_REDIRECTS = {};');
+    // Y escanea data-engine/app/services (URLs del cerebro).
+    put('data-engine/app/services/.keep', '');
     put('app/metodologia/page.tsx');
     put('app/api/thesis/[ticker]/pdf/route.ts');
     put('components/Links.tsx', `const links = <><a href="/metodologia"/><a href={\`${href}\`}/></>;`);
