@@ -27,8 +27,6 @@
     "nodeLabel": "{label}, type {type}",
     "tooltipMeta": "Type {type} · {degree} relationships",
     "noNodesInScene": "No nodes to draw.",
-    "degradedEmpty": "The graph is empty: there are no active nodes in the backend.",
-    "degradedEmptyHint": "Press «Sync graph» to create the deterministic nodes and relationships.",
     "exportSvg": "Download SVG",
     "exportJson": "Download JSON"
   },
@@ -107,7 +105,6 @@
     "neighborhood": "Neighborhood of node #{id}",
     "fullGraph": "Full graph",
     "nodeTypesLabel": "Node types",
-    "nodeTypesPlaceholder": "Node types, comma-separated",
     "maxNodes": "Maximum nodes",
     "filter": "Filter",
     "statNodes": "Nodes",
