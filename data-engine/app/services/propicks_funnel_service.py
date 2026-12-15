@@ -9,14 +9,28 @@ Design (2026-09-25):
   same reason Greenblatt excludes them from the Magic Formula).
 - Ranking: percentile-ranked composite of quality/growth components with
   declared weights; missing components are excluded and weights renormalized
-  (declared in the per-company coverage map, never imputed).
+  (declared in the per-company coverage map, never imputed). This is THE
+  missing-data criterion across GerarAI scores: a category/component without
+  data never counts as a neutral 50 (or 0); it leaves the weighted sum, the
+  remaining weights renormalize, coverage is declared, and below the minimum
+  score coverage (MIN_SCORE_COVERAGE_RATIO of the applicable weight) the
+  company does not rank.
+- Declared bias: the ranking weights quality/growth only. Valuation (yield)
+  and momentum carry NO weight, so an expensive quality company can lead:
+  a high rank does not mean cheap or trending. Valuation enters only as an
+  exact-tie breaker (see below); momentum stays observational. Adding either
+  as a weighted component would change the ranking without PIT/OOS
+  validation, so it is deliberately not done here.
 - One entry per issuer: when several share classes of the same company pass
   the gates (GOOG/GOOGL), only the class with the highest average volume in
   market_prices (last 90 days) is ranked; the others fail with the gate
   ``clase_duplicada:<canonical ticker>`` (explicit class map plus a
   conservative name/exchange/ticker-root fallback).
-- Valuation and momentum are NOT part of v1: they need price series
-  (phase F2). Everything here is reproducible from the DB.
+- Valuation and momentum are NOT weighted in v1: they need price series /
+  yield facts with universe coverage (phase F2). The observational value
+  factor (factors-v0) only breaks EXACT score ties, and only when both
+  tied companies have it (absence never wins or loses a tie: no imputation,
+  no presence bias). Everything here is reproducible from the DB.
 
 Methodology is documented in the frontend /metodologia page.
 """
@@ -28,6 +42,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from functools import cmp_to_key
 from threading import Lock
 from typing import Any
 
@@ -141,6 +156,9 @@ REVENUE_CAGR_YEARS = 5
 # Composite score weights (renormalized when a component is missing).
 # Spreads dominate: long-run return tracks return on invested capital
 # (Munger/Fundsmith) minus the cost of that capital.
+# NOTE the declared bias: every component is quality/growth; valuation and
+# momentum weight 0 here (see module docstring). Do not add them as weights
+# without PIT/OOS validation of the new ranking.
 SCORE_WEIGHTS: dict[str, float] = {
     "spread_roic_wacc": 0.25,
     "spread_cfroi_wacc": 0.15,
@@ -154,11 +172,21 @@ SCORE_WEIGHTS: dict[str, float] = {
 # Components that do not apply to financials (ROIC/CFROI meaningless there).
 FINANCIALS_EXCLUDED_COMPONENTS = ("spread_roic_wacc", "spread_cfroi_wacc")
 
+# Minimum share of the APPLICABLE score weight that must be present for the
+# renormalized score to rank (financials: applicable = total minus the two
+# spreads). Same 0.6 threshold as the frontend category score
+# (MIN_SCORE_COVERAGE_RATIO in lib/utils/propicksValidation.ts). Below it the
+# renormalized score would rest on too little evidence to be comparable, so
+# the company fails with gate ``score_coverage:<ratio>`` instead of ranking
+# on a renormalized fragment.
+MIN_SCORE_COVERAGE_RATIO = 0.6
+
 FUNNEL_VERSION = "propicks-funnel-v1"
 
 # Factores observacionales (contrato factors-v0): se calculan y se muestran,
-# pero NO entran en SCORE_WEIGHTS ni cambian el ranking. Pendientes de
-# validación PIT/OOS antes de ponderar nada. Definición fiel de cada uno:
+# pero NO entran en SCORE_WEIGHTS. Solo value desempata empates exactos de
+# score (ambas con dato); ponderarlo exige validación PIT/OOS previa.
+# Definición fiel de cada uno:
 #   quality  = percentil empírico del universo de quality_moat_score_v2.
 #   momentum = percentil empírico del universo de momentum_12_1.
 #   value    = no financieras: percentil de earnings yield / FCF yield;
@@ -551,6 +579,27 @@ def apply_share_class_dedupe(
     return dropped
 
 
+def _compare_ranked(a: FunnelResult, b: FunnelResult) -> int:
+    """Ranking order: score desc; valuation only breaks EXACT ties.
+
+    The observational value factor (``factor_value_pct``, factors-v0) is the
+    declared soft valuation component: it never changes a score or a weight
+    and only orders companies whose scores are exactly equal, and only when
+    BOTH have the factor (a missing factor neither wins nor loses: no
+    imputation and no bias towards the branch that happens to have P/B
+    coverage today). Remaining ties fall back to company_id (stable).
+    """
+    score_a = a.score or 0.0
+    score_b = b.score or 0.0
+    if score_a != score_b:
+        return -1 if score_a > score_b else 1
+    value_a = a.metrics.get("factor_value_pct")
+    value_b = b.metrics.get("factor_value_pct")
+    if value_a is not None and value_b is not None and value_a != value_b:
+        return -1 if value_a > value_b else 1
+    return (a.company_id > b.company_id) - (a.company_id < b.company_id)
+
+
 def run_funnel(
     db: Session, *, top_n: int = 20, as_of: date | None = None
 ) -> tuple[list[FunnelResult], dict[str, Any]]:
@@ -700,6 +749,7 @@ def run_funnel(
         )
         for name in SCORE_WEIGHTS
     }
+    company_by_id = {c.id: c for c in companies}
     for result in results:
         if not result.passed:
             continue
@@ -711,19 +761,35 @@ def run_funnel(
                 continue
             acc += weight * pct[name][result.company_id]
             total_w += weight
+        # Cobertura del score declarada: peso cubierto sobre peso APLICABLE
+        # (en financieras los spreads no aplican y no cuentan como hueco).
+        excluded_w = (
+            sum(SCORE_WEIGHTS[name] for name in FINANCIALS_EXCLUDED_COMPONENTS)
+            if _is_financial(company_by_id[result.company_id])
+            else 0.0
+        )
+        applicable_w = sum(SCORE_WEIGHTS.values()) - excluded_w
+        coverage_ratio = total_w / applicable_w if applicable_w > 0 else 0.0
+        result.metrics["score_covered_weight"] = round(total_w, 4)
+        result.metrics["score_coverage_ratio"] = round(coverage_ratio, 4)
+        result.coverage["score_coverage"] = (
+            "ok" if coverage_ratio >= MIN_SCORE_COVERAGE_RATIO else "insufficient"
+        )
+        if coverage_ratio < MIN_SCORE_COVERAGE_RATIO:
+            # Renormalizar sobre un fragmento no es comparable: no rankea.
+            result.passed = False
+            result.failed_gates.append(f"score_coverage:{coverage_ratio:.2f}")
+            result.score = None
+            continue
         result.score = round(100.0 * acc / total_w, 4) if total_w > 0 else None
-
-    ranked = sorted(
-        (r for r in results if r.passed and r.score is not None),
-        key=lambda r: (-(r.score or 0.0), r.company_id),
-    )
-    for idx, r in enumerate(ranked[:top_n], start=1):
-        r.metrics["rank"] = float(idx)
 
     # --- Factores observacionales (factors-v0) ---------------------------
     # Percentiles sobre el universo DEDUPLICADO (raw). Se publican en
-    # metrics y en stats["factors"], pero NO entran en SCORE_WEIGHTS ni
-    # cambian score/orden/rank. Pendientes de validación PIT/OOS.
+    # metrics y en stats["factors"]; NO entran en SCORE_WEIGHTS ni cambian
+    # el score. Unica excepcion declarada: factor_value_pct desempata
+    # empates EXACTOS de score cuando ambas empresas lo tienen
+    # (_compare_ranked); momentum/calidad siguen solo observacionales.
+    # Pendientes de validación PIT/OOS para ponderar.
     pct_momentum = _percentile_ranks(
         {
             cid: v
@@ -772,6 +838,13 @@ def run_funnel(
         result.metrics["factor_momentum_pct"] = pct_momentum.get(cid)
         result.metrics["factor_value_pct"] = value_pct
 
+    ranked = sorted(
+        (r for r in results if r.passed and r.score is not None),
+        key=cmp_to_key(_compare_ranked),
+    )
+    for idx, r in enumerate(ranked[:top_n], start=1):
+        r.metrics["rank"] = float(idx)
+
     universe_n = len(raw)
     stats = {
         "version": FUNNEL_VERSION,
@@ -784,6 +857,10 @@ def run_funnel(
             "consistency": f"{CONSISTENCY_MIN_POSITIVE}/{CONSISTENCY_YEARS}",
             "leverage_max": LEVERAGE_MAX,
             "weights": SCORE_WEIGHTS,
+            "min_score_coverage_ratio": MIN_SCORE_COVERAGE_RATIO,
+            "missing_data_criterion": "renormalize_with_declared_coverage",
+            "ranking_bias": "quality_growth_no_valuation_momentum_weight",
+            "value_tiebreak": "exact_score_ties_only_both_present",
         },
         "factors": {
             "version": FACTOR_CONTRACT_VERSION,
@@ -1025,7 +1102,7 @@ def _execute_run_locked(
     db.flush()
     ordered = sorted(
         (x for x in results if x.passed and x.score is not None),
-        key=lambda x: (-(x.score or 0.0), x.company_id),
+        key=cmp_to_key(_compare_ranked),
     )
     rank_of = {x.company_id: i + 1 for i, x in enumerate(ordered[:top_n])}
     for r in results:
