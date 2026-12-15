@@ -155,7 +155,12 @@
     "range52wShortSessions": "52-week coverage could not be verified ({sessions} stored closes).",
     "thesisCoverageTotal": " · {total} on the watchlist",
     "sessionAge": "{days} d ago",
-    "staleList": "Your list couldn't be refreshed: you're seeing the last version read."
+    "staleList": "Your list couldn't be refreshed: you're seeing the last version read.",
+    "columns": {
+      "title": "Columns",
+      "hint": "Saved in this browser and in the view link.",
+      "reset": "Show all"
+    }
   },
   "dca": {
     "engine": {
