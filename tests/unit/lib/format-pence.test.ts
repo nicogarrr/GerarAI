@@ -26,4 +26,14 @@ describe('peniques (GBp/GBX) se muestran como peniques', () => {
     expect(nb(formatMoney(118.25, 'GBP'))).toBe('118,25 GBP');
     expect(currencySymbolEs('GBP')).toBe('GBP');
   });
+  it('tramo penny 0,01–1: hasta 4 decimales, sin colapsar a «0,01»', () => {
+    expect(nb(formatPrice(0.0104, 'USD'))).toBe('0,0104 US$');
+    expect(nb(formatPrice(0.0149, 'USD'))).toBe('0,0149 US$');
+    expect(nb(formatPrice(0.1234, 'USD'))).toBe('0,1234 US$');
+    expect(nb(formatPrice(0.5, 'USD'))).toBe('0,50 US$');
+    expect(nb(formatPrice(0.01, 'USD'))).toBe('0,01 US$');
+    expect(nb(formatPrice(1.004, 'USD'))).toBe('1,00 US$');
+    // Peniques penny: 0,45 p no es «0,45» redondeado a 2 decimales de libra.
+    expect(nb(formatPrice(0.4567, 'GBp'))).toBe('0,4567 p');
+  });
 });

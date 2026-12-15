@@ -115,7 +115,7 @@ describe('shared valuation', () => {
     // Un valor justo rotulado en peniques no se compara a ciegas.
     expect(safetyMargin(12, 'GBP', { ...gbp, currency: 'GBp' })).toBeNull();
   });
-  it('márgenes imposibles: fuera de banda hueco discreto con (i), dentro acotado a ≤ -100 %', () => {
+  it('márgenes imposibles: fuera de banda y ≤0,5x hueco discreto con múltiplo, como la fila', () => {
     // AMD -779,5 % (valor 0,11x el precio) y PRM +96 % (27x): fuera de la
     // banda 0,2x-5x del motor, la tarjeta muestra «—» y el porqué tras la (i).
     expect(safetyMargin(879.5, 'USD', item.fair_value)).toBeNull();
@@ -127,13 +127,40 @@ describe('shared valuation', () => {
     expect(screen.getByText(/fuera de la banda 0,2x–5x/)).toBeInTheDocument();
     expect(screen.queryByTestId('valuation-verdict')).toBeNull();
     amd.unmount();
-    // CRM -128 % (precio 2,28x el valor, dentro de banda): se acota a
-    // ≤ -100 % y el veredicto dice «más del doble», sin el extremo crudo.
-    expect(safetyMargin(228, 'USD', item.fair_value)).toBeCloseTo(-1.28);
-    render(<ValuationSummaryCard item={item} quote={{ symbol: 'CRM', price: 228, currency: 'USD' }} />);
-    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/≤\s?-100/);
-    expect(screen.getByTestId('valuation-margin').textContent).not.toMatch(/128/);
-    expect(screen.getByTestId('valuation-verdict').textContent).toMatch(/supera el doble del valor justo/);
+    // CRM -128 % (valor 0,44x el precio, dentro de banda 0,2x-5x): misma
+    // regla que la fila de watchlist — sin margen ≤-100 %, con el múltiplo
+    // «Revisar: 0,44×» y el motivo correcto tras la (i), no «fuera de banda».
+    expect(safetyMargin(228, 'USD', item.fair_value)).toBeNull();
+    expect(safetyMargin(200, 'USD', item.fair_value)).toBeNull();
+    expect(safetyMargin(199, 'USD', item.fair_value)).toBeCloseTo(-0.99);
+    const crm = render(<ValuationSummaryCard item={item} quote={{ symbol: 'CRM', price: 228, currency: 'USD' }} />);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
+    expect(screen.getByTestId('valuation-margin').textContent).not.toMatch(/128|-100/);
+    expect(screen.getByTestId('valuation-fair-value-sanity').textContent).toMatch(/Revisar: 0,44×/);
+    expect(screen.queryByTestId('valuation-verdict')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
+    expect(screen.getByText(/supera el doble del valor justo/)).toBeInTheDocument();
+    expect(screen.queryByText(/fuera de la banda 0,2x–5x/)).toBeNull();
+    crm.unmount();
+    // 3x: margen visible y «Revisar» como en la tabla, no margen pelado.
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, value: 300 } }} quote={{ symbol: 'DEMO', price: 100, currency: 'USD' }} />);
+    expect(screen.getByTestId('valuation-fair-value-sanity').textContent).toMatch(/Revisar: 3,0×/);
+  });
+  it('sin margen por divisa distinta o caducado: motivo real, no «fuera de banda»', () => {
+    const fx = render(<ValuationSummaryCard item={item} quote={{ symbol: 'DEMO', price: 80, currency: 'EUR' }} />);
+    expect(screen.getByTestId('valuation-margin').textContent).toMatch(/—/);
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
+    expect(screen.getByText(/Sin cotización comparable/)).toBeInTheDocument();
+    fx.unmount();
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, stale: true } }} quote={quote} />);
+    fireEvent.click(screen.getByRole('button', { name: /Más información: Valor justo/ }));
+    expect(screen.getByText(/valor justo está caducado/)).toBeInTheDocument();
+  });
+  it('veredicto en Londres: peniques convertidos a libras, no 1.200 £', () => {
+    render(<ValuationSummaryCard item={{ ...item, fair_value: { ...item.fair_value, value: 15, currency: 'GBP' } }} quote={{ symbol: 'DEMO.L', price: 1200, currency: 'GBp' }} />);
+    const verdict = screen.getByTestId('valuation-verdict');
+    expect(verdict.textContent).toMatch(/12,00\sGBP/);
+    expect(verdict.textContent).not.toMatch(/1\.200/);
   });
   it('renders sourced points, dated model, partial not scored as zero', () => {
     render(<ValuationSummaryCard item={item} quote={quote} />);

@@ -40,14 +40,21 @@ export function sortWatchlistRows<T extends { price: number | null }>(
 ): T[] {
     if (sort === 'symbol') return [...rows];
     if (sort === 'added') {
-        return [...rows].sort((a, b) => Number(a.price === null) - Number(b.price === null));
+        // Precio no finito o no positivo = sin cotización (la celda pinta
+        // N/D y la tarjeta DCA «—»): se hunde igual que el null.
+        const missing = (row: T) => !(typeof row.price === 'number' && Number.isFinite(row.price) && row.price > 0);
+        return [...rows].sort((a, b) => Number(missing(a)) - Number(missing(b)));
     }
     return [...rows].sort((a, b) => {
         const va = metricValue(a);
         const vb = metricValue(b);
-        if (va === null && vb === null) return 0;
-        if (va === null) return 1;
-        if (vb === null) return -1;
+        // NaN/Infinity no es un dato ordenable: compararlo devolvía NaN y
+        // el orden quedaba arbitrario en vez de hundirlo con los N/D.
+        const aMissing = va === null || (typeof va === 'number' && !Number.isFinite(va));
+        const bMissing = vb === null || (typeof vb === 'number' && !Number.isFinite(vb));
+        if (aMissing && bMissing) return 0;
+        if (aMissing) return 1;
+        if (bMissing) return -1;
         const cmp = typeof va === 'string' && typeof vb === 'string' ? va.localeCompare(vb) : Number(va) - Number(vb);
         return dir === 'asc' ? cmp : -cmp;
     });

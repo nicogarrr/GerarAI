@@ -14,6 +14,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { readableMissingReason } from '@/lib/research/missing-reason';
 import { ABSENCE_TOKEN } from '@/lib/absence';
 import { fairValueReading } from '@/lib/watchlist/list-overview';
+import { chartPriceUnit } from '@/lib/market/chart-price-units';
 
 /** Valor justo ya resuelto por la superficie que pinta la fila (monitor de
  *  watchlist): la tarjeta lo usa tal cual en vez de re-pedir otra lectura
@@ -91,7 +92,7 @@ const REACH_KEYS = {
 export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; quote: SummaryQuote }) {
   const t = useT();
   const locale = useLocale();
-  const { formatMarketDate, formatPercent, formatPrice } = useFormat();
+  const { formatMarketDate, formatNumber, formatPercent, formatPrice } = useFormat();
   // Hueco discreto, nunca «No evaluable» en grande: el porqué va tras la (i).
   const na = '—';
   const fair = quote.fairValue
@@ -101,7 +102,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
   // orientativo, fuera de banda o ratio <=0,5x = sin margen. Antes la
   // tarjeta pintaba «≤ -100 %» donde la fila enseñaba el múltiplo, y un
   // margen vigente donde la fila/cabecera ya lo daban por caducado.
-  const margin = fairValueReading({
+  const reading = fairValueReading({
     fair_value: fair.value,
     fair_value_publishable: fair.publishable,
     fair_value_source: quote.fairValue?.source ?? null,
@@ -111,7 +112,32 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
     fair_value_as_of: fair.as_of,
     fair_value_reason: fair.reason,
     fair_value_stale: fair.stale,
-  }, quote.price, quote.currency).margin;
+  }, quote.price, quote.currency);
+  const margin = reading.margin;
+  // Misma banda de cordura visible que la fila: la tarjeta enseñaba el
+  // margen de un 3x sin el «Revisar» de la tabla, y un «—» pelado en un
+  // 0,4x/extremo donde la fila enseña el múltiplo.
+  const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
+  const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
+    : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
+  // Motivo real de la ausencia de margen: antes todo publicable sin
+  // margen se explicaba «fuera de banda», también un 0,4x dentro de
+  // banda, un precio en otra divisa o sin cotización; y el caducado
+  // no se explicaba nada.
+  const marginMissingKey = fair.value == null || margin !== null ? null
+    : fair.stale ? 'researchShared.valuationSummary.marginStale'
+    : !fair.publishable ? 'researchShared.valuationSummary.marginNotPublishable'
+    : reading.sanity === 'extreme' ? 'researchShared.valuationSummary.marginOutOfBand'
+    : reading.sanity === 'review' ? 'researchShared.valuationSummary.marginReview'
+    : 'researchShared.valuationSummary.marginNotComparable';
+  // Precio en la unidad mayor del valor justo (GBp -> GBP): el margen ya
+  // comparaba así, pero el veredicto exigía divisa idéntica y desaparecía
+  // en Londres, o habría pintado 1.200 como libras.
+  const quoteUnit = chartPriceUnit(quote.currency);
+  const fairUnit = chartPriceUnit(fair.currency);
+  const majorPrice = quote.price != null && Number.isFinite(quote.price) && quote.price > 0
+    && quoteUnit && fairUnit && fairUnit.divisor === 1 && quoteUnit.currency === fairUnit.currency
+    ? quote.price / quoteUnit.divisor : null;
   const health = item.health;
   const p = health.piotroski;
   const z = health.altman;
@@ -147,7 +173,8 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       <p className="shrink-0 text-right" data-testid="valuation-margin"><span className="block text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.margin')}</span><span className={`text-base font-bold tabular-nums ${margin === null ? 'text-gray-400' : margin > 0 ? 'text-good' : margin < 0 ? 'text-bad' : 'text-gray-100'}`}>{margin === null ? na : `${boundedSafetyMargin(margin).capped ? '≤ ' : ''}${formatPercent(boundedSafetyMargin(margin).value)}`}</span></p>
     </div>
     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-2.5 text-sm">
-      <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{fair.value != null && margin === null && !fair.stale ? <p>{t(fair.publishable ? 'researchShared.valuationSummary.marginOutOfBand' : 'researchShared.valuationSummary.marginNotPublishable')}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
+      <div className="col-span-2"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.fairValue')}{(fair.value == null || margin === null) ? <InfoTip label={t('researchShared.valuationSummary.fairValue')}>{fair.value == null && fair.reason ? <p>{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}{fair.value == null ? <p>{t('researchShared.valuationSummary.inferencePending')}</p> : null}{marginMissingKey ? <p>{t(marginMissingKey)}</p> : null}</InfoTip> : null}</dt><dd className="mt-0.5"><CanonicalFairValueInline asOf={fair.as_of} currency={fair.currency} emptyLabel={na} label={fair.label} locale={locale} publishable={fair.publishable} stale={fair.stale} value={fair.value} warnings={fair.warnings} /></dd>
+        {sanityText ? <dd className="mt-1"><span data-testid="valuation-fair-value-sanity" className={`inline-block w-fit rounded border px-1.5 py-0.5 text-sm font-medium ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-amber-400/50 text-amber-300'}`}>{sanityText}</span></dd> : null}
         {baseRate ? <dd className="mt-1 text-xs leading-snug text-gray-400">{baseRate}</dd> : null}
         {/* Veredicto en llano según el VALOR INTRÍNSECO (mismo margen que la
             fila de abajo, misma divisa): la tarjeta mostraba el valor justo,
@@ -157,15 +184,15 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
             ASTS «Muy sobrevalorado» a 71,33 US$ con objetivo 79,34 US$;
             UBER «Muy infravalorado» a 91,07 US$ con objetivo 71,00 US$).
             Sin margen (misma divisa y valor publicable) no hay veredicto. */}
-        {margin !== null && fair.value != null && quote.price != null && fair.currency && quote.currency === fair.currency ? (
+        {margin !== null && fair.value != null && majorPrice !== null && fair.currency ? (
           <dd className="mt-1 text-sm font-medium leading-snug text-gray-100" data-testid="valuation-verdict">
             {margin > 0
-              ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+              ? t('researchShared.valuationSummary.verdictBelow', { pct: formatPercent(margin), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
               : margin < -1
-                ? t('researchShared.valuationSummary.verdictAboveDouble', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                ? t('researchShared.valuationSummary.verdictAboveDouble', { price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
                 : margin < 0
-                  ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })
-                  : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(quote.price, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
+                  ? t('researchShared.valuationSummary.verdictAbove', { pct: formatPercent(-margin), price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })
+                  : t('researchShared.valuationSummary.verdictAt', { price: formatPrice(majorPrice, fair.currency), fair: formatPrice(fair.value, fair.currency) })}
           </dd>
         ) : null}</div>
       <div className="min-w-0"><dt className="flex items-center gap-1 text-xs font-medium text-gray-400">{t('researchShared.valuationSummary.reverseDcf')}{(r.as_of || reach || reachMissing || (r.status !== 'ok' && r.reason)) ? <InfoTip label={t('researchShared.valuationSummary.reverseDcf')}>{r.as_of ? <p>{t('researchShared.valuationSummary.scenarioNote')}</p> : null}{r.status === 'ok' && reach ? <><p data-testid="reverse-dcf-base-rate-reach">{t(REACH_KEYS[reach.key], { pct: formatPercent(reach.share, { digits: 0 }), years: r.base_rate_check?.horizon_years ?? '' })}</p>{r.base_rate_check?.formula ? <p>{r.base_rate_check.formula}</p> : null}</> : null}{r.status !== 'ok' && r.reason ? <p>{readableMissingReason(valuationSummaryText(r.reason, locale), locale)}</p> : null}{reachMissing ? <p data-testid="reverse-dcf-base-rate-missing">{t('researchShared.valuationSummary.reachNone', { reason: reachMissing })}</p> : null}</InfoTip> : null}</dt><dd className="text-base font-semibold text-gray-100 tabular-nums">{r.status === 'ok' && r.required_revenue_growth != null ? t('researchShared.valuationSummary.perYear', { pct: formatPercent(r.required_revenue_growth) }) : na}</dd>

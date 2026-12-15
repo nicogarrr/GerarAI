@@ -426,13 +426,16 @@ export default async function WatchlistPage({
 
     const metricValue = (stock: WatchlistStock): number | string | null => {
         switch (sort) {
-            case 'price': return stock.price;
+            case 'price': return stock.price !== null && Number.isFinite(stock.price) && stock.price > 0 ? stock.price : null;
             // Margen de seguridad (valor justo frente a precio): ordenar
             // por él agrupa lo barato arriba; sin margen comparable, al final.
             case 'fairValue': return fairValueReading(stock.monitor, stock.price, stock.currency).margin;
             case 'change': return stock.changePercent;
-            case 'ret1m': return stock.monitor?.change_1m_pct ?? null;
-            case 'ret1y': return stock.monitor?.change_1y_pct ?? null;
+            // Misma guarda que la celda (periodReturnPct): un -150 %
+            // imposible se pinta N/D y debe ordenar como N/D, no como
+            // la caída más extrema de la lista.
+            case 'ret1m': return periodReturnPct(stock.monitor?.change_1m_pct);
+            case 'ret1y': return periodReturnPct(stock.monitor?.change_1y_pct);
             // Ordena por posición en el rango: 0 = mínimo, 100 = máximo. Los
             // N/D quedan al final en ambas direcciones (sortWatchlistRows).
             case 'range52w': {
@@ -440,8 +443,8 @@ export default async function WatchlistPage({
                 const range = rangeInPriceUnit(stock.monitor?.low_52w, stock.monitor?.high_52w, stock.monitor?.currency, stock.currency);
                 return rangeDistances(stock.price, range.low, range.high).positionPct;
             }
-            case 'marketCap': return stock.marketCap;
-            case 'pe': return stock.peRatio;
+            case 'marketCap': return stock.marketCap !== null && Number.isFinite(stock.marketCap) && stock.marketCap > 0 ? stock.marketCap : null;
+            case 'pe': return stock.peRatio !== null && stock.peRatio !== undefined && Number.isFinite(stock.peRatio) && stock.peRatio > 0 ? stock.peRatio : null;
             case 'earnings': return stock.monitor?.next_earnings_date ?? null;
             default: return null;
         }
@@ -652,8 +655,10 @@ export default async function WatchlistPage({
     // Calendario leído bien y sin fecha para esta empresa: «Sin fecha». Si la
     // lectura falló, N/D: un «sin fecha» afirmaría que se consultó el calendario.
     const earningsReadOk = (data: MonitorData) => data.earningsStatus === 'stored' || data.earningsStatus === 'ok';
+    // Cotización/valor no positivo o no finito = N/D, como la tarjeta DCA
+    // (dcaQuote): la tabla pintaba «0,00 US$» donde la tarjeta ponía «—».
     const formatPriceCell = (price: number | null, currency: string | null) =>
-        price === null ? NA : currency ? formatPrice(price, currency) : formatNumber(price);
+        price === null || !Number.isFinite(price) || price <= 0 ? NA : currency ? formatPrice(price, currency) : formatNumber(price);
     // Variación absoluta con signo (patrón Investing: precio, variación
     // absoluta y %, cierre anterior). Sin divisa verificada, número pelado
     // con signo: nunca un «US$» asumido (F253).
@@ -1051,7 +1056,7 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         <TableCell className="block min-w-0 font-mono text-lg font-semibold text-gray-100 xl:table-cell xl:text-right">
                                             <span className="block font-sans text-sm font-normal text-gray-400 xl:hidden">{t('watchlist.page.sort.price')}</span>
-                                            {stock.price === null ? emptyCell(noQuoteReason(stock)) : (
+                                            {stock.price === null || !Number.isFinite(stock.price) || stock.price <= 0 ? emptyCell(noQuoteReason(stock)) : (
                                                 <span title={[stock.priceSource, stock.priceKind === 'close' && stock.priceAsOf ? formatMarketDate(stock.priceAsOf) : null, stock.previousClose !== null && stock.previousClose !== undefined && Number.isFinite(stock.previousClose) ? `${t('research.headerQuote.previousClose')}: ${formatPriceCell(stock.previousClose, stock.currency)}` : null].filter(Boolean).join(' · ') || undefined}>{formatPriceCell(stock.price, stock.currency)}</span>
                                             )}
                                             {(() => {
@@ -1175,7 +1180,7 @@ export default async function WatchlistPage({
                                         </TableCell>}
                                         {hidePe ? null : <TableCell className="block text-base xl:table-cell xl:text-right">
                                             <span className="block text-sm text-gray-400 xl:hidden">{stock.peKind === 'fy' ? t('watchlist.page.peFy') : t('watchlist.page.peTtm')}</span>
-                                            {stock.peRatio !== null && stock.peRatio !== undefined && Number.isFinite(stock.peRatio) ? (
+                                            {stock.peRatio !== null && stock.peRatio !== undefined && Number.isFinite(stock.peRatio) && stock.peRatio > 0 ? (
                                                 // F144: sin semáforo. Los umbrales <15/<25 eran
                                                 // arbitrarios y ciegos al sector: pintaban de rojo
                                                 // KO 26x o ASML 55x, una recomendación implícita en

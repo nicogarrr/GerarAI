@@ -303,6 +303,10 @@ export function formatMoney(
  * abs < 0,01) necesitan más de 2 decimales para no salir como "0,00 US$"
  * cuando el precio real es distinto de cero (F35, SANW 0,0011 US$).
  * Por debajo de 0,01 se usan dígitos significativos en vez de decimales fijos.
+ * Y el tramo penny 0,01–1 tampoco cabe en 2 decimales: 0,0149 y 0,0104
+ * salían ambos «0,01 US$» y 0,1234 «0,12» (un 3 % de error de lectura
+ * junto a un margen calculado con la cifra real). Hasta 1 se enseñan
+ * hasta 4 decimales, recortando ceros: 0,50 sigue «0,50».
  */
 export function formatPrice(
   value: NumericInput,
@@ -313,12 +317,16 @@ export function formatPrice(
 ): string {
   const parsed = toFinite(value);
   if (parsed === null) return fallback ?? naFor(locale);
-  const small = parsed !== 0 && Math.abs(parsed) < 0.01;
+  const abs = Math.abs(parsed);
+  const small = parsed !== 0 && abs < 0.01;
+  const penny = !small && abs < 1;
   return formatCurrencyParts(parsed, currency, {
     useGrouping: 'always',
     ...(small
       ? { maximumSignificantDigits: 4 }
-      : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+      : penny
+        ? { minimumFractionDigits: 2, maximumFractionDigits: 4 }
+        : { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
     ...options,
   }, locale);
 }

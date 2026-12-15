@@ -50,7 +50,11 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
  * (AMD -779,5 % at 0,11x, PRM +96 % at 27x) and the card shows a discreet
  * dash with the reason behind the (i), never "No evaluable" in large.
  * Inside the band the margin can still pass -100 % (price over twice
- * fair value, CRM -128 %): display is bounded at -100 %.
+ * fair value, CRM -128 %): like the watchlist row/card reading
+ * (fairValueReading), that is not a presentable percentage either —
+ * the surface shows the fair-value/price multiple instead, so no
+ * margin is returned at ratio <= 0.5x. One rule at the root, not a
+ * «≤ -100 %» on the company page beside a multiple in the watchlist.
  *
  * An indicative (non-publishable) fair value yields NO margin: the audit
  * of 15-dic-2026 found very negative margins printed right beside
@@ -74,6 +78,7 @@ export function safetyMargin(price: number | null, currency: string | null, fair
   const major = price / quoteUnit.divisor;
   const ratio = fair.value / major;
   if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+  if (ratio <= 0.5) return null;
   return (fair.value - major) / fair.value;
 }
 
