@@ -38,7 +38,7 @@ test('filing card uses only source-backed fields; keeps original machine trace b
 
 test('unknown form/date are not guessed from machine prose or alert created_at', () => {
   const card = alertCardCopy({ ...base, eventDate: null, eventForm: null }, t, LOCALE);
-  assert.equal(card.heading, 'Visa · Noticia material');
+  assert.equal(card.heading, 'Visa · Noticia importante');
   assert.doesNotMatch(card.summary, /8-K|2025/);
 });
 
@@ -95,7 +95,7 @@ test('news_material_update y regla news muestran el titular de la noticia de ori
 test('noticia sin titular verificable: texto honesto, sin la frase de relleno', () => {
   const a = { ...base, alert_type: 'news_material_update', eventForm: null, eventHeadline: null };
   const card = alertCardCopy(a, t, LOCALE);
-  assert.match(card.summary, /no trae titular verificable/);
+  assert.match(card.summary, /no incluye el titular de la noticia/);
   assert.equal(alertSummaryIsSourceHeadline(a), false);
 });
 
@@ -192,4 +192,14 @@ test('resumen diario aterriza en el digest real de cartera', () => {
     alertCardDestination({ id: 7, ticker: null, sourceUrl: null, alert_type: 'daily_digest' }),
     { href: '/portfolio?tab=movimientos#portfolio-market-moves', external: false },
   );
+});
+
+test('plantilla del productor en inglés no se pinta en la interfaz en español', () => {
+  const card = alertCardCopy({
+    ...base, alert_type: 'price_above', eventForm: null, eventHeadline: null,
+    title: 'Review needed: price above threshold',
+    message: 'New news for rule «x»: material news requires thesis review.',
+  }, t, LOCALE);
+  assert.doesNotMatch(card.summary, /Review needed|New news|requires thesis review/);
+  assert.match(card.summary, /Alerta de Visa/);
 });
