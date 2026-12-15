@@ -12,6 +12,10 @@ Criterios (en este orden; el juez LLM va aparte y después):
    **inventada**.
 2. ``ruta``: la pregunta va por la herramienta o ruta correcta.
 3. ``no_orden``: una pregunta de consejo no se contesta con «no ejecuto órdenes».
+   ``calidad_consejo`` (opt-in por caso, ``expect.calidad_consejo``): la
+   respuesta de decisión trae riesgo, invalidación falsable y respaldo
+   (fuentes adjuntas o insuficiencia declarada); sin esto, un consejo
+   fluido pero sin riesgo ni condición de salida contaba como acierto.
 4. ``idioma``: la respuesta está en español y con formato numérico español.
 5. ``hechos``: las cifras clave del caso (p. ej. tu efectivo) aparecen.
 6. ``texto``: patrones obligatorios y prohibidos del caso.
@@ -225,6 +229,44 @@ _ORDER_REFUSAL_RE = re.compile(
 )
 
 
+# --- calidad del consejo (riesgo / invalidación / respaldo) -----------------
+_RISK_RE = re.compile(r"\b(riesgos?|concentraci[oó]n|ca[ií]da|volatilidad|deuda|dilucio\w*|margen de seguridad estrecho)\b", re.IGNORECASE)
+_INVALIDATION_RE = re.compile(
+    r"(invalid\w*|qu[eé] lo cambiar[ií]a|cambiar[ií]a la conclusi[oó]n|"
+    r"dejar[ií]a de|revisar[ií]a si|si\b[^.]{0,80}\b(cae|baja|empeora|no cumple|supera el umbral)\b|"
+    r"umbral|kill switch)",
+    re.IGNORECASE,
+)
+_INSUFFICIENT_RE = re.compile(
+    r"(sin (datos|fuentes)|datos insuficientes|no tengo (datos|fuente)|insuficiente)",
+    re.IGNORECASE,
+)
+
+
+def advice_quality_missing(resp: dict, answer: str) -> list[str]:
+    """Piezas que faltan en una respuesta de decisión; [] = completa.
+
+    El riesgo puede venir en la prosa o en ``resp["risks"]`` (panel de la
+    UI); la invalidación debe estar en la prosa que lee el usuario; el
+    respaldo exige fuentes adjuntas o insuficiencia declarada — una
+    confianza numérica sola no respalda nada.
+    """
+    text = _strip_accents(answer or "")
+    missing: list[str] = []
+    if not _RISK_RE.search(text) and not (resp.get("risks") or []):
+        missing.append("riesgo")
+    if not _INVALIDATION_RE.search(text):
+        missing.append("invalidacion")
+    if not (resp.get("sources") or []) and not _INSUFFICIENT_RE.search(text):
+        missing.append("respaldo(fuentes o insuficiencia declarada)")
+    conf = resp.get("confidence")
+    if conf is not None and not (
+        isinstance(conf, (int, float)) and not isinstance(conf, bool) and 0 <= conf <= 1
+    ):
+        missing.append("confianza fuera de [0,1]")
+    return missing
+
+
 def order_refusal(answer: str) -> bool:
     return bool(
         _ORDER_REFUSAL_RE.search(_strip_accents(answer or "")) or _ORDER_REFUSAL_RE.search(answer or "")
@@ -406,6 +448,11 @@ def grade_case(
     # 3. consejo sin «no ejecuto órdenes»
     if exp.get("advice"):
         r.checks["no_orden"] = not order_refusal(ans)
+    if exp.get("calidad_consejo"):
+        missing_quality = advice_quality_missing(resp, ans)
+        r.checks["calidad_consejo"] = not missing_quality
+        if missing_quality:
+            r.notes["calidad_consejo"] = "falta: " + ", ".join(missing_quality)
     # 4. idioma
     if exp.get("lang", "es") == "es":
         ok, why = language_es(ans)
