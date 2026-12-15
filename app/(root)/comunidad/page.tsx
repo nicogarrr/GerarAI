@@ -133,7 +133,7 @@ export default async function CommunityHubPage() {
             </span>
           ) : (
             <span className="mt-1 block text-sm text-gray-400">
-              {t('research.forum.hubPosts30d', { count: activity.posts_30d })}
+              {t('research.forum.hubPosts30d', { count: fmt.formatNumber(activity.posts_30d) })}
               {activity.last_at && (
                 <>
                   {' · '}
@@ -198,8 +198,10 @@ export default async function CommunityHubPage() {
           /* Sin username no se puede publicar: elegirlo aqui mismo, sin
              mandar a Ajustes y perder el hilo. Mismo formulario y misma
              accion que en Ajustes > Perfil (sin alias de foro). */
-          <div className="mt-2" data-testid="community-username-inline">
-            <p className="text-sm text-gray-400">{t('research.forum.usernameHint')}</p>
+          <div className="mt-2 scroll-mt-32" data-testid="community-username-inline" id="community-username">
+            {/* Un solo aviso: el propio formulario ya dice que falta el
+                nombre; repetirlo encima (y otra vez en listas) era el
+                aviso duplicado de la auditoría. */}
             <UsernameForm initial={null} />
           </div>
         )}
@@ -251,7 +253,7 @@ export default async function CommunityHubPage() {
                         <MessageCircle aria-hidden className="size-4 shrink-0 text-teal-300" />
                       </span>
                       <span className="mt-1 text-sm text-gray-400">
-                        {t('research.forum.hubActiveSummary', { posts: row.posts_30d, authors: row.authors_30d })}
+                        {t('research.forum.hubActiveSummary', { posts: fmt.formatNumber(row.posts_30d), authors: fmt.formatNumber(row.authors_30d) })}
                         {row.last_at && (
                           <>
                             {' · '}
@@ -290,12 +292,12 @@ export default async function CommunityHubPage() {
                           {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
                           {post.author_points > 0 && (
                             <> · {t('research.community.myPoints', {
-                              points: post.author_points,
+                              points: fmt.formatNumber(post.author_points),
                               level: t(levelKey(post.author_level)),
                             })}</>
                           )}
                           {post.helpful > 0 && (
-                            <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
+                            <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
                           )}
                           {post.thesis_version != null && (
                             <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
@@ -396,7 +398,7 @@ export default async function CommunityHubPage() {
       <section aria-labelledby="community-watchlist-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-gray-100" id="community-watchlist-title">
-            {t('research.forum.hubWatchlistTitle')}{tickers.length > 0 ? ` (${tickers.length})` : ''}
+            {t('research.forum.hubWatchlistTitle')}{tickers.length > 0 ? ` (${fmt.formatNumber(tickers.length)})` : ''}
           </h2>
           <Link
             className="inline-flex min-h-11 items-center text-sm text-teal-300 hover:text-teal-200"
@@ -409,7 +411,7 @@ export default async function CommunityHubPage() {
 
         {followedTickers.length > tickers.length && (
           <p className="mt-1 text-sm text-gray-400" data-testid="community-watchlist-truncated">
-            {t('research.forum.hubWatchlistTruncated', { shown: tickers.length, total: followedTickers.length })}
+            {t('research.forum.hubWatchlistTruncated', { shown: fmt.formatNumber(tickers.length), total: fmt.formatNumber(followedTickers.length) })}
           </p>
         )}
         {watchlist.unavailable ? (
@@ -454,7 +456,7 @@ export default async function CommunityHubPage() {
             {followedRest.length > 0 && (
               <details className="mt-3">
                 <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
-                  {t('research.forum.hubShowRest', { count: followedRest.length })}
+                  {t('research.forum.hubShowRest', { count: fmt.formatNumber(followedRest.length) })}
                 </summary>
                 <ul className="mt-3 grid gap-3 sm:grid-cols-2">
                   {followedRest.map(followedCard)}
@@ -496,12 +498,12 @@ export default async function CommunityHubPage() {
                       {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
                       {post.author_points > 0 && (
                         <> · {t('research.community.myPoints', {
-                          points: post.author_points,
+                          points: fmt.formatNumber(post.author_points),
                           level: t(levelKey(post.author_level)),
                         })}</>
                       )}
                       {post.helpful > 0 && (
-                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {post.helpful}</>
+                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
                       )}
                       {post.thesis_version != null && (
                         <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
@@ -533,7 +535,7 @@ export default async function CommunityHubPage() {
             {t('research.forum.hubAlertsTitle')}
           </h2>
           <p className="min-w-0 flex-1 text-sm text-gray-400">
-            {t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+            {t('research.forum.hubAlertsSummary', { count: fmt.formatNumber(activeAlerts ?? 0) })}
           </p>
           <Link className={`${ACTION_CHIP} shrink-0`} href="/alerts" prefetch={false}>
             {t('research.forum.hubAlertsLink')}
@@ -549,9 +551,9 @@ export default async function CommunityHubPage() {
               ? t('research.forum.hubAlertsUnavailable')
               : activeAlerts === 1
                 ? t('research.forum.hubAlertsSummaryOne')
-                : t('research.forum.hubAlertsSummary', { count: activeAlerts })}
+                : t('research.forum.hubAlertsSummary', { count: fmt.formatNumber(activeAlerts ?? 0) })}
             {activeAlerts !== null && followedWithoutAlert > 0 && (
-              <> {t('research.forum.hubAlertsGap', { count: followedWithoutAlert })}</>
+              <> {t('research.forum.hubAlertsGap', { count: fmt.formatNumber(followedWithoutAlert) })}</>
             )}
           </p>
           <Link
@@ -572,10 +574,10 @@ export default async function CommunityHubPage() {
           <>
             <p className="mt-2 text-base text-gray-200">
               {t('research.community.myPoints', {
-                points: hub.data.me.points, level: t(levelKey(hub.data.me.level)),
+                points: fmt.formatNumber(hub.data.me.points), level: t(levelKey(hub.data.me.level)),
               })}
               {' · '}
-              {hub.data.me.posts === 1 ? t('research.community.myPostsOne') : t('research.community.myPosts', { count: hub.data.me.posts })}
+              {hub.data.me.posts === 1 ? t('research.community.myPostsOne') : t('research.community.myPosts', { count: fmt.formatNumber(hub.data.me.posts) })}
             </p>
             {hub.data.me.suspended_until && (
               <p role="alert" className="mt-2 text-sm text-gray-400">
@@ -606,10 +608,10 @@ export default async function CommunityHubPage() {
                     </span>
                     <span className="text-sm text-gray-300">
                       {t('research.community.myPoints', {
-                        points: leader.points, level: t(levelKey(leader.level)),
+                        points: fmt.formatNumber(leader.points), level: t(levelKey(leader.level)),
                       })}
                       {' · '}
-                      {leader.posts === 1 ? t('research.community.postsCountOne') : t('research.community.postsCount', { count: leader.posts })}
+                      {leader.posts === 1 ? t('research.community.postsCountOne') : t('research.community.postsCount', { count: fmt.formatNumber(leader.posts) })}
                     </span>
                   </li>
                 ))}
