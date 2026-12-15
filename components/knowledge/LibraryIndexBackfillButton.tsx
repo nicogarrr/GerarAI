@@ -1,0 +1,68 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { Loader2, Play } from 'lucide-react';
+
+import { backfillLibraryIndex } from '@/lib/actions/research-tools.actions';
+import { useFormat, useT } from '@/lib/i18n/client';
+
+/**
+ * Botón del aviso «fragmentos pendientes» de Biblioteca.
+ *
+ * Antes el aviso contaba los pendientes sin ninguna salida en la app: la
+ * única reparación era un script de operador. Cada pulsación indexa un
+ * lote acotado en el backend (sin borrar lo ya buscable) y dice cuántos
+ * quedan; si quedan, el botón sigue ahí para el siguiente lote.
+ */
+export function LibraryIndexBackfillButton() {
+    const t = useT();
+    const f = useFormat();
+    const router = useRouter();
+    const [running, setRunning] = useState(false);
+    const [message, setMessage] = useState<string | null>(null);
+
+    async function run() {
+        if (running) return;
+        setRunning(true);
+        setMessage(null);
+        try {
+            const result = await backfillLibraryIndex();
+            if (result.ok) {
+                setMessage(t('knowledge.indexBackfillDone', {
+                    indexed: f.formatNumber(result.chunksIndexed),
+                    remaining: f.formatNumber(result.chunksMissingAfter),
+                }));
+                // Los totales de la página se recalculan en servidor.
+                router.refresh();
+            } else {
+                setMessage(t('knowledge.indexBackfillError'));
+            }
+        } catch {
+            setMessage(t('knowledge.indexBackfillError'));
+        }
+        setRunning(false);
+    }
+
+    return (
+        <span className="mt-3 flex flex-wrap items-center gap-3">
+            <button
+                type="button"
+                onClick={run}
+                disabled={running}
+                aria-busy={running}
+                data-testid="library-index-backfill"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-teal-500/15 px-4 text-sm font-medium text-teal-200 ring-1 ring-inset ring-teal-500/40 transition hover:bg-teal-500/25 disabled:cursor-wait disabled:opacity-70"
+            >
+                {running
+                    ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                    : <Play aria-hidden="true" className="h-4 w-4" />}
+                {running ? t('knowledge.indexBackfilling') : t('knowledge.indexBackfill')}
+            </button>
+            <span className="min-w-0 flex-1 text-sm text-gray-400">
+                {message ?? t('knowledge.indexBackfillHint')}
+            </span>
+            {message ? <span aria-live="polite" className="sr-only" role="status">{message}</span> : null}
+        </span>
+    );
+}
