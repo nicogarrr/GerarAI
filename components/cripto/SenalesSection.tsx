@@ -34,6 +34,8 @@ export function SenalesSection({ data, ti = esT, fmt }: {
     data: CriptoSenalesResult | null; ti?: TiFn; fmt: Fmt;
 }) {
     const senales = data?.senales ?? [];
+    // Sin señales no hay bloque: una tarjeta vacía no aporta nada.
+    if (senales.length === 0 && data?.status !== 'restricted') return null;
     return (
         <section aria-labelledby="cripto-senales-title">
             <h2 id="cripto-senales-title" className="text-xl font-semibold text-gray-100">
