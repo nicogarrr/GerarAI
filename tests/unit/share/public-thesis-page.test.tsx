@@ -9,6 +9,7 @@ vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.7' }),
     cookies: async () => ({ get: () => undefined }),
 }));
+vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 vi.mock('next/navigation', () => ({
     notFound: () => { throw new Error('NOT_FOUND'); },
 }));
@@ -78,6 +79,20 @@ describe('/t/[token]', () => {
         await expect(PublicThesisPage({ params: params('gts_gone') })).rejects.toThrow('NOT_FOUND');
     });
 
+    it.each(['limited', 'offline'])('%s admite reintento sin mostrar la tesis ni su token', async (state) => {
+        mocks.getPublicThesis.mockResolvedValue(state);
+        const page = await PublicThesisPage({ params: params('gts_local') });
+        const { prelude } = await prerender(page);
+        const html = await new Response(prelude).text();
+        expect(mocks.getPublicThesis).toHaveBeenCalledWith('gts_local', '203.0.113.7');
+        expect(html).toContain('common.actions.retry');
+        expect(html).toContain(state === 'limited' ? 'errors.friendly.rateLimit' : 'errors.friendly.offline');
+        expect(html).not.toMatch(/gts_local|ASTS/);
+        const meta = await generateMetadata({ params: params('gts_local') });
+        expect(meta.referrer).toBe('no-referrer');
+        expect(meta.robots).toEqual({ index: false, follow: false });
+    });
+
     it('metadata: noindex siempre, con y sin tesis', async () => {
         const withThesis = await generateMetadata({ params: params('gts_abc') });
         expect(withThesis.robots).toEqual({ index: false, follow: false });
@@ -87,6 +102,7 @@ describe('/t/[token]', () => {
         mocks.getPublicThesis.mockResolvedValue(null);
         const without = await generateMetadata({ params: params('gts_gone') });
         expect(without.robots).toEqual({ index: false, follow: false });
+        expect(without.referrer).toBe('no-referrer');
         expect(String(without.title)).toContain('researchShared.publicThesis.unavailableTitle');
     });
 });

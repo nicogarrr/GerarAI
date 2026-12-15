@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { fetchPublicShare, type PublicShareRead } from './public-share-fetch';
+
 import type { components } from '@/lib/research/openapi.generated';
 
 export type PublicSharedList = components['schemas']['SharedListOut'];
@@ -13,16 +15,14 @@ const TOKEN_PATTERN = /^gls_[A-Za-z0-9_-]{20,80}$/;
 export async function getPublicSharedList(
   token: string,
   forwardedFor?: string | null,
-): Promise<PublicSharedList | null> {
+): Promise<PublicShareRead<PublicSharedList>> {
   if (!TOKEN_PATTERN.test(token)) return null;
-  const response = await fetch(
+  const list = await fetchPublicShare<PublicSharedList>(
     `${BACKEND_URL}/api/community/lists/by-token/${encodeURIComponent(token)}`,
-    {
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10_000),
-      ...(forwardedFor ? { headers: { 'X-Forwarded-For': forwardedFor } } : {}),
-    },
-  ).catch(() => null);
-  if (!response?.ok) return null;
-  return (await response.json()) as PublicSharedList;
+    forwardedFor,
+    (list) => typeof list.title === 'string' && Array.isArray(list.items)
+      && list.items.every((item) => typeof item?.symbol === 'string'),
+  );
+  // Un 200 con una revocación explícita tampoco debe mostrar la instantánea.
+  return list && typeof list !== 'string' && list.revoked ? null : list;
 }

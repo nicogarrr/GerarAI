@@ -1,13 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
- * Página pública /l/[token]: un token sin lista (revocado, inventado o de
- * backend caído) muestra el aviso honesto sin lista; una lista vigente pinta
+ * Página pública /l/[token]: un enlace no publicado devuelve 404, sin
+ * confundir un fallo transitorio con una revocación. Una lista vigente pinta
  * su título, autor, tipo y sus símbolos enlazados a la ficha, con peso solo
  * cuando existe. Los metadatos nunca dejan indexar el contenido compartido.
  */
-const mocks = vi.hoisted(() => ({ getPublicSharedList: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getPublicSharedList: vi.fn(), reload: vi.fn() }));
+vi.mock('next/navigation', () => ({ notFound: () => { throw new Error('NOT_FOUND'); } }));
+vi.mock('@/lib/reload-page', () => ({ reloadPage: mocks.reload }));
+vi.mock('@/lib/i18n/client', () => ({ useT: () => (key: string) => key }));
 vi.mock('next/headers', () => ({
     headers: async () => new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.7' }),
     cookies: async () => ({ get: () => undefined }),
@@ -29,6 +32,7 @@ vi.mock('@/components/research/SharedListCopyButton', () => ({
     SharedListCopyButton: () => <button type="button">copiar</button>,
 }));
 
+import SharedListNotFound from '@/app/(public)/l/[token]/not-found';
 import PublicSharedListPage, { generateMetadata } from '@/app/(public)/l/[token]/page';
 
 const list = {
@@ -47,15 +51,33 @@ const params = (token: string) => Promise.resolve({ token });
 
 beforeEach(() => {
     mocks.getPublicSharedList.mockReset();
+    mocks.reload.mockReset();
 });
 
 describe('/l/[token]', () => {
-    it('token sin lista vigente: aviso honesto, sin título de lista ni símbolos', async () => {
+    it('token revocado: 404 contextual, sin título de lista ni símbolos', async () => {
         mocks.getPublicSharedList.mockResolvedValue(null);
-        render(await PublicSharedListPage({ params: params('gls_no-existe') }));
+        await expect(PublicSharedListPage({ params: params('gls_no-existe') })).rejects.toThrow('NOT_FOUND');
+        render(await SharedListNotFound());
+        expect(screen.getByRole('link')).toHaveAttribute('href', '/');
         expect(screen.getByText('research.sharedLists.publicTitle')).toBeInTheDocument();
         expect(screen.getByText('research.sharedLists.notFound')).toBeInTheDocument();
         expect(screen.queryByRole('link', { name: /MSFT/ })).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['limited', 'errors.friendly.rateLimit'],
+        ['offline', 'errors.friendly.offline'],
+    ])('%s no se anuncia como revocación y reintenta solo al pulsar', async (state, key) => {
+        mocks.getPublicSharedList.mockResolvedValue(state);
+        render(await PublicSharedListPage({ params: params('gls_local') }));
+        expect(mocks.getPublicSharedList).toHaveBeenCalledWith('gls_local', '203.0.113.7');
+        expect(screen.getByRole('status')).toHaveTextContent(key);
+        expect(screen.queryByText('research.sharedLists.notFound')).toBeNull();
+        expect(document.body).not.toHaveTextContent('gls_local');
+        expect(mocks.reload).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
+        expect(mocks.reload).toHaveBeenCalledTimes(1);
     });
 
     it('lista vigente: título, autor, tipo y símbolos con su ficha; peso solo si existe', async () => {

@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 import { headers } from 'next/headers';
 import { cache } from 'react';
 
+import { PublicShareRetry } from '@/components/research/PublicShareRetry';
 import { SharedListCopyButton } from '@/components/research/SharedListCopyButton';
 import { Badge } from '@/components/ui/badge';
 import { getFormat, getT } from '@/lib/i18n/server';
@@ -24,7 +26,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { token } = await params;
   const [list, t] = await Promise.all([readList(token), getT()]);
   return {
-    title: list ? list.title : t('research.sharedLists.publicTitle'),
+    title: list && typeof list !== 'string' ? list.title : t('research.sharedLists.publicTitle'),
     robots: { index: false, follow: false },
     referrer: 'no-referrer',
   };
@@ -33,16 +35,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function PublicSharedListPage({ params }: PageProps) {
   const { token } = await params;
   const [list, t, f] = await Promise.all([readList(token), getT(), getFormat()]);
-  if (!list) {
-    return (
-      <main className="container max-w-3xl py-8 sm:py-12" id="content">
-        <h1 className="text-2xl font-bold text-gray-100">
-          {t('research.sharedLists.publicTitle')}
-        </h1>
-        <p className="mt-3 text-sm text-gray-400">{t('research.sharedLists.notFound')}</p>
-      </main>
-    );
-  }
+  if (list === null) notFound();
+  if (typeof list === 'string') return <PublicShareRetry limited={list === 'limited'} />;
   return (
     <main className="container max-w-3xl py-8 sm:py-12" id="content">
       <div className="flex flex-wrap items-center gap-2">
