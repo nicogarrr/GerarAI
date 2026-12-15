@@ -367,7 +367,15 @@
     "statusError": "Error de carga",
     "presetNeedsChannels": "Primero tienen que cargar los canales: Telegram no se pudo leer.",
     "presetNextStep": "Para activar un canal en un paso: {blockers}",
-    "serverAdminHint": "Ningún canal puede activarse desde tu cuenta: el servidor no tiene configurado el envío. Solo el administrador puede configurar un canal; mientras tanto, las alertas quedan registradas en la app."
+    "serverAdminHint": "Ningún canal puede activarse desde tu cuenta: el servidor no tiene configurado el envío. Solo el administrador puede configurar un canal; mientras tanto, las alertas quedan registradas en la app.",
+    "testTitle": "Probar que llega:",
+    "testButton": "Probar {channel}",
+    "testSending": "Enviando prueba…",
+    "testDelivered": "Prueba entregada por {channel}.",
+    "testNotConfigured": "{channel} no está configurado en el servidor: no se envió nada.",
+    "testSkipped": "Sin destino propio verificado para {channel}: no se envió nada.",
+    "testCooldown": "Ya se envió una prueba por {channel} hace poco; espera para repetirla.",
+    "testFailed": "La prueba por {channel} no se pudo entregar."
   },
   "view": {
     "total": "{total} reglas",
