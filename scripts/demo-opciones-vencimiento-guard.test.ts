@@ -89,7 +89,8 @@ describe('wiring servidor/UI y honestidad (sin autoejercicio)', () => {
         // detalle expandible nativo (details/summary, seguro en móvil).
         assert.match(table, /expiredBadge', \{ date: formatContractDate\(position\.optionExpiry, locale\) \}\)\}\s*<\/span>/);
         // Contenedor de bloque válido (details/p no pueden ir dentro de span).
-        assert.match(table, /<div className="mt-1">\s*<span className="inline-block rounded border border-amber-800/);
+        // #8830 (avisos neutros): el badge va en gris, no en ámbar.
+        assert.match(table, /<span className="mt-1 block rounded border border-gray-700 bg-gray-800\/40 px-1.5 py-0.5 text-xs text-gray-400">/);
         assert.doesNotMatch(table, /<span className="mt-1 block">\s*<span className="inline-block rounded border border-amber-800/);
         assert.match(table, /<details className="mt-1 text-xs text-gray-400">/);
         assert.match(table, /<summary className="[^"]*">\{ti\('paperTrading\.positions\.whatMeans'\)\}<\/summary>/);

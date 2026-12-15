@@ -86,11 +86,14 @@ describe('QA ficha: navegación sin scrollbar ni niveles extra (10, revisado 29-
         // fila deslizable en móvil con pista de fade (mask) y sin scrollbar
         // visible: envolver partía la cabecera en dos filas.
         assert.ok(nav.includes('tabs.map'), 'la fila sale del mapa de pestañas');
-        assert.ok(nav.includes('flex flex-nowrap'), 'una sola fila de pestañas');
-        assert.ok(nav.includes('overflow-x-auto'), 'la fila se desliza en móvil');
-        assert.ok(nav.includes('[mask-image:linear-gradient(to_right'), 'fade que avisa de que hay más pestañas');
-        assert.ok(nav.includes('[scrollbar-width:none]'), 'sin scrollbar visible');
-        assert.ok(nav.includes('whitespace-nowrap') && nav.includes('shrink-0'), 'ninguna pestaña se corta a media palabra');
+        // Contrato vigente (rediseño documentado en CompanyNavigationTabs):
+        // barra sticky con pestañas flex-1 de 48px que SÍ envuelven, sin
+        // scroll horizontal ni etiquetas recortadas.
+        assert.ok(nav.includes('sticky top-[var(--shell-top)]'), 'índice fijo también en móvil');
+        assert.ok(nav.includes('flex flex-wrap'), 'las pestañas envuelven, sin scroll');
+        assert.ok(!nav.includes('overflow-x-auto'), 'sin scroll horizontal');
+        assert.ok(nav.includes('flex-1') && nav.includes('min-h-12'), 'objetivo de 48px repartiendo el ancho');
+        assert.ok(nav.includes('whitespace-nowrap'), 'ninguna pestaña se corta a media palabra');
         assert.ok(!nav.includes('Módulos de'), 'sin barra de módulos: son secciones ancladas');
     });
 });

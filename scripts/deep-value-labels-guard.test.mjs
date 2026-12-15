@@ -13,9 +13,13 @@ import { test } from 'node:test';
 const view = readFileSync('components/proPicks/DeepValueView.tsx', 'utf8') + JSON.stringify(JSON.parse(readFileSync('lib/i18n/messages/es/propicks.json', 'utf8')).deepValue);
 const service = readFileSync('data-engine/app/services/deep_value_service.py', 'utf8');
 
-test('el aviso de que NO es el filtro de calidad es visible en la vista', () => {
-    assert.match(view, /No es el filtro de calidad ProPicks/);
-    assert.match(view, /role="note"/);
+test('el aviso de que NO es el filtro de calidad viaja completo en la (i)', () => {
+    // #8469 (13-dic, declutter deliberado): rótulo y nota de revisión pasaron
+    // a la (i); el Card role="note" se eliminó expresamente. La advertencia
+    // COMPLETA va como children del InfoTip (su apertura se prueba con render
+    // real en tests/unit/components/info-tip-deep-value.test.tsx).
+    assert.match(view, /No es el filtro de calidad ProPicks: acepta apalancamiento y ciclicidad que el embudo rechaza/);
+    assert.match(view, /<InfoTip label=\{t\('propicks\.deepValue\.title'\)\}><p>\{data\?\.rotulo \?\? t\('propicks\.deepValue\.label'\)\}<\/p><\/InfoTip>/);
 });
 
 test('criterio aprobado por Nico: sin etiqueta repetida por cifra', () => {

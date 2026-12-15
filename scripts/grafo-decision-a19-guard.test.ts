@@ -33,6 +33,7 @@ describe('Grafo: decisión A19/A22 (entrada solo en el hub de Biblioteca)', () =
   });
 
   it('la página enlaza de vuelta a Biblioteca', () => {
-    assert.ok(src('app/(root)/knowledge-graph/page.tsx').includes('href="/knowledge"'));
+    // Forma vigente: la vuelta a Biblioteca son las pestañas del hub.
+    assert.ok(src('app/(root)/knowledge-graph/page.tsx').includes('<KnowledgeHubTabs />'));
   });
 });

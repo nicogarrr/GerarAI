@@ -63,7 +63,8 @@ describe('selector guiado de contrato (cadena CBOE diferida)', () => {
         assert.match(ticket, /paperTrading\.ticket\.chainNotListed/);
         assert.match(es.ticket.chainNotListed, /muestra consultada/);
         // Es un aviso informativo, nunca un error de validación que bloquee.
-        assert.match(ticket, /text-amber-400\"\>\{ti\('paperTrading\.ticket\.chainNotListed'\)/);
+        // #8830 (avisos neutros): gris, no ámbar.
+        assert.match(ticket, /text-gray-500\"\>\{ti\('paperTrading\.ticket\.chainNotListed'\)/);
     });
 
     it('la edad de la cadena consultada queda etiquetada (fetchedAt de la fuente)', () => {

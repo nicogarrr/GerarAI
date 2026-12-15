@@ -10,7 +10,8 @@ test('public shorts expose honest dates, provenance and pagination', () => {
   const es = JSON.parse(fs.readFileSync('lib/i18n/messages/es/research.json', 'utf8')).publicShorts;
   assert.match(es.positionDate, /Fecha de posición/);
   assert.match(es.tradeDate, /Fecha de negociación/);
-  assert.equal(es.derived, 'DERIVADO');
+  // Copy vigente: «Calculado» (mismo contrato: derivado, no reportado).
+  assert.equal(es.derived, 'Calculado');
   assert.match(es.noNotifications, /Sin notificaciones/);
   for (const key of ['positionDate', 'tradeDate', 'derived', 'noNotifications']) assert.match(shorts, new RegExp(`research\\.publicShorts\\.${key}`));
   assert.doesNotMatch(shorts, /public_total_percent \?\? 0/);

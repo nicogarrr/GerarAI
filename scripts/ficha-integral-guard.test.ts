@@ -46,7 +46,9 @@ test('comparables: chips enlazados, sin paneles vacíos, texto legible', () => {
 });
 
 test('documentos: evidencia primero, importación al final', () => {
-  const docsAt = page.indexOf("title={t('research.fichaDocuments')}");
+  // Forma vigente: la sección (research.fichaSecDocumentos) se define en el
+  // índice; el orden se verifica dentro de buildDocumentsContent.
+  const docsAt = page.indexOf('const buildDocumentsContent');
   const depthAt = page.indexOf("title={t('research.dataDepth.title')}");
   const addAt = page.indexOf('data-testid="add-source"');
   assert.ok(docsAt > -1 && depthAt > docsAt && addAt > depthAt);

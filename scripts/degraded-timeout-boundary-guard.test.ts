@@ -56,8 +56,10 @@ test('nadie importa la constante desde el módulo cliente degraded-state', () =>
 
 test('recomendaciones: esqueleto y servidor comparten el mismo presupuesto', () => {
   const loading = read('app/(root)/recomendaciones/loading.tsx');
-  assert.match(loading, /timeoutMs=\{RECOMMENDATIONS_TIMEOUT_MS\}/);
-  assert.match(loading, /seconds: RECOMMENDATIONS_TIMEOUT_SECONDS/);
+  // Forma vigente: presupuesto de PÁGINA (universo en frío + lote), distinto
+  // del de cliente.
+  assert.match(loading, /timeoutMs=\{RECOMMENDATIONS_PAGE_TIMEOUT_MS\}/);
+  assert.match(loading, /seconds: RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS/);
   assert.doesNotMatch(loading, /DEGRADED_TIMEOUT/);
   const client = read('lib/research/client.ts');
   assert.match(client, /RECOMMENDATIONS_MS: RECOMMENDATIONS_TIMEOUT_MS/);
