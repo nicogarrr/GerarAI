@@ -2,13 +2,15 @@ import Link from 'next/link';
 
 import type { MarketMover } from '@/lib/actions/market.actions';
 import { changeToneClass, isValidCurrencyCode } from '@/lib/format';
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { companyDisplayName } from '@/lib/company-display';
 import { TickerContextBadges } from '@/components/common/TickerContextBadges';
 
 export type TickerSets = { portfolioTickers: ReadonlySet<string>; watchlistTickers: ReadonlySet<string> };
 
 export async function MoversTable({ rows, caption, tickerSets, showVolume = false }: { rows: MarketMover[]; caption: string; tickerSets: TickerSets; showVolume?: boolean }) {
   const t = await getT();
+  const locale = await getLocale();
   // Cifras y fechas con el formato del idioma elegido (Ajustes → Idioma).
   const { formatCompact, formatMarketDate, formatNumber, formatPercent, formatPrice, formatUserDateTime, na: NA } = await getFormat();
   const formatPct = (value: number | null): string => {
@@ -42,7 +44,7 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
         </thead>
         <tbody className="block space-y-3 md:table-row-group md:space-y-0">
           {rows.map((row) => (
-            <tr className="block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0" key={row.ticker}>
+            <tr className="block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 max-md:[content-visibility:auto] max-md:[contain-intrinsic-size:auto_140px] md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-900 md:bg-transparent md:p-0" key={row.ticker}>
               <th className="flex items-center justify-between gap-3 py-1 text-left text-sm font-normal md:table-cell md:py-3 md:pr-2" scope="row">
                 {/* Etiqueta visual de la tarjeta: duplica la cabecera de columna,
                     que el lector de pantalla ya anuncia. Sin aria-hidden, el
@@ -53,9 +55,9 @@ export async function MoversTable({ rows, caption, tickerSets, showVolume = fals
                 <Link className="relative font-semibold text-teal-300 hover:text-teal-200 before:absolute before:-inset-3.5 before:content-['']" href={`/research/${row.ticker}`}>
                   {row.ticker}
                 </Link>
-                {row.name && row.name.trim().toUpperCase() !== row.ticker.trim().toUpperCase() ? (
-                  <div className="ml-auto max-w-20 truncate text-xs text-gray-500 md:ml-0" title={row.name}>{row.name}</div>
-                ) : null}
+                {/* Nombre siempre: sin nombre declarado va N/D, no un hueco
+                    con solo el ticker (auditoria 15-dic-2026). */}
+                <div className="ml-auto max-w-44 truncate text-sm text-gray-400 md:ml-0 md:max-w-56" title={companyDisplayName(row.name, row.ticker, locale)}>{companyDisplayName(row.name, row.ticker, locale)}</div>
                 {showVolume ? <div className="mt-1 text-xs text-gray-500 md:hidden">{t('movers.table.volShort')} {row.volume == null ? NA : formatCompact(row.volume, { maximumFractionDigits: 1 })}</div> : null}
                 <TickerContextBadges
                   portfolioTickers={tickerSets.portfolioTickers}
