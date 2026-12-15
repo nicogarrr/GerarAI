@@ -1,6 +1,6 @@
 import { createSsrTimer } from '@/lib/home/ssr-timing';
 import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
-import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
+import ValuationSummaryGrid, { type SummaryQuote } from '@/components/research/ValuationSummaryGrid';
 import { InfoTip } from '@/components/ui/info-tip';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
@@ -26,7 +26,7 @@ import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
-import { contextualTags, fairValueReading, valuationBreakdown } from '@/lib/watchlist/list-overview';
+import { contextualTags, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
@@ -189,9 +189,13 @@ async function MonitorStockStream({ promise, render }: { promise: Promise<Monito
     return <>{render(await promise)}</>;
 }
 
-async function DatedValuationGrid({ stocks, promise }: { stocks: WatchlistEntryData[]; promise: Promise<DatedMap> }) {
+async function DatedValuationGrid({ stocks, promise, quotes }: { stocks: WatchlistEntryData[]; promise: Promise<DatedMap>; quotes?: SummaryQuote[] }) {
     const dated = await promise.catch((): DatedMap => ({}));
-    return <ValuationSummaryGrid quotes={stocks.map((s) => applyDated(s, dated)).map((s) => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />;
+    const datedBySymbol = new Map(stocks.map((s) => applyDated(s, dated)).map((s) => [s.symbol.trim().toUpperCase(), s]));
+    return <ValuationSummaryGrid quotes={(quotes ?? stocks.map((s) => ({ symbol: s.symbol, price: s.price, currency: s.currency }))).map((q) => {
+        const datedStock = datedBySymbol.get(q.symbol.trim().toUpperCase());
+        return datedStock && q.price === null ? { ...q, price: datedStock.price, currency: datedStock.currency } : q;
+    })} />;
 }
 
 // Página corta (móvil primero): 12 filas por página. Con 20 la lista se
@@ -222,7 +226,7 @@ export default async function WatchlistPage({
     // monitor. No encadenarlos a las dos lecturas auxiliares de la página.
     const fxPromise = ssr.measure('fx', () => getPortfolioFxContext(userId));
     const coveragePromise = ssr.measure('coverage', () => getWatchlistThesisCoverage());
-    const [{ items: watchlistItems, unavailable }, query] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams]);
+    const [{ items: watchlistItems, unavailable, stale: stateStale }, query] = await Promise.all([ssr.measure('state', () => getWatchlistState()), searchParams]);
     const requestedPage = /^\d+$/.test(query.page ?? '') ? Number(query.page) : 1;
     const totalPages = Math.max(1, Math.ceil(watchlistItems.length / PAGE_SIZE));
     const page = Math.min(totalPages, Math.max(1, Number.isSafeInteger(requestedPage) ? requestedPage : 1));
@@ -251,7 +255,7 @@ export default async function WatchlistPage({
     // lectura sigue en vuelo para el resumen; nunca se reordena tras pintar.
     const wholeListMonitorPromise = getWatchlistMonitor(watchlistItems.map((item) => item.symbol));
     const earlyMonitor = sort === 'added' && watchlistItems.length > 1
-        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable' })), 800).then((r) => r.value)
+        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, missing: [] })), 800).then((r) => r.value)
         : null;
     const itemHasValuation = (item: (typeof watchlistItems)[number]): boolean => {
         const monitor = earlyMonitor?.items[item.symbol.trim().toUpperCase()];
@@ -281,14 +285,13 @@ export default async function WatchlistPage({
     // fila se pinta sin cierre y el cierre datado la repinta vía <Suspense>
     // (la ruta /api/market/changes no bloquea el documento).
     const datedChangesPromise = fetchDatedChanges(pageSymbols);
-    // Monitor: con lista corta (≤2 páginas) UNA lectura de la lista entera
-    // sirve filas y resumen de valoración; pedir página + lista duplicaba
-    // el trabajo del backend por los mismos símbolos. Con lista larga se
-    // mantiene la lectura de la página visible (rápida) y otra de la lista
-    // entera para el resumen, ambas por streaming. Con orden por métrica
-    // la página ya es la lista entera.
-    const singleMonitorRead = metricSort || watchlistItems.length <= PAGE_SIZE * 2;
-    const monitorPromise = singleMonitorRead ? wholeListMonitorPromise : getWatchlistMonitor(pageSymbols);
+    // Monitor: UNA lectura de la lista entera sirve filas, resumen,
+    // puesto y tarjetas (ver monitorPromise abajo).
+    // UNA lectura del monitor para cabecera, filas, puesto y tarjetas.
+    // Antes, con lista larga, las filas leían la página y la cabecera la
+    // lista entera en dos peticiones que podían divergir (una fallaba y
+    // la otra no: cabecera 0/55 con filas valoradas, o al revés).
+    const monitorPromise = wholeListMonitorPromise;
     const overviewMonitorPromise = wholeListMonitorPromise;
     // La línea pre/post-mercado (decorativa) NO se espera en el render:
     // la pide el cliente tras el primer pintado (components/watchlist/
@@ -367,7 +370,7 @@ export default async function WatchlistPage({
     const allBasics = Promise.all(basicsPromises);
     const [datedChanges, monitorData, initialBasics] = await ssr.measure('dated-monitor-basics', () => Promise.all([
         metricSort ? datedChangesPromise : Promise.resolve({} as DatedMap),
-        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending' } as MonitorData),
+        metricSort ? monitorPromise : Promise.resolve({ items: {}, earningsStatus: 'pending', unavailable: false, stale: false, missing: [] } as MonitorData),
         metricSort ? allBasics : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
@@ -503,13 +506,15 @@ export default async function WatchlistPage({
     const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-[344px]:min-h-[60px] @min-[640px]:min-h-10 @min-[1216px]:min-h-5";
     const rankSummarySlot = <p aria-hidden="true" className={rankSummarySlotClass}>&nbsp;</p>;
     const rankSummaryEl = (data: MonitorData) => {
-        const stocks = metricSort ? watchlistStocks : watchlistStocks.map(stock => ({...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null}));
-        const rankSummary = valueRankSummary(stocks.map((stock) => stock.monitor?.valuation_rank));
+        // Lista entera, como la barra de abajo: antes contaba solo la
+        // página visible (12) sin declararlo y sus extremos no cuadraban
+        // con los sobre/infravalorados de la cabecera.
+        const rankSummary = valueRankSummary(watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()]?.valuation_rank));
         // La procedencia (tesis/motor) se dice UNA vez, en la nota de la
         // barra de abajo: aquí salía con otra base (los que tienen puesto,
         // no los de valor justo publicable) y los mismos rótulos llevaban
         // conteos distintos en la misma pantalla (duplicados 13-dic-2026).
-        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear })}</p> : rankSummarySlot;
+        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{t('watchlist.page.fairValue.summary', { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear, ranked: rankSummary.ranked, total: watchlistItems.length })}</p> : rankSummarySlot;
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => metricSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
@@ -519,8 +524,18 @@ export default async function WatchlistPage({
     // declara «sin valoración» y no se reparte. Convive con el puesto
     // relativo medido de arriba, que es la cifra con evidencia a 24 meses.
     const overviewEl = (data: MonitorData) => {
-        const breakdown = valuationBreakdown(watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()] ?? null));
+        const breakdown = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike));
         if (breakdown.total === 0) return null;
+        // Monitor caído sin último bueno: declarar no disponible, nunca
+        // publicar «0 de 55» como si la lista hubiera perdido su valoración.
+        if (data.unavailable && breakdown.covered === 0) {
+            return (
+                <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
+                    <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
+                    <p className="mt-2 text-base text-gray-300" role="alert">{t('watchlist.page.overview.unavailable')}</p>
+                </section>
+            );
+        }
         const sourceNote = [
             breakdown.byThesis > 0 ? t('watchlist.page.fairValue.byThesis', { count: breakdown.byThesis }) : null,
             breakdown.byEngine > 0 ? t('watchlist.page.fairValue.byEngine', { count: breakdown.byEngine }) : null,
@@ -530,7 +545,7 @@ export default async function WatchlistPage({
         ) : null;
         return (
             <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
-                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.covered > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote })}</p></InfoTip> : null}</h2>
+                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.covered > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote, covered: breakdown.covered })}</p></InfoTip> : null}</h2>
                 {/* Cobertura del valor justo, declarada una sola vez y con
                     denominador: cuántas filas tienen cifra y cuántas no.
                     En el orden por defecto las sin valoración van al final. */}
@@ -559,6 +574,11 @@ export default async function WatchlistPage({
                 {/* Por qué falta el valor justo, con el motivo exacto del
                     backend agrupado (top 3 + resto): la cobertura no es solo
                     un conteo. Sin motivo del servidor se dice así. */}
+                {data.stale || data.unavailable || (data.missing?.length ?? 0) > 0 ? (
+                    <p className="mt-2 text-sm text-amber-300" role="status">
+                        {data.stale ? t('watchlist.page.overview.stale') : t('watchlist.page.overview.partial', { count: data.missing?.length ?? 0 })}
+                    </p>
+                ) : null}
                 {breakdown.unrated > 0 ? (
                     <p className="mt-2 text-sm text-gray-400" data-testid="watchlist-unrated-reasons">
                         {t('watchlist.page.overview.unratedWhy', {
@@ -754,14 +774,39 @@ export default async function WatchlistPage({
         );
     };
 
+    // Tarjetas de análisis con el MISMO valor justo del monitor que la
+    // fila y la cabecera (override), no otra lectura que pueda diferir.
+    const summaryQuotes = (stocks: WatchlistStock[], data: MonitorData) => stocks.map((stock) => {
+        const monitor = (data.items[stock.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike;
+        const reading = fairValueReading(monitor, stock.price, stock.currency);
+        return {
+            symbol: stock.symbol,
+            price: stock.price,
+            currency: stock.currency,
+            fairValue: monitor ? {
+                value: reading.value,
+                publishable: reading.kind === 'publishable',
+                stale: reading.stale,
+                currency: reading.currency,
+                label: reading.label ?? '',
+                asOf: reading.asOf,
+                reason: reading.reason,
+                source: reading.source,
+            } : undefined,
+        };
+    });
+
     // Los Suspense de abajo hacen streaming despues: esto cubre solo lo que bloquea el primer byte.
     const ssrLine = ssr.line('/watchlist', null);
     if (ssrLine) console.info(ssrLine);
 
+    // Fallo con última lista buena: la lista se queda y se declara
+    // anterior; solo sin ninguna lista se pinta la tarjeta de no disponible.
+    const listUnavailable = unavailable && watchlistItems.length === 0;
     return (
         <WatchlistMembership key={watchlistItems.map((item) => item.symbol).sort().join('|')}>
         <main id="content" tabIndex={-1} className="watchlist-print mx-auto flex w-full max-w-[1600px] min-w-0 flex-col space-y-6 overflow-x-clip">
-            {!unavailable && watchlistStocks.length > 0 ? (
+            {!listUnavailable && watchlistStocks.length > 0 ? (
                 <a className="skip-link" href="#watchlist-fichas">{t('watchlist.page.overview.skipToCompanies')}</a>
             ) : null}
             {/* @container: la altura de la reserva se decide por ancho
@@ -778,7 +823,7 @@ export default async function WatchlistPage({
                         </span>
                         {t('watchlist.page.overview.listTitle')}
                     </h1>
-                    {!unavailable ? (
+                    {!listUnavailable ? (
                         <p className="mt-1 text-base text-gray-400">
                             {watchlistItems.length === 1
                                 ? t('watchlist.page.overview.instrumentsOne')
@@ -793,18 +838,23 @@ export default async function WatchlistPage({
                     podía añadir desde la ficha research o el screener). */}
                 <div className="flex flex-wrap items-center gap-2 print:hidden">
                     <WatchlistRefreshButton />
-                    {!unavailable ? <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} /> : null}
+                    {!listUnavailable ? <WatchlistAddButton followedSymbols={watchlistItems.map((item) => item.symbol)} /> : null}
                 </div>
             </div>
 
-            {!unavailable && watchlistItems.length > 0 ? (
+            {!listUnavailable && watchlistItems.length > 0 ? (
                 <>
                     {overviewStreamEl}
                     {sectionsNavEl}
                 </>
             ) : null}
 
-            {unavailable ? (
+            {unavailable && watchlistItems.length > 0 ? (
+                <p className="rounded-xl border border-amber-400/40 bg-surface-1 px-4 py-3 text-base text-amber-200" role="alert" data-testid="watchlist-stale">
+                    {t(stateStale ? 'watchlist.page.staleList' : 'watchlist.page.unavailable')}
+                </p>
+            ) : null}
+            {listUnavailable ? (
                 <Card className="border-gray-700/60 bg-surface-1" role="alert" data-testid="watchlist-unavailable">
                     <CardContent className="px-4 py-8 text-center text-sm text-gray-200">
                         {t('watchlist.page.unavailable')}
@@ -1039,7 +1089,7 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         {monitorEl(data => {
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
-                                            const reading = fairValueReading(monitored.monitor, monitored.price, monitored.currency);
+                                            const reading = fairValueReading(monitored.monitor as ValuationMonitorLike, monitored.price, monitored.currency);
                                             const bounded = reading.margin === null ? null : boundedSafetyMargin(reading.margin);
                                             // Margen ≤-100 % no se pinta como %: el múltiplo
                                             // precio/valor de la banda de cordura dice lo mismo
@@ -1048,13 +1098,15 @@ export default async function WatchlistPage({
                                             const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
                                             const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
                                                 : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
-                                            const sourceText = reading.kind === 'indicative' || reading.sanity === 'extreme'
+                                            const sourceText = reading.stale
+                                                ? t('watchlist.page.fairValue.stale')
+                                                : reading.kind === 'indicative' || reading.sanity === 'extreme'
                                                 ? t('watchlist.page.fairValue.indicative')
                                                 : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
                                             const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;
                                             return <TableCell data-testid="watchlist-fair-value" className="block font-mono text-base text-gray-100 xl:table-cell xl:text-right" title={detail}>
                                                 <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.sort.fairValue')}</span>
-                                                {reading.value === null ? emptyCell(reading.reason ?? t('watchlist.page.fairValue.none')) : <>
+                                                {reading.value === null ? emptyCell(data.unavailable && !monitored.monitor ? t('watchlist.page.overview.unavailable') : reading.reason ?? t('watchlist.page.fairValue.none')) : <>
                                                     <span className="font-semibold">{formatPriceCell(reading.value, reading.currency)}</span>
                                                     {sanityText ? <span data-testid="watchlist-fair-value-sanity" className={`mt-0.5 block w-fit rounded border px-1.5 py-0.5 font-sans text-sm font-medium xl:ml-auto ${reading.sanity === 'extreme' ? 'border-red-400/50 text-red-300' : 'border-amber-400/50 text-amber-300'}`}>{sanityText}</span> : null}
                                                     <span className="block font-sans text-sm text-gray-400">
@@ -1199,7 +1251,7 @@ export default async function WatchlistPage({
                 <DcaPanelStream promise={dcaPromise} ti={t} locale={locale} />
             </Suspense>
             <Suspense fallback={null}><New13fSection promise={new13fPromise} t={t} /></Suspense>
-            {!unavailable && watchlistStocks.length > 0 ? (
+            {!listUnavailable && watchlistStocks.length > 0 ? (
                 <div
                     id="watchlist-analisis"
                     role="group"
@@ -1208,12 +1260,16 @@ export default async function WatchlistPage({
                     className="mx-1 scroll-mt-24 rounded"
                 >
                     {metricSort ? (
-                        <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
+                        // Solo la página visible, como las filas: antes con
+                        // orden por métrica salían tarjetas de toda la lista.
+                        <ValuationSummaryGrid quotes={summaryQuotes(displayStocks, monitorData)} />
                     ) : (
-                        <Suspense fallback={initialBasics
-                            ? <ValuationSummaryGrid quotes={watchlistStocks.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency }))} />
-                            : <p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
-                            <StocksStream promise={entriesStocksPromise} render={(stocks) => <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} />} />
+                        <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
+                            <StocksStream promise={entriesStocksPromise} render={(stocks) => monitorEl((data) => (
+                                <Suspense fallback={<p role="status" aria-busy="true" className="p-2 text-sm text-gray-400">{t('common.states.loading')}</p>}>
+                                    <DatedValuationGrid stocks={stocks} promise={datedChangesPromise} quotes={summaryQuotes(stocks, data)} />
+                                </Suspense>
+                            ))} />
                         </Suspense>
                     )}
                 </div>
