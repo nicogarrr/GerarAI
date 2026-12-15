@@ -23,7 +23,14 @@ const TONE: Record<InstitutionalStatus, string> = {
 function fmtDate(value: string | null | undefined, intl: string): string {
   if (!value) return '—';
   const [y, m, d] = value.split('-').map(Number);
-  return new Intl.DateTimeFormat(intl, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, d));
+  if (!y || !m || !d) return '—';
+  // dd/mm/aaaa en es-ES, como el resto de tablas.
+  return new Intl.DateTimeFormat(intl, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(y, m - 1, d));
+}
+
+function fmtCount(value: number, intl: string): string {
+  // Miles siempre con separador es-ES (1.234), no solo desde 10.000.
+  return new Intl.NumberFormat(intl, { maximumFractionDigits: 0, useGrouping: 'always' }).format(value);
 }
 
 function Row({ holder, intl, t, mode }: { holder: InstitutionalHolder; intl: string; t: ReturnType<typeof createTranslator>; mode: 'top' | 'move' }) {
@@ -69,7 +76,7 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
     const message = !data
       ? t('research.institucionales.loadError')
       : data.status === 'sin_identificador'
-        ? (data.identity_source ?? t('research.institucionales.noCusip'))
+        ? t('research.institucionales.noCusip')
         : data.status === 'sin_snapshot_vinculado'
           ? t('research.institutionalActivity.unlinked')
           : t('research.institucionales.empty');
@@ -100,8 +107,8 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
         {title}
         <p className="text-sm text-gray-300">
           {t('research.institucionales.summary', {
-            holders: new Intl.NumberFormat(intl).format(totals.holders),
-            prior: new Intl.NumberFormat(intl).format(totals.holders_prior),
+            holders: fmtCount(totals.holders, intl),
+            prior: fmtCount(totals.holders_prior, intl),
             shares: compactShares(totals.shares, intl),
             period: fmtDate(data.period, intl),
           })}
@@ -110,7 +117,7 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
           {t('research.institucionales.net', { net: compactShares(totals.net_comparable, intl, true), prior: fmtDate(data.prior_period, intl) })}
         </p>
         <ul aria-label={t('research.institucionales.countsLabel')} className="flex flex-wrap gap-x-3 gap-y-1 pt-1 text-xs text-gray-400">
-          {counts.map(([status, n]) => <li key={status}>{t(STATUS_KEYS[status])}: <span className="tabular-nums text-gray-200">{n}</span></li>)}
+          {counts.map(([status, n]) => <li key={status}>{t(STATUS_KEYS[status])}: <span className="tabular-nums text-gray-200">{fmtCount(n, intl)}</span></li>)}
         </ul>
       </header>
       <div className="grid gap-4 lg:grid-cols-3">
