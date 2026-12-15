@@ -10,6 +10,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { lazyToast as toast } from '@/lib/lazy-toast';
+import { dedupeCorporateActions, isHistoricalCorporateAction } from '@/lib/research/corporate-actions-list';
 
 interface CorporateActionsViewProps {
     initialActions: DataRecord[];
@@ -93,10 +94,17 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     // (no_position) eran ruido (201 ajenos en la auditoría 6041149c). Con
     // ?ticker= explícito se respeta esa empresa aunque no haya posición.
     const [onlyMine, setOnlyMine] = useState(true);
+    // Histórico ya reflejado (split anterior a tu primera operación):
+    // oculto por defecto. Mezclado con lo accionable llenaba la primera
+    // página con el historial de un solo ticker; se revela con su
+    // interruptor y su cuenta entra en el desglose.
+    const [showHistorical, setShowHistorical] = useState(false);
     // La lista vive aquí, no solo en RecordList: su estado interno nace de
     // `records` y no sigue a las props, así que sin remontar por alcance el
     // checkbox cambiaba el texto «ocultos» pero la tabla no revelaba nada.
-    const [actions, setActions] = useState<DataRecord[]>(initialActions);
+    // Un evento, una fila: duplicados ya en BD no se pintan dos veces ni
+    // cuentan dos veces en visibles/ocultos/total.
+    const [actions, setActions] = useState<DataRecord[]>(() => dedupeCorporateActions(initialActions));
 
     // Filtro por empresa al llegar desde la ficha (?ticker=): se aplica a la
     // lista inicial Y a cada refetch, o la tabla volveria a mostrar todas las
@@ -104,14 +112,22 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     const matchesTicker = (record: DataRecord): boolean =>
         !ticker || String(record.ticker ?? '').toUpperCase() === ticker;
     const matchesScope = (record: DataRecord): boolean =>
-        matchesTicker(record) && (!onlyMine || Boolean(ticker) || isInPortfolio(record));
+        matchesTicker(record)
+        && (!onlyMine || Boolean(ticker) || isInPortfolio(record))
+        && (showHistorical || !isHistoricalCorporateAction(record));
     // Orden por fecha también en cliente: los dividendos declarados
     // llegaban al final de la lista sin importar su fecha ex.
     const visibleActions = actions.filter(matchesScope).sort(byEffectiveDateDesc);
-    // Conteos que cuadran: visibles + ocultos = total declarado.
-    const hiddenForeign = onlyMine && !ticker
-        ? actions.length - visibleActions.length
-        : 0;
+    // Conteos que cuadran sobre el universo deduplicado:
+    // visibles + ocultos fuera de cartera + históricos ocultos = total.
+    // Un histórico de una empresa ajena cuenta como ajeno (es el primer
+    // filtro que lo esconde), no dos veces.
+    const inScope = actions.filter((record) =>
+        matchesTicker(record) && (!onlyMine || Boolean(ticker) || isInPortfolio(record)));
+    const hiddenHistorical = showHistorical
+        ? 0
+        : inScope.filter(isHistoricalCorporateAction).length;
+    const hiddenForeign = actions.length - visibleActions.length - hiddenHistorical;
 
     const handleApply = async (record: DataRecord, replace: ReplaceRecord) => {
         const actionId = recordActionId(record);
@@ -137,8 +153,8 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
 
     return (
         <div className="[&_a.font-mono]:inline-flex [&_a.font-mono]:min-h-11 [&_a.font-mono]:min-w-11 [&_a.font-mono]:items-center">
-        {!ticker ? (
-            <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-300">
+        <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-gray-300">
+            {!ticker ? (
                 <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
                     <input
                         checked={onlyMine}
@@ -148,20 +164,29 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                     />
                     {ti('corporateActions.filter.onlyMine')}
                 </label>
-                <span className="text-gray-500">{ti('corporateActions.filter.breakdown', { visible: visibleActions.length, hidden: hiddenForeign, total: actions.length })}</span>
-            </div>
-        ) : null}
+            ) : null}
+            <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                <input
+                    checked={showHistorical}
+                    className="size-4 accent-teal-400"
+                    onChange={(event) => setShowHistorical(event.target.checked)}
+                    type="checkbox"
+                />
+                {ti('corporateActions.filter.showHistorical')}
+            </label>
+            <span className="text-gray-500">{ti('corporateActions.filter.breakdown', { visible: visibleActions.length, foreign: hiddenForeign, historical: hiddenHistorical, total: actions.length })}</span>
+        </div>
         <RecordList
             // Remontar al cambiar el alcance: RecordList siembra su estado
             // desde `records` una sola vez (ver nota en `actions`).
-            key={`${ticker ?? 'todas'}-${onlyMine ? 'cartera' : 'todas'}`}
+            key={`${ticker ?? 'todas'}-${onlyMine ? 'cartera' : 'todas'}-${showHistorical ? 'historico' : 'accionables'}`}
             title={ti('corporateActions.view.title')}
             titleAs="h2"
             // La página ya muestra título, descripción y recuento: no se repiten en la tarjeta.
             hideTitle
             records={visibleActions}
             fetchRecords={async () => {
-                const fresh = await getCorporateActions() as DataRecord[];
+                const fresh = dedupeCorporateActions(await getCorporateActions() as DataRecord[]);
                 setActions(fresh);
                 return fresh.filter(matchesScope).sort(byEffectiveDateDesc);
             }}
@@ -181,7 +206,9 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                 description: (value, record) => dividendDescription(ti, f, record, value),
                 ratio: (value) => f.formatNumber(value as number | string | null, { maximumFractionDigits: 4 }),
             }}
-            emptyMessage={hiddenForeign > 0 && visibleActions.length === 0 ? ti('corporateActions.filter.emptyMine', { n: hiddenForeign }) : emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
+            emptyMessage={visibleActions.length === 0 && hiddenHistorical > 0 && hiddenForeign === 0
+                ? ti('corporateActions.filter.emptyHistorical', { n: hiddenHistorical })
+                : !ticker && hiddenForeign > 0 && visibleActions.length === 0 ? ti('corporateActions.filter.emptyMine', { n: hiddenForeign }) : emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
             pageSize={25}
             paginationLabel={ti('corporateActions.paginationLabel')}
             linkColumns={{ ticker: (record) => researchHrefFor(record) }}

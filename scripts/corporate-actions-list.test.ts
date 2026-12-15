@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+// @ts-expect-error Node strip-types requires explicit extension.
+import { dedupeCorporateActions, isHistoricalCorporateAction } from '../lib/research/corporate-actions-list.ts';
+
+test('split duplicado: una fila por evento, manda la aplicada', () => {
+    const pending = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-06-01', ratio: 4, applied: false };
+    const applied = { id: 2, ticker: 'aaa', action_type: 'split', effective_date: '2026-06-01', ratio: 4, applied: true };
+    const other = { id: 3, ticker: 'BBB', action_type: 'split', effective_date: '2026-06-01', ratio: 4, applied: false };
+    const out = dedupeCorporateActions([pending, applied, other]);
+    assert.deepEqual(out.map((row) => row.id), [2, 3]);
+});
+
+test('mismo ticker y fecha con ratio distinto no es duplicado', () => {
+    const rows = [
+        { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-06-01', ratio: 4 },
+        { id: 2, ticker: 'AAA', action_type: 'split', effective_date: '2026-06-01', ratio: 2 },
+        { id: 3, ticker: 'AAA', action_type: 'spin_off', effective_date: '2026-06-01' },
+        { id: 4, ticker: 'AAA', action_type: 'spin_off', effective_date: '2026-06-01' },
+    ];
+    assert.equal(dedupeCorporateActions(rows).length, 4);
+});
+
+test('dividendo duplicado por importe y divisa se deduplica', () => {
+    const rows = [
+        { ticker: 'AAA', action_type: 'dividend', effective_date: '2026-06-01', amount_per_share: 0.5, currency: 'USD' },
+        { ticker: 'AAA', action_type: 'dividend', effective_date: '2026-06-01', amount_per_share: 0.5, currency: 'USD' },
+        { ticker: 'AAA', action_type: 'dividend', effective_date: '2026-06-01', amount_per_share: 0.5, currency: 'EUR' },
+    ];
+    assert.equal(dedupeCorporateActions(rows).length, 2);
+});
+
+test('histórico solo si no está aplicado', () => {
+    assert.equal(isHistoricalCorporateAction({ historical: true, applied: false }), true);
+    assert.equal(isHistoricalCorporateAction({ historical: true, applied: true }), false);
+    assert.equal(isHistoricalCorporateAction({ historical: false }), false);
+});

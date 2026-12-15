@@ -1,0 +1,71 @@
+/**
+ * Lista de Acciones corporativas sin ruido duplicado ni histórico.
+ *
+ * Causa (auditoría 2026-12-15): la pantalla enseñaba un solo ticker —
+ * el historial completo de splits de una empresa llenaba la primera
+ * página —, el mismo split aparecía dos veces (filas duplicadas ya en
+ * BD de ingestas anteriores al dedup ±3 días del proveedor, o creado a
+ * mano sobre el del proveedor) y los splits anteriores a la primera
+ * operación («histórico, ya reflejado») se mezclaban con los
+ * accionables. Este módulo es la única regla de presentación:
+ * deduplicar el mismo evento y separar el histórico, para que la
+ * cabecera de la página y la tabla cuenten el mismo universo y
+ * visibles + ocultos fuera de cartera + históricos ocultos = total.
+ */
+
+export type CorporateActionLike = Record<string, unknown>;
+
+/** Split anterior a la primera operación: ya reflejado, nada que aplicar. */
+export function isHistoricalCorporateAction(record: CorporateActionLike): boolean {
+    return record.historical === true && record.applied !== true;
+}
+
+function eventKey(record: CorporateActionLike): string | null {
+    const ticker = String(record.ticker ?? '').trim().toUpperCase();
+    const type = String(record.action_type ?? '');
+    const date = String(record.effective_date ?? '');
+    if (!ticker || !type || !date) return null;
+    // El mismo evento económico: mismo ticker, tipo y fecha de efecto y
+    // mismo ratio (splits) o mismo importe/divisa (dividendos). Sin
+    // ratio ni importe no se puede afirmar que sean el mismo evento
+    // (p. ej. dos spin-offs el mismo día): se conservan ambos.
+    if (typeof record.ratio === 'number' && Number.isFinite(record.ratio)) {
+        return `${ticker}|${type}|${date}|ratio:${record.ratio}`;
+    }
+    if (typeof record.amount_per_share === 'number' && Number.isFinite(record.amount_per_share)) {
+        return `${ticker}|${type}|${date}|amount:${record.amount_per_share}|${String(record.currency ?? '')}`;
+    }
+    return null;
+}
+
+/** Entre duplicados manda la fila con más verdad: aplicada > en cartera. */
+function rank(record: CorporateActionLike): number {
+    if (record.applied === true) return 2;
+    if (record.in_portfolio === true) return 1;
+    return 0;
+}
+
+/**
+ * Una fila por evento. Conserva el orden de primera aparición; si un
+ * duplicado posterior está aplicado (o en cartera) y el primero no,
+ * se queda ese en la posición del primero.
+ */
+export function dedupeCorporateActions<T extends CorporateActionLike>(records: readonly T[]): T[] {
+    const out: T[] = [];
+    const indexByKey = new Map<string, number>();
+    for (const record of records) {
+        const key = eventKey(record);
+        if (key === null) {
+            out.push(record);
+            continue;
+        }
+        const existingIndex = indexByKey.get(key);
+        if (existingIndex === undefined) {
+            indexByKey.set(key, out.length);
+            out.push(record);
+        } else if (rank(record) > rank(out[existingIndex])) {
+            out[existingIndex] = record;
+        }
+    }
+    return out;
+}

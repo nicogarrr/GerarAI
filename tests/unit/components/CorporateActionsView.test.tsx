@@ -35,7 +35,7 @@ describe('CorporateActionsView', () => {
         render(<CorporateActionsView initialActions={[mine, foreign]} />);
         expect(screen.getAllByText('MINE').length).toBeGreaterThan(0);
         expect(screen.queryByText('AJENA')).not.toBeInTheDocument();
-        expect(screen.getByText(/1 visibles · 1 ocultos · 2 en total/)).toBeInTheDocument();
+        expect(screen.getByText(/1 visibles · 1 ocultos por filtro · 0 históricos ocultos · 2 en total/)).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
         expect(screen.getAllByText('AJENA').length).toBeGreaterThan(0);
         fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
@@ -52,10 +52,10 @@ describe('CorporateActionsView', () => {
         const closed = { id: 2, ticker: 'CERRADA', action_type: 'split', effective_date: '2026-11-01', ratio: 2, no_position: false, in_portfolio: false };
         render(<CorporateActionsView initialActions={[mine, closed]} />);
         expect(screen.queryByText('CERRADA')).not.toBeInTheDocument();
-        expect(screen.getByText(/1 visibles · 1 ocultos · 2 en total/)).toBeInTheDocument();
+        expect(screen.getByText(/1 visibles · 1 ocultos por filtro · 0 históricos ocultos · 2 en total/)).toBeInTheDocument();
         fireEvent.click(screen.getByLabelText(/Solo mi cartera/));
         expect(screen.getAllByText('CERRADA').length).toBeGreaterThan(0);
-        expect(screen.getByText(/2 visibles · 0 ocultos · 2 en total/)).toBeInTheDocument();
+        expect(screen.getByText(/2 visibles · 0 ocultos por filtro · 0 históricos ocultos · 2 en total/)).toBeInTheDocument();
     });
     it('ordena por fecha de efecto descendente aunque el dividendo llegue al final', () => {
         const oldSplit = { id: 1, ticker: 'VIEJA', action_type: 'split', effective_date: '2026-01-01', ratio: 2, in_portfolio: true };
@@ -63,6 +63,32 @@ describe('CorporateActionsView', () => {
         render(<CorporateActionsView initialActions={[oldSplit, newDiv]} />);
         const text = document.body.textContent ?? '';
         expect(text.indexOf('NUEVA')).toBeLessThan(text.indexOf('VIEJA'));
+    });
+    it('split duplicado: se pinta una vez y cuenta una vez', () => {
+        const dup = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-10-01', ratio: 4, in_portfolio: true };
+        const dup2 = { ...dup, id: 2 };
+        const mine = { id: 3, ticker: 'BBB', action_type: 'split', effective_date: '2026-10-02', ratio: 2, in_portfolio: true };
+        render(<CorporateActionsView initialActions={[dup, dup2, mine]} />);
+        expect(screen.getByText(/2 visibles · 0 ocultos por filtro · 0 históricos ocultos · 2 en total/)).toBeInTheDocument();
+    });
+    it('histórico ya reflejado: oculto por defecto, no llena la lista de un ticker y se revela', () => {
+        const historical = Array.from({ length: 5 }, (_, i) => ({
+            id: i + 1, ticker: 'VIEJA', action_type: 'split',
+            effective_date: `20${10 + i}-01-01`, ratio: 2, in_portfolio: true, historical: true,
+        }));
+        const actionable = { id: 9, ticker: 'NUEVA', action_type: 'split', effective_date: '2026-10-01', ratio: 2, in_portfolio: true };
+        render(<CorporateActionsView initialActions={[...historical, actionable]} />);
+        expect(screen.getAllByText('NUEVA').length).toBeGreaterThan(0);
+        expect(screen.queryByText('VIEJA')).not.toBeInTheDocument();
+        expect(screen.getByText(/1 visibles · 0 ocultos por filtro · 5 históricos ocultos · 6 en total/)).toBeInTheDocument();
+        fireEvent.click(screen.getByLabelText(/Mostrar histórico ya reflejado/));
+        expect(screen.getAllByText('VIEJA').length).toBeGreaterThan(0);
+        expect(screen.getByText(/6 visibles · 0 ocultos por filtro · 0 históricos ocultos · 6 en total/)).toBeInTheDocument();
+    });
+    it('solo histórico: el vacío lo dice, no «sin eventos» a secas', () => {
+        const historical = { id: 1, ticker: 'VIEJA', action_type: 'split', effective_date: '2010-01-01', ratio: 2, in_portfolio: true, historical: true };
+        render(<CorporateActionsView initialActions={[historical]} />);
+        expect(screen.getByText(/Sin eventos accionables\. Hay 1 históricos/)).toBeInTheDocument();
     });
     it('pagina la lista (25 eventos por página)', () => {
         const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticker: `T${i + 1}`, action_type: 'split', effective_date: '2026-10-01', ratio: 2 }));

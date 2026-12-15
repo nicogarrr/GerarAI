@@ -8,6 +8,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { corporateActionsEmptyMessage } from '@/lib/research/corporate-actions-empty';
+import { dedupeCorporateActions } from '@/lib/research/corporate-actions-list';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -25,7 +26,9 @@ export default async function CorporateActionsPage({ searchParams }: PageProps) 
     const ticker = rawTicker?.trim().toUpperCase() || null;
     let actions: CorporateActionRecord[];
     try {
-        actions = await getCorporateActions();
+        // Mismo universo que la tabla: un evento duplicado en BD no
+        // cuenta dos veces en la cabecera ni se pinta dos veces.
+        actions = dedupeCorporateActions(await getCorporateActions());
     } catch (error) {
         // Antes un fallo de red se traducía en `[]` y la cuenta de eventos
         // llegaba a la pantalla: el usuario leía "0 eventos" con el motor

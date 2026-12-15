@@ -61,6 +61,8 @@
     "hiddenForeign": "{n} events from companies with no position hidden",
     "emptyMine": "No events from your portfolio. There are {n} outside your portfolio: uncheck “Only my portfolio” to see them.",
     "hiddenForeignOne": "1 event from a company with no position hidden",
-    "breakdown": "{visible} visible · {hidden} hidden · {total} in total"
+    "breakdown": "{visible} visible · {foreign} hidden by filter · {historical} historical hidden · {total} in total",
+    "showHistorical": "Show historical, already reflected",
+    "emptyHistorical": "No actionable events. There are {n} historical ones already reflected: check “Show historical, already reflected” to see them."
   }
 }

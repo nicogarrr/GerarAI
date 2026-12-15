@@ -118,6 +118,38 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
+    it('IA sin comprobar no es IA caída, y dice qué pantallas toca', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'unknown' } }),
+        ));
+        render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'unknown' }} />);
+        expect(screen.getByText(/No se pudo comprobar la inteligencia artificial/)).toBeInTheDocument();
+        expect(screen.queryByText(/inteligencia artificial no está operativa/i)).not.toBeInTheDocument();
+        expect(screen.getByText(/si fallara, afectaría a: Cerebro, tesis con IA/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    it('IA caída con otro componente degradado: no dice que el resto sigue disponible', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'degraded', redis: 'degraded' } }),
+        ));
+        render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'degraded', redis: 'degraded' }} />);
+        expect(screen.getByText(/no todo el resto del servicio está disponible/)).toBeInTheDocument();
+        expect(screen.queryByText(/El resto del servicio sigue disponible/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Afecta a: velocidad de Inicio, Cartera y ficha/)).toBeInTheDocument();
+        expect(screen.getByText(/Afecta a: Cerebro, tesis con IA y resúmenes de noticias/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    it('IA caída y resto comprobado ok: sí puede decir que el resto sigue disponible', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'degraded', components: { ...ALL_OK, llm: 'degraded' } }),
+        ));
+        render(<ServiceStatus initialStatus="degraded" initialComponents={{ ...ALL_OK, llm: 'degraded' }} />);
+        expect(screen.getByText(/El resto del servicio sigue disponible/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
     // Cajas negras/vacías (auditoría 2026-12-14): si el refresco falla, la
     // lista por componente desaparecía y el panel oscuro quedaba vacío; y
     // con checks=0 el historial ni se pintaba. Ahora cada fila dice
