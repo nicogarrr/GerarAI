@@ -80,7 +80,15 @@ export function mapNewPositions(ticker: string, item: Omit<WatchlistNew13fItem, 
         // Snapshot legado: el conteo es real pero la lista no se guardó.
         return { ticker, ...NO_DATA, status: 'count_only', countNew: positions.count, period: item.period ?? null };
     }
-    const topNew = (positions.top_by_shares ?? []).slice(0, 5).map((row) => ({
+    // Un fondo, una fila: copias del mismo CIK inflaban la lista y el total
+    // de acciones mostradas; y nunca se muestran más fondos que el conteo.
+    const seenCik = new Set<string>();
+    const deduped = (positions.top_by_shares ?? []).filter((row) => {
+        if (seenCik.has(row.cik)) return false;
+        seenCik.add(row.cik);
+        return true;
+    });
+    const topNew = deduped.slice(0, Math.min(5, Math.max(0, positions.count))).map((row) => ({
         id: row.cik,
         fund: row.name ?? row.cik,
         shares: row.shares,
