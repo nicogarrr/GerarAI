@@ -16,10 +16,15 @@ import { cn } from '@/lib/utils';
 /**
  * Ficha pública de empresa (`/empresa/[ticker]`), indexable sin sesión.
  *
- * Solo existe para el subconjunto curado de `lib/public/public-companies.ts`
- * (`dynamicParams = false` + `notFound()`): cualquier otro ticker es un 404
- * público, no una página fina generada en masa ni una puerta a
- * `/research/[ticker]`, que sigue tras sesión.
+ * Solo existe para el subconjunto curado de `lib/public/public-companies.ts`:
+ * cualquier otro ticker es un 404 público, no una página fina generada en
+ * masa ni una puerta a `/research/[ticker]`, que sigue tras sesión.
+ *
+ * Sin prerender de parámetros: con el layout
+ * público dinámico (sesión e i18n por petición), el shell estático del
+ * ticker desconocido salía vacío en el HTML inicial (retest 2026-12-15,
+ * /empresa/XXXX). Renderizando por petición, el `notFound()` de abajo
+ * sirve el límite (public)/not-found con su contenido en SSR.
  *
  * Sin cifras propias: cotización, valoración y tesis exigen fuente, fecha
  * y supuestos, y esta página no los publica sin cuenta. Lo que sí hace es
@@ -30,11 +35,7 @@ import { cn } from '@/lib/utils';
  * absoluto lo pone `metadataBase` (gerarai.es en producción).
  */
 
-export const dynamicParams = false;
-
-export function generateStaticParams(): Array<{ ticker: string }> {
-    return PUBLIC_COMPANIES.map((company) => ({ ticker: company.ticker }));
-}
+export const dynamic = 'force-dynamic';
 
 type PageProps = { params: Promise<{ ticker: string }> };
 

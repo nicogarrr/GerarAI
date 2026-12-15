@@ -19,6 +19,10 @@ describe('páginas públicas: SEO coherente', () => {
         // /ejemplo y /estado eran indexables sin estar anunciadas.
         expect(urls).toContain('/ejemplo');
         expect(urls).toContain('/estado');
+        // Retest 2026-12-15: el sitemap no anunciaba /developers y
+        // /precios (beta gratuita) solo entraba con el cobro encendido.
+        expect(urls).toContain('/developers');
+        expect(urls).toContain('/precios');
     });
 
     it('robots permite las públicas indexables y bloquea privadas y tokens', () => {
@@ -28,6 +32,7 @@ describe('páginas públicas: SEO coherente', () => {
             expect(rule?.allow).toContain(route.path);
         }
         expect(rule?.allow).toContain('/precios');
+        expect(rule?.allow).toContain('/developers');
         for (const privada of [
             '/inicio', '/comunidad', '/mercados', '/recomendaciones',
             '/search', '/inversores', '/l/', '/t/', '/sign-up',

@@ -15,17 +15,14 @@ export const INDEXABLE_PUBLIC_ROUTES = [
     { path: '/en', changeFrequency: 'weekly', priority: 0.8 },
     { path: '/demo', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/ejemplo', changeFrequency: 'monthly', priority: 0.6 },
+    // /precios existe siempre: beta gratuita sin planes mientras el cobro
+    // no esté activo (lib/config/pricing.ts), planes con el flag encendido.
+    { path: '/precios', changeFrequency: 'monthly', priority: 0.8 },
+    { path: '/developers', changeFrequency: 'monthly', priority: 0.6 },
     { path: '/metodologia', changeFrequency: 'monthly', priority: 0.7 },
     { path: '/help', changeFrequency: 'monthly', priority: 0.5 },
     { path: '/estado', changeFrequency: 'daily', priority: 0.4 },
 ] as const;
-
-/** /precios solo es indexable con la página comercial encendida. */
-export const PRICING_PUBLIC_ROUTE = {
-    path: '/precios',
-    changeFrequency: 'monthly',
-    priority: 0.8,
-} as const;
 
 /** Rutas que robots.txt permite rastrear (las legales van noindex en meta). */
 export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
@@ -41,6 +38,7 @@ export const ROBOTS_ALLOWED_PUBLIC_ROUTES = [
     '/llms.txt',
     '/agent-tools.md',
     '/agent-tools.json',
+    '/developers',
     '/metodologia',
     '/help',
     '/estado',
