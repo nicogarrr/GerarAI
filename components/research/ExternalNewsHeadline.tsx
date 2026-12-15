@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { headlineLanguage, isTranslatable } from '@/lib/news-language';
+import { hasEnglishMarks, headlineLanguage, isTranslatable } from '@/lib/news-language';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 // Cola con concurrencia 2, como NewsHeadline: antes era serie de 1 y una fila
@@ -59,7 +59,11 @@ export function ExternalNewsHeadline({headline, url, className = ''}: {headline:
       setTranslation({ headline, text: null, state: 'loading' });
       translate(headline).then(value => {
         if (!active) return;
-        setTranslation({ headline, text: value, state: value ? 'translated' : 'original' });
+        // Traducción parcial (conserva marcas inglesas): no se pinta como
+        // titular en español; mismo criterio que NewsHeadline. Se muestra
+        // el original etiquetado como tal.
+        const usable = value && !hasEnglishMarks(value) ? value : null;
+        setTranslation({ headline, text: usable, state: usable ? 'translated' : 'original' });
       });
     });
     observer.observe(ref.current);
