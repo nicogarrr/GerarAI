@@ -258,7 +258,7 @@ export default function ServiceStatus({
                                 contaba como no operativo y el historial decía
                                 «0 % operativo» con el servicio en pie. El
                                 titular es «sin caída»; degradado va aparte. */}
-                            {(initialHistory.splitChecks ?? 0) > 0 ? (
+                            {(initialHistory.splitChecks ?? 0) >= 20 ? (
                                 <>
                                     {t('help.status.noDowntime', {
                                         percent: new Intl.NumberFormat(intlLocale, { style: 'percent', maximumFractionDigits: 1 }).format(1 - (initialHistory.downChecks ?? 0) / (initialHistory.splitChecks ?? 1)),
@@ -280,7 +280,7 @@ export default function ServiceStatus({
                     <p className="mt-1 text-sm leading-6 text-gray-500">{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</p>
                     {initialHistory.transitions.length > 0 ? (
                         <ul className="mt-3 space-y-1 text-sm text-gray-400">
-                            {initialHistory.transitions.map((transition) => (
+                            {initialHistory.transitions.slice(0, 3).map((transition) => (
                                 <li key={`${transition.at}-${transition.status}`} className="flex min-h-11 flex-wrap items-center gap-x-3">
                                     <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(transition.status)}`} />
                                     <span className="text-gray-200">{componentStateLabel(t, transition.status)}</span>
