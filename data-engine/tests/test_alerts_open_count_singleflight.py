@@ -1,11 +1,13 @@
-"""Singleflight de /alerts/open-count: un solo calculo por tenant y TTL.
+"""Singleflight + SWR de /alerts/open-count.
 
-Medido en produccion el 2026-12-15: 51.685 alertas abiertas; cada
-sondeo de la campana proyectaba y triaba todas reteniendo una conexion
-del pool 50-107 s en idle-in-transaction (backend al 101 % de CPU,
-Postgres al 0,01 %), los sondeos se apilaban (39 lentos en 20 min) y
-readiness caia en pool_pressure. La cache con singleflight deja un
-solo lider calculando; el resto espera sin conexion o lee el TTL.
+Medido en produccion el 2026-12-15: 51.685 alertas abiertas; la campana
+sondea cada ~60 s (n=5/300 s) y el TTL era 60 s, asi que casi cada
+sondeo llegaba vencido y el lider pagaba la proyeccion de ~38.000
+abiertas EN la request (10,8-11,7 s, 15 lentos en 28 min) pese a
+singleflight (#9184) y huella de proyeccion (#9188, cambia con el churn
+constante de altas/acks). Ahora: fresco 120 s; vencido se sirve la copia
+al instante y refresca un solo hilo de fondo; invalidate() marca
+vencida sin borrar.
 """
 
 import threading
@@ -14,8 +16,14 @@ import time
 from app.api.routes.alerts import _SingleFlightTTLCache
 
 
-def test_concurrentes_comparten_un_solo_calculo():
-    cache = _SingleFlightTTLCache(ttl_s=60.0)
+def _manual_spawn():
+    """Spawn que encola el refresco para ejecutarlo cuando el test diga."""
+    pending = []
+    return pending, pending.append
+
+
+def test_concurrentes_en_frio_comparten_un_solo_calculo():
+    cache = _SingleFlightTTLCache(ttl_s=120.0)
     calls = []
     barrier = threading.Barrier(8)
 
@@ -38,9 +46,10 @@ def test_concurrentes_comparten_un_solo_calculo():
     assert results == [{"open": 7}] * 8
 
 
-def test_ttl_e_invalidacion_y_claves_separadas():
+def test_vencido_sirve_copia_sin_bloquear_y_refresca_detras():
     now = [1000.0]
-    cache = _SingleFlightTTLCache(ttl_s=60.0, clock=lambda: now[0])
+    pending, spawn = _manual_spawn()
+    cache = _SingleFlightTTLCache(ttl_s=120.0, clock=lambda: now[0], spawn=spawn)
     calls = []
 
     def compute():
@@ -48,16 +57,102 @@ def test_ttl_e_invalidacion_y_claves_separadas():
         return len(calls)
 
     assert cache.get_or_compute(1, compute) == 1
-    assert cache.get_or_compute(1, compute) == 1  # dentro del TTL
+    assert cache.get_or_compute(1, compute) == 1  # fresco
     assert cache.get_or_compute(2, compute) == 2  # otro tenant, otro calculo
-    now[0] += 61
-    assert cache.get_or_compute(1, compute) == 3  # TTL vencido
-    cache.invalidate(1)
-    assert cache.get_or_compute(1, compute) == 4  # accion sobre alerta
+
+    now[0] += 121  # TTL vencido, como el sondeo de los ~60 s x2
+    # Sirve la copia al instante (sin ejecutar el refresco) y encola uno.
+    assert cache.get_or_compute(1, compute) == 1
+    assert len(pending) == 1
+    # Sondeos repetidos mientras refresca: misma copia, ningun refresco mas.
+    assert cache.get_or_compute(1, compute) == 1
+    assert len(pending) == 1
+
+    pending.pop()()  # el hilo de fondo termina
+    assert cache.get_or_compute(1, compute) == 3  # valor refrescado, fresco
+    assert len(pending) == 0
 
 
-def test_fallo_del_lider_no_envenena_la_cache():
-    cache = _SingleFlightTTLCache(ttl_s=60.0)
+def test_refresco_usa_su_propio_compute_no_el_de_la_request():
+    now = [1000.0]
+    pending, spawn = _manual_spawn()
+    cache = _SingleFlightTTLCache(ttl_s=120.0, clock=lambda: now[0], spawn=spawn)
+    assert cache.get_or_compute(1, lambda: "frio") == "frio"
+    now[0] += 121
+    # La request solo aporta el compute en frio; el refresco (sesion
+    # propia en produccion) es el que corre en fondo.
+    assert cache.get_or_compute(
+        1, lambda: "request", refresh=lambda: "fondo",
+    ) == "frio"
+    pending.pop()()
+    assert cache.get_or_compute(1, lambda: "request") == "fondo"
+
+
+def test_invalidate_no_borra_ni_bloquea_y_converge_tras_refresco():
+    now = [1000.0]
+    pending, spawn = _manual_spawn()
+    cache = _SingleFlightTTLCache(ttl_s=120.0, clock=lambda: now[0], spawn=spawn)
+    calls = []
+
+    def compute():
+        calls.append(1)
+        return len(calls)
+
+    assert cache.get_or_compute(1, compute) == 1
+    cache.invalidate(1)  # accion sobre una alerta
+    # No hay 11 s en request tras el ack: copia + refresco en fondo.
+    assert cache.get_or_compute(1, compute) == 1
+    assert len(pending) == 1
+    pending.pop()()
+    assert cache.get_or_compute(1, compute) == 2
+
+
+def test_invalidate_durante_refresco_no_marca_fresco_lo_anterior():
+    now = [1000.0]
+    pending, spawn = _manual_spawn()
+    cache = _SingleFlightTTLCache(ttl_s=120.0, clock=lambda: now[0], spawn=spawn)
+    calls = []
+
+    def compute():
+        calls.append(1)
+        return len(calls)
+
+    assert cache.get_or_compute(1, compute) == 1
+    now[0] += 121
+    assert cache.get_or_compute(1, compute) == 1
+    cache.invalidate(1)  # ack mientras el refresco aun no ha guardado
+    pending.pop()()  # guarda un conteo previo al ack: queda vencido
+    assert cache.get_or_compute(1, compute) == 2  # copia, y encola otro
+    assert len(pending) == 1
+    pending.pop()()
+    assert cache.get_or_compute(1, compute) == 3
+
+
+def test_fallo_de_refresco_conserva_copia_y_reintenta_tras_backoff():
+    now = [1000.0]
+    pending, spawn = _manual_spawn()
+    cache = _SingleFlightTTLCache(
+        ttl_s=120.0, retry_s=30.0, clock=lambda: now[0], spawn=spawn,
+    )
+    assert cache.get_or_compute(1, lambda: "ok") == "ok"
+    now[0] += 121
+
+    def boom():
+        raise RuntimeError("db caida")
+
+    assert cache.get_or_compute(1, boom) == "ok"  # copia, no un cero
+    pending.pop()()  # refresco fallido: no envenena ni borra
+    assert cache.get_or_compute(1, lambda: "nuevo") == "ok"
+    assert len(pending) == 0  # backoff: no reintenta en cada sondeo
+    now[0] += 31
+    assert cache.get_or_compute(1, lambda: "nuevo") == "ok"
+    assert len(pending) == 1
+    pending.pop()()
+    assert cache.get_or_compute(1, lambda: "otro") == "nuevo"
+
+
+def test_fallo_del_lider_en_frio_no_envenena_la_cache():
+    cache = _SingleFlightTTLCache(ttl_s=120.0)
     attempts = []
 
     def flaky():
