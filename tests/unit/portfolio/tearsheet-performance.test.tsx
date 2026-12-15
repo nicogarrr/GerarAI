@@ -21,7 +21,8 @@ describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
         };
         const { getByTestId } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
         const row = getByTestId('tearsheet-performance');
-        expect(row.textContent).toContain('TWRR');
+        expect(row.textContent).toContain('TWRR anualizada (gestión)');
+        expect(row.textContent).not.toContain('TWRR del tramo');
         expect(row.textContent).toContain('MWRR/XIRR');
         expect(row.textContent).toContain('30,00');
         expect(row.textContent).toContain('42,00');
@@ -40,8 +41,12 @@ describe('PortfolioTearsheet TWRR frente a MWRR/XIRR', () => {
         };
         const { getByTestId, queryByText } = render(<PortfolioTearsheet tearsheet={tearsheet} />);
         const row = getByTestId('tearsheet-performance');
-        expect(row.textContent).toContain('TWRR');
+        // Sin anualizada la celda dice retorno del tramo, nunca «anualizada».
+        expect(row.textContent).toContain('TWRR del tramo (gestión)');
+        expect(row.textContent).not.toContain('TWRR anualizada');
+        expect(row.textContent).toContain('+8,02');
         expect(row.textContent).toContain('MWRR/XIRR no calculable todavía');
+        expect(row.textContent).toContain('MWRR/XIRR (tu dinero) no calculable todavía');
         expect(row.textContent).toContain('sin anualizar');
         expect(queryByText('N/D')).toBeNull();
     });

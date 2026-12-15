@@ -800,7 +800,9 @@
     "rebuildError": "No se pudo reconstruir el historial. Reintenta en unos segundos.",
     "rebuildRetry": "Reintentar",
     "summaryLineShort": "{observations} · Mejor día {best} · Peor día {worst}",
-    "historyProgress": "Historial verificado: {n} de {min} sesiones para Sharpe y caída máxima."
+    "historyProgress": "Historial verificado: {n} de {min} sesiones para Sharpe y caída máxima.",
+    "twrrAnnualizedLabel": "TWRR anualizada (gestión)",
+    "twrrTramoLabel": "TWRR del tramo (gestión)"
   },
   "navChart": {
     "help": "La dirección compara el último valor visible con el primero. Las aportaciones y retiradas también cambian el saldo. No mide la rentabilidad de tus inversiones.",

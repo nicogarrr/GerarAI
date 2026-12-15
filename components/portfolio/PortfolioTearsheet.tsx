@@ -41,7 +41,13 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
     // en revisión se leía como «no hay rentabilidad»). Sin dato no hay
     // caja N/D: hay una línea con el motivo que declara el backend.
     const performanceCells = performance ? [
-        ...(performance.twrr_cumulative === null ? [] : [{ label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') }]),
+        // La celda nunca mezcla magnitudes con una sola etiqueta: con
+        // anualizada se dice anualizada; sin ella (tramo corto) se dice
+        // retorno del tramo, nunca la anualizada disfrazada (#9460 cambió
+        // el cálculo; esta es la etiqueta que lo declara).
+        ...(performance.twrr_cumulative === null ? [] : [performance.twrr_annualized !== null
+            ? { label: ti('portfolio.tearsheetExtra.twrrAnnualizedLabel'), value: formatRatioPercent(performance.twrr_annualized, 2, 'always') }
+            : { label: ti('portfolio.tearsheetExtra.twrrTramoLabel'), value: formatRatioPercent(performance.twrr_cumulative, 2, 'always') }]),
         ...(performance.mwrr_xirr === null ? [] : [{ label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: formatRatioPercent(performance.mwrr_xirr, 2, 'always') }]),
         ...(performance.timing_effect === null ? [] : [{ label: ti('portfolio.tearsheetExtra.timingLabel'), value: formatRatioPercent(performance.timing_effect, 2, 'always') }]),
     ] : [];
