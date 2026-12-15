@@ -114,6 +114,11 @@ export function ensureSearchCommandShortcutListener(): void {
     shortcutListenerInstalled = true;
     window.addEventListener("keydown", (event) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+            // IAW-07: escribiendo en un campo, Ctrl/Cmd+K no secuestra el
+            // tecleo (salvo para cerrar el buscador ya abierto).
+            const target = event.target as HTMLElement | null;
+            const tag = target?.tagName;
+            if (!state.open && (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target?.isContentEditable)) return;
             event.preventDefault();
             toggleFromKeyboard();
             return;
