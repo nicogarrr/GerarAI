@@ -7,14 +7,16 @@ revisión legal.
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.database import get_db
+from app.services import community_comment_moderation as moderation
 from app.services import community_thesis_service as service
 from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES
 
@@ -248,6 +250,45 @@ class CommentCreate(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
 
 
+
+class CommunityCommentReportIn(BaseModel):
+    reason: Literal["spam", "abuso", "datos_falsos", "datos_personales", "promesa", "otro"]
+
+
+class CommunityCommentReportedOut(BaseModel):
+    reported: bool
+
+
+class CommunityCommentModerationIn(BaseModel):
+    action: Literal["restore", "remove"]
+
+
+class CommunityCommentModeratedOut(BaseModel):
+    id: int
+    status: Literal["visible", "removed"]
+
+
+class CommunityCommentReviewItem(CommunityCommentModeratedOut):
+    publication_id: int
+    body: str
+    reports: dict[str, int]
+    created_at: datetime
+
+
+class CommunityCommentReviewOut(BaseModel):
+    items: list[CommunityCommentReviewItem]
+    next_after_id: int | None
+
+
+
+@router.get("/moderation/comments", response_model=CommunityCommentReviewOut)
+def comment_review_queue(response: Response, state: Literal["pending", "removed"] = "pending",
+                         after_id: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=100),
+                         db: Session = Depends(get_db)) -> dict:
+    response.headers["Cache-Control"] = "no-store"
+    return _call(moderation.review_queue, db, state=state, after_id=after_id, limit=limit)
+
+
 @router.get("/{publication_id}/comments", response_model=CommunityThesisCommentsOut)
 def comments(publication_id: int, limit: int = 100,
              db: Session = Depends(get_db)) -> dict:
@@ -274,3 +315,16 @@ def like(publication_id: int, db: Session = Depends(get_db)) -> dict:
 @router.post("/{publication_id}/fork", response_model=CommunityThesisDetailOut)
 def fork(publication_id: int, db: Session = Depends(get_db)) -> dict:
     return _call(service.fork, db, publication_id)
+
+
+@router.post("/{publication_id}/comments/{comment_id}/report", response_model=CommunityCommentReportedOut)
+def report_comment(publication_id: int, comment_id: int, payload: CommunityCommentReportIn,
+                   db: Session = Depends(get_db)) -> dict:
+    return _call(moderation.report_comment, db, publication_id, comment_id, payload.reason)
+
+
+
+@router.post("/moderation/comments/{comment_id}", response_model=CommunityCommentModeratedOut)
+def moderate_comment(comment_id: int, payload: CommunityCommentModerationIn,
+                     db: Session = Depends(get_db)) -> dict:
+    return _call(moderation.moderate_comment, db, comment_id, payload.action)

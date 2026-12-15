@@ -449,6 +449,9 @@ from app.models.community_thesis import (
     CommunityThesisComment as CommunityThesisComment,
 )
 from app.models.community_thesis import (
+    CommunityThesisCommentReport as CommunityThesisCommentReport,
+)
+from app.models.community_thesis import (
     CommunityThesisCorrection as CommunityThesisCorrection,
 )
 from app.models.community_thesis import (
