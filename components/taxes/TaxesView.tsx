@@ -1,6 +1,7 @@
 'use client';
 
 import { downloadBlob } from '@/lib/download-blob';
+import { ownKey } from '@/lib/i18n/own-key';
 import { useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -135,7 +136,7 @@ const TAX_LABEL_KEYS: Record<string, string> = {
 };
 
 function humanizeKey(key: string, tFn: TFunction): string {
-    const known = TAX_LABEL_KEYS[key];
+    const known = ownKey(TAX_LABEL_KEYS, key);
     if (known) return tFn(known as Parameters<TFunction>[0]);
     const words = key.replaceAll('_', ' ').trim();
     return words.charAt(0).toUpperCase() + words.slice(1);
