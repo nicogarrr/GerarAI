@@ -106,18 +106,20 @@ const esNum = (n: number) => new Intl.NumberFormat('es-ES', { maximumFractionDig
  *
  * Escalas de categoria (0-100, deterministas, documentadas):
  *  - profitability: quality_moat_score_v2 es un recuento de criterios (0-8): se escala a 0-100 (moatChecksToScore).
- *  - value: 50 + 50*tanh((cfroi_approx - wacc) / 0,10): spread +5pp -> 73,
- *    +10pp -> 88, +20pp -> 96. La escala lineal anterior saturaba a 100
+ *  - value: 50 + 50*tanh((cfroi_approx - wacc) / 0,12): spread +6pp -> 73,
+ *    +12pp -> 88, +24pp -> 98. La escala lineal anterior saturaba a 100
  *    con spread >= +10pp y casi todo el top salía «Valor 100» sin
- *    discriminar (auditoría 15-dic-2026); tanh nunca llega a 0/100.
+ *    discriminar (auditoría 15-dic-2026).
  *    La UI lo etiqueta «Spread CFROI-WACC»: mide rentabilidad del capital menos su coste,
  *    no valoracion por multiplos. Los factores observacionales (factors-v0) no entran aqui.
- *  - growth: 50 + revenue_cagr * 250 (+20% anual -> 100, -20% -> 0).
- *  - cashFlow: fcf_margin_5y * 400 (margen 25% -> 100).
- *  - momentum: 50 + momentum_12m * 100 (+50% -> 100); si el run no lo trae
- *    (runs anteriores al F2) cae a 50 y facts['momentum_neutral_sin_datos'].
- *  - debtLiquidity: 100 - net_debt_to_ebitda * 25 (0x -> 100, 4x -> 0);
- *    bancos (sin deuda neta/EBITDA aplicable) caen a 50 y facts['deuda_neutral_banco'].
+ *  - growth/cashFlow/momentum/debtLiquidity: misma forma tanh, centrada en
+ *    el antiguo 50 (CAGR 0, margen FCF 12,5 %, momentum 0, deuda 2x) y con
+ *    el antiguo 100 como asíntota práctica (~88), no como techo: las escalas
+ *    lineales dejaban todo el top empatado a 100 junto a categorías N/D.
+ *    Ninguna categoría continua pinta 0 ni 100 (tope 0,1-99,9); solo
+ *    profitability puede dar 100, porque es un recuento cerrado (8/8).
+ *    Momentum sin dato (runs anteriores al F2) cae a 50 neutral marcado;
+ *    bancos (sin deuda neta/EBITDA aplicable) igual, facts['deuda_neutral_banco'].
  */
 function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick {
   const m = c.metrics ?? {};
@@ -146,15 +148,16 @@ function funnelCandidateToProPick(c: FunnelCandidate, runAsOf: string): ProPick 
 
   const profitability = moat !== null ? clamp(moatChecksToScore(moat)) : 50;
   if (moat === null) facts['moat_neutral_sin_datos'] = 'si';
-  const value = cfroi !== null && wacc !== null ? clamp(round1(50 + 50 * Math.tanh((cfroi - wacc) / 0.1))) : 50;
+  const soft = (x: number) => clamp(round1(50 + 50 * Math.tanh(x)), 0.1, 99.9);
+  const value = cfroi !== null && wacc !== null ? soft((cfroi - wacc) / 0.12) : 50;
   if (cfroi === null || wacc === null) facts['valoracion_neutral_sin_datos'] = 'si';
-  const growth = cagr !== null ? clamp(round1(50 + cagr * 250)) : 50;
+  const growth = cagr !== null ? soft(cagr / 0.24) : 50;
   if (cagr === null) facts['crecimiento_neutral_sin_datos'] = 'si';
-  const cashFlow = fcfMargin !== null ? clamp(round1(fcfMargin * 400)) : 50;
+  const cashFlow = fcfMargin !== null ? soft((fcfMargin - 0.125) / 0.15) : 50;
   if (fcfMargin === null) facts['fcf_neutral_sin_datos'] = 'si';
-  const momentumScore = momentum !== null ? clamp(round1(50 + momentum * 100)) : 50;
+  const momentumScore = momentum !== null ? soft(momentum / 0.6) : 50;
   if (momentum === null) facts['momentum_neutral_sin_datos'] = 'si';
-  const debtLiquidity = leverage !== null ? clamp(round1(100 - leverage * 25)) : 50;
+  const debtLiquidity = leverage !== null ? soft((2 - leverage) / 2.5) : 50;
   if (leverage === null) facts['deuda_neutral_sin_datos'] = 'si';
 
   const categoryScores = {
