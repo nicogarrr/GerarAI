@@ -127,7 +127,7 @@ class Modelo720FileService:
               "apellidos_nombre": "APELLIDOS, NOMBRE",  # obligatorio
               "numero_declaracion": "7202025000001",    # obligatorio: 13 dígitos, empieza por 720
               "custody": {"US0378331005": "IE", "cash:USD": "IE"},  # obligatorio: custodia POR PARTIDA
-              "custody_entities": {"US0378331005": {   # obligatorio POR PARTIDA (misma clave que custody)
+              "custody_entities": {"US0378331005": {   # obligatorio por ISIN emitido (misma clave que custody)
                 "name": "BROKER FICTICIO SA",
                 "nif": "FICTICIO123",                  # NIF de la entidad en su país
                 "street": "CALLE FICTICIA 1",          # domicilio ESTRUCTURADO (subcampos)
@@ -162,7 +162,7 @@ class Modelo720FileService:
                     "de tipo 1 exige NIF y apellidos y nombre, y no se "
                     "inventan. Guárdalos en la metadata del tenant bajo la "
                     "clave 'tax_declarant' (nif, apellidos_nombre, "
-                    "numero_declaracion, custody_country, "
+                    "numero_declaracion, custody, custody_entities, "
                     "first_acquisition_dates...)."
                 ),
                 "thresholds": thresholds,
@@ -232,36 +232,6 @@ class Modelo720FileService:
             for k, v in raw_entities.items():
                 if isinstance(v, dict):
                     custody_entities[str(k).strip().upper()] = v
-        for partida, country in custody_map.items():
-            ent = custody_entities.get(partida)
-            if not ent or not all(
-                ent.get(f) for f in ("name", "nif", "street", "city", "zip", "country")
-            ):
-                return {
-                    "available": False,
-                    "reason": (
-                        f"Falta 'custody_entities' para '{partida}' en "
-                        "tax_declarant (name, nif, street, city, zip, country "
-                        "de la entidad depositaria REAL de ESA partida): la "
-                        "entidad se liga a cada ISIN/cuenta, no se agrupa por "
-                        "país."
-                    ),
-                    "thresholds": thresholds,
-                }
-            # Coherencia: el país del domicilio de la entidad debe ser el
-            # país de custodia declarado para su partida (ni ES en un
-            # custodio IE ni al revés).
-            if str(ent.get("country") or "").strip().upper() != country:
-                return {
-                    "available": False,
-                    "reason": (
-                        f"Incoherencia en '{partida}': la entidad declara "
-                        f"país de domicilio '{ent.get('country')}' pero la "
-                        f"custodia de la partida es '{country}'. Corrige "
-                        "custody / custody_entities."
-                    ),
-                    "thresholds": thresholds,
-                }
 
         # Historial de presentación: la AUSENCIA de previous_year_isins no
         # confirma primera declaración. Sin filed_720_before explícito no se
@@ -316,14 +286,40 @@ class Modelo720FileService:
 
         valores = thresholds["categories"]["valores"]
         if valores["exceeds"] is True:
+            # Solo una partida V que se va a emitir necesita entidad y fecha.
+            # Las cuentas siguen en revisión manual; una clave antigua del mapa
+            # o una custodia nacional no bloquean los valores extranjeros.
+            emitibles = []
+            for pos in valores["positions"]:
+                isin = (pos.get("isin") or "").upper()
+                if not isin:
+                    excluded.append({
+                        "ticker": pos["ticker"],
+                        "reason": "Sin ISIN: la clave 2 (valores sin ISIN) exige 'Z'+país emisor, dato no disponible. Declarar manualmente.",
+                    })
+                    continue
+                custody = custody_map.get(isin)
+                if custody is None:
+                    excluded.append({
+                        "ticker": pos["ticker"],
+                        "reason": "Sin país de custodia declarado para este ISIN en tax_declarant.custody: el campo 129-130 no se infiere. Declarar manualmente.",
+                    })
+                    continue
+                if custody == "ES":
+                    excluded.append({
+                        "ticker": pos["ticker"],
+                        "reason": "Custodia declarada en España: no es bien en el extranjero, no va en el 720.",
+                    })
+                    continue
+                emitibles.append(pos)
+
             # Fecha de incorporación: campo numérico EXIGIDO (415-422).
             # Sin fecha real por ISIN no se genera el fichero (un campo
             # en blanco invalida el registro y no se inventa).
             missing_dates = sorted({
                 pos["ticker"]
-                for pos in valores["positions"]
-                if (pos.get("isin") or "").upper()
-                and not first_dates.get((pos.get("isin") or "").upper())
+                for pos in emitibles
+                if not first_dates.get(pos["isin"].upper())
             })
             if missing_dates:
                 return {
@@ -342,10 +338,9 @@ class Modelo720FileService:
             # fichero asignaría la misma entidad a ambas filas. No
             # representable -> fail-closed.
             isin_counts: dict[str, int] = {}
-            for pos in valores["positions"]:
-                key = (pos.get("isin") or "").upper()
-                if key:
-                    isin_counts[key] = isin_counts.get(key, 0) + 1
+            for pos in emitibles:
+                key = pos["isin"].upper()
+                isin_counts[key] = isin_counts.get(key, 0) + 1
             duplicated = sorted(k for k, n in isin_counts.items() if n > 1)
             if duplicated:
                 return {
@@ -360,14 +355,39 @@ class Modelo720FileService:
                     "excluded": excluded,
                     "thresholds": thresholds,
                 }
-            for pos in valores["positions"]:
-                isin = (pos.get("isin") or "").upper()
-                if not isin:
-                    excluded.append({
-                        "ticker": pos["ticker"],
-                        "reason": "Sin ISIN: la clave 2 (valores sin ISIN) exige 'Z'+país emisor, dato no disponible. Declarar manualmente.",
-                    })
-                    continue
+            for pos in emitibles:
+                isin = pos["isin"].upper()
+                custody = custody_map[isin]
+                ent = custody_entities.get(isin)
+                if not ent or not all(
+                    ent.get(f) for f in ("name", "nif", "street", "city", "zip", "country")
+                ):
+                    return {
+                        "available": False,
+                        "reason": (
+                            f"Falta 'custody_entities' para '{isin}' en "
+                            "tax_declarant (name, nif, street, city, zip, country "
+                            "de la entidad depositaria REAL de ESA partida): la "
+                            "entidad se liga a cada ISIN/cuenta, no se agrupa por "
+                            "país."
+                        ),
+                        "thresholds": thresholds,
+                    }
+                # Coherencia: el país del domicilio de la entidad debe ser el
+                # país de custodia declarado para su partida (ni ES en un
+                # custodio IE ni al revés).
+                if str(ent.get("country") or "").strip().upper() != custody:
+                    return {
+                        "available": False,
+                        "reason": (
+                            f"Incoherencia en '{isin}': la entidad declara "
+                            f"país de domicilio '{ent.get('country')}' pero la "
+                            f"custodia de la partida es '{custody}'. Corrige "
+                            "custody / custody_entities."
+                        ),
+                        "thresholds": thresholds,
+                    }
+
                 # Lotes: la norma exige un registro POR FECHA de adquisición.
                 # Sin cantidades por lote no se puede partir el registro:
                 # varias fechas -> no se genera (available=false).
@@ -399,23 +419,9 @@ class Modelo720FileService:
                         "excluded": excluded,
                         "thresholds": thresholds,
                     }
-                custody = custody_map.get(isin)
-                if custody is None:
-                    excluded.append({
-                        "ticker": pos["ticker"],
-                        "reason": "Sin país de custodia declarado para este ISIN en tax_declarant.custody: el campo 129-130 no se infiere. Declarar manualmente.",
-                    })
-                    continue
-                if custody == "ES":
-                    excluded.append({
-                        "ticker": pos["ticker"],
-                        "reason": "Custodia declarada en España: no es bien en el extranjero, no va en el 720.",
-                    })
-                    continue
                 # previous_year_isins ya no puede coexistir con
                 # filed_720_before=false (gate anterior): origen "A"
                 # legítimo de primera declaración.
-                ent = custody_entities[isin]
                 detail_records.append(
                     self._detail_valores(
                         fiscal_year, nif, apellidos_nombre, pos, isin,
