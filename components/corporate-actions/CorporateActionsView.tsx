@@ -79,6 +79,10 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     // (no_position) eran ruido (201 ajenos en la auditoría 6041149c). Con
     // ?ticker= explícito se respeta esa empresa aunque no haya posición.
     const [onlyMine, setOnlyMine] = useState(true);
+    // La lista vive aquí, no solo en RecordList: su estado interno nace de
+    // `records` y no sigue a las props, así que sin remontar por alcance el
+    // checkbox cambiaba el texto «ocultos» pero la tabla no revelaba nada.
+    const [actions, setActions] = useState<DataRecord[]>(initialActions);
 
     // Filtro por empresa al llegar desde la ficha (?ticker=): se aplica a la
     // lista inicial Y a cada refetch, o la tabla volveria a mostrar todas las
@@ -87,9 +91,9 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
         !ticker || String(record.ticker ?? '').toUpperCase() === ticker;
     const matchesScope = (record: DataRecord): boolean =>
         matchesTicker(record) && (!onlyMine || Boolean(ticker) || record.no_position !== true);
-    const visibleActions = initialActions.filter(matchesScope);
+    const visibleActions = actions.filter(matchesScope);
     const hiddenForeign = onlyMine && !ticker
-        ? initialActions.filter((record) => record.no_position === true).length
+        ? actions.filter((record) => record.no_position === true).length
         : 0;
 
     const handleApply = async (record: DataRecord, replace: ReplaceRecord) => {
@@ -128,17 +132,24 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                     {ti('corporateActions.filter.onlyMine')}
                 </label>
                 {hiddenForeign > 0 ? (
-                    <span className="text-gray-500">{ti('corporateActions.filter.hiddenForeign', { n: hiddenForeign })}</span>
+                    <span className="text-gray-500">{ti(hiddenForeign === 1 ? 'corporateActions.filter.hiddenForeignOne' : 'corporateActions.filter.hiddenForeign', { n: hiddenForeign })}</span>
                 ) : null}
             </div>
         ) : null}
         <RecordList
+            // Remontar al cambiar el alcance: RecordList siembra su estado
+            // desde `records` una sola vez (ver nota en `actions`).
+            key={`${ticker ?? 'todas'}-${onlyMine ? 'cartera' : 'todas'}`}
             title={ti('corporateActions.view.title')}
             titleAs="h2"
             // La página ya muestra título, descripción y recuento: no se repiten en la tarjeta.
             hideTitle
             records={visibleActions}
-            fetchRecords={async () => (await getCorporateActions()).filter(matchesScope)}
+            fetchRecords={async () => {
+                const fresh = await getCorporateActions() as DataRecord[];
+                setActions(fresh);
+                return fresh.filter(matchesScope);
+            }}
             // Columnas que sí sirve GET /api/corporate-actions
             // (corporate_actions._payload). `status` no está en ese payload:
             // la columna se pintaba siempre a «—».
@@ -155,7 +166,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                 description: (value, record) => dividendDescription(ti, f, record, value),
                 ratio: (value) => f.formatNumber(value as number | string | null, { maximumFractionDigits: 4 }),
             }}
-            emptyMessage={hiddenForeign > 0 && visibleActions.length === 0 ? ti('corporateActions.filter.emptyMine') : emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
+            emptyMessage={hiddenForeign > 0 && visibleActions.length === 0 ? ti('corporateActions.filter.emptyMine', { n: hiddenForeign }) : emptyMessage ?? (ticker ? ti('corporateActions.emptyForTicker', { ticker }) : ti('corporateActions.empty'))}
             pageSize={25}
             paginationLabel={ti('corporateActions.paginationLabel')}
             linkColumns={{ ticker: (record) => researchHrefFor(record) }}
@@ -194,7 +205,12 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                         size="sm"
                         variant="outline"
                         disabled={!Number.isFinite(actionId) || applyingId === actionId}
-                        onClick={() => handleApply(record, replace)}
+                        onClick={() => handleApply(record, (patch) => {
+                            replace(patch);
+                            setActions((current) => current.map((row) => (
+                                recordActionId(row) === actionId ? { ...row, ...patch } : row
+                            )));
+                        })}
                         className="gap-1.5 border-teal-800 text-teal-300 hover:bg-teal-900/20 hover:text-teal-200"
                     >
                         {applyingId === actionId ? (
