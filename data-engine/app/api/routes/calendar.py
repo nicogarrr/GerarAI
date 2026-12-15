@@ -113,13 +113,14 @@ def followed_earnings_calendar(
     """
     from app.services.earnings_dates_service import followed_calendar
 
-    start = desde or _madrid_today()
+    today = _madrid_today()
+    start = desde or today
     end = hasta or _plus_days(start, 60)
     if start > end:
         raise HTTPException(status_code=400, detail='"desde" no puede ser posterior a "hasta"')
     if (end - start).days > 366:
         raise HTTPException(status_code=400, detail="rango máximo: 366 días")
-    return followed_calendar(db, start, end)
+    return followed_calendar(db, start, end, reference_day=today)
 
 
 @router.get("/portfolio-upcoming")
