@@ -40,7 +40,13 @@
     "cashAsOf": "Cash as of",
     "fxRates": "Exchange rates used",
     "valuationDatesDiffer": "Valuation dates",
-    "valuationHold": "Valuation on hold"
+    "valuationHold": "Valuation on hold",
+    "grossExposureNet": "Gross exposure on net worth",
+    "debtPctNet": "Debt on net worth",
+    "top1WeightNet": "Largest position on net worth",
+    "top5WeightNet": "Top 5 on net worth",
+    "sectorExposureNet": "Sector exposure on net worth",
+    "wipeoutShock": "Fall that wipes out net worth"
   },
   "status": {
     "ok": "Complete",
@@ -88,11 +94,22 @@
     "colValue": "Value",
     "weightGross": "Weight (gross value)",
     "weightWithCash": "Weight (with cash)",
-    "weightUnknown": "Weight (basis unavailable)"
+    "weightUnknown": "Weight (basis unavailable)",
+    "weightNet": "{pct} of net worth"
+  },
+  "netRisk": {
+    "title": "Risk on your net worth",
+    "exposure": "Your positions are worth {grossPct} of your net worth.",
+    "debt": "margin debt {debt} ({debtPct} of net)",
+    "scenario": "If positions fall {shock}, your net worth moves {netChange} to {netAfter}.",
+    "wipeout": "A uniform {shock} fall in positions would wipe out your net worth (a margin call would come first).",
+    "marginUnknown": "Distance to a margin call, buffer and annual margin cost: N/A, your broker does not share its maintenance requirement or interest rate with GerarAI."
   },
   "alertText": {
     "over20": "{ticker} is more than 20% of the portfolio",
+    "over20Net": "{ticker} is more than 20% of the portfolio: it is {pct}% of your net worth",
     "preFcfOver10": "{ticker} is pre-FCF and more than 10% of the portfolio",
+    "preFcfOver10Net": "{ticker} is pre-FCF and more than 10% of the portfolio: it is {pct}% of your net worth",
     "netCashNegative": "The net cash balance, converted to {currency}, is negative",
     "netCashNegativeIn": "The net cash balance, converted to {currency}, is negative (negative balance in {detail})",
     "cashNegative": "The {currency} cash balance is negative"

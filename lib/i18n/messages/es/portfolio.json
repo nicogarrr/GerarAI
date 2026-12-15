@@ -496,7 +496,14 @@
     "incomplete": "Reparto incompleto: {count} sin valor (fuera del reparto)",
     "concentration": "{symbol} es el {pct} de tu cartera: unos {tenths} de cada 10 euros.",
     "positionOne": "posición",
-    "positionMany": "posiciones"
+    "positionMany": "posiciones",
+    "weightsNoteNet": "Peso entre posiciones · en ámbar, peso sobre tu patrimonio neto",
+    "netWeightTitle": "Peso sobre tu patrimonio neto (con la deuda descontada)",
+    "concentrationNet": "{symbol} es el {pct} de tus posiciones y el {netPct} de tu patrimonio neto: más de lo que vale tu patrimonio depende de una sola empresa.",
+    "netExposure": "Exposición bruta: {grossPct} de tu patrimonio neto · deuda de margen {debt} ({debtPct} del neto).",
+    "netScenario": "Si las posiciones caen {shock}, tu patrimonio cae {netChange} y queda en {netAfter}",
+    "netWipeout": "Una caída uniforme del {shock} en las posiciones anularía tu patrimonio neto (la llamada de margen llegaría antes).",
+    "marginUnknown": "Distancia a la llamada de margen, buffer y coste anual del margen: N/D, tu bróker no comparte el requisito de mantenimiento ni el tipo de interés con GerarAI."
   },
   "summary": {
     "valuedAt": "Cálculo hecho a {time} (no es la fecha de la foto)",

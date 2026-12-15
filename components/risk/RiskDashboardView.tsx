@@ -80,6 +80,12 @@ const RISK_LABEL_KEYS: Record<string, string> = {
     cash_assets_base: 'risk.labels.cashAssetsBase',
     margin_debt_base: 'risk.labels.marginDebtBase',
     sector_exposure: 'risk.labels.sectorExposure',
+    gross_exposure_pct_net: 'risk.labels.grossExposureNet',
+    debt_pct_net: 'risk.labels.debtPctNet',
+    top_1_weight_net: 'risk.labels.top1WeightNet',
+    top_5_weight_net: 'risk.labels.top5WeightNet',
+    sector_exposure_net: 'risk.labels.sectorExposureNet',
+    wipeout_shock_pct: 'risk.labels.wipeoutShock',
     factor_exposure: 'risk.labels.factorExposure',
     status: 'risk.labels.status',
     base_currency: 'risk.labels.baseCurrency',
@@ -147,6 +153,10 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
         // La procedencia sigue en la API; no se pinta como etiqueta de
         // fuente (decisión de producto 2026-10-31: sin etiquetas de fuente).
         if (key === 'provenance') continue;
+        // Escenarios y bloque de margen van en su tarjeta (abajo), no
+        // como JSON crudo en el resumen; el valor bruto de exposición
+        // ya va como equity_value.
+        if (key === 'scenarios' || key === 'margin' || key === 'gross_exposure_value') continue;
         // Instante técnico del cálculo: la fecha visible ya va en
         // data_as_of; sin etiqueta propia salía «COMPUTED AT» en crudo.
         if (key === 'computed_at') continue;
@@ -155,7 +165,10 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
             display[label] = value === null || value === undefined
                 ? `${t('common.na')} ${t('risk.values.missingFxNote')}`
                 : f.formatMoney(value as number | string, baseCurrency);
-        } else if (key === 'top_1_weight' || key === 'top_5_weight') {
+        } else if (key === 'top_1_weight' || key === 'top_5_weight'
+            || key === 'gross_exposure_pct_net' || key === 'debt_pct_net'
+            || key === 'top_1_weight_net' || key === 'top_5_weight_net'
+            || key === 'wipeout_shock_pct') {
             display[label] = typeof value === 'number' ? f.formatPercent(value, { fromRatio: true, digits: 1 }) : t('common.na');
         } else if (key === 'weight_basis') {
             display[label] = value === 'gross_equity'
@@ -165,7 +178,11 @@ function humanizeRiskDashboard(t: TFunction, f: Formatters, dashboard: DataRecor
             display[label] = typeof value === 'number' ? f.formatMoney(value, baseCurrency) : t('common.na');
         } else if (key === 'cash' || key === 'cash_native') {
             display[label] = currencyRecord(t, f, value);
-        } else if (key === 'sector_exposure') {
+        } else if (key === 'sector_exposure' || key === 'sector_exposure_net') {
+            if (value === null || value === undefined) {
+                display[label] = t('common.na');
+                continue;
+            }
             // F208: las claves de sector llegan en inglés del backend y la
             // cabecera las pintaba tal cual; las posiciones ya usan etiquetaSector.
             display[label] = exposureRecord(t, f, value, (name) => etiquetaSector(name, f.locale));
@@ -242,9 +259,76 @@ function positionSectorText(t: TFunction, position: DataRecord, locale: Locale):
 function weightText(t: TFunction, f: Formatters, position: DataRecord): string {
     const weight = position.weight;
     if (typeof weight === 'number' && Number.isFinite(weight)) {
-        return f.formatPercent(weight, { fromRatio: true, digits: 2 });
+        const gross = f.formatPercent(weight, { fromRatio: true, digits: 2 });
+        // Con deuda, el peso bruto esconde el apalancamiento: junto a él
+        // va el peso sobre el patrimonio neto cuando difiere de verdad
+        // (ASTS 61,2 % bruto = 106,2 % del neto).
+        const weightNet = position.weight_net;
+        if (typeof weightNet === 'number' && Number.isFinite(weightNet)
+            && Math.abs(weightNet - weight) > 0.005) {
+            return `${gross} · ${t('risk.positions.weightNet', {
+                pct: f.formatPercent(weightNet, { fromRatio: true, digits: 1 }),
+            })}`;
+        }
+        return gross;
     }
     return t('common.na');
+}
+
+/** Escenarios −20 %/−40 % y bloque de margen del backend, si vienen. */
+function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, baseCurrency: string) {
+    if (!dashboard) return null;
+    const grossPctNet = dashboard.gross_exposure_pct_net;
+    const scenarios = Array.isArray(dashboard.scenarios)
+        ? dashboard.scenarios.filter(isRecord)
+        : [];
+    const margin = isRecord(dashboard.margin) ? dashboard.margin : null;
+    const debt = margin && typeof margin.debt === 'number' ? margin.debt : 0;
+    if (typeof grossPctNet !== 'number' || scenarios.length === 0) return null;
+    return (
+        <Card>
+            <CardHeader className="border-b border-gray-700/50 pb-4">
+                <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
+                    {t('risk.netRisk.title')}
+                </CardTitle>
+                <p className="mt-1 text-sm text-gray-400">
+                    {t('risk.netRisk.exposure', {
+                        grossPct: f.formatPercent(grossPctNet, { fromRatio: true, digits: 0 }),
+                    })}
+                    {debt > 0 && typeof dashboard.debt_pct_net === 'number'
+                        ? ` · ${t('risk.netRisk.debt', {
+                            debt: f.formatMoney(debt, baseCurrency),
+                            debtPct: f.formatPercent(dashboard.debt_pct_net, { fromRatio: true, digits: 0 }),
+                        })}`
+                        : ''}
+                </p>
+            </CardHeader>
+            <CardContent className="space-y-2 pt-4 text-sm text-gray-300" data-testid="risk-net-scenarios">
+                {scenarios.map((scenario) => (
+                    <p key={String(scenario.shock_pct)}>
+                        {t('risk.netRisk.scenario', {
+                            shock: f.formatPercent(scenario.shock_pct as number, { fromRatio: true, digits: 0, signDisplay: 'always' }),
+                            netChange: f.formatPercent(scenario.net_change_pct as number, { fromRatio: true, digits: 1, signDisplay: 'always' }),
+                            netAfter: f.formatMoney(scenario.net_after as number, baseCurrency),
+                        })}
+                    </p>
+                ))}
+                {typeof dashboard.wipeout_shock_pct === 'number' ? (
+                    <p className="text-gray-400">
+                        {t('risk.netRisk.wipeout', {
+                            shock: f.formatPercent(dashboard.wipeout_shock_pct, { fromRatio: true, digits: 0 }),
+                        })}
+                    </p>
+                ) : null}
+                {debt > 0 ? (
+                    // Un solo N/D honesto: sin requisito de mantenimiento ni
+                    // tipo del bróker no hay distancia a margin call, buffer
+                    // ni coste anual que calcular sin inventarlos.
+                    <p className="text-gray-500">{t('risk.netRisk.marginUnknown')}</p>
+                ) : null}
+            </CardContent>
+        </Card>
+    );
 }
 
 /** Ticker de la posición, enlazado a su ficha de research si se puede resolver. */
@@ -375,6 +459,8 @@ export default function RiskDashboardView({ initialDashboard, autoRefreshMinutes
                     )}
                 </CardContent>
             </Card>
+
+            {netRiskCard(t, f, dashboard, baseCurrency)}
 
             <RecordDetail
                 title={t('risk.summary.title')}
