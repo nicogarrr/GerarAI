@@ -2,12 +2,18 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PublicMobileNav from '@/components/PublicMobileNav';
 
+const navState = vi.hoisted(() => ({ pathname: '/metodologia' }));
+vi.mock('next/navigation', () => ({
+    usePathname: () => navState.pathname,
+}));
+
 const links = [
     { href: '/metodologia', label: 'Metodología' },
     { href: '/ayuda', label: 'Ayuda' },
 ];
 
 beforeEach(() => {
+    navState.pathname = '/metodologia';
     // jsdom no implementa matchMedia.
     vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
         matches: false, media: query, addEventListener: vi.fn(), removeEventListener: vi.fn(),
@@ -74,6 +80,43 @@ describe('PublicMobileNav', () => {
         const cta = screen.getByRole('link', { name: 'Crear cuenta' });
         expect(cta).toBeInTheDocument();
         fireEvent.click(cta);
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('la X cierra aunque el evento nativo close nunca llegue (regresión: menú no cerraba)', () => {
+        render(<PublicMobileNav links={links} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de páginas' }));
+        const dialog = screen.getByRole('dialog') as HTMLDialogElement;
+        // Navegador que cierra el dialog pero cuyo evento 'close'
+        // encolado se pierde: el cierre debe ser síncrono en React.
+        const closeSpy = vi.spyOn(HTMLDialogElement.prototype, 'close')
+            .mockImplementation(function (this: HTMLDialogElement) { this.open = false; });
+        try {
+            fireEvent.click(screen.getByRole('button', { name: 'Cerrar menú de páginas' }));
+            expect(dialog.open).toBe(false);
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+            expect(screen.getByRole('button', { name: 'Abrir menú de páginas' }))
+                .toHaveAttribute('aria-expanded', 'false');
+        } finally { closeSpy.mockRestore(); }
+    });
+
+    it('un enlace cierra aunque el evento nativo close nunca llegue', () => {
+        render(<PublicMobileNav links={links} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de páginas' }));
+        const closeSpy = vi.spyOn(HTMLDialogElement.prototype, 'close')
+            .mockImplementation(function (this: HTMLDialogElement) { this.open = false; });
+        try {
+            fireEvent.click(screen.getByRole('link', { name: 'Ayuda' }));
+            expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        } finally { closeSpy.mockRestore(); }
+    });
+
+    it('cambiar de ruta cierra el menú abierto', () => {
+        const { rerender } = render(<PublicMobileNav links={links} />);
+        fireEvent.click(screen.getByRole('button', { name: 'Abrir menú de páginas' }));
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        navState.pathname = '/ayuda';
+        rerender(<PublicMobileNav links={links} />);
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
