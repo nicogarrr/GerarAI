@@ -6,10 +6,12 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy import and_, desc, func, select
 from sqlalchemy.orm import Session
 
+from app.core.source_urls import sec_filing_url
 from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.financial_ingestion_service import SOURCE_PRIORITY, _is_bank_like
@@ -121,6 +123,61 @@ def _dedupe_annual_points(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def _assets_comparison_basis(fact: FinancialFact, document: Any, company: Company, today: date) -> str | None:
+    """Only dated, unadjusted SEC US GAAP Assets mapped at this exact close."""
+    if (
+        document is None or document.company_id != company.id or document.source_type != "SEC"
+        or document.retention_tombstoned_at is not None
+        or document.taxonomy != "us-gaap" or document.provider != "SEC"
+        or fact.source_type != "SEC" or not fact.is_reported or fact.is_adjusted
+        or fact.fiscal_quarter != "FY" or not fact.fiscal_year or not fact.period.endswith(":FY")
+        or document.segment not in (None, "", "consolidated")
+        or sec_filing_url(None, fact.accession_number, company.cik) is None
+    ):
+        return None
+    raw_end = fact.period.removesuffix(":FY")
+    try:
+        end = date.fromisoformat(raw_end)
+        linked = urlsplit(document.source_url or "")
+        query = parse_qs(linked.query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        if (
+            linked.scheme != "https" or linked.hostname not in {"www.sec.gov", "sec.gov"}
+            or linked.username is not None or linked.password is not None or linked.port not in {None, 443}
+            or linked.path != "/cgi-bin/browse-edgar" or linked.fragment
+            or query != {"action": ["getcompany"], "ticker": [company.ticker.upper()], "type": ["10-K"]}
+        ):
+            return None
+    except ValueError:
+        return None
+    if raw_end != end.isoformat() or fact.filed is None or not end <= fact.filed <= today:
+        return None
+    observed = document.assets_closes
+    return "sec-us-gaap-assets" if isinstance(observed, dict) and observed.get(raw_end) == "Assets" else None
+
+
+def _assets_comparison_is_unambiguous(
+    contenders: list[tuple[FinancialFact, Any]], winner_id: int, company: Company, cutoff: date,
+) -> bool:
+    if len({(fact.period, fact.unit) for fact, _ in contenders}) > 1:
+        return False
+    if len({fact.value for fact, _ in contenders}) <= 1:
+        return True
+    # Conflicting amounts at the same close are comparable only if the existing
+    # history winner is the unique latest documented restatement.
+    if any(_assets_comparison_basis(fact, doc, company, cutoff) is None for fact, doc in contenders):
+        return False
+    # Use the same accession parser as the provenance gate. A dashed and
+    # compact spelling of one accession are not two independent filings.
+    versions = {
+        (fact.filed, sec_filing_url(None, fact.accession_number, company.cik), fact.value)
+        for fact, _ in contenders if fact.filed is not None
+    }
+    if len({filed for filed, _, _ in versions}) != len(versions) or len({url for _, url, _ in versions}) != len(versions):
+        return False
+    latest = max(filed for filed, _, _ in versions if filed is not None)
+    return any(fact.id == winner_id and fact.filed == latest for fact, _ in contenders)
+
+
 class FinancialTerminalService:
     def build(
         self,
@@ -224,11 +281,20 @@ class FinancialTerminalService:
 
         document_ids = {fact.source_id for fact in facts if fact.source_id}
         if document_ids:
+            comparison_columns = ([
+                Document.company_id,
+                Document.source_type,
+                Document.retention_tombstoned_at,
+                Document.metadata_["provider"].label("provider"),
+                Document.metadata_["xbrl_taxonomy"].label("taxonomy"),
+                Document.metadata_["xbrl_concept_by_metric_period"]["total_assets"].label("assets_closes"),
+            ] if "total_assets" in fact_metrics else [])
             doc_stmt = select(
                 Document.id,
                 Document.title,
                 Document.source_url,
                 Document.metadata_["segment"].label("segment"),
+                *comparison_columns,
             ).where(Document.id.in_(document_ids))
             if fact_donor is not None:
                 doc_stmt = doc_stmt.where(
@@ -260,6 +326,7 @@ class FinancialTerminalService:
         # por segmento, no por proveedor.
         best_fact: dict[tuple[str, str, str, str], tuple[float, ...]] = {}
         last_fact_id: dict[tuple[str, str, str, str], int] = {}
+        asset_close_inputs: dict[int, list[tuple[FinancialFact, Any]]] = defaultdict(list)
         for fact in facts:
             if fact.fiscal_year and fact.fiscal_year < earliest_year:
                 continue
@@ -290,6 +357,13 @@ class FinancialTerminalService:
                     adjusted = True
             document = documents.get(fact.source_id)
             segment = str(document.segment or "consolidated") if document else "consolidated"
+            # Record conflicting closes/units before either existing dedupe can
+            # discard a constituent. Same-close same-unit restatements remain valid.
+            if (
+                metric == "total_assets" and frequency == "annual" and fact.fiscal_year
+                and segment in {"consolidated", "total"} and fact.source_type == "SEC" and fact.is_reported
+            ):
+                asset_close_inputs[fact.fiscal_year].append((fact, document))
             key = (metric, fact.period, segment, frequency)
             rank = (
                 SOURCE_PRIORITY.get(fact.source_type or "", 50),
@@ -304,6 +378,7 @@ class FinancialTerminalService:
                 ]
             best_fact[key] = rank
             last_fact_id[key] = fact.id
+            comparison_basis = _assets_comparison_basis(fact, document, company, today) if metric == "total_assets" else None
             series[metric].append(
                 {
                     "id": fact.id,
@@ -317,6 +392,7 @@ class FinancialTerminalService:
                     "unit": fact.unit,
                     "reported": fact.is_reported,
                     "adjusted": adjusted,
+                    **({"comparison_basis": comparison_basis} if comparison_basis else {}),
                     "source": {
                         "type": fact.source_type,
                         "document_id": fact.source_id,
@@ -330,6 +406,11 @@ class FinancialTerminalService:
                     "definition_version": None,
                 }
             )
+        for row in series.get("total_assets", []):
+            if "comparison_basis" in row and not _assets_comparison_is_unambiguous(
+                asset_close_inputs.get(row["fiscal_year"], []), row["id"], company, today,
+            ):
+                row.pop("comparison_basis", None)
         seen: set[tuple[str, str, str, str]] = set()
         for metric in calculated:
             if metric.fiscal_year and metric.fiscal_year < earliest_year:
