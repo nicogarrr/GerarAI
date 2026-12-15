@@ -1,18 +1,21 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-import { getT } from '@/lib/i18n/server';
+import { getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata } from '@/lib/public/public-pages';
 
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Misma tarjeta social que el resto de públicas: sin esto faltaba
+    // og:url y compartir /developers enseñaba la tarjeta genérica.
+    return publicPageMetadata({
         title: t('settings.developers.metaTitle'),
         description: t('settings.developers.metaDescription'),
-        robots: { index: true, follow: true },
-        alternates: { canonical: '/developers' },
-    };
+        path: '/developers',
+        locale,
+    });
 }
 
 const ENDPOINTS: Array<[string, string]> = [
