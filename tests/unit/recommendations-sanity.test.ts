@@ -10,6 +10,7 @@ import {
   rankingItem,
   recommendationFunnel,
   isExtremeUpside,
+  qualityCompleteness,
   saneRecommendationHorizonSummary,
   studyBlocker,
   valuationDecisionGrade,
@@ -299,5 +300,29 @@ describe('coherencia de modelos y umbral rec-v3 (15-dic)', () => {
     });
     expect(effectiveVerdict(corroborada)).toBe('estudiar');
     expect(recommendationFunnel([corroborada])).toMatchObject({ score: 1, study: 1 });
+  });
+});
+
+describe('calidad de señal frente a completitud', () => {
+  it('separa señal y cobertura también en respuestas antiguas sin los campos', () => {
+    const row = rankingItem(base);
+    // Señal: valoración acotada 32 + analistas 10 + noticias 5 + insider 5
+    // + institucional 5 + DCA 5 = 62/65; completitud: 8 de 10 bloques.
+    expect(qualityCompleteness(row)).toEqual({ quality: 95, completeness: 80 });
+  });
+  it('datos completos pero señal floja no leen como calidad alta', () => {
+    const row = rankingItem({
+      ...base, verdict: 'vigilar', score: 40, upside_pct: 0.02,
+      quality_score: 9999, completeness_score: 100,
+      score_components: { valoracion: 10, tesis: 10, analistas: 0, screener: 10, catalizadores: 10, noticias: 0, insider: 0, institucional: 0, dca: 0, cartera: 0 },
+      confidence_blocks_present: ['fair_value', 'price', 'thesis', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f', 'dca', 'portfolio'],
+    });
+    // quality_score imposible se descarta y se recalcula del desglose.
+    expect(qualityCompleteness(row)).toEqual({ quality: 15, completeness: 100 });
+  });
+  it('los bloqueos del motor viajan a la fila saneados', () => {
+    const row = rankingItem({ ...base, study_blockers: ['not_publishable'], study_blocker_reason: 'borrador' });
+    expect(row.study_blockers).toEqual(['not_publishable']);
+    expect(row.study_blocker_reason).toBe('borrador');
   });
 });
