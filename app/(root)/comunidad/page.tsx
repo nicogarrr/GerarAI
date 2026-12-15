@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
+import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
@@ -182,6 +183,8 @@ export default async function CommunityHubPage() {
       {/* Índice del hub: Inversores, Cartas y Aprender, los hijos de
           Comunidad del lateral (antes solo se llegaba por el menú). */}
       <HubChildren hubHref="/comunidad" compact />
+
+      <CommunityTheses />
 
       <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
