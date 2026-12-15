@@ -196,7 +196,11 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 </div>
             ) : null}
 
-            <SocialSignInButtons providers={oauthProviders} callbackURL={redirectTo} />
+            <SocialSignInButtons
+                providers={oauthProviders}
+                callbackURL={redirectTo}
+                errorCallbackURL={redirectTo === '/inicio' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(redirectTo)}`}
+            />
 
             <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
                 <InputField
