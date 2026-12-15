@@ -22,7 +22,11 @@ describe('Frente C: metodología y legales con índice y resumen', () => {
     expect(html).toContain('Tres capas: evidencia, modelo y tesis');
     expect(html).toContain('id="capas"');
     expect(html).toContain('Ejemplo resuelto: DCF con cifras redondas');
-    expect(html).toContain('17,67 por acción');
+    // Ejemplo DCF: FCF6 = 161 × 1,025 (terminal), no × 1,10 (explícito):
+    // TV 2.201, no 2.362; 16,67/acción, no 17,67.
+    expect(html).toContain('2.201');
+    expect(html).toContain('16,67 por acción');
+    expect(html).not.toContain('17,67 por acción');
     expect(html).toContain('Anexo técnico');
     expect(html).toContain('href="/sign-up"');
   });

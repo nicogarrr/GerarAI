@@ -28,6 +28,7 @@ from app.models.entities import Base
 from app.valuation.engines.standard_dcf import StandardDCFEngine
 from app.valuation.normalized_fcf import (
     CAPEX_LABEL,
+    EXTREME_GROWTH_FADE_THRESHOLD,
     MULTISTAGE_LABEL,
     ProjectionPlan,
     capex_normalization,
@@ -175,6 +176,39 @@ def test_path_dcf_matches_hand_calculation():
     last_fcf = revenue * margin_path[-1]
     pv += last_fcf * 1.03 / 0.06 / 1.09 ** 10
     assert result.value_per_share == pytest.approx(pv / 10.0)
+
+
+def test_freno_reinversion_exceso_sobre_25_se_desvanece_en_etapa1():
+    """Bug 9: 45 % de crecimiento y 50 % de margen FCF ya no van planos.
+
+    El exceso sobre el 25 % se desvanece linealmente dentro de los 5 años
+    (año 5 = 25 %) y la etapa 6–10 sigue hasta el terminal; sin exceso la
+    trayectoria es la histórica, y el freno es continuo en el crecimiento.
+    """
+    plan = ProjectionPlan(growth_fade=True)
+    path = plan.growth_path(0.45, 0.025)
+    assert path[:5] == pytest.approx([0.45, 0.40, 0.35, 0.30, 0.25])
+    assert path[5:] == pytest.approx([0.205, 0.16, 0.115, 0.07, 0.025])
+    # Sin exceso no cambia nada (calibración de crecimiento alto ordinario).
+    assert plan.growth_path(0.25, 0.025)[:5] == [0.25] * 5
+    assert plan.growth_path(0.12, 0.03)[:5] == [0.12] * 5
+    # Continuidad: 25,1 % apenas se mueve frente a 25 %.
+    near = plan.growth_path(0.251, 0.025)
+    assert max(abs(a - b) for a, b in zip(near, plan.growth_path(0.25, 0.025))) < 0.002
+    assert EXTREME_GROWTH_FADE_THRESHOLD == 0.25
+    # El extremo 45 %/50 % vale materialmente menos que plano, sin colapsar:
+    # ingresos 100, WACC 10 %, g 2,5 %, sin deuda, 100 acciones.
+    margin_path = [0.50] * 10
+    braked = run_path_dcf(revenue=100.0, growth_path=path, margin_path=margin_path,
+                          wacc=0.10, terminal_growth=0.025, net_debt=0.0,
+                          shares_outstanding=100.0)
+    flat_path = [0.45] * 5 + [0.45 - (0.45 - 0.025) * k / 5 for k in range(1, 6)]
+    flat = run_path_dcf(revenue=100.0, growth_path=flat_path, margin_path=margin_path,
+                        wacc=0.10, terminal_growth=0.025, net_debt=0.0,
+                        shares_outstanding=100.0)
+    assert braked.enterprise_value == pytest.approx(3295.43, abs=0.01)
+    assert flat.enterprise_value == pytest.approx(6083.70, abs=0.01)
+    assert braked.enterprise_value < 0.6 * flat.enterprise_value
 
 
 def test_amzn_like_gets_labeled_fair_value_instead_of_crushed_margin(db):

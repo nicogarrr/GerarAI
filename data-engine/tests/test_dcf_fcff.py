@@ -48,6 +48,27 @@ def test_caso_base_valores_conocidos():
     assert result.value_per_share == pytest.approx(24.5)
 
 
+def test_ejemplo_metodologia_terminal_crece_al_g_no_al_explicito():
+    """Ejemplo resuelto de /metodologia (bug 2): FCF inicial 100, +10 % 5
+    años, WACC 10 %, g terminal 2,5 %, deuda neta 200, 100 acciones.
+
+    El texto decía FCF6 = 177 (161 × 1,10, el crecimiento explícito) y
+    17,67/acción; el código siempre hizo FCF6 = 161,051 × 1,025 = 165,08,
+    TV = 2.201,03 y 16,67/acción. Este test fija código y ejemplo juntos.
+    """
+    result = run_dcf(_inputs(
+        revenue=1000.0, revenue_growth=0.10, fcf_margin=0.10, wacc=0.10,
+        terminal_growth=0.025, net_debt=200.0, shares_outstanding=100.0,
+        years=5,
+    ))
+    assert result.forecast[-1]["fcf"] == pytest.approx(161.051)
+    assert result.trace["terminal_fcf"] == pytest.approx(165.077275)
+    assert result.trace["terminal_value"] == pytest.approx(2201.03, abs=0.01)
+    assert result.trace["pv_terminal_value"] == pytest.approx(1366.67, abs=0.01)
+    assert result.trace["pv_explicit_fcf"] == pytest.approx(500.0)
+    assert result.value_per_share == pytest.approx(16.6667, abs=0.0001)
+
+
 def test_longitud_forecast_igual_a_years_y_trazable():
     result = run_dcf(_inputs(years=7))
     assert len(result.forecast) == 7
