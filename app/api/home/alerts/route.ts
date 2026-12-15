@@ -1,6 +1,6 @@
 import { withAuthErrors } from '@/lib/auth/route-auth';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
+import { getAlertBacklogSummary, getRecentTriggeredAlerts, getUserAlerts } from '@/lib/actions/alerts.actions';
 import { getTelegramStatus, getTelegramSubscriptions } from '@/lib/actions/telegram.actions';
 import { getEmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import { getPushStatus } from '@/lib/actions/push.actions';
@@ -38,7 +38,12 @@ async function getHandler() {
             getTelegramSubscriptions().catch(() => null),
             getEmailAlertStatus().catch(() => null),
             getPushStatus().catch(() => null),
-        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus]) => {
+            // Conteos de la bandeja (misma proyección deduplicada): la
+            // muestra de 3 disparadas no puede leerse como «sin avisos»
+            // con miles de hechos abiertos. Si cae, null y la tarjeta
+            // conserva su texto de alcance de muestra.
+            getAlertBacklogSummary().catch(() => null),
+        ]).then(([rules, triggered, telegramStatus, telegramSubs, emailStatus, pushStatus, backlogSummary]) => {
             const summary = summarizeAlertChannels(
                 telegramStatus,
                 { telegramSubs, emailStatus, pushStatus },
@@ -56,9 +61,13 @@ async function getHandler() {
                 total: rules.length,
                 triggered,
                 channels,
+                backlog: backlogSummary ? {
+                    openFacts: backlogSummary.openFacts,
+                    actionRequired: backlogSummary.actionRequired,
+                } : null,
             };
         }),
-        { rules: [], total: 0, triggered: [], channels: null },
+        { rules: [], total: 0, triggered: [], channels: null, backlog: null },
         timer,
     );
 }
