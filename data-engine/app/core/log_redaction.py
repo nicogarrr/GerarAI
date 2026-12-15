@@ -32,6 +32,11 @@ _BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}")
 # conservando metodo, ruta, estado e IP para que el log siga siendo util.
 _FEED_TOKEN_RE = re.compile(r"(?i)(/api/calendar/feed/)gfc_[A-Za-z0-9_-]+(\.ics)?")
 _GFC_RE = re.compile(r"\bgfc_[A-Za-z0-9_-]{16,}")
+# Tokens propios con prefijo: clave API publica, enlace de tesis compartida
+# y lista compartida. Van en cabecera o en el path y no casaban ningun
+# patron de proveedor: acababan en claro en docker logs.
+_OWN_TOKEN_RE = re.compile(
+    r"\b(?:gerar_live_|gts_|gls_)[A-Za-z0-9_-]{8,}")
 
 # Telegram embeds bot credentials in URL path segments, including /file/bot.
 # Match the credential shape on any configured API host, not just api.telegram.org.
@@ -149,6 +154,7 @@ def redact(text: str) -> str:
     text = redact_telegram_tokens(text)
     text = _FEED_TOKEN_RE.sub(lambda m: m.group(1) + REDACTED + (m.group(2) or ""), text)
     text = _GFC_RE.sub(REDACTED, text)
+    text = _OWN_TOKEN_RE.sub(REDACTED, text)
     text = _QUERY_RE.sub(_mask, text)
     text = mask_userinfo(text, keep_user=False, redacted=REDACTED)
     text = _BEARER_RE.sub(lambda m: m.group(1) + " " + REDACTED, text)
