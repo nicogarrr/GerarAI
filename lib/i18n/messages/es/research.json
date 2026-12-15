@@ -90,7 +90,18 @@
     "hubQuietHint": "Los foros viven en la ficha de cada empresa. Busca una empresa arriba o abre una de tus seguidas y escribe el primer comentario: tu tesis, una fuente o una pregunta. Cuando haya debate, aquí verás primero los foros con actividad.",
     "hubQuietFollowedTitle": "Foros de tus seguidas",
     "hubQuietOwnedTitle": "Foros de empresas que ya tienes en cartera",
-    "hubQuietSteps": "Para empezar: elige una empresa de abajo, entra en su foro y escribe tu primera pregunta o tu tesis. No necesitas saber de bolsa para preguntar."
+    "hubQuietSteps": "Para empezar: elige una empresa de abajo, entra en su foro y escribe tu primera pregunta o tu tesis. No necesitas saber de bolsa para preguntar.",
+    "starterTitle": "Empieza con una plantilla (edítala, es tu borrador)",
+    "starterThesisLabel": "Mi tesis",
+    "starterThesis": "Mi tesis sobre {ticker} es … porque … ¿Qué dato la invalidaría?",
+    "starterRiskLabel": "El riesgo que vigilo",
+    "starterRisk": "El riesgo que más vigilo en {ticker} es … ¿Cómo lo estáis siguiendo?",
+    "starterValuationLabel": "¿Cara o barata?",
+    "starterValuation": "¿Veis {ticker} cara o barata? Yo miro … y me falta …",
+    "hubQuietReadingTitle": "Mientras tanto, lectura real de GerarAI",
+    "hubQuietReadingLetters": "Cartas de inversores",
+    "hubQuietReadingConcepts": "Aprender conceptos",
+    "hubQuietReadingInvestors": "Inversores referentes"
   },
   "community": {
     "me": "Tu reputación",
@@ -156,7 +167,11 @@
     "notificationLike": "@{actor} ha dado me gusta a «{title}»",
     "notificationFork": "@{actor} ha creado una copia de «{title}»",
     "notificationsChannels": "Además de esta bandeja, el aviso por correo o push solo sale si activas «Comentarios, me gusta y copias» en tus avisos.",
-    "shareConfirm": "Confirmo la visibilidad y el precio elegidos: pública se puede leer y adoptar en Comunidad; de pago solo se ve el resumen y el precio, aún sin cobrar nada."
+    "shareConfirm": "Confirmo la visibilidad y el precio elegidos: pública se puede leer y adoptar en Comunidad; de pago solo se ve el resumen y el precio, aún sin cobrar nada.",
+    "emptyHint": "La primera tesis puede ser la tuya: sube un documento que ya tengas o busca una empresa, genera su tesis en su ficha y compártela aquí solo si quieres (nace privada).",
+    "emptyFindCompany": "Buscar una empresa",
+    "debateTicker": "Debatir {ticker} en su foro",
+    "viewAuthorProfile": "Ver el perfil de @{author} y seguirle"
   },
   "labels": {
     "final": "generada · pendiente de aprobación",
