@@ -576,3 +576,33 @@ def test_probe_embeddings_only_requires_enabled_lanes(monkeypatch):
     legacy = dict(base, rag_embedding_backend="sentence-transformers")
     assert main_module._probe_embeddings(SimpleNamespace(**legacy)) == "ok"
     assert seen[-1] == []
+
+
+def test_database_probe_uses_dedicated_health_engine(monkeypatch):
+    """La sonda de BD no compite por el pool de peticiones.
+
+    Regresion 2026-12-15: con el pool saturado, el checkout de la sonda
+    esperaba el pool_timeout (5 s), vencia el deadline de 1 s y readiness
+    devolvia 503 con Postgres sano. La sonda debe ir al engine dedicado
+    de salud (health_engine), cuya presion se reporta aparte en _probe_pool.
+    """
+    from contextlib import contextmanager
+
+    from app.core import database as database_module
+
+    statements = []
+
+    class _Conn:
+        dialect = SimpleNamespace(name="sqlite")
+
+        def execute(self, statement):
+            statements.append(str(statement))
+
+    class _Engine:
+        @contextmanager
+        def connect(self):
+            yield _Conn()
+
+    monkeypatch.setattr(database_module, "health_engine", lambda: _Engine())
+    assert main_module._probe_database(SimpleNamespace()) == "ok"
+    assert statements == ["SELECT 1"]

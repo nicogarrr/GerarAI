@@ -144,6 +144,35 @@ def load_config_for_tenant(
     return config_from_row(row, settings) if row is not None else None
 
 
+def _load_config_and_release(db: Session, tenant_id: int) -> TenantLLMConfig | None:
+    """Lee la config del tenant y devuelve la conexion al pool al instante.
+
+    Sin el rollback, la conexion sacada por ``read_tenant_row`` quedaba
+    retenida (idle in transaction) durante TODO el request: esta dependencia
+    corre en cada peticion privada, asi que bajo fan-out SSR el pool (30)
+    se llenaba de conexiones ociosas mientras los endpoints esperaban
+    red/CPU, y readiness competia por el mismo pool hasta dar 503 con la
+    BD sana (medido en produccion 2026-12-15: retenciones de 52-182 s
+    atribuidas a read_tenant_row, 15 idle-in-transaction en Postgres).
+    Es el mismo patron que get_db ya aplica tras su preflight: la sesion
+    conserva ``info`` y el endpoint vuelve a sacar conexion solo si de
+    verdad usa la BD. La config ya viene copiada a un dataclass, asi que
+    expirar la fila con el rollback no pierde nada.
+    """
+    try:
+        return load_config_for_tenant(db, tenant_id)
+    finally:
+        rollback = getattr(db, "rollback", None)
+        if callable(rollback):
+            try:
+                rollback()
+            except Exception:  # noqa: BLE001 — soltar nunca tumba el request
+                logger.warning(
+                    "tenant LLM binding could not release DB connection",
+                    exc_info=True,
+                )
+
+
 async def bind_tenant_llm_settings(
     db: Session = Depends(get_db),
 ) -> AsyncIterator[None]:
@@ -156,8 +185,10 @@ async def bind_tenant_llm_settings(
         # This dependency runs on every private request, including market reads.
         # Blocking ORM I/O here stalls the shared event loop under SSR fan-out.
         # Only the read moves to a worker; ContextVar tokens stay in this task.
+        # The worker also releases the pooled connection before yielding, so
+        # the request does not hold it while the endpoint waits on I/O.
         config = (
-            await run_in_threadpool(load_config_for_tenant, db, tenant_id)
+            await run_in_threadpool(_load_config_and_release, db, tenant_id)
             if tenant_id is not None
             else None
         )

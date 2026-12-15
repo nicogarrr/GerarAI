@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.core.database import SessionLocal, schema_migration_issues
+from app.core.database import schema_migration_issues
 from app.services.connectors.alpha_vantage import get_alpha_vantage_client
 from app.services.data_source_health import get_data_source_registry
 
@@ -204,10 +204,17 @@ def _scheduler_status(freshness: dict | None = None) -> dict:
 
 
 def _probe_database() -> str:
-    """SELECT 1 fuera del event loop; devuelve 'ok' o 'error:<Clase>'."""
+    """SELECT 1 fuera del event loop; devuelve 'ok' o 'error:<Clase>'.
+
+    Engine dedicado de salud: sacar la conexion del pool de peticiones
+    hacia que un pool saturado convirtiera esta sonda en un timeout de
+    checkout (5 s) con la BD sana; ver health_engine() en database.py.
+    """
     try:
-        with SessionLocal() as db:
-            db.execute(text("SELECT 1"))
+        from app.core.database import health_engine
+
+        with health_engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
         return "ok"
     except Exception as exc:  # noqa: BLE001 — surface dependency status
         return f"error:{type(exc).__name__}"

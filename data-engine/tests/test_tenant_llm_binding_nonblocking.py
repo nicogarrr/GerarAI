@@ -154,3 +154,57 @@ def test_binding_without_tenant_clears_inherited_config_without_read(monkeypatch
 
     with tenant_llm_config_scope(outer):
         asyncio.run(run())
+
+
+def test_binding_releases_pooled_connection_before_yield(tmp_path):
+    """La conexion del bind no se retiene durante todo el request.
+
+    Regresion 2026-12-15: read_tenant_row sacaba conexion en cada peticion
+    privada y nadie la soltaba hasta el fin del request (52-182 s idle in
+    transaction en produccion); el pool se llenaba de conexiones ociosas
+    y readiness daba 503 con la BD sana. Con pool de 1 y sin overflow, si
+    el bind retuviera, checkedout seria 1 durante el yield.
+    """
+    from sqlalchemy.pool import QueuePool
+
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'release.db'}",
+        connect_args={"check_same_thread": False},
+        poolclass=QueuePool,
+        pool_size=1,
+        max_overflow=0,
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        db.add(Tenant(id=1, external_id="synthetic-1", name="synthetic"))
+        db.flush()
+        db.add(
+            TenantLLMSettings(
+                tenant_id=1, provider="openai", model="model-1", enabled=False
+            )
+        )
+        db.commit()
+    assert engine.pool.checkedout() == 0
+
+    async def run():
+        with Session(engine) as db:
+            db.info["tenant_id"] = 1
+            gen = service.bind_tenant_llm_settings(db)
+            try:
+                await anext(gen)
+                config = current_tenant_llm_config()
+                assert config is not None and config.model == "model-1"
+                assert engine.pool.checkedout() == 0, (
+                    "el bind retiene la conexion del pool durante el request"
+                )
+                # La sesion sigue usable: vuelve a sacar conexion al usarla.
+                assert db.scalar(
+                    TenantLLMSettings.__table__.select()
+                ) is not None
+            finally:
+                await gen.aclose()
+
+    try:
+        asyncio.run(run())
+    finally:
+        engine.dispose()
