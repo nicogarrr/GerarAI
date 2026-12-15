@@ -4,9 +4,15 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPrivateViewScope, purgeRetiredViewCaches, watchPrivateViewLogout, type PrivateViewScope } from '@/lib/auth/private-view-cache';
 
 const CacheContext = createContext<PrivateViewScope | null>(null);
+const CacheUserContext = createContext<string | null>(null);
 
 export function usePrivateViewCache(): PrivateViewScope | null {
     return useContext(CacheContext);
+}
+
+/** Usuario dueño del alcance: las lecturas/escrituras lo exigen como guarda. */
+export function usePrivateViewUserId(): string | null {
+    return useContext(CacheUserContext);
 }
 
 // The layout keys this by authenticated user. Neither a new account nor a new
@@ -33,5 +39,9 @@ export function PrivateViewCacheScope({ userId, children }: { userId: string; ch
         };
     }, [scope]);
     if (revoked) return null;
-    return <CacheContext.Provider value={scope}>{children}</CacheContext.Provider>;
+    return (
+        <CacheContext.Provider value={scope}>
+            <CacheUserContext.Provider value={userId}>{children}</CacheUserContext.Provider>
+        </CacheContext.Provider>
+    );
 }
