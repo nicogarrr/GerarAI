@@ -42,7 +42,7 @@ export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacro
                 // consulta se declaran una vez tras la (i) del grupo, no
                 // como dos fechas más mezcladas en cada fila. La fila
                 // conserva solo la fecha del dato (la que decide).
-                const datasetUpdated = [...new Set(items.map((item) => item.datasetUpdated).filter((date): date is string => Boolean(date))];
+                const datasetUpdated = [...new Set(items.map((item) => item.datasetUpdated).filter((date): date is string => Boolean(date)))];
                 const fetchedAt = [...new Set(items.map((item) => item.fetchedAt).filter((date): date is string => Boolean(date)))];
                 return (
                 <div key={provider} className="mt-2 text-sm text-gray-300">
