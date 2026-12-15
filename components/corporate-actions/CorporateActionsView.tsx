@@ -10,7 +10,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { lazyToast as toast } from '@/lib/lazy-toast';
-import { dedupeCorporateActions, isHistoricalCorporateAction } from '@/lib/research/corporate-actions-list';
+import { countPendingCorporateActions, dedupeCorporateActions, isHistoricalCorporateAction, sortCorporateActions } from '@/lib/research/corporate-actions-list';
 
 interface CorporateActionsViewProps {
     initialActions: DataRecord[];
@@ -79,12 +79,8 @@ function isInPortfolio(record: DataRecord): boolean {
     return record.no_position !== true;
 }
 
-/** Fecha de efecto descendente; sin fecha válida, al final. */
-function byEffectiveDateDesc(a: DataRecord, b: DataRecord): number {
-    const da = typeof a.effective_date === 'string' ? a.effective_date : '';
-    const db = typeof b.effective_date === 'string' ? b.effective_date : '';
-    return db.localeCompare(da);
-}
+/** Lo próximo primero y lo pasado después (sortCorporateActions). */
+const today = () => new Date().toISOString().slice(0, 10);
 
 export default function CorporateActionsView({ initialActions, emptyMessage, ticker }: CorporateActionsViewProps) {
     const ti = useT();
@@ -117,7 +113,12 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
         && (showHistorical || !isHistoricalCorporateAction(record));
     // Orden por fecha también en cliente: los dividendos declarados
     // llegaban al final de la lista sin importar su fecha ex.
-    const visibleActions = actions.filter(matchesScope).sort(byEffectiveDateDesc);
+    const visibleActions = sortCorporateActions(actions.filter(matchesScope), today());
+    // Universo del desglose: con ?ticker= solo esa empresa. Antes el
+    // total era toda la lista y «ocultos por filtro» contaba empresas
+    // ajenas que ni se habían pedido (anunciaba más de lo que enseñaba).
+    const universe = actions.filter(matchesTicker);
+    const pendingCount = countPendingCorporateActions(universe);
     // Conteos que cuadran sobre el universo deduplicado:
     // visibles + ocultos fuera de cartera + históricos ocultos = total.
     // Un histórico de una empresa ajena cuenta como ajeno (es el primer
@@ -127,7 +128,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
     const hiddenHistorical = showHistorical
         ? 0
         : inScope.filter(isHistoricalCorporateAction).length;
-    const hiddenForeign = actions.length - visibleActions.length - hiddenHistorical;
+    const hiddenForeign = universe.length - visibleActions.length - hiddenHistorical;
 
     const handleApply = async (record: DataRecord, replace: ReplaceRecord) => {
         const actionId = recordActionId(record);
@@ -174,7 +175,12 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                 />
                 {ti('corporateActions.filter.showHistorical')}
             </label>
-            <span className="text-gray-500">{ti('corporateActions.filter.breakdown', { visible: visibleActions.length, foreign: hiddenForeign, historical: hiddenHistorical, total: actions.length })}</span>
+            <span className="font-medium text-gray-200">
+                {pendingCount > 0
+                    ? ti(pendingCount === 1 ? 'corporateActions.summary.pendingOne' : 'corporateActions.summary.pending', { n: pendingCount })
+                    : ti('corporateActions.summary.none')}
+            </span>
+            <span className="text-gray-500">{ti('corporateActions.filter.breakdown', { visible: visibleActions.length, foreign: hiddenForeign, historical: hiddenHistorical, total: universe.length })}</span>
         </div>
         <RecordList
             // Remontar al cambiar el alcance: RecordList siembra su estado
@@ -188,7 +194,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
             fetchRecords={async () => {
                 const fresh = dedupeCorporateActions(await getCorporateActions() as DataRecord[]);
                 setActions(fresh);
-                return fresh.filter(matchesScope).sort(byEffectiveDateDesc);
+                return sortCorporateActions(fresh.filter(matchesScope), today());
             }}
             // Columnas que sí sirve GET /api/corporate-actions
             // (corporate_actions._payload). `status` no está en ese payload:
@@ -253,7 +259,7 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                                 recordActionId(row) === actionId ? { ...row, ...patch } : row
                             )));
                         })}
-                        className="gap-1.5 border-teal-800 text-teal-300 hover:bg-teal-900/20 hover:text-teal-200"
+                        className="min-h-11 gap-1.5 border-teal-800 px-3 text-teal-300 hover:bg-teal-900/20 hover:text-teal-200"
                     >
                         {applyingId === actionId ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
