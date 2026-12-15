@@ -157,7 +157,7 @@ def _validate_thesis_link(db: Session, company: Company,
 
 def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
           *, reported: bool = False, replies: int = 0, helpful: int = 0,
-          voted: bool = False, author_points: int = 0,
+          voted: bool = False, author_points: int = 0, followed: bool = False,
           thesis_version: int | None = None) -> dict:
     mine = (row.tenant_id, row.user_id) == actor
     return {
@@ -172,6 +172,7 @@ def _item(row: CompanyPost, actor: tuple[int, str], parent: CompanyPost | None,
         "reply_to": _preview(parent) if parent else None,
         "helpful": helpful,
         "voted": voted,
+        "followed": followed and not mine,
         "author_points": author_points,
         "author_level": _level(author_points),
         "thesis_version": thesis_version,
@@ -213,6 +214,7 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
     ).group_by(CompanyPost.reply_to_id).execution_options(include_all_tenants=True)).all()) if ids else {}
     helpful, voted, points = _vote_context(db, actor, page)
     thesis_versions = _thesis_versions(db, page)
+    followed_pairs = community._followed_pairs(db, actor[0], actor[1])
     return {
         "ticker": company.ticker,
         "parent": _preview(parent) if parent else None,
@@ -221,6 +223,7 @@ def feed(db: Session, ticker: str, before: int | None = None, reply_to: int | No
                         replies=counts.get(row.id, 0),
                         helpful=helpful.get(row.id, 0), voted=row.id in voted,
                         author_points=points.get((row.tenant_id, row.user_id), 0),
+                        followed=(row.tenant_id, row.user_id) in followed_pairs,
                         thesis_version=thesis_versions.get(row.thesis_version_id))
                   for row in page],
         "next_before": page[-1].id if len(rows) > PAGE_SIZE else None,
@@ -361,6 +364,32 @@ def vote_helpful(db: Session, ticker: str, post_id: int) -> dict:
     ).execution_options(include_all_tenants=True)) or 0
     db.commit()
     return {"helpful": helpful, "voted": voted}
+
+
+
+def follow_post_author(db: Session, ticker: str, post_id: int) -> dict:
+    """Seguir al autor de un comentario del foro, anclado al comentario:
+    el alias guardado puede reasignarse y no identifica el perfil actual,
+    pero la fila trae (tenant, user) y el follow se guarda contra eso,
+    igual que en los comentarios de tesis. Solo sobre comentarios
+    visibles de esta empresa; lo oculto o de otra cotizada es un 404."""
+    company = _company(db, ticker)
+    row = _visible(db, company.id, post_id)
+    return community.follow_author_identity(
+        db, row.tenant_id, row.user_id, row.author_username)
+
+
+def unfollow_post_author(db: Session, ticker: str, post_id: int) -> dict:
+    """Dejar de seguir al autor. Idempotente y sin oráculo: siempre 200,
+    exista o no el comentario, para que el follow nunca quede atascado."""
+    company = _company(db, ticker)
+    row = db.scalar(select(CompanyPost).where(
+        CompanyPost.id == post_id, CompanyPost.company_id == company.id,
+    ).execution_options(include_all_tenants=True))
+    if row is None:
+        community._identity(db)
+        return {"followed": False}
+    return community.unfollow_author_identity(db, row.tenant_id, row.user_id)
 
 
 def _reputation_hub(db: Session, actor: tuple[int, str]) -> dict:
