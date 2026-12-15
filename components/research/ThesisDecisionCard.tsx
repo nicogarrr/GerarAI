@@ -91,15 +91,23 @@ export function ThesisDecisionCard({
     value != null && Number.isFinite(value) && value > 0 && isValidCurrencyCode(unit) ? fmt.formatMoney(value, unit) : fmt.na
   );
   const verifiedBasis = (basis: unknown) => basis === 'ordinary_share' || basis === 'adr';
-  // Canónico publicable pero antiguo no compite como valor actual: se
-  // cae al esperado de la tesis con su fecha (misma puerta stale que
-  // safetyMargin en el resto de la ficha).
-  const canonical = canonicalFairValue?.publishable && !canonicalFairValue.stale && typeof canonicalFairValue.value === 'number'
-    && Number.isFinite(canonicalFairValue.value) && canonicalFairValue.value > 0 ? canonicalFairValue : null;
+  // Una sola cifra canónica: si la lectura canónica existe, manda ella
+  // (publicable, orientativa o antigua, etiquetada con método y fecha);
+  // el esperado guardado en la tesis no compite como cifra rival cuando
+  // el canónico es orientativo/caducado o no hay valor (mismo estado
+  // honesto que Inicio/cartera/watchlist/screener). Solo sin lectura
+  // canónica (no se pidió o falló la carga) se cae al esperado de la
+  // tesis con su fecha, rotulado como de la tesis.
+  const canonicalReading = canonicalFairValue ?? null;
+  const canonical = canonicalReading && typeof canonicalReading.value === 'number'
+    && Number.isFinite(canonicalReading.value) && canonicalReading.value > 0 ? canonicalReading : null;
   const snapshot = thesis.decision_valuation;
-  const expectedCurrency = canonical ? canonical.currency : snapshot?.currency;
-  const expectedBasis = canonical ? canonical.share_basis : snapshot?.share_basis;
-  const expectedNumber = verifiedBasis(expectedBasis) ? (canonical ? canonical.value : snapshot?.expected_value) : null;
+  const expectedCurrency = canonical ? canonical.currency : canonicalReading ? canonicalReading.currency : snapshot?.currency;
+  const expectedBasis = canonical ? canonical.share_basis : canonicalReading ? canonicalReading.share_basis : snapshot?.share_basis;
+  const expectedNumber = canonical
+    ? (verifiedBasis(expectedBasis) ? canonical.value : null)
+    : canonicalReading ? null
+    : verifiedBasis(expectedBasis) ? snapshot?.expected_value : null;
   const expected = money(expectedNumber, expectedCurrency);
   const canonicalNote = canonical ? [
     // Procedencia como en el resto de la ficha (A14 N-2/A15): INFERIDO.
@@ -107,7 +115,13 @@ export function ThesisDecisionCard({
     canonical.label ? fairValueLabelText(canonical.label, locale) : null,
     canonical.as_of ? fmt.formatMarketDate(canonical.as_of) : t('researchShared.canonicalFairValue.noDate'),
     canonical.stale ? t('researchShared.canonicalFairValue.statusStale') : null,
-  ].filter(Boolean).join(' · ') : null;
+    !canonical.publishable ? t('researchShared.canonicalFairValue.statusIndicative') : null,
+  ].filter(Boolean).join(' · ')
+    : canonicalReading ? [
+      t('researchShared.canonicalFairValue.provNoData'),
+      canonicalReading.reason ?? (canonicalReading.label ? fairValueLabelText(canonicalReading.label, locale) : null),
+    ].filter(Boolean).join(' · ')
+    : null;
 
   const generated = thesis.created_at ? fmt.formatMarketDate(thesis.created_at) : null;
   const sameUnit = (left?: string | null, right?: string | null) => {
@@ -124,12 +138,15 @@ export function ThesisDecisionCard({
       && typeof value === 'number' && Number.isFinite(value) && value > 0
       ? marginOfSafetyDisplay((value - price) / value, value, locale) : fmt.na
   );
-  const thesisMargin = snapshotDate && verifiedBasis(snapshot?.share_basis) && sameUnit(snapshot?.currency, snapshot?.price_currency)
+  // Con lectura canónica, el margen histórico de la tesis no compite:
+  // o sale del canónico publicable vigente contra el precio vivo, o N/D.
+  const thesisMargin = !canonicalReading && snapshotDate && verifiedBasis(snapshot?.share_basis) && sameUnit(snapshot?.currency, snapshot?.price_currency)
     ? marginAgainst(snapshot?.expected_value, snapshot?.price) : fmt.na;
   // Live quotes reach this card only from the validated listing. A missing
   // basis, a currency mismatch or an unmatched quote must never inherit a
   // thesis margin. Historical and canonical pairs are kept separate.
-  const liveMargin = live && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
+  const liveMargin = live && (!canonical || (canonical.publishable && !canonical.stale))
+    && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
     ? marginAgainst(expectedNumber, live.price) : fmt.na;
   // Una sola verdad de precio: sin cotización viva, el precio fechado de la
   // tesis es el precio que hay; pintarlo N/D habiendo precio (solo porque el
@@ -195,7 +212,7 @@ export function ThesisDecisionCard({
           primer viewport; en fila la tarjeta entera cabe junto al precio. */}
       <dl className={`mt-3 grid gap-2.5 text-sm sm:[grid-template-columns:repeat(auto-fit,minmax(8rem,1fr))] ${compact ? 'grid-cols-3 gap-2' : ''}`}>
         <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
-          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonical ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
+          <dt className={`font-medium uppercase text-gray-500 ${compact ? 'text-[11px] leading-tight tracking-normal' : 'text-xs tracking-wider'}`}>{canonicalReading ? t('research.thesisDecision.canonicalExpected') : t('research.thesisDecision.expected')}</dt>
           <dd className={`mt-1 font-semibold tracking-tight tabular-nums text-gray-100 ${compact ? 'text-[15px] leading-tight [overflow-wrap:anywhere] sm:text-base' : 'text-base'}`}>{expected}</dd>
         </div>
         <div className={`rounded-lg border border-gray-700/50 bg-surface-2/50 ${compact ? 'min-w-0 px-2.5 py-2' : 'px-3 py-2.5'}`}>
