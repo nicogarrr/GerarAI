@@ -131,13 +131,18 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
             )
         ).all()
     )
-    pending = [
-        (ticker, info)
-        for ticker, info in sorted(followed.items())
-        if int(info["company"].id) not in existing
-    ]
+    seen_companies: set[int] = set()
+    pending = []
+    for ticker, info in sorted(followed.items()):
+        company_id = int(info["company"].id)
+        # La misma empresa bajo dos tickers es una foto diaria, no dos.
+        if company_id in existing or company_id in seen_companies:
+            continue
+        seen_companies.add(company_id)
+        pending.append((ticker, info))
     # Materializar antes de los commits por empresa (expiran los objetos).
     plan: list[tuple[int, str, str, Any, str | None]] = []
+    recommendations: dict[str, Any] = {}
     if pending:
         recommendations = recommend_for_companies(
             db, [info["company"] for _ticker, info in pending]
@@ -147,7 +152,13 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
             if rec is not None:
                 plan.append((int(info["company"].id), ticker, str(info["origin"]), rec, info["company"].currency))
     created = 0
-    errors: list[dict[str, Any]] = []
+    # Sin recomendación devuelta no es «saltada por existente»: es un
+    # hueco del lote y los conteos deben sumar el universo.
+    errors: list[dict[str, Any]] = [
+        {"company_id": int(info["company"].id), "ticker": ticker, "error": "sin_recomendacion"}
+        for ticker, info in pending
+        if recommendations.get(ticker) is None
+    ] if pending else []
     for company_id, ticker, origin, rec, currency in plan:
         fair = rec.fair_value or {}
         try:
@@ -174,12 +185,14 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
                         fair_value_currency=_text(fair.get("currency"), 10),
                         fair_value_source=_text(fair.get("source"), 80),
                         fair_value_as_of=_text(fair.get("as_of"), 40),
+                        # Solo booleanos reales: bool("false") es True y
+                        # convertiría un no-publicable en publicable.
                         fair_value_stale=(
-                            bool(fair["stale"]) if fair.get("stale") is not None else None
+                            fair["stale"] if isinstance(fair.get("stale"), bool) else None
                         ),
                         fair_value_publishable=(
-                            bool(fair["publishable"])
-                            if fair.get("publishable") is not None
+                            fair["publishable"]
+                            if isinstance(fair.get("publishable"), bool)
                             else None
                         ),
                         price_at_snapshot=_dec(rec.price),
@@ -211,7 +224,7 @@ def record_daily_snapshots(db: Session, *, today: date | None = None) -> dict[st
         "today": today.isoformat(),
         "universe": len(followed),
         "created": created,
-        "skipped_existing": len(followed) - len(pending),
+        "skipped_existing": max(0, len(followed) - len(pending)),
         "errors": errors[:20],
         "errors_count": len(errors),
     }
@@ -230,11 +243,26 @@ def score_snapshot(
     today: date,
 ) -> dict[str, Any]:
     """Puntúa una foto. Función pura: nada posterior al horizonte entra."""
+    # Extremos fuera: inf/NaN no son cierres (inf > 0 pasaba) ni un
+    # precio congelado válido para la guarda de unidades.
+    def _pos(value: float | None) -> bool:
+        return value is not None and math.isfinite(value) and value > 0
+
+    if price_at_snapshot is not None and not _pos(price_at_snapshot):
+        price_at_snapshot = None
     prices = sorted(
-        (p for p in prices if p.close and p.close > 0 and p.day <= today),
+        (
+            PriceRow(day=p.day, close=p.close, adj_close=p.adj_close if _pos(p.adj_close) else None)
+            for p in prices
+            if _pos(p.close) and p.day <= today
+        ),
         key=lambda p: p.day,
     )
-    benchmark = {p.day: p for p in benchmark_prices if p.close > 0 and p.day <= today}
+    benchmark = {
+        p.day: PriceRow(day=p.day, close=p.close, adj_close=p.adj_close if _pos(p.adj_close) else None)
+        for p in benchmark_prices
+        if _pos(p.close) and p.day <= today
+    }
     horizons = _initial_horizons(snapshot_day)
     for h in horizons:
         h["quote_currency"] = quote_currency
@@ -426,7 +454,8 @@ def score_snapshots(db: Session, *, today: date | None = None) -> dict[str, Any]
     return {
         "status": "partial" if errors else "ok",
         "today": today.isoformat(),
-        "snapshots": len(rows),
+        # Fotos únicas empresa/día: un duplicado no infla el conteo.
+        "snapshots": len(seen_snapshots),
         "open": len(open_rows),
         "updated": updated,
         "unchanged": unchanged,
@@ -469,19 +498,41 @@ def _wilson_ci95(successes: int, n: int) -> list[float] | None:
     return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
 
 
+def _finite(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    out = float(value)
+    return out if math.isfinite(out) else None
+
+
 def _summary(samples: list[dict[str, Any]]) -> dict[str, Any]:
-    realized = [s["realized_return"] for s in samples if s.get("realized_return") is not None]
-    excess = [s["excess_return"] for s in samples if s.get("excess_return") is not None]
+    # Retorno de una posición larga: finito y >= -100 %. Un inf/NaN o un
+    # -250 % guardados no son un resultado extremo, son dato roto y no
+    # entran en mediana ni tasas (samples sigue siendo el denominador
+    # de observaciones vencidas que declara la fila).
+    realized = [
+        v for s in samples
+        if (v := _finite(s.get("realized_return"))) is not None and v >= -1
+    ]
+    excess = [v for s in samples if (v := _finite(s.get("excess_return"))) is not None]
     # Las fotos son diarias: 100 observaciones solapadas de 2 empresas no
     # son 100 muestras independientes. La n honesta para juzgar si hay
     # muestra es el número de empresas distintas; la de observaciones se
     # sigue mostrando tal cual.
-    distinct = len({s.get("company_id") for s in samples if s.get("company_id") is not None})
+    def _company_key(sample: dict[str, Any]) -> str | None:
+        # Misma empresa con dos company_id y el mismo ticker cuenta una.
+        ticker = str(sample.get("ticker") or "").strip().upper()
+        if ticker:
+            return ticker
+        company_id = sample.get("company_id")
+        return f"company:{company_id}" if company_id is not None else None
+
+    distinct = len({k for s in samples if (k := _company_key(s)) is not None})
     excess_distinct = len(
         {
-            s.get("company_id")
+            k
             for s in samples
-            if s.get("excess_return") is not None and s.get("company_id") is not None
+            if _finite(s.get("excess_return")) is not None and (k := _company_key(s)) is not None
         }
     )
     beats = sum(1 for e in excess if e > 0)
@@ -528,23 +579,38 @@ def recommendation_history(db: Session) -> dict[str, Any]:
         label: {h: [] for h in HORIZON_LABELS} for label, _lo, _hi in SCORE_BUCKETS
     }
     matured_total = 0
+    seen_snapshots: set[tuple[str, Any]] = set()
     for row in rows:
+        # Una foto por empresa y día también al leer: una fila duplicada
+        # (mismo ticker con otro company_id, o reintento) no duplica la
+        # muestra; gana la primera señal del día, como al grabar.
+        ticker_key = (row.ticker or "").strip().upper() or f"company:{row.company_id}"
+        snapshot_key = (ticker_key, row.snapshot_date)
+        if snapshot_key in seen_snapshots:
+            continue
+        seen_snapshots.add(snapshot_key)
+        # Score imposible (9999, negativo, NaN) no es cubo 80+ ni <40:
+        # es una foto rota y no sostiene un «ready» sin filas válidas.
+        score = _finite(row.score)
         bucket = next(
             (
                 label
                 for label, low, high in SCORE_BUCKETS
-                if row.score is not None
-                and (low is None or row.score >= low)
-                and (high is None or row.score < high)
+                if score is not None
+                and 0 <= score <= 100
+                and (low is None or score >= low)
+                and (high is None or score < high)
             ),
             None,
         )
+        seen_horizons: set[str] = set()
         for h in row.horizons or []:
             if not isinstance(h, dict) or h.get("status") != "matured":
                 continue
             label = h.get("horizon")
-            if label not in HORIZON_LABELS:
+            if label not in HORIZON_LABELS or label in seen_horizons:
                 continue
+            seen_horizons.add(label)
             # Fotos anteriores al contrato de comparabilidad conservan su
             # rendimiento absoluto, sin atribuirles un exceso no verificable.
             if not (
@@ -558,11 +624,14 @@ def recommendation_history(db: Session) -> dict[str, Any]:
                 h = dict(h, excess_return=None)
             # La empresa viaja con la muestra para contar empresas distintas
             # (las observaciones diarias de una misma empresa se solapan).
-            h = dict(h, company_id=row.company_id)
-            matured_total += 1
+            h = dict(h, company_id=row.company_id, ticker=row.ticker)
             if row.verdict in by_verdict:
                 by_verdict[row.verdict][label].append(h)
-            if bucket is not None:
+                # «ready» solo si alguna fila publicable venció: un
+                # veredicto desconocido no dejaba el panel en ready sin
+                # ninguna fila que cuadrara.
+                matured_total += 1
+            if bucket is not None and row.verdict in by_verdict:
                 by_bucket[bucket][label].append(h)
     if matured_total:
         status = "ready"
