@@ -41,8 +41,9 @@ from __future__ import annotations
 import hashlib
 import re
 import unicodedata
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
-from typing import Any, Iterable
+from typing import Any
 
 from app.services.cnmv_mapping import issuer_for_nif
 
