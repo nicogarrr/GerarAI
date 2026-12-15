@@ -34,9 +34,15 @@ function observedLabel(item: OfficialMacroRow, fmt: Formatters): string | null {
 }
 
 export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacroSource[]; t: TranslateFn; fmt: Formatters }) {
+    const totalIndicators = sources.reduce((sum, source) => sum + source.items.length, 0);
     return (
         <section aria-label={t('markets.horizon.officialMacroTitle')} className="mb-4 rounded-xl border border-gray-800 bg-surface-1 p-4">
             <h2 className="text-sm font-semibold text-gray-200">{t('markets.horizon.officialMacroTitle')}</h2>
+            {/* Conteo y fuentes antes de las cifras: cuántos indicadores
+                y de cuántas fuentes oficiales, sin aviso amarillo. */}
+            <p className="mt-1 text-sm text-gray-400">
+                {t('markets.horizon.officialMacroCounts', { indicators: totalIndicators, sources: sources.length })}
+            </p>
             {sources.map(({ provider, attribution, url, items }) => {
                 // As-of único por fuente: actualización del conjunto y
                 // consulta se declaran una vez tras la (i) del grupo, no
@@ -58,6 +64,7 @@ export function OfficialMacroPanel({ sources, t, fmt }: { sources: OfficialMacro
                             ))}
                         </InfoTip>
                     </span>
+                    <span className="ml-2 text-gray-400">{t('markets.horizon.officialMacroSourceCounts', { count: items.length })}</span>
                     <ul className="space-y-1">
                         {items.map((item) => (
                             <li key={item.id} className="flex flex-wrap justify-between gap-x-3 gap-y-1">
