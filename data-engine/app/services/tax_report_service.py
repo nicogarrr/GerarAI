@@ -143,7 +143,7 @@ def _fx_time(conversion) -> str:
 
 
 def _fifo_sort_key(transaction) -> tuple:
-    action = (transaction.action or "").lower()
+    action = _action_key(transaction.action)
     return (
         transaction.trade_date,
         _execution_time(transaction),
@@ -228,9 +228,39 @@ def _release_deferred(lot: dict, take: Decimal) -> Decimal:
     return released
 
 
+def _action_key(action: str | None) -> str:
+    """Acción normalizada: una fila histórica « dividend » es un dividendo.
+
+    Sin el strip, el informe fiscal la detectaba por el substring
+    «dividend» pero ``is_cash_action`` decía que no era caja, así que una
+    fila ambigua (quantity fuera de {0, 1}) entraba en los agregados sin
+    marca de revisión.
+    """
+    return (action or "").strip().lower()
+
+
+_MINOR_LABELS = {"GBP": "GBp", "ZAR": "ZAc", "ILS": "ILA"}
+
+
+def _currency_unit_label(currency: str | None) -> str:
+    """Unidad monetaria comparable: «usd» y «USD» son la misma divisa.
+
+    Comparar el texto crudo marcaba mixed_currency (resultado N/D) en una
+    venta USD contra un lote «usd» histórico, y sumaba dos cubos nativos
+    para la misma divisa. La subunidad NO se funde con la principal:
+    GBp/GBX (peniques) sigue distinta de GBP (libras), con etiqueta única.
+    """
+    major, divisor = normalize_currency(currency or TAX_CURRENCY)
+    if major is None:
+        return (currency or TAX_CURRENCY).strip().upper()
+    if divisor and divisor != 1:
+        return _MINOR_LABELS.get(major, f"{major}/{divisor}")
+    return major
+
+
 def is_cash_action(action: str | None) -> bool:
     """True si la accion es un movimiento de caja (no buy/sell)."""
-    return (action or "").lower() in CASH_LEDGER_ACTIONS
+    return _action_key(action) in CASH_LEDGER_ACTIONS
 
 
 def cash_amount(transaction) -> Decimal:
@@ -247,10 +277,17 @@ def cash_amount(transaction) -> Decimal:
     puedan discrepar sobre el mismo movimiento de caja.
     """
     price = getattr(transaction, "price", None)
-    if price is not None:
-        return Decimal(str(price))
-    quantity = getattr(transaction, "quantity", None)
-    return Decimal(str(quantity)) if quantity is not None else Decimal("0")
+    raw = price if price is not None else getattr(transaction, "quantity", None)
+    if raw is None:
+        return Decimal("0")
+    try:
+        amount = Decimal(str(raw))
+    except (ArithmeticError, ValueError):
+        # Fila corrupta (texto/NaN en una columna numérica histórica): NaN
+        # como centinela de «desconocido»; cash_quantity_is_canonical la
+        # marca ambigua y ningún agregado la declara como cifra.
+        return Decimal("NaN")
+    return amount if amount.is_finite() else Decimal("NaN")
 
 
 # Claves que solo escribe el importador Flex de IBKR (``dict(element.attrib)``).
@@ -292,12 +329,20 @@ def cash_quantity_is_canonical(transaction) -> bool:
     de 25 mal escrito. Se acepta el importe de ``price`` pero la fila se
     marca para revision en vez de declararse en silencio.
     """
+    if not cash_amount(transaction).is_finite():
+        return False
     quantity = getattr(transaction, "quantity", None)
-    return quantity is None or Decimal(str(quantity)) in CASH_UNIT_QUANTITIES
+    if quantity is None:
+        return True
+    try:
+        parsed = Decimal(str(quantity))
+    except (ArithmeticError, ValueError):
+        return False
+    return parsed.is_finite() and parsed in CASH_UNIT_QUANTITIES
 
 
 def _money(value: Decimal | None) -> float | None:
-    if value is None:
+    if value is None or not value.is_finite():
         return None
     return float(value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
@@ -327,7 +372,7 @@ def _new_cash_bucket(ticker: str, transaction) -> dict:
         # Divisas de las filas del bloque: sumar importes nativos de dos
         # divisas (mismo ticker, dos listados) da una cifra sin significado
         # que se pintaba con la divisa de la primera fila.
-        "currencies": {(transaction.currency or TAX_CURRENCY).strip()},
+        "currencies": {_currency_unit_label(transaction.currency)},
         "dividends_native": Decimal("0"),
         "dividends_base": Decimal("0"),
         "withholding_native": Decimal("0"),
@@ -509,7 +554,7 @@ def replay_tax_fifo(events, resolve_rate, start, end):
     prior_buys: list[tuple] = []  # (trade_date, quantity)
     prior_sells: list[tuple] = []  # (trade_date, quantity)
     for transaction in events:
-        action = (transaction.action or "").lower()
+        action = _action_key(transaction.action)
         if action in BUY_ACTIONS:
             if transaction.quantity is None or transaction.quantity <= 0:
                 # Ingesta: lotes de compra sin cantidad positiva se
@@ -580,9 +625,9 @@ def replay_tax_fifo(events, resolve_rate, start, end):
             take = min(lot["qty"], remaining)
             if lot.get("deferred_unknown"):
                 cost_unknown = True
-            if (lot.get("currency") or TAX_CURRENCY).strip() != (
-                transaction.currency or TAX_CURRENCY
-            ).strip():
+            if _currency_unit_label(lot.get("currency")) != _currency_unit_label(
+                transaction.currency
+            ):
                 mixed_currency = True
             cost_native += take * lot["unit"]
             released = _release_deferred(lot, take)
@@ -936,7 +981,7 @@ class TaxReportService:
         for transaction, company in rows:
             if transaction.id in duplicate_ids:
                 continue
-            action = (transaction.action or "").lower()
+            action = _action_key(transaction.action)
             if company is None:
                 # Taxable cash with no resolvable company (an IBKR dividend or
                 # retention whose symbol is not in the workspace). It must not
@@ -990,7 +1035,7 @@ class TaxReportService:
                 bucket = dividends_by_company.setdefault(
                     ticker, _new_cash_bucket(ticker, transaction)
                 )
-                bucket["currencies"].add((transaction.currency or TAX_CURRENCY).strip())
+                bucket["currencies"].add(_currency_unit_label(transaction.currency))
                 if company is None:
                     bucket["unattributed"] = True
                 if "withholding" in action or "tax" in action:
@@ -1231,7 +1276,7 @@ class TaxReportService:
             )
             for entry in year_sales:
                 transaction = entry["transaction"]
-                bucket["currencies"].add((transaction.currency or TAX_CURRENCY).strip())
+                bucket["currencies"].add(_currency_unit_label(transaction.currency))
                 if entry.get("mixed_currency"):
                     bucket["mixed_currency"] = True
                 sale = entry["sale"]
