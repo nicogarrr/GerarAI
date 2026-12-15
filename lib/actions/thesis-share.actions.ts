@@ -33,7 +33,8 @@ const path = (ticker: string, suffix = '') =>
 
 export async function getThesisShareState(ticker: string): Promise<ThesisShareState | null> {
   try {
-    return await researchRequest<ThesisShareState>(path(ticker), { timeoutMs: 8_000 });
+    const state = await researchRequest<ThesisShareState | null>(path(ticker), { timeoutMs: 8_000 });
+    return typeof state?.active === 'boolean' ? state : null;
   } catch {
     return null;
   }

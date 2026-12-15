@@ -33,7 +33,12 @@ describe('getThesisShareState', () => {
         expect(mocks.researchRequest).toHaveBeenCalledWith('/api/thesis/ASTS/share', { timeoutMs: 8_000 });
     });
 
-    it('fallo del backend: null, el botón arranca sin enlace', async () => {
+    it.each([{}, { active: 'false' }, { active: null }, null])('respuesta no verificable (%j): estado desconocido', async (payload) => {
+        mocks.researchRequest.mockResolvedValue(payload);
+        await expect(getThesisShareState('TEST')).resolves.toBeNull();
+    });
+
+    it('fallo del backend: null, el estado queda desconocido', async () => {
         mocks.researchRequest.mockRejectedValue(new Error('backend caído'));
         await expect(getThesisShareState('ASTS')).resolves.toBeNull();
     });

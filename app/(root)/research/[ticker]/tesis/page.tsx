@@ -278,8 +278,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   const published = versions.published
     ?? (latest?.shared && latest.status === 'published' ? latest : null);
   const isSharedThesis = Boolean(published?.shared);
-  // Estado del enlace publico: una lectura pequena; si falla, el boton sigue
-  // funcionando y lo trata como inactivo.
+  // Un GET fallido no confirma que el enlace esté inactivo.
   const shareState = published && !isSharedThesis ? await getThesisShareState(ticker) : null;
   const trackRecord = await trackRecordRead;
   const [communityVotes, communityComments, socialState] = await Promise.all([communityVotesRead, communityCommentsRead, socialStateRead]);
@@ -513,7 +512,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                   <FileText className="h-4 w-4" />Markdown
                 </a>
                 <PrintButton />
-                <ThesisShareButton initialActive={Boolean(shareState?.active)} ticker={ticker} />
+                <ThesisShareButton key={ticker} initialActive={shareState?.active ?? null} ticker={ticker} />
                 <Link className={EXPORT_LINK} href={`/knowledge?tab=subir&type=own_thesis&ticker=${encoded}`}>{t('research.thesisGenerate.uploadOwnThesis')}</Link>
               </div>
               ) : null}
