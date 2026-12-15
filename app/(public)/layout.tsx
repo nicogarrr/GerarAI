@@ -94,8 +94,11 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
             <header className="public-header">
                 <div className="container">
                     <div className="public-header-inner rounded-2xl sm:rounded-full border border-gray-700/60 bg-surface-1/80 px-3 min-[360px]:px-4 shadow-lg shadow-black/30 backdrop-blur">
-                    <Link href="/" className="flex min-h-11 shrink-0 items-center" aria-label={t('landing.shell.wordmarkAria')}>
-                        <GerarAIWordmark />
+                    {/* A 320px la fila no cabia y el boton del menu salia del fondo
+                        (QA 15-dic-2026): el nombre se pliega por debajo de 360px y
+                        queda el monograma, manteniendo el objetivo tactil 44x44. */}
+                    <Link href="/" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label={t('landing.shell.wordmarkAria')}>
+                        <GerarAIWordmark textClassName="hidden min-[360px]:inline" />
                     </Link>
                     <nav aria-label={t('landing.nav.ariaLabel')} className="public-nav">
                         {legalLinks.map((link) => (

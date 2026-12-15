@@ -34,6 +34,14 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
     });
     afterEach(() => replaceState.mockRestore());
 
+    it.each([true, false])('muestra un único aviso de espera con alta abierta=%s', (signUpOpen) => {
+        render(<SignUpForm signUpOpen={signUpOpen} />);
+        expect(screen.getAllByText(/manual.*por tandas.*sin plazo garantizado|manual.*por tandas.*no hay un plazo garantizado/i)).toHaveLength(1);
+        expect(screen.getAllByText(/avisaremos por email|avisamos por email/i)).toHaveLength(1);
+        if (signUpOpen) expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeInTheDocument();
+        else expect(screen.getByRole('form', { name: 'Pedir acceso a GerarAI' })).toBeInTheDocument();
+    });
+
     it('pendiente: enseña la pantalla de cuenta pendiente y la URL pasa a /cuenta-pendiente', async () => {
         signUpWithEmail.mockResolvedValue({ success: true, accountStatus: 'pending' });
         await submitValidForm();

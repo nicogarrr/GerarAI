@@ -124,7 +124,12 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
             <p className="mb-3 text-sm leading-6 text-gray-400">
                 {signUpOpen ? t('auth.signUp.subtitleOpen') : t('auth.signUp.subtitleClosed')}
             </p>
-            <p className="mb-7 text-sm leading-6 text-gray-500">{t('auth.signUp.approvalNote')}</p>
+            {/* Un solo aviso de aprobacion por pantalla (QA 15-dic-2026): con el
+                registro abierto lo da `approvalNote`; cerrado, ya lo lleva
+                `closedBody` dentro del aviso destacado y repetirlo era ruido. */}
+            {signUpOpen ? (
+                <p className="mb-7 text-sm leading-6 text-gray-500">{t('auth.signUp.approvalNote')}</p>
+            ) : null}
 
             {/* En producción el alta está cerrada por defecto (`disableSignUp`
                 en `lib/better-auth/auth.ts`, que se abre con
