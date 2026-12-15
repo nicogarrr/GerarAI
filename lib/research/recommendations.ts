@@ -158,6 +158,9 @@ export interface Recommendation {
 /** Respuesta de GET /api/recommendations?tickers=A,B (solo lectura). */
 export interface RecommendationsBatchResponse {
   items: Record<string, Recommendation>;
+  /** Fecha del lote cacheado en el motor; stale = copia fechada en refresco. */
+  as_of?: string;
+  stale?: boolean;
 }
 
 /** Nota 0-100 declarada y sana, o null: un 9999 cacheado no se pinta. */

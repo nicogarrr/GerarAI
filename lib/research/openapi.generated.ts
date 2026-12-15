@@ -9999,6 +9999,8 @@ export interface components {
          * @description Una página y el total de hechos de su misma lectura, antes del corte.
          */
         AlertInboxPageOut: {
+            /** As Of */
+            as_of?: string | null;
             /** Items */
             items: components["schemas"]["ResearchAlertOut"][];
             /** Limit */
@@ -10008,6 +10010,11 @@ export interface components {
             open_count: components["schemas"]["OpenAlertsCountOut"];
             /** Priority Only */
             priority_only: boolean;
+            /**
+             * Stale
+             * @default false
+             */
+            stale: boolean;
             /** Total */
             total: number;
         };

@@ -733,6 +733,12 @@ class AlertInboxPageOut(BaseModel):
     offset: int
     limit: int
     priority_only: bool
+    # Fecha de la proyección que produjo totales y orden. Con la copia
+    # SWR de proyecciones caras (ver _alert_projection_meta) puede ser
+    # anterior a la petición: se declara con stale=True, nunca se
+    # disfraza de lectura exacta.
+    as_of: datetime | None = None
+    stale: bool = False
 
 
 def _visible_alerts(db, now, ticker=None, status=None, include_snoozed=False):
@@ -896,8 +902,23 @@ def _compute_alert_projection(db, statement, now):
 # Solo se cachean los representantes (dataclasses planas, sin sesión); las
 # relaciones ORM de la página elegida se cargan frescas en cada lectura.
 _PROJECTION_TTL_S = 120.0
+# Presupuesto de pantalla <3 s: si triar la proyección costó más de esto
+# (producción: ~11 s con 51.685 abiertas y churn constante de workers,
+# así que la huella cambiaba entre lecturas y casi cada carga de la
+# bandeja pagaba el escaneo entero en la request, ~15 s con reintento),
+# la copia se sirve al instante FECHADA (as_of + stale) y un único hilo
+# de fondo la refresca con sesión propia. Las proyecciones baratas
+# conservan la semántica exacta por huella: recalcularlas no rompe el
+# presupuesto y no hay motivo para servir una copia.
+_PROJECTION_SWR_MIN_COMPUTE_S = 1.5
+_PROJECTION_SWR_MIN_ROWS = 5000
+_PROJECTION_RETRY_S = 30.0
+# Entrada: (huella, computed_at_ts, representantes, compute_s, generación)
 _projection_cache: dict = {}
 _projection_locks: dict = {}
+_projection_inflight: set = set()
+_projection_retry_after: dict = {}
+_projection_generations: dict = {}
 _projection_guard = threading.Lock()
 
 
@@ -912,10 +933,138 @@ def _projection_fingerprint(db, statement) -> tuple:
     return (row[0], row[1], row[2], row[3], row[4])
 
 
-def _alert_projection(db, statement, now, *, cache_scope=None):
+def _projection_expensive(entry) -> bool:
+    return entry[3] > _PROJECTION_SWR_MIN_COMPUTE_S or len(entry[2]) > _PROJECTION_SWR_MIN_ROWS
+
+
+def _projection_meta(entry, *, stale: bool) -> dict:
+    return {
+        "as_of": datetime.fromtimestamp(entry[1], tz=UTC),
+        "stale": stale,
+    }
+
+
+def _store_projection(key, fingerprint, computed_at_ts, representatives, compute_s, generation):
+    with _projection_guard:
+        if len(_projection_cache) > 32 and key not in _projection_cache:
+            _projection_cache.clear()
+            _projection_locks.clear()
+            _projection_inflight.clear()
+            _projection_retry_after.clear()
+        _projection_cache[key] = (
+            fingerprint, computed_at_ts, representatives, compute_s, generation,
+        )
+
+
+def _projection_session():
+    """Sesión propia para el refresco de fondo (costura para tests)."""
+    return SessionLocal()
+
+
+def _projection_spawn(target) -> None:
+    threading.Thread(
+        target=target, daemon=True, name="alerts-projection-refresh",
+    ).start()
+
+
+def _refresh_projection_background(key, tenant_id, cache_scope, generation) -> None:
+    started = time.monotonic()
+    try:
+        if cache_scope != "open":
+            return
+        now = datetime.now(UTC)
+        with _projection_session() as session:
+            session.info["tenant_id"] = tenant_id
+            statement = _visible_alerts(session, now, status="open")
+            fingerprint = _projection_fingerprint(session, statement)
+            compute_started = time.monotonic()
+            representatives, _, _ = _compute_alert_projection(session, statement, now)
+            compute_s = time.monotonic() - compute_started
+        with _projection_guard:
+            current_generation = _projection_generations.get(key, 0)
+        if current_generation != generation:
+            # Hubo una acción del usuario durante el refresco: su copia
+            # quirúrgica manda y la siguiente lectura relanza el refresco.
+            # Guardar esto podría resucitar la alerta ya reconocida.
+            return
+        _store_projection(
+            key, fingerprint, now.timestamp(), representatives, compute_s, generation,
+        )
+        logger.info(
+            "alerts projection refreshed in %.2fs (%d representatives)",
+            time.monotonic() - started, len(representatives),
+        )
+    except BaseException:
+        logger.warning("alerts projection refresh failed; serving dated copy", exc_info=True)
+        with _projection_guard:
+            _projection_retry_after[key] = time.monotonic() + _PROJECTION_RETRY_S
+    finally:
+        with _projection_guard:
+            _projection_inflight.discard(key)
+
+
+def _maybe_spawn_projection_refresh(key, tenant_id, cache_scope) -> None:
+    with _projection_guard:
+        if key in _projection_inflight:
+            return
+        if time.monotonic() < _projection_retry_after.get(key, 0.0):
+            return
+        _projection_inflight.add(key)
+        generation = _projection_generations.get(key, 0)
+    try:
+        _projection_spawn(lambda: _refresh_projection_background(
+            key, tenant_id, cache_scope, generation,
+        ))
+    except BaseException:
+        logger.warning("alerts projection refresh spawn failed", exc_info=True)
+        with _projection_guard:
+            _projection_inflight.discard(key)
+            _projection_retry_after[key] = time.monotonic() + _PROJECTION_RETRY_S
+
+
+def _projection_note_user_action(db, alert_id: int, action: str) -> None:
+    """La acción del usuario se refleja ya en la copia, sin re-triar todo.
+
+    Reconocer/resolver/silenciar retira el representante de la copia
+    abierta (misma semántica que la lectura exacta: si había copias
+    plegadas del mismo hecho, el refresco de fondo promueve la siguiente).
+    Reabrir no puede inventar su fila de triaje: marca generación y el
+    refresco la trae. La fecha as_of no se toca: la copia sigue fechada
+    en su proyección, y la huella distinta la declara stale.
+    """
+    tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
+    if tenant_id is None:
+        return
+    key = (db.get_bind(), tenant_id, "open")
+    with _projection_guard:
+        generation = _projection_generations.get(key, 0) + 1
+        _projection_generations[key] = generation
+        entry = _projection_cache.get(key)
+        if entry is not None and action in ("acknowledge", "resolve", "snooze"):
+            representatives = [row for row in entry[2] if row.id != alert_id]
+            _projection_cache[key] = (
+                entry[0], entry[1], representatives, entry[3], generation,
+            )
+            entry = _projection_cache[key]
+    if entry is not None and _projection_expensive(entry):
+        _maybe_spawn_projection_refresh(key, tenant_id, "open")
+
+
+def _alert_projection_meta(db, statement, now, *, cache_scope=None):
+    """Representantes + fecha de la proyección que los produjo.
+
+    - Huella intacta y TTL vigente: copia exacta, stale=False.
+    - Proyección cara con copia (huella movida por churn o TTL vencido):
+      copia inmediata fechada, stale=True, refresco único en fondo.
+      Ninguna request en caliente espera al triaje entero.
+    - Proyección barata o frío sin copia: singleflight síncrono exacto;
+      quien espera con copia la sirve fechada y quien espera en frío
+      suelta su conexión del pool antes (rollback), sin pool_pressure.
+    """
     tenant_id = db.info.get("tenant_id") if hasattr(db, "info") else None
     if cache_scope is None or tenant_id is None:
-        return _compute_alert_projection(db, statement, now)
+        representatives, companies, events = _compute_alert_projection(db, statement, now)
+        return representatives, companies, events, {"as_of": now, "stale": False}
     # La clave incluye el bind: en producción es el único engine; en tests
     # cada sesión efímera tiene el suyo y nunca hereda la copia de otra BD.
     key = (db.get_bind(), tenant_id, cache_scope)
@@ -923,13 +1072,17 @@ def _alert_projection(db, statement, now, *, cache_scope=None):
     with _projection_guard:
         entry = _projection_cache.get(key)
         lock = _projection_locks.setdefault(key, threading.Lock())
-    if entry is not None and entry[0] == fingerprint and entry[1] > now.timestamp():
-        return list(entry[2]), {}, {}
+    if entry is not None and entry[0] == fingerprint \
+            and entry[1] + _PROJECTION_TTL_S > now.timestamp():
+        return list(entry[2]), {}, {}, _projection_meta(entry, stale=False)
+    if entry is not None and _projection_expensive(entry):
+        _maybe_spawn_projection_refresh(key, tenant_id, cache_scope)
+        return list(entry[2]), {}, {}, _projection_meta(entry, stale=True)
     if not lock.acquire(blocking=False):
         if entry is not None:
-            # Otro hilo ya recalcula: servir la copia anterior es mejor que
-            # encolar otro escaneo de 38.000 filas tras el GIL.
-            return list(entry[2]), {}, {}
+            # Otro hilo ya recalcula: servir la copia fechada es mejor que
+            # encolar otro escaneo tras el GIL.
+            return list(entry[2]), {}, {}, _projection_meta(entry, stale=True)
         # Frío sin copia: esperar sin retener conexión del pool.
         db.rollback()
         lock.acquire()
@@ -937,28 +1090,38 @@ def _alert_projection(db, statement, now, *, cache_scope=None):
             with _projection_guard:
                 entry = _projection_cache.get(key)
             if entry is not None:
-                return list(entry[2]), {}, {}
+                return list(entry[2]), {}, {}, _projection_meta(
+                    entry, stale=entry[0] != fingerprint,
+                )
         finally:
             lock.release()
-        return _alert_projection(db, statement, now, cache_scope=cache_scope)
+        return _alert_projection_meta(db, statement, now, cache_scope=cache_scope)
     try:
         # Releer bajo el lock: otro hilo pudo refrescar entre la huella y aquí.
         with _projection_guard:
             entry = _projection_cache.get(key)
-        if entry is not None and entry[0] == fingerprint and entry[1] > now.timestamp():
-            return list(entry[2]), {}, {}
+            generation = _projection_generations.get(key, 0)
+        if entry is not None and entry[0] == fingerprint \
+                and entry[1] + _PROJECTION_TTL_S > now.timestamp():
+            return list(entry[2]), {}, {}, _projection_meta(entry, stale=False)
+        compute_started = time.monotonic()
         representatives, companies, events = _compute_alert_projection(db, statement, now)
+        compute_s = time.monotonic() - compute_started
+        _store_projection(
+            key, fingerprint, now.timestamp(), representatives, compute_s, generation,
+        )
         with _projection_guard:
-            if len(_projection_cache) > 32:
-                _projection_cache.clear()
-                _projection_locks.clear()
-            _projection_cache[key] = (
-                fingerprint, now.timestamp() + _PROJECTION_TTL_S, representatives,
-            )
             _projection_locks[key] = lock
-        return list(representatives), companies, events
+        return list(representatives), companies, events, {"as_of": now, "stale": False}
     finally:
         lock.release()
+
+
+def _alert_projection(db, statement, now, *, cache_scope=None):
+    representatives, companies, events, _meta = _alert_projection_meta(
+        db, statement, now, cache_scope=cache_scope,
+    )
+    return representatives, companies, events
 
 
 def _open_counts(representatives, now):
@@ -1293,10 +1456,11 @@ def _inbox_page(
     statement = _visible_alerts(
         db, now, ticker, "open" if priority_projection else status, include_snoozed,
     )
+    projection_meta = {"as_of": now, "stale": False}
     if sample:
         representatives, by_id, companies, news_events = _alert_sample(db, statement, now, limit)
     else:
-        representatives, companies, news_events = _alert_projection(
+        representatives, companies, news_events, projection_meta = _alert_projection_meta(
             db, statement, now,
             cache_scope="open" if priority_projection else None,
         )
@@ -1452,6 +1616,7 @@ def _inbox_page(
     return AlertInboxPageOut(
         items=result, open_count=open_count, total=total,
         offset=offset, limit=limit, priority_only=priority_only,
+        as_of=projection_meta["as_of"], stale=projection_meta["stale"],
     )
 
 
@@ -1590,6 +1755,7 @@ def action_alert(
     db.commit()
     db.refresh(alert)
     _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
+    _projection_note_user_action(db, alert_id, payload.action)
     return alert
 
 

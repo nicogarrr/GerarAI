@@ -194,6 +194,7 @@
     "actionableCount": "{count} por revisar",
     "actionableOne": "1 por revisar",
     "reviewEmpty": "No hay alertas por revisar.",
+    "asOf": "Datos de las {time}; actualizando…",
     "showHistory": "Ver historial",
     "loadingReview": "Calculando el total de la bandeja…",
     "busyReason": "Espera a que termine la actualización de la bandeja.",

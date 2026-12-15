@@ -194,6 +194,7 @@
     "actionableCount": "{count} to review",
     "actionableOne": "1 to review",
     "reviewEmpty": "No alerts to review.",
+    "asOf": "Data as of {time}; refreshing…",
     "showHistory": "View history",
     "loadingReview": "Calculating the inbox total…",
     "busyReason": "Wait for the inbox update to finish.",
