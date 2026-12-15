@@ -181,3 +181,53 @@ export function summarizeAlertChannels(
             !typeOnlyApp && deliveryChannelsAllServerOff(telegramStatus?.configured, delivery),
     };
 }
+
+/** Motivo exacto por canal inactivo, en una sola lista para el aviso
+ *  único junto a la bandeja/Inicio: «Telegram sin configurar en el
+ *  servidor · Correo no configurado · Push sin dispositivos» en vez de
+ *  un genérico «sin canal activo» que obliga a bajar al panel para
+ *  saber qué falta en cada canal. Solo canales externos no activos;
+ *  un canal activo no se lista (ya se nombra en el resumen positivo). */
+export type InactiveChannelReason = {
+    channel: 'telegram' | 'email' | 'push';
+    reason: AlertChannelReason;
+    /** Clave i18n del motivo exacto (mismas claves que el formulario). */
+    labelKey: string;
+};
+
+const REASON_KEYS: Record<InactiveChannelReason['channel'], Partial<Record<AlertChannelReason, string>>> = {
+    telegram: {
+        server: 'alerts.form.channelTelegramServerOff',
+        unlinked: 'alerts.form.channelTelegramUnlinked',
+        disabled: 'alerts.form.channelTelegramDisabled',
+        unknown: 'alerts.form.channelUnknown',
+    },
+    email: {
+        server: 'alerts.email.serverOff',
+        unbound: 'alerts.email.noBinding',
+        disabled: 'alerts.form.channelEmailDisabled',
+        unknown: 'alerts.form.channelUnknown',
+    },
+    push: {
+        server: 'alerts.push.serverOff',
+        devices: 'alerts.form.channelPushNoDevices',
+        disabled: 'alerts.form.channelPushDisabled',
+        unknown: 'alerts.form.channelUnknown',
+    },
+};
+
+export function inactiveChannelReasons(summary: AlertChannelSummary): InactiveChannelReason[] {
+    if (summary.typeOnlyApp) return [];
+    const channels = [
+        ['telegram', summary.telegram],
+        ['email', summary.email],
+        ['push', summary.push],
+    ] as const;
+    return channels
+        .filter(([, info]) => info.state !== 'on')
+        .map(([channel, info]) => ({
+            channel,
+            reason: info.reason,
+            labelKey: REASON_KEYS[channel][info.reason] ?? 'alerts.form.channelUnknown',
+        }));
+}
