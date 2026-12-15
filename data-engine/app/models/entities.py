@@ -4090,6 +4090,134 @@ class ThesisInvestorFollowEvent(TenantOwnedMixin, Base, TimestampMixin):
     user_id: Mapped[str] = mapped_column(String(160))
 
 
+class ThesisCollection(TenantOwnedMixin, Base, TimestampMixin):
+    """Coleccion personal de tesis publicadas (social). Privada por defecto;
+    ``visibility=public`` la lista en Comunidad con solo ticker y version,
+    nunca posiciones ni importes del autor."""
+    __tablename__ = "thesis_collections"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "name", name="uq_thesis_collection_name"),
+        Index("ix_thesis_collections_public", "visibility", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    name: Mapped[str] = mapped_column(String(80))
+    description: Mapped[str] = mapped_column(String(280), default="")
+    visibility: Mapped[str] = mapped_column(String(20), default="private")  # private|public
+    author_username: Mapped[str | None] = mapped_column(String(20), nullable=True)
+
+
+class ThesisCollectionItem(TenantOwnedMixin, Base, TimestampMixin):
+    """Una empresa guardada en una coleccion, anclada a la version vista."""
+    __tablename__ = "thesis_collection_items"
+    __table_args__ = (
+        UniqueConstraint("collection_id", "company_id", name="uq_thesis_collection_item_company"),
+        Index("ix_thesis_collection_items_company", "company_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    collection_id: Mapped[int] = mapped_column(ForeignKey("thesis_collections.id", ondelete="CASCADE"), index=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    thesis_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="SET NULL"), nullable=True, index=True)
+    saved_version: Mapped[int] = mapped_column(Integer, default=1)
+
+
+class ThesisSubscription(TenantOwnedMixin, Base, TimestampMixin):
+    """Seguir las actualizaciones de la tesis de una empresa. La linea base
+    es la version publicada vista al suscribirse: solo se avisa de versiones
+    publicadas posteriores, nunca de borradores ajenos."""
+    __tablename__ = "thesis_subscriptions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "company_id", name="uq_thesis_subscription_company"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    baseline_thesis_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="SET NULL"), nullable=True)
+    baseline_version: Mapped[int] = mapped_column(Integer, default=0)
+    last_notified_thesis_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="SET NULL"), nullable=True)
+
+
+class ThesisSocialNotification(TenantOwnedMixin, Base, TimestampMixin):
+    """Aviso social en la propia bandeja. Se materializa al leer la bandeja
+    (el destinatario crea sus filas): asi ningun evento escribe en el tenant
+    de otro y ``dedup_key`` hace la materializacion idempotente."""
+    __tablename__ = "thesis_social_notifications"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "dedup_key", name="uq_thesis_social_notification_dedup"),
+        Index("ix_thesis_social_notifications_inbox", "tenant_id", "user_id", "read_at", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(40))  # thesis_update|author_comment|proposal_received|proposal_decided
+    company_id: Mapped[int | None] = mapped_column(ForeignKey("companies.id", ondelete="SET NULL"), nullable=True, index=True)
+    thesis_version_id: Mapped[int | None] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="SET NULL"), nullable=True)
+    dedup_key: Mapped[str] = mapped_column(String(160))
+    title: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(String(500), default="")
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ThesisFork(TenantOwnedMixin, Base, TimestampMixin):
+    """Fork de una tesis publicada: copia como borrador propio editable.
+    La procedencia queda aqui; el borrador no se publica solo ni hereda
+    votos, comentarios ni la puerta de publicacion de la original."""
+    __tablename__ = "thesis_forks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", "source_thesis_version_id", name="uq_thesis_fork_source"),
+        Index("ix_thesis_forks_source", "source_thesis_version_id"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    source_thesis_version_id: Mapped[int] = mapped_column(ForeignKey("thesis_versions.id", ondelete="CASCADE"))
+    source_version: Mapped[int] = mapped_column(Integer)
+    fork_thesis_version_id: Mapped[int] = mapped_column(
+        ForeignKey("thesis_versions.id", ondelete="CASCADE"), unique=True)
+
+
+class ThesisImprovementProposal(TenantOwnedMixin, Base, TimestampMixin):
+    """Propuesta de mejora sobre una tesis publicada ajena (o propia).
+    ``tenant_id``/``user_id`` son el proponente; ``target_tenant_id`` es el
+    tenant dueno de la tesis, el unico que puede aceptar o rechazar. El
+    texto es opinion del proponente: no entra en la tesis hasta que el
+    dueno lo incorpore regenerando o editando su borrador."""
+    __tablename__ = "thesis_improvement_proposals"
+    __table_args__ = (
+        Index("ix_thesis_proposals_target", "target_tenant_id", "status", "created_at"),
+        Index("ix_thesis_proposals_thesis", "thesis_version_id", "status"),
+        Index("ix_thesis_proposals_author", "tenant_id", "user_id", "created_at"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    author_username: Mapped[str] = mapped_column(String(20))
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), index=True)
+    thesis_version_id: Mapped[int] = mapped_column(ForeignKey("thesis_versions.id", ondelete="CASCADE"))
+    target_tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    title: Mapped[str] = mapped_column(String(120))
+    body: Mapped[str] = mapped_column(String(2000))
+    section_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)  # pending|accepted|rejected
+    decision_note: Mapped[str] = mapped_column(String(500), default="")
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ThesisCommentLike(TenantOwnedMixin, Base, TimestampMixin):
+    """«Me gusta» a un comentario de tesis. Unico por comentario y usuario;
+    no se puede dar like al comentario propio."""
+    __tablename__ = "thesis_comment_likes"
+    __table_args__ = (
+        UniqueConstraint("comment_id", "tenant_id", "user_id", name="uq_thesis_comment_like_user"),
+    )
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(160))
+    comment_id: Mapped[int] = mapped_column(ForeignKey("thesis_comments.id", ondelete="CASCADE"), index=True)
+
+
 
 class ErrorEvent(Base, TimestampMixin):
     """Una fila por firma de error (autoarreglo de bugs): contador y ultima vez.
