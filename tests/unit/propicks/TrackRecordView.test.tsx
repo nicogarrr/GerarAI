@@ -163,4 +163,35 @@ describe('ProPicks track record display',()=>{
   expect(within(screen.getByRole('list',{name:'Límites de medición'})).getAllByRole('listitem')).toHaveLength(1);
   unmount();
  });
+
+ it('extremos r63: denominadores que no suman, cohortes duplicadas/imposibles y avisos repetidos',async()=>{
+  const summary={currency:'USD',picks_total:9,picks_matured_90d:5,picks_measured_90d:4,picks_missing_outcome_90d:0,picks_missing_fx_90d:0,picks_stale_entry_90d:0,cohorts_matured_90d:1,cohorts_measured_90d:1,min_cohorts_for_claim:12,evidence_status:'insufficient_sample' as const,distinct_tickers_measured_90d:4,median_pct_90d:0.1,mean_pct_90d:0.1,median_spy_pct_90d:0.02,median_excess_vs_spy_90d:0.08,share_beating_spy_90d:0.5,share_negative_90d:0.25,median_pct_90d_net_est:0.09,median_excess_vs_spy_90d_net_est:0.07};
+  const cohort={month:'2026-01',as_of:'2026-01-01',funnel_version:'v1',universe_size:100,passed_count:20,picks_with_entry_price:20,entry_price_stale_gt_7d:2,non_usd_picks:5};
+  mocks.load.mockResolvedValue(data([
+   pick({pct_90d:Number.NaN,horizon_date:'2027-02-01',pct_since_entry:-2,pct_since_entry_usd:-2}),
+   pick({ticker:'OTRO',pct_90d:null,horizon_date:'2027-01-15'}),
+  ],{summary_90d:summary,benchmark:{symbol:'SPY',currency:'USD',fx_applied:true},
+     cohorts:[cohort,cohort,{...cohort,month:'2026-02',passed_count:200},{...cohort,month:'2026-03',non_usd_picks:99}],
+     avisos_pit:[' Aviso  A. ','aviso a.','']}));
+  const {unmount}=render(<TrackRecordView/>);
+  // 4 medidos + 0 + 0 + 0 no son los 5 maduros: resumen incoherente.
+  expect(await screen.findByText(/resumen recibido no cuadra/)).toBeVisible();
+  expect(screen.queryByText(/Mediana a 90 días/)).not.toBeInTheDocument();
+  // Tabla (2 únicas) frente a total registrado (9): conteo reconciliado.
+  expect(screen.getByTestId('track-record-counts')).toHaveTextContent(/2 selecciones únicas de 9 registradas/);
+  // NaN también es pendiente y manda la fecha más temprana válida.
+  expect(screen.getByText(/toda la columna está pendiente hasta el 15 ene/)).toBeVisible();
+  expect(within(screen.getByRole('list',{name:'Límites de medición'})).getAllByRole('listitem')).toHaveLength(1);
+  fireEvent.click(screen.getByText(/Ver tabla completa/));
+  const row=within(screen.getByRole('table')).getByRole('row',{name:/^TEST/});
+  expect(row).not.toHaveTextContent('-200');
+  unmount();
+  // Con denominadores que suman, solo la cohorte válida y una vez.
+  mocks.load.mockResolvedValue(data([pick()],{summary_90d:{...summary,picks_missing_fx_90d:1},
+   benchmark:{symbol:'SPY',currency:'USD',fx_applied:true},
+   cohorts:[cohort,cohort,{...cohort,month:'2026-02',passed_count:200},{...cohort,month:'2026-03',non_usd_picks:99}]}));
+  render(<TrackRecordView/>);
+  expect(await screen.findByText(/2026-01: 20 pasaron de 100/)).toBeVisible();
+  expect(screen.getAllByText(/pasaron de/)).toHaveLength(1);
+ });
 });

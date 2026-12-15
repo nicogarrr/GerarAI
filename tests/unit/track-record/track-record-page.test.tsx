@@ -265,3 +265,33 @@ describe('extremos r62: duplicados y conteos imposibles', () => {
         expect(markup).not.toMatch(/250\s*%/);
     });
 });
+
+describe('extremos r63: tasa incoherente y chips pendientes acotados', () => {
+    it('90 % con 1/10 no cuadra con ningún denominador: N/D', async () => {
+        mocks.getTenantTrackRecord.mockResolvedValue({
+            ...tenant,
+            tickers: [
+                { ticker: 'INCO', best_horizon_reason: 'x', horizons: { '6M': stats(10, 1, 0.9), '12M': stats(0) } },
+            ],
+        });
+        const markup = await html();
+        expect(markup).toContain('6M: N/D');
+        expect(markup).not.toMatch(/90\s*%/);
+        expect(markup).not.toContain('(1/10)');
+    });
+
+    it('30 pendientes: 24 chips + resto, sin duplicar toda la lista por empresa', async () => {
+        const tickers = Array.from({ length: 30 }, (_, i) => ({
+            ticker: `T${String(i).padStart(2, '0')}`,
+            best_horizon_reason: 'x',
+            horizons: { '6M': stats(0), '12M': stats(0) },
+        }));
+        mocks.getTenantTrackRecord.mockResolvedValue({ ...tenant, tickers });
+        const markup = await html();
+        expect(markup).toContain('Empresas en seguimiento: 30.');
+        expect(markup).toMatch(/\+(<!-- -->)?6/);
+        // T00 en pendiente + por empresa; T29 solo por empresa.
+        expect(markup.match(/href="\/research\/T00"/g)).toHaveLength(2);
+        expect(markup.match(/href="\/research\/T29"/g)).toHaveLength(1);
+    });
+});

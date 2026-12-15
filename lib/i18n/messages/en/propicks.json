@@ -544,7 +544,6 @@
     "excluded": "Excluded by default: {quality} for quality/liquidity and {implausible} for a fall of 95% or more from the high.",
     "excludedLabel": "Why they are excluded",
     "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities.",
-    "qualityFallback": "The quality filter excluded all {quality} current scan companies, so they are shown without that filter (none pass quality/liquidity yet).",
     "excludedImplausibleOnly": "Always excluded: {implausible} for a fall of 95% or more from the high (implausible adjusted price).",
     "emptyNoValid": "No current opportunities: of those evaluated, {invalid} are invalid, {stale} have an outdated close or scan and {implausible} were left out for a fall of 95% or more from the high (dubious adjusted price). Clearing filters does not turn them into opportunities.",
     "noSignalDate": "no signal date",
@@ -591,7 +590,8 @@
     "proofNotComparable": "Without dated FX conversion no comparison with SPY is published: a local-currency return is not comparable with SPY in dollars.",
     "proofIncoherent": "The summary received does not add up (impossible counts or rates), so no proof figure is published until the read is coherent.",
     "spyNoFx": "SPY — no dated FX, not comparable",
-    "proofCohort": "{month}: {passed} passed of {universe} ({version}); {stale} with entry prices over 7 days old, {nonUsd} non-USD."
+    "proofCohort": "{month}: {passed} passed of {universe} ({version}); {stale} with entry prices over 7 days old, {nonUsd} non-USD.",
+    "proofTableCount": "Table: {shown} unique picks of {total} recorded; the difference is duplicates or rows without a ticker in the read, counted only once."
   },
   "rebalance": {
     "emptyGroup": "There are zero stocks in this group.",

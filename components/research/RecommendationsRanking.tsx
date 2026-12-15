@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { cappedValuationPoints, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
@@ -131,6 +131,14 @@ export function RecommendationsRanking({
   };
   const search = useSearchParams();
   const ranked = useMemo(() => sortRecommendations(items), [items]);
+  const originByTicker = useMemo(() => {
+    const map = new Map<string, RecommendationOrigin>();
+    for (const [ticker, origin] of Object.entries(origins ?? {})) {
+      const key = ticker.trim().toUpperCase();
+      if (key && !map.has(key)) map.set(key, origin);
+    }
+    return map;
+  }, [origins]);
   const slice = paginateItems(ranked, Number(search.get('page') ?? 1));
   const list = useRef<HTMLOListElement>(null);
   const focusOnChange = useRef(false);
@@ -175,14 +183,12 @@ export function RecommendationsRanking({
       aria-label={`${label}: ${slice.from}–${slice.to} / ${ranked.length}`}
       className="mt-4 scroll-mt-24 space-y-3">
       {slice.items.map((rec) => {
-        const origin = origins[rec.ticker];
+        const ticker = rec.ticker.trim().toUpperCase();
+        const origin = originByTicker.get(ticker);
         const components = rec.score_components ?? {};
-        // Cobertura sin duplicados y sin pasar del total declarado.
-        const blocksTotalRaw = rec.confidence_blocks_total ?? 10;
-        const blocksTotal = Number.isInteger(blocksTotalRaw) && blocksTotalRaw > 0 ? blocksTotalRaw : 10;
-        const blocksPresent = rec.confidence_blocks_present === undefined
-          ? undefined
-          : [...new Set(rec.confidence_blocks_present)].slice(0, blocksTotal);
+        // Cobertura solo con bloques canónicos, sin duplicados ni nombres
+        // inventados; el total nunca recorta por debajo de los presentes.
+        const coverage = coverageBlocks(rec);
         const capReason =
           rec.confidence_cap_reason === 'stale_fair_value'
             ? t('recommendations.row.capStale')
@@ -197,26 +203,41 @@ export function RecommendationsRanking({
         const fairDate = declaredIsoDate(rec.fair_value?.as_of);
         const priceDate = declaredIsoDate(rec.price_as_of);
         const thesisDate = declaredIsoDate(rec.thesis_as_of);
-        const mainGap = rec.missing_data.length > 0 ? stripMissingTag(rec.missing_data[0]) : null;
+        const what = typeof rec.what === 'string' ? rec.what.trim() : '';
+        const rawGap = rec.missing_data.length > 0 ? stripMissingTag(rec.missing_data[0]).trim() : '';
+        // Hueco vacío o repetido tal cual en el texto principal: no se
+        // pinta dos veces ni se deja «Hueco principal:» sin nada detrás.
+        const mainGap = rawGap && rawGap.toLowerCase() !== what.toLowerCase() ? rawGap : null;
+        const hasMissingData = rec.missing_data.some((entry) => stripMissingTag(entry).trim().length > 0);
         const notPublishable = valuationNotPublishable(rec);
         const shownScore = decisionScore(rec);
+        // Leyenda sin bloques a cero: diez etiquetas por fila, la mayoría
+        // «0/5», era ruido; la cobertura y el hueco principal ya dicen lo
+        // que falta. La valoración tras la puerta cerrada sí se nombra.
+        const legendBlocks = SCORE_BLOCK_ORDER.filter(
+          (block) => blockPoints(rec, block) > 0 || (notPublishable && block === 'valoracion'),
+        );
         return (
           <li
-            key={rec.ticker}
+            key={ticker}
             className="rounded-lg border border-gray-800 bg-gray-900/60 p-4"
-            data-testid={`recommendation-${rec.ticker}`}
+            data-testid={`recommendation-${ticker}`}
           >
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <Link
-                href={`/research/${encodeURIComponent(rec.ticker)}`}
+                href={`/research/${encodeURIComponent(ticker)}`}
                 className="inline-flex min-h-11 items-center text-base font-semibold text-gray-50 hover:underline"
               >
-                {rec.ticker}
+                {ticker}
               </Link>
               <span
                 className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${VERDICT_BADGE[verdict]}`}
               >
-                {verdict === rec.verdict ? rec.verdict_label : t('recommendations.row.verdictWatch')}
+                {verdict === rec.verdict
+                  ? rec.verdict_label
+                  : verdict === 'sin_base'
+                    ? t('recommendations.history.verdictSinBase')
+                    : t('recommendations.row.verdictWatch')}
               </span>
               {origin === 'portfolio' || origin === 'both' ? (
                 <span className="text-xs text-gray-400">{t('recommendations.row.inPortfolio')}</span>
@@ -239,20 +260,20 @@ export function RecommendationsRanking({
                 </span>
               ) : null}
             </div>
-            <p className="mt-2 text-sm text-gray-300">{rec.what}</p>
+            {what ? <p className="mt-2 text-sm text-gray-300">{what}</p> : null}
             <p className="mt-1 text-sm text-gray-400">
-              {blocksPresent !== undefined ? (
+              {coverage !== null ? (
                 <>
                   {t('recommendations.row.coverage', {
-                    present: blocksPresent.length,
-                    total: blocksTotal,
+                    present: coverage.present,
+                    total: coverage.total,
                   })}
                   {capReason !== null && rec.confidence_cap !== null && rec.confidence_cap !== undefined &&
                    Number.isFinite(rec.confidence_cap) && rec.confidence_cap >= 0 && rec.confidence_cap <= 1 ? (
                     <>
                       {' · '}
                       {t('recommendations.row.capPrefix')}{' '}
-                      {fmt.formatNumber(rec.confidence_cap, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}:{' '}
+                      {fmt.formatPercent(rec.confidence_cap, { digits: 0 })}:{' '}
                       {capReason}
                     </>
                   ) : null}
@@ -261,7 +282,7 @@ export function RecommendationsRanking({
                 t('recommendations.row.coverageUnavailable')
               )}
             </p>
-            <p className="mt-1 text-sm text-gray-400" data-testid={`recommendation-dates-${rec.ticker}`}>
+            <p className="mt-1 text-sm text-gray-400" data-testid={`recommendation-dates-${ticker}`}>
               {fairDate !== null
                 ? t('recommendations.row.fairValueAsOf', { date: fairDate })
                 : t('recommendations.row.fairValueDateMissing')}
@@ -274,7 +295,7 @@ export function RecommendationsRanking({
                 ? t('recommendations.row.thesisAsOf', { date: thesisDate })
                 : t('recommendations.row.thesisDateMissing')}
             </p>
-            {shownScore !== null && Object.keys(components).length > 0 ? (
+            {shownScore !== null && Object.keys(components).length > 0 && legendBlocks.length > 0 ? (
               <div className="mt-3">
                 <div
                   className="flex h-2 w-full overflow-hidden rounded-full bg-gray-800"
@@ -288,14 +309,14 @@ export function RecommendationsRanking({
                       <span
                         key={block}
                         className={`h-full ${SCORE_BLOCK_BAR[block]}`}
-                        style={{ width: `${points}%` }}
+                        style={{ width: `${Math.min(100, (points / rec.score_max) * 100)}%` }}
                         title={`${blockLabels[block]}: ${points}/${SCORE_BLOCK_MAX[block]}`}
                       />
                     );
                   })}
                 </div>
                 <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs leading-relaxed text-gray-400">
-                  {SCORE_BLOCK_ORDER.map((block) => (
+                  {legendBlocks.map((block) => (
                     <span key={block} className="whitespace-nowrap">
                       {blockLabels[block]}{' '}
                       {notPublishable && block === 'valoracion'
@@ -310,30 +331,32 @@ export function RecommendationsRanking({
                 </p>
               </div>
             ) : null}
-            <p className="mt-2 text-sm text-gray-400">
-              {mainGap !== null ? (
-                <>
-                  <span className="font-medium text-gray-300">
-                    {t('recommendations.row.mainGap')}:{' '}
-                  </span>
-                  {mainGap}
-                </>
-              ) : (
-                t('recommendations.row.fullCoverage')
-              )}
-            </p>
+            {mainGap !== null || !hasMissingData ? (
+              <p className="mt-2 text-sm text-gray-400">
+                {mainGap !== null ? (
+                  <>
+                    <span className="font-medium text-gray-300">
+                      {t('recommendations.row.mainGap')}:{' '}
+                    </span>
+                    {mainGap}
+                  </>
+                ) : (
+                  t('recommendations.row.fullCoverage')
+                )}
+              </p>
+            ) : null}
             <p className="mt-2 text-sm">
               <Link
-                href={`/research/${encodeURIComponent(rec.ticker)}`}
+                href={`/research/${encodeURIComponent(ticker)}`}
                 className="inline-flex min-h-11 items-center font-medium text-sky-300 underline"
               >
                 {t('recommendations.row.viewCompany')}
               </Link>
-              {rec.fair_value?.thesis_version !== null && rec.fair_value?.thesis_version !== undefined ? (
+              {Number.isInteger(rec.fair_value?.thesis_version) && (rec.fair_value?.thesis_version as number) > 0 ? (
                 <>
                   {' · '}
                   <Link
-                    href={`/research/${encodeURIComponent(rec.ticker)}/tesis`}
+                    href={`/research/${encodeURIComponent(ticker)}/tesis`}
                     className="inline-flex min-h-11 items-center font-medium text-sky-300 underline"
                   >
                     {t('recommendations.row.viewThesis')}

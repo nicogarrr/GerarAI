@@ -544,7 +544,6 @@
     "excluded": "Excluidas por defecto: {quality} por calidad/liquidez y {implausible} por caída del 95 % o más desde el máximo.",
     "excludedLabel": "Por qué se excluyen",
     "excludedHelp": "Por defecto solo se listan empresas que superan calidad y liquidez (capitalización y volumen diario suficientes, fundamentales recientes y FCF positivo creciente) y cuyo precio ajustado es plausible: una caída del 95 % o más suele ser un ajuste de split o dividendo dudoso, no una oportunidad. Desmarca «Solo calidad clara» para ver también las excluidas por calidad; las de precio ajustado no plausible no se listan como oportunidad.",
-    "qualityFallback": "El filtro de calidad excluía a las {quality} empresas vigentes del barrido, así que se muestran sin ese filtro (ninguna supera calidad/liquidez todavía).",
     "excludedImplausibleOnly": "Excluidas siempre: {implausible} por caída del 95 % o más desde el máximo (precio ajustado no plausible).",
     "emptyNoValid": "Sin oportunidades vigentes: de las evaluadas, {invalid} son inválidas, {stale} tienen el cierre o el barrido antiguo y {implausible} quedaron fuera por una caída del 95 % o más desde el máximo (precio ajustado dudoso). Quitar filtros no las convierte en oportunidad.",
     "noSignalDate": "sin fecha de señal",
@@ -591,7 +590,8 @@
     "proofNotComparable": "Sin conversión FX fechada no se publica comparación con SPY: un retorno en divisa local no es comparable con SPY en dólares.",
     "proofIncoherent": "El resumen recibido no cuadra (conteos o tasas imposibles), así que no se publica ninguna cifra de prueba hasta que la lectura sea coherente.",
     "spyNoFx": "SPY — sin FX fechado, no comparable",
-    "proofCohort": "{month}: {passed} pasaron de {universe} ({version}); {stale} con precio de entrada de más de 7 días, {nonUsd} no-USD."
+    "proofCohort": "{month}: {passed} pasaron de {universe} ({version}); {stale} con precio de entrada de más de 7 días, {nonUsd} no-USD.",
+    "proofTableCount": "Tabla: {shown} selecciones únicas de {total} registradas; la diferencia son duplicados o filas sin ticker en la lectura, contadas una sola vez."
   },
   "rebalance": {
     "emptyGroup": "Ningún valor en este grupo.",
