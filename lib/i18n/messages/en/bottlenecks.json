@@ -41,7 +41,8 @@
     "page": "Page {page}",
     "detectedStale": "Detected · old signal",
     "evidenceNoDate": "no date",
-    "summaryStale": "and {stale} with an old signal."
+    "summaryStale": "and {stale} with an old signal.",
+    "staleSignal": "Last signal {days} days ago: scarcity not recently confirmed"
   },
   "themeNames": {
     "semiconductors": "Semiconductors",
