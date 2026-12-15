@@ -594,6 +594,12 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                     </CardTitle>
                                     <CardDescription className="mt-0.5 text-sm text-gray-500">
                                         {ti('taxes.report.description')}
+                                        {/* Fecha del informe a la vista, no enterrada en el
+                                            detalle: un informe del 18/10 no debe leerse
+                                            como si fuera de hoy. */}
+                                        {displayReport?.[ti('taxes.labels.generatedAt')] ? (
+                                            <> · {ti('taxes.labels.generatedAt')}: {formatRecordValue(displayReport[ti('taxes.labels.generatedAt')], ti)}</>
+                                        ) : null}
                                     </CardDescription>
                                 </div>
                             </div>
@@ -701,11 +707,16 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     key: 'manual-review',
                                                     label: ti('taxes.cockpit.checkManualReview'),
                                                     state: hasManualReview ? 'review' as const : 'ok' as const,
-                                                    detail: hasManualReview
+                                                    // Solo se cuenta lo enumerado (filing): el flag
+                                                    // booleano del summary no es «1 punto» y los
+                                                    // demás avisos ya tienen su propia fila.
+                                                    detail: filingManualReview.length > 0
                                                         ? ti('taxes.cockpit.checkManualReviewIssues', {
-                                                            count: filingManualReview.length > 0 ? filingManualReview.length : 1,
+                                                            count: filingManualReview.length,
                                                         })
-                                                        : null,
+                                                        : hasManualReview
+                                                            ? ti('taxes.cockpit.checkManualReviewNoCount')
+                                                            : null,
                                                 },
                                                 {
                                                     key: 'inconsistent-cash',
