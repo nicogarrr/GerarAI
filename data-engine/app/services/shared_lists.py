@@ -388,6 +388,20 @@ def delete_goal(db: Session, goal_id: int) -> dict:
 
 # --- Informe mensual exportable --------------------------------------------
 
+_DECIMAL_ES = str.maketrans(",.", ".,")
+
+
+def _report_number_es(value: Decimal | int | float | None, *, digits: int = 2, signed: bool = False) -> str:
+    if value is None:
+        return "N/D"
+    amount = Decimal(str(value))
+    if not amount.is_finite():
+        return "N/D"
+    sign = "+" if signed else ""
+    spec = f"{sign},.{digits}f"
+    return format(amount, spec).translate(_DECIMAL_ES)
+
+
 def monthly_report(db: Session, month: str) -> dict:
     """Markdown del mes desde snapshots, alertas y objetivos del tenant.
 
@@ -426,12 +440,12 @@ def monthly_report(db: Session, month: str) -> dict:
         lines += [
             "## Cartera",
             f"- Valor al {first.snapshot_date.isoformat()}: "
-            f"{float(first.total_value_base):,.2f} {currency}",
+            f"{_report_number_es(first.total_value_base)} {currency}",
             f"- Valor al {last.snapshot_date.isoformat()}: "
-            f"{float(last.total_value_base):,.2f} {currency}",
+            f"{_report_number_es(last.total_value_base)} {currency}",
             f"- Variación de valor en el mes (incluye aportaciones y retiradas, "
             f"no es rentabilidad): "
-            f"{float(last.total_value_base - first.total_value_base):+,.2f} {currency}",
+            f"{_report_number_es(last.total_value_base - first.total_value_base, signed=True)} {currency}",
             f"- Snapshots del mes: {len(snapshots)}",
             "",
         ]
@@ -443,11 +457,13 @@ def monthly_report(db: Session, month: str) -> dict:
     lines.append("## Objetivos")
     if goal_rows:
         for row in goal_rows:
-            goal = _goal(row)
+            progress = _goal(row)["progress_pct"]
+            percentage = _report_number_es(progress, digits=1)
+            if percentage != "N/D":
+                percentage += " %"
             lines.append(
-                f"- {goal['title']}: {goal['current_amount']:,.2f} / "
-                f"{goal['target_amount']:,.2f} {goal['currency']} "
-                f"({goal['progress_pct']} %)")
+                f"- {row.title}: {_report_number_es(row.current_amount)} / "
+                f"{_report_number_es(row.target_amount)} {row.currency} ({percentage})")
     else:
         lines.append("- Sin objetivos definidos.")
     lines += ["", "_Investigación personal, no asesoramiento financiero._", ""]

@@ -251,7 +251,10 @@ def test_goals_progress_and_monthly_report_honest(api, sessions):
     assert report.status_code == 200
     md = report.json()["markdown"]
     assert "Variación de valor" in md and "no es rentabilidad" in md
-    assert "Entrada vivienda" in md and "50.0 %" in md
+    assert "Entrada vivienda: 20.000,00 / 40.000,00 EUR (50,0 %)" in md
+    assert "10.000,00 EUR" in md and "11.000,00 EUR" in md
+    assert "+1.000,00 EUR" in md
+    assert "10,000.00" not in md
     empty = api("/api/community/monthly-report", params={"month": "2026-10"})
     assert "Sin snapshots" in empty.json()["markdown"]
     assert api("/api/community/monthly-report",
