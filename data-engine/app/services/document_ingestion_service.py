@@ -791,8 +791,8 @@ class DocumentIngestionService:
         (exportacion de tesis); aqui solo se lee, nunca se ejecuta nada del
         libro: cada capitulo pasa por el extractor HTML propio."""
         try:
-            from ebooklib import epub as _epub
             from ebooklib import ITEM_DOCUMENT
+            from ebooklib import epub as _epub
         except Exception as exc:  # pragma: no cover - dependencia instalada
             raise ValueError("El lector EPUB no esta disponible") from exc
         import tempfile
