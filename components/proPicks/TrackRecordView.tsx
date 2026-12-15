@@ -381,7 +381,8 @@ export default function TrackRecordView() {
         data!.picks.every((pick) => pick.pct_90d === null || pick.pct_90d === undefined || !Number.isFinite(pick.pct_90d));
     // La primera fecha en que la columna tendrá datos es la más temprana
     // válida, no la de la primera fila (la tabla va de reciente a antiguo).
-    const generatedAt = typeof data?.generated_at === 'string' && data.generated_at
+    const generatedAt = typeof data?.generated_at === 'string' &&
+        Number.isFinite(Date.parse(data.generated_at))
         ? formatDateTime(data.generated_at)
         : null;
     const hasUndeclaredCurrency = (data?.picks ?? []).some(
