@@ -524,7 +524,7 @@ def screener_screens_payload(db: Session, tenant_id: int) -> dict:
     }
 
 
-def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit: int) -> dict:
+def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit: int, *, offset: int = 0) -> dict:
     screen = db.scalar(
         select(SavedScreen).where(
             SavedScreen.id == screen_id, SavedScreen.tenant_id == tenant_id
@@ -544,7 +544,11 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
     # total es el total real de resultados, no los devueltos tras limit:
     # con limit=10 y 12 matches, total=12 y returned=10.
     total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
-    rows = db.execute(base.order_by(Company.ticker).limit(limit)).all()
+    rows = db.execute(
+        base.order_by(Company.ticker, SavedScreenMatch.id).limit(limit + 1).offset(offset)
+    ).all() if offset <= 2**63 - 1 else []
+    has_more = len(rows) > limit
+    rows = rows[:limit]
     return {
         "screen": {
             "id": screen.id,
@@ -567,6 +571,9 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
         "total": total,
         "returned": len(rows),
         "limit": limit,
+        "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
         "source": "GerarAI",
         "api_path": f"/api/v1/screener/screens/{screen_id}/matches",
     }
@@ -698,7 +705,9 @@ def openapi_document() -> dict:
                 "Coincidencias activas de un screener guardado", "screener:read",
                 [_path_param("screen_id", "Id del screener guardado"),
                  {"name": "limit", "in": "query",
-                  "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}}])},
+                  "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
+                 {"name": "offset", "in": "query",
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
         },
         "x-scopes": list(SCOPES),
         "x-rate-limit": {
