@@ -49,6 +49,13 @@
     "colDeltaBenchmark": "Frente al índice",
     "colTurnover": "Rotación",
     "turnoverValue": "{v}×/año",
+    "colVerdict": "Veredicto",
+    "verdictValue": {
+      "sinSenal": "Sin señal de sobreajuste detectada",
+      "dudoso": "Dudoso",
+      "ajustadoAlPasado": "Probablemente ajustado al pasado",
+      "noCalculable": "No calculable"
+    },
     "segmentStability": "Estabilidad por tramos: {pct} de {segments} tramos en positivo (peor tramo, Sharpe {worst}).",
     "emptyHint": "Tras la auditoría con pre-registro verás la rentabilidad por riesgo, la peor caída, la consistencia y las comprobaciones que supera o falla cada estrategia.",
     "emptyBacktest": "Probar una estrategia (backtest)",

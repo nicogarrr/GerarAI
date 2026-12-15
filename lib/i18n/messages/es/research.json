@@ -3542,7 +3542,9 @@
     "publicTitle": "Lista compartida",
     "publicNote": "Foto congelada al crearla por @{author}. Solo símbolos y pesos: sin importes. Investigación, no asesoramiento financiero.",
     "notFound": "Esta lista no existe o su enlace fue revocado.",
-    "snapshotAt": "Creada el {date}"
+    "snapshotAt": "Creada el {date}",
+    "usernameNeeded": "Para publicar una lista necesitas tu nombre de usuario.",
+    "usernameNeededLink": "Elegirlo ahora"
   },
   "goals": {
     "title": "Objetivos financieros",

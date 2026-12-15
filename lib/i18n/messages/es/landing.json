@@ -419,6 +419,8 @@
       "title": "Verlo con tus compañías",
       "text": "Crea tu cuenta o pide acceso para aplicar esta metodología a tu cartera y tus tesis.",
       "signUp": "Crear cuenta o pedir acceso",
+      "signedInTitle": "Aplicarlo a tus compañías",
+      "signedInText": "Ya tienes cuenta: aplica esta metodología a tu cartera y tus tesis desde tu panel.",
       "help": "Leer la ayuda"
     }
   },

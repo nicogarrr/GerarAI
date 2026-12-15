@@ -28,7 +28,7 @@ function ListRow({ list, onRevoke }: {
           {list.kind === 'model'
             ? t('research.sharedLists.kindModelBadge')
             : t('research.sharedLists.kindWatchlistBadge')}
-          {' · '}{t('research.sharedLists.itemsCount', { count: total })}
+          {' · '}{t('research.sharedLists.itemsCount', { count: f.formatNumber(total) })}
           {' · '}{t('research.sharedLists.byAuthor', { author: list.author })}
         </span>
       </div>
@@ -130,7 +130,10 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
         // usuario de arriba: repetirlo aquí duplicaba el mismo texto.
         hideUsernameHint ? null : (
         <p className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-400" data-testid="shared-lists-username-needed">
-          {t('research.forum.usernameHint')}
+          {t('research.sharedLists.usernameNeeded')}{' '}
+          <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#community-username">
+            {t('research.sharedLists.usernameNeededLink')}
+          </Link>
         </p>
         )
       ) : (

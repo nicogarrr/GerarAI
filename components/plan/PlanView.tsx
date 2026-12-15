@@ -328,7 +328,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
             .filter((r) => typeof r.quote_currency === 'string' && typeof r.base_currency === 'string')
             .map((r) => `${String(r.quote_currency).toUpperCase()}→${String(r.base_currency).toUpperCase()}`))];
         const dates = rows.map((r) => (typeof r.as_of === 'string' ? f.formatMarketDate(r.as_of) : null)).filter(Boolean);
-        const shown = dates.length > 3 ? [...dates.slice(0, 3), t('plan.values.andMore', { n: dates.length - 3 })] : dates;
+        const shown = dates.length > 3 ? [...dates.slice(0, 3), t('plan.values.andMore', { n: f.formatNumber(dates.length - 3) })] : dates;
         return t('plan.values.contributionsMissingFx', {
             count: rows.length,
             unit: rows.length === 1 ? t('plan.values.contributionsMissingFxUnit') : t('plan.values.contributionsMissingFxUnitPlural'),
@@ -432,6 +432,12 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                     <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/portfolio?tab=prevision">
                         {t('plan.emptyForecast')}
                     </Link>
+                    <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/watchlist">
+                        {t('nav.items.watchlist')}
+                    </Link>
+                    <Link className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200" href="/discover">
+                        {t('nav.items.discover')}
+                    </Link>
                 </nav>
             </div>
         );
@@ -475,7 +481,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                         <Crosshair className="h-5 w-5 text-teal-400" />
                         <div>
                             <CardTitle as="h2" className="text-lg font-semibold text-gray-100">
-                                {t('plan.sections.positionsTitle')}{tickers.length > 0 ? ` (${tickers.length})` : ''}
+                                {t('plan.sections.positionsTitle')}{tickers.length > 0 ? ` (${f.formatNumber(tickers.length)})` : ''}
                             </CardTitle>
                             <CardDescription className="mt-0.5 text-sm text-gray-500">
                                 {t('plan.sections.positionsDescription')}
@@ -530,7 +536,7 @@ export default function PlanView({ initialPlan, initialContributions, initialDri
                 // RecordList guarda sus filas en estado local: al alta/baja,
                 // router.refresh() trae props nuevas y la clave fuerza a pintarlas.
                 key={`${staleAt ?? 'fresh'}:${initialContributions.map((row) => String(row.id ?? '')).join(',')}`}
-                title={`${t('plan.sections.contributionsTitle')}${initialContributions.length > 0 ? ` (${initialContributions.length})` : ''}`}
+                title={`${t('plan.sections.contributionsTitle')}${initialContributions.length > 0 ? ` (${f.formatNumber(initialContributions.length)})` : ''}`}
                 titleAs="h2"
                 description={t('plan.sections.contributionsDescription')}
                 icon={<Landmark className="h-5 w-5 text-teal-400" />}

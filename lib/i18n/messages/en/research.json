@@ -3542,7 +3542,9 @@
     "publicTitle": "Shared list",
     "publicNote": "Frozen snapshot created by @{author}. Symbols and weights only: no amounts. Research, not financial advice.",
     "notFound": "This list does not exist or its link was revoked.",
-    "snapshotAt": "Created on {date}"
+    "snapshotAt": "Created on {date}",
+    "usernameNeeded": "To publish a list you need your username.",
+    "usernameNeededLink": "Choose it now"
   },
   "goals": {
     "title": "Financial goals",

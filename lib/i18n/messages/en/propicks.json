@@ -49,6 +49,13 @@
     "colDeltaBenchmark": "Vs benchmark",
     "colTurnover": "Turnover",
     "turnoverValue": "{v}×/yr",
+    "colVerdict": "Verdict",
+    "verdictValue": {
+      "sinSenal": "No overfitting signal detected",
+      "dudoso": "Doubtful",
+      "ajustadoAlPasado": "Probably fitted to the past",
+      "noCalculable": "Not calculable"
+    },
     "segmentStability": "Segment stability: {pct} of {segments} segments positive (worst segment Sharpe {worst}).",
     "emptyHint": "After the pre-registered audit, you’ll see risk-adjusted return, worst drawdown, consistency and the checks each strategy passes or fails.",
     "emptyBacktest": "Test a strategy (backtest)",
