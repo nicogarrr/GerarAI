@@ -170,6 +170,17 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     alert={down.length > 0 || short.length > 0 || staleSources.length > 0}
                     alertLabel={ti('calendar.notices.alertLabel')}
                 >
+                    {/* Conteos siempre, en neutro: eventos de la página
+                        sobre el total y fuentes con datos sobre el total.
+                        La degradación se nombra debajo solo si existe. */}
+                    <p className="tabular-nums">
+                        {ti('calendar.macro.countsLine', {
+                            shown: macroEvents.length,
+                            total: macro.total,
+                            ok: macro.sources.filter((source) => source.status !== 'unavailable').length,
+                            sources: macro.sources.length,
+                        })}
+                    </p>
                     {(down.length > 0 || short.length > 0 || staleSources.length > 0) && macroEvents.length > 0 ? (
                         <>
                             {down.length > 0 ? (
