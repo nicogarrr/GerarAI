@@ -239,5 +239,8 @@
     "buy": "Buy",
     "sell": "Sell"
   },
-  "emptyPortfolio": "Your portfolio is worth {value} today. With a plan you will see whether your contributions and allocation are on track with your goal."
+  "emptyPortfolio": "Your portfolio is worth {value} today. With a plan you will see whether your contributions and allocation are on track with your goal.",
+  "previewTitle": "Preview with your portfolio today",
+  "previewHint": "This is what you already hold, with no goal saved yet. When you create the plan you choose how much to contribute each month and what weight you want for each company; from then on you will see whether you drift away.",
+  "previewWeight": "{label}: {pct} of your portfolio"
 }
