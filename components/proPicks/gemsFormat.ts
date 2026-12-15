@@ -33,16 +33,16 @@ export function gemReasonValue(reason: GemReason, locale: GemsLocale = 'es'): st
     case 'roic_spread':
       return formatPercent(reason.value, { digits: 1 }, undefined, locale);
     case 'net_debt_to_ebitda':
-      return `${new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(reason.value)}x`;
+      return `${new Intl.NumberFormat(tag, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: 'always' }).format(reason.value)}x`;
     case 'insider_net_buy_usd':
       return formatMarketCapUsd(reason.value, undefined, locale);
     case 'managers_adding_13f': {
       // El número suelto («7») no decía qué cuenta (Tester 6): son gestores.
-      const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 0 }).format(reason.value);
+      const n = new Intl.NumberFormat(tag, { maximumFractionDigits: 0, useGrouping: 'always' }).format(reason.value);
       if (locale === 'en') return `${n} ${reason.value === 1 ? 'manager' : 'managers'}`;
             return `${n} ${reason.value === 1 ? 'gestor' : 'gestores'}`;
     }
     default:
-      return new Intl.NumberFormat(tag, { maximumFractionDigits: 0 }).format(reason.value);
+      return new Intl.NumberFormat(tag, { maximumFractionDigits: 0, useGrouping: 'always' }).format(reason.value);
   }
 }

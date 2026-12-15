@@ -1,5 +1,5 @@
 // @ts-expect-error TS5097: explicit extension for node strip-types guards.
-import { formatMoneyCompact, naFor } from '../format.ts';
+import { formatCompact, formatMoney, formatMoneyCompact, formatNumber, naFor, visibleIntlSpaces } from '../format.ts';
 
 /**
  * Fichas «etiqueta / valor» para los inputs inferidos de una tesis (F4).
@@ -42,20 +42,17 @@ export function formatMoneyShort(value: number, currency: string): string {
     // Escala compacta SIEMPRE con 2 decimales (4,87 mil M, no 4,9 mil M).
     // USD como la capitalización (4,87 mil M US$; 148,4 mil M US$).
     if (abs >= 1e6) return formatMoneyCompact(value, currency, currency === "USD" ? {} : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    return new Intl.NumberFormat("es-ES", {
-        style: "currency",
-        currency,
-        useGrouping: "always",
-        maximumFractionDigits: abs >= 100 ? 0 : 2,
-        minimumFractionDigits: abs >= 100 ? 0 : 2,
-    }).format(value);
+    // formatMoney: espacio normal antes de la divisa (no «44,85GBP»).
+    const digits = abs >= 100 ? 0 : 2;
+    return formatMoney(value, currency, { maximumFractionDigits: digits, minimumFractionDigits: digits });
 }
 
 function plainNumber(parsed: number): string {
-    return new Intl.NumberFormat("es-ES", {
-        notation: Math.abs(parsed) >= 1e6 ? "compact" : "standard",
-        maximumFractionDigits: 2,
-    }).format(parsed);
+    // Escala compacta y miles del formateador compartido: Intl suelto dejaba
+    // 4 cifras sin separador («1234» junto a «12.345») y «9447 M».
+    return Math.abs(parsed) >= 1e6
+        ? formatCompact(parsed, { maximumFractionDigits: 2 })
+        : formatNumber(parsed, { maximumFractionDigits: 2 });
 }
 
 /**
@@ -82,11 +79,12 @@ export function formatProvenanceValue(
     if (locale === "en") return formatProvenanceValueEn(parsed, rawUnit, lower);
     if (RATIO_UNITS.has(lower) || PERCENT_UNITS.has(lower)) {
         const ratio = PERCENT_UNITS.has(lower) ? parsed / 100 : parsed;
-        return new Intl.NumberFormat("es-ES", {
+        return visibleIntlSpaces(new Intl.NumberFormat("es-ES", {
             style: "percent",
+            useGrouping: "always",
             minimumFractionDigits: 1,
             maximumFractionDigits: 1,
-        }).format(ratio);
+        }).format(ratio));
     }
     if (isCurrencyCode(rawUnit)) return formatMoneyShort(parsed, rawUnit);
     if (['pure', 'unitless', 'dimensionless', 'count', 'number', 'units', 'unit'].includes(lower)) return plainNumber(parsed);

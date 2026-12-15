@@ -47,7 +47,7 @@ import {
     type EntradaExpectativas,
     type TesisParaCritica,
 } from '@/lib/diferenciadores/tesis';
-import { formatDate, formatMoney, formatPercent } from '@/lib/format';
+import { formatDateNumeric, formatMoney, formatNumber, formatPercent, naFor } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 export interface LaboratorioP13Props {
@@ -110,8 +110,9 @@ function SinDatos({ texto }: { texto: string }) {
 export default function LaboratorioP13(props: LaboratorioP13Props) {
     const t = useT();
     const locale = useLocale();
-    // Fecha ISO almacenada -> dd/mm/aaaa en es (nunca mm/dd/yyyy ni ISO crudo).
-    const fechaVisible = (iso: string) => formatDate(iso, undefined, iso, locale);
+    // Fecha ISO almacenada -> dd/mm/aaaa en es (nunca mm/dd/yyyy ni ISO crudo
+    // de fallback: una fecha inválida es N/D, no el código interno).
+    const fechaVisible = (iso: string) => formatDateNumeric(iso, naFor(locale), locale);
     const [estado, setEstado] = useState<EstadoDiferenciadores>(props.estadoInicial);
     const [guardado, setGuardado] = useState<string | null>(null);
     const [aportacion, setAportacion] = useState(300);
@@ -349,7 +350,7 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                         {indice.estado === 'ok' ? (
                             <p className="mt-2 text-sm text-gray-300">
 {t('portfolio.laboratorio.indice', {
-                                    valor: indice.serie[indice.serie.length - 1].valor.toFixed(1).replace('.', ','),
+                                    valor: formatNumber(indice.serie[indice.serie.length - 1].valor, { minimumFractionDigits: 1, maximumFractionDigits: 1 }, undefined, locale),
                                     rentabilidad: pct(indice.rentabilidadTotal),
                                     excluidos: indice.excluidos.length > 0
                                         ? t('portfolio.laboratorio.indiceExcluidos', { tickers: indice.excluidos.join(', ') })

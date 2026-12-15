@@ -13,7 +13,7 @@ interface New13fSummaryProps {
     inventadas; el valor es el declarado al cierre del trimestre o N/D. */
 export default function New13fSummary({ data }: New13fSummaryProps) {
     const t = useT();
-    const { formatNumber, formatMoneyCompact, na: NA } = useFormat();
+    const { formatNumber, formatMoneyCompact, formatUserDate, na: NA } = useFormat();
 
     if (data.status === 'no_data' || data.countNew === null) {
         return <span className="text-xs text-gray-500">{t('watchlist.new13f.noData')}</span>;
@@ -23,7 +23,7 @@ export default function New13fSummary({ data }: New13fSummaryProps) {
     return (
         <div className="min-w-0" data-testid="new-13f-summary">
             <p className="text-xs text-gray-300">
-                {t(count === 1 ? 'watchlist.new13f.countQuarterOne' : 'watchlist.new13f.countQuarter', { count, period: data.period ?? '—' })}
+                {t(count === 1 ? 'watchlist.new13f.countQuarterOne' : 'watchlist.new13f.countQuarter', { count: formatNumber(count, { maximumFractionDigits: 0 }), period: data.period ? formatUserDate(data.period) : '—' })}
             </p>
             {data.status === 'count_only' ? (
                 <p className="text-xs text-gray-500">{t('watchlist.new13f.countOnly')}</p>
@@ -40,7 +40,7 @@ export default function New13fSummary({ data }: New13fSummaryProps) {
                                     className="shrink-0 font-mono text-gray-500"
                                     title={row.valueApprox === null ? undefined : t('watchlist.new13f.valueDeclaredTitle')}
                                 >
-                                    {row.valueApprox === null ? <span className="text-gray-600"><span aria-hidden="true">—</span><span className="sr-only">{NA}</span></span> : formatMoneyCompact(row.valueApprox, 'USD', { maximumFractionDigits: 1 })}
+                                    {row.valueApprox === null ? <span className="text-gray-600"><span aria-hidden="true">—</span><span className="sr-only">{NA}</span></span> : formatMoneyCompact(row.valueApprox, 'USD')}
                                 </span>
                             </li>
                         ))}

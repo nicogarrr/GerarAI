@@ -19,9 +19,31 @@ export type DataRecord = Record<string, unknown>;
 const MAX_VALUE_ITEMS = 6;
 const MAX_VALUE_CHARS = 400;
 
+/** Claves técnicas conocidas: en español, nunca el código crudo en mayúsculas
+ * por el CSS («COMPUTED AT»). Desconocida -> humanizada sin inventar. */
+const KEY_LABELS_ES: Record<string, string> = {
+    computed_at: 'Calculado el',
+    data_as_of: 'Datos a fecha de',
+    as_of: 'A fecha de',
+    fetched_at: 'Consultado el',
+    created_at: 'Creado el',
+    updated_at: 'Actualizado el',
+    provenance: 'Procedencia',
+};
+
 /** `target_pct` -> `target pct`: la clave interna no se muestra como snake_case. */
 function humanizeKey(key: string): string {
-    return key.replaceAll('_', ' ').trim();
+    return KEY_LABELS_ES[key] ?? key.replaceAll('_', ' ').trim();
+}
+
+/** Número de un registro en es-ES (miles agrupados, coma decimal, máx. 4
+ * decimales): antes String(value) pintaba «1234.567891» en crudo. */
+function formatRecordNumber(value: number): string {
+    if (!Number.isFinite(value)) return '—';
+    return new Intl.NumberFormat('es-ES', {
+        useGrouping: 'always',
+        maximumFractionDigits: 4,
+    }).format(value);
 }
 
 /**
@@ -42,7 +64,7 @@ function moreItems(count: number, t?: TranslateFn): string {
 function describeValue(value: unknown, depth: number, t?: TranslateFn): string {
     if (value === null || value === undefined) return '—';
     if (typeof value === 'boolean') return value ? (t ? t('data.yes') : 'Sí') : (t ? t('data.no') : 'No');
-    if (typeof value === 'number') return String(value);
+    if (typeof value === 'number') return formatRecordNumber(value);
     if (typeof value === 'string') return value;
     if (value instanceof Date) return value.toISOString();
     if (depth <= 0) return Array.isArray(value) ? `[${value.length}]` : '{…}';
@@ -68,6 +90,18 @@ export function formatRecordValue(value: unknown, t?: TranslateFn): string {
     if (typeof value === 'object') {
         const text = describeValue(value, 2, t);
         return text.length > MAX_VALUE_CHARS ? `${text.slice(0, MAX_VALUE_CHARS - 1)}…` : text;
+    }
+    if (typeof value === 'number') return formatRecordNumber(value);
+    // Instante ISO crudo («2026-01-05T18:30:00Z») -> fecha y hora es-ES 24 h.
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
+        const date = new Date(value);
+        if (!Number.isNaN(date.getTime())) {
+            return new Intl.DateTimeFormat('es-ES', {
+                day: 'numeric', month: 'short', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+                timeZone: 'Europe/Madrid',
+            }).format(date).replace(/\u00a0|\u202f/g, ' ');
+        }
     }
     return String(value);
 }
