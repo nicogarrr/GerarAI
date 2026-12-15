@@ -16,8 +16,8 @@ const pending: ThesisTrackRecord = {
 const ready: ThesisTrackRecord = {
   ...pending, status: 'ready', best_horizon: '12M', best_horizon_reason: 'hit_rate',
   horizons: {
-    '6M': { samples: 5, hits: 3, hit_rate: 0.6, median_abs_error: 0.2, median_signed_error: 0.15, touched_rate: 0.4 },
-    '12M': { samples: 4, hits: 3, hit_rate: 0.75, median_abs_error: 0.1, median_signed_error: -0.08, touched_rate: 0.5 },
+    '6M': { samples: 5, hits: 3, direction_samples: 5, hit_rate: 0.6, median_abs_error: 0.2, median_signed_error: 0.15, touched_rate: 0.4 },
+    '12M': { samples: 4, hits: 3, direction_samples: 4, hit_rate: 0.75, median_abs_error: 0.1, median_signed_error: -0.08, touched_rate: 0.5 },
   },
 };
 
@@ -99,4 +99,30 @@ describe('«Nuestro acierto»', () => {
     expect(screen.getByTestId('thesis-track-record-12M').textContent).not.toMatch(/-200\s?%/);
     expect(screen.getByTestId('thesis-track-record-best').textContent).toMatch(/Faltan muestras para elegir horizonte/);
   });
+  it('shows directional hits over classifiable observations, not all matured cases', () => {
+    const half = { ...ready.horizons['6M'], samples: 5, hits: 2, hit_rate: 0.6667, direction_samples: 3 };
+    const miss = { ...ready.horizons['12M'], samples: 5, hits: 0, hit_rate: 0, direction_samples: 4 };
+    render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={{ ...ready, horizons: { '6M': half, '12M': miss } }} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record-6M')).toHaveTextContent('67% direction hit rate (2 of 3)');
+    expect(screen.getByTestId('thesis-track-record-12M')).toHaveTextContent('0% direction hit rate (0 of 4)');
+    expect(screen.queryByText(/(2|0) of 5/)).not.toBeInTheDocument();
+  });
+
+  it('does not infer the denominator for a legacy payload', () => {
+    const half = { ...ready.horizons['6M'], samples: 5, hits: 2, hit_rate: 0.6667, direction_samples: undefined };
+    render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={{ ...ready, horizons: { '6M': half, '12M': empty } }} /></LocaleProvider>);
+    const horizon = screen.getByTestId('thesis-track-record-6M');
+    expect(horizon).toHaveTextContent(/67%.*Direction hit rate/i);
+    expect(horizon).not.toHaveTextContent(/2 of [35]/);
+  });
+
+  it('never displays 0 of 0 or an explicit denominator contradicted by the rate', () => {
+    const invalid = { ...ready.horizons['6M'], samples: 5, hits: 2, hit_rate: 0.6667, direction_samples: 5 };
+    const unscored = { ...ready.horizons['12M'], samples: 3, hits: 0, hit_rate: null, direction_samples: 0 };
+    render(<LocaleProvider locale="en"><ThesisTrackRecordCard data={{ ...ready, horizons: { '6M': invalid, '12M': unscored } }} /></LocaleProvider>);
+    expect(screen.getByTestId('thesis-track-record-6M')).not.toHaveTextContent('67%');
+    expect(screen.getByTestId('thesis-track-record-12M')).toHaveTextContent(/Direction hit rate/i);
+    expect(screen.getByTestId('thesis-track-record-12M')).not.toHaveTextContent('0 of 0');
+  });
+
 });

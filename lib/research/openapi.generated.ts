@@ -21725,6 +21725,8 @@ export interface components {
         };
         /** TrackRecordHorizonOut */
         TrackRecordHorizonOut: {
+            /** Direction Samples */
+            direction_samples?: number | null;
             /** Hit Rate */
             hit_rate?: number | null;
             /** Hits */

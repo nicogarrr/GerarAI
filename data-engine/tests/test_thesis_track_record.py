@@ -499,3 +499,17 @@ def test_veredicto_sin_vencidos_y_con_direccion_nula():
     assert done[:4] == ("complete", "3M", "inconclusive", False)
     hit = svc._judgement([{"horizon": "3M", "months": 3, "status": "matured", "direction_hit": True}])
     assert hit[2] == "hit"
+
+
+def test_summary_exposes_exact_denominator_of_direction_hit_rate_through_response_model():
+    from app.api.routes.thesis_track_record import TrackRecordHorizonOut
+
+    summary = svc._summary([{"direction_hit": value} for value in [True, False, True, None, "false"]])
+    response = TrackRecordHorizonOut.model_validate(summary).model_dump()
+    assert response["samples"] == 5
+    assert response["hits"] == 2
+    assert response["hit_rate"] == 0.6667
+    assert response["direction_samples"] == 3
+    empty = TrackRecordHorizonOut.model_validate(svc._summary([{"direction_hit": None}])).model_dump()
+    assert empty["direction_samples"] == 0
+    assert empty["hit_rate"] is None

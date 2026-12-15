@@ -12,7 +12,7 @@ const minimo = {
   best_horizon_reason: 'insufficient_samples',
   min_samples_best_horizon: 3,
   horizons: {
-    '6M': { samples: 8, hits: 5, hit_rate: 0.63, median_abs_error: 0.2, median_signed_error: 0.1, touched_rate: 0.5 },
+    '6M': { samples: 8, hits: 5, direction_samples: 8, hit_rate: 0.625, median_abs_error: 0.2, median_signed_error: 0.1, touched_rate: 0.5 },
     '12M': { samples: 0, hits: 0, hit_rate: null, median_abs_error: null, median_signed_error: null, touched_rate: null },
   },
 };
