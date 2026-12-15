@@ -34,8 +34,8 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.models.market_bar import MarketBar, MarketGap
-from app.services.histdata_ingest import Bar, find_gaps
 from app.services.data_source_health import get_data_source_registry
+from app.services.histdata_ingest import Bar, find_gaps
 from app.services.provider_catalog import DATA_PROVIDER_CATALOG
 from app.services.tenant_provider_settings_service import resolve_provider_key
 
