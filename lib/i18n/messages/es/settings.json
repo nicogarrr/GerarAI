@@ -322,7 +322,7 @@
     "custodyCountry": "País de custodia",
     "custodyCountryOf": "País de custodia de {item}",
     "countryPlaceholder": "Ej. ES",
-    "countryFromIsin": "El país de cada partida con ISIN se rellena con las dos primeras letras del ISIN (CA, US…); corrígelo si la custodia real está en otro país.",
+    "countryFromIsin": "Indica el país donde está custodiada cada partida; no se deduce del ISIN, porque el emisor y el custodio pueden estar en países distintos.",
     "entityAndDate": "Entidad depositaria y fecha",
     "firstAcquisition": "Primera adquisición",
     "formAria": "Datos fiscales del declarante"

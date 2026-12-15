@@ -349,6 +349,8 @@
     "netReturnNote": "Compuesto en USD, sin FX; descontados costes modelados (15 pb/pata)",
     "grossReturn": "Retorno bruto",
     "grossReturnNote": "Bruto en USD, sin FX, antes de costes",
+    "spyNoData": "Sin datos de SPY",
+    "coverage": "Cobertura: {compared} meses comparados con SPY, {omitted} omitidos; {priced}/{total} picks con precio.",
     "spySamePeriod": "SPY (mismo período)",
     "maxDrawdown": "Máx. drawdown",
     "maxDrawdownNote": "Sobre la curva neta",

@@ -6,7 +6,7 @@ import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.
 const fixture = (over: Partial<WalkForwardBacktestResult> = {}): WalkForwardBacktestResult => ({
     months: 2, picksPorMes: 2, turnover: 50, retornoBruto: 14, retornoNeto: 12,
     spy: -3, sharpe: 1.25, sortino: 2.5, maxDD: -8.12, snapshots: [],
-    basis: { currency: 'USD', fxApplied: false, costBpsPerLeg: 15, benchmarkCostBps: 0, dividendsIncluded: false, taxesIncluded: false },
+    basis: { currency: 'USD', fxApplied: false, costBpsPerLeg: 15, benchmarkCostBps: 0, dividendsIncluded: false, taxesIncluded: false, coverage: { monthsCompared: 2, monthsOmitted: 0, picksPriced: 4, picksTotal: 4 } },
     tablaMensual: [
         { asOf: '2026-01-31T23:59:59Z', picks: ['AAA', 'BBB'], retBruto: 5.3, retNeto: 5, spy: -2, turnover: 50 },
         { asOf: '2026-02-28T23:59:59Z', picks: ['BBB', 'CCC'], retBruto: -0.7, retNeto: -1, spy: 0, turnover: 100 },
@@ -63,6 +63,15 @@ describe('Walk-forward results presentation', () => {
         expect(screen.getAllByText('+5,00 %')).toHaveLength(2);
         expect(screen.getByText('SPY 0,00 %')).toBeInTheDocument();
         expect(screen.getByText('Rotación 100 %')).toBeInTheDocument();
+    });
+
+    it('RM-02: SPY sin datos se dice, no se pinta 0,00 % inventado', () => {
+        render(<WalkForwardResults result={fixture({ spy: null, tablaMensual: [
+            { asOf: '2026-01-31T23:59:59Z', picks: ['AAA'], retBruto: 5, retNeto: 5, spy: null, turnover: 50 },
+        ] })} />);
+        expect(screen.getAllByText(/Sin datos de SPY/).length).toBeGreaterThan(0);
+        expect(screen.queryByText('SPY 0,00 %')).not.toBeInTheDocument();
+        expect(screen.getByText(/Cobertura:/)).toBeVisible();
     });
 
     it('keeps methodology closed until requested and discloses costs and survivorship bias', () => {

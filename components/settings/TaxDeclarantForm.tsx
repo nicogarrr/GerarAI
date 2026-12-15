@@ -51,17 +51,13 @@ export default function TaxDeclarantForm({ initial }: { initial: TaxDeclarant })
         telefono: initial.telefono,
     });
     const [filed, setFiled] = useState(initial.filed_720_before === null ? '' : String(initial.filed_720_before));
-    // El país de custodia se deduce del ISIN (A12 en vivo: se pedía
-    // teclearlo 9 veces para 7 ISIN + 2 cuentas). Si ya hay un país
-    // guardado se respeta; si no, se pre-rellena con las dos primeras
-    // letras del ISIN (CA, US…) y el usuario lo puede corregir. Las
-    // cuentas (cash:EUR) no tienen ISIN y quedan en blanco.
+    // CF-01: el país de custodia NO se deduce del prefijo ISIN (un ISIN
+    // español en bróker extranjero quedaba guardado como custodia ES y
+    // excluido del Modelo 720). Solo se respeta lo ya guardado; lo demás
+    // queda desconocido hasta que el usuario lo confirma explícitamente.
     const [custody, setCustody] = useState<Record<string, string>>(() =>
         Object.fromEntries(
-            initial.partidas.map((key) => [
-                key,
-                (initial.custody[key] ?? '').trim() || (ISIN.test(key) ? key.slice(0, 2) : ''),
-            ]),
+            initial.partidas.map((key) => [key, (initial.custody[key] ?? '').trim()]),
         ),
     );
     const [entities, setEntities] = useState<Record<string, TaxCustodyEntity>>(initial.custody_entities);

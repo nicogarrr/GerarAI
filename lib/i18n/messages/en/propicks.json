@@ -349,6 +349,8 @@
     "netReturnNote": "Compounded in USD, no FX; after modelled costs (15 bp per leg)",
     "grossReturn": "Gross return",
     "grossReturnNote": "Gross in USD, no FX, before costs",
+    "spyNoData": "No SPY data",
+    "coverage": "Coverage: {compared} months compared with SPY, {omitted} omitted; {priced}/{total} picks priced.",
     "spySamePeriod": "SPY (same period)",
     "maxDrawdown": "Max. drawdown",
     "maxDrawdownNote": "On the net equity curve",

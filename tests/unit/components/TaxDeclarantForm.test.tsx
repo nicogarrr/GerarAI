@@ -79,8 +79,8 @@ describe('TaxDeclarantForm: aviso suave de NIF', () => {
   });
 });
 
-describe('TaxDeclarantForm: país de custodia desde el ISIN', () => {
-  it('pre-rellena el país con las dos primeras letras del ISIN, respeta el guardado y deja las cuentas en blanco', () => {
+describe('TaxDeclarantForm: país de custodia (CF-01)', () => {
+  it('no deduce el país del ISIN: respeta el guardado y deja desconocido el resto', () => {
     render(
       <TaxDeclarantForm
         initial={{
@@ -92,11 +92,11 @@ describe('TaxDeclarantForm: país de custodia desde el ISIN', () => {
     );
     // Guardado manda: CA0001171069 tenía ES y no se sobreescribe con CA.
     expect(screen.getByLabelText('País de custodia de CA0001171069')).toHaveValue('ES');
-    // Sin guardar: US0001171092 se deduce del ISIN (US).
-    expect(screen.getByLabelText('País de custodia de US0001171092')).toHaveValue('US');
+    // Sin guardar: US0001171092 NO se deduce del ISIN (custodia desconocida).
+    expect(screen.getByLabelText('País de custodia de US0001171092')).toHaveValue('');
     // Las cuentas no tienen ISIN: sin país deducible.
     expect(screen.getByLabelText('País de custodia de Cuenta EUR')).toHaveValue('');
-    expect(screen.getByText(/se rellena con las dos primeras letras del ISIN/)).toBeInTheDocument();
+    expect(screen.getByText(/no se deduce del ISIN/)).toBeInTheDocument();
   });
 });
 
