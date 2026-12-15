@@ -252,8 +252,9 @@ def list_radar_opportunities(
 
     # Puerta de precio ajustado plausible, siempre activa: una caída
     # >=95% desde el máximo (99-100% en producción) encabezaba el ranking
-    # por profundidad con ajustes dudosos. No es una oportunidad: se
-    # excluye y se cuenta, también cuando el usuario desmarca calidad.
+    # por profundidad con ajustes dudosos, y una del 90-95% sin precio
+    # verificado tampoco es una oportunidad defendible. Se excluyen y se
+    # cuentan, también cuando el usuario desmarca calidad.
     plausible_rows = [r for r in rows if not implausible_adjusted_price(r)]
     implausible = len(rows) - len(plausible_rows)
     # Penny stocks (cierre < 5 en su divisa, 500 en subunidad): tampoco
@@ -308,17 +309,11 @@ def list_radar_opportunities(
         before_quality = len(rows)
         passed_rows = [r for r in rows if (r["quality"] or {}).get("passed")]
         quality_excluded = before_quality - len(passed_rows)
-        if passed_rows or not rows:
-            rows = passed_rows
-        else:
-            # El filtro de calidad viene activado por defecto y sus inputs
-            # (embudo, fundamentales, liquidez) no cubren todo el universo
-            # del barrido: cuando excluye a TODAS las vigentes, la vista
-            # quedaba vacia pese a haber barrido vigente. Se listan las
-            # vigentes con su veredicto por fila (ninguna pasa) y se
-            # declara el repliegue; el filtro sigue aplicando en cuanto
-            # al menos una empresa lo supera.
-            quality_fallback = True
+        # Sin repliegue: si el filtro excluye a todas (786 en producción),
+        # listarlas igualmente con el filtro activado era mentir sobre lo
+        # que se estaba viendo. La lista queda vacía y la vista lo explica
+        # con los conteos (excluded.quality) y la acción de quitar el filtro.
+        rows = passed_rows
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
