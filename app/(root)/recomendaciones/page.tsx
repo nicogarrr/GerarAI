@@ -8,6 +8,7 @@ import { RecommendationsHistoryPanel } from '@/components/research/Recommendatio
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
 import { RecommendationsCacheWriter } from '@/components/research/RecommendationsCacheWriter';
 import { RecommendationsCachedView } from '@/components/research/RecommendationsCachedView';
+import { RecommendationsPendingRetry } from '@/components/research/RecommendationsPendingRetry';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getRecommendations, getRecommendationsHistory } from '@/lib/actions/recommendations.actions';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
@@ -208,7 +209,27 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
           {t('recommendations.page.universeTruncated', { shown: tickers.length, total: universe.length })}
         </p>
       ) : null}
-      {batch.unavailable ? (
+      {batch.pending && items.length === 0 ? (
+        // Frío sin parcial todavía: el motor calcula en fondo y responde
+        // al instante. Copia guardada fechada si la hay; si no, aviso de
+        // «preparando» con reintento automático corto, nunca «el motor no
+        // responde» en la primera pasada ni esqueleto de 50 s.
+        <RecommendationsCachedView
+          userId={userId}
+          fallback={
+            <div className="mt-4" data-testid="recommendations-preparing">
+              <DegradedState
+                description={`${t('recommendations.page.preparingHint')} ${universeCounts}`}
+                retryLabel={t('common.actions.retry')}
+                title={t('recommendations.page.preparing')}
+              />
+              <div className="mt-2">
+                <RecommendationsPendingRetry />
+              </div>
+            </div>
+          }
+        />
+      ) : batch.unavailable && items.length === 0 ? (
         <RecommendationsCachedView
           userId={userId}
           fallback={
@@ -301,10 +322,36 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
               {t('recommendations.page.plainNext', { study: counts.estudiar })}
             </p>
           )}
-          {/* Solo la lectura completa pisa la copia guardada: una
-              parcial (fuente caída, empresas sin respuesta o universo
-              recortado a 60) dejaría el fallback peor que el anterior. */}
-          {incompleteSources.length === 0 && missing.length === 0 && truncatedOut === 0 ? (
+          {batch.pending ? (
+            <div className="mt-4" data-testid="recommendations-partial">
+              <p role="status" className="text-sm text-gray-300">
+                {t('recommendations.page.partial', {
+                  computed: items.length,
+                  total: tickers.length,
+                })}
+              </p>
+              <div className="mt-1">
+                <RecommendationsPendingRetry />
+              </div>
+            </div>
+          ) : batch.stale && batch.asOf ? (
+            // Copia completa fechada del motor mientras refresca en
+            // fondo: se dice su fecha, no se disfraza de lectura de ahora.
+            <div className="mt-4" data-testid="recommendations-stale-batch">
+              <p role="status" className="text-sm text-gray-300">
+                {t('recommendations.page.staleBatch', { date: batch.asOf.slice(0, 10) })}
+              </p>
+              <div className="mt-1">
+                <RecommendationsPendingRetry />
+              </div>
+            </div>
+          ) : null}
+          {/* Solo la lectura completa y fresca pisa la copia guardada: una
+              parcial (fuente caída, empresas sin respuesta, universo
+              recortado a 60 o lote en cálculo) o fechada dejaría el
+              fallback peor que el anterior. */}
+          {incompleteSources.length === 0 && missing.length === 0 && truncatedOut === 0 &&
+          !batch.pending && !batch.stale ? (
             <RecommendationsCacheWriter
               userId={userId}
               snapshot={{
