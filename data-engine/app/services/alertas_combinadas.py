@@ -5,8 +5,9 @@ Una alerta combinada dispara solo cuando se cumplen todas sus condiciones
 El cruce de medias detecta el paso de la media corta sobre la larga entre
 las dos últimas sesiones; la igualdad no es cruce.
 
-Tras flag apagado: ``ALERTAS_COMBINADAS_ENABLED`` (solo ``1``/``true``).
-Con el flag apagado el evaluador de alertas no debe consultar este motor.
+Encendido por defecto (2026-12-15, como ``alertas_combinadas_enabled`` en
+config.py): solo ``0``/``false``/``off`` en ``ALERTAS_COMBINADAS_ENABLED``
+lo apaga. Con el flag apagado el evaluador no debe consultar este motor.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ _OPERADORES = frozenset({">", "<", ">=", "<=", "==", "!="})
 
 
 def enabled() -> bool:
-    return os.environ.get(FLAG, "").strip().lower() in ("1", "true")
+    return os.environ.get(FLAG, "").strip().lower() not in ("0", "false", "off")
 
 
 def _finito(valor: float, nombre: str) -> float:
