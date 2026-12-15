@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 // Auditoría visual 2026-12-12: la jerga del Vistazo rápido (ROIC/WACC, PER,
@@ -52,14 +52,29 @@ const props = {
     } as unknown as Props['keyStats'],
 } as Props;
 
+// UBER retest 15-dic: escenario del modelo y consenso de analistas van
+// plegados tras «Reconciliación»; se abre el pliegue antes de leerlos.
+const expandReconciliation = () => {
+    const details = screen.getByTestId('glance-reconciliation');
+    const summary = details.querySelector('summary');
+    // Sin apertura artificial: exige summary y solo click; si el pliegue no
+    // abre de verdad, las aserciones siguientes fallan (comportamiento roto).
+    if (!summary) throw new Error('glance-reconciliation sin summary accionable');
+    fireEvent.click(summary);
+    expect(details).toHaveAttribute('open');
+};
+
 describe('QuickGlancePanel: jerga explicada en la fila', () => {
     it('explica escenario, ROIC/WACC, analistas, beta, capitalización, ex-dividendo, directiva y foso sin hover', async () => {
         render(await QuickGlancePanel(props));
+        // Escenario y consenso explicados dentro del pliegue, sin hover igual.
+        expandReconciliation();
         expect(screen.getByText(/no es el valor justo ni una promesa/)).toBeVisible();
         expect(screen.getByText(/por encima del coste, crea valor/)).toBeVisible();
         expect(screen.getByText(/suelen llegar tarde a los cambios/)).toBeVisible();
         expect(screen.getByText(/más de 1 amplifica/)).toBeVisible();
-        expect(screen.getByText(/el tamaño de la empresa en bolsa/)).toBeVisible();
+        // Copia actual en llano: «El tamaño de la empresa en bolsa: precio por un recuento…».
+        expect(screen.getByText(/El tamaño de la empresa en bolsa/)).toBeVisible();
         expect(screen.getByText(/sin derecho a ese dividendo/)).toBeVisible();
         expect(screen.getByText(/compromisos comprobados que la directiva cumplió/)).toBeVisible();
         expect(screen.getByText(/ventaja competitiva más sólida/)).toBeVisible();
