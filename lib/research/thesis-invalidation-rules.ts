@@ -24,7 +24,7 @@ export const INVALIDATION_METRICS: ReadonlyArray<{ value: string; label: string;
     value: 'margen_seguridad_pct',
     label: 'Margen de seguridad (%)',
     percent: true,
-    hint: 'Valor esperado de la tesis frente al precio de hoy. Ej.: < -10 = cotiza un 10 % por encima del valor esperado.',
+    hint: 'Compara el último cierre válido con el valor esperado por acción de la tesis. Ej.: < -10 se cumple si el cierre supera en más del 10 % el valor esperado.',
   },
   {
     value: 'variacion_desde_tesis_pct',
