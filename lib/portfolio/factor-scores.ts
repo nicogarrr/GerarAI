@@ -57,16 +57,25 @@ export function deriveFactorScores(inputs: FactorScoreInputs): FactorScores {
     const shrink = (raw: number | null): number | null =>
         raw === null ? null : clamp100(50 + (clamp100(raw) - 50) * confidence);
 
+    // Rangos reales de cada métrica: un winRate en % (60 en vez de 0,6) o
+    // una caída máxima con el signo cambiado (+0,05) no son la métrica que
+    // dicen ser; antes el primero saturaba la banda a 100 y el segundo
+    // premiaba con 100 la «resiliencia». Fuera de rango = métrica ausente
+    // para ese componente, nunca un extremo inventado.
+    const winRate = finite(inputs.winRate) && inputs.winRate >= 0 && inputs.winRate <= 1
+        ? inputs.winRate : null;
+    const maxDrawdown = finite(inputs.maxDrawdown) && inputs.maxDrawdown >= -1 && inputs.maxDrawdown <= 0
+        ? inputs.maxDrawdown : null;
     const qualityRaw = finite(inputs.sharpe)
         ? (() => {
             const base = clamp100(50 + inputs.sharpe * 25);
-            return finite(inputs.winRate)
-                ? clamp100(base * 0.7 + inputs.winRate * 100 * 0.3)
+            return winRate !== null
+                ? clamp100(base * 0.7 + winRate * 100 * 0.3)
                 : base;
         })()
         : null;
     const growthRaw = finite(inputs.cumulative) ? clamp100(50 + inputs.cumulative * 200) : null;
-    const valueRaw = finite(inputs.maxDrawdown) ? clamp100(100 + inputs.maxDrawdown * 200) : null;
+    const valueRaw = maxDrawdown !== null ? clamp100(100 + maxDrawdown * 200) : null;
 
     const quality = shrink(qualityRaw);
     const growth = shrink(growthRaw);
