@@ -5,6 +5,7 @@ import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import { priceSourceLabel } from '@/lib/market/price-provenance';
 import { isLatestSessionClose } from '@/lib/market/quote-freshness';
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { getMarketIndicesResult, getMarketMoversResult } from '@/lib/actions/market.actions';
 import { marketIndexName } from '@/lib/market/index-name';
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
@@ -38,6 +39,7 @@ import SavedViewsBar from '@/components/share/SavedViewsBar';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
 import { PlainSummary } from '@/components/ui/experience-mode';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -98,6 +100,32 @@ type Vista = (typeof VISTAS)[number]['id'];
 const vistaDe = (value: string | undefined): Vista =>
   VISTAS.some((v) => v.id === value) ? (value as Vista) : 'empresas';
 
+/**
+ * Esqueleto de sección en streaming (retest 15-dic, frío): la carcasa
+ * (pestañas, título, filtros) pinta al instante y cada lectura llega en
+ * su Suspense; antes la página entera esperaba a la lectura más lenta
+ * tras el esqueleto de ruta.
+ */
+function ScreenerSectionSkeleton({ label }: { label: string }) {
+  return (
+    <div aria-busy="true" className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.4fr)]" data-testid="screener-section-loading" role="status">
+      <span className="sr-only">{label}</span>
+      <Card className="p-4 sm:p-5">
+        <Skeleton className="mb-4 h-5 w-56" />
+        {Array.from({ length: 6 }).map((_, index) => (
+          <Skeleton className="mb-3 h-12 w-full last:mb-0" key={index} />
+        ))}
+      </Card>
+      <Card className="p-4 sm:p-5">
+        <Skeleton className="mb-4 h-5 w-32" />
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Skeleton className="mb-3 h-8 w-full last:mb-0" key={index} />
+        ))}
+      </Card>
+    </div>
+  );
+}
+
 async function VistaTabs({ vista }: { vista: Vista }) {
   const t = await getT();
   const labels: Record<Vista, string> = {
@@ -124,6 +152,24 @@ async function VistaTabs({ vista }: { vista: Vista }) {
 
 async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   const t = await getT();
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
+      <ScreenerTabs active="explorar" />
+      <SavedViewsBar scope="screener" />
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
+        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
+      </div>
+      <VistaTabs vista={vista} />
+      <Suspense fallback={<ScreenerSectionSkeleton label={t('common.states.loading')} />}>
+        <MoversStream vista={vista} />
+      </Suspense>
+    </main>
+  );
+}
+
+async function MoversStream({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
+  const t = await getT();
   const locale = await getLocale();
   let moversResult, tickerContext;
   try {
@@ -143,35 +189,24 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
   const rows = vista === 'subidas' ? movers.gainers : vista === 'bajadas' ? movers.losers : movers.most_active;
   const caption = vista === 'subidas' ? t('screener.captionSubidas') : vista === 'bajadas' ? t('screener.captionBajadas') : t('screener.captionActivas');
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
-      {/* La barra única del screener también aquí: sin ella, desde Subidas /
-          Bajadas / Activas no había forma de llegar a «Mis filtros» ni a
-          «Ranking de fosos» (las vistas solo pintaban VistaTabs). Activa en
-          «Explorar»: estas vistas son sub-vistas de Explorar. */}
-      <ScreenerTabs active="explorar" />
-      <SavedViewsBar scope="screener" />
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
-        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
-        {movers.session_date ? (
-          <p className="mt-1 text-sm text-gray-400">
-            {t('screener.sessionLine', { date: formatMarketDate(movers.session_date, undefined, undefined, locale) })}
-            {movers.last_registered_at
-              ? ` ${t('screener.lastData', { datetime: formatUserDateTime(movers.last_registered_at, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }, undefined, locale) })}`
-              : ''}
-            {movers.excluded_not_comparable
-              ? ` ${movers.excluded_not_comparable === 1 ? t('screener.excludedNotComparable.one', { count: movers.excluded_not_comparable }) : t('screener.excludedNotComparable.other', { count: movers.excluded_not_comparable })}`
-              : ''}
-            {movers.excluded_illiquid
-              ? ` ${t('screener.excludedIlliquid', { count: movers.excluded_illiquid })}`
-              : ''}
-            {!isLatestSessionClose(movers.session_date) ? ` ${t('screener.sessionStale')}` : ''}
-          </p>
-        ) : rows.length > 0 ? (
-          <p className="mt-1 text-sm text-gray-400">{t('screener.sessionUnknown')}</p>
-        ) : null}
-      </div>
-      <VistaTabs vista={vista} />
+    <>
+      {movers.session_date ? (
+        <p className="-mt-2 text-sm text-gray-400">
+          {t('screener.sessionLine', { date: formatMarketDate(movers.session_date, undefined, undefined, locale) })}
+          {movers.last_registered_at
+            ? ` ${t('screener.lastData', { datetime: formatUserDateTime(movers.last_registered_at, { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }, undefined, locale) })}`
+            : ''}
+          {movers.excluded_not_comparable
+            ? ` ${movers.excluded_not_comparable === 1 ? t('screener.excludedNotComparable.one', { count: movers.excluded_not_comparable }) : t('screener.excludedNotComparable.other', { count: movers.excluded_not_comparable })}`
+            : ''}
+          {movers.excluded_illiquid
+            ? ` ${t('screener.excludedIlliquid', { count: movers.excluded_illiquid })}`
+            : ''}
+          {!isLatestSessionClose(movers.session_date) ? ` ${t('screener.sessionStale')}` : ''}
+        </p>
+      ) : rows.length > 0 ? (
+        <p className="-mt-2 text-sm text-gray-400">{t('screener.sessionUnknown')}</p>
+      ) : null}
       {movers.universe === 0 ? (
         <p className="text-sm text-gray-500">{t('screener.noMovers')}</p>
       ) : (
@@ -179,7 +214,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
           <MoversTable rows={rows} caption={caption} tickerSets={tickerSets} showVolume={vista === 'activas'} />
         </section>
       )}
-    </main>
+    </>
   );
 }
 
@@ -221,12 +256,77 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         </div>
         <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
         <VistaTabs vista={vista} />
-        <MarketRegimeVista />
+        <Suspense fallback={<ScreenerSectionSkeleton label={t('common.states.loading')} />}>
+          <MarketRegimeVista />
+        </Suspense>
       </main>
     );
   }
   if (vista !== 'empresas') return <MoversVista vista={vista} />;
   const sector = sectorEn(params?.sector ?? 'Information Technology');
+  // Buscador dentro de la tabla Empresas (?q=): filtra las filas cargadas
+  // del sector por ticker/nombre; el sector y el orden se conservan.
+  const tableQuery = (Array.isArray(params?.q) ? params.q[0] : params?.q)?.trim().slice(0, 80) ?? '';
+  const exploreSort = parseExploreSort(params?.orden, params?.dir);
+  const sectorHref = `/screener?sector=${encodeURIComponent(sector)}`;
+  const orderQuery = exploreSort ? `orden=${exploreSort.key}&dir=${exploreSort.dir}` : undefined;
+  const searchQuery = tableQuery ? `q=${encodeURIComponent(tableQuery)}` : undefined;
+  const extraQuery = [orderQuery, searchQuery].filter(Boolean).join('&') || undefined;
+  const clearSearchHref = orderQuery ? `${sectorHref}&${orderQuery}` : sectorHref;
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
+      <ScreenerTabs active="explorar" />
+      <SavedViewsBar scope="screener" />
+      <div className="min-w-0 space-y-1">
+        <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
+        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
+      </div>
+      <div aria-label={t('screener.filtersAria')} className="surface-card flex min-w-0 flex-col gap-2 rounded-lg border border-gray-700/60 bg-surface-1 p-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <VistaTabs vista={vista} />
+        <form action="/screener" method="get" role="search" aria-label={t('screener.tableSearchLabel')} className="flex min-w-0 flex-wrap items-center gap-2">
+          <input type="hidden" name="sector" value={sector} />
+          {exploreSort ? <input type="hidden" name="orden" value={exploreSort.key} /> : null}
+          {exploreSort ? <input type="hidden" name="dir" value={exploreSort.dir} /> : null}
+          <label className="sr-only" htmlFor="screener-table-search">{t('screener.tableSearchLabel')}</label>
+          <input
+            id="screener-table-search"
+            name="q"
+            type="search"
+            defaultValue={tableQuery}
+            placeholder={t('screener.tableSearchPlaceholder')}
+            className="h-11 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:w-56 sm:flex-none"
+          />
+          <Button type="submit" variant="outline" size="sm" className="min-h-11">{t('screener.tableSearchSubmit')}</Button>
+          {tableQuery ? (
+            <Link href={clearSearchHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
+              {t('screener.tableSearchClear')}
+            </Link>
+          ) : null}
+        </form>
+        <SectorSelect
+          options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
+          value={sector}
+          extraQuery={extraQuery}
+        />
+      </div>
+      <Suspense fallback={<ScreenerSectionSkeleton label={t('common.states.loading')} />}>
+        <EmpresasStream exploreSort={exploreSort} params={params} sector={sector} tableQuery={tableQuery} />
+      </Suspense>
+    </main>
+  );
+}
+
+type ScreenerParams = ScreenersQuery & { sector?: string; vista?: string; tab?: string; orden?: string; dir?: string; q?: string | string[] };
+
+async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
+  exploreSort: ReturnType<typeof parseExploreSort>;
+  params: ScreenerParams | undefined;
+  sector: string;
+  tableQuery: string;
+}) {
+  const t = await getT();
+  const locale = await getLocale();
+  const fmt = await getFormat();
   // Screener (backend) e índices (backend) son independientes: en paralelo
   // en vez de en serie. El flag distingue "backend caído" (reintentar) de
   // "filtro sin resultados" (cambiar de sector).
@@ -255,9 +355,6 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     getWatchlistState(),
   ]);
   const followed = new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()));
-  // Buscador dentro de la tabla Empresas (?q=): filtra las filas cargadas
-  // del sector por ticker/nombre; el sector y el orden se conservan.
-  const tableQuery = (Array.isArray(params?.q) ? params.q[0] : params?.q)?.trim().slice(0, 80) ?? '';
   const {
     rows,
     refreshing: screenerRefreshing,
@@ -269,7 +366,6 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   const backendDown = screenerError !== null || screenerUnavailable;
   // Orden por columna (A21 escritorio): sin ?orden= manda el backend; con
   // él se reordenan solo las filas mostradas y la tarjeta lo declara.
-  const exploreSort = parseExploreSort(params?.orden, params?.dir);
   // Procedencia de la tabla (P2.11): la cabecera declara la sesión/fuente
   // comunes (la moda, no la unanimidad: con unanimidad una sola fila de otra
   // sesión hacía que TODAS repitieran fecha+fuente). Pero la frescura se
@@ -385,12 +481,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     : undefined;
 
   return (
-    <main id="content" tabIndex={-1} data-last-good-route={routeEvidence} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
-      <ScreenerTabs active="explorar" />
-      <SavedViewsBar scope="screener" />
+    <div className="space-y-6" data-last-good-route={routeEvidence}>
       <div className="min-w-0 space-y-1">
-        <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
-        <PlainSummary>{t('nav.descriptionsPlain.screener')}</PlainSummary>
         <p className="text-sm tabular-nums text-gray-400">{coverage}</p>
         <div data-testid="screener-quote-provenance">
           <ProvenanceLine
@@ -401,40 +493,6 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
           />
         </div>
       </div>
-
-      {/* Sin caja CTA a «Mis filtros»: duplicaba la pestaña de arriba y la
-          tarjeta del motor de abajo, y en móvil apilaba ~110 px de buscadores
-          y filtros antes del primer dato. */}
-
-      <div aria-label={t('screener.filtersAria')} className="surface-card flex min-w-0 flex-col gap-2 rounded-lg border border-gray-700/60 bg-surface-1 p-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-        <VistaTabs vista={vista} />
-        <form action="/screener" method="get" role="search" aria-label={t('screener.tableSearchLabel')} className="flex min-w-0 flex-wrap items-center gap-2">
-          <input type="hidden" name="sector" value={sector} />
-          {exploreSort ? <input type="hidden" name="orden" value={exploreSort.key} /> : null}
-          {exploreSort ? <input type="hidden" name="dir" value={exploreSort.dir} /> : null}
-          <label className="sr-only" htmlFor="screener-table-search">{t('screener.tableSearchLabel')}</label>
-          <input
-            id="screener-table-search"
-            name="q"
-            type="search"
-            defaultValue={tableQuery}
-            placeholder={t('screener.tableSearchPlaceholder')}
-            className="h-11 min-w-0 flex-1 rounded-md border border-gray-700 bg-gray-900 px-3 text-base text-gray-200 sm:w-56 sm:flex-none"
-          />
-          <Button type="submit" variant="outline" size="sm" className="min-h-11">{t('screener.tableSearchSubmit')}</Button>
-          {tableQuery ? (
-            <Link href={clearSearchHref} scroll={false} className="inline-flex min-h-11 items-center px-2 text-sm text-teal-300">
-              {t('screener.tableSearchClear')}
-            </Link>
-          ) : null}
-        </form>
-        <SectorSelect
-          options={SECTORES.map((s) => ({ value: s.en, label: sectorEs(s.en, locale) }))}
-          value={sector}
-          extraQuery={extraQuery}
-        />
-      </div>
-
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.4fr)]">
         <Card className="min-w-0 border-gray-800">
           <CardHeader>
@@ -750,7 +808,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
       </Card>
 
 
-    <ValuationSummaryGrid quotes={visibleRows.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency ?? null }))} />
-    </main>
+      <ValuationSummaryGrid quotes={visibleRows.map(s => ({ symbol: s.symbol, price: s.price, currency: s.currency ?? null }))} />
+    </div>
   );
 }
