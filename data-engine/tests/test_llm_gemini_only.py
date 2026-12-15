@@ -168,7 +168,6 @@ def test_gemini_only_readiness_ok_despite_opencode_quota(monkeypatch) -> None:
     import time
 
     import main
-
     from app.llm import base
 
     monkeypatch.setitem(
