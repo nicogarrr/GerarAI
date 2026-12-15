@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from math import isfinite
@@ -22,6 +23,8 @@ if TYPE_CHECKING:
 ParentResolver = Callable[[Sequence[str]], dict[str, tuple[str, str]]]
 
 DEFAULT_MIN_DENSE_SCORE = 0.12
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -88,9 +91,15 @@ def _passes_relevance_gate(
     *,
     min_dense_score: float,
     min_rerank_score: float | None,
+    dense_available: bool = True,
 ) -> bool:
     meta = node.node.metadata
-    if min_dense_score > 0.0:
+    # Sin pata densa (degradada: puerta saturada/modelo caido) el suelo
+    # denso no puede aplicarse: todos los hits sparse-only llevan
+    # dense_score None y la biblioteca devolveria cero resultados pese a
+    # tener BM25 sano. Con la pata densa viva se mantiene el suelo tal
+    # cual (un hit solo-sparse no entro en candidatos densos).
+    if min_dense_score > 0.0 and dense_available:
         dense = meta.get("dense_score")
         if dense is None or float(dense) < min_dense_score:
             return False
@@ -127,9 +136,39 @@ def search_knowledge(
     flt = build_filter(tenant_id, filters or SearchFilters())
     payloads: dict[str, dict] = {}
     per_query: list[list[FusedHit]] = []
+    leg_notes: list[str] = []
+    dense_available = True
     for q in queries:
-        dense_hits = store.search_dense(embedder.dense_query(q), flt, candidates)
-        sparse_hits = store.search_sparse(embedder.sparse_query(q), flt, candidates)
+        # Degradacion por pata: que el denso este saturado/caido no tumba
+        # la biblioteca entera si BM25 responde, y viceversa. Solo si
+        # caen las dos se propaga el primer error (sin resultados que
+        # fingir). La nota viaja en SearchResult.notes.
+        dense_hits: list = []
+        sparse_hits: list = []
+        leg_errors: list[Exception] = []
+        try:
+            dense_hits = store.search_dense(embedder.dense_query(q), flt, candidates)
+        except Exception as exc:  # noqa: BLE001 - degradar a sparse-only
+            dense_available = False
+            leg_errors.append(exc)
+            leg_notes.append(f"dense_unavailable:{type(exc).__name__}")
+            logger.warning(
+                "knowledge dense leg unavailable (%s: %s); sparse-only",
+                type(exc).__name__,
+                exc,
+            )
+        try:
+            sparse_hits = store.search_sparse(embedder.sparse_query(q), flt, candidates)
+        except Exception as exc:  # noqa: BLE001 - degradar a dense-only
+            leg_errors.append(exc)
+            leg_notes.append(f"sparse_unavailable:{type(exc).__name__}")
+            logger.warning(
+                "knowledge sparse leg unavailable (%s: %s); dense-only",
+                type(exc).__name__,
+                exc,
+            )
+        if len(leg_errors) == 2:
+            raise leg_errors[0]
         payloads.update({str(h.id): dict(h.payload or {}) for h in [*dense_hits, *sparse_hits]})
         per_query.append(
             rrf_fuse(
@@ -178,6 +217,7 @@ def search_knowledge(
                 n,
                 min_dense_score=min_dense_score,
                 min_rerank_score=min_rerank_score,
+                dense_available=dense_available,
             )
         ]
     gated_all = bool(candidates_count and not nodes)
@@ -298,6 +338,6 @@ def search_knowledge(
         context=format_context(citations),
         dropped_unverified=dropped,
         candidates=candidates_count,
-        notes=notes,
+        notes=[*leg_notes, *notes],
         query_variants=queries[1:],
     )
