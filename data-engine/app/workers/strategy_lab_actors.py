@@ -46,7 +46,8 @@ def evaluar_holdout_lab(nombre: str, tenant_id: int | None = None, user_id: str 
 def ejecutar_lote_lab(tenant_id: int | None = None, user_id: str | None = None) -> dict[str, Any]:
     """Corre el lote de estrategias del tenant (veredictos de /propicks/estrategias).
 
-    Mismo flag que el POST /runs: apagado, no escribe nada. Con datos
+    A diferencia del POST /runs manual, el lote programado exige el flag
+    a 1 tanto al encolarse como al ejecutarse. Con datos
     pendientes el runner devuelve ``datos_pendientes`` y tampoco escribe:
     la pagina sigue declarando que falta, sin veredicto inventado.
     """

@@ -1,11 +1,7 @@
-"""Flag CAVAAI_ENABLE_STRATEGY_LAB: solo prerregistros tras flag.
+"""CAVAAI_ENABLE_STRATEGY_LAB en la API: solo condiciona los prerregistros.
 
-Regresión /propicks/estrategias: con el flag apagado (el compose de
-producción lo deja a 0) primero la ruta entera no se montaba
-y después el botón de auditoría nacía deshabilitado: sin veredictos y
-sin forma de generarlos desde la app. Lecturas y corrida del lote van
-sin flag (tenant autenticado, idempotente, datos_pendientes si faltan
-series); crear prerregistros sigue exigiendo el flag.
+Con la variable desactivada o ausente debe seguir siendo posible auditar
+las estrategias manualmente. Las lecturas tampoco dependen de la variable.
 """
 
 from __future__ import annotations
@@ -13,22 +9,38 @@ from __future__ import annotations
 import asyncio
 
 import pytest
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
 
 def test_lecturas_montadas_sin_flag(monkeypatch):
     monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
     from app.api.router import api_router
-
-    paths = {getattr(route, "path", "") for route in api_router.routes}
-    assert "/strategy-lab/verdicts" in paths
-    assert "/strategy-lab/comparison" in paths
-
-
-def test_corrida_sin_flag_no_es_404(monkeypatch):
     from app.api.routes import strategy_lab
 
-    monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    # FastAPI puede montar routers de forma diferida, sin atributo path en
+    # api_router.routes. Comprobar el despacho HTTP, no la representación interna.
+    app = FastAPI()
+    app.include_router(api_router)
+    app.dependency_overrides[strategy_lab.get_db] = lambda: object()
+    monkeypatch.setattr(strategy_lab, "_verdict_rows", lambda db, limit: [])
+    monkeypatch.setattr(strategy_lab, "panel_resumen", lambda db: {"estado": "datos_pendientes"})
+    with TestClient(app) as client:
+        verdicts = client.get("/strategy-lab/verdicts")
+        comparison = client.get("/strategy-lab/comparison")
+    assert verdicts.status_code == comparison.status_code == 200
+    assert verdicts.json()["puede_ejecutar"] is True
+    assert comparison.json()["estrategias"] == []
+
+
+@pytest.mark.parametrize("flag", [None, "0", "1"])
+def test_corrida_manual_no_depende_del_flag(monkeypatch, flag):
+    from app.api.routes import strategy_lab
+
+    if flag is None:
+        monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    else:
+        monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", flag)
     seen = {}
 
     def fake_lote(db, tenant_id, seed=0):

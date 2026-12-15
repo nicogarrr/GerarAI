@@ -2,10 +2,9 @@
 
 Las lecturas (veredictos, comparación, calidad de datos, prerregistros)
 se montan sin flag: /propicks/estrategias las necesita y sin ellas la
-página solo enseñaba un error de carga. Ejecutar el lote tampoco exige
-ya ``CAVAAI_ENABLE_STRATEGY_LAB``: el compose de producción ni inyecta
-la variable, así que el botón de auditoría nacía deshabilitado y el
-veredicto no podía llegar nunca. La corrida es del tenant autenticado,
+página solo enseñaba un error de carga. La corrida manual tampoco exige
+``CAVAAI_ENABLE_STRATEGY_LAB`` (a diferencia del lote semanal y de la
+creación de prerregistros). La corrida es del tenant autenticado,
 idempotente por huella del panel y devuelve ``datos_pendientes`` sin
 escribir nada si faltan series. Crear prerregistros sigue tras flag.
 """
