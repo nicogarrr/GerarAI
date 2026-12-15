@@ -23,8 +23,8 @@ const row = (estrategia: string, run_key: string, sharpe: number | null, as_of: 
     lote: { metricas: { sharpe } },
 });
 
-async function comparison(verdicts: unknown[]) {
-    getStrategyVerdicts.mockResolvedValueOnce({ count: verdicts.length, verdicts });
+async function comparison(verdicts: unknown[], canRun?: boolean) {
+    getStrategyVerdicts.mockResolvedValueOnce({ count: verdicts.length, verdicts, puede_ejecutar: canRun });
     render(await Page());
     const table = within(screen.getByTestId('strategy-comparison')).getByRole('table');
     return Array.from(table.querySelectorAll('tbody tr'), (tr) =>
@@ -32,6 +32,12 @@ async function comparison(verdicts: unknown[]) {
 }
 
 describe('Estrategia: comparación del último veredicto', () => {
+    it.each([true, false, undefined])('conserva los veredictos y respeta disponibilidad (%s)', async (canRun) => {
+        const rows = await comparison([row('factor', 'r1', 1)], canRun);
+        expect(rows[0].slice(0, 2)).toEqual(['factor', '1']);
+        expect(screen.queryByTestId('strategy-audit-run') !== null).toBe(canRun === true);
+    });
+
     it('mantiene la primera ejecución de cada estrategia aunque cambien el pre-registro y el corte', async () => {
         // /verdicts ordena por creación descendente; as_of es el corte de datos, no la fecha de ejecución.
         const rows = await comparison([

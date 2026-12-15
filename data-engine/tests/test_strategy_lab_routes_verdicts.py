@@ -14,7 +14,9 @@ from app.services.strategy_lab_verdicts import record_lab_verdict
 
 
 @pytest.fixture
-def db():
+def db(monkeypatch):
+    # Esta suite también ejercita el POST; cada prueba de flag puede cambiarlo.
+    monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", "1")
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     with Session(engine) as session:
@@ -25,6 +27,22 @@ def db():
 def _res(dsr=0.9):
     return {"n_trials": 3, "n_obs": 400, "sr_periodo": 0.05, "dsr": dsr, "veredicto": "dudoso", "estado": "ok",
             "avisos": ["aviso"], "lote": {"metodo": "lote_v1", "coste_equilibrio_bp_lado": 25.0}}
+
+
+@pytest.mark.parametrize("flag, enabled", [(None, False), ("0", False), ("1", True)])
+@pytest.mark.parametrize("has_verdict", [False, True])
+def test_verdicts_declarar_si_el_servidor_permite_ejecutar(db, monkeypatch, flag, enabled, has_verdict):
+    if flag is None:
+        monkeypatch.delenv("CAVAAI_ENABLE_STRATEGY_LAB", raising=False)
+    else:
+        monkeypatch.setenv("CAVAAI_ENABLE_STRATEGY_LAB", flag)
+    if has_verdict:
+        record_lab_verdict(db, 1, run_key="saved", strategy_key="a", result=_res())
+        db.commit()
+    out = asyncio.run(route.verdicts(20, db))
+    assert out["puede_ejecutar"] is enabled
+    assert out["count"] == int(has_verdict)
+    assert ("panel" in out) is not has_verdict
 
 
 def test_verdicts_vacio(db):

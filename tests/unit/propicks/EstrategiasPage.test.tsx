@@ -15,8 +15,8 @@ vi.mock('@/lib/i18n/server', () => ({
 vi.mock('@/components/layout/HubChildren', () => ({ HubChildren: () => null }));
 vi.mock('@/components/research/FinancialGoalsPanel', () => ({ FinancialGoalsPanel: () => null }));
 
-async function emptyState(panel?: unknown) {
-    getStrategyVerdicts.mockResolvedValueOnce({ count: 0, verdicts: [], panel });
+async function emptyState(panel?: unknown, canRun?: boolean) {
+    getStrategyVerdicts.mockResolvedValueOnce({ count: 0, verdicts: [], panel, puede_ejecutar: canRun });
     render(await Page());
     const card = screen.getByTestId('audit-empty');
     expect(screen.queryByTestId('strategy-comparison')).toBeNull();
@@ -29,12 +29,12 @@ describe('Estrategia sin veredictos', () => {
     it('datos listos: muestra las sesiones y ambas fechas, sin prometer una auditoría', async () => {
         const card = await emptyState({
             estado: 'listo', faltan: [], sesiones_comunes: 1753, desde: '2019-12-10', hasta: '2026-12-11',
-        });
+        }, true);
         expect(card).toHaveTextContent(/datos listos.*sin veredicto/i);
         expect(card).toHaveTextContent(/1\.753 sesiones comunes.*10 dic 2019.*11 dic 2026/);
         // Qué falta, cuándo y frescura: sin inventar veredicto ni fecha.
-        expect(card).toHaveTextContent(/Falta ejecutar la auditoría con pre-registro/);
-        expect(card).toHaveTextContent(/No hay una corrida programada, pero puedes lanzarla ahora/);
+        expect(card).toHaveTextContent(/Todavía no se ha ejecutado la auditoría/);
+        expect(card).toHaveTextContent(/Puedes lanzar la auditoría desde esta página/);
         expect(within(card).getByRole('button', { name: /Ejecutar auditoría ahora/ })).toBeInTheDocument();
         expect(card).toHaveTextContent(/Última sesión común: 11 dic 2026/);
         expect(card).not.toHaveTextContent(/comprobaciones|fallos/i);
@@ -63,9 +63,23 @@ describe('Estrategia sin veredictos', () => {
         expect(card).not.toHaveTextContent(/fechas_comunes|DTB3/);
     });
 
+    it.each([false, undefined])('no ofrece ejecutar si el servidor no lo confirma (%s)', async (canRun) => {
+        const card = await emptyState({
+            estado: 'listo', faltan: [], sesiones_comunes: 1753, desde: '2019-12-10', hasta: '2026-12-11',
+        }, canRun);
+        expect(within(card).queryByTestId('strategy-audit-run')).toBeNull();
+        expect(card).not.toHaveTextContent(/Puedes lanzar la auditoría/);
+        expect(card).toHaveTextContent(canRun === false ? /desactivada/ : /no se ha podido confirmar si se puede ejecutar/i);
+    });
+
+    it('no ofrece ejecutar mientras el propio panel informa que faltan datos', async () => {
+        const card = await emptyState({ estado: 'datos_pendientes', faltan: ['DTB3'] }, true);
+        expect(within(card).queryByTestId('strategy-audit-run')).toBeNull();
+    });
+
     it('el botón dispara la auditoría y declara las series que faltan sin inventar veredicto', async () => {
         runStrategyAudit.mockResolvedValueOnce({ estado: 'datos_pendientes', faltan: ['DTB3'] });
-        const card = await emptyState({ estado: 'listo', faltan: [], sesiones_comunes: 10, desde: '2026-12-01', hasta: '2026-12-11' });
+        const card = await emptyState({ estado: 'listo', faltan: [], sesiones_comunes: 1753, desde: '2019-12-10', hasta: '2026-12-11' }, true);
         fireEvent.click(within(card).getByTestId('strategy-audit-run'));
         expect(await within(card).findByRole('status')).toHaveTextContent(/faltan datos para auditar: DTB3/);
         expect(runStrategyAudit).toHaveBeenCalledTimes(1);
