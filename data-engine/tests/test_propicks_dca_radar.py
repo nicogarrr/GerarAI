@@ -115,7 +115,7 @@ def test_pages_order_by_relevance_not_alphabet():
         {'ticker': 'ZZZ', 'level': 4, 'drawdown': 0.62, 'sma_gap': 0.30},
         {'ticker': 'MMM', 'level': 4, 'drawdown': 0.45, 'clear_price_signal': True,
          'confirmed_level': 4, 'status': 'confirmed', 'price_verified': True},
-        {'ticker': 'BBB', 'level': 3, 'drawdown': 0.90},
+        {'ticker': 'BBB', 'level': 3, 'drawdown': 0.90, 'price_verified': True},
     ]
     ordered = [row['ticker'] for row in page_candidates(rows)['items']]
     assert ordered == ['MMM', 'ZZZ', 'AAA', 'BBB']
@@ -171,7 +171,13 @@ def test_implausible_adjusted_price_gate():
     assert implausible_adjusted_price({"drawdown": 0.99, "sma_gap": 0.5})
     assert implausible_adjusted_price({"drawdown": 0.5, "sma_gap": 0.95})
     assert implausible_adjusted_price({"drawdown": float("inf")})
-    assert not implausible_adjusted_price({"drawdown": 0.94, "sma_gap": 0.9})
+    # 90-95 % solo con precio verificado; sin verificar es dudoso.
+    assert implausible_adjusted_price({"drawdown": 0.94, "sma_gap": 0.9})
+    assert implausible_adjusted_price({"drawdown": 0.90})
+    assert implausible_adjusted_price({"sma_gap": 0.92, "price_verified": False})
+    assert not implausible_adjusted_price(
+        {"drawdown": 0.94, "sma_gap": 0.9, "price_verified": True})
+    assert not implausible_adjusted_price({"drawdown": 0.89, "sma_gap": 0.5})
     # Sin métricas no se inventa la exclusión: manda el filtro de calidad.
     assert not implausible_adjusted_price({"drawdown": None, "sma_gap": None})
     assert not implausible_adjusted_price({})
