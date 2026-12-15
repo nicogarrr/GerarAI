@@ -25,6 +25,9 @@ vi.mock('@/lib/i18n/server', async () => {
   };
 });
 vi.mock('@/lib/i18n/metadata', () => ({ i18nPageMetadata: vi.fn() }));
+vi.mock('@/lib/auth/require-user', () => ({
+  requireAuthenticatedUser: async () => ({ id: 'test-user' }),
+}));
 vi.mock('@/lib/actions/ticker-context.actions', () => ({
   getTickerContext: async () => {
     if (h.contextThrows) throw new Error('motor caído');
