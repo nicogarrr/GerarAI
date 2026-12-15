@@ -7,6 +7,8 @@ import FooterLink from '@/components/forms/FooterLink';
 import {signInWithEmail, verifyTwoFactorTotp} from "@/lib/actions/auth.actions";
 import {emailFieldValidation} from "@/lib/validation/email";
 import {useRouter} from "next/navigation";
+import { isStaleDeploymentError } from "@/lib/errors/stale-deployment";
+import { reloadPage } from "@/lib/reload-page";
 import Link from "next/link";
 import React, {useState} from "react";
 import {useT} from "@/lib/i18n/client";
@@ -60,6 +62,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
         register,
         handleSubmit,
         getValues,
+        reset,
         formState: { errors, isSubmitting },
     } = useForm<SignInFormData>({
         defaultValues: {
@@ -68,6 +71,22 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
         },
         mode: 'onBlur',
     });
+
+    const [staleDeployment, setStaleDeployment] = useState(false);
+    const reloadButton = React.useRef<HTMLButtonElement>(null);
+    React.useEffect(() => {
+        if (staleDeployment) reloadButton.current?.focus();
+    }, [staleDeployment]);
+
+    const needsReload = (error: unknown) => {
+        if (!isStaleDeploymentError(error)) return false;
+        // La pestaña apunta a otra versión. No reintentar una acción de
+        // acceso ni conservar las credenciales para la página nueva.
+        reset();
+        setPendingCredentials(null);
+        setStaleDeployment(true);
+        return true;
+    };
 
     const onSubmit = async (data: SignInFormData) => {
         setFormError(null);
@@ -92,6 +111,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
             }
             failWith(t('auth.signIn.failedTitle'), result.error ?? t('auth.signIn.invalidCredentials'), 'password');
         } catch (e) {
+            if (needsReload(e)) return;
             failWith(t('auth.signIn.failedTitle'), e instanceof Error ? e.message : t('auth.signIn.unexpectedError'), 'password');
         }
     }
@@ -112,10 +132,23 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
             }
             failWith(t('auth.twoFactor.failedTitle'), result.error ?? t('auth.twoFactor.invalidCode'), 'totpCode');
         } catch (e) {
+            if (needsReload(e)) return;
             failWith(t('auth.twoFactor.failedTitle'), e instanceof Error ? e.message : t('auth.twoFactor.unexpectedError'), 'totpCode');
         } finally {
             setIsVerifying(false);
         }
+    }
+
+    if (staleDeployment) {
+        return (
+            <>
+                <h1 className="form-title">{t('auth.signIn.welcomeTitle')}</h1>
+                <p id="sign-in-error" role="alert" className="mb-5 text-sm text-gray-300">{t('errors.friendly.stale')}</p>
+                <Button ref={reloadButton} type="button" className="brand-btn w-full" aria-describedby="sign-in-error" onClick={reloadPage}>
+                    {t('errors.friendly.reload')}
+                </Button>
+            </>
+        );
     }
 
     if (accountNotice) {
