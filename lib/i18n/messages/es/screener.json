@@ -322,5 +322,9 @@
     "explore": "Explorar",
     "saved": "Mis filtros",
     "moat": "Ranking de fosos"
-  }
+  },
+  "plainSummary": "En llano: empresas grandes del sector elegido, con su precio, cuánto se ha movido hoy y cuánto vale la empresa entera (capitalización). Siguiente paso: toca una empresa para ver su análisis; «Seguir» la añade a tu watchlist.",
+  "expertDetail": "Detalle para quien ya conoce el tema",
+  "expertText": "Precio y cambio salen de la misma sesión declarada en la cabecera de la tabla; las filas de otra sesión llevan su fecha. La capitalización declara fuente y fecha cuando constan. Si la lectura en frío vence su plazo se sirve la última copia buena con su fecha, nunca un vacío como si no hubiera empresas.",
+  "staleDated": "Mostrando la última lectura buena del {datetime}: la actualización tardó demasiado o falló."
 }
