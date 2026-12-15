@@ -83,6 +83,29 @@ export type AlertChannelSummary = {
     allServerOff: boolean;
 };
 
+/**
+ * Alcance de canal de las reglas que el usuario TIENE, no de un tipo
+ * supuesto: el aviso de la lista se calculaba siempre como
+ * «price_above», así que con solo reglas de noticias/resultados (sin
+ * canal externo por diseño) decía «sin canal activo» y mandaba a
+ * activar canales que nunca entregarían esas reglas; y al revés,
+ * prometía Telegram/correo/push para reglas que solo viven en la app.
+ * - 'external': alguna regla de precio o de tesis (evento externo).
+ * - 'app_only': hay reglas, pero todas de noticias/resultados.
+ * - 'none': sin reglas, nada que afirmar.
+ */
+export type RulesChannelScope = 'external' | 'app_only' | 'none';
+
+export function rulesChannelScope(
+    rules: ReadonlyArray<{ type: AlertType; ruleType?: string }>,
+): RulesChannelScope {
+    if (rules.length === 0) return 'none';
+    const external = rules.some((rule) =>
+        rule.ruleType === 'thesis_invalidation'
+        || rule.type === 'price_above' || rule.type === 'price_below' || rule.type === 'price_change');
+    return external ? 'external' : 'app_only';
+}
+
 const OFF = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'off', reason });
 const UNKNOWN = (reason: AlertChannelReason): AlertChannelInfo => ({ state: 'unknown', reason });
 
