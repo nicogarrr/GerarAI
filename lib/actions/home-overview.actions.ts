@@ -246,6 +246,12 @@ export async function getHomeOpportunities(params: {
             ]);
             const currentPrice = listing.price ?? 0;
             if (reading && currentPrice > 0) {
+                // Valor orientativo (no publicable): la candidata SÍ se
+                // evaluó, pero no hay potencial que mostrar ni oportunidad
+                // que rankear con él (misma regla que ficha/Watchlist).
+                if (!reading.publishable) {
+                    return { evaluated: true, opportunity: null };
+                }
                 const upside = fairValueGapPercent(currentPrice, listing.currency, {
                     value: reading.value,
                     source: reading.source,
@@ -268,9 +274,10 @@ export async function getHomeOpportunities(params: {
                             fairValue: reading.value,
                             fairValueCurrency: reading.currency,
                             upside,
-                            // Sin publishable el valor es una orientacion del motor,
-                            // nunca una valoracion final: la ficha lo declara.
-                            orientation: !reading.publishable,
+                            // Solo llega aqui lo publicable (lo orientativo se
+                            // retiene arriba); orientation queda en false por
+                            // compatibilidad con respuestas ya cacheadas.
+                            orientation: false,
                             publishable: reading.publishable,
                             stale: reading.stale,
                             fairValueLabel: reading.label,
