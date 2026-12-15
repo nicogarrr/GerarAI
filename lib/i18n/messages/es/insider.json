@@ -118,6 +118,7 @@
     "csuiteTitle": "Compras de CEO y CFO",
     "operationsTitle": "Operaciones",
     "latestOperation": "Operación más reciente: {date}.",
+    "latestStale": "Sin operaciones posteriores en la fuente: no es un dato de hoy.",
     "emptyPeriod": "Sin operaciones en este periodo.",
     "colDate": "Fecha",
     "colTicker": "Ticker",
