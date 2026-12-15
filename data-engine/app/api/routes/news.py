@@ -28,7 +28,6 @@ from app.services.news_relevance import (
     effective_materiality,
     headline_place_only,
     is_promotional_noise,
-    news_display_rank_key,
     nonfinancial_noise_reason,
 )
 from app.services.news_service import (
@@ -477,22 +476,23 @@ def news_events(
                 # se declara archivo, nunca frescura.
                 archive_fallback = True
 
-    # Todos los carriles («Todas», empresa, macro, gobierno, «Para ti» y
-    # ficha): hora en cubos de una hora y, dentro de la hora, materialidad
-    # efectiva (capeada por ruido y calidad de fuente). Antes solo
-    # ticker/tickers reordenaban y en «Todas» un ruido de materialidad 1
-    # de las 09:55 encabezaba sobre un crítico de las 09:05 por recencia
-    # pura (auditoría 2026-12-15, a05b9d3f). Lo de ayer nunca supera a
-    # lo de hoy por score.
-    def _rank(item):
+    # Orden cronológico estricto en todos los carriles (auditoría
+    # 2026-12-15: la portada salía 14, 29, 37, 51, 39 min porque dentro
+    # de la hora mandaba la materialidad y el «hace X min» dejaba de
+    # bajar; el lector no podía fiarse de qué era lo último). La
+    # materialidad se sigue pintando por fila, no ordena el flujo.
+    # El barrido ya viene (date DESC, id DESC) y el representante de
+    # cada historia es su copia más reciente; se reordena igual de
+    # forma explícita para que agrupar nunca rompa la cronología.
+    def _chronological(item):
         if isinstance(item[0], str) and item[0] == "cluster":
             ev = clusters[item[1]]["event"]
         elif isinstance(item[0], str) and item[0] == "story":
             ev = story_groups[item[1]].event
         else:
             ev = item[0]
-        return news_display_rank_key(_effective_materiality(ev), ev.date, ev.id)
-    rows = sorted(rows, key=_rank, reverse=True)
+        return (ev.date, ev.id)
+    rows = sorted(rows, key=_chronological, reverse=True)
 
     events = []
     related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)
