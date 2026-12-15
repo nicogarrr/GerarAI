@@ -90,7 +90,18 @@
     "hubQuietHint": "Forums live on each company page. Search for a company above or open one you follow and write the first comment: your thesis, a source or a question. Once there is discussion, the active forums will appear here first.",
     "hubQuietFollowedTitle": "Forums of the stocks you follow",
     "hubQuietOwnedTitle": "Forums of companies you already hold",
-    "hubQuietSteps": "To get started: pick a company below, open its forum and write your first question or thesis. You do not need market experience to ask."
+    "hubQuietSteps": "To get started: pick a company below, open its forum and write your first question or thesis. You do not need market experience to ask.",
+    "starterTitle": "Start from a template (edit it, it is your draft)",
+    "starterThesisLabel": "My thesis",
+    "starterThesis": "My thesis on {ticker} is … because … What fact would invalidate it?",
+    "starterRiskLabel": "The risk I watch",
+    "starterRisk": "The risk I watch most in {ticker} is … How are you tracking it?",
+    "starterValuationLabel": "Expensive or cheap?",
+    "starterValuation": "Do you see {ticker} as expensive or cheap? I look at … and I am missing …",
+    "hubQuietReadingTitle": "Meanwhile, real reading on GerarAI",
+    "hubQuietReadingLetters": "Investor letters",
+    "hubQuietReadingConcepts": "Learn the concepts",
+    "hubQuietReadingInvestors": "Benchmark investors"
   },
   "community": {
     "me": "Your reputation",
@@ -156,7 +167,11 @@
     "notificationLike": "@{actor} liked “{title}”",
     "notificationFork": "@{actor} forked “{title}”",
     "notificationsChannels": "Beyond this inbox, email or push only goes out if you enable “Comments, likes and forks” in your alerts.",
-    "shareConfirm": "I confirm the chosen visibility and price: public can be read and adopted in Community; paid only shows the summary and price, with nothing charged yet."
+    "shareConfirm": "I confirm the chosen visibility and price: public can be read and adopted in Community; paid only shows the summary and price, with nothing charged yet.",
+    "emptyHint": "The first thesis can be yours: upload a document you already have, or find a company, generate its thesis on its page and share it here only if you want to (it starts private).",
+    "emptyFindCompany": "Find a company",
+    "debateTicker": "Discuss {ticker} in its forum",
+    "viewAuthorProfile": "View @{author}'s profile and follow them"
   },
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",
