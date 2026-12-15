@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Area, AreaChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { useT, useFormat } from '@/lib/i18n/client';
 import { navYDomain } from '@/lib/portfolio/nav-domain';
@@ -54,6 +54,18 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
         ...point,
         ts: point.ts ?? Date.parse(`${point.date}T00:00:00Z`),
     }));
+    // Tramos sin fotos (punto null entre dos reales): se sombrean para que
+    // el hueco se lea como «sin datos», no como una caída a cero ni como
+    // espacio vacío del gráfico. La explicación va bajo el gráfico.
+    const gapSegments: { x1: number; x2: number }[] = [];
+    for (let i = 0; i < chartData.length; i += 1) {
+        if (chartData[i].value != null) continue;
+        const prev = [...chartData.slice(0, i)].reverse().find((point) => point.value != null);
+        const next = chartData.slice(i + 1).find((point) => point.value != null);
+        if (prev && next && !gapSegments.some((segment) => segment.x1 === prev.ts && segment.x2 === next.ts)) {
+            gapSegments.push({ x1: prev.ts, x2: next.ts });
+        }
+    }
     const spansYears = real.length > 0 &&
         new Date(chartData.find((point) => point.value != null)?.ts ?? 0).getUTCFullYear() !==
         new Date(chartData.findLast((point) => point.value != null)?.ts ?? 0).getUTCFullYear();
@@ -140,6 +152,9 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                     labelFormatter={(ts) => tickDate(Number(ts))}
                     formatter={(value) => [f.formatMoney(Number(value), currency), ti('portfolio.navChart.valueLabel')]}
                 />
+                {gapSegments.map((segment) => (
+                    <ReferenceArea key={`${segment.x1}-${segment.x2}`} x1={segment.x1} x2={segment.x2} fill="#9ca3af" fillOpacity={0.12} strokeOpacity={0} ifOverflow="hidden" />
+                ))}
                 <Area
                     type="monotone"
                     dataKey="value"
