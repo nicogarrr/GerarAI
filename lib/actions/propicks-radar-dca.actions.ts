@@ -61,6 +61,9 @@ export interface RadarDcaCoverage {
     stale: number;
     /** Caída >=95%: precio ajustado no plausible, nunca oportunidad. */
     implausible?: number;
+    /** Fecha del último barrido/cierre evaluado: fecha el hueco si todo caducó. */
+    latest_scan_date?: string | null;
+    latest_price_date?: string | null;
 }
 
 export interface RadarDcaExcluded {
