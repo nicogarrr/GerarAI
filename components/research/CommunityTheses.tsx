@@ -77,13 +77,13 @@ export async function CommunityTheses(
               const safeUrl = url && /^https?:\/\//i.test(url) ? url : null;
               return (
                 <li key={correction.id}>
-                  <p>{correction.correction}</p>
+                  <p className="[overflow-wrap:anywhere]">{correction.correction}</p>
                   {correction.claim_excerpt ? (
                     <blockquote className="mt-1 border-l-2 border-gray-700 pl-3 text-gray-400 [overflow-wrap:anywhere]">
                       {correction.claim_excerpt}
                     </blockquote>
                   ) : null}
-                  <p className="mt-1 text-gray-400">
+                  <p className="mt-1 text-gray-400 [overflow-wrap:anywhere]">
                     {correction.citation.news_title ? (
                       safeUrl ? (
                         <a className="inline-flex min-h-11 items-center text-teal-300 underline [overflow-wrap:anywhere]" href={safeUrl} rel="noreferrer" target="_blank">
@@ -109,7 +109,7 @@ export async function CommunityTheses(
         {selected.chunks.map((chunk) => (
           <div key={chunk.chunk_index}>
             {chunk.section_title ? (
-              <h4 className="font-semibold text-gray-100">{chunk.section_title}</h4>
+              <h4 className="font-semibold text-gray-100 [overflow-wrap:anywhere]">{chunk.section_title}</h4>
             ) : null}
             <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{chunk.content}</p>
             {chunk.page_number ? (
@@ -151,7 +151,7 @@ export async function CommunityTheses(
           </h3>
           <ul className="mt-2 grid gap-1 text-sm text-gray-300">
             {notifications.items.slice(0, 10).map((item, index) => (
-              <li key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
+              <li className="min-w-0 [overflow-wrap:anywhere]" key={`${item.kind}-${item.publication_id}-${item.created_at ?? index}`}>
                 {item.kind === 'comment'
                   ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
                   : item.kind === 'fork'
@@ -326,11 +326,13 @@ export async function CommunityTheses(
               ) : null}
 
               <div className="mt-3 flex flex-wrap gap-2">
-                <MutationForm action={toggleCommunityThesisLike.bind(null, thesis.id)}>
-                  <button aria-pressed={thesis.my_like} className={thesis.my_like ? BUTTON : QUIET} type="submit">
-                    {thesis.my_like ? t('research.communityTheses.liked') : t('research.communityTheses.like')}
-                  </button>
-                </MutationForm>
+                {!thesis.mine ? (
+                  <MutationForm action={toggleCommunityThesisLike.bind(null, thesis.id)}>
+                    <button aria-pressed={thesis.my_like} className={thesis.my_like ? BUTTON : QUIET} type="submit">
+                      {thesis.my_like ? t('research.communityTheses.liked') : t('research.communityTheses.like')}
+                    </button>
+                  </MutationForm>
+                ) : null}
                 {!thesis.mine && thesis.can_read_full ? (
                   <MutationForm action={forkCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
                     <button className={QUIET} type="submit">{t('research.communityTheses.fork')}</button>
@@ -398,7 +400,14 @@ export async function CommunityTheses(
                     {comments.map((comment) => (
                       <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
                         {comment.author && (
-                          <span className="min-w-0 font-medium text-teal-300 [overflow-wrap:anywhere]">@{comment.author}</span>
+                          <Link
+                          aria-label={t('research.communityTheses.viewAuthorProfile', { author: comment.author })}
+                          className="inline-flex min-h-11 min-w-0 items-center font-medium text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
+                          href={investorProfileHref(comment.author)}
+                          prefetch={false}
+                        >
+                          @{comment.author}
+                        </Link>
                         )}
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
                         {comment.mine === false && (
@@ -429,6 +438,8 @@ export async function CommunityTheses(
                     id={`community-comment-${thesis.id}`}
                     maxLength={2000}
                     name="body"
+                    pattern=".*\S.*"
+                    title={t('research.communityTheses.commentPlaceholder')}
                     placeholder={t('research.communityTheses.commentPlaceholder')}
                     required
                   />
@@ -443,7 +454,7 @@ export async function CommunityTheses(
                   className="mt-3 flex flex-wrap items-end gap-2"
                   successMessage={t('research.communityTheses.visibilitySaved')}
                 >
-                  <label className="grid gap-1 text-sm text-gray-300">
+                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
                     {t('research.communityTheses.visibilityLabel')}
                     <select className={INPUT} defaultValue={thesis.visibility} name="visibility">
                       <option value="private">{t('research.communityTheses.private')}</option>
@@ -451,7 +462,7 @@ export async function CommunityTheses(
                       <option value="paid">{t('research.communityTheses.paid')}</option>
                     </select>
                   </label>
-                  <label className="grid gap-1 text-sm text-gray-300">
+                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
                     {t('research.communityTheses.priceLabel')}
                     <input
                       className={INPUT}
@@ -478,7 +489,7 @@ export async function CommunityTheses(
                   resetOnSuccess
                   successMessage={t('research.communityTheses.uploaded')}
                 >
-                  <label className="grid gap-1 text-sm text-gray-300">
+                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
                     {t('knowledge.newVersion')}
                     <FileUploadInputLazy
                       accept=".pdf,.docx,.epub,.txt,.md,.markdown,.html,.htm,.xlsx,.csv,.tsv,.png,.jpg,.jpeg,.webp"
