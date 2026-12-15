@@ -4,6 +4,10 @@ import { researchRequest } from '@/lib/research/client';
 import { getResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { quoteSymbolFor } from '@/lib/market/quote-symbol';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import {
+    ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS,
+    ANALYST_TARGETS_REQUEST_TIMEOUT_MS,
+} from '@/lib/market/analyst-targets-budget';
 
 /**
  * Consenso de precios objetivo por analista para listas (watchlist/cartera).
@@ -91,15 +95,6 @@ export async function getListingAnalystTargets(
         return null;
     }
 }
-
-/** Tope por símbolo en servidor; por debajo del aborto del lote en
- *  cliente (8 s) para que la respuesta llegue antes que el aborto. */
-export const ANALYST_TARGETS_REQUEST_TIMEOUT_MS = 6_000;
-/** Presupuesto por fila dentro del lote: una fila lenta (p. ej. cartera,
- *  donde antes hay que resolver el listado en el master) no retiene el
- *  consenso de las demás hasta el aborto del cliente; pasado el
- *  presupuesto esa fila resuelve «no disponible» y el resto entrega. */
-export const ANALYST_TARGETS_BATCH_ITEM_BUDGET_MS = 6_500;
 
 /** Límite defensivo del batch (una página de watchlist cabe de sobras). */
 const ANALYST_TARGETS_BATCH_MAX = 100;
