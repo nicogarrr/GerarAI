@@ -31,6 +31,7 @@ import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import SectorSelect from '@/components/screener/SectorSelect';
 import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey } from '@/lib/screener-explore-sort';
 import { summarizeScreenerFreshness } from '@/lib/screener-freshness';
+import { companyDisplayName } from '@/lib/company-display';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
@@ -441,7 +442,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               <p className="pb-1 text-sm leading-6 text-gray-400">{t('screener.expertText')}</p>
             </details>
             {screenerStaleAsOf ? (
-              <p className="mt-1 text-sm font-medium text-gray-400" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
+              <p className="mt-1 text-sm font-medium text-amber-300" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
             ) : null}
           </CardHeader>
           <CardContent className="min-w-0 px-3 sm:px-6">
@@ -490,7 +491,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
             ) : (
               <>
               {freshness.mixed && oldestPriceDate && latestPriceDate ? (
-                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
+                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
                   {t('screener.mixedSessions', {
                     fresh: freshness.fresh,
                     total: freshness.total,
@@ -500,7 +501,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   {freshness.undated > 0 ? ` ${t('screener.undatedRows', { count: freshness.undated })}` : ''}
                 </p>
               ) : freshness.undated > 0 ? (
-                <p className="mb-2 text-sm font-medium text-gray-400" role="status">
+                <p className="mb-2 text-sm font-medium text-amber-300" role="status">
                   {t('screener.undatedRows', { count: freshness.undated })}
                 </p>
               ) : null}
@@ -519,7 +520,9 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
               <ColumnToggle
                 tableId="screener"
                 columns={[
-                  { key: 'name', label: t('screener.colName') },
+                  // priority: el nombre nace visible tambien en movil; sin el, la
+                  // fila era solo el ticker y no se sabia que empresa es.
+                  { key: 'name', label: t('screener.colName'), priority: true },
                   { key: 'price', label: t('screener.colPrice'), priority: true },
                   { key: 'change', label: t('screener.colChange'), priority: true },
                   // priority: el resumen en llano promete la capitalización; sin
@@ -549,7 +552,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   </thead>
                   <tbody className="block space-y-2 md:table-row-group md:space-y-0">
                     {sortedRows.map((r) => (
-                      <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-3 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
+                      <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-3 transition-colors hover:bg-surface-2/70 max-md:[content-visibility:auto] max-md:[contain-intrinsic-size:auto_180px] md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
                         <td data-col="ticker" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4">
                           <span className="text-sm text-gray-400 md:hidden">Ticker</span>
                           <Link
@@ -563,7 +566,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                           <span className="shrink-0 text-sm text-gray-400 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
-                          <Link href={`/research/${r.symbol}`} className="relative min-w-0 max-w-[55vw] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
+                          <Link href={`/research/${r.symbol}`} className="relative min-w-0 max-w-[55vw] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={companyDisplayName(r.name, r.symbol, locale)}>{companyDisplayName(r.name, r.symbol, locale)}</Link>
                         </td>
                         <td data-col="price" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>
@@ -571,7 +574,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
                             {r.evidence.date && r.evidence.date !== tablePriceDate ? (
-                              <div className="text-sm font-medium text-gray-400">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
+                              <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.evidence.date, undefined, undefined, locale) })}</div>
                             ) : !r.evidence.date ? (
                               <div className="text-sm text-gray-400">{quoteObserved(r.evidence.timestamp, r.priceTimestampKind, locale)}</div>
                             ) : null}
@@ -596,7 +599,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                         <td data-col="follow" className="mt-1 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-2 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colFollow')}</span>
                           <div className="min-w-0 [&_button]:h-auto [&_button]:whitespace-normal">
-                            <FollowButton symbol={r.symbol} company={r.name} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />
+                            <FollowButton symbol={r.symbol} company={companyDisplayName(r.name, r.symbol, locale)} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />
                           </div>
                         </td>
                       </tr>
