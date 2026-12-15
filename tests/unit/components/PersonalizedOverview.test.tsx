@@ -694,6 +694,58 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText(/AST SpaceMobile ·/)).toHaveLength(1);
     });
 
+    it.each([
+        ['es', 'Resultados trimestrales', 'Pendiente de revisión', 'Abrir fuente del evento', 'Decisión de hoy'],
+        ['en', 'Quarterly results', 'Pending review', 'Open event source', "Today's decision"],
+    ] as const)('conserva el titular público breve sin elevar la urgencia (%s)', async (locale, headline, pending, openSource, decision) => {
+        const url = 'https://example.test/quarterly-report';
+        setup({ trig: [triggered({
+            alert_type: 'news_material_update', eventForm: null, eventHeadline: null, publicSourceHeadline: headline,
+            sourceName: 'Synthetic Press', sourceUrl: url, severity: 'critical', triggeredAt: new Date(Date.now() - 60000).toISOString(),
+        })] });
+        render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" /></LocaleProvider>);
+        const today = within(await screen.findByTestId('today-priority'));
+        const link = await today.findByRole('link', { name: new RegExp(openSource) });
+        expect(link).toHaveTextContent(headline);
+        expect(link).toHaveTextContent(pending);
+        expect(link).toHaveTextContent('Synthetic Press');
+        expect(link).toHaveAttribute('href', url);
+        expect(link).not.toHaveTextContent(decision);
+        expect(link.closest('li')).not.toHaveAttribute('data-decision');
+    });
+
+    it.each([
+        ['Sin titular', 'https://example.test/quarterly-report'],
+        ['Resultados trimestrales', 'https://example.test/'],
+    ])('no cita un titular de revisión sin procedencia concreta (%s)', async (headline, url) => {
+        setup({ trig: [triggered({
+            alert_type: 'news_material_update', eventForm: null, eventHeadline: null, publicSourceHeadline: headline,
+            sourceName: 'Synthetic Press', sourceUrl: url, severity: 'critical',
+        })] });
+        await renderHome();
+        const today = within(screen.getByTestId('today-priority'));
+        const link = today.getByRole('link', { name: /Abrir fuente del evento/ });
+        expect(link).not.toHaveTextContent(headline);
+        expect(link).toHaveTextContent('Pendiente de revisión');
+        expect(link).toHaveAttribute('href', url);
+    });
+
+    it.each([42, 'Review required'])('no cita el valor heredado no apto como titular: %s', async (publicHeadline) => {
+        const url = 'https://example.test/quarterly-report';
+        setup({ trig: [triggered({
+            alert_type: 'news_material_update', eventForm: null, eventHeadline: 'Resultados trimestrales',
+            // Simula el valor pasado tal cual por una caché antigua al componente.
+            publicSourceHeadline: publicHeadline as string, sourceName: 'Synthetic Press', sourceUrl: url,
+        })] });
+        await renderHome();
+        const today = within(screen.getByTestId('today-priority'));
+        const link = today.getByRole('link', { name: /Abrir fuente del evento/ });
+        expect(link).not.toHaveTextContent(String(publicHeadline));
+        expect(link).toHaveTextContent('Pendiente de revisión');
+        expect(link).toHaveAttribute('href', url);
+        expect(link.closest('li')).not.toHaveAttribute('data-decision');
+    });
+
     it('conserva ambos avisos: titular en Hoy y fuente por contrastar en Alertas, sin duplicados', async () => {
         const recent = new Date(Date.now() - 60000).toISOString();
         setup({ trig: [

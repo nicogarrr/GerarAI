@@ -21,7 +21,7 @@ import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experien
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
-import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
+import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { inactiveChannelReasons } from '@/lib/alerts/channel-status';
 import { safeAssistantSourceUrl as safeSourceUrl } from '@/lib/research/assistant-contract';
@@ -608,7 +608,7 @@ function TodayPriority({
                 // (digest_items), no solo el título con la fecha. Sin
                 // digest_items no se rellena con la frase genérica.
                 headline: reviewSource
-                    ? [t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ')
+                    ? [pendingReviewPublicHeadline(item), t('alerts.triggered.openEventSource'), sourceLabel].filter(Boolean).join(' · ')
                     : copy.sourceHeadline ?? (item.alert_type === 'daily_digest' && item.digest ? copy.summary : null),
                 href: destination?.href ?? '/alerts',
                 external: destination?.external ?? false,
