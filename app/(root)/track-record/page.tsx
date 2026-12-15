@@ -21,7 +21,24 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function TrackRecordPage() {
   const t = await getT();
   const f = await getFormat();
-  const [data, ledger] = await Promise.all([getTenantTrackRecord(), getDecisionLedger()]);
+  const [rawData, ledger] = await Promise.all([getTenantTrackRecord(), getDecisionLedger()]);
+  // Sin duplicados por empresa («asts»/«ASTS» cuenta una vez en la
+  // muestra pendiente y en la lista) y conteos solo si cuadran:
+  // hits/samples imposibles se leen N/D, no «250 % (5/2)».
+  const seenTickers = new Set<string>();
+  const tickers = (Array.isArray(rawData?.tickers) ? rawData.tickers : []).filter((item) => {
+    const key = typeof item?.ticker === 'string' ? item.ticker.trim().toUpperCase() : '';
+    if (!key || seenTickers.has(key)) return false;
+    seenTickers.add(key);
+    return true;
+  }).map((item) => ({ ...item, ticker: item.ticker.trim().toUpperCase() }));
+  const data = rawData ? { ...rawData, tickers } : rawData;
+  const saneStats = (stats: { samples: number; hits: number; hit_rate: number | null } | undefined) =>
+    Boolean(stats) &&
+    Number.isInteger(stats!.samples) && stats!.samples > 0 &&
+    Number.isInteger(stats!.hits) && stats!.hits >= 0 && stats!.hits <= stats!.samples &&
+    stats!.hit_rate !== null && Number.isFinite(stats!.hit_rate) &&
+    stats!.hit_rate >= 0 && stats!.hit_rate <= 1;
 
   return (
     <TrackRecordMain>
@@ -75,7 +92,7 @@ export default async function TrackRecordPage() {
                     <span className="flex flex-wrap items-center gap-2 text-xs">
                       {(['6M', '12M'] as const).map((horizon) => {
                         const stats = item.horizons?.[horizon];
-                        const hasSamples = Boolean(stats && stats.samples > 0);
+                        const hasSamples = saneStats(stats);
                         const value = hasSamples && stats
                           ? `${horizon}: ${f.formatPercent(stats.hit_rate, { fromRatio: true, digits: 0 })} (${stats.hits}/${stats.samples})`
                           : `${horizon}: ${f.na}`;
