@@ -38,8 +38,14 @@ const USERINFO_RE = /(\b[a-z][a-z0-9+.-]*:\/\/[^/\s:@]+):([^@\s/]+)@/gi;
  * userinfo: los dos caminos metian el secreto del servidor en logs y
  * respuestas.
  */
+const PUBLIC_LINK_PATH_RE = /(\/(?:t|l|api\/calendar-feed|api\/thesis\/share|api\/community\/lists\/by-token)\/)[^/\s?#'"<>]+/gi;
+
+function redactPublicLinkPaths(text: string): string {
+    return text.replace(PUBLIC_LINK_PATH_RE, '$1REDACTED');
+}
+
 export function redactSecretsInText(text: string): string {
-    return text
+    return redactPublicLinkPaths(text)
         .replace(USERINFO_RE, '$1:REDACTED@')
         .replace(SECRET_QUERY_RE, '$1=REDACTED');
 }
@@ -74,6 +80,11 @@ export function redactUrl(rawUrl: string): string {
     }
     if (url.password) {
         url.password = 'REDACTED';
+        changed = true;
+    }
+    const path = redactPublicLinkPaths(url.pathname);
+    if (path !== url.pathname) {
+        url.pathname = path;
         changed = true;
     }
     return changed ? url.toString() : rawUrl;
