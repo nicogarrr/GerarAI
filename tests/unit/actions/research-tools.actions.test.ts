@@ -452,4 +452,81 @@ describe('CT-02: precio de Biblioteca en formato es-ES', () => {
             visibility: 'community', price_eur: '1.000,50', share_confirm: '1',
         }))).rejects.toMatchObject({ field: 'price_eur' });
     });
+
+    it('el error conserva el motivo EXACTO del parser, no un rango genérico', async () => {
+        // Tres decimales: el motivo es de formato, no de rango.
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '1,000', share_confirm: '1',
+        }))).rejects.toMatchObject({ field: 'price_eur', message: expect.stringMatching(/decimales/) });
+        // Por encima del tope: el motivo es el máximo.
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '2.000', share_confirm: '1',
+        }))).rejects.toMatchObject({ field: 'price_eur', message: expect.stringMatching(/supera el máximo/) });
+        // Texto que no es número: motivo de formato.
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: 'caro', share_confirm: '1',
+        }))).rejects.toMatchObject({ field: 'price_eur', message: expect.stringMatching(/debe ser un número/) });
+    });
+
+    it('matriz de cambio de visibilidad: precio solo viaja con community y confirmación', async () => {
+        // community sin precio: gratis declarado (null explícito).
+        await setKnowledgeDocumentVisibility(7, form({ visibility: 'community', share_confirm: '1' }));
+        expect(lastBody()).toEqual({ visibility: 'community', price_cents: null });
+        // privada sin precio: null.
+        await setKnowledgeDocumentVisibility(7, form({ visibility: 'tenant_private' }));
+        expect(lastBody()).toEqual({ visibility: 'tenant_private', price_cents: null });
+        // privada CON precio escrito: no viaja (no se vuelve de pago en
+        // silencio ni gratis: el precio se descarta con la visibilidad).
+        await setKnowledgeDocumentVisibility(7, form({ visibility: 'tenant_private', price_eur: '9,5' }));
+        expect(lastBody()).toEqual({ visibility: 'tenant_private', price_cents: null });
+        // community sin confirmar: error antes del backend.
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '9,5',
+        }))).rejects.toMatchObject({ field: 'share_confirm' });
+        // Precio inválido: error antes del backend, nunca «gratis» en silencio.
+        const calls = fetchMock.mock.calls.length;
+        await expect(setKnowledgeDocumentVisibility(7, form({
+            visibility: 'community', price_eur: '0', share_confirm: '1',
+        }))).rejects.toMatchObject({ field: 'price_eur' });
+        expect(fetchMock.mock.calls.length).toBe(calls);
+    });
+
+    const uploadForm = (price: string) => {
+        const f = new FormData();
+        f.set('file', new File(['tesis'], 'tesis.md', { type: 'text/markdown' }));
+        f.set('visibility', 'community');
+        f.set('share_confirm', '1');
+        if (price) f.set('price_eur', price);
+        return f;
+    };
+
+    it('subida de pago: «1.000» llega como 100000 al body del PATCH; el inválido no llama', async () => {
+        fetchMock.mockResolvedValue(okJson({ knowledge_document_id: 7 }));
+        await uploadKnowledgeDocument(uploadForm('1.000'));
+        const patch = fetchMock.mock.calls.find((c) => String(c[0]).includes('/visibility'));
+        expect(patch).toBeDefined();
+        expect(JSON.parse(String((patch?.[1] as RequestInit).body)))
+            .toEqual({ visibility: 'community', price_cents: 100000 });
+        // Precio inválido: rechazo antes de NINGUNA llamada al backend.
+        const calls = fetchMock.mock.calls.length;
+        await expect(uploadKnowledgeDocument(uploadForm('1,000')))
+            .rejects.toMatchObject({ field: 'price_eur', message: expect.stringMatching(/decimales/) });
+        expect(fetchMock.mock.calls.length).toBe(calls);
+    });
+
+    it('subida duplicada (409 knowledge_upload_duplicate): ValidationError clara, no doble subida', async () => {
+        fetchMock.mockResolvedValue({
+            ok: false, status: 409, headers: new Headers(),
+            json: async () => ({ detail: { code: 'knowledge_upload_duplicate', message: 'dup' } }),
+        } as Response);
+        await expect(uploadKnowledgeDocument(uploadForm('9,5')))
+            .rejects.toMatchObject({ field: 'duplicate_upload', message: 'El documento ya existe' });
+        // Otro error del backend propaga tal cual (no se reintenta ni se disfraza).
+        fetchMock.mockResolvedValue({
+            ok: false, status: 500, headers: new Headers(),
+            json: async () => ({ detail: 'boom' }),
+        } as Response);
+        await expect(uploadKnowledgeDocument(uploadForm('9,5')))
+            .rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 500 });
+    });
 });

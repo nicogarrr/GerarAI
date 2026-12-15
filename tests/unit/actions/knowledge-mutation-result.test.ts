@@ -10,6 +10,7 @@ vi.mock('@/lib/auth/research-identity', () => ({
 import {
     createKnowledgeCollectionResult,
     reviseKnowledgePrincipleResult,
+    setKnowledgeDocumentVisibilityResult,
     uploadKnowledgeDocumentResult,
 } from '@/lib/actions/research-tools.actions';
 
@@ -72,5 +73,51 @@ describe('knowledge mutation results', () => {
         } finally {
             globalThis.fetch = original;
         }
+    });
+});
+
+
+describe('CT-02: el motivo exacto del precio llega como resultado tipado', () => {
+    // El formulario real de subida usa uploadKnowledgeDocumentResult y el
+    // de visibilidad setKnowledgeDocumentVisibilityResult: ninguno puede
+    // depender de que Next preserve el detalle de un throw en producción.
+    const uploadForm = (price: string) => {
+        const f = new FormData();
+        f.set('file', new File(['tesis'], 'tesis.md', { type: 'text/markdown' }));
+        f.set('visibility', 'community');
+        f.set('share_confirm', '1');
+        f.set('price_eur', price);
+        return f;
+    };
+
+    it('subida con «1,000» devuelve el motivo del parser, no el rango genérico', async () => {
+        const result = await uploadKnowledgeDocumentResult(uploadForm('1,000'));
+        expect(result).toEqual({
+            ok: false, cause: 'validation',
+            message: 'El precio admite como máximo dos decimales, por ejemplo 9,50.',
+        });
+    });
+
+    it('cambio de visibilidad con «2.000» devuelve el motivo del parser', async () => {
+        const f = new FormData();
+        f.set('visibility', 'community');
+        f.set('share_confirm', '1');
+        f.set('price_eur', '2.000');
+        const result = await setKnowledgeDocumentVisibilityResult(7, f);
+        expect(result).toEqual({
+            ok: false, cause: 'validation',
+            message: 'El precio supera el máximo permitido por ahora (1.000 €).',
+        });
+    });
+
+    it('la confirmación de compartir sigue con su mensaje mapeado', async () => {
+        const f = new FormData();
+        f.set('visibility', 'community');
+        f.set('price_eur', '9,5');
+        const result = await setKnowledgeDocumentVisibilityResult(7, f);
+        expect(result).toEqual({
+            ok: false, cause: 'validation',
+            message: 'Confirma que quieres compartirla con la comunidad.',
+        });
     });
 });
