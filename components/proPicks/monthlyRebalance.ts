@@ -256,8 +256,8 @@ const pluralEn = (count: string, one: string, many: string) => `${n(count)} ${co
 const SIGNAL_REASONS_EN: Array<[RegExp, (m: RegExpExecArray) => string]> = [
     [/^Marco de calidad (\d+)\/(\d+) criterios superados según fundamentales auditados$/,
         (m) => `Quality framework: ${m[1]}/${m[2]} criteria passed on audited fundamentals`],
-    [/^CFROI (\S+) % vs WACC (\S+) %: spread de (\S+) puntos$/,
-        (m) => `CFROI ${n(m[1])}% vs WACC ${n(m[2])}%: spread of ${n(m[3])} points`],
+    [/^Rentabilidad del capital en caja (\S+) % frente a coste del capital (\S+) %: diferencia de (\S+) puntos$/,
+        (m) => `Cash return on capital ${n(m[1])}% vs cost of capital ${n(m[2])}%: difference of ${n(m[3])} points`],
     [/^Margen FCF medio del (\S+) % \(5 años\)$/, (m) => `Average FCF margin of ${n(m[1])}% (5 years)`],
     [/^Sorpresa media de beneficios (\S+) % en (\S+) trimestres? hasta (.+) \(valor (\S+)\)$/,
         (m) => `Average earnings surprise ${n(m[1])}% over ${pluralEn(m[2], 'quarter', 'quarters')} through ${m[3]} (value ${m[4]})`],
