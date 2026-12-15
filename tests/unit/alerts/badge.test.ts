@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { badgeLabel, hasHighAlerts, parseOpenAlertsCount, severitySummary } from '@/lib/alerts/badge';
+import { badgeLabel, parseOpenAlertsCount, severitySummary } from '@/lib/alerts/badge';
 
 describe('parseOpenAlertsCount', () => {
   it('acepta un conteo que cuadra por severidad', () => {
@@ -20,21 +20,18 @@ describe('parseOpenAlertsCount', () => {
 });
 
 describe('badgeLabel', () => {
-  it('solo críticas con número: la alta no convierte la campana en ruido permanente', () => {
+  it('numera lo mismo que la bandeja: crítica+alta por revisar', () => {
     expect(badgeLabel(null)).toBeNull();
     expect(badgeLabel({ open: 0, critical: 0, high: 0, medium: 0, low: 0, info: 0 })).toBeNull();
     // Miles de medium/low/info sin nada accionable: sin badge, no «99+».
     expect(badgeLabel({ open: 4953, critical: 0, high: 0, medium: 700, low: 2000, info: 2253 })).toBeNull();
-    expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBeNull();
-    expect(badgeLabel({ open: 743, critical: 1, high: 2, medium: 700, low: 40, info: 0 })).toBe('1');
-    expect(badgeLabel({ open: 500, critical: 60, high: 50, medium: 390, low: 0, info: 0 })).toBe('60');
+    // Caso producción 2026-12-15: badge 14 (solo críticas) frente a
+    // «61 por revisar» en la bandeja; descartar una alta no lo bajaba.
+    expect(badgeLabel({ open: 2167, critical: 14, high: 47, medium: 700, low: 1000, info: 406 })).toBe('61');
+    expect(badgeLabel({ open: 3, critical: 0, high: 1, medium: 2, low: 0, info: 0 })).toBe('1');
+    expect(badgeLabel({ open: 59, critical: 0, high: 59, medium: 0, low: 0, info: 0 })).toBe('59');
     expect(badgeLabel({ open: 1000, critical: 999, high: 0, medium: 1, low: 0, info: 0 })).toBe('999');
     expect(badgeLabel({ open: 1001, critical: 1000, high: 1, medium: 0, low: 0, info: 0 })).toBe('999+');
-    // 59 altas sin críticas: sin número en la campana, punto discreto.
-    expect(badgeLabel({ open: 59, critical: 0, high: 59, medium: 0, low: 0, info: 0 })).toBeNull();
-    expect(hasHighAlerts({ open: 59, critical: 0, high: 59, medium: 0, low: 0, info: 0 })).toBe(true);
-    expect(hasHighAlerts({ open: 59, critical: 1, high: 58, medium: 0, low: 0, info: 0 })).toBe(false);
-    expect(hasHighAlerts(null)).toBe(false);
   });
 });
 

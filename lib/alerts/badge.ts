@@ -44,19 +44,17 @@ export function actionableCount(count: OpenAlertsCount): number {
     return count.critical + count.high;
 }
 
-/** La campana solo numera lo crítico: un «59» permanente (crítica+alta,
- * sin canal de entrega que lo resuelva fuera) es ruido en cada pantalla y
- * deja de significar urgencia. Las altas siguen en la bandeja prioritaria
- * y en el nombre accesible con su número exacto; en la cabecera se señalan
- * con un punto sin cifra (hasHighAlerts). */
+/** La campana numera lo mismo que la bandeja llama «por revisar»
+ * (crítica+alta, actionableCount): con solo críticas el badge decía 14
+ * mientras la bandeja decía «61 por revisar», y descartar o reconocer
+ * una alta no bajaba la cifra, así que el botón parecía no funcionar.
+ * El color sigue distinguiendo: rojo solo si hay críticas (HeaderAlertsLink).
+ * Sin crítica ni alta no hay badge, aunque queden miles de media/baja/info. */
 export function badgeLabel(count: OpenAlertsCount | null): string | null {
-    if (!count || count.critical <= 0) return null;
-    return count.critical > 999 ? '999+' : String(count.critical);
-}
-
-/** Hay altas sin críticas: punto discreto, sin número que perseguir. */
-export function hasHighAlerts(count: OpenAlertsCount | null): boolean {
-    return Boolean(count && count.critical <= 0 && count.high > 0);
+    if (!count) return null;
+    const actionable = actionableCount(count);
+    if (actionable <= 0) return null;
+    return actionable > 999 ? '999+' : String(actionable);
 }
 
 /** Desglose de TODAS las abiertas, no solo las prioritarias de esta página. */
