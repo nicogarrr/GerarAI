@@ -348,3 +348,28 @@ test('run: conserva --version y la valoración por modelo sin tesis de #9400', a
     assert.equal(await run(['valuation', 'MSFT'], { env, fetchImpl, out }), 0);
     assert.match(lines.join('\n'), /MSFT.*331/);
 });
+
+test('run: propicks usa la API v1 con clave y explica la clave si falta', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'gerar_live_ab12cd34.secreto' };
+    const seen = [];
+    const lines = [];
+    const fetchImpl = async (url) => {
+        seen.push(new URL(url).pathname + new URL(url).search);
+        return Response.json({ data: {
+            run: { id: 9, as_of: '2026-12-15T00:00:00Z', universe_size: 100, shared: true },
+            picks: [{ rank: 1, ticker: 'NVDA', name: 'NVIDIA', sector: 'Tech', score: 9.5 }],
+            total: 2, returned: 1, shared: true,
+        }, meta: {} });
+    };
+    const out = (line) => lines.push(String(line));
+    assert.equal(await run(['propicks', '--limit', '1'], { env, out, fetchImpl }), 0);
+    assert.deepEqual(seen, ['/api/v1/propicks?limit=1']);
+    assert.match(lines.join('\n'), /run #9.*2 aptas de 100.*compartida/);
+    assert.match(lines.join('\n'), /NVDA/);
+    const errs = [];
+    assert.equal(
+        await run(['propicks'], { env: tempEnv(), out, err: (l) => errs.push(String(l)), fetchImpl }),
+        1,
+    );
+    assert.match(errs.join('\n'), /research:read/);
+});
