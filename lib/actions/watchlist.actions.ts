@@ -265,7 +265,7 @@ function livePer(
     price: number | null,
     priceKind: 'live' | 'close' | null,
 ): { peRatio: number | null; pePriceKind: 'live' | 'close' | null; pePriceDate: string | null; peSource: string | null } {
-    const per = metrics && typeof metrics.per === 'number' && Number.isFinite(metrics.per) ? metrics.per : null;
+    const per = metrics && typeof metrics.per === 'number' && Number.isFinite(metrics.per) && metrics.per > 0 ? metrics.per : null;
     const source = (metrics?.sources ?? []).find((src) => src.startsWith('PER:')) ?? null;
     if (per === null) return { peRatio: null, pePriceKind: null, pePriceDate: null, peSource: source };
     const eps = typeof metrics?.per_eps === 'number' && Number.isFinite(metrics.per_eps) && metrics.per_eps > 0
@@ -288,7 +288,7 @@ function livePer(
 
 function withBackendMetrics(base: WatchlistEntryData, read: BackendMetricsRead): WatchlistEntryData {
     const metrics = read.data;
-    const cap = metrics && typeof metrics.market_cap === 'number' && Number.isFinite(metrics.market_cap) ? metrics.market_cap : null;
+    const cap = metrics && typeof metrics.market_cap === 'number' && Number.isFinite(metrics.market_cap) && metrics.market_cap > 0 ? metrics.market_cap : null;
     const sources = metrics?.sources ?? [];
     const per = livePer(metrics, base.price, base.priceKind);
     return {
@@ -396,7 +396,7 @@ export async function getWatchlistEntryData(
     // fuente y fecha, y sin él N/D con motivo, nunca otro proveedor.
     const backendRead = backend;
     const backendAll = backendRead?.data ?? null;
-    const backendCap = backendAll && typeof backendAll.market_cap === 'number' ? backendAll.market_cap : null;
+    const backendCap = backendAll && typeof backendAll.market_cap === 'number' && Number.isFinite(backendAll.market_cap) && backendAll.market_cap > 0 ? backendAll.market_cap : null;
     const backendDerived = (backendAll?.sources ?? []).some((src) => src.toLowerCase().includes('derivada'));
     const finalMarketCap = backendCap;
     const live = livePer(backendAll, price, priceKind);
