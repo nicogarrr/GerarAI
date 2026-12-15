@@ -152,7 +152,9 @@ def test_gordon_positive_or_explicit_error(dividend, ke, g):
 @S
 @given(st.lists(st.tuples(st.floats(0.01, 1), st.floats(0.01, 1e4)), min_size=1, max_size=5))
 def test_probability_weighted_value_is_a_convex_mix(items):
-    scenarios = [Scenario(f"s{i}", p, v) for i, (p, v) in enumerate(items)]
+    # Reparto valido (suma 1): la validacion suma-1 rechaza el resto.
+    total = sum(p for p, _ in items)
+    scenarios = [Scenario(f"s{i}", p / total, v) for i, (p, v) in enumerate(items)]
     ev = probability_weighted_value(scenarios)["expected_value"]
     vals = [v for _, v in items]
     assert min(vals) - 1e-9 <= ev <= max(vals) + 1e-9
