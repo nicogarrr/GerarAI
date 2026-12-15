@@ -48,6 +48,11 @@ response = requests.get(
 )
 print(response.json()["data"]["posiciones"])`;
 
+const MCP = `curl -X POST "https://gerarai.es/api/mcp" \
+  -H "Authorization: Bearer $GERARAI_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
+
 const CLI = `git clone https://github.com/nicogarrr/GerarAI.git
 cd GerarAI && npm install -g ./cli
 gerarai key set gerar_live_…
@@ -138,6 +143,14 @@ export default async function DevelopersPage() {
                     <p className={body}>{t('settings.developers.cliText')}</p>
                 </div>
                 <CodeBlock title={t('settings.developers.cliCodeTitle')} code={CLI} />
+            </section>
+
+            <section className={`${section} flex flex-col gap-5`}>
+                <div>
+                    <h2 className={heading}>{t('settings.developers.mcpTitle')}</h2>
+                    <p className={body}>{t('settings.developers.mcpText')}</p>
+                </div>
+                <CodeBlock title={t('settings.developers.mcpCodeTitle')} code={MCP} />
             </section>
 
             <section className={section}>

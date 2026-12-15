@@ -31,15 +31,22 @@ management_router = APIRouter(include_in_schema=False)
 async def _serve(request: Request, scope: str | None, payload) -> object:
     """Auth + límites + envoltorio estándar para todo /api/v1."""
     request_id = service.new_request_id()
+    headers: dict = {}
     try:
+        # La IP se cuenta antes de autenticar: una clave mala también
+        # consume presupuesto (300/min) y el 401/403 lleva X-RateLimit-*,
+        # como promete /developers («cada respuesta»).
+        headers = await service.enforce_limits(
+            request, None, ip_limit=service.IP_RATE_LIMIT)
         with SessionLocal() as db:
             key = service.authenticate(db, service.presented_key(request))
-            headers = await service.enforce_limits(request, key)
+            headers = await service.enforce_limits(request, key, count_ip=False)
             if scope is not None:
                 service.require_scope(key, scope)
             data = payload(db, key)
             return service.ok_response(data, request_id, headers)
     except PublicApiError as exc:
+        exc.headers = {**headers, **exc.headers}
         return service.error_response(exc, request_id)
 
 

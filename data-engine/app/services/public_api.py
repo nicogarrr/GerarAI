@@ -249,16 +249,30 @@ def require_scope(key: ApiKey, scope: str) -> None:
         )
 
 
-async def enforce_limits(request: Request, key: ApiKey | None) -> dict:
-    """Límite por clave y por IP; devuelve cabeceras X-RateLimit-*."""
+async def enforce_limits(
+    request: Request,
+    key: ApiKey | None,
+    *,
+    ip_limit: int | None = None,
+    count_ip: bool = True,
+) -> dict:
+    """Límite por clave y por IP; devuelve cabeceras X-RateLimit-*.
+
+    ``count_ip=False`` cuenta solo el cubo de la clave: lo usa ``_serve``
+    tras haber contado ya la IP antes de autenticar (así los intentos con
+    clave mala también consumen presupuesto y el 401 lleva cabeceras).
+    """
     from app.core.rate_limit import public_client_ip, record_public_api_hit
     from app.core.config import get_settings
 
     settings = get_settings()
     ip = public_client_ip(request, settings)
-    buckets: list[tuple[str, int]] = [(f"ip:{ip}", IP_RATE_LIMIT if key else OPENAPI_IP_RATE_LIMIT)]
+    buckets: list[tuple[str, int]] = []
     if key is not None:
-        buckets.insert(0, (f"key:{key.id}", key.rate_limit_per_minute))
+        buckets.append((f"key:{key.id}", key.rate_limit_per_minute))
+    if count_ip:
+        default_ip_limit = IP_RATE_LIMIT if key else OPENAPI_IP_RATE_LIMIT
+        buckets.append((f"ip:{ip}", ip_limit if ip_limit is not None else default_ip_limit))
     headers: dict[str, str] = {}
     for bucket, limit in buckets:
         try:

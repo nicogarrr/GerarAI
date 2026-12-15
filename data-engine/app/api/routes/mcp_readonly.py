@@ -77,6 +77,9 @@ async def mcp_endpoint(request: Request) -> Response:
     allowed_origin = getattr(settings, "mcp_solo_lectura_allowed_origin", None)
     if origin and origin != allowed_origin:
         raise HTTPException(403, "Origen no autorizado")
+    # Presupuesto por IP antes de autenticar: los intentos con clave mala
+    # también cuentan (antes solo contaban las claves válidas).
+    _enforce_rate_limit(f"ip:{public_client_ip(request, settings)}", 300)
 
     authorization = request.headers.get("authorization", "")
     presented = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""

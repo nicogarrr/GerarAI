@@ -5,6 +5,7 @@ import logging
 import math
 import threading
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError as SQLAlchemyDataError
 from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeoutError
 from starlette.datastructures import MutableHeaders
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.api.router import api_router as research_api_router
@@ -372,10 +374,52 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
     errors = jsonable_encoder(
         exc.errors(), custom_encoder={bytes: lambda value: value.decode("utf-8", errors="replace")}
     )
+    if request.url.path.startswith("/api/v1/"):
+        # Contrato público: mismo envoltorio que el resto de la API v1
+        # (docs/api-publica.md y /developers prometen validation_error).
+        # El detalle por campo va en el mensaje, sin filtrar el input.
+        fields = ", ".join(
+            ".".join(str(part) for part in error.get("loc", []) if part != "query")
+            for error in errors
+        )
+        request_id = uuid.uuid4().hex[:16]
+        return JSONResponse(
+            status_code=422,
+            content={"error": {
+                "code": "validation_error",
+                "message": f"Parámetros no válidos: {fields}." if fields
+                else "Parámetros no válidos.",
+                "request_id": request_id,
+            }},
+            headers={"X-Request-Id": request_id},
+        )
     return JSONResponse(status_code=422, content={"detail": _finite_json(errors)})
 
 
+async def public_api_http_exception_handler(
+    request: Request, exc: StarletteHTTPException
+) -> JSONResponse:
+    """404/405 de /api/v1 con el envoltorio estándar; el resto, como siempre."""
+    if request.url.path.startswith("/api/v1/") and exc.status_code in (404, 405):
+        request_id = uuid.uuid4().hex[:16]
+        code = "not_found" if exc.status_code == 404 else "method_not_allowed"
+        message = (
+            "Ruta de API no encontrada. La documentación está en /developers."
+            if exc.status_code == 404
+            else "La API pública v1 es de solo lectura: usa GET."
+        )
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"error": {"code": code, "message": message,
+                               "request_id": request_id}},
+            headers={"X-Request-Id": request_id, **(exc.headers or {})},
+        )
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail},
+                        headers=exc.headers)
+
+
 app.add_exception_handler(RequestValidationError, request_validation_error_handler)
+app.add_exception_handler(StarletteHTTPException, public_api_http_exception_handler)
 app.add_exception_handler(OverflowError, db_value_out_of_range_handler)
 app.add_exception_handler(SQLAlchemyDataError, db_value_out_of_range_handler)
 
