@@ -1444,6 +1444,7 @@
     "personalNetWorth": "Personal net worth (incl. declared)",
     "manualNet": "Declared manual net",
     "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates",
+    "cashPositionsRangeAsOf": "Cash as of {cash} · positions as of {positions}: the total mixes dates, it is not a single snapshot",
     "unrealizedNd": "Unrealized P/L with no data (—): verified cost or a real quote is missing for that position; it is not zero.",
     "excludedReasonHold": "valuation on hold",
     "excludedReasonNoFx": "no exchange rate or base value"
