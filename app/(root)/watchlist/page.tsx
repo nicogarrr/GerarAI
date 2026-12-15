@@ -376,28 +376,26 @@ export default async function WatchlistPage({
         return batch ? batch[symbol] ?? null : getResearchCompanyBasics(symbol);
     });
     const entryPromises = pageItems.map(async (item, index) => {
-        // Como antes: el lote queda fuera del presupuesto de cotización;
-        // la lectura individual de respaldo sí cuenta dentro de los 3 s.
+        // El backend puede empezar por símbolo, pero la acción no lanza la
+        // cotización hasta verificar el listado. Se conserva el presupuesto:
+        // la espera del lote no cuenta, el respaldo individual sí.
+        const entry = getWatchlistEntryData(item.symbol, basicsPromises[index]).then(
+            (value) => ({ ok: true as const, value }),
+            () => ({ ok: false as const }),
+        );
         await batchedBasics;
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const basicsPromise = basicsPromises[index];
-        return Promise.race([
-            basicsPromise.then((basics) => getWatchlistEntryData(item.symbol, basics)),
-            new Promise<null>((resolve) => {
-                timer = setTimeout(() => resolve(null), ENTRY_DATA_BUDGET_MS);
-            }),
-        ]).then(
-            (value) => {
-                // Sin clearTimeout el temporizador colgado mantiene la
-                // instancia serverless despierta tras responder.
-                if (timer) clearTimeout(timer);
-                return { ok: true as const, value };
-            },
-            () => {
-                if (timer) clearTimeout(timer);
-                return { ok: false as const };
-            },
-        );
+        try {
+            return await Promise.race([
+                entry,
+                new Promise<{ ok: true; value: null }>((resolve) => {
+                    timer = setTimeout(() => resolve({ ok: true, value: null }), ENTRY_DATA_BUDGET_MS);
+                }),
+            ]);
+        } finally {
+            // Sin clearTimeout el temporizador mantiene la instancia despierta.
+            if (timer) clearTimeout(timer);
+        }
     });
     // «No encontrado»: solo para filas fuera del master, con el mismo criterio
     // que la ficha (perfil del proveedor sin nombre propio). La promesa NO se
