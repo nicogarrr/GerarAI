@@ -190,3 +190,30 @@ def test_el_informe_fiscal_tambien_intenta_backfill_y_marca_missing_sin_el(db):
     assert fresh["dividends"][0]["dividends_base"] == pytest.approx(95.24)
     stored = db.scalar(select(FXRate).where(FXRate.rate_date == date(2026, 3, 2)))
     assert stored is not None and stored.source == "ECB"
+
+
+def test_rates_for_con_ventana_no_convierte_la_valoracion_actual_con_un_tipo_viejo(db):
+    """Foto/XIRR piden rates_for con MAX_FX_AGE_DAYS: el lote tampoco
+    puede resucitar el último tipo guardado (cartera a ≈1,176 con el
+    EUR/USD BCE en 1,0754, auditoría 2026-12-15). Sin ventana, el
+    contrato point-in-time histórico sigue intacto."""
+    _old_rate(db)
+    fx = PortfolioFXService()
+    assert fx.rates_for(
+        db,
+        quote_currencies={"USD"},
+        base_currency="EUR",
+        as_of=date(2026, 3, 2),
+        max_age_days=MAX_FX_AGE_DAYS,
+    ) == {"USD": None}
+    assert fx.rates_for(
+        db, quote_currencies={"USD"}, base_currency="EUR", as_of=date(2026, 3, 2)
+    ) == {"USD": Decimal("0.85")}
+    # Dentro de la ventana (7 días) sí convierte.
+    assert fx.rates_for(
+        db,
+        quote_currencies={"USD"},
+        base_currency="EUR",
+        as_of=date(2024, 1, 9),
+        max_age_days=MAX_FX_AGE_DAYS,
+    ) == {"USD": Decimal("0.85")}
