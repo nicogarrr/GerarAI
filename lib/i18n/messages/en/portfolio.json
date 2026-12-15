@@ -492,7 +492,7 @@
     "positionMany": "positions"
   },
   "summary": {
-    "valuedAt": "Valued at {time}",
+    "valuedAt": "Computed at {time} (not the snapshot date)",
     "scopeOne": "Real portfolio for your account · sums all your portfolios · 1 position",
     "scopeMany": "Real portfolio for your account · sums all your portfolios · {n} positions",
     "duplicatePositions": "Scope warning: there is more than one row for {tickers} and the total sums them all. If you do not hold that company in several portfolios, it may be a duplicated import: check Transactions before trusting the total.",
@@ -512,10 +512,10 @@
     "noDataShort": "No cost basis recorded",
     "costReviewShort": "Cost under review (IBKR statement)",
     "reviewInSettings": "Review in Settings →",
-    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates",
-    "asOfSingle": "Cash and positions snapshot as of {date}",
-    "cashUndatedPositions": "Cash undated · positions as of {positions}: the total mixes undated cash",
-    "positionsUndatedCash": "Positions undated · cash as of {cash}: the total mixes undated positions",
+    "cashPositionsAsOf": "Oldest date of each snapshot: cash {cash} · positions {positions} — the total mixes both",
+    "asOfSingle": "Oldest cash and positions date: {date}",
+    "cashUndatedPositions": "Cash undated · positions (oldest date) {positions}: the total mixes undated cash",
+    "positionsUndatedCash": "Positions undated · cash (oldest date) {cash}: the total mixes undated positions",
     "asOfUndated": "Cash and positions undated: the total is not a snapshot of a single day"
   },
   "importImage": {
@@ -1371,6 +1371,9 @@
     "dividendNoData": "No dividend history: not added, not zero.",
     "notPersisted": "Nothing you simulate here is saved: your portfolio does not change.",
     "staleResult": "Result for the previous values: you changed the simulation, run it again to update it.",
+    "canonicalBase": "Canonical Home/Portfolio total when the page loaded: {total}.",
+    "baseMatches": "The simulation's current total matches that canonical total.",
+    "baseDiffers": "The simulation's current total is {current} ({difference} vs the canonical total): the snapshot changed between loading the page and simulating (prices, cash or FX); the hypothetical is compared against this base, not against Home.",
     "limits": "Limits: a single change to a position you already hold; no beta or correlations; no taxes or broker fees.",
     "disclaimer": "Research, not financial advice: this is not a recommendation to buy or sell.",
     "scenario": {
@@ -1466,7 +1469,7 @@
     "beat": "Beat their alternative",
     "personalNetWorth": "Personal net worth (incl. declared)",
     "manualNet": "Declared manual net",
-    "cashPositionsAsOf": "Cash (oldest snapshot) as of {cash} · positions as of {positions}: the total mixes both dates",
+    "cashPositionsAsOf": "Oldest date of each snapshot: cash {cash} · positions {positions} — the total mixes both",
     "cashPositionsRangeAsOf": "Cash as of {cash} · positions as of {positions}: the total mixes dates, it is not a single snapshot",
     "unrealizedNd": "Unrealized P/L with no data (—): verified cost or a real quote is missing for that position; it is not zero.",
     "excludedReasonHold": "valuation on hold",
