@@ -17,6 +17,7 @@ from app.models import (
     CashBalance,
     CashDailySnapshot,
     Company,
+    FXRate,
     Portfolio,
     PortfolioDailySnapshot,
     Position,
@@ -80,7 +81,7 @@ def _position_snapshot(db, tenant, portfolio, company, value_base, day=YEAR_END,
     db.add(PositionDailySnapshot(
         tenant_id=tenant.id, portfolio_snapshot_id=snap.id, portfolio_id=portfolio.id,
         company_id=company.id, snapshot_date=day, quantity=Decimal("10"),
-        market_price_native=Decimal("1"), currency="USD", fx_rate=Decimal("1"),
+        market_price_native=Decimal("1"), currency="EUR", fx_rate=Decimal("1"),
         market_value_native=Decimal(str(value_base)), market_value_base=Decimal(str(value_base)),
     ))
     db.flush()
@@ -88,6 +89,11 @@ def _position_snapshot(db, tenant, portfolio, company, value_base, day=YEAR_END,
 
 def _cash_snapshot(db, tenant, portfolio, currency, balance, fx, day=YEAR_END):
     snap = _parent(db, tenant, portfolio, day)
+    if (day == YEAR_END and currency != "EUR" and fx is not None and
+            not db.query(FXRate).filter_by(tenant_id=tenant.id, base_currency="EUR",
+                                           quote_currency=currency, rate_date=YEAR_END).first()):
+        db.add(FXRate(tenant_id=tenant.id, base_currency="EUR", quote_currency=currency,
+                      rate_date=YEAR_END, rate=Decimal(str(fx)), source="ECB"))
     db.add(CashDailySnapshot(
         tenant_id=tenant.id, portfolio_snapshot_id=snap.id, portfolio_id=portfolio.id,
         snapshot_date=day, currency=currency, balance_native=Decimal(str(balance)),

@@ -72,7 +72,7 @@ def _seed(db, declarant=None, value="60000"):
         tenant_id=tenant.id, portfolio_snapshot_id=snap.id,
         portfolio_id=portfolio.id, company_id=company.id,
         snapshot_date=date(2025, 12, 31), quantity=Decimal("10"),
-        market_price_native=Decimal("180"), currency="USD",
+        market_price_native=Decimal("180"), currency="EUR",
         fx_rate=Decimal("1"), market_value_native=Decimal(value),
         market_value_base=Decimal(value),
     ))
@@ -324,7 +324,7 @@ def test_unavailable_same_isin_in_two_portfolios(db):
         tenant_id=tenant.id, portfolio_snapshot_id=snap.id,
         portfolio_id=other.id, company_id=company.id,
         snapshot_date=date(2025, 12, 31), quantity=Decimal("5"),
-        market_price_native=Decimal("180"), currency="USD",
+        market_price_native=Decimal("180"), currency="EUR",
         fx_rate=Decimal("1"), market_value_native=Decimal("20000"),
         market_value_base=Decimal("20000"),
     ))

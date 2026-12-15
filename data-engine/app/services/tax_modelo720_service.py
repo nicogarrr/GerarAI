@@ -44,14 +44,15 @@ from app.models import (
     CashBalance,
     CashDailySnapshot,
     Company,
+    FXRate,
     Portfolio,
     PortfolioDailySnapshot,
     Position,
     PositionDailySnapshot,
     Tenant,
 )
-from app.services.portfolio_fx_service import PortfolioFXService
-from app.services.position_value import position_base_value
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
+from app.valuation.currency import normalize_currency
 
 THRESHOLD_720 = Decimal("50000")
 
@@ -398,6 +399,44 @@ class Modelo720Service:
             db, PositionDailySnapshot, PositionDailySnapshot.company_id,
             year_end, portfolio_ids,
         )
+        cash_rows = _latest_snapshots_before(
+            db, CashDailySnapshot, CashDailySnapshot.currency,
+            year_end, portfolio_ids,
+        )
+        # La tasa de la captura puede ser de otro día o proveedor. La AEAT
+        # exige el cambio vigente al 31/12, también para el saldo medio 4T.
+        # Se consulta una ventana de cierres oficiales para todo el informe.
+        codes = {normalize_currency(row.currency)[0] for row in [*positions, *cash_rows]}
+        codes.discard(None)
+        codes.discard("EUR")
+        official_fx = {}
+        if codes:
+            for row in db.execute(
+                select(FXRate.base_currency, FXRate.quote_currency, FXRate.rate_date,
+                       FXRate.rate, FXRate.source)
+                .where(FXRate.tenant_id == portfolio.tenant_id,
+                       FXRate.rate_date.between(year_end - timedelta(days=MAX_FX_AGE_DAYS), year_end),
+                       FXRate.rate > 0, func.upper(FXRate.source) == "ECB",
+                       FXRate.base_currency.in_(codes | {"EUR"}),
+                       FXRate.quote_currency.in_(codes | {"EUR"}))
+                .order_by(FXRate.rate_date, FXRate.id)
+            ):
+                official_fx.setdefault((row.base_currency, row.quote_currency), []).append(
+                    (row.rate_date, row.rate, row.source)
+                )
+
+        def _year_end_fx(currency):
+            if normalize_currency(currency)[0] is None:
+                return None
+            return PortfolioFXService.rate_from_table_with_provenance(
+                official_fx, quote_currency=currency, base_currency="EUR", as_of=year_end,
+            )
+
+        def _fx_trace(conversion):
+            used = conversion["rate_date"]
+            return {"fx_as_of": used.isoformat() if used else None,
+                    "fx_source": conversion["source"]}
+
         position_price_dates, position_unproven = _historical_price_dates(
             positions, "company_id"
         )
@@ -425,17 +464,17 @@ class Modelo720Service:
                 provenance_unproven=position.portfolio_snapshot_id in position_unproven,
             ):
                 continue
-            # Canonico en EUR a fecha del snapshot: derivable eur/EUR sin
-            # valor del ledger entra; sin conversion a EUR sigue fuera.
-            value_base = position_base_value(position, "EUR")
-            if value_base is None:
+            conversion = _year_end_fx(position.currency)
+            native = position.market_value_native
+            if (conversion is None or native is None or
+                    (native == 0 and position.quantity and position.market_value_base is None)):
                 unvalued.append({
                     "ticker": ticker,
                     "snapshot_date": position.snapshot_date.isoformat(),
-                    "reason": "Sin tipo de cambio a fecha del snapshot: fuera del total EUR, valorar a mano.",
+                    "reason": "Sin valoración nativa acreditada o cambio oficial a 31/12: fuera del total EUR, valorar a mano.",
                 })
                 continue
-            amount = Decimal(str(value_base))
+            amount = native * conversion["rate"]
             if amount < 0:
                 # Un corto es una deuda, no un bien o derecho declarable:
                 # no suma al umbral (abs() inflaría el patrimonio).
@@ -481,13 +520,10 @@ class Modelo720Service:
                 "snapshot_date": position.snapshot_date.isoformat(),
                 "quantity": _money(Decimal(str(position.quantity))),
                 "value_base": _money(amount),
+                **_fx_trace(conversion),
             })
 
         # --- Cuentas (categoría C) ---
-        cash_rows = _latest_snapshots_before(
-            db, CashDailySnapshot, CashDailySnapshot.currency,
-            year_end, portfolio_ids,
-        )
         cash_price_dates, cash_unproven = _historical_price_dates(
             cash_rows, "cash_currency"
         )
@@ -539,6 +575,7 @@ class Modelo720Service:
 
         for cash in cash_rows:
             ticker = f"cash-{cash.currency}"
+            conversion = _year_end_fx(cash.currency)
             # Los saldos NEGATIVOS se NETEAN con los positivos al evaluar el
             # umbral (FAQ AEAT 720): excluirlos inflaría el total.
             if cash.balance_native is None or cash.balance_native == 0:
@@ -553,7 +590,7 @@ class Modelo720Service:
                     continue
                 detail_zero = _q4_native(cash)
                 if detail_zero is None:
-                    if cash.fx_rate is not None and custody_zero is not None:
+                    if custody_zero is not None:
                         q4_unknown.append(ticker)
                     _zero_account(cash, (
                         "Saldo 0 a 31/12 y sin capturas suficientes del 4.º "
@@ -573,18 +610,18 @@ class Modelo720Service:
                 # Saldo medio del 4T distinto de 0: nunca se omite en silencio.
                 # Mismo trato que un saldo ≠ 0 sin tipo de cambio o sin
                 # ubicación declarada: fuera del total y listado para revisar.
-                if cash.fx_rate is None:
+                if conversion is None:
                     unvalued.append({
                         "ticker": ticker,
                         "snapshot_date": cash.snapshot_date.isoformat(),
                         "reason": (
                             "Saldo 0 a 31/12 pero saldo medio del 4.º trimestre "
-                            "distinto de 0, sin tipo de cambio: fuera del total "
+                            "distinto de 0, sin tipo de cambio oficial a 31/12: fuera del total "
                             "EUR, valorar a mano."
                         ),
                     })
                     continue
-                avg_zero_base = detail_zero["average"] * Decimal(str(cash.fx_rate))
+                avg_zero_base = detail_zero["average"] * conversion["rate"]
                 if custody_zero is None:
                     foreign_unverified.append({
                         "ticker": ticker,
@@ -614,11 +651,11 @@ class Modelo720Service:
                 provenance_unproven=cash.portfolio_snapshot_id in cash_unproven,
             ):
                 continue
-            if cash.fx_rate is None:
+            if conversion is None:
                 unvalued.append({
                     "ticker": ticker,
                     "snapshot_date": cash.snapshot_date.isoformat(),
-                    "reason": "Sin tipo de cambio para el saldo: fuera del total EUR, valorar a mano.",
+                    "reason": "Sin tipo de cambio oficial a 31/12 para el saldo: fuera del total EUR, valorar a mano.",
                 })
                 continue
             custody = custody_map.get(f"CASH:{cash.currency}".upper())
@@ -638,16 +675,16 @@ class Modelo720Service:
                 domestic_assets.append({
                     "ticker": ticker,
                     "value_base": _money(
-                        Decimal(str(cash.balance_native)) * Decimal(str(cash.fx_rate))
+                        Decimal(str(cash.balance_native)) * conversion["rate"]
                     ),
                     "reason": "Cuenta declarada en España: no es bien en el extranjero; no computa en el 720.",
                 })
                 continue
-            amount = Decimal(str(cash.balance_native)) * Decimal(str(cash.fx_rate))
+            amount = Decimal(str(cash.balance_native)) * conversion["rate"]
             cuentas_total += amount
             q4_detail = _q4_native(cash)
             avg_base = (
-                q4_detail["average"] * Decimal(str(cash.fx_rate))
+                q4_detail["average"] * conversion["rate"]
                 if q4_detail is not None
                 else None
             )
@@ -664,6 +701,7 @@ class Modelo720Service:
                 "snapshot_date": cash.snapshot_date.isoformat(),
                 "value_base": _money(amount),
                 "average_q4_base": _money(avg_base),
+                **_fx_trace(conversion),
                 # True: media estimada arrastrando la última captura a los
                 # días sin captura (p. ej. semanales); False: saldo observado
                 # los 92 días; None: sin saldo medio.
