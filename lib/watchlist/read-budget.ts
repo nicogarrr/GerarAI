@@ -23,6 +23,18 @@ export const WATCHLIST_ROW_BUDGET_MS = 3000;
 export const WATCHLIST_QUOTE_BUDGET_MS = 2000;
 /** Margen bajo el corte de la fila para que la entrada devuelta llegue antes que él. */
 export const WATCHLIST_BACKEND_DEADLINE_MS = 2800;
+/**
+ * Monitor denso de la lista (valor justo, 1M/1A, rango 52s, resultados):
+ * alimenta celdas por streaming, así que su espera ES el «cargando» de esas
+ * celdas. Sin tope propio caía en el presupuesto global de researchRequest
+ * (15 s) MÁS su reintento tras timeout (1 s + 8 s): hasta ~24 s de celdas
+ * en «—»/«Cargando…» y una segunda ejecución completa del monitor en el
+ * backend, que no cancela la abortada. Con este tope y sin reintento, el
+ * stream resuelve a N/D («no disponible») en vez de cargar sin fin; la
+ * lectura en caliente del monitor cabe de sobra (la partición inicial ya
+ * lo espera solo 800 ms).
+ */
+export const WATCHLIST_MONITOR_TIMEOUT_MS = 7000;
 
 export type BudgetedRead<T> = { value: T | null; timedOut: boolean };
 
