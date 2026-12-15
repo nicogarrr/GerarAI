@@ -151,7 +151,7 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     // resultados solo actúa sobre una búsqueda resuelta, nunca en vuelo.
     const settledQueryRef = useRef<string | null>(null);
     const pending = useRef<{ query: string; result: Promise<SearchStocksResult> } | null>(null);
-    const runSearch = useCallback(async (query: string, commit?: (stock?: StockWithWatchlistStatus) => void) => {
+    const runSearch = useCallback(async (query: string, commit?: (stocks: StockWithWatchlistStatus[]) => void) => {
         const ticket = searchGateRef.current.begin();
         setLoading(true);
         setError(false);
@@ -174,7 +174,7 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                 setOpen(false);
             } else if (commit) {
                 setOpen(false);
-                commit(result.stocks[0]);
+                commit(result.stocks.slice(0, 8));
             } else {
                 setError(false);
                 setResults(result.stocks.slice(0, 8));
@@ -219,8 +219,11 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
         };
     }, [value, runSearch]);
 
+    // Elegible = no deshabilitado y aún no seguido: misma regla para Intro,
+    // flechas, clic y la confirmación externa (submitRef).
+    const canChoose = (stock: StockWithWatchlistStatus) => !disabled && !disabledSymbols.includes(stock.symbol.toUpperCase());
     const choose = (stock: StockWithWatchlistStatus) => {
-        if (disabled || disabledSymbols.includes(stock.symbol.toUpperCase())) return;
+        if (!canChoose(stock)) return;
         setOpen(false);
         setResults([]);
         searchGateRef.current.invalidate();
@@ -232,16 +235,25 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
     };
 
     const trimmed = value.trim();
+    // Activa ELEGIBLE derivada, única para campo y lista: si la fila activa
+    // deja de ser elegible con la lista abierta (p. ej. cambian los símbolos
+    // seguidos), ni el campo la anuncia ni la lista la resalta/selecciona.
+    const activeStock = active >= 0 && active < results.length ? results[active] : undefined;
+    const activeChoice = activeStock && canChoose(activeStock) ? active : -1;
     const submitChoice = () => {
         if (disabled) return;
         if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
-        const commit = (stock?: StockWithWatchlistStatus) => {
+        // Si la primera sugerencia ya se sigue, Intro elige la primera
+        // elegible; si TODAS están seguidas no se elige nada ni se invoca el
+        // alta manual (esa solo existe sin resultados).
+        const commit = (stocks: StockWithWatchlistStatus[], preferred?: StockWithWatchlistStatus) => {
+            const stock = preferred && canChoose(preferred) ? preferred : stocks.find(canChoose);
             if (stock) choose(stock);
-            else onEnterWithoutResults?.(trimmed);
+            else if (stocks.length === 0) onEnterWithoutResults?.(trimmed);
         };
-        if (!trimmed || selected.current === value) return commit();
+        if (!trimmed || selected.current === value) return commit([]);
         if (!error && !loading && settledQueryRef.current === trimmed) {
-            return commit(results[active >= 0 ? active : 0]);
+            return commit(results, active >= 0 ? results[active] : undefined);
         }
         void runSearch(trimmed, commit);
     };
@@ -271,9 +283,9 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                 required={required}
                 role="combobox"
                 aria-autocomplete="list"
-                aria-expanded={open && results.length > 0}
-                aria-controls={listId}
-                aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}
+                aria-expanded={showPopover}
+                aria-controls={showPopover ? listId : undefined}
+                aria-activedescendant={showPopover && activeChoice >= 0 ? `${listId}-${activeChoice}` : undefined}
                 onFocus={() => {
                 focused.current = true;
                 void loadResultsPopover();
@@ -309,11 +321,23 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                     if (!open || !results.length) return;
                     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                         event.preventDefault();
-                        const next = event.key === 'ArrowDown' ? (active + 1) % results.length : (active <= 0 ? results.length - 1 : active - 1);
-                        setActive(next);
-                        document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' });
+                        // Saltar las filas ya seguidas sin sacar el foco del
+                        // campo; si ninguna es elegible, la activa no se mueve.
+                        const dir = event.key === 'ArrowDown' ? 1 : -1;
+                        let next = dir === 1 ? (active + 1) % results.length : (active <= 0 ? results.length - 1 : active - 1);
+                        for (let step = 0; step < results.length && !canChoose(results[next]); step += 1) {
+                            next = (next + dir + results.length) % results.length;
+                        }
+                        if (canChoose(results[next])) {
+                            setActive(next);
+                            document.getElementById(`${listId}-${next}`)?.scrollIntoView({ block: 'nearest' });
+                        }
                     }
-                    if (event.key === 'Enter') { event.preventDefault(); choose(results[active >= 0 ? active : 0]); }
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        const stock = activeChoice >= 0 ? results[activeChoice] : results.find(canChoose);
+                        if (stock) choose(stock);
+                    }
                 }}
                 placeholder={resolvedPlaceholder}
                 maxLength={maxLength}
@@ -342,7 +366,7 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                     listMaxHeight={listMaxHeight}
                     listId={listId}
                     results={results}
-                    active={active}
+                    active={activeChoice}
                     disabled={disabled}
                     disabledSymbols={disabledSymbols}
                     onChoose={choose}

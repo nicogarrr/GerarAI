@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -161,6 +162,88 @@ describe('TickerSearchInput', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'AMZN' }));
         expect(onEnter).not.toHaveBeenCalled();
+    });
+
+    it('Intro con la primera sugerencia ya seguida elige la primera elegible', async () => {
+        const onSelect = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices')] });
+        render(<TickerSearchInput disabledSymbols={['AMZN']} onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AM');
+        screen.getAllByRole('option');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ symbol: 'AMD' }));
+        expect(input).toHaveValue('AMD');
+    });
+
+    it('las flechas saltan las filas ya seguidas sin sacar el foco del campo', async () => {
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices'), stock('AMG', 'Affiliated Managers')] });
+        render(<TickerSearchInput disabledSymbols={['AMZN', 'AMG']} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AM');
+        screen.getAllByRole('option');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        let activeId = input.getAttribute('aria-activedescendant');
+        expect(activeId).toBeTruthy();
+        expect(document.getElementById(activeId!)).toHaveTextContent('AMD');
+        // La fila seguida existe y se anuncia como no elegible, pero nunca activa.
+        const followed = screen.getByRole('option', { name: /AMZN/ });
+        expect(followed).toHaveAttribute('aria-disabled', 'true');
+        fireEvent.keyDown(input, { key: 'ArrowUp' });
+        activeId = input.getAttribute('aria-activedescendant');
+        expect(document.getElementById(activeId!)).toHaveTextContent('AMD');
+        expect(document.activeElement).toBe(input);
+    });
+
+    it('con TODAS las sugerencias ya seguidas, Intro no elige ni invoca el alta manual y las flechas no mueven la activa', async () => {
+        const onSelect = vi.fn();
+        const onEnter = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices')] });
+        render(<TickerSearchInput disabledSymbols={['AMZN', 'AMD']} onSelect={onSelect} onEnterWithoutResults={onEnter} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AM');
+        screen.getAllByRole('option');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSelect).not.toHaveBeenCalled();
+        expect(onEnter).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        expect(input).not.toHaveAttribute('aria-activedescendant');
+    });
+
+    it('si la activa deja de ser elegible con la lista abierta, campo y lista sueltan la selección a la vez y la navegación sigue', async () => {
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'Advanced Micro Devices')] });
+        const onSelect = vi.fn();
+        const { rerender } = render(<TickerSearchInput disabledSymbols={[]} onSelect={onSelect} />);
+        const input = screen.getByRole('combobox');
+        await typeAndSettle(input, 'AM');
+        screen.getAllByRole('option');
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        const activeId = input.getAttribute('aria-activedescendant');
+        expect(document.getElementById(activeId!)).toHaveTextContent('AMZN');
+        expect(screen.getByRole('option', { name: /AMZN/ })).toHaveAttribute('aria-selected', 'true');
+        // Cambio dinámico con la lista abierta: AMZN pasa a seguirse.
+        rerender(<TickerSearchInput disabledSymbols={['AMZN']} onSelect={onSelect} />);
+        expect(input).not.toHaveAttribute('aria-activedescendant');
+        expect(screen.getByRole('option', { name: /AMZN/ })).toHaveAttribute('aria-selected', 'false');
+        expect(screen.getByRole('option', { name: /AMZN/ })).toHaveAttribute('aria-disabled', 'true');
+        expect(document.querySelector('.bg-gray-700')).toBeNull();
+        // Navegación tras el cambio: la flecha retoma desde la última posición y salta la no elegible.
+        fireEvent.keyDown(input, { key: 'ArrowDown' });
+        const nextId = input.getAttribute('aria-activedescendant');
+        expect(document.getElementById(nextId!)).toHaveTextContent('AMD');
+        expect(screen.getByRole('option', { name: /AMD/ })).toHaveAttribute('aria-selected', 'true');
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ symbol: 'AMD' }));
+    });
+
+    it('la confirmación externa comparte la regla para sugerencias deshabilitadas, incluso sin lista abierta', async () => {
+        const submitRef = createRef<() => void>();
+        const onSelect = vi.fn();
+        searchStocksWithStatus.mockResolvedValue({ status: 'ok', stocks: [stock('AMZN', 'Amazon'), stock('AMD', 'AMD')] });
+        render(<TickerSearchInput defaultValue="AM" disabledSymbols={['AMZN']} submitRef={submitRef} onSelect={onSelect} />);
+        await act(async () => { submitRef.current?.(); });
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ symbol: 'AMD' }));
     });
 
     it('click en una sugerencia del desplegable diferido elige esa opcion (costura onChoose)', async () => {
