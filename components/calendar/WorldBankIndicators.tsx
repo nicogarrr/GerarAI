@@ -1,6 +1,6 @@
 import type { WorldBankIndicator, WorldBankIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
-import { CalendarSectionHeading, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
+import { CalendarEmptyState, CalendarSectionHeading, dedupeSeriesByLabel, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
 
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -74,20 +74,18 @@ export function WorldBankSection({ data, ti = esT, formatValue }: {
     /** Formatea según el grupo del indicador (USD, % o habitantes); null = serie aún sin grupo. */
     formatValue: (group: Group | null, value: number) => string;
 }) {
-    const indicators = data?.indicators ?? [];
+    // Una fila por etiqueta visible: duplicadas/incompatibles se deduplican.
+    const indicators = dedupeSeriesByLabel(data?.indicators ?? [], (item) => seriesName(item, ti));
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
-    // Bloque vacío fuera: sin ninguna serie con valor no se pinta la
-    // sección (el aviso de fuente caída va en el resto de la página).
-    if (visible.length === 0) return null;
     const ungrouped = visible.filter((item) => groupOf(item.id) === null);
     return (
         <section aria-labelledby="worldbank-title">
             <CalendarSectionHeading
                 id="worldbank-title"
                 title={ti('calendar.macro.wbTitle')}
-                alert={missing.length > 0 || stale.length > 0}
+                alert={missing.length > 0 || stale.length > 0 || visible.length === 0}
                 alertLabel={ti('calendar.notices.alertLabel')}
             >
                 <p>{ti('calendar.macro.wbNote')}</p>
@@ -102,6 +100,14 @@ export function WorldBankSection({ data, ti = esT, formatValue }: {
                     <p role="status">{ti('calendar.notices.staleSeries', { names: stale.map((item) => seriesName(item, ti)).join(', ') })}</p>
                 ) : null}
             </CalendarSectionHeading>
+            {visible.length === 0 ? (
+                <CalendarEmptyState
+                    message={missing.length > 0 && missing.every((item) => item.estado === 'sin_datos')
+                        ? ti('calendar.macro.wbNoValue')
+                        : ti('calendar.macro.wbUnavailable')}
+                    retryLabel={ti('common.actions.retry')}
+                />
+            ) : null}
             {GROUPS.map((group) => {
                 const items = visible.filter((i) => groupOf(i.id) === group);
                 if (items.length === 0) return null;

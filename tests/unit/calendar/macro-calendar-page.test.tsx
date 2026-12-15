@@ -163,16 +163,21 @@ describe('página de calendario macro y 8-K', () => {
             macroOk({ sources: [{ name: 'FOMC', status: 'unavailable' }, { name: 'BLS', status: 'partial' }] }),
         );
         await renderPage();
-        // Los avisos de cobertura viven en la viñeta (i) con punto ámbar de
-        // la sección (HTML de servidor sin hidratar: no se puede abrir aquí).
-        expect(screen.getByRole('button', { name: /Próximos eventos macro — hay avisos de cobertura/ })).toBeInTheDocument();
-        expect(screen.queryByText(/Sin datos de: FOMC/)).toBeNull();
+        // Vacío degradado: el motivo va en el cuerpo con reintento, no solo
+        // en la viñeta (i) (la sección quedaba en blanco tras el título).
+        expect(screen.getByText(/Sin datos de: FOMC/)).toBeInTheDocument();
+        expect(screen.getByText(/no cubre todo el rango/)).toBeInTheDocument();
+        expect(screen.queryByText(/Sin eventos oficiales/)).not.toBeInTheDocument();
     });
 
     it('con la fuente caída no dice «sin eventos» (sería inventar); con fuente sana sí', async () => {
         getMacroEvents.mockResolvedValue(macroOk({ status: 'unavailable', sources: [{ name: 'FOMC', status: 'unavailable' }] }));
         const { unmount } = await renderPage();
         expect(screen.queryByText(/Sin eventos oficiales/)).not.toBeInTheDocument();
+        // Nunca en blanco: motivo y reintento en el cuerpo.
+        expect(screen.getByText(/Sin datos de: FOMC/)).toBeInTheDocument();
+        const section = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        expect(within(section).getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
         unmount();
         getMacroEvents.mockResolvedValue(macroOk());
         await renderPage();
@@ -224,7 +229,7 @@ describe('página de calendario macro y 8-K', () => {
         });
         expect(section).not.toHaveTextContent(/extractos|excerpts/i);
         expect(screen.queryByText(es ? /Sin texto completo disponible/ : /Full text not available/)).toBeNull();
-        expect(screen.getByRole('button', { name: es ? /Próximos eventos macro — hay avisos/ : /Upcoming macro events — there are coverage notices/ })).toBeInTheDocument();
+        expect(screen.getByText(es ? /no cubre todo el rango/ : /does not cover the whole range/)).toBeInTheDocument();
     });
 
     it.each(['es', 'en'])('un apartado declarado sin citas no es un extracto, ni se borra el motivo (%s)', async (locale) => {
@@ -314,6 +319,18 @@ describe('página de calendario macro y 8-K', () => {
         const digest = screen.getByRole('navigation', { name: 'Paginación: 8-K de tus compañías' });
         expect(within(macro).getByRole('link', { name: 'Siguiente' })).toHaveAttribute('href', '/macro-calendar?macro=3&k8=3');
         expect(within(digest).getByRole('link', { name: 'Anterior' })).toHaveAttribute('href', '/macro-calendar?k8=2&macro=2');
+    });
+
+    it('eventos duplicados y anteriores al rango no salen como próximos', async () => {
+        const ev = { kind: 'jolts', date: '2026-12-20', time_et: '10:00', title: 'JOLTS: ofertas de empleo', detail: null, source_url: 'https://example.test/jobs' };
+        getMacroEvents.mockResolvedValue(macroOk({
+            from: '2026-12-15', to: '2027-02-13', total: 3,
+            events: [ev, { ...ev }, { ...ev, date: '2026-12-01', title: 'JOLTS pasado' }],
+        }));
+        await renderPage();
+        const section = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        expect(within(section).getAllByRole('listitem')).toHaveLength(1);
+        expect(section).not.toHaveTextContent('JOLTS pasado');
     });
 
     it('backend caído: pantalla de reintento, no un error en crudo', async () => {

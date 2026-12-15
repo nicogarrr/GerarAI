@@ -20,7 +20,7 @@ import { CotSection } from '@/components/calendar/CotIndicators';
 import { EcbSection } from '@/components/calendar/EcbIndicators';
 import { EurostatSection } from '@/components/calendar/EurostatIndicators';
 import { MacroEventRow, SourceBadge } from '@/components/calendar/MacroEventRow';
-import { CalendarInfoTip, CalendarSectionHeading } from '@/components/calendar/CalendarSectionHeading';
+import { CalendarEmptyState, CalendarInfoTip, CalendarSectionHeading } from '@/components/calendar/CalendarSectionHeading';
 import {
     getBeaIndicators,
     getCensusIndicators,
@@ -138,6 +138,20 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     }
     const down = macro.sources.filter((s) => s.status === 'unavailable');
     const short = macro.sources.filter((s) => s.status === 'partial');
+    // Próximos de verdad y sin duplicar: fuera eventos anteriores al inicio
+    // del rango declarado por el backend y repetidos (misma clase, fecha,
+    // hora y título, p. ej. la misma publicación servida por dos fuentes).
+    const seenEvents = new Set<string>();
+    const macroEvents = (Array.isArray(macro.events) ? macro.events : [])
+        .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from)
+        .filter((event) => {
+            const key = `${event.kind}|${event.date}|${event.time_et ?? ''}|${event.title}`;
+            if (seenEvents.has(key)) return false;
+            seenEvents.add(key);
+            return true;
+        })
+        .sort((a, b) => `${a.date}|${a.time_et ?? ''}`.localeCompare(`${b.date}|${b.time_et ?? ''}`));
+    const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0;
     const excerptCoverage = eightKExcerptCoverage(digest.items);
 
     return (
@@ -154,7 +168,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     alert={down.length > 0 || short.length > 0}
                     alertLabel={ti('calendar.notices.alertLabel')}
                 >
-                    {down.length > 0 || short.length > 0 ? (
+                    {(down.length > 0 || short.length > 0) && macroEvents.length > 0 ? (
                         <>
                             {down.length > 0 ? (
                                 <p role="status">{ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
@@ -165,14 +179,24 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         </>
                     ) : null}
                 </CalendarSectionHeading>
-                {macro.events.length === 0 ? (
-                    macro.status === 'unavailable' ? null : (
-                        <p className="mt-4 text-sm text-gray-400">{ti('calendar.macro.emptyMacro')}</p>
-                    )
+                {macroEvents.length === 0 ? (
+                    // Nunca en blanco ni «sin eventos» inventado: con cobertura
+                    // degradada el vacío se declara en el cuerpo, con el motivo
+                    // (qué fuentes faltan) y reintento; solo con cobertura sana
+                    // se afirma que no hay eventos próximos.
+                    <CalendarEmptyState
+                        message={macroDegraded
+                            ? [
+                                down.length > 0 ? ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null,
+                                short.length > 0 ? ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null,
+                            ].filter(Boolean).join(' ') || ti('calendar.macro.emptyMacroUnavailable')
+                            : ti('calendar.macro.emptyMacro')}
+                        retryLabel={ti('common.actions.retry')}
+                    />
                 ) : (
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
-                        {macro.events.map((event) => (
-                            <MacroEventRow key={`${event.kind}-${event.date}`} event={event} dateLabel={f.formatMarketDate(event.date)} ti={ti} locale={f.locale} />
+                        {macroEvents.map((event) => (
+                            <MacroEventRow key={`${event.kind}-${event.date}-${event.time_et ?? ''}-${event.title}`} event={event} dateLabel={f.formatMarketDate(event.date)} ti={ti} locale={f.locale} />
                         ))}
                     </ul>
                 )}
@@ -193,7 +217,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     ) : null}
                 </CalendarSectionHeading>
                 {digest.items.length === 0 ? (
-                    <p className="mt-4 text-sm text-gray-400">{eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}</p>
+                    <CalendarEmptyState
+                        message={eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}
+                        retryLabel={ti('common.actions.retry')}
+                    />
                 ) : (
                     <ul className="mt-3 flex flex-col gap-3">
                         {digest.items.map((entry) => (
@@ -282,7 +309,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={await sofrRead}
                 ti={ti}
                 formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
-                formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+                formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />} />
 
@@ -323,7 +350,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             <Indicator build={async () => <SofrIorbSection
                 data={await sofrIorbRead}
                 ti={ti}
-                formatPct={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+                formatPct={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatSpread={(value) => f.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />} />

@@ -1,6 +1,6 @@
 import type { OecdIndicator, OecdIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
-import { CalendarSectionHeading, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
+import { CalendarEmptyState, CalendarSectionHeading, dedupeSeriesByLabel, indicatorHasValue } from '@/components/calendar/CalendarSectionHeading';
 
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
@@ -66,12 +66,11 @@ export function OecdSection({ data, ti = esT, formatValue }: {
     data: OecdIndicatorsResult | null; ti?: TiFn;
     formatValue: (value: number) => string;
 }) {
-    const indicators = data?.indicators ?? [];
+    // Una fila por etiqueta visible: duplicadas/incompatibles se deduplican.
+    const indicators = dedupeSeriesByLabel(data?.indicators ?? [], (item) => seriesName(item, ti));
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
-    // Bloque vacío fuera: sin ninguna serie con valor no se pinta la sección.
-    if (visible.length === 0) return null;
     const ungrouped = visible.filter((item) => datasetOf(item.id) === null);
     const row = (item: OecdIndicator) => (
         <OecdIndicatorRow
@@ -86,7 +85,7 @@ export function OecdSection({ data, ti = esT, formatValue }: {
             <CalendarSectionHeading
                 id="oecd-title"
                 title={ti('calendar.macro.oecdTitle')}
-                alert={missing.length > 0 || stale.length > 0}
+                alert={missing.length > 0 || stale.length > 0 || visible.length === 0}
                 alertLabel={ti('calendar.notices.alertLabel')}
             >
                 <p>{ti('calendar.macro.oecdNote')}</p>
@@ -101,6 +100,14 @@ export function OecdSection({ data, ti = esT, formatValue }: {
                     <p role="status">{ti('calendar.notices.staleSeries', { names: stale.map((item) => seriesName(item, ti)).join(', ') })}</p>
                 ) : null}
             </CalendarSectionHeading>
+            {visible.length === 0 ? (
+                <CalendarEmptyState
+                    message={missing.length > 0 && missing.every((item) => item.estado === 'sin_datos')
+                        ? ti('calendar.macro.oecdNoValue')
+                        : ti('calendar.macro.oecdUnavailable')}
+                    retryLabel={ti('common.actions.retry')}
+                />
+            ) : null}
             {DATASETS.map((dataset) => {
                 const items = visible.filter((i) => datasetOf(i.id) === dataset);
                 if (items.length === 0) return null;

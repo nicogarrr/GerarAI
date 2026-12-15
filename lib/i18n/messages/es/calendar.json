@@ -213,6 +213,7 @@
     "sourcesDown": "Sin datos de: {names}. No se muestran fechas de esas fuentes.",
     "sourcesPartial": "El calendario oficial de {names} no cubre todo el rango.",
     "emptyMacro": "Sin eventos oficiales en los próximos 60 días.",
+    "emptyMacroUnavailable": "No se han podido cargar los próximos eventos macro ahora mismo. No se afirma que no haya eventos.",
     "official": "Oficial",
     "k8Title": "8-K de tus compañías",
     "k8Note": "Se revisan como máximo los 300 8-K más recientes de tus compañías.",
