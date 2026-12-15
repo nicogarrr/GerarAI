@@ -50,7 +50,7 @@ import { getAnalystConsensus } from '@/lib/research/analyst-targets';
 import { getDecisionFairValue } from '@/lib/research/fair-value';
 import { getCompanyDividends } from '@/lib/research/dividends';
 import { getKeyStats } from '@/lib/research/key-stats';
-import { researchValuabilityReason, researchValuabilityReasonLabel, visibleThesisRating } from '@/lib/research/coverage-state';
+import { researchValuabilityReason, researchValuabilityReasonLabel, valuationIsPublishable, visibleThesisRating } from '@/lib/research/coverage-state';
 import { blockedValuationView } from '@/components/research/blockedValuationView';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -502,8 +502,9 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     .filter(([, value]) => value)
     .map(([metric, period]) => `${termLabel(metric, locale)}: ${financialPeriod(String(period), locale)}`)
     .join(' · ');
-  // Una valoración no publicable (estado distinto de ok, p.ej. partial por
-  // entradas sin trazabilidad fechada como traceable_wacc) no puede
+  // Una valoración no publicable (regla única valuationIsPublishable:
+  // flag del backend + estado ok/partial; un partial publicable no se
+  // degrada aquí mientras cobertura y valor canónico lo publican) no puede
   // presentarse como precio objetivo: los números son una orientación del
   // motor y van degradados, con el motivo primero.
   const blockers = Array.isArray(valuation.trace?.publication_blockers)
@@ -511,7 +512,7 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
     : [];
   const missingInputs = (valuation.missing_inputs ?? []).filter(Boolean);
   const engineNotice = typeof valuation.trace?.notice === 'string' ? valuation.trace.notice : null;
-  const notPublishable = valuation.status !== 'ok' || valuation.publishable === false;
+  const notPublishable = !valuationIsPublishable(valuation.status, valuation.publishable);
   const scenarioNotes = scenarioNotesList(valuation.scenario_notes);
   const reverseText = reverseDcfText(valuation.reverse_dcf, locale);
   const impliedGrowth = impliedGrowthText(valuation.implied_growth, locale);
