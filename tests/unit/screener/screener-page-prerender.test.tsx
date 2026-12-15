@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react';
 import { prerender } from 'react-dom/static';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   getMarketMoversResult: vi.fn(),
   getTickerContext: vi.fn(),
   getWatchlistState: vi.fn(),
+  observeFollow: vi.fn<(props: ComponentProps<typeof import('@/components/screener/FollowButton').default>) => void>(),
   refresh: vi.fn(),
   replace: vi.fn(),
 }));
@@ -40,6 +42,13 @@ vi.mock('@/lib/actions/watchlist.actions', () => ({
   addToWatchlist: vi.fn(),
   removeFromWatchlist: vi.fn(),
 }));
+vi.mock('@/components/screener/FollowButton', async (importOriginal) => {
+  const { default: FollowButton } = await importOriginal<typeof import('@/components/screener/FollowButton')>();
+  return { default: (props: ComponentProps<typeof FollowButton>) => {
+    mocks.observeFollow(props);
+    return <FollowButton {...props} />;
+  } };
+});
 vi.mock('@/components/market/MarketRegime', () => ({
   MarketRegimeVista: () => <div data-testid="market-regime-stub" />,
 }));
@@ -103,6 +112,27 @@ beforeEach(() => {
 });
 
 describe('/screener: prerender y cobertura de ramas', () => {
+  it('comparte la identidad de una lectura de watchlist entre sus filas y la renueva en cada lectura válida', async () => {
+    mocks.getScreenerStocksRealWithStatus.mockResolvedValue(screenerOk([rowOf('AAPL'), rowOf('MSFT')]));
+    const read = async () => {
+      mocks.observeFollow.mockClear();
+      await renderHtml({});
+      return mocks.observeFollow.mock.calls.map(([props]) => props);
+    };
+    const first = await read();
+    const second = await read();
+    expect(first.map(({ symbol }) => symbol).sort()).toEqual(['AAPL', 'MSFT']);
+    expect(first.every(({ membershipSnapshot, isFollowed }) =>
+      typeof membershipSnapshot === 'string' && membershipSnapshot === first[0]?.membershipSnapshot && !isFollowed,
+    )).toBe(true);
+    expect(second.every(({ membershipSnapshot }) => membershipSnapshot === second[0]?.membershipSnapshot)).toBe(true);
+    expect(second[0]?.membershipSnapshot).not.toBe(first[0]?.membershipSnapshot);
+    mocks.getWatchlistState.mockResolvedValue({ items: [], unavailable: true });
+    const unavailable = await read();
+    expect(unavailable).toHaveLength(2);
+    expect(unavailable.every(({ membershipSnapshot, stateUnknown }) => stateUnknown && membershipSnapshot === undefined)).toBe(true);
+  });
+
   it.each([
     { locale: 'es', label: 'Reintentar', dir: 'desc' },
     { locale: 'en', label: 'Retry', dir: 'asc' },

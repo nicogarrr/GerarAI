@@ -20,7 +20,7 @@ function FollowControl({ symbol, company, membership }: Props) {
     const [busy, setBusy] = useState(false);
     const followed = retry?.source === membership ? retry.value : initial;
     if (followed !== null) {
-        return <FollowButton key={String(followed)} compact symbol={symbol} company={company} isFollowed={followed} />;
+        return <FollowButton compact symbol={symbol} company={company} isFollowed={followed} membershipSnapshot={membership} />;
     }
 
     async function checkAgain() {
