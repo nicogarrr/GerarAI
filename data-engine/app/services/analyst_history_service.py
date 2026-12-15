@@ -46,6 +46,7 @@ from app.services.analyst_targets_service import (
     non_equity_label,
 )
 from app.services.analyst_yahoo import fetch_upgrades_downgrades_records
+from app.valuation.margin_convention import guarded_upside
 
 SOURCE = "Yahoo Finance (no oficial): histórico de recomendaciones y cierres diarios"
 SOURCE_URL = "https://finance.yahoo.com/quote/{symbol}/analysis/"
@@ -397,7 +398,8 @@ def simple_consensus(
         return None
     values = list(latest.values())
     mean = sum(values) / len(values)
-    upside = round((mean / reference_price - 1.0) * 100, 1) if reference_price else None
+    _up, _reason = guarded_upside(mean, reference_price)
+    upside = round(_up * 100, 1) if _up is not None else None
     return SimpleConsensus(
         mean=round(mean, 2),
         median=round(median(values), 2),

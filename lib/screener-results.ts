@@ -42,17 +42,18 @@ export function formatScreenCriterionValue(
     // -779,50 % o una rentabilidad por dividendo del 200,73 % en pantalla
     // se leen como cifras imposibles, no como dato. Mismo criterio que el
     // margen de seguridad (≤ -100 %): márgenes y yield se acotan a ±100 %.
+    // Guarda general del margen de seguridad: fuera de la banda
+    // 0,2x-5x (margen < -400 % o > +80 %, p. ej. -1.546 %) el
+    // porcentaje no es calculable como señal: N/D, nunca acotado a
+    // «≤ -100 %»/«≥ +80 %» como si el extremo fuera un dato.
+    if (metric === 'margen_seguridad' && (Number(value) < -4 * (1 + 1e-9) || Number(value) > 0.8 * (1 + 1e-9))) {
+      return naFor(locale);
+    }
     const bounded = metric === 'margen_seguridad'
       || metric === 'dividend_yield_ttm'
       || (metric !== null && metric !== undefined && /^(gross|operating|net|fcf)_margin(_5y)?$/.test(metric));
     if (bounded && Number(value) < -1) {
       return `≤ ${formatPercent(-1, { fromRatio: true, digits: 2 }, undefined, locale)}`;
-    }
-    // Margen de seguridad por encima de la banda 0,2x-5x (> +80 %, valor
-    // justo más de 5 veces el precio, p. ej. PRM +96 % a 27x): se acota a
-    // «≥ +80 %» en vez de publicar el extremo exacto como señal.
-    if (metric === 'margen_seguridad' && Number(value) > 0.8) {
-      return `≥ ${formatPercent(0.8, { fromRatio: true, digits: 2 }, undefined, locale)}`;
     }
     if (bounded && metric !== 'margen_seguridad' && Number(value) > 1) {
       return `≥ ${formatPercent(1, { fromRatio: true, digits: 2 }, undefined, locale)}`;

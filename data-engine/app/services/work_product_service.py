@@ -31,6 +31,7 @@ from app.models import (
 from app.services.peer_comparison_service import PeerComparisonService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.risk_service import RiskService
+from app.valuation.margin_convention import guarded_stored_margin, percent_sanity_reason_es
 
 logger = logging.getLogger(__name__)
 
@@ -228,8 +229,15 @@ def _format_usd(value: Any) -> str:
 
 
 def _format_pct(value: Any) -> str:
-    """Fracción como porcentaje es-ES con coma: 0.25 -> 25,0 %."""
-    return f"{float(value) * 100:.1f}".replace(".", ",") + " %"
+    """Margen de seguridad como porcentaje es-ES: 0.25 -> 25,0 %.
+
+    Guarda general: fuera de la banda 0,2x-5x (p. ej. -1.546 %) no se
+    formatea la cifra absurda; se declara no calculable con el motivo.
+    """
+    mos, reason = guarded_stored_margin(value)
+    if mos is None:
+        return "no calculable (" + (percent_sanity_reason_es(reason) or "sin cifras comparables") + ")"
+    return f"{mos * 100:.1f}".replace(".", ",") + " %"
 
 
 def _format_money(value: Any, currency: str | None) -> str:

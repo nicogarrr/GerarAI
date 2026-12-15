@@ -9,12 +9,15 @@ describe('formato de resultados del screener', () => {
         expect(formatScreenCriterionValue('0.15', 'net_margin')).toMatch(/^15,00\s%$/);
     });
 
-    it('acota el margen de seguridad fuera de banda en criterio y ranking', () => {
-        // AMD/CRWV -776 % y PRM +96 % (27x) no se publican como cifra exacta.
-        expect(formatScreenCriterionValue('-7.766', 'margen_seguridad')).toMatch(/^≤ -100,00\s%$/);
-        expect(formatScreenCriterionValue('0.96', 'margen_seguridad')).toMatch(/^≥ 80,00\s%$/);
+    it('margen de seguridad fuera de banda: no calculable (N/D), no acotado como señal', () => {
+        // AMD/CRWV -776 %, ASTS -1.546 % y PRM +96 % (27x): fuera de la
+        // banda 0,2x-5x el porcentaje no se publica ni acotado.
+        expect(formatScreenCriterionValue('-7.766', 'margen_seguridad')).toBe('N/D');
+        expect(formatScreenCriterionValue('-15.46', 'margen_seguridad')).toBe('N/D');
+        expect(formatScreenCriterionValue('0.96', 'margen_seguridad')).toBe('N/D');
         expect(formatScreenCriterionValue('0.5', 'margen_seguridad')).toMatch(/^50,00\s%$/);
-        expect(formatScreenRank('-7.766', 'margen_seguridad')).toMatch(/^≤ -100,00\s%$/);
+        expect(formatScreenCriterionValue('-1.28', 'margen_seguridad')).toMatch(/^≤ -100,00\s%$/);
+        expect(formatScreenRank('-7.766', 'margen_seguridad')).toBe('N/D');
         expect(formatScreenRank('0.25', 'net_margin')).toMatch(/^25,00\s%$/);
         expect(formatScreenRank('3.951', 'net_margin')).toMatch(/^≥ 100,00\s%$/);
     });

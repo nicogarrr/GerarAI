@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   FAIR_VALUE_GAP_LABELS,
+  guardedSafetyMargin,
+  guardedStoredSafetyMargin,
+  guardedStoredUpside,
+  guardedUpside,
+  PERCENT_SANITY_REASONS,
   reconcileFairValueGap,
   safetyMarginFromUpside,
   upsideFromSafetyMargin,
@@ -58,5 +63,42 @@ describe('hueco precio ↔ valor justo canónico', () => {
       expect(FAIR_VALUE_GAP_LABELS[locale].safetyMargin)
         .not.toBe(FAIR_VALUE_GAP_LABELS[locale].upside);
     }
+  });
+});
+
+describe('guarda general de porcentajes del valor justo', () => {
+  // General para toda empresa: plataforma, pre-revenue, madura, europea.
+  it.each([
+    ['plataforma', 188, 95, true],
+    ['pre-revenue', 3, 50, false], // V/P 0,06: el -1.546 % de ASTS
+    ['madura', 160, 95, true],
+    ['europea', 42, 38, true],
+    ['europea extrema', 400, 38, false],
+  ])('%s: margen/potencial solo dentro de la banda 0,2x-5x', (_perfil, value, price, ok) => {
+    const margin = guardedSafetyMargin(value, price);
+    const upside = guardedUpside(value, price);
+    if (ok) {
+      expect(margin.value).toBeCloseTo((value - price) / value);
+      expect(upside.value).toBeCloseTo((value - price) / price);
+      expect(margin.reason).toBeNull();
+    } else {
+      expect(margin).toEqual({ value: null, reason: 'ratio_out_of_band' });
+      expect(upside).toEqual({ value: null, reason: 'ratio_out_of_band' });
+      expect(PERCENT_SANITY_REASONS.es.ratio_out_of_band).toContain('muy lejos del precio');
+    }
+  });
+
+  it('denominador no positivo o casi cero: no calculable con motivo', () => {
+    expect(guardedSafetyMargin(-12, 50)).toEqual({ value: null, reason: 'non_positive_value' });
+    expect(guardedUpside(0, 50)).toEqual({ value: null, reason: 'non_positive_value' });
+    expect(guardedUpside(10, 0)).toEqual({ value: null, reason: 'non_positive_price' });
+    expect(guardedSafetyMargin(Number.NaN, 50)).toEqual({ value: null, reason: 'not_finite' });
+  });
+
+  it('porcentaje archivado absurdo no se publica', () => {
+    expect(guardedStoredSafetyMargin(-15.46)).toEqual({ value: null, reason: 'ratio_out_of_band' });
+    expect(guardedStoredSafetyMargin(-0.25)).toEqual({ value: -0.25, reason: null });
+    expect(guardedStoredUpside(-15.46)).toEqual({ value: null, reason: 'ratio_out_of_band' });
+    expect(guardedStoredUpside(1.67)).toEqual({ value: 1.67, reason: null });
   });
 });

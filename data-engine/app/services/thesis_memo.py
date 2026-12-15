@@ -53,6 +53,9 @@ from app.valuation.currency import normalize_currency
 from app.valuation.margin_convention import (
     MARGIN_OF_SAFETY_CONVENTION,
     MARGIN_OF_SAFETY_FORMULA,
+    guarded_stored_margin,
+    percent_sanity_reason_en,
+    percent_sanity_reason_es,
 )
 
 
@@ -1274,6 +1277,17 @@ def build_memo_markdown(
     def pct(value: float, decimals: int = 1) -> str:
         return f"{value * 100:.{decimals}f}%" if en else percent_es(value, decimals=decimals)
 
+    def _margin_text(raw) -> str:
+        # Guarda general: fuera de banda no se imprime el porcentaje
+        # absurdo (ASTS -1.546 %); no calculable con el motivo en llano.
+        if raw is None:
+            return tr("pendiente", "pending")
+        mos, reason = guarded_stored_margin(raw)
+        if mos is None:
+            detail = percent_sanity_reason_en(reason) if en else percent_sanity_reason_es(reason)
+            return tr("no calculable", "not calculable") + f" ({detail})"
+        return pct(mos)
+
     def money(value) -> str:
         return _money_en(value, company.currency) if en else _money(value, company.currency)
 
@@ -1486,7 +1500,7 @@ def build_memo_markdown(
         lines.append(
             f"\n{price_label}: {price_text} · {tr('Valor esperado', 'Expected value')}{basis_label}: "
             f"{scenario_money('expected', thesis.expected_value)} · {tr('Margen de seguridad', 'Margin of safety')}: "
-            + (pct(float(thesis.margin_of_safety)) if thesis.margin_of_safety is not None else tr("pendiente", "pending"))
+            + _margin_text(thesis.margin_of_safety)
         )
         lines.append("")
         # Misma base que la tabla: valores por unidad cotizada y su divisa;

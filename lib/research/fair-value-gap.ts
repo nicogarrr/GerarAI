@@ -108,3 +108,90 @@ export function reconcileFairValueGap(
   const ratioGap = Math.abs(marginRatio - upsideRatio) / Math.max(marginRatio, upsideRatio);
   return { consistent: ratioGap <= tolerance, marginRatio, upsideRatio, ratioGap };
 }
+
+/**
+ * Guarda general de sanidad (espejo de margin_convention.py): un
+ * porcentaje derivado del valor justo solo se publica si V/P está en la
+ * banda 0,2x-5x. Causa raíz del «-1.546 %»: margen (V-P)/V con V
+ * positivo pero diminuto frente a P (denominador casi cero). Fuera de
+ * banda, o con valor/precio no positivo, no calculable con motivo en
+ * llano; nunca la cifra absurda. General para toda empresa.
+ */
+export const FAIR_VALUE_RATIO_BAND = { min: 0.2, max: 5 } as const;
+export const SAFETY_MARGIN_BAND = { min: -4, max: 0.8 } as const;
+export const UPSIDE_BAND = { min: -0.8, max: 4 } as const;
+
+export type PercentSanityReason =
+  | 'non_positive_value'
+  | 'non_positive_price'
+  | 'ratio_out_of_band'
+  | 'not_finite';
+
+export const PERCENT_SANITY_REASONS = {
+  es: {
+    non_positive_value: 'el valor estimado no es positivo, así que el porcentaje no tiene lectura',
+    non_positive_price: 'no hay un precio positivo comparable, así que el porcentaje no se puede calcular',
+    ratio_out_of_band: 'el valor estimado queda muy lejos del precio (fuera de la banda 0,2x-5x), así que el porcentaje saldría desproporcionado y no se publica como señal',
+    not_finite: 'faltan cifras comparables para calcular el porcentaje',
+  },
+  en: {
+    non_positive_value: 'the estimated value is not positive, so the percentage has no reading',
+    non_positive_price: 'there is no comparable positive price, so the percentage cannot be calculated',
+    ratio_out_of_band: 'the estimated value is far from the price (outside the 0.2x-5x band), so the percentage would be disproportionate and is not published as a signal',
+    not_finite: 'comparable figures are missing, so the percentage cannot be calculated',
+  },
+} as const;
+
+function ratioGuard(
+  value: number | null | undefined,
+  price: number | null | undefined,
+): { ratio: number | null; reason: PercentSanityReason | null } {
+  if (!finite(value) || !finite(price)) return { ratio: null, reason: 'not_finite' };
+  if (value <= 0) return { ratio: null, reason: 'non_positive_value' };
+  if (price <= 0) return { ratio: null, reason: 'non_positive_price' };
+  const ratio = value / price;
+  if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) {
+    return { ratio: null, reason: 'ratio_out_of_band' };
+  }
+  return { ratio, reason: null };
+}
+
+/** Margen (V-P)/V publicable o { value: null, reason }: nunca un -1.546 %. */
+export function guardedSafetyMargin(
+  value: number | null | undefined,
+  price: number | null | undefined,
+): { value: number | null; reason: PercentSanityReason | null } {
+  const { ratio, reason } = ratioGuard(value, price);
+  return ratio === null ? { value: null, reason } : { value: 1 - 1 / ratio, reason: null };
+}
+
+/** Potencial (V-P)/P publicable o { value: null, reason }: nunca < -100 %. */
+export function guardedUpside(
+  value: number | null | undefined,
+  price: number | null | undefined,
+): { value: number | null; reason: PercentSanityReason | null } {
+  const { ratio, reason } = ratioGuard(value, price);
+  return ratio === null ? { value: null, reason } : { value: ratio - 1, reason: null };
+}
+
+/** Margen archivado: publicable solo dentro de [-400 %, +80 %]. */
+export function guardedStoredSafetyMargin(
+  margin: number | null | undefined,
+): { value: number | null; reason: PercentSanityReason | null } {
+  if (!finite(margin)) return { value: null, reason: 'not_finite' };
+  if (margin < SAFETY_MARGIN_BAND.min * (1 + 1e-9) || margin > SAFETY_MARGIN_BAND.max * (1 + 1e-9)) {
+    return { value: null, reason: 'ratio_out_of_band' };
+  }
+  return { value: margin, reason: null };
+}
+
+/** Potencial archivado: publicable solo dentro de [-80 %, +400 %]. */
+export function guardedStoredUpside(
+  upside: number | null | undefined,
+): { value: number | null; reason: PercentSanityReason | null } {
+  if (!finite(upside)) return { value: null, reason: 'not_finite' };
+  if (upside < UPSIDE_BAND.min * (1 + 1e-9) || upside > UPSIDE_BAND.max * (1 + 1e-9)) {
+    return { value: null, reason: 'ratio_out_of_band' };
+  }
+  return { value: upside, reason: null };
+}

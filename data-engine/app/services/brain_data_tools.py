@@ -30,7 +30,11 @@ from app.schemas import ChatResponse
 from app.services.investment_plan_service import InvestmentPlanService, sector_label_es
 from app.services.portfolio_fx_service import PortfolioFXService
 from app.services.screener_fundamentals import load_screener_ratios
-from app.valuation.margin_convention import historical_margin_note
+from app.valuation.margin_convention import (
+    guarded_stored_margin,
+    historical_margin_note,
+    percent_sanity_reason_es,
+)
 
 _MAX_DRAFTS_SHOWN = 5
 
@@ -524,8 +528,16 @@ def _thesis_valuation_answer(db: Session, question: str, tenant: int) -> ChatRes
     if published.margin_of_safety is None:
         lines.append("Margen de seguridad: pendiente en la tesis.")
     else:
-        lines.append(f"Margen de seguridad archivado de la tesis: {_pct(published.margin_of_safety)}. "
-                     + historical_margin_note(published.valuation_basis))
+        mos, mos_reason = guarded_stored_margin(published.margin_of_safety)
+        if mos is not None:
+            lines.append(f"Margen de seguridad archivado de la tesis: {_pct(mos)}. "
+                         + historical_margin_note(published.valuation_basis))
+        else:
+            lines.append(
+                "Margen de seguridad archivado de la tesis: no calculable ("
+                + (percent_sanity_reason_es(mos_reason) or "sin cifras comparables")
+                + "). " + historical_margin_note(published.valuation_basis)
+            )
     parts = [f"{label} {_money(value, ccy)}" for label, value in (
         ("bajista", published.bear_value), ("base", published.base_value), ("alcista", published.bull_value),
         ("esperado", published.expected_value)) if value is not None]

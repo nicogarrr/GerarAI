@@ -50,7 +50,12 @@ from app.services.thesis_publication_gate import archived_thesis_notice, thesis_
 from app.services.thesis_service import ThesisService
 from app.services.user_context import num_es
 from app.valuation.currency import listing_currency, normalize_currency
-from app.valuation.margin_convention import margin_convention_known
+from app.valuation.margin_convention import (
+    guarded_stored_margin,
+    guarded_upside,
+    margin_convention_known,
+    percent_sanity_reason_es,
+)
 
 
 @dataclass
@@ -600,8 +605,17 @@ def _build_decision_summary(db: Session, company, thesis: ThesisVersion) -> list
             summary.append(f"Aviso de plausibilidad: {warning['message_es']}")
 
     if thesis.margin_of_safety is not None and margin_convention_known(thesis.valuation_basis):
-        mos_pct = float(thesis.margin_of_safety) * 100.0
-        summary.append(f"Margen de seguridad: {num_es(mos_pct)} %")
+        # Guarda general: un margen archivado fuera de banda (ASTS -1.546 %)
+        # no se imprime como cifra; se declara no calculable con el motivo.
+        mos, mos_reason = guarded_stored_margin(thesis.margin_of_safety)
+        if mos is not None:
+            summary.append(f"Margen de seguridad: {num_es(mos * 100.0)} %")
+        else:
+            summary.append(
+                "Margen de seguridad: no calculable ("
+                + (percent_sanity_reason_es(mos_reason) or "sin cifras comparables")
+                + ")."
+            )
     elif isinstance(fv, (int, float)) and fv > 0 and thesis.current_price and float(thesis.current_price) > 0:
         # Coherencia de cifra: el potencial cruza el valor justo canónico
         # de HOY con el precio guardado en la tesis. Solo se publica si
@@ -613,10 +627,17 @@ def _build_decision_summary(db: Session, company, thesis: ThesisVersion) -> list
         fv_ccy = str((reading.get("currency") if isinstance(reading, dict) else None) or "").strip().upper()
         price_as_of = str(basis.get("price_as_of") or "").strip()
         if price_ccy and fv_ccy and price_ccy == fv_ccy and price_as_of:
-            upside_pct = (float(fv) / float(thesis.current_price) - 1.0) * 100.0
-            summary.append(
-                f"Potencial frente al precio del modelo ({price_as_of}, {price_ccy}): {num_es(upside_pct)} %"
-            )
+            upside, upside_reason = guarded_upside(fv, thesis.current_price)
+            if upside is not None:
+                summary.append(
+                    f"Potencial frente al precio del modelo ({price_as_of}, {price_ccy}): {num_es(upside * 100.0)} %"
+                )
+            else:
+                summary.append(
+                    "Potencial frente al precio del modelo: no calculable ("
+                    + (percent_sanity_reason_es(upside_reason) or "sin cifras comparables")
+                    + ")."
+                )
 
     catalysts = [_summary_item_text(c) for c in (thesis.catalysts or [])]
     catalysts = [c for c in catalysts if c][:2]
