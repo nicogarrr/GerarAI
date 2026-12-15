@@ -534,7 +534,7 @@
     "marginFrom": "Margen de seguridad: {value} (valoración del {date})",
     "suggested": "Sugerido este mes: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Distribución por nivel: {summary}. Dentro de cada nivel, primero las señales confirmadas y las caídas más profundas.",
+    "distribution": "Distribución por nivel con estos filtros: {summary}. Dentro de cada nivel, primero las señales confirmadas y las caídas más profundas.",
     "orderExplained": "El orden es por relevancia: nivel, señal confirmada con precio verificado y profundidad de la caída. No es una recomendación de compra.",
     "emptyFiltered": "Sin oportunidades con estos filtros. El resto del universo sí se ha barrido: quita algún filtro para verlo.",
     "emptyQuality": "Sin oportunidades con estos filtros: {quality} valores quedaron fuera por calidad/liquidez y {implausible} por una caída del 95 % o más desde el máximo (precio ajustado dudoso). Quita el filtro de calidad para ver el resto del barrido.",
@@ -543,7 +543,11 @@
     "clearFilters": "Quitar filtros",
     "excluded": "Excluidas por defecto: {quality} por calidad/liquidez y {implausible} por caída del 95 % o más desde el máximo.",
     "excludedLabel": "Por qué se excluyen",
-    "excludedHelp": "Por defecto solo se listan empresas que superan calidad y liquidez (capitalización y volumen diario suficientes, fundamentales recientes y FCF positivo creciente) y cuyo precio ajustado es plausible: una caída del 95 % o más suele ser un ajuste de split o dividendo dudoso, no una oportunidad. Desmarca «Solo calidad clara» para ver también las excluidas por calidad; las de precio ajustado no plausible no se listan como oportunidad."
+    "excludedHelp": "Por defecto solo se listan empresas que superan calidad y liquidez (capitalización y volumen diario suficientes, fundamentales recientes y FCF positivo creciente) y cuyo precio ajustado es plausible: una caída del 95 % o más suele ser un ajuste de split o dividendo dudoso, no una oportunidad. Desmarca «Solo calidad clara» para ver también las excluidas por calidad; las de precio ajustado no plausible no se listan como oportunidad.",
+    "excludedImplausibleOnly": "Excluidas siempre: {implausible} por caída del 95 % o más desde el máximo (precio ajustado no plausible).",
+    "emptyNoValid": "Sin oportunidades vigentes: de las evaluadas, {invalid} son inválidas, {stale} tienen el cierre o el barrido antiguo y {implausible} quedaron fuera por una caída del 95 % o más desde el máximo (precio ajustado dudoso). Quitar filtros no las convierte en oportunidad.",
+    "noSignalDate": "sin fecha de señal",
+    "trimCount": "Recorte {count}"
   },
   "trackRecord": {
     "noExitPrice": "sin precio de salida",
