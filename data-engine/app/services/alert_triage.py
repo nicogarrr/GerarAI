@@ -346,25 +346,6 @@ def normalize_direction(value: str | None) -> str:
     return _DIRECTION_SYNONYMS.get(raw, raw)
 
 
-# Sinónimos que escriben productores distintos (LLM, reglas, importes):
-# sin normalizar, «bullish»/«favorable»/«alcista» no capaba y la positiva
-# heredaba «crítica» de la materialidad.
-_DIRECTION_SYNONYMS = {
-    "positivo": "positive", "positiva": "positive", "bullish": "positive",
-    "favorable": "positive", "alcista": "positive", "up": "positive",
-    "negativo": "negative", "negativa": "negative", "bearish": "negative",
-    "adverse": "negative", "adverso": "negative", "bajista": "negative",
-    "down": "negative",
-    "neutro": "neutral", "neutra": "neutral", "neutral": "neutral",
-    "mixto": "mixed", "mixta": "mixed", "mixed": "mixed",
-}
-
-
-def normalize_direction(value: str | None) -> str:
-    raw = (value or "").strip().lower()
-    return _DIRECTION_SYNONYMS.get(raw, raw)
-
-
 def _direction_cap(row: TriageRow) -> str | None:
     """Techo de severidad por dirección del hecho, o None si no capa.
 
