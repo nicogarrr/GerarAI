@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 
-import type { PublicDeal } from '@/lib/actions/public-deals.actions';
+import type { PublicDealListRow } from '@/lib/actions/public-deals.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 type Sort = 'spread' | 'annualized' | 'announced';
@@ -14,14 +14,14 @@ const SORTS: { id: Sort; labelKey: 'discover.deals.sortSpread' | 'discover.deals
     { id: 'announced', labelKey: 'discover.deals.sortAnnounced' },
 ];
 
-function sortValue(deal: PublicDeal, sort: Sort): number {
+function sortValue(deal: PublicDealListRow, sort: Sort): number {
     if (sort === 'spread') return deal.math.spread_gross_pct ?? Number.NEGATIVE_INFINITY;
     if (sort === 'annualized') return deal.math.spread_annualized_pct ?? Number.NEGATIVE_INFINITY;
     return deal.announced_on ? Date.parse(deal.announced_on) : Number.NEGATIVE_INFINITY;
 }
 
 /** Lista de deals cash ordenable; móvil primero, botones con aria-pressed. */
-export function DealsList({ deals }: { deals: PublicDeal[] }) {
+export function DealsList({ deals }: { deals: PublicDealListRow[] }) {
     const t = useT();
     const f = useFormat();
     const [sort, setSort] = useState<Sort>('spread');
