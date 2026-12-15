@@ -11,6 +11,8 @@ import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 import { isNextRedirectError } from "@/lib/types/errors";
 import { flattenNavItems, ROUTE_CATALOG } from "@/lib/constants";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { useExperienceMode } from "@/components/ui/experience-mode";
+import { plainDescriptionKey, plainLabelKey } from "@/lib/ui/experience-mode";
 import { mergeNavGroups, navExactMatch, navItemMatchesSearch, navSectionMatchesSearch, orderNavGroupsExactFirst } from "@/lib/search/nav-search";
 import { dedupeStocksBySymbol } from "@/lib/search/rank-search-results";
 import { directSymbolFor } from "@/lib/search/direct-symbol";
@@ -32,6 +34,7 @@ import { withSearchDeadline } from "@/lib/search/search-deadline";
  */
 export default function SearchCommandDialog({ open, initialStocks, getFocusTarget, onNavigate }: SearchCommandDialogProps) {
     const t = useT();
+    const mode = useExperienceMode();
     const locale = useLocale();
     const router = useRouter()
     const [searchTerm, setSearchTerm] = useState("")
@@ -153,14 +156,16 @@ export default function SearchCommandDialog({ open, initialStocks, getFocusTarge
             ];
             return {
                 item,
-                label: t(item.labelKey),
+                label: t(plainLabelKey(item.labelKey, mode)),
                 // Exacto = etiqueta o alias («tesis», «diario», «notas»);
                 // la descripción solo casa, nunca manda sobre empresas.
-                exactHaystacks: [t(item.labelKey), ...aliases],
+                exactHaystacks: [t(item.labelKey), t(plainLabelKey(item.labelKey, mode)), ...aliases],
                 haystacks: [
                     t(item.labelKey),
+                    t(plainLabelKey(item.labelKey, mode)),
                     ...aliases,
                     item.descriptionKey ? t(item.descriptionKey) : '',
+                    item.descriptionKey ? t(plainDescriptionKey(item.descriptionKey, mode)) : '',
                 ],
             };
         });
