@@ -212,3 +212,35 @@ def test_old_event_does_not_pre_age_a_new_alert_for_archive():
                event_date=NOW - timedelta(days=60), triggered_at=None)
     row.effective_severity = "info"
     assert not is_archive_candidate(row, NOW)
+
+
+def test_resumen_ve_reconocidas_coherente_con_la_poda():
+    """La poda archiva open/acknowledged: el resumen debe alimentarse de
+    ambas (antes solo status="open" y la rama acknowledged no ejercía)."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.api.routes.alerts import alert_backlog_summary
+    from app.models.entities import Base, ResearchAlert
+
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    now = datetime.now(UTC)
+    at = now - timedelta(days=45)
+    with Session(engine) as db:
+        db.info["tenant_id"] = "tenant-test"
+        for status, fp, title in (
+            ("open", "o1", "Noticia abierta vieja"),
+            ("acknowledged", "a1", "Noticia reconocida vieja"),
+            ("resolved", "r1", "Noticia resuelta vieja"),
+        ):
+            db.add(ResearchAlert(
+                alert_type="tracked_news", severity="info", status=status,
+                title=title, message="m", fingerprint=fp, channels=["in_app"],
+                created_at=at, last_triggered_at=at, metadata_={},
+            ))
+        db.commit()
+        summary = alert_backlog_summary(db)
+    assert summary["open_facts"] == 1
+    assert summary["acknowledged_facts"] == 1
+    assert summary["archive_candidates"] == 2  # open + acknowledged; nunca resolved

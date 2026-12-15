@@ -287,3 +287,17 @@ def test_whatif_caja_con_fx_de_su_fecha_y_as_of_de_la_foto(db):
     assert out["current"]["cash_value_base"] == pytest.approx(900.0)
     assert out["current"]["total_value_base"] == pytest.approx(2900.0)
     assert out["as_of"] == cash_date.isoformat()
+
+
+def test_suspended_position_is_not_reported_as_missing_fx(db):
+    first, _ = _seed(db)
+    held = db.query(Position).filter_by(company_id=first.id).one()
+    held.market_value_base = None
+    held.valuation_hold_reason = "split_pending"
+    db.commit()
+    out = PortfolioWhatIfService().simulate(db)
+    for snapshot in (out["current"], out["hypothetical"]):
+        assert "AAPL" in snapshot["valuation_sin_datos"]
+        assert "AAPL" not in snapshot["missing_fx"]
+        row = next(item for item in snapshot["positions"] if item["ticker"] == "AAPL")
+        assert row["value_base"] is None and row["weight"] is None

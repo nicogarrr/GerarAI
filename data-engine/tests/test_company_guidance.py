@@ -98,8 +98,8 @@ def db():
         yield session
 
 
-def _doc(db, company, url, day, text):
-    doc = Document(tenant_id=1, company_id=company.id, title=f"8-K EX-99.1 ({day})", source_type="press_release",
+def _doc(db, company, url, day, text, source_type="press_release"):
+    doc = Document(tenant_id=1, company_id=company.id, title=f"8-K EX-99.1 ({day})", source_type=source_type,
                    source_url=url, published_at=datetime.fromisoformat(day).replace(tzinfo=UTC))
     db.add(doc)
     db.flush()
@@ -146,3 +146,25 @@ def test_la_metrica_de_otra_cifra_o_una_perdida_de_segmento_no_es_guia():
     ok = extract_guidance("We expect full-year 2026 operating income of $2.0 billion to $2.2 billion.",
                           published=date(2026, 10, 29))
     assert [(g.metric, g.period, g.base) for g in ok] == [("operating_income", "fy2026", Decimal("2100000000.0"))]
+
+
+def test_guidance_only_uses_dated_primary_issuer_documents(db):
+    company = Company(ticker="ASTS", name="AST SpaceMobile", exchange="NASDAQ", currency="USD",
+                      company_type="operating", valuation_model="pre_revenue", cik="0001780312",
+                      ir_url="https://ir.issuer.example/investors")
+    db.add(company)
+    db.flush()
+    selected = _doc(db, company, "https://ir.issuer.example/notice", "2026-08-10", ASTS, source_type="IR")
+    variants = [
+        ("https://ir.issuer.example/later", "2026-12-01", "IR"),
+        ("https://ir.issuer.example/notes", "2026-09-05", "manual_upload"),
+        ("https://research.example/estimates", "2026-09-06", "press_release"),
+        ("https://www.sec.gov/Archives/edgar/data/1999999/x/ex99.htm", "2026-09-08", "SEC"),
+    ]
+    for url, day, source_type in variants:
+        _doc(db, company, url, day, ASTS, source_type)
+    out = refresh_company_guidance(db, company, 1, today=date(2026, 11, 8))
+    assert out["documents"] == 1
+    row = db.scalars(select(DeclaredInputValue)).one()
+    assert row.document_id == selected.id
+    assert str(row.as_of) == "2026-08-10"

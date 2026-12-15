@@ -296,3 +296,34 @@ def test_migration_0184_additive_and_non_destructive(sessions):
             module.downgrade()
             assert "shared_lists" not in sa.inspect(conn).get_table_names()
     eng.dispose()
+
+
+@pytest.mark.parametrize("month,start_utc,end_utc", [
+    ("2026-02", "2026-01-31T23:00:00+00:00", "2026-02-28T23:00:00+00:00"),
+    ("2026-07", "2026-06-30T22:00:00+00:00", "2026-07-31T22:00:00+00:00"),
+    ("2026-10", "2026-09-30T22:00:00+00:00", "2026-10-31T23:00:00+00:00"),
+])
+def test_monthly_alerts_use_madrid_month_boundaries(month, start_utc, end_utc):
+    from datetime import datetime, timedelta
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import Session
+
+    from app.models import ResearchAlert, Tenant
+    from app.models.entities import Base
+    from app.services.shared_lists import monthly_report
+
+    eng = create_engine("sqlite://")
+    Base.metadata.create_all(eng)
+    with Session(eng) as db:
+        db.add(Tenant(id=1, external_id="monthly-boundaries"))
+        db.flush()
+        db.info.update(tenant_id=1, user_id="month")
+        start = datetime.fromisoformat(start_utc)
+        end = datetime.fromisoformat(end_utc)
+        for i, ts in enumerate((start, start + timedelta(minutes=1), end)):
+            db.add(ResearchAlert(tenant_id=1, created_at=ts, alert_type="fixture",
+                                 title="Prueba", message="Prueba de calendario", fingerprint=f"month-{i}"))
+        db.flush()
+        assert monthly_report(db, month)["alerts"] == 2
+    eng.dispose()

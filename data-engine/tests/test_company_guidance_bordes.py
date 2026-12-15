@@ -183,6 +183,7 @@ def _db_con_documento(published_at, texto):
         company_id=company.id,
         title="Nota de resultados",
         source_type="SEC",
+        source_url="https://www.sec.gov/Archives/edgar/data/12345/fixture/ex99.htm",
         storage_uri=None,
         published_at=published_at,
     )
@@ -200,7 +201,7 @@ def test_refresh_ignora_documento_mas_viejo_que_la_ventana():
     )
     try:
         result = cg.refresh_company_guidance(session, company, tenant.id, today=date(2026, 11, 9))
-        assert result == {"documents": 1, "guidance": []}
+        assert result["guidance"] == []
     finally:
         session.close()
 

@@ -2258,9 +2258,12 @@ class PortfolioIntelligenceService:
         # suma dentro de la ventana del retorno de precio.
         companies_with_trade_rows: set[int] = set()
         companies_with_income_rows: set[int] = set()
-        position_currency = {
-            company.id: (position.currency or "").strip().upper() for position, company in rows
-        }
+        lots_by_company = _company_lots(rows)
+        comparable_units: dict[int, str] = {}
+        for cid, (_company, lots) in lots_by_company.items():
+            majors = {normalize_currency(lot.currency)[0] for lot in lots}
+            if len(majors) == 1 and None not in majors:
+                comparable_units[cid] = next(iter(majors))
         # Dividendos en la MISMA ventana que el retorno de precio: sumar toda
         # la historia del ledger sobre el coste actual metia anos fuera del
         # panel en dividend_return y el residuo absorbia el exceso en silencio.
@@ -2292,45 +2295,42 @@ class PortfolioIntelligenceService:
                     continue
                 # Importes en otra divisa que la del coste nativo no se suman
                 # como si fueran la misma: el componente queda desconocido.
-                entry_currency = (entry.currency or "").strip().upper()
-                same_currency = (
-                    not entry_currency
-                    or not position_currency.get(entry.company_id)
-                    or entry_currency == position_currency[entry.company_id]
-                )
+                entry_currency, entry_divisor = normalize_currency(entry.currency)
+                same_currency = entry_currency is not None and entry_currency == comparable_units.get(entry.company_id)
                 if action in ("dividend", "div", "cash_dividend"):
-                    if not cash_quantity_is_canonical(entry):
+                    if not same_currency or not cash_quantity_is_canonical(entry):
                         # Fila historica no canonica: el importe derivado de
                         # price es candidato (revision fiscal), no dato cierto.
                         # El componente de dividendos de la compania queda
                         # desconocido y la incompletitud se propaga al total.
                         ambiguous_dividends.add(entry.company_id)
                         continue
-                    all_dividends[entry.company_id] += float(cash_amount(entry))
+                    all_dividends[entry.company_id] += float(cash_amount(entry) / entry_divisor)
                     companies_with_dividend_rows.add(entry.company_id)
                 elif action in BUY_ACTIONS or action in SELL_ACTIONS:
                     if not same_currency:
                         ambiguous_fees.add(entry.company_id)
                     else:
-                        all_fees[entry.company_id] += float(entry.fees or 0)
+                        all_fees[entry.company_id] += float((entry.fees or Decimal(0)) / entry_divisor)
                 elif action == "fee":
                     if not same_currency or not cash_quantity_is_canonical(entry):
                         ambiguous_fees.add(entry.company_id)
                     else:
-                        all_fees[entry.company_id] += abs(float(cash_amount(entry)))
+                        all_fees[entry.company_id] += abs(float(cash_amount(entry) / entry_divisor))
                 elif action == "withholding":
                     if not same_currency or not cash_quantity_is_canonical(entry):
                         ambiguous_taxes.add(entry.company_id)
                     else:
                         # withholding_cost lleva signo: una devolucion resta.
-                        all_taxes[entry.company_id] += float(withholding_cost(entry))
+                        all_taxes[entry.company_id] += float(withholding_cost(entry) / entry_divisor)
         # El ledger se suma por empresa. Aplicarlo una vez por lote duplicaba
         # dividendos, gastos y el peso de la misma empresa.
-        for company, group in _company_lots(rows).values():
-            same_unit = len({(lot.currency or "").strip().upper() for lot in group}) == 1
+        for company, group in lots_by_company.values():
+            same_unit = company.id in comparable_units
             bases = [lot.cost_basis_native for lot in group]
             cost_basis = (
-                sum(float(base) for base in bases if base is not None)
+                sum(float(lot.cost_basis_native / normalize_currency(lot.currency)[1])
+                    for lot in group if lot.cost_basis_native is not None)
                 if same_unit and all(base is not None and base > 0 for base in bases)
                 else None
             )

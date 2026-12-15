@@ -24,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.local_date import USER_TIMEZONE
 from app.models import (
     Company,
     FinancialGoal,
@@ -374,9 +375,13 @@ def monthly_report(db: Session, month: str) -> dict:
             PortfolioDailySnapshot.snapshot_date < end)
         .order_by(PortfolioDailySnapshot.snapshot_date,
                   PortfolioDailySnapshot.id)).all()
+    # El mes de los snapshots es civil. Para comparar timestamps UTC, cada
+    # medianoche local se convierte por separado (puede cambiar el offset).
+    alert_start = datetime.combine(start, datetime.min.time(), USER_TIMEZONE).astimezone(UTC)
+    alert_end = datetime.combine(end, datetime.min.time(), USER_TIMEZONE).astimezone(UTC)
     alerts = db.scalar(select(func.count(ResearchAlert.id)).where(
-        ResearchAlert.created_at >= datetime(start.year, start.month, 1, tzinfo=UTC),
-        ResearchAlert.created_at < datetime(end.year, end.month, 1, tzinfo=UTC))) or 0
+        ResearchAlert.created_at >= alert_start,
+        ResearchAlert.created_at < alert_end)) or 0
     goal_rows = db.scalars(
         select(FinancialGoal).where(FinancialGoal.tenant_id == tenant_id,
                                     FinancialGoal.user_id == user_id)

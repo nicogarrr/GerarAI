@@ -151,6 +151,22 @@ def latest_fact(
     return None
 
 
+def _usable_at_scale(db, company_id, fact, *, cutoff, as_of) -> bool:
+    return usable_fact(fact) and not per_share_fact_scale_is_wrong(
+        db, company_id, fact, cutoff=cutoff, filed_not_after=as_of,
+    )
+
+
+def _sourced_at_scale(db, company_id, fact, *, cutoff, as_of) -> SourcedFact | None:
+    sourced = _to_sourced(fact)
+    if sourced is None:
+        return None
+    return _scale_adjusted(
+        db, company_id, fact, _split_adjusted(db, company_id, fact, sourced, cutoff=cutoff),
+        cutoff=cutoff, filed_not_after=as_of,
+    )
+
+
 def latest_facts_multi(
     db: Session,
     company_id: int,
@@ -194,12 +210,13 @@ def latest_facts_multi(
         by_metric[row.metric].append(row)
     resolved: dict[str, SourcedFact] = {}
     for metric in metrics:
-        row = next((candidate for candidate in by_metric[metric] if usable_fact(candidate)), None)
+        row = next((candidate for candidate in by_metric[metric]
+                    if _usable_at_scale(db, company_id, candidate, cutoff=cutoff, as_of=as_of)), None)
         if row is None:
             continue
-        sourced = _to_sourced(row)
+        sourced = _sourced_at_scale(db, company_id, row, cutoff=cutoff, as_of=as_of)
         if sourced is not None:
-            resolved[metric] = _split_adjusted(db, company_id, row, sourced, cutoff=cutoff)
+            resolved[metric] = sourced
     return resolved
 
 
@@ -251,22 +268,16 @@ def latest_facts(
                             desc(FinancialFact.created_at),
                         )
                     ).all()
-                    if usable_fact(candidate)
-                    and not per_share_fact_scale_is_wrong(
-                        db, company_id, candidate, cutoff=cutoff, filed_not_after=as_of,
-                    )
+                    if _usable_at_scale(db, company_id, candidate, cutoff=cutoff, as_of=as_of)
                 ),
                 None,
             ),
         )
         if row is None:
             continue
-        sourced = _to_sourced(row)
+        sourced = _sourced_at_scale(db, company_id, row, cutoff=cutoff, as_of=as_of)
         if sourced is not None:
-            resolved[metric] = _scale_adjusted(
-                db, company_id, row, _split_adjusted(db, company_id, row, sourced, cutoff=cutoff),
-                cutoff=cutoff, filed_not_after=as_of,
-            )
+            resolved[metric] = sourced
     return resolved
 
 

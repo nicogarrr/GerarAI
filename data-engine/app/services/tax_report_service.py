@@ -49,7 +49,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from dateutil.relativedelta import relativedelta
-from sqlalchemy import select
+from sqlalchemy import extract, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -1881,29 +1881,6 @@ class TaxReportService:
             ):
                 country_by_ticker[company.ticker] = _resolve_company_country(company)
         summary = data.get("summary") or {}
-        # Saldos netos de los ejercicios anteriores, recalculados en
-        # memoria sin la capa filing (evita recursion y dobles calculos).
-        # 8 y no 4: una perdida de fiscal_year-8 sigue viva en fiscal_year-4
-        # y consume ganancias de la ventana (art. 49.1.b LIRPF).
-        prior_year_nets = []
-        for prior_year in range(fiscal_year - 2 * CARRYFORWARD_WINDOW_YEARS, fiscal_year):
-            prior_data = self.compute_report(db, prior_year, include_filing=False)
-            prior_summary = prior_data["summary"]
-            # Rendimientos del ahorro del ejercicio previo (dividendos +
-            # intereses): fijan el 25 % que ya absorbió saldos negativos.
-            prior_interest = build_interest(prior_data.get("misc") or [], prior_year)
-            prior_rcm = None
-            if prior_summary.get("total_dividends_base") is not None and not prior_interest["incomplete"]:
-                prior_rcm = Decimal(str(prior_summary["total_dividends_base"])) + Decimal(
-                    # nosemgrep: gerarai-money-none-to-zero -- solo se suma con interest["incomplete"] False; un interes sin convertir marca incomplete y rcm_net_base queda None
-                    str(prior_interest["received"]["amount_base"] or 0)
-                )
-            prior_year_nets.append({
-                "year": prior_year,
-                "net_gyp_base": prior_summary.get("total_realized_gain_base"),
-                "net_rcm_base": prior_rcm,
-                "incomplete": prior_summary.get("incomplete_fx", False),
-            })
         # Saldos pendientes declarados (anexo C.3 de la última declaración):
         # fuente autoritativa para los saldos de ejercicios anteriores. Son
         # datos fiscales PERSONALES: se leen del tenant del portfolio activo
@@ -1930,6 +1907,39 @@ class TaxReportService:
                 }
             except (ValueError, TypeError, ArithmeticError):
                 declared_pending = None
+        # Si hay saldos declarados (incluido un anexo sin saldos), el libro
+        # no sustituye esa fuente. Si no, solo se recalculan años con hechos
+        # en el libro. Un año sin movimientos no realiza ganancias ni
+        # absorbe pérdidas; el cálculo posterior usa distancias entre años.
+        # Se conserva el alcance de 8 ejercicios para simular vencimientos.
+        prior_year_nets = []
+        active_years = []
+        if declared_pending is None:
+            first = fiscal_year - 2 * CARRYFORWARD_WINDOW_YEARS
+            year = extract("year", Transaction.trade_date)
+            active_years = db.scalars(
+                select(year).distinct().where(Transaction.trade_date >= date(first, 1, 1),
+                                              Transaction.trade_date < date(fiscal_year, 1, 1),
+                                              *tenant_filters(db, Transaction)).order_by(year)
+            ).all()
+        for prior_year in active_years:
+            prior_data = self.compute_report(db, prior_year, include_filing=False)
+            prior_summary = prior_data["summary"]
+            # Rendimientos del ahorro del ejercicio previo (dividendos +
+            # intereses): fijan el 25 % que ya absorbió saldos negativos.
+            prior_interest = build_interest(prior_data.get("misc") or [], prior_year)
+            prior_rcm = None
+            if prior_summary.get("total_dividends_base") is not None and not prior_interest["incomplete"]:
+                prior_rcm = Decimal(str(prior_summary["total_dividends_base"])) + Decimal(
+                    # nosemgrep: gerarai-money-none-to-zero -- solo se suma con interest["incomplete"] False; un interes sin convertir marca incomplete y rcm_net_base queda None
+                    str(prior_interest["received"]["amount_base"] or 0)
+                )
+            prior_year_nets.append({
+                "year": prior_year,
+                "net_gyp_base": prior_summary.get("total_realized_gain_base"),
+                "net_rcm_base": prior_rcm,
+                "incomplete": prior_summary.get("incomplete_fx", False),
+            })
         interest = build_interest(data.get("misc") or [], fiscal_year)
         # Saldo neto de rendimientos del capital mobiliario del ahorro: los
         # dividendos MÁS los intereses cobrados (fija el 25 % de compensación).

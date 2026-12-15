@@ -835,3 +835,28 @@ def test_casillas_over_sell_does_not_hide_other_rows():
     win, ovs = block["rows"]
     assert win["gain_base"] == 500.0 and win["over_sell"] is False
     assert ovs["gain_base"] is None and ovs["over_sell"] is True
+
+
+@pytest.mark.parametrize("declared", [False, True])
+def test_filing_replays_only_active_prior_years_without_declared_balance(db, monkeypatch, declared):
+    tenant = Tenant(external_id="prior-cost", name="Prior Cost")
+    db.add(tenant)
+    db.flush()
+    db.info["tenant_id"] = tenant.id
+    _seed_loss_then_gain(db, portfolio_kwargs={"tenant_id": tenant.id})
+    if declared:
+        tenant.metadata_ = {"tax_prior_losses_pending": {"2024": "250"}}
+    db.commit()
+    service = TaxReportService()
+    original = service.compute_report
+    years = []
+
+    def count(*args, **kwargs):
+        years.append(args[1])
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(service, "compute_report", count)
+    result = service.get_report(db, 2025)
+    assert years == ([2025] if declared else [2025, 2024])
+    loss = result["filing"]["loss_compensation"]["prior_losses"][0]
+    assert loss["applied_to_gains_base"] == (250.0 if declared else 400.0)

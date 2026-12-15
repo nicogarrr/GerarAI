@@ -35,14 +35,25 @@ reciente gana. Sin las cuatro piezas no se guarda nada: nunca se adivina.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from itertools import islice
 from typing import Any
+from urllib.parse import urlsplit
 
 EXTRACTOR_VERSION = "company_guidance v2"
 MAX_DOCUMENTS = 30
 MAX_AGE_DAYS = 400
+
+_PRIMARY_GUIDANCE_TYPES = frozenset({
+    "sec", "edgar", "sec_edgar", "sec_filing", "filing", "10-k", "10-q", "8-k", "6-k",
+    "20-f", "cnmv", "esef", "esef_filing", "regulator", "exchange_filing", "ir",
+    "company_ir", "investor_relations", "press_release", "earnings_release",
+    "shareholder_letter", "primary_official", "earnings_call", "transcript",
+})
+
 
 _CUE = re.compile(
     r"\b(guidance|outlook|expects?|expected|expecting|anticipates?|anticipated|projects?|projected|forecasts?|"
@@ -432,27 +443,68 @@ def extract_guidance(text: str, *, published: date) -> list[Guidance]:
 def _published(doc: Any) -> date | None:
     value = getattr(doc, "published_at", None)
     if isinstance(value, datetime):
-        return value.date()
+        return value.astimezone(UTC).date() if value.tzinfo else value.date()
     if isinstance(value, date):
         return value
     return None
+
+
+def _official_document_source(doc: Any, company: Any) -> bool:
+    from app.services.source_hierarchy_service import classify_source
+
+    url = (doc.source_url or "").strip()
+    try:
+        parsed = urlsplit(url)
+        ir_host = urlsplit(company.ir_url or "").hostname
+    except ValueError:
+        return False
+    host = parsed.hostname
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password:
+        return False
+    # La etiqueta se puede escribir al subir un archivo: por sí sola no
+    # basta. Para EDGAR, cuando hay CIK, la captura debe ser de ese emisor.
+    if host in {"www.sec.gov", "sec.gov", "archives.sec.gov"}:
+        filing = re.match(r"^/archives/edgar/data/(\d+)/", parsed.path, re.I)
+        cik = str(company.cik or "").lstrip("0")
+        return filing is not None and (not cik or filing[1].lstrip("0") == cik)
+    if classify_source(url=url).rank == 1:
+        return True
+    # No inferir que es del emisor por empezar el sitio en 'ir.' ni porque
+    # la ruta diga 'investors'. Hace falta el dominio de IR guardado.
+    return bool(ir_host and (host == ir_host or host.endswith("." + ir_host)))
+
+
+def _eligible_documents(db: Any, company: Any, tenant_id: int, today: date) -> Iterator[Any]:
+    from sqlalchemy import func, select
+
+    from app.models.entities import Document
+
+    since = datetime.combine(today - timedelta(days=MAX_AGE_DAYS), datetime.min.time(), tzinfo=UTC)
+    until = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+    rows = db.scalars(
+        select(Document)
+        .where(Document.tenant_id == tenant_id, Document.company_id == company.id,
+               Document.retention_tombstoned_at.is_(None), Document.published_at >= since,
+               Document.published_at < until,
+               func.lower(Document.source_type).in_(_PRIMARY_GUIDANCE_TYPES))
+        .order_by(Document.published_at.desc(), Document.id.desc())
+        .execution_options(yield_per=MAX_DOCUMENTS)
+    )
+    try:
+        yield from islice((doc for doc in rows if _official_document_source(doc, company)), MAX_DOCUMENTS)
+    finally:
+        rows.close()
 
 
 def refresh_company_guidance(db: Any, company: Any, tenant_id: int, *, today: date | None = None) -> dict[str, Any]:
     """Extrae la guía de los documentos ingeridos y la guarda (la más reciente por clave)."""
     from sqlalchemy import select
 
-    from app.models.entities import Document, DocumentChunk
+    from app.models.entities import DocumentChunk
     from app.services.declared_input_service import DeclaredInput, DeclaredInputService
 
     today = today or date.today()
-    docs = db.scalars(
-        select(Document)
-        .where(Document.tenant_id == tenant_id, Document.company_id == company.id,
-               Document.retention_tombstoned_at.is_(None), Document.published_at.is_not(None))
-        .order_by(Document.published_at.desc(), Document.id.desc())
-        .limit(MAX_DOCUMENTS)
-    ).all()
+    docs = list(_eligible_documents(db, company, tenant_id, today))
     latest: dict[str, tuple[Guidance, Any, date]] = {}
     for doc in docs:
         published = _published(doc)
