@@ -763,10 +763,10 @@ def _arithmetic_seal_block(thesis: ThesisVersion) -> CompletenessBlock:
             [], [],
             "sello Lean persistido en valuation_basis.lean_seal",
             "Lean seal stored in valuation_basis.lean_seal",
-            ok_es=(f"sello Lean compilado (SHA-256 {seal_sha256(seal)}): aritmética y "
-                   "lógica verificadas, supuestos a la vista"),
-            ok_en=(f"compiled Lean seal (SHA-256 {seal_sha256(seal)}): arithmetic and "
-                   "logic verified, assumptions in plain sight"),
+            ok_es=(f"sello Lean compilado (SHA-256 {seal_sha256(seal)}): aritmética de "
+                   "escenarios, no supuestos ni eventos de invalidación"),
+            ok_en=(f"compiled Lean seal (SHA-256 {seal_sha256(seal)}): scenario arithmetic, "
+                   "not assumptions or invalidation events"),
         )
     return _block(
         "quality_verified_arithmetic",

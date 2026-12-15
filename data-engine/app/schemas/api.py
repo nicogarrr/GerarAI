@@ -496,6 +496,16 @@ class ThesisOut(BaseModel):
         self.thesis_markdown = f"# Valoración no disponible\n\n{VALUATION_WITHHELD_REASON}\n"
         return self
 
+    @model_validator(mode="after")
+    def _hide_unverifiable_lean_seal(self) -> "ThesisOut":
+        if not self.valuation_basis or "lean_seal" not in self.valuation_basis:
+            return self
+        from app.services.thesis_lean_seal import lean_seal_of
+
+        if self.status != "published" or self.valuation_withheld_reason or lean_seal_of(self) is None:
+            self.valuation_basis = {k: v for k, v in self.valuation_basis.items() if k != "lean_seal"}
+        return self
+
 
 class ClaimEvidenceCreate(BaseModel):
     # Ids >= 1: con ``if payload.x_id:`` un 0 se saltaba la comprobación de existencia.

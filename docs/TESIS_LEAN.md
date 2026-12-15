@@ -1,43 +1,75 @@
-# Tesis verificada con Lean 4
+# Qué verifica Lean 4 al publicar una tesis
 
-Sello «aritmética y lógica verificadas, supuestos a la vista» para una
-versión de tesis publicada. Lean prueba la coherencia interna
-(probabilidades suman 100 %, valor esperado cuadra, invalidación se
-deriva de las reglas medibles); **no** prueba que los supuestos sean
-verdaderos. Nunca se presenta como «tesis verdadera».
+El sello cubre la **aritmética de los escenarios publicados**, no la empresa
+ni la decisión de invertir. No comprueba fuentes de mercado, hipótesis,
+cotizaciones, fechas ni si se ha activado una regla de invalidación. Las
+reglas que se pueden representar quedan como definiciones sin afirmar que
+haya una observación que las cumpla.
 
-## Fases (todas tras flag apagado)
+## Alcance del fichero v2
 
-1. **Sello** (`THESIS_LEAN_SEAL_ENABLED`): al publicar, job que genera el
-   `.lean` desde la estructura persistida y lo compila; sello en ficha y
-   PDF solo si compila, con hash y fecha. Si no compila, sin sello y
-   motivo interno; la publicación sigue.
-2. **Puerta** (`THESIS_LEAN_GATE_ENABLED`): una versión que no compila no
-   se publica. La identidad de evidencia (hash de escenarios, esperado y
-   reglas) hace que un aviso cerrado no reaparezca con la misma evidencia.
-3. **Supuestos rivales**: cada experto formaliza su conjunto alternativo
-   compilado aparte; el disenso se muestra, nunca se mezcla en silencio.
+- Se prueban el orden bajista ≤ base ≤ alcista, la suma de pesos, las
+  contribuciones y el valor esperado ponderado. Si hay precio representable,
+  se calcula y verifica además la diferencia con el esperado a partir del
+  precio guardado, no de un precio actual.
+- Cálculo entero: los importes conservan las cuatro cifras decimales de la
+  BD; el esperado admite hasta medio céntimo de diferencia. No se redondea
+  cada escenario por separado.
+- Los tres pesos se interpretan juntos como fracciones o, si alguno supera
+  uno, porcentajes del 0 al 100. Por ejemplo, 1/49/50 significa 1 %/49 %/50 %.
+  No se renormaliza. El denominador de una fracción es 10¹⁸. Un peso que no
+  cabe exactamente no recibe sello. La suma es exacta salvo el error de coma
+  flotante de números JSON (hasta 10⁻¹⁵, cota explícita probada en Lean).
+- Un 100,08 % no es 100 %. Redondear los tres pesos a milésimas antes de
+  probarlo daba falsos positivos y negativos. El esquema anterior solo se
+  regenera para contrastar descargas históricas con su hash original.
 
-## Toolchain reproducible
+## Cableado y despliegue
 
-Lean 4.36 sin Mathlib (la aritmética de la tesis es entera: céntimos y
-por mil; el núcleo basta).
+Ambos indicadores están **apagados por defecto**. El contenedor estándar
+no instala Lean. La comprobación ocurre en `apply_approval_decision` antes
+de escribir `published`, no al consultar el Cerebro ni al crear un borrador.
+
+1. `THESIS_LEAN_SEAL_ENABLED`: si el fichero compila, añade el sello a
+   `valuation_basis.lean_seal`. Si no, no emite sello y deja constancia del
+   motivo. Sin puerta, el fallo del compilador no impide publicar.
+2. `THESIS_LEAN_GATE_ENABLED`: exige una verificación satisfactoria incluso
+   sin sello visible. Bloquea también si faltan importes, pesos o compilador.
+   No es adecuado para un despliegue general sin medir cobertura: existen
+   tesis legítimas sin escenarios.
+3. Los supuestos rivales tienen un generador y pruebas por separado. Su
+   existencia no implica que se ejecuten automáticamente en producción.
+
+La llamada de aprobación es **síncrona** (hasta 10 s para identificar el
+binario y 120 s para compilar). Antes de activar nada, ejecutar los controles
+en un entorno aislado con la misma arquitectura que la VM. Medir tiempos,
+memoria, errores, cobertura y disponibilidad. Para no bloquear publicaciones,
+empezar fuera del camino de aprobación y sin puerta. Si se introduce una
+cola, fijar empresa, versión y hash de entrada y no adjuntar un resultado
+a otra versión o a datos que hayan cambiado. Desactivar los dos indicadores
+restaura el camino habitual sin borrar los sellos existentes.
+
+## Verificación reproducible
+
+Lean 4.36.0 sin Mathlib. Usar una distribución oficial de Lean 4 y verificar
+su checksum antes de ejecutarla. Si se configura `THESIS_LEAN_BIN`, debe
+ser la ruta al ejecutable de confianza. Si se usa elan, el toolchain debe
+estar preparado antes de la prueba.
 
 ```bash
-curl https://elan.lean-lang.org -sSf | sh -s -- -y --default-toolchain leanprover/lean4:v4.36.0
-export PATH="$HOME/.elan/bin:$PATH"
-lean --version
+cd data-engine
+export THESIS_LEAN_BIN="$(command -v lean)"
+"$THESIS_LEAN_BIN" --version
+python -m pytest -q -rs tests/test_thesis_lean.py tests/test_thesis_lean_seal_gate.py
 ```
 
-Coste medido 2026-12-12 en la máquina de desarrollo bajo carga:
-primera instalación 11,5 min y ~2,7 GB en `~/.elan`; compilar una tesis
-~0,7 s de CPU (pared mayor con la máquina saturada; timeout del job
-120 s). En producción solo se activa si la VM lo aguanta sin degradar
-readiness; sin binario `lean`, la verificación devuelve no compilado
-con motivo y no hay sello (fail-closed). `THESIS_LEAN_BIN` permite
-apuntar a un binario concreto.
+Sin Lean se omiten las pruebas con compilador; no basta con ver una suite
+verde si esas pruebas se han omitido. La matriz contrasta la elegibilidad,
+la rúbrica Python de consistencia (tolerancias más amplias) y Lean real con
+tesis sintéticas en SQLite, incluida la recuperación del fichero.
 
-## Código
-
-- Generador y verificación: `data-engine/app/services/thesis_lean.py`
-- Tests (tesis dorada Inditex, supuesto roto, rival): `data-engine/tests/test_thesis_lean.py`
+`GET /api/thesis/{ticker}/lean?sha256={hash}` entrega el fichero sellado de
+la última versión visible solo si coincide con el hash solicitado. Sin
+sello, 404; si no se puede regenerar el mismo fichero o ha cambiado el hash,
+409. La ruta histórica sin parámetro sigue disponible. El hash identifica
+los bytes; para repetir la prueba hay que ejecutar Lean sobre esos bytes.

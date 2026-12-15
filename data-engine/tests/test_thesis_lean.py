@@ -68,7 +68,9 @@ def test_dorada_compila_y_sella():
     assert verification.compiled, verification.error
     seal = seal_payload(inp, verification)
     assert seal is not None
-    assert seal["label_es"].startswith("Aritmética y lógica verificadas")
+    assert seal["label_es"] == "Aritmética de escenarios verificada con Lean 4"
+    assert seal["proof_schema"] == 2
+    assert seal["proof_url"] == f"/api/thesis/ITX.MC/lean?sha256={verification.sha256}"
     assert seal["evidence_identity"] == inp.evidence_identity
 
 
@@ -121,3 +123,135 @@ def test_generated_source_cannot_escape_comment():
     assert "#eval" not in source.replace("- / #eval", "")  # solo dentro del comentario saneado
     assert "- / #eval" in source
     assert "¬ (observado = 50000)" in source  # != como Prop, no Bool
+
+
+@pytest.mark.parametrize(
+    ("weights", "probs"),
+    [
+        ((0.25, 0.5, 0.25), (250, 500, 250)),
+        ((1, 49, 50), (10, 490, 500)),
+        ((25, 50, 25), (250, 500, 250)),
+        ((0, 1, 0), (0, 1000, 0)),
+    ],
+)
+def test_one_unit_for_all_weights(weights, probs):
+    thesis = _inditex(scenario_probabilities=dict(zip(("bear", "base", "bull"), weights, strict=True)))
+    inp = from_thesis_version(thesis, "ITX.MC")
+    assert inp is not None
+    assert tuple(s.prob_permil for s in inp.scenarios) == probs
+
+
+@pytest.mark.parametrize(
+    "bad", [True, -0.01, 101, "NaN", "Infinity", "", "1e-120", "0.2500000000000000001", None],
+)
+def test_no_silent_rounding_or_invalid_inputs(bad):
+    thesis = _inditex(scenario_probabilities={"bear": bad, "base": .50, "bull": .25})
+    assert from_thesis_version(thesis, "ITX.MC") is None
+
+
+def test_precise_weights_change_the_hash_and_if_needed_the_proof_not_the_facts():
+    a = from_thesis_version(_inditex(), "ITX.MC")
+    b = from_thesis_version(
+        _inditex(scenario_probabilities={"bear": .2501, "base": .4998, "bull": .2501}), "ITX.MC",
+    )
+    assert a and b
+    assert a.evidence_identity != b.evidence_identity
+    source = generate_lean_source(b)
+    assert "250100000000000000" in source and "499800000000000000" in source
+    assert "theorem diferencia_precio : esperadoPersistido - precioPersistido = -47500" in source
+    assert "def regla0" in source and "theorem invalidacion_" not in source
+
+
+def test_precise_weights_archive_only_rounds_in_the_original_download():
+    import hashlib
+
+    from app.services.thesis_lean import regenerate_sealed_source
+
+    # SHA de un artefacto v1 compilado antes del cambio. Una nueva tesis
+    # nunca debe recibir el sello viejo por caer en la misma milésima.
+    old = "cc186a4c12cecccc63d7c7b2d30af29f136d40d6d7b9c97eb943b0879181b3dd"
+    thesis = _inditex(scenario_probabilities={"bear": .2504, "base": .50, "bull": .2504})
+    archived = regenerate_sealed_source(thesis, "ITX.MC", {"sha256": old})
+    assert archived and hashlib.sha256(archived.encode()).hexdigest() == old
+    inp = from_thesis_version(thesis, "ITX.MC")
+    assert inp and hashlib.sha256(generate_lean_source(inp).encode()).hexdigest() != old
+    assert regenerate_sealed_source(thesis, "ITX.MC", {"proof_schema": 99}) is None
+
+
+def test_mismatched_compiled_hash_is_not_a_seal():
+    from app.services.thesis_lean import LeanVerification
+
+    inp = from_thesis_version(_inditex(), "ITX.MC")
+    assert inp
+    with pytest.raises(ValueError, match="no corresponde"):
+        seal_payload(inp, LeanVerification(True, "a" * 64))
+
+
+def test_an_unidentified_executable_succeeding_is_not_a_compiler(monkeypatch):
+    from app.services import thesis_lean
+
+    calls = []
+
+    def fake_version(argv, **kwargs):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(thesis_lean, "lean_binary", lambda: "not-lean")
+    monkeypatch.setattr(thesis_lean.subprocess, "run", fake_version)
+    result = verify_lean_source("theorem test : True := trivial")
+    assert not result.compiled and "Lean 4" in result.error
+    assert calls == [["not-lean", "--version"]]
+
+
+@requires_lean
+@pytest.mark.parametrize(
+    ("weights", "valid"),
+    [
+        ((.2504, .5000, .2504), False),  # v1 certificaba 100,08 %
+        ((.25, 50, .25), False),  # v1 mezclaba dos escalas
+        ((.2504, .4992, .2504), True),  # v1 rechazaba este 100 % válido
+        ((.25000000000000006, .5, .25), True),  # ruido binario del motor
+        (("0.25000000000000006", "0.5", "0.25"), False),  # texto decimal exacto
+        ((.250000000000002, .5, .25), False),  # fuera de la cota 1e-15
+    ],
+)
+def test_real_lean_checks_persisted_weights(weights, valid):
+    thesis = _inditex(scenario_probabilities=dict(zip(("bear", "base", "bull"), weights, strict=True)))
+    inp = from_thesis_version(thesis, "ITX.MC")
+    assert inp
+    verification = verify_lean_source(generate_lean_source(inp))
+    assert verification.compiled is valid, verification.error
+    if not valid:
+        assert verification.error and "sumaProb" in verification.error
+    assert (seal_payload(inp, verification) is not None) is valid
+
+
+@requires_lean
+@pytest.mark.parametrize(
+    ("amounts", "expected", "valid"),
+    [
+        (("10.0000", "10.0000", "10.0000"), "10.0050", True),
+        (("10.0000", "10.0000", "10.0000"), "10.0051", False),
+        (("10.0004", "10.0003", "10.0002"), "10.0003", False),
+        (("10.0049", "10.0049", "10.0049"), "10.0051", True),
+    ],
+)
+def test_real_lean_does_not_round_each_amount_before_testing_order_or_value(amounts, expected, valid):
+    thesis = _inditex(bear_value=amounts[0], base_value=amounts[1], bull_value=amounts[2],
+                      expected_value=expected)
+    inp = from_thesis_version(thesis, "ITX.MC")
+    assert inp
+    result = verify_lean_source(generate_lean_source(inp))
+    assert result.compiled is valid, result.error
+    if not valid:
+        assert result.error and "decide" in result.error
+
+
+def test_explicit_missing_lean_does_not_fall_back_to_another_install(monkeypatch, tmp_path):
+    from app.services import thesis_lean
+
+    monkeypatch.setenv("THESIS_LEAN_BIN", str(tmp_path / "unavailable"))
+    monkeypatch.setattr(thesis_lean.shutil, "which", lambda name: "/another/lean")
+    assert lean_binary() is None
+    outcome = verify_lean_source("theorem test : True := trivial")
+    assert not outcome.compiled and "sin sello" in outcome.error
