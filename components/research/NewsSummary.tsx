@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { ResearchNewsEvent } from '@/lib/actions/research.actions';
 import { newsSummaryToShow } from '@/lib/news-summary';
 import { isTranslatable } from '@/lib/news-language';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 
 
 /** Motivo estable que devuelve el motor (campo `reason` de la API) → texto
@@ -37,7 +37,13 @@ export function NewsSummary({ event }: { event: ResearchNewsEvent }) {
   const original = event.headline_from_source === false
     ? ''
     : newsSummaryToShow(event.title ?? '', event.summary, event.source) ?? '';
-  const [translated, setTranslated] = useState<string | null>(event.summary_translation?.text ?? null);
+  // RM-05: la traducción cacheada solo vale en SU idioma: con otro elegido
+  // se muestra el original y se ofrece traducir (pedirá el idioma activo).
+  const locale = useLocale();
+  const cached = event.summary_translation && event.summary_translation.target_language === locale
+    ? event.summary_translation.text
+    : null;
+  const [translated, setTranslated] = useState<string | null>(cached);
   const [showOriginal, setShowOriginal] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
