@@ -32,6 +32,9 @@ export type MarketTheme = {
 export type MarketThemes = {
   status: 'ok' | 'parcial' | 'sin_datos';
   as_of: string | null;
+  /** Ventana 1M declarada por el backend: base (hace un mes) y sesión final. */
+  m1_from?: string | null;
+  m1_to?: string | null;
   intraday: boolean;
   generated_at: string | null;
   source: string;
@@ -123,4 +126,14 @@ export function constituentContribution(
   const weight = constituentWeight(theme, metric, value);
   if (weight === null || value === null) return null;
   return (weight / 100) * value;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Ventana 1M declarada (fechas ISO del backend) o null si el payload no la
+ *  trae o es incoherente: sin fechas no se pinta una ventana inventada. */
+export function m1Window(data: Pick<MarketThemes, 'm1_from' | 'm1_to'>): { from: string; to: string } | null {
+  const { m1_from: from, m1_to: to } = data;
+  if (!from || !to || !ISO_DATE.test(from) || !ISO_DATE.test(to) || from >= to) return null;
+  return { from, to };
 }

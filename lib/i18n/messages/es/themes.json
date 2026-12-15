@@ -5,7 +5,7 @@
     "title": "Temas",
     "feature": "Temas",
     "brainQuestion": "Analiza el tema {name}{metrics}: qué lo está moviendo, qué empresas de la cesta destacan y qué vigilarías.",
-    "brainMetrics": " ({metrics}, media simple de {n} valores)",
+    "brainMetrics": " ({metrics}, media simple de los valores con datos)",
     "badge": {
       "turnUp": "Giro al alza",
       "turnDown": "Giro a la baja",
@@ -32,6 +32,7 @@
     "intraday": "Intradía del {date}",
     "close": "Cierre del {date}",
     "noDate": "Sin fecha de datos disponible",
+    "m1Window": "1M: {from} → {to}",
     "partial": " · datos parciales",
     "stale": " · recalculando: se muestra la última versión calculada",
     "methodSimpleAverage": "media simple",
@@ -40,6 +41,7 @@
       "basket": "Cada tema es una cesta curada; su rentabilidad es la media simple (mismo peso) de los valores con dato.",
       "fixed": "Las cestas son listas fijas curadas a mano (no hay una fuente gratuita fiable de pertenencia), con sesgo de valores de EE. UU. y de supervivencia: es la cesta de hoy, no la histórica. Algunos valores aparecen en más de una cesta (p. ej. GOOGL en 3), así que los temas no son independientes entre sí.",
       "threshold": "Un tema sólo publica una métrica si al menos el 70 % de sus valores tiene dato.",
+      "window": "1M compara el cierre de la sesión indicada con el último cierre de hace un mes (fechas en el pie); YTD, con el último cierre del año anterior. Un valor sin cierre en esa sesión o sin cierre de hace un mes no cuenta para la métrica: no se mezclan sesiones.",
       "labels": "Caliente: los 3 primeros del orden elegido. Giro: YTD y 1M con signo contrario y 1M relevante; el giro sustituye a Caliente.",
       "contributes": "Aporta: peso × rentabilidad del valor, en puntos porcentuales."
     }
