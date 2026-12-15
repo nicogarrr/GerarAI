@@ -25,7 +25,6 @@ from app.core.errors import redact_secrets
 from app.models import Company, FinancialFact
 from app.valuation import shareholder_irr as engine
 from app.valuation import shareholder_irr_rules as rules
-from app.valuation.scenario_model import build_reconciliation
 from app.valuation.attributable import attributable_shares, scale_flows
 from app.valuation.currency import is_currency_code, normalize_currency
 from app.valuation.ebitda_components import DERIVED as EBITDA_DERIVED
@@ -36,6 +35,7 @@ from app.valuation.ebitda_components import (
     ebitda_from_components,
     pretax_income,
 )
+from app.valuation.scenario_model import build_reconciliation
 from app.valuation.share_units import rescale_shares
 
 logger = logging.getLogger(__name__)
