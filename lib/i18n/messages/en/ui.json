@@ -34,6 +34,7 @@
     "removeCompare": "Remove {symbol} from the comparator",
     "inCompare": "In the comparator",
     "clearRecents": "Clear recent",
+    "clearSearch": "Clear search",
     "compareGroup": "Comparator ({n})",
     "openCompare": "Open the comparator",
     "compareHint": "Add companies with the scale icon; the tray is saved in this browser"

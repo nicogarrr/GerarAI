@@ -17,6 +17,7 @@ from typing import Any
 
 from sqlalchemy import desc, select
 
+from app.core.local_date import local_today
 from app.models import Company, FinancialFact
 from app.valuation import pre_revenue_irr as rules
 
@@ -293,7 +294,7 @@ def _derived_cap_usd(db: Any, company: Company) -> float | None:
         cap = float(price) * float(fact.value)
         code = str(ccy or company.currency or "USD").upper()
         if code != "USD":
-            conv = convert_amount(db, cap, code, "USD", as_of or date.today())
+            conv = convert_amount(db, cap, code, "USD", as_of or local_today())
             return float(conv[0]) if conv else None
         return cap
     except Exception as exc:  # noqa: BLE001 - sin capitalización, el candidato va al final

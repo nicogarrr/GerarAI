@@ -31,13 +31,15 @@ from app.core.errors import redact_secrets
 from app.core.tenancy import tenant_filters
 from app.models import Company, FinancialFact
 from app.services.connectors.official_fx import OFFICIAL_FEEDS
-from app.services.portfolio_fx_service import TAX_CURRENCY, PortfolioFXService
+from app.core.local_date import local_today
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, TAX_CURRENCY, PortfolioFXService
 from app.valuation.currency import normalize_currency, reporting_currencies
 
 logger = logging.getLogger(__name__)
 
-#: Un tipo más viejo que esto no sirve para la valoración de hoy: se vuelve a pedir.
-MAX_AGE_DAYS = 10
+#: La misma ventana que convierte en el resto de pantallas: un tipo que la
+#: valoracion rechazaria por caducado se vuelve a pedir, no se da por bueno.
+MAX_AGE_DAYS = MAX_FX_AGE_DAYS
 PIVOT = TAX_CURRENCY  # el BCE publica contra el euro; ``convert_amount`` cruza por él
 
 
@@ -58,7 +60,9 @@ def missing_currencies(db: Session, currencies: set[str], *, as_of: date, max_ag
     fx = PortfolioFXService()
     out: set[str] = set()
     for currency in {c.upper() for c in currencies} - {PIVOT}:
-        found = fx.rate_with_provenance(db, quote_currency=currency, base_currency=PIVOT, as_of=as_of)
+        found = fx.rate_with_provenance(
+            db, quote_currency=currency, base_currency=PIVOT, as_of=as_of, max_age_days=max_age_days
+        )
         stamp = (found or {}).get("rate_date")
         if found is None or (isinstance(stamp, date) and stamp < as_of - timedelta(days=max_age_days)):
             out.add(currency)
@@ -121,7 +125,7 @@ def ensure_company_fx(db: Session, company: Company, *, as_of: date | None = Non
     from app.core.config import get_settings
     from app.services.async_bridge import run_from_any_context
 
-    day = as_of or date.today()
+    day = as_of or local_today()
     if refresh_service is None and getattr(get_settings(), "app_env", "") == "test":
         return {"written": [], "missing": [], "skipped": "app_env=test: sin red"}  # pruebas herméticas
     try:

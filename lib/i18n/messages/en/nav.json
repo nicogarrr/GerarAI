@@ -56,6 +56,22 @@
     "operaciones": "Trades and movements",
     "ayudaStart": "Help · Start here"
   },
+  "itemsPlain": {
+    "screeners": "Company finders",
+    "watchlist": "Companies I follow",
+    "watchlistShort": "Following",
+    "insider": "Executive purchases",
+    "ownership": "Big funds",
+    "oportunidadesDca": "Buy little by little",
+    "propicks": "Selected ideas",
+    "whatIf": "“What if…?” simulator",
+    "exposiciones": "Where your money is",
+    "accionesCorp": "Dividends and changes",
+    "estresHistorico": "What a crisis would do",
+    "calendarioMacro": "Key economy dates",
+    "temas": "Market trends",
+    "cripto": "Cryptocurrencies"
+  },
   "descriptions": {
     "screener": "Explore companies by sector and manage your saved filters, with coverage and ranking.",
     "panoramaMercado": "Indices, futures, stocks, commodities and currencies with the time of each quote.",
@@ -71,6 +87,18 @@
     "recomendaciones": "What to study today: verdict, score and confidence for your portfolio and watchlist.",
     "comparador": "Up to four companies side by side, with search favorites and recent stocks.",
     "comunidad": "Discuss each company with other members: your watchlist activity and every stock forum."
+  },
+  "descriptionsPlain": {
+    "screener": "Find companies by sector and save your filters to come back to them.",
+    "watchlist": "Companies you follow without owning them: price, estimated value, earnings and alerts.",
+    "insider": "Share purchases made by each company's own executives.",
+    "ownership": "Which shares the big funds hold and what they bought or sold.",
+    "inversores": "What each well-known investor holds and what changed in their portfolio.",
+    "propicks": "Companies selected with clear rules, and how they would have done before.",
+    "temas": "How the market's big trends are doing this year and this month.",
+    "calendarioMacro": "Dates for interest rates, inflation and jobs, with summaries of your companies' reports.",
+    "recomendaciones": "What to study today from your portfolio and the companies you follow, and why.",
+    "comunidad": "Talk about each company with other members and follow activity in the ones you care about."
   },
   "subroutes": {
     "foro": "Forum",

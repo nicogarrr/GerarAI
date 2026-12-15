@@ -43,7 +43,7 @@ from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, Position
 from app.services.dividend_projection_service import DividendProjectionService
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
 from app.services.position_value import position_base_value
@@ -232,6 +232,7 @@ def _cash_converted_rows(
             quote_currency=row.currency,
             base_currency=base_currency,
             as_of=row.as_of or local_today(),
+            max_age_days=MAX_FX_AGE_DAYS,
         )
         converted = None if rate is None else Decimal(str(row.balance)) * rate
         out.append((code, converted, row.as_of))
@@ -442,7 +443,8 @@ class PortfolioWhatIfService:
 
         def convert_to_base(position: Any, amount_native: Decimal) -> float | None:
             rate = fx.rate_from_table(
-                fx_table, quote_currency=position.currency, base_currency=base_currency, as_of=today
+                fx_table, quote_currency=position.currency, base_currency=base_currency, as_of=today,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             return float(amount_native * rate) if rate is not None else None
 

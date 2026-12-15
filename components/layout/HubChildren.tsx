@@ -1,8 +1,12 @@
+'use client';
+
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 
 import { NAV_SECTIONS, flattenNavItems, type NavItem } from '@/lib/constants';
-import { getT } from '@/lib/i18n/server';
+import { useT } from '@/lib/i18n/client';
+import { useExperienceMode } from '@/components/ui/experience-mode';
+import { plainDescriptionKey, plainLabelKey } from '@/lib/ui/experience-mode';
 
 /**
  * Índice real de un hub: enlaza TODOS sus hijos del menú lateral
@@ -21,14 +25,15 @@ import { getT } from '@/lib/i18n/server';
  * y no índice (Cartera, Mercados): enlaza los mismos hijos sin interponer
  * una rejilla de tarjetas sobre el contenido que se viene a usar.
  */
-export async function HubChildren({
+export function HubChildren({
   hubHref,
   compact = false,
 }: {
   hubHref: string;
   compact?: boolean;
 }) {
-  const t = await getT();
+  const t = useT();
+  const mode = useExperienceMode();
   const hub = NAV_SECTIONS.flatMap((section) => section.items).find(
     (item) => item.href === hubHref,
   );
@@ -44,7 +49,7 @@ export async function HubChildren({
 
   if (compact) {
     return (
-      <nav aria-label={hub ? t(hub.labelKey) : undefined}>
+      <nav aria-label={hub ? t(plainLabelKey(hub.labelKey, mode)) : undefined}>
         <ul className="flex touch-pan-x gap-2 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:pb-0">
           {items.map(({ href, labelKey, icon: Icon }) => (
             <li key={href} className="shrink-0">
@@ -53,7 +58,7 @@ export async function HubChildren({
                 className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-lg border border-gray-700/60 bg-surface-1 px-3 text-sm text-gray-200 transition-colors hover:border-teal-500/40 hover:text-teal-300"
               >
                 <Icon aria-hidden="true" className="h-4 w-4 shrink-0 text-teal-300" />
-                {t(labelKey)}
+                {t(plainLabelKey(labelKey, mode))}
               </Link>
             </li>
           ))}
@@ -63,7 +68,7 @@ export async function HubChildren({
   }
 
   return (
-    <nav aria-label={hub ? t(hub.labelKey) : undefined}>
+    <nav aria-label={hub ? t(plainLabelKey(hub.labelKey, mode)) : undefined}>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {items.map(({ href, labelKey, descriptionKey, icon: Icon }) => (
           <li key={href}>
@@ -76,7 +81,7 @@ export async function HubChildren({
                   <Icon aria-hidden="true" className="h-4.5 w-4.5 text-teal-300" />
                 </span>
                 <span className="min-w-0 flex-1 text-lg font-semibold tracking-tight text-gray-100">
-                  {t(labelKey)}
+                  {t(plainLabelKey(labelKey, mode))}
                 </span>
                 <ArrowUpRight
                   aria-hidden="true"
@@ -85,7 +90,7 @@ export async function HubChildren({
               </span>
               {descriptionKey ? (
                 <span className="mt-2 text-sm leading-relaxed text-gray-400">
-                  {t(descriptionKey)}
+                  {t(plainDescriptionKey(descriptionKey, mode))}
                 </span>
               ) : null}
             </Link>

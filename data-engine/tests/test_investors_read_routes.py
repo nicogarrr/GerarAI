@@ -280,9 +280,8 @@ def test_investor_portfolio_13f_branch_list_limitations_and_coverage(monkeypatch
 
 def test_investor_detail_real_service_with_cik(monkeypatch) -> None:
     """Servicio real (BD vacia): detalle con CIK -> holdings [], changes presente
-    (insufficient_history real), videos anulados (red externa ajena al contrato)."""
+    (insufficient_history real), videos [] sin red externa (superficie retirada de la UI)."""
     client, tenant, user = _client(monkeypatch)
-    monkeypatch.setattr("app.api.routes.investors.investor_videos", lambda slug: [])
     res = signed_request(client, SECRET, tenant, user, "GET", "/api/investors/buffett")
     assert res.status_code == 200, res.text
     body = res.json()
@@ -303,7 +302,6 @@ def test_investor_detail_real_service_without_cik_omits_changes(monkeypatch) -> 
     """Sin CIK: official_name None (mismo get() sin default del review) y la
     clave changes no existe en el wire (exclude_unset conserva la omision)."""
     client, tenant, user = _client(monkeypatch)
-    monkeypatch.setattr("app.api.routes.investors.investor_videos", lambda slug: [])
     res = signed_request(client, SECRET, tenant, user, "GET", "/api/investors/mark-leonard")
     assert res.status_code == 200, res.text
     body = res.json()
@@ -323,7 +321,6 @@ def test_investor_detail_real_holdings_rows_with_nulls(monkeypatch) -> None:
     from app.models.entities import FundManager, ManagerHolding
 
     client, tenant, user = _client(monkeypatch)
-    monkeypatch.setattr("app.api.routes.investors.investor_videos", lambda slug: [])
     db = SessionLocal()
     tenant_row = db.query(Tenant).filter(Tenant.external_id.like("investors-read-%")).order_by(Tenant.id.desc()).first()
     manager = FundManager(

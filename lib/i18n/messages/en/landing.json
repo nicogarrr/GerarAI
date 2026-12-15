@@ -371,8 +371,8 @@
         "text": "Finnhub (free tier with key), Yahoo Finance (no key), SEC EDGAR (public access) and the rest of the sources listed above are used with no paid plan."
       },
       "llm": {
-        "title": "LLM models: pay per use",
-        "text": "The language models use OpenCode Go as the main provider; the chat falls back to Groq and Gemini when configured, on their free tier. Cost is recorded per model: when it is unknown, it says \"unknown\" instead of showing a 0."
+        "title": "LLM models: Gemini, free tier",
+        "text": "The language models are Google Gemini only (gemini-3.5-flash-lite and, if its quota runs out, gemini-3.8-flash), on its free tier with no per-use cost. Usage is recorded per model on your account; Google does not expose the shared key's real usage, so the Settings counter is our own, marked as estimated."
       },
       "infra": {
         "title": "Infrastructure: self-hosted",
@@ -450,7 +450,7 @@
       "title": "4. Providers and sub-processors",
       "intro": "The service relies on the following providers:",
       "llmStrong": "Language models",
-      "llmRest": ": OpenCode (DeepSeek models), Groq, Google (Gemini) and OpenRouter, depending on the provider configuration. They take part in the AI features and receive the context sent by those features, which may include research and portfolio data.",
+      "llmRest": ": Google (Gemini) as the platform provider. It takes part in the AI features and receives the context sent by those features, which may include research and portfolio data. If you configure your own key with another provider, that provider receives the same context under its own terms.",
       "marketStrong": "Market data providers",
       "marketRest": ": Finnhub, Financial Modeling Prep, Yahoo Finance, SEC EDGAR, CNMV, FRED, GDELT and other configured free sources. These queries are made per ticker and do not include your personal data.",
       "hostingStrong": "Hosting and databases",

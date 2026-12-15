@@ -77,7 +77,7 @@ describe('LatestIrResults', () => {
     const meta = render(<LatestIrResults ticker="META" today="2026-06-15" />);
     expect(screen.queryByTestId('prior-ir-results')).toBeNull();
     meta.unmount();
-    render(<LatestIrResults ticker="WOSG.L" today="2026-12-15" locale="en" />);
+    render(<LatestIrResults ticker="BABA" today="2026-12-15" locale="en" />);
     expect(screen.getByTestId('latest-ir-results')).toBeTruthy();
     expect(screen.queryByTestId('prior-ir-results')).toBeNull();
   });
@@ -302,6 +302,39 @@ describe('LatestIrResults', () => {
     item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
     expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
     expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Grabación']);
+  });
+
+  it('historial lote 2: TSLA, NVDA, RKLB y WOSG.L muestran su periodo anterior verificado', () => {
+    const tsla = render(<LatestIrResults ticker="TSLA" today="2026-12-15" />);
+    let item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    // La pagina oficial del evento fechada (webcast) se enlaza como pagina del evento;
+    // sin chip de webcast al no poder certificarse la reproduccion.
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    expect(within(item).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      'https://ir.tesla.com/webcast-2026-07-22',
+      'https://assets-ir.tesla.com/tesla-contents/IR/TSLA-Q2-2026-Update.pdf',
+    ]);
+    tsla.unmount();
+    const nvda = render(<LatestIrResults ticker="NVDA" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 fiscal 2027');
+    // Sin deck publicado ni reproduccion vigente del webcast: solo evento y transcripcion.
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Transcripción']);
+    expect(within(item).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      IR_REGISTRY.NVDA.events[1].url,
+      'https://s201.q4cdn.com/141608511/files/content_files/TRANSCRIPT_-NVIDIA-Corp-NVDA-US-Q2-2027-Earnings-Call-26-August-2026-5_00-PM-ET.pdf',
+    ]);
+    nvda.unmount();
+    const rklb = render(<LatestIrResults ticker="RKLB" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('T2 2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación']);
+    rklb.unmount();
+    render(<LatestIrResults ticker="WOSG.L" today="2026-12-15" />);
+    item = within(screen.getByTestId('prior-ir-results')).getAllByRole('listitem')[0];
+    expect(within(item).getByRole('heading').textContent).toContain('F2026');
+    expect(within(item).getAllByRole('link').map((a) => a.textContent)).toEqual(['Página del evento en IR', 'Presentación', 'Transcripción']);
   });
 
   it('la ficha lo monta en la seccion de eventos, junto al panel de eventos', () => {

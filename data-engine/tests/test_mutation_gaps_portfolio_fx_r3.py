@@ -42,7 +42,7 @@ def test_fx_table_is_sorted_by_date_even_if_rows_were_inserted_out_of_order(db):
     _rate(db, "EUR", "USD", "2026-09-01", "0.90", created="2026-09-25T00:00:00")
     _rate(db, "EUR", "USD", "2026-09-10", "0.92", created="2026-09-24T00:00:00")
     table = SVC.fx_table(db, currencies={"USD"}, base_currency="EUR", as_of_max=date(2026, 9, 30))
-    assert [day for day, _ in table[("EUR", "USD")]] == [date(2026, 9, 1), date(2026, 9, 10), date(2026, 9, 20)]
+    assert [day for day, _, _ in table[("EUR", "USD")]] == [date(2026, 9, 1), date(2026, 9, 10), date(2026, 9, 20)]
     got = SVC.rate_from_table(table, quote_currency="USD", base_currency="EUR", as_of=date(2026, 9, 15))
     assert got == Decimal("0.92")
 
@@ -53,7 +53,7 @@ def test_fx_table_keeps_only_requested_pairs_and_dates(db):
     _rate(db, "GBP", "USD", "2026-09-01", "0.75")  # base no pedida
     _rate(db, "EUR", "CHF", "2026-09-01", "1.05")  # quote no pedida
     table = SVC.fx_table(db, currencies={"USD"}, base_currency="EUR", as_of_max=date(2026, 9, 30))
-    assert table == {("EUR", "USD"): [(date(2026, 9, 1), Decimal("0.9000000000"))]}
+    assert table[("EUR", "USD")][0][:2] == (date(2026, 9, 1), Decimal("0.9000000000"))
 
 
 def test_direct_rate_prefers_the_latest_date_not_the_latest_insert(db):

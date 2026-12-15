@@ -204,7 +204,7 @@ def _fx_rate_with_date(
     if quote == base:
         return (as_of, Decimal("1"))
     point = PortfolioFXService.latest_point_from_table(
-        fx_table, base=base, quote=quote, as_of=as_of
+        fx_table, base=base, quote=quote, as_of=as_of, max_age_days=MAX_FX_AGE_DAYS
     )
     if point is None:
         return None
@@ -1199,6 +1199,7 @@ class PortfolioIntelligenceService:
                 quote_currency=transaction.currency,
                 base_currency=base,
                 as_of=transaction.trade_date,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 missing_fx.append(
@@ -1642,6 +1643,7 @@ class PortfolioIntelligenceService:
                     quote_currency=transaction.currency,
                     base_currency=base,
                     as_of=transaction.trade_date,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 if rate is None:
                     fx_missing = True
@@ -1683,6 +1685,7 @@ class PortfolioIntelligenceService:
                     quote_currency=position.currency,
                     base_currency=base,
                     as_of=start_price_row.date,
+                    max_age_days=MAX_FX_AGE_DAYS,
                 )
                 if start_price_row is not None
                 else None
@@ -1894,7 +1897,8 @@ class PortfolioIntelligenceService:
             if not currency:
                 return None
             value = PortfolioFXService.rate_from_table(
-                fx_table, quote_currency=currency, base_currency=base_currency, as_of=as_of
+                fx_table, quote_currency=currency, base_currency=base_currency, as_of=as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             return float(value) if value is not None else None
 

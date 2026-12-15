@@ -88,6 +88,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/alerts/backlog/archive": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Archive Alert Backlog
+         * @description Poda del backlog sin perder críticas reales.
+         *
+         *     Candidatas: abiertas/reconocidas de más de 30 días cuya severidad
+         *     *efectiva* (triaje editorial) ya es baja/info y de familia
+         *     informativa. Nunca crítica/alta efectiva, nunca cruces de precio
+         *     ni invalidaciones de tesis (ver services/alert_backlog). Archivar
+         *     pasa la fila a resuelta con motivo y fecha: queda en el historial,
+         *     no se borra. ``dry_run`` (defecto) solo cuenta.
+         */
+        post: operations["archive_alert_backlog_api_alerts_backlog_archive_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/backlog/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alert Backlog Summary
+         * @description «Qué cambió y si requiere acción», en una sola lectura.
+         *
+         *     Hechos abiertos deduplicados por severidad efectiva (misma
+         *     proyección cacheada que la campana), cuántos exigen acción hoy,
+         *     cuántos son archivados seguros en bloque y el desglose de reglas
+         *     por origen (propias frente a automáticas). Sin canal externo: el
+         *     resumen es en la app; ningún canal se inventa aquí.
+         */
+        get: operations["alert_backlog_summary_api_alerts_backlog_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/alerts/delivery-test": {
         parameters: {
             query?: never;
@@ -178,7 +231,11 @@ export interface paths {
          * @description Abiertas por severidad efectiva antes de paginar la bandeja.
          *
          *     Un hecho por empresa y documento; sin operativas internas ni copias
-         *     resueltas. Los silencios caducados cuentan como abiertos.
+         *     resueltas. Los silencios caducados cuentan como abiertos. Mismo
+         *     triaje que la bandeja (badge=lista), servido stale-while-revalidate:
+         *     fresco 120 s, vencido se sirve la copia y se refresca en un hilo con
+         *     sesion propia (ver _SingleFlightTTLCache); solo el primer sondeo en
+         *     frio paga la proyeccion en la request.
          */
         get: operations["open_alerts_count_api_alerts_open_count_get"];
         put?: never;
@@ -285,6 +342,56 @@ export interface paths {
         get: operations["list_alert_rules_api_alerts_rules_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/rules/bulk-snooze-automatic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Snooze Automatic Rules
+         * @description Pausa en bloque las reglas automáticas (738 de 741 en producción).
+         *
+         *     Solo automáticas activas: las propias y las heredadas sin origen no
+         *     se tocan. Es un silencio con fecha (no un borrado ni una
+         *     desactivación): caduca solo y se puede deshacer en bloque con
+         *     /rules/bulk-unsnooze-automatic, que solo retira silencios puestos
+         *     por esta vía (marca ``bulk_snoozed_until``). Un silencio manual más
+         *     largo que el del bloque se respeta y no se marca.
+         */
+        post: operations["bulk_snooze_automatic_rules_api_alerts_rules_bulk_snooze_automatic_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/alerts/rules/bulk-unsnooze-automatic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Unsnooze Automatic Rules
+         * @description Deshace la pausa en bloque sin tocar silencios manuales.
+         *
+         *     Solo retira el silencio si sigue siendo exactamente el que puso el
+         *     bloque; si el usuario lo alargó a mano, se respeta.
+         */
+        post: operations["bulk_unsnooze_automatic_rules_api_alerts_rules_bulk_unsnooze_automatic_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -878,13 +985,19 @@ export interface paths {
         };
         /**
          * Catalysts Calendar
-         * @description Calendario unico de catalizadores de la cartera (por defecto, 14 dias).
+         * @description Calendario unico de catalizadores de la cartera (por defecto, 30 dias).
          *
          *     Une resultados y fecha ex-dividendo (NASDAQ publico, posiciones y
          *     watchlist en bolsa US y USD), acciones corporativas registradas sin
          *     aplicar y, desde el historial de dividendos ya ingerido (posiciones y
          *     watchlist de cualquier mercado), las fechas de PAGO declaradas y los
-         *     ex-dividendos no-US que NASDAQ no cubre. Cuando la fila de NASDAQ trae
+         *     ex-dividendos no-US que NASDAQ no cubre. Los resultados ya guardados
+         *     (``earnings_dates``, cualquier mercado) se unen a los de NASDAQ en vivo
+         *     sin duplicar ticker+dia: con la ventana corta y solo lineas US el
+         *     calendario quedaba vacio aunque la proxima fecha ya constara en BD.
+         *     La ventana por defecto es de 30 dias (el tope del conector es 31):
+         *     14 dias sin resultados ni dividendos de lo seguido era lo normal, no
+         *     la excepcion, y la pagina se leia como rota. Cuando la fila de NASDAQ trae
          *     fecha de pago se muestra en el detalle del evento ex. Nada se estima:
          *     si la fuente no trae fecha de pago, no hay evento de pago. Si NASDAQ no
          *     responde, ``status`` lo declara (``partial``/``unavailable``) y las
@@ -4165,6 +4278,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/knowledge/index/backfill-missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Backfill Missing Index
+         * @description Indexa un lote seguro de fragmentos pendientes del tenant.
+         *
+         *     El aviso de Biblioteca («N fragmentos pendientes») era un callejon:
+         *     la unica salida era el script de operador
+         *     ``reindex_tenant_vectors.py --missing-only``. Esto expone la misma
+         *     reparacion (``RAGIndex.backfill_missing_documents``: no borra el
+         *     indice, ids deterministas, acotada al tenant de la sesion) en un
+         *     lote acotado por documentos y por fragmentos a re-embeber, para que
+         *     una peticion no embeba miles de fragmentos de golpe. Repetir la
+         *     llamada sigue donde quedo; sin pendientes es un no-op con conteos.
+         *     Los documentos sin texto no tienen fragmentos: no los toca ni los
+         *     cuenta como reparados. ``exclude`` lleva los que ya fallaron en esta
+         *     pasada para que no encabecen cada lote y tapen a los de detras; la
+         *     respuesta devuelve sus ids (``error_document_ids``) para acumularlos.
+         */
+        post: operations["backfill_missing_index_api_knowledge_index_backfill_missing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/knowledge/jobs": {
         parameters: {
             query?: never;
@@ -7067,6 +7213,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/propicks/track-record/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Track Record Summary
+         * @description Resumen ligero del historial para junto a la recomendacion.
+         *
+         *     Sin las filas: medidos/maduros a 90 dias, conteos que cuadran y el
+         *     primer vencimiento, para declarar «sin historial vencido todavia»
+         *     al lado de la seleccion de hoy sin cargar el track record entero.
+         */
+        get: operations["track_record_summary_api_propicks_track_record_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/propicks/unified": {
         parameters: {
             query?: never;
@@ -7305,6 +7475,30 @@ export interface paths {
         get: operations["historical_stress_api_risk_historical_stress_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/screeners/backtest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Screener Backtest
+         * @description Backtest PIT del filtro: solo datos publicados antes de cada decisión.
+         *
+         *     Ejecución en la sesión siguiente, costes por lado sobre lo negociado y
+         *     benchmark SPY comprar-y-mantener. Los sesgos que no se pueden eliminar
+         *     (supervivencia, reexpresión) viajan declarados en ``avisos``.
+         */
+        post: operations["screener_backtest_api_screeners_backtest_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8067,6 +8261,7 @@ export interface paths {
          * @description Corre el lote sobre los datos guardados y guarda un veredicto por candidata (idempotente).
          *
          *     Sin los 8 ETFs y el T-bill devuelve ``datos_pendientes`` y no escribe nada.
+         *     Sin flag de entorno: ver el docstring del módulo.
          */
         post: operations["run_lote_endpoint_api_strategy_lab_runs_post"];
         delete?: never;
@@ -9223,7 +9418,9 @@ export interface paths {
          * Fair Values
          * @description Valor justo único por ticker (tesis o motor), con su procedencia.
          *
-         *     Por lotes no se recalcula el motor: se usa su última valoración persistida.
+         *     Por lotes se usa la última valoración persistida; con
+         *     ``live_missing`` (solo lo pide Cartera para las posiciones del
+         *     usuario) se derivan en vivo, etiquetadas, hasta N lecturas ausentes.
          */
         get: operations["fair_values_api_valuation_fair_value_get"];
         put?: never;
@@ -9592,16 +9789,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Watchlist Metrics
-         * @description Market cap y PER de respaldo para emisoras sin cobertura del
-         *     proveedor US (QA AENA/ASML): market_cap del proveedor o derivado
-         *     (precio x acciones, servicio derived_market_cap) y PER canónico =
-         *     ultimo cierre / BPA diluido TTM (el mismo BPA que la ficha, A15-4),
-         *     con respaldo cierre / EPS diluido del ultimo ejercicio anual cuando
-         *     no hay TTM vigente. Nulo honesto cuando no hay base: nunca se
-         *     fabrica el numero.
-         */
+        /** Watchlist Metrics */
         get: operations["watchlist_metrics_api_watchlist_metrics__symbol__get"];
         put?: never;
         post?: never;
@@ -10384,6 +10572,19 @@ export interface components {
             /** Symbol */
             symbol: string;
         };
+        /** ArchiveBacklogIn */
+        ArchiveBacklogIn: {
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run: boolean;
+            /**
+             * Limit
+             * @default 5000
+             */
+            limit: number;
+        };
         /** ArgumentIn */
         ArgumentIn: {
             /** Argument */
@@ -10506,6 +10707,18 @@ export interface components {
             max_quote_age_seconds: number;
             /** Slippage Bps */
             slippage_bps: number | string;
+        };
+        /** BacktestCriterion */
+        BacktestCriterion: {
+            /** Metric */
+            metric: string;
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: ">" | ">=" | "<" | "<=" | "==" | "!=";
+            /** Threshold */
+            threshold: number;
         };
         /** Beta */
         Beta: {
@@ -10650,6 +10863,14 @@ export interface components {
             scope: "tenant" | "shared";
             /** Signals */
             signals: components["schemas"]["BottleneckSignalOut"][];
+        };
+        /** BulkSnoozeAutomaticIn */
+        BulkSnoozeAutomaticIn: {
+            /**
+             * Days
+             * @default 30
+             */
+            days: number;
         };
         /** CalculatedMetricOut */
         CalculatedMetricOut: {
@@ -10812,6 +11033,10 @@ export interface components {
             sources: {
                 [key: string]: unknown;
             }[];
+            /** Tool Trace */
+            tool_trace?: {
+                [key: string]: unknown;
+            }[];
         };
         /**
          * ChatRisk
@@ -10917,18 +11142,33 @@ export interface components {
             /** Confidence */
             confidence: string;
             /**
+             * Core
+             * @default false
+             */
+            core: boolean;
+            /**
              * Created At
              * Format: date-time
              */
             created_at: string;
+            /** Currency */
+            currency?: string | null;
             /** Document Chunk Id */
             document_chunk_id: number | null;
             /** Document Id */
             document_id: number | null;
+            /** Document Published At */
+            document_published_at?: string | null;
+            /** Document Title */
+            document_title?: string | null;
             /** Evidence Type */
             evidence_type: string;
             /** Id */
             id: number;
+            /** Missing */
+            missing?: string[];
+            /** Period */
+            period?: string | null;
             /** Quote */
             quote: string | null;
             /** Source Tier */
@@ -10937,6 +11177,11 @@ export interface components {
             source_url: string | null;
             /** Summary */
             summary: string;
+            /**
+             * Verification
+             * @default sin_verificar
+             */
+            verification: string;
         };
         /** ClaimOut */
         ClaimOut: {
@@ -12314,8 +12559,25 @@ export interface components {
             first_decision_date?: string | null;
             /** First Maturity Date */
             first_maturity_date?: string | null;
+            /**
+             * Horizon Counts
+             * @default {}
+             */
+            horizon_counts: {
+                [key: string]: components["schemas"]["HorizonCountsOut"];
+            };
             /** Horizon Days */
             horizon_days: number[];
+            /**
+             * Pending Sample
+             * @default []
+             */
+            pending_sample: components["schemas"]["PendingSampleOut"][];
+            /**
+             * Pending Total
+             * @default 0
+             */
+            pending_total: number;
             /**
              * Status
              * @enum {string}
@@ -12513,7 +12775,7 @@ export interface components {
             limit: number;
             /**
              * Note
-             * @default Candidatos INFERIDOS por un modelo a partir de evidencias almacenadas; son hipótesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca del modelo
+             * @default Candidatos INFERIDOS a partir de evidencias almacenadas; son hipótesis, no hechos ni recomendaciones. Las URLs proceden de la fuente guardada, nunca de la inferencia
              */
             note: string;
             /** Offset */
@@ -12523,6 +12785,8 @@ export interface components {
         };
         /** DiscoveryEvidenceOut */
         DiscoveryEvidenceOut: {
+            /** Date */
+            date?: string | null;
             /** Id */
             id: string;
             /**
@@ -13976,6 +14240,17 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HorizonCountsOut */
+        HorizonCountsOut: {
+            /** Pending */
+            pending: number;
+            /** Total */
+            total: number;
+            /** Unverifiable */
+            unverifiable: number;
+            /** Verified */
+            verified: number;
+        };
         /** HorizonSummary */
         HorizonSummary: {
             /**
@@ -14572,6 +14847,8 @@ export interface components {
             market_cap?: number | null;
             /** Market Cap As Of */
             market_cap_as_of?: string | null;
+            /** Market Cap Basis */
+            market_cap_basis?: string | null;
             /** Market Cap Source */
             market_cap_source?: string | null;
             next_earnings?: components["schemas"]["KeyDate"] | null;
@@ -14588,8 +14865,16 @@ export interface components {
             /** Provider Pe Ratio */
             provider_pe_ratio?: number | null;
             range_52w?: components["schemas"]["Range52w"] | null;
+            /** Shares Diluted */
+            shares_diluted?: number | null;
+            /** Shares Diluted As Of */
+            shares_diluted_as_of?: string | null;
             /** Shares Outstanding */
             shares_outstanding?: number | null;
+            /** Shares Outstanding As Of */
+            shares_outstanding_as_of?: string | null;
+            /** Shares Outstanding Basis */
+            shares_outstanding_basis?: string | null;
             /** Symbol */
             symbol: string;
             /** Volume */
@@ -15770,6 +16055,37 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** PendingHorizonOut */
+        PendingHorizonOut: {
+            /** Days */
+            days: number;
+            /**
+             * Status
+             * @default pending
+             * @constant
+             */
+            status: "pending";
+            /** Target Date */
+            target_date: string;
+        };
+        /** PendingSampleOut */
+        PendingSampleOut: {
+            /** Decision Date */
+            decision_date: string;
+            /** Decision Type */
+            decision_type: string;
+            /** Horizons */
+            horizons: components["schemas"]["PendingHorizonOut"][];
+            /**
+             * Registered
+             * @default true
+             */
+            registered: boolean;
+            /** Stance */
+            stance: string;
+            /** Ticker */
+            ticker: string;
+        };
         /** PlanTarget */
         PlanTarget: {
             /**
@@ -16056,6 +16372,10 @@ export interface components {
          * @description Resultado de reconcile_ibkr_costs para una posicion IBKR.
          */
         PortfolioCostReconciliationOut: {
+            /** Cost Derived */
+            cost_derived?: {
+                [key: string]: unknown;
+            } | null;
             /** Cost Unit Verified */
             cost_unit_verified?: boolean | null;
             /** Currency */
@@ -16090,8 +16410,14 @@ export interface components {
         PortfolioCostUnverifiedOut: {
             /** Average Cost */
             average_cost?: number | null;
+            /** Basis */
+            basis?: string | null;
             /** Cost Basis Native */
             cost_basis_native?: number | null;
+            /** Currency */
+            currency?: string | null;
+            /** Trades Quantity */
+            trades_quantity?: number | null;
             /** Unrealized Pnl Native */
             unrealized_pnl_native?: number | null;
         };
@@ -18638,6 +18964,45 @@ export interface components {
              */
             universe: "all" | "watchlist";
         };
+        /** ScreenerBacktestRequest */
+        ScreenerBacktestRequest: {
+            /**
+             * Commission Bps
+             * @default 5
+             */
+            commission_bps: number;
+            /** Criteria */
+            criteria: components["schemas"]["BacktestCriterion"][];
+            /**
+             * Ranking Direction
+             * @default desc
+             * @enum {string}
+             */
+            ranking_direction: "asc" | "desc";
+            /** Ranking Metric */
+            ranking_metric: string;
+            /**
+             * Rebalance
+             * @default quarterly
+             * @enum {string}
+             */
+            rebalance: "monthly" | "quarterly";
+            /**
+             * Slippage Bps
+             * @default 10
+             */
+            slippage_bps: number;
+            /**
+             * Top N
+             * @default 10
+             */
+            top_n: number;
+            /**
+             * Years
+             * @default 10
+             */
+            years: number;
+        };
         /** ScreenerCriterionOut */
         ScreenerCriterionOut: {
             /** Left */
@@ -20167,6 +20532,8 @@ export interface components {
              * @enum {string}
              */
             basis: "TTM" | "FY" | "Q" | "SIN_DATOS";
+            /** Capex Filing Sources */
+            capex_filing_sources?: "SEC"[] | null;
             /** Fact Ids */
             fact_ids?: number[];
             /** Label */
@@ -20663,14 +21030,23 @@ export interface components {
             fair_value: number | null;
             /** Fair Value As Of */
             fair_value_as_of: string | null;
+            /** Fair Value Currency */
+            fair_value_currency?: string | null;
             /** Fair Value Label */
             fair_value_label: string;
             /** Fair Value Publishable */
             fair_value_publishable: boolean;
+            /** Fair Value Ratio */
+            fair_value_ratio?: number | null;
             /** Fair Value Reason */
             fair_value_reason: string | null;
             /** Fair Value Source */
             fair_value_source: ("tesis" | "motor" | "motor_orientativo") | null;
+            /**
+             * Fair Value Stale
+             * @default false
+             */
+            fair_value_stale: boolean;
             /** Fair Value Thesis Version */
             fair_value_thesis_version: number | null;
             /** High 52W */
@@ -21340,6 +21716,98 @@ export interface operations {
             };
         };
     };
+    archive_alert_backlog_api_alerts_backlog_archive_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveBacklogIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alert_backlog_summary_api_alerts_backlog_summary_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     delivery_test_api_alerts_delivery_test_post: {
         parameters: {
             query?: never;
@@ -21826,6 +22294,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AlertRuleOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_snooze_automatic_rules_api_alerts_rules_bulk_snooze_automatic_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkSnoozeAutomaticIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_unsnooze_automatic_rules_api_alerts_rules_bulk_unsnooze_automatic_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -31262,6 +31822,8 @@ export interface operations {
             query?: {
                 limit?: number;
                 offset?: number;
+                document_type?: string | null;
+                language?: string | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
@@ -31310,6 +31872,8 @@ export interface operations {
                 q?: string;
                 limit?: number;
                 offset?: number;
+                document_type?: string | null;
+                language?: string | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
@@ -31607,6 +32171,54 @@ export interface operations {
             path: {
                 document_id: number;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    backfill_missing_index_api_knowledge_index_backfill_missing_post: {
+        parameters: {
+            query?: {
+                limit_documents?: number;
+                limit_chunks?: number;
+                exclude?: string;
+            };
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -33278,6 +33890,7 @@ export interface operations {
             query?: {
                 ticker?: string | null;
                 status?: string | null;
+                include_superseded?: boolean;
                 page?: number;
                 limit?: number;
             };
@@ -38584,6 +39197,7 @@ export interface operations {
                 sector?: string | null;
                 outside_tracked?: boolean;
                 quality?: string | null;
+                q?: string | null;
             };
             header?: {
                 "x-cavaai-user"?: string | null;
@@ -38983,6 +39597,50 @@ export interface operations {
         };
     };
     track_record_api_propicks_track_record_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    track_record_summary_api_propicks_track_record_summary_get: {
         parameters: {
             query?: never;
             header?: {
@@ -39596,6 +40254,54 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    screener_backtest_api_screeners_backtest_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenerBacktestRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -44711,6 +45417,8 @@ export interface operations {
             query: {
                 /** @description CSV de tickers, máx. 60 */
                 tickers: string;
+                /** @description Derivar en vivo hasta N tickers sin valor persistido (cartera) */
+                live_missing?: number;
             };
             header?: {
                 "x-cavaai-user"?: string | null;

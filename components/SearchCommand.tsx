@@ -12,6 +12,7 @@ import {
     openSearchCommand,
 } from "@/lib/search/search-command-store";
 import { warmPopularStocks } from "@/lib/popular-stocks-loader";
+import { consumeEarlySearchOpen } from "@/lib/early-open";
 import { fetchPopularStocks } from "@/lib/search/popular-stocks-fetch";
 
 // La paleta (cmdk + Finnhub, ~42 KB gzip) solo se descarga al abrir el
@@ -70,7 +71,24 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
 
     useEffect(() => {
         ensureSearchCommandShortcutListener();
-        return registerSearchCommandInstance({
+        // Toque pre-hidratación retenido por el script inline (la lupa
+        // móvil antes de que React monte, red lenta): esta instancia abre
+        // la paleta como pedía el usuario. data-hydrated aparta a la
+        // captura desde ya; sin él interceptaría también los clics
+        // hidratados y abriría dos veces. La apertura va en microtask
+        // (patrón MobileNav): en el doble efecto de StrictMode la primera
+        // limpieza desregistra a la dueña y cerraría el store recién
+        // abierto; la microtask corre tras el remontaje, ya registrada.
+        triggerRef.current?.setAttribute('data-hydrated', '1');
+        let alive = true;
+        if (consumeEarlySearchOpen(renderAs)) {
+            queueMicrotask(() => {
+                if (!alive) return;
+                preloadSearch();
+                openSearchCommand(instanceId);
+            });
+        }
+        const unregister = registerSearchCommandInstance({
             id: instanceId,
             isTriggerVisible: () => {
                 const el = triggerRef.current;
@@ -81,7 +99,11 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
                     ? document.activeElement : triggerRef.current;
             },
         });
-    }, [instanceId]);
+        return () => {
+            alive = false;
+            unregister();
+        };
+    }, [instanceId, renderAs]);
 
     // Calentado en segundo plano: cuando el navegador queda libre tras
     // montar el shell, las populares quedan listas antes del primer Ctrl+K.
@@ -113,6 +135,8 @@ export default function SearchCommand({ renderAs = 'button', label, initialStock
         tabIndex: mounted ? undefined : -1,
         'aria-hidden': mounted ? undefined : true,
         'aria-haspopup': 'dialog',
+        'data-early-open': 'search',
+        'data-early-open-detail': renderAs,
         'aria-expanded': isDialogOpen,
         'data-testid': mounted ? 'search-command-trigger' : undefined,
         onClick: mounted ? openSearch : undefined,

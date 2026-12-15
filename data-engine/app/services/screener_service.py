@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session, aliased
 _METRIC_COVERAGE_CACHE: dict[int | None, tuple[float, list[str]]] = {}
 _METRIC_COVERAGE_LOCK = threading.Lock()
 _METRIC_COVERAGE_TTL_SECONDS = 600.0
+from app.core.local_date import local_today
 from app.core.tenancy import tenant_filters
 from app.models import (
     CalculatedMetric,
@@ -1035,7 +1036,7 @@ class ScreenerService:
             if not currency or currency == "USD" or not is_currency_code(currency):
                 continue
             if currency not in fx_cache:
-                fx_cache[currency] = resolve_fx(db, currency, "USD", date.today())
+                fx_cache[currency] = resolve_fx(db, currency, "USD", local_today())
             fx = fx_cache[currency]
             if fx is None:
                 fx_missing[name] = currency

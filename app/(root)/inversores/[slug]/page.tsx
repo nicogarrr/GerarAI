@@ -8,6 +8,7 @@ import {
   getInvestorPortfolio,
 } from "@/lib/actions/investors.actions";
 import { isBackendUnavailableError } from "@/lib/backend-offline";
+import { AppError } from "@/lib/types/errors";
 import { getT } from "@/lib/i18n/server";
 import { getKnowledgeLetters } from "@/lib/actions/research-tools.actions";
 import { Portfolio } from "../_components/Portfolio";
@@ -58,11 +59,30 @@ export default async function InvestorPage({
   let documents: Awaited<ReturnType<typeof getKnowledgeLetters>> = [];
   let lettersUnavailable = false;
   try {
-    [investor, choices] = await Promise.all([getInvestor(slug), getInvestors()]);
+    // Cartera en paralelo con ficha y selector: en serie, cada lectura
+    // en frío apilaba su espera sobre la anterior y la ficha tardaba la
+    // suma de las tres. Un slug inexistente da 404 en cartera igual que
+    // en ficha: se degrada a null y manda el notFound() de la ficha.
+    const portfolioPromise =
+      view !== "cartas"
+        ? getInvestorPortfolio(slug).catch((error: unknown) => {
+            if (
+              error instanceof AppError &&
+              error.code === "RESEARCH_API_ERROR" &&
+              error.statusCode === 404
+            ) {
+              return null;
+            }
+            throw error;
+          })
+        : Promise.resolve(null);
+    [investor, choices, portfolio] = await Promise.all([
+      getInvestor(slug),
+      getInvestors(),
+      portfolioPromise,
+    ]);
     if (!investor) notFound();
-    if (view !== "cartas") {
-      portfolio = await getInvestorPortfolio(slug);
-    } else if (view === "cartas") {
+    if (view === "cartas") {
       try {
         documents = await getKnowledgeLetters();
       } catch (error) {
