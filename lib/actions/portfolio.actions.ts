@@ -1341,6 +1341,8 @@ export type PortfolioWealth = {
         cash_assets_base: number | null;
         margin_debt_base: number | null;
         net_worth_base: number | null;
+        /** Posiciones largas + caja positiva: denominador de liquidity_pct. */
+        gross_assets_base?: number | null;
         manual_net_base?: number | null;
         personal_net_worth_base?: number | null;
         /** Caja positiva / activos brutos, en puntos porcentuales [0,100]. */
@@ -1348,6 +1350,7 @@ export type PortfolioWealth = {
         cash_as_of_oldest?: string | null;
         cash_as_of_newest?: string | null;
         positions_as_of_oldest?: string | null;
+        positions_as_of_newest?: string | null;
         positions_count: number;
         brokers_count: number;
         multi_broker_tickers: string[];
