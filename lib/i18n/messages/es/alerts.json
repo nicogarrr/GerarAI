@@ -176,6 +176,14 @@
     "groupSeverityMedium": "Media",
     "groupSeverityLow": "Baja",
     "groupGeneral": "General",
+    "groupFamily": {
+      "news": "Noticias",
+      "insider": "Directivos",
+      "filing": "Documentos",
+      "price": "Precio",
+      "other": "Otros avisos"
+    },
+    "sampleScope": "muestra de las últimas disparadas; el total por revisar está en la bandeja de Alertas",
     "actionableCount": "{count} eventos por revisar",
     "actionableOne": "1 evento por revisar",
     "reviewEmpty": "No hay alertas por revisar.",
