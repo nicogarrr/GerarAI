@@ -1,0 +1,107 @@
+/** Cordura de recomendaciones: puerta explícita, curva de potencial
+ *  extremo, veredicto coherente y plazo duro de carga. Funciones puras. */
+import { describe, expect, it } from 'vitest';
+
+import {
+  cappedValuationPoints,
+  decisionScore,
+  effectiveVerdict,
+  rankingItem,
+  recommendationFunnel,
+  valuationDecisionGrade,
+  valuationPointsCap,
+  withRecommendationsDeadline,
+  type Recommendation,
+} from '@/lib/research/recommendations';
+
+const base: Recommendation = {
+  ticker: 'ACME',
+  verdict: 'estudiar',
+  verdict_label: 'Estudiar',
+  score: 95,
+  score_max: 100,
+  confidence: 0.8,
+  score_components: { valoracion: 35, tesis: 10, analistas: 10, screener: 10, catalizadores: 10, noticias: 5, insider: 5, institucional: 5, dca: 5, cartera: 0 },
+  confidence_blocks_present: [],
+  confidence_blocks_total: 10,
+  confidence_cap: null,
+  confidence_cap_reason: null,
+  upside_pct: 1.66,
+  fair_value: {
+    value: 266, currency: 'EUR', source: 'motor', rule: 'dcf',
+    stale: false, publishable: true, as_of: '2026-12-10',
+    thesis_version: 3, reason: null, plausible: true,
+  },
+  price: 100,
+  what: 'x', why: [], risks: [], invalidators: [], sources: [],
+  missing_data: [], disabled_sources: [],
+  disclaimer: 'Not financial advice.', language: 'es',
+};
+
+describe('curva de cordura del potencial', () => {
+  it('el máximo exige ~+100 % y el extremo puntúa menos', () => {
+    expect(valuationPointsCap(1)).toBe(35);
+    expect(valuationPointsCap(1.66)).toBe(32);
+    expect(valuationPointsCap(1.87)).toBe(31);
+    expect(valuationPointsCap(4)).toBe(25);
+    expect(valuationPointsCap(0.3)).toBe(26);
+  });
+  it('fuera de banda o sin potencial no hay puntos', () => {
+    expect(valuationPointsCap(4.01)).toBe(0);
+    expect(valuationPointsCap(-0.81)).toBe(0);
+    expect(valuationPointsCap(null)).toBe(0);
+    expect(valuationPointsCap(Number.NaN)).toBe(0);
+  });
+});
+
+describe('puerta explícita (fail-closed)', () => {
+  it('publicable/vigente/plausible con potencial en banda pasa', () => {
+    expect(valuationDecisionGrade(rankingItem(base))).toBe(true);
+  });
+  it('plausible nulo, stale ausente o potencial ausente cierran la puerta', () => {
+    const noPlausible = rankingItem({ ...base, fair_value: { ...base.fair_value!, plausible: null } });
+    expect(valuationDecisionGrade(noPlausible)).toBe(false);
+    expect(cappedValuationPoints(noPlausible)).toBe(0);
+    const noStale = rankingItem(base);
+    delete (noStale.fair_value as Record<string, unknown>).stale;
+    expect(valuationDecisionGrade(noStale)).toBe(false);
+    expect(valuationDecisionGrade(rankingItem({ ...base, upside_pct: null }))).toBe(false);
+    expect(valuationDecisionGrade(rankingItem({ ...base, upside_pct: 26.06 }))).toBe(false);
+  });
+  it('+166 % con 35/35 cacheado se acota a 32 y la puntuación lo refleja', () => {
+    const row = rankingItem(base);
+    expect(cappedValuationPoints(row)).toBe(32);
+    expect(decisionScore(row)).toBe(92);
+  });
+});
+
+describe('veredicto coherente', () => {
+  it('estudiar legítimo se mantiene; tras la puerta cerrada baja a vigilar', () => {
+    expect(effectiveVerdict(rankingItem(base))).toBe('estudiar');
+    const indicative = rankingItem({
+      ...base,
+      confidence_cap: 0.5,
+      confidence_cap_reason: 'not_publishable',
+      fair_value: { ...base.fair_value!, publishable: false },
+    });
+    expect(effectiveVerdict(indicative)).toBe('vigilar');
+  });
+  it('el embudo no cuenta plausible nulo como plausible', () => {
+    const row = rankingItem({ ...base, verdict: 'vigilar', fair_value: { ...base.fair_value!, plausible: null } });
+    const funnel = recommendationFunnel([row]);
+    expect(funnel).toMatchObject({ evaluated: 1, publishable: 1, fresh: 1, plausible: 0, study: 0 });
+  });
+});
+
+describe('plazo duro de carga', () => {
+  it('resuelve ok, timeout y error sin rechazar ni colgarse', async () => {
+    await expect(withRecommendationsDeadline(async () => 7, 1000)).resolves.toEqual({ status: 'ok', value: 7 });
+    await expect(
+      withRecommendationsDeadline(() => new Promise(() => {}), 10),
+    ).resolves.toEqual({ status: 'timeout' });
+    const boom = new Error('motor caído');
+    await expect(
+      withRecommendationsDeadline(async () => { throw boom; }, 1000),
+    ).resolves.toEqual({ status: 'error', error: boom });
+  });
+});

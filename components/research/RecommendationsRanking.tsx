@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { decisionScore, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, decisionScore, effectiveVerdict, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { paginateItems } from '@/lib/ux/pagination';
 
 /** Puntos máximos por bloque (docs/recomendaciones-motor.md): suman 100. */
@@ -63,7 +63,7 @@ const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
  *  decisoria. La regla vive en lib/research/recommendations (puerta única
  *  compartida con la página y el motor); aquí solo se reexporta. */
 export function valuationNotPublishable(
-  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value'>,
+  rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value' | 'upside_pct'>,
 ): boolean {
   return !valuationDecisionGrade(rec);
 }
@@ -175,7 +175,12 @@ export function RecommendationsRanking({
             ? t('recommendations.row.capStale')
             : rec.confidence_cap_reason === 'not_publishable'
               ? t('recommendations.row.capNotPublishable')
-              : null;
+              : rec.confidence_cap_reason === 'fair_value_not_plausible'
+                ? t('recommendations.row.capNotPlausible')
+                : null;
+        const verdict = effectiveVerdict(rec);
+        const fairDate = rec.fair_value?.as_of ? rec.fair_value.as_of.slice(0, 10) : null;
+        const priceDate = rec.price_as_of ? rec.price_as_of.slice(0, 10) : null;
         const mainGap = rec.missing_data.length > 0 ? stripMissingTag(rec.missing_data[0]) : null;
         const notPublishable = valuationNotPublishable(rec);
         const shownScore = decisionScore(rec);
@@ -193,9 +198,9 @@ export function RecommendationsRanking({
                 {rec.ticker}
               </Link>
               <span
-                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${VERDICT_BADGE[rec.verdict]}`}
+                className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${VERDICT_BADGE[verdict]}`}
               >
-                {rec.verdict_label}
+                {verdict === rec.verdict ? rec.verdict_label : t('recommendations.row.verdictWatch')}
               </span>
               {origin === 'portfolio' || origin === 'both' ? (
                 <span className="text-xs text-gray-400">{t('recommendations.row.inPortfolio')}</span>
@@ -208,10 +213,10 @@ export function RecommendationsRanking({
                   ? t('recommendations.row.scoreLabel', { score: shownScore, max: rec.score_max })
                   : t('recommendations.row.noScore')}
               </span>
-              {/* Potencial (V-P)/P solo dentro de la banda 0,2x-5x del
-                  motor ([-80 %, +400 %]): un +2.606 % de una respuesta
-                  antigua/cacheada no se pinta como señal. */}
-              {!notPublishable && rec.upside_pct !== null && rec.upside_pct >= -0.8 && rec.upside_pct <= 4 ? (
+              {/* Potencial (V-P)/P solo tras la puerta completa: valor
+                  publicable/vigente/plausible explícitos y dentro de la
+                  banda de cordura 0,2x-5x ([-80 %, +400 %]). */}
+              {!notPublishable && rec.upside_pct !== null ? (
                 <span className="text-sm text-gray-300">
                   {fmt.formatPercent(rec.upside_pct, { digits: 1, signDisplay: 'always' })}{' '}
                   {t('recommendations.row.vsFairValue')}
@@ -239,6 +244,15 @@ export function RecommendationsRanking({
                 t('recommendations.row.coverageUnavailable')
               )}
             </p>
+            <p className="mt-1 text-sm text-gray-400" data-testid={`recommendation-dates-${rec.ticker}`}>
+              {fairDate !== null
+                ? t('recommendations.row.fairValueAsOf', { date: fairDate })
+                : t('recommendations.row.fairValueDateMissing')}
+              {' · '}
+              {priceDate !== null
+                ? t('recommendations.row.priceAsOf', { date: priceDate })
+                : t('recommendations.row.priceDateMissing')}
+            </p>
             {shownScore !== null && Object.keys(components).length > 0 ? (
               <div className="mt-3">
                 <div
@@ -247,7 +261,7 @@ export function RecommendationsRanking({
                   aria-label={`${shownScore}/${rec.score_max}`}
                 >
                   {SCORE_BLOCK_ORDER.map((block) => {
-                    const points = notPublishable && block === 'valoracion' ? 0 : components[block] ?? 0;
+                    const points = block === 'valoracion' ? cappedValuationPoints(rec) : components[block] ?? 0;
                     if (points <= 0) return null;
                     return (
                       <span
@@ -266,8 +280,10 @@ export function RecommendationsRanking({
                       {notPublishable && block === 'valoracion'
                         ? rec.fair_value?.publishable === true && rec.fair_value.stale === true
                           ? t('recommendations.row.valuationStale')
-                          : t('recommendations.row.valuationNotPublishable')
-                        : `${components[block] ?? 0}/${SCORE_BLOCK_MAX[block]}`}
+                          : rec.fair_value?.publishable === true && rec.fair_value.stale === false
+                            ? t('recommendations.row.valuationNotPlausible')
+                            : t('recommendations.row.valuationNotPublishable')
+                        : `${block === 'valoracion' ? cappedValuationPoints(rec) : components[block] ?? 0}/${SCORE_BLOCK_MAX[block]}`}
                     </span>
                   ))}
                 </p>
