@@ -52,27 +52,27 @@
   "product": {
     "kicker": "The full investment loop",
     "title": "From evidence to decision, without jumping across ten sites",
-    "subtitle": "Research, portfolio, plan, alerts and discovery share the same source and the same date. What is missing is stated.",
+    "subtitle": "Analysis, portfolio, plan, alerts and discovery share the same source and the same date. Anything missing is stated clearly.",
     "features": {
       "research": {
-        "title": "Research with sources",
+        "title": "Analysis with sources",
         "body": "Every claim keeps its document and date. Theses are versioned, approved and downloadable as PDF."
       },
       "portfolio": {
         "title": "Your real portfolio",
-        "body": "Positions, FIFO, taxes, cash by currency, risk, historical stress and dividends in one view."
+        "body": "Your positions, the tax on each sale, cash in each currency, risk and dividends in one view."
       },
       "plan": {
-        "title": "Plan and DCA",
-        "body": "Monthly contribution, target allocation, drift and DCA-level split. No automatic orders."
+        "title": "Monthly contribution plan",
+        "body": "How much to add each month (that is DCA), how to split it and how far you drift from your target. No automatic buying."
       },
       "alerts": {
         "title": "Alerts you understand",
-        "body": "Price, thesis, SEC filings, insiders, shorts, earnings and macro; in the app or by email."
+        "body": "Alerts for price moves, earnings, official filings and directors buying or selling; in the app or by email."
       },
       "discovery": {
         "title": "Opportunity discovery",
-        "body": "Saved screeners, 13F, insiders, ProPicks, themes and bottlenecks with visible data and limits."
+        "body": "Company finders, large fund portfolios and ranked ideas, with their data and limits in plain sight."
       },
       "library": {
         "title": "Library and Brain",
@@ -631,10 +631,10 @@
     "metaDescription": "Sample research page built from public SEC data: every figure with its source and date, and anything that needs an account honestly marked as no data.",
     "badge": "Example with public data",
     "tickerLine": "MSFT · Nasdaq · USD",
-    "officialTag": "OFFICIAL",
-    "noDataTag": "NO_DATA",
+    "officialTag": "Official",
+    "noDataTag": "No data",
     "headerSource": "Source: SEC EDGAR · 10-K filed {date}",
-    "intro": "This is what a research page looks like in GerarAI. This example uses only public SEC data: every figure links to its original document and states its date.",
+    "intro": "This is what a company page looks like in GerarAI. This example uses only Microsoft’s public annual report to the US regulator (SEC): every figure links to its original document and states its date.",
     "figuresTitle": "Published figures: fiscal year ended {end}, diluted and outstanding shares",
     "figures": {
       "revenue": "Revenue",
@@ -642,7 +642,7 @@
       "operatingIncome": "Operating income",
       "netIncome": "Net income",
       "operatingCashFlow": "Net cash from operating activities",
-      "capex": "Payments to acquire property, plant and equipment",
+      "capex": "Investment in equipment and infrastructure (capex)",
       "assets": "Total assets"
     },
     "periodDuration": "Fiscal year {start} – {end}",
@@ -650,6 +650,7 @@
     "filedLine": "{form} filed {date}",
     "sourceLink": "View document at the SEC",
     "conceptLabel": "XBRL concept: {concept}",
+    "conceptDetails": "Technical source detail",
     "sharesTitle": "Shares outstanding (not diluted)",
     "sharesNote": "From the cover of the 10-Q filed {date} (as of {asOf}). Stated in shares: equal to {millions} million shares.",
     "unavailableTitle": "What this example does not show, and why",
@@ -659,8 +660,8 @@
         "body": "This historical example contains only data published in SEC filings. It does not include real-time quotes."
       },
       "valuation": {
-        "title": "DCF valuation",
-        "body": "This example shows FCF and margins calculated from the 10-K, but it does not include assumptions (growth, WACC) or a DCF valuation."
+        "title": "Company valuation",
+        "body": "This example shows free cash and margins calculated from the annual report, but it does not estimate what the company is worth: that would need assumptions, and none are invented here."
       },
       "thesis": {
         "title": "Investment thesis",
@@ -677,28 +678,28 @@
     "backToLanding": "Back to the homepage",
     "previewKicker": "Navigable example",
     "previewTitle": "Explore Microsoft without signing up",
-    "previewBody": "Public SEC data with source and date on every figure, and anything missing honestly marked as no data.",
+    "previewBody": "Public data from Microsoft’s annual report, with source and date on every figure. Anything missing is stated clearly.",
     "previewCta": "Explore the example page",
     "previewFiled": "SEC 10-K · filed {date}",
     "previewNoData": "This example does not include live quotes.",
-    "calculatedTag": "CALCULATED",
-    "derivedTitle": "Calculated from the 10-K: FCF and margins",
-    "derivedIntro": "Microsoft does not publish these figures: they are calculated in code from the official figures for the same fiscal year, with the formula in plain sight. They are the inputs (FCF and FCF margin) a DCF would use.",
-    "freeCashFlow": "Free cash flow (FCF)",
-    "freeCashFlowFormula": "FCF = operating cash flow ({operatingCashFlow}) − capex ({capex}), fiscal year {start} – {end}.",
+    "calculatedTag": "Calculated",
+    "derivedTitle": "Calculated from the annual report: free cash and margins",
+    "derivedIntro": "Microsoft does not publish these figures: they are calculated from the official figures for the same fiscal year, with the maths in plain sight. Free cash is what is left after paying for operations and the year’s investment.",
+    "freeCashFlow": "Free cash after investing (FCF)",
+    "freeCashFlowFormula": "Operating cash flow ({operatingCashFlow}) minus the year’s investment ({capex}), fiscal year {start} – {end}.",
     "marginsTitle": "Margins on revenue",
     "marginGross": "Gross margin / revenue",
     "marginOperating": "Operating margin / revenue",
     "marginNet": "Net margin / revenue",
-    "marginFreeCashFlow": "FCF margin / revenue",
+    "marginFreeCashFlow": "Free cash / revenue",
     "marginsNote": "Each margin is the official figure (or the calculated FCF) divided by revenue for the same fiscal year.",
-    "freeCashFlowPerDilutedShare": "FCF per diluted share",
-    "perDilutedShareNote": "Fiscal-year FCF divided by the weighted-average diluted shares from the 10-K.",
+    "freeCashFlowPerDilutedShare": "Free cash per share",
+    "perDilutedShareNote": "Fiscal-year free cash divided by the average share count in the annual report.",
     "dilutedSharesTitle": "Diluted shares (weighted average for the fiscal year)",
     "dilutedSharesValue": "{value} million shares",
     "dilutedSharesNote": "From the income statement in the 10-K filed {date}, fiscal year {start} – {end}. The 10-K reports them in millions; this is the figure that belongs in a per-share value.",
     "sharesValue": "{value} shares",
-    "dcfNote": "If this FCF entered a DCF, the terminal value would grow the last explicit year FCF at the terminal growth rate (TV = FCF_n·(1+g)/(WACC−g)), not at the explicit-period growth rate."
+    "dcfNote": "Valuing the company would also need assumptions about future growth and the cost of capital. This example does not include them, so it shows no target price."
   },
   "publicCompany": {
     "metaTitle": "{name} ({ticker}): competitive advantage and valuation",
