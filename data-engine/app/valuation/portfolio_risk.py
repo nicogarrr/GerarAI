@@ -1,18 +1,29 @@
+import math
 from collections import defaultdict
-from decimal import Decimal
 from typing import Any
 
 
 def _to_float(value: Any) -> float:
-    if isinstance(value, Decimal):
-        return float(value)
-    # nosemgrep: gerarai-money-none-to-zero -- filas de posiciones de Position.market_value (NOT NULL) y saldos de caja; el area de pesos la lleva otro PR en curso
-    return float(value or 0)
+    if isinstance(value, bool):
+        return 0.0
+    try:
+        number = float(value) if value is not None else 0.0
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    # NaN/Infinity en una fila envenenaba total, pesos y exposiciones de
+    # toda la foto (comparaciones falsas, sin alertas). Ausencia = 0 aquí,
+    # como el None de siempre; nunca un extremo que se propaga.
+    return number if math.isfinite(number) else 0.0
 
 
 def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
     equity_value = sum(_to_float(position["market_value"]) for position in positions)
-    cash_by_currency = {item["currency"]: _to_float(item["balance"]) for item in cash}
+    # Varias cuentas en la misma divisa SUMAN: el dict por divisa pisaba el
+    # saldo anterior y el total/pesos salían de una sola cuenta.
+    cash_by_currency: dict[str, float] = defaultdict(float)
+    for item in cash:
+        cash_by_currency[item["currency"]] += _to_float(item["balance"])
+    cash_by_currency = dict(cash_by_currency)
     total_value = equity_value + sum(cash_by_currency.values())
     # Con caja neta negativa (margen) el total es menor que la cartera y los pesos
     # superaban el 100 % (173 %). Entonces se pesa sobre el valor bruto de las
@@ -33,17 +44,21 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
             factor_exposure[tag] += weight
         position_rows.append({**position, "weight": weight})
 
-        if weight > 0.20:
+        # Concentración en valor absoluto: un corto del -50 % es el mayor
+        # riesgo de la cartera y antes no disparaba ninguna alerta ni
+        # encabezaba el top (orden descendente por peso firmado).
+        if abs(weight) > 0.20:
+            short = " (posición corta)" if weight < 0 else ""
             alerts.append(
                 {
                     "severity": "high",
                     "ticker": position["ticker"],
-                    "message": f"{position['ticker']} supera el 20 % de peso en la cartera",
+                    "message": f"{position['ticker']} supera el 20 % de peso en la cartera{short}",
                     "metric_value": weight,
                     "threshold": 0.20,
                 }
             )
-        if "pre_fcf" in position.get("factor_tags", []) and weight > 0.10:
+        if "pre_fcf" in position.get("factor_tags", []) and abs(weight) > 0.10:
             alerts.append(
                 {
                     "severity": "medium",
@@ -77,9 +92,9 @@ def calculate_portfolio_risk(positions: list[dict], cash: list[dict]) -> dict:
                 }
             )
 
-    sorted_positions = sorted(position_rows, key=lambda row: row["weight"], reverse=True)
-    top_1 = sorted_positions[0]["weight"] if sorted_positions else 0
-    top_5 = sum(row["weight"] for row in sorted_positions[:5])
+    sorted_positions = sorted(position_rows, key=lambda row: abs(row["weight"]), reverse=True)
+    top_1 = abs(sorted_positions[0]["weight"]) if sorted_positions else 0
+    top_5 = sum(abs(row["weight"]) for row in sorted_positions[:5])
 
     return {
         "total_value": total_value,
