@@ -10,6 +10,8 @@ from app.models.api_key import ApiKey
 from app.models.entities import (
     Company,
     Position,
+    ProPickCandidate,
+    ProPickRun,
     SavedScreen,
     SavedScreenMatch,
     Tenant,
@@ -25,6 +27,7 @@ TABLES = [
     Tenant.__table__, Company.__table__, ApiKey.__table__, WatchItem.__table__,
     SavedScreen.__table__, SavedScreenMatch.__table__, ThesisVersion.__table__,
     ValuationModel.__table__, ValuationOutput.__table__, Position.__table__,
+    ProPickRun.__table__, ProPickCandidate.__table__,
 ]
 
 
@@ -162,6 +165,50 @@ def test_valoracion_y_tesis_solo_publicadas_del_dueno(db):
     assert service.thesis_payload(db, 1, company, True)["markdown"] == "# Tesis"
     with pytest.raises(PublicApiError):
         service.find_company(db, "NOPE")
+
+
+def test_propicks_propio_compartido_y_vacio(db):
+    # Sin run utilizable en ningún sitio: vacío honesto, no 404.
+    empty = service.propicks_payload(db, 1)
+    assert empty["run"] is None and empty["picks"] == [] and empty["total"] == 0
+
+    now = datetime.now(UTC)
+    db.add(Company(id=2, ticker="BETA", name="Beta SA", exchange="BME",
+                   currency="EUR", sector="Tech", industry="Software",
+                   company_type="operating", valuation_model="dcf"))
+    # Tenant 2 tiene la selección pública; tenant 1 solo un run vacío más
+    # reciente (no utilizable): debe ver la compartida, marcada shared.
+    db.add_all([
+        ProPickRun(id=1, tenant_id=2, as_of=now, status="completed",
+                   funnel_version="v1", universe_size=100, passed_count=2, top_n=20),
+        ProPickRun(id=2, tenant_id=1, as_of=now + timedelta(days=1),
+                   status="completed", funnel_version="v1", universe_size=100,
+                   passed_count=0, top_n=20),
+        ProPickCandidate(tenant_id=2, run_id=1, company_id=1, passed=True,
+                         rank=2, score=8.5, metrics={"roic": 0.2}, coverage={}),
+        ProPickCandidate(tenant_id=2, run_id=1, company_id=2, passed=True,
+                         rank=1, score=9.5, metrics={}, coverage={}),
+    ])
+    db.commit()
+    shared = service.propicks_payload(db, 1, limit=1)
+    assert shared["shared"] is True and shared["run"]["shared"] is True
+    assert shared["total"] == 2 and shared["returned"] == 1
+    assert [p["ticker"] for p in shared["picks"]] == ["BETA"]  # rank manda
+    assert shared["picks"][0]["thesis_api_path"] == "/api/v1/companies/BETA/thesis"
+
+    # En cuanto tenant 1 tiene run propio utilizable, manda el suyo aunque
+    # el compartido sea más reciente.
+    db.add_all([
+        ProPickRun(id=3, tenant_id=1, as_of=now - timedelta(days=1),
+                   status="completed", funnel_version="v1", universe_size=90,
+                   passed_count=1, top_n=20),
+        ProPickCandidate(tenant_id=1, run_id=3, company_id=1, passed=True,
+                         rank=1, score=7.0, metrics={}, coverage={}),
+    ])
+    db.commit()
+    own = service.propicks_payload(db, 1)
+    assert own["shared"] is False and own["run"]["id"] == 3
+    assert [p["ticker"] for p in own["picks"]] == ["ACME"]
 
 
 def test_openapi_documenta_todas_las_rutas_v1():
