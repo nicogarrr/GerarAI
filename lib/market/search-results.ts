@@ -1,5 +1,6 @@
 import { foldSearchQuery } from '../search-query';
 import { parseTickerCommand } from '../research/ticker-commands';
+import { searchRelevanceRank } from '../search/relevance';
 
 /**
  * Un resultado por emisor en el buscador. Finnhub devuelve el ADR/listado
@@ -12,7 +13,9 @@ import { parseTickerCommand } from '../research/ticker-commands';
 export type SearchRow = { symbol: string; description?: string; displaySymbol?: string; type?: string };
 
 function firstNameToken(description: string | undefined): string {
-    return (description ?? '')
+    // Con acentos plegados: «Telefónica SA» y «Telefonica SA» son el mismo
+    // emisor; sin plegar, el primer término salía «TELEF» y no casaba.
+    return foldSearchQuery(description ?? '')
         .toUpperCase()
         .replace(/[^A-Z0-9 ]/g, ' ')
         .trim()
@@ -72,17 +75,6 @@ function marketRank(r: SearchRow): number {
  * Una coincidencia exacta con lo escrito (query) conserva el primer puesto y
  * el orden de Finnhub se mantiene dentro de cada grupo (CPT: Camden antes que CPT.BK).
  */
-function relevanceRank(r: SearchRow, q: string): number {
-    if (!q) return 0;
-    const symbol = foldSearchQuery(r.symbol).toUpperCase();
-    const name = foldSearchQuery(r.description ?? '').toUpperCase();
-    if (symbol.startsWith(q)) return 0;
-    if (name === q || name.startsWith(`${q} `) || name.startsWith(`${q}-`)) return 1;
-    if (name.split(/[^A-Z0-9]+/).some((word) => word.startsWith(q))) return 2;
-    if (symbol.includes(q) || name.includes(q)) return 3;
-    return 4;
-}
-
 export function marketPriority<T extends SearchRow>(rows: T[], query: string): T[] {
     const q = foldSearchQuery(query).trim().toUpperCase();
     const exact = (r: T) => !!q && (r.symbol.toUpperCase() === q || (r.displaySymbol ?? '').toUpperCase() === q);
@@ -91,7 +83,7 @@ export function marketPriority<T extends SearchRow>(rows: T[], query: string): T
     // «tesis») no debe poner delante listados líquidos que solo contienen
     // el término de pasada; el mercado desempata dentro de cada nivel.
     const ranked = rest
-        .map((r, i) => ({ r, i, rel: relevanceRank(r, q), k: marketRank(r) }))
+        .map((r, i) => ({ r, i, rel: searchRelevanceRank(r.symbol, r.description, query), k: marketRank(r) }))
         .sort((a, b) => a.rel - b.rel || a.k - b.k || a.i - b.i)
         .map((x) => x.r);
     return [...rows.filter(exact), ...ranked];
