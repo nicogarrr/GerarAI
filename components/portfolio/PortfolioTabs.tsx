@@ -19,6 +19,7 @@ import LazyMount from '@/components/ui/lazy-mount';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
+import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
 /**
  * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
  * panel declara el error con reintento en vez de quedarse en «Cargando…»
@@ -389,6 +390,11 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                                 <h1 className="text-xl font-bold text-gray-100 sm:text-2xl">{ti(TAB_TITLE_KEYS[activeTab])}</h1>
 
                             </div>
+                            {/* El nivel cambia la densidad de esta pantalla
+                                (resumen llano y columnas de Posiciones):
+                                se ve y se cambia desde aquí, no solo en
+                                Perfil. */}
+                            <ExperienceLevelLink />
                         </div>
                         {/* Acción principal de la página: antes solo existía dentro de la
                             pestaña «Posiciones», y con la cartera vacía el «Resumen» era un
@@ -489,6 +495,17 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
 
                 {/* Tab: Resumen */}
                 <TabsContent value="resumen" className="mt-0">
+                    {/* Densidad por nivel: Simple e Intermedio leen el
+                        resumen en llano (Simple, además, el siguiente
+                        paso); en Experto no ocupa sitio. Las cifras de
+                        abajo son las mismas en los tres niveles. */}
+                    {summary.holdings.length > 0 ? (
+                    <div className="mb-4">
+                        <PlainSummary nextStep={ti('portfolio.tabs.plainNext')}>
+                            {ti('portfolio.tabs.plainSummary')}
+                        </PlainSummary>
+                    </div>
+                    ) : null}
                     <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
                     {dailyDecision}
                     <Suspense fallback={null}>
