@@ -34,6 +34,18 @@ _BUDGETS_MS: tuple[tuple[str, float], ...] = (
     ("/api/markets", 2_500.0),
     ("/api/search", 3_000.0),
     ("/api/research", 4_000.0),
+    # Rutas del incidente de CPU (2026-12-15): sin presupuesto propio
+    # caían en el defecto de 5 s y su incumplimiento no se distinguía
+    # del de cualquier lectura. La bandeja/campana sirven de la
+    # proyección cacheada (huella ~54 ms): 2,5 s p95. Recomendaciones
+    # es lote de hasta 60 con presupuesto de cliente de 30 s: 10 s p95
+    # declara el frío sin tapar el resto. Screener real es lectura
+    # cacheada/fechada: 4 s. (DCA no lleva prefijo propio: su backtest
+    # cuelga de dca-signals y marcaría breach siempre; la lista ya cae
+    # en el presupuesto de /api/watchlist.)
+    ("/api/alerts", 2_500.0),
+    ("/api/recommendations", 10_000.0),
+    ("/api/screeners", 4_000.0),
     ("/api/chat", 30_000.0),
     ("/api/brain", 30_000.0),
 )
