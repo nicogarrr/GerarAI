@@ -33,9 +33,13 @@ describe('cartera coherencia', () => {
         assert.match(risk, /formatCount\(highAlerts/);
     });
 
-    it('What-If precarga la cantidad real, sin placeholder numérico', () => {
+    it('What-If empieza sin cantidad (no propone vender todo) y con atajos %', () => {
         const sim = read('components/portfolio/WhatIfSimulator.tsx');
-        assert.match(sim, /useState\(holdings\[0\] && holdings\[0\]\.quantity > 0/);
+        // Contrato vigente (invertido a propósito): la cantidad empieza VACÍA —
+        // precargar la posición entera se leía como propuesta de venderla
+        // toda. La elige la persona o los atajos %.
+        assert.match(sim, /const \[quantity, setQuantity\] = useState\(''\)/);
+        assert.match(sim, /setQuantity\(whatIfDefaultQuantity\(\(selected\.quantity \* percent\) \/ 100\)\)/, 'atajos % presentes');
         assert.doesNotMatch(sim, /placeholder=\{selected \? String\(selected\.quantity\)/);
         assert.doesNotMatch(sim, /placeholder=\{selected\?\.currentPrice/);
     });

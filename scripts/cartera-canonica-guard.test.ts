@@ -93,8 +93,15 @@ describe('cableado Inicio = Cartera', () => {
         ]) {
             const src = read(path);
             assert.match(src, /netWorthBreakdown/, path);
-            assert.match(src, /netWorthWithDebt/, path);
-            assert.match(src, /portfolio-net-worth-breakdown|netWorthWithDebt/, path);
+            // Forma vigente en AtAGlance: reconciliationWithDebt (y aviso de
+            // descuadre con la diferencia). Mismo contrato, clave nueva.
+            assert.match(src, /netWorthWithDebt|reconciliationWithDebt/, path);
+            if (path.endsWith('PortfolioAtAGlance.tsx')) {
+                // El descuadre se avisa en rojo con la diferencia, nunca en silencio.
+                assert.match(src, /portfolio-reconciliation-mismatch/, 'AtAGlance avisa el descuadre con la diferencia');
+                assert.match(src, /reconciliationMismatch', \{ diff: format\(reconciliationDiff\) \}\)/, 'el aviso lleva la diferencia formateada');
+            }
+            assert.match(src, /portfolio-net-worth-breakdown|netWorthWithDebt|reconciliationWithDebt/, path);
         }
         for (const path of ['components/PersonalizedOverview.tsx', 'components/portfolio/PortfolioAtAGlance.tsx']) {
             const src = read(path);

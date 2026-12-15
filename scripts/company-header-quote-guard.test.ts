@@ -47,7 +47,7 @@ test('overview conserva su BackendOffline ante un backend caído', () => {
     // propaga el rechazo a la ruta estricta), no el texto de la asignacion.
     assert.match(page, /const overviewRead = await readOverviewMarket\(marketPromise, isBackendUnavailableError\);\s*if \(overviewRead\.offline\) \{/);
     assert.match(page, /<QuickGlanceWithKeyStats[^>]*headerQuotePromise=\{headerQuotePromise\}/);
-    assert.match(page, /const \[keyStats, ttm, headerQuote\] = await Promise\.all\(\[keyStatsPromise, ttmPromise, headerQuotePromise\]\);\s*const quote = headerPriceOf\(headerQuote\);\s*return <QuickGlancePanel[^>]*liveCurrency=\{quote\?\.currency\}[^>]*livePrice=\{quote\?\.price \?\? null\}/);
+    assert.match(page, /const \[keyStats, ttm, headerQuote\] = await Promise\.all\(\[keyStatsPromise, ttmPromise, headerQuotePromise\]\);\s*const quote = headerPriceOf\(headerQuote\);[\s\S]*?return <QuickGlancePanel[^>]*liveCurrency=\{quote\?\.currency\}[^>]*livePrice=\{quote\?\.price \?\? null\}[^>]*priceObservation=\{priceObservation\}/);
     assert.doesNotMatch(page, /overviewMarket/);
     assert.match(page, /return <BackendOffline feature=\{t\('research\.fichaMarketDataFeature', \{ ticker \}\)\}/);
 });
