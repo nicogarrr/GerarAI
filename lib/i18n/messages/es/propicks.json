@@ -294,7 +294,7 @@
     "appliedSummary": "Acciones seleccionadas con puntuación mínima de {score} ordenadas por {sort}",
     "cutBelowLimit": "Pediste hasta {limit} y se muestran {shown}: solo esas superan los filtros aplicados (puntuación mínima {score}{sector}).",
     "cutAtLimit": "Se muestran {shown} de hasta {limit} pedidas: el corte es la cantidad elegida y puede haber más que superen los filtros.",
-    "passedBeforeFilters": "El embudo dejó {count} aptas antes de aplicar puntuación y sector.",
+    "passedBeforeFilters": "El embudo dejó {count} aptas de un universo de {universe}; se publica el Top por puntuación antes de aplicar tus filtros.",
     "sort": {
       "score": "puntuación general",
       "momentum": "momentum",
@@ -328,6 +328,7 @@
     "coverageDetail": "{category}: {missing} de {picks} sin datos ({cause})",
     "coverageNeutral": "Las categorías sin datos quedan fuera del score general: los pesos se renormalizan sobre las categorías con datos y la cobertura se declara; no entran como 50 neutro ni como puntuación medida.",
     "confidence": "Fuerza de la señal (heurística):",
+    "confidenceCoverage": "sin índice (cobertura de datos {pct} %)",
     "confidenceNote": "No es una probabilidad. N/D si falta información en alguna de las seis categorías.",
     "viewAnalysis": "Ver análisis completo",
     "gradeLegend": "Grados: A (verde) es la mejor nota del embudo, B (verde azulado) buena, y el resto (amarillo) justa. n/d* = sin datos para puntuar esa categoría: queda fuera del score (pesos renormalizados sobre el resto) y no discrimina.",
