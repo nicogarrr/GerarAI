@@ -91,6 +91,12 @@ describe('home section HTTP boundary', () => {
         expect(isAlertsSection({ rules: [], triggered: [], channels })).toBe(true);
         expect(isAlertsSection({ rules: [], triggered: [], channels: null })).toBe(true);
         expect(isAlertsSection({ rules: [], triggered: [], channels: { ...channels, telegram: { state: 'quizá', reason: 'server' } } })).toBe(false);
+        // Conteos de bandeja: válidos, ausentes (caché vieja) o null;
+        // nunca accionables por encima del total abierto.
+        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: 4646, actionRequired: 58 } })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], backlog: null })).toBe(true);
+        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: 3, actionRequired: 58 } })).toBe(false);
+        expect(isAlertsSection({ rules: [], triggered: [], backlog: { openFacts: -1, actionRequired: 0 } })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', name: 'Apple', price: null, currency: null, changePercent: null, priceKind: null, priceAsOf: null }] })).toBe(true);
         expect(isWatchlistSection({ unavailable: true, total: 0, items: [] })).toBe(false);
         expect(isWatchlistSection({ unavailable: false, total: 1, items: [{ symbol: 'AAPL', price: '123' }] })).toBe(false);

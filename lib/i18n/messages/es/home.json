@@ -246,6 +246,8 @@
     "rulesActiveOther": "{n} reglas activas",
     "evaluated": "muestra de avisos recientes; el total de eventos abiertos está en la bandeja de Alertas.",
     "noneTriggered": "sin avisos visibles en la muestra reciente; el total de eventos abiertos está en la bandeja de Alertas.",
+    "backlogAction": "{open} hechos abiertos · {action} requieren acción hoy (crítica/alta).",
+    "backlogNoAction": "{open} hechos abiertos · ninguno requiere acción hoy.",
     "createFirst": "Crear la primera alerta",
     "cachedAt": "Guardado de {time}",
     "noHeadline": "Sin titular ni fuente verificados: no se presenta como alerta crítica accionable"

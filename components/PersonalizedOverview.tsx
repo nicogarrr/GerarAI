@@ -1054,7 +1054,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // (lib/home/use-home-sections.ts): el componente solo pinta.
     const {
         portfolio: { summary: portfolioSummary, loading: portfolioLoading, error: portfolioError, staleAt: portfolioStaleAt },
-        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
+        alerts: { rules: alerts, total: alertsTotal, triggered: triggeredAlerts, channels: alertChannels, backlog: alertBacklog, loading: alertsLoading, error: alertsError, staleAt: alertsStaleAt },
         watchlist: { items: watchlist, total: watchlistTotal, loading: watchlistLoading, error: watchlistError, staleAt: watchlistStaleAt },
         opportunities: { items: opportunities, dcfScope, loading: opportunitiesLoading, error: opportunitiesError },
         thesisTickers,
@@ -1269,7 +1269,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             es la de caja/posiciones (única declaración,
                             mezcla o ausencia incluidas); valuedAt es solo
                             cuándo se calculó, no la fecha de la foto. */}
-                        {!isSimple && portfolioSummary && breakdown && asOf ? (
+                        {/* Simple oculta el desglose por densidad, pero con
+                            deuda de margen la ecuación es la explicación
+                            de por qué el neto es menor que las posiciones
+                            (ASTS >100 % del neto): se enseña igual. */}
+                        {(!isSimple || breakdown?.hasDebt) && portfolioSummary && breakdown && asOf ? (
                             <p className="-mt-1 min-w-0 break-words text-sm text-gray-500">
                                 <span className="block" data-testid="portfolio-net-worth-breakdown">
                                     {breakdown.hasDebt
@@ -1532,6 +1536,16 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
         )
     ) : null;
 
+    // Conteos reales de la bandeja en el pie de la tarjeta: la muestra
+    // de 3 disparadas no es el total. Sin resumen leído se conserva el
+    // texto que declara el alcance de la muestra, nunca un cero.
+    const alertsBacklogNote = alertBacklog
+        ? t(alertBacklog.actionRequired > 0 ? 'home.alerts.backlogAction' : 'home.alerts.backlogNoAction', {
+            open: formatNumber(alertBacklog.openFacts),
+            action: formatNumber(alertBacklog.actionRequired),
+        })
+        : null;
+
     // 2 · Alertas: la sección que faltaba en el inicio pese a existir /alerts.
     const alertsCard = (
     <Card>
@@ -1621,7 +1635,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         );
                     })}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('alerts.triggered.sampleScope')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t('alerts.triggered.sampleScope')}`}
                     </p>
                 </div>
             ) : alertsTotal > 0 ? (
@@ -1636,14 +1650,15 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         </IntentLink>
                     ))}
                     <p className="text-sm text-gray-500">
-                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t(publishableTriggered.length > 0 ? 'home.alerts.evaluated' : 'home.alerts.noneTriggered')}`}
+                        {`${alertsTotal === 1 ? t('home.alerts.rulesActiveOne') : t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t(publishableTriggered.length > 0 ? 'home.alerts.evaluated' : 'home.alerts.noneTriggered')}`}
                     </p>
                 </div>
-            ) : publishableTriggered.length > 0 ? (
-                // La única disparada ya encabeza «Qué ha cambiado»: aquí no
-                // se repite ni se invita a crear la primera alerta.
+            ) : publishableTriggered.length > 0 || (alertBacklog !== null && alertBacklog.openFacts > 0) ? (
+                // La única disparada ya encabeza «Qué ha cambiado», o hay
+                // hechos abiertos automáticos sin reglas propias: aquí no
+                // se repite ni se dice «sin alertas» contra la bandeja.
                 <p className="text-sm text-gray-500">
-                    {`${t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${t('home.alerts.evaluated')}`}
+                    {`${t('home.alerts.rulesActiveOther', { n: alertsTotal })} · ${alertsBacklogNote ?? t('home.alerts.evaluated')}`}
                 </p>
             ) : (
                 <div className="text-center py-4">

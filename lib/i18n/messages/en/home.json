@@ -246,6 +246,8 @@
     "rulesActiveOther": "{n} active rules",
     "evaluated": "sample of recent alerts; the total number of open events is in the alert inbox.",
     "noneTriggered": "no visible alerts in this recent sample; the total number of open events is in the alert inbox.",
+    "backlogAction": "{open} open events · {action} require action today (critical/high).",
+    "backlogNoAction": "{open} open events · none require action today.",
     "createFirst": "Create your first alert",
     "cachedAt": "Saved at {time}",
     "noHeadline": "No verified headline or source: not shown as an actionable critical alert"

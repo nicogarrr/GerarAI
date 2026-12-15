@@ -1823,6 +1823,39 @@ def evaluate_alert_rules(
         db.close()
 
 
+@dramatiq.actor(max_retries=1, queue_name=ALERT_QUEUE_NAME, time_limit=240_000)
+@_coalesce_on_success("archive_alert_backlog", 23 * 60 * 60, ("tenant_id",))
+def archive_alert_backlog(
+    tenant_id: int | None = None,
+    user_id: str | None = None,
+) -> dict[str, Any]:
+    """Poda diaria del backlog seguro, sin esperar al clic en /alerts.
+
+    Auditoría 2026-12-15: 4.646 hechos abiertos y el archivado existía
+    solo como botón manual que nadie pulsaba, así que el backlog no
+    drenaba nunca. Misma poda conservadora que el endpoint (baja/info
+    efectiva, >30 días, familia informativa; nunca crítica/alta,
+    precio ni invalidación de tesis): archivar = resuelta con motivo,
+    la fila queda en el historial. Sin canal externo: no se inventa
+    ninguna entrega, solo deja de contar como abierta.
+    """
+    from app.api.routes.alerts import ArchiveBacklogIn
+    from app.api.routes.alerts import archive_alert_backlog as _archive
+
+    try:
+        db = _session(tenant_id, user_id)
+    except Exception as exc:  # noqa: BLE001
+        return _handle_actor_error("archive_alert_backlog", exc, tenant_id=tenant_id)
+    try:
+        result = _archive(ArchiveBacklogIn(dry_run=False), db=db)
+        return {"status": "ok", "actor": "archive_alert_backlog", **result}
+    except Exception as exc:
+        _rollback(db)
+        return _handle_actor_error("archive_alert_backlog", exc, tenant_id=tenant_id)
+    finally:
+        db.close()
+
+
 @dramatiq.actor(max_retries=1, min_backoff=30_000, queue_name=ALERT_QUEUE_NAME)
 @_coalesce_on_success("run_cripto_escaner", 50 * 60, ("tenant_id",), ok_statuses=("ok", "skipped"))
 def run_cripto_escaner(
