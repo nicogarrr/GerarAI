@@ -463,7 +463,15 @@ def test_backend_runs_two_uvicorn_workers_within_cpu_cap():
     limits = backend["deploy"]["resources"]["limits"]
     assert limits["cpus"] == "2.00"
     assert limits["memory"] == "5376M"
-    dockerfile = (
-        Path(__file__).resolve().parents[1] / "Dockerfile.prod"
-    ).read_text()
-    assert '--workers \"${UVICORN_WORKERS:-2}\"' in dockerfile
+    # El arranque vive en el entrypoint de la imagen, no en el CMD: el swap
+    # de la VM clona el Cmd del contenedor viejo sobre la imagen nueva, asi
+    # que un --workers en el CMD nunca llega a produccion (probado tras
+    # desplegar main-275893d9: imagen con workers, contenedor con 1 proceso).
+    root = Path(__file__).resolve().parents[1]
+    entrypoint = (root / "docker-entrypoint.sh").read_text()
+    assert '--workers "${UVICORN_WORKERS:-2}"' in entrypoint
+    assert "python -m alembic upgrade head" in entrypoint
+    dockerfile = (root / "Dockerfile.prod").read_text()
+    # Un solo elemento: el clonador del swap solo copia Entrypoint[0].
+    assert 'ENTRYPOINT ["/app/docker-entrypoint.sh"]' in dockerfile
+    assert 'CMD ["backend"]' in dockerfile
