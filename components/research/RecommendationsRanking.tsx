@@ -63,7 +63,10 @@ const VERDICT_BADGE: Record<Recommendation['verdict'], string> = {
 export function valuationNotPublishable(
   rec: Pick<RankingItem, 'confidence_cap_reason' | 'fair_value'>,
 ): boolean {
-  return rec.confidence_cap_reason === 'not_publishable' || rec.fair_value?.publishable === false;
+  // Fail-closed: solo un publishable === true explícito habilita potencial
+  // y los 35/35 de valoración. Sin valor justo (o respuesta antigua sin el
+  // campo) tampoco hay señal de valoración que puntuar.
+  return rec.confidence_cap_reason === 'not_publishable' || rec.fair_value?.publishable !== true;
 }
 
 /** Puntuación decisoria: sin los puntos de valoración si el valor justo
