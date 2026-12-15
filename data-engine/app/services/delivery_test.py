@@ -10,6 +10,7 @@ sin consumir el enfriamiento.
 
 from __future__ import annotations
 
+import hashlib
 import threading
 import time
 from types import SimpleNamespace
@@ -20,8 +21,7 @@ from sqlalchemy.orm import Session
 COOLDOWN_SECONDS = 3600
 CHANNELS = ("telegram", "email", "push")
 
-# shortcut: enfriamiento en memoria del proceso backend (un solo proceso
-# sirve la ruta); si el backend escala a varias replicas, mover a Redis.
+# Solo en desarrollo y pruebas; en producción la reserva se comparte en Redis.
 _lock = threading.Lock()
 _last_attempt: dict[tuple[int, str, str], float] = {}
 
@@ -44,6 +44,31 @@ def _reserve_attempt(tenant: int, user: str, channel: str, now: float) -> int:
         return 0
 
 
+def _reserve_shared_attempt(tenant: int, user: str, channel: str) -> int | None:
+    """Segundos hasta la siguiente prueba; None si no se pudo comprobar el cupo."""
+    from app.core.cache import _redis_client
+
+    digest = hashlib.sha256(f"{tenant}:{channel}:{user}".encode()).hexdigest()
+    key = f"cavaai:delivery-test:{digest}"
+    try:
+        client = _redis_client()
+        if client is None:
+            return None
+        # SET NX no prolonga una reserva anterior. Leer su TTL en la misma
+        # transacción evita confundir la caducidad con otra reserva nueva.
+        with client.pipeline(transaction=True) as pipe:
+            pipe.set(key, "1", nx=True, ex=COOLDOWN_SECONDS)
+            pipe.pttl(key)
+            reserved, remaining_ms = pipe.execute()
+    except Exception:  # noqa: BLE001 - sin reserva confirmada no se envía la prueba
+        return None
+    if reserved:
+        return 0
+    if remaining_ms < 0:
+        return None
+    return max(1, (remaining_ms + 999) // 1000)
+
+
 def clear_cooldowns() -> None:
     with _lock:
         _last_attempt.clear()
@@ -64,14 +89,21 @@ def send_delivery_test(db: Session, settings, channel: str,
         return _result(channel, "skipped", "Sin identidad verificada")
     if channel not in CHANNELS:
         return _result(channel, "skipped", "Canal no soportado")
-    moment = time.monotonic() if now is None else now
 
     # Primero destino/configuracion: sin ellos no se consume el enfriamiento
     # y el usuario puede reintentar en cuanto vincule el canal.
     sender = _prepare_sender(db, settings, tenant, user, channel)
     if isinstance(sender, dict):
         return sender
-    left = _reserve_attempt(tenant, user, channel, moment)
+    if settings.is_production:
+        left = _reserve_shared_attempt(tenant, user, channel)
+        if left is None:
+            return _result(channel, "failed",
+                           "No se pudo comprobar el límite. Prueba no enviada.",
+                           retry_after=60)
+    else:
+        moment = time.monotonic() if now is None else now
+        left = _reserve_attempt(tenant, user, channel, moment)
     if left > 0:
         return _result(channel, "cooldown",
                        "Ya se envio una prueba hace poco; espera para repetirla",
@@ -92,8 +124,10 @@ def _prepare_sender(db: Session, settings, tenant: int, user: str, channel: str)
             TelegramChatBinding.tenant_id == tenant,
             TelegramChatBinding.user_id == user,
         ))
-        if binding is None:
+        if binding is None or not (binding.chat_id or "").strip():
             return _result(channel, "skipped", "Sin chat de Telegram vinculado")
+        if not settings.telegram_enabled or not (settings.telegram_bot_token or "").strip():
+            return _result(channel, "not_configured", "Telegram sin configurar")
         payload = {
             "chat_id": binding.chat_id,
             "severity": "low",
