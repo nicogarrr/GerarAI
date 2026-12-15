@@ -1,6 +1,7 @@
 import { translateMessage } from '@/lib/i18n/translate';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
 
 /** «¿Con qué frecuencia lo consiguieron?» (data-engine app/services/estimate_base_rates.share_reaching). */
 export type BaseRateCheck = { share: number | null; bound?: '=' | '<' | '>' | string | null; growth?: number | null; horizon_years?: number | null; n?: number | null; group?: string | null; formula?: string | null; reason?: string | null };
@@ -79,7 +80,7 @@ export function safetyMargin(price: number | null, currency: string | null, fair
   if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
   const major = price / quoteUnit.divisor;
   const ratio = fair.value / major;
-  if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+  if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) return null;
   if (ratio <= 0.5) return null;
   return (fair.value - major) / fair.value;
 }

@@ -10,6 +10,7 @@
  */
 
 import { rangeDistances } from './performance';
+import { FAIR_VALUE_RATIO_BAND, fairValueBand } from '@/lib/research/valuation-calibration';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 
 /** Lo mínimo del monitor que necesita el resumen (subconjunto estructural). */
@@ -51,7 +52,7 @@ function rowSafetyMargin(price: number | null, priceCurrency: string | null, val
     if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
     const major = price / quoteUnit.divisor;
     const ratio = value / major;
-    if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+    if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) return null;
     // Margen ≤-100 % (valor ≤0,5x el precio) no es una cifra presentable ni
     // ordenable: fuera aquí, en la raíz, no solo tapado en la celda. La fila
     // enseña el múltiplo de cordura (ratio/sanity) en su lugar.
@@ -128,7 +129,7 @@ export function fairValueReading(
         && Number.isFinite(monitor.fair_value_ratio) && monitor.fair_value_ratio > 0
         ? monitor.fair_value_ratio : null;
     const ratio = rowRatio(price ?? null, priceCurrency ?? null, value, currency) ?? backendRatio;
-    const extreme = ratio !== null && (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9));
+    const extreme = fairValueBand(ratio) === 'extreme';
     return {
         // Extremo = orientativo siempre, aunque la fuente lo declare
         // publicable: se enseña la cifra con aviso, sin margen ni potencial.
@@ -140,7 +141,7 @@ export function fairValueReading(
         // etiquetada, el porcentaje derivado no.
         margin: monitor.fair_value_publishable && !extreme && monitor.fair_value_stale !== true ? comparableMargin : null,
         ratio,
-        sanity: ratio === null ? 'unknown' : extreme ? 'extreme' : ratio >= 2 || ratio <= 0.5 ? 'review' : 'ok',
+        sanity: fairValueBand(ratio),
         extreme,
         stale: monitor.fair_value_stale === true,
         source: monitor.fair_value_source,

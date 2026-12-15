@@ -1,4 +1,5 @@
 import { impliedGrowthView } from '@/lib/research/implied-growth';
+import { dcfReverseAgreement } from '@/lib/research/valuation-calibration';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import Link from 'next/link';
 import { modelConditionState, modelIsPublishable } from '@/lib/research/coverage-state';
@@ -258,6 +259,23 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
   // de «margen FCF» sin relación visible en la misma vista.
   const terminalMargin = terminal?.fcf_margin;
   const normalizedMargin = marginAssumption?.value;
+  // Reconciliación DCF ↔ reverse: con los mismos inputs son la misma
+  // desigualdad; si concluyen opuesto se declara el conflicto y la
+  // confianza baja, no se publican dos veredictos sin relación.
+  const agreement = publishable && model.reverse_dcf.status === 'ok'
+    ? dcfReverseAgreement({
+        baseValue: base?.valuation?.value_per_share,
+        price: model.reverse_dcf.market_price ?? model.current_price,
+        requiredGrowth: model.reverse_dcf.required_revenue_growth,
+        baseGrowth: model.reverse_dcf.base_revenue_growth,
+      })
+    : null;
+  // Solo se declara acuerdo/conflicto con dos señales; una sola (partial)
+  // ya la cuenta la frase del reverse, sin inflarla a acuerdo pleno.
+  const agreementText = agreement === null || agreement.state === 'unknown' || agreement.state === 'partial' ? null
+    : agreement.state === 'conflict' ? ti('research.model.agreementConflict')
+    : agreement.state === 'in_line' ? ti('research.model.agreementInLine')
+    : ti(agreement.direction === 'cheap' ? 'research.model.agreementCheap' : 'research.model.agreementExpensive');
   const marginGap = fcfMarginSane(terminalMargin) && fcfMarginSane(normalizedMargin)
     && Math.abs(terminalMargin - normalizedMargin) > 0.005
     ? ti('research.model.marginGap', { terminal: fcfMarginDisplay(terminalMargin, fmt), normalized: fcfMarginDisplay(normalizedMargin, fmt) })
@@ -402,6 +420,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
               <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.normalizedFcfMargin')}</span><span className="tabular-nums text-gray-200">{fcfMarginDisplay(marginAssumption?.value, fmt)}</span></div>
               {marginGap ? <p className="text-xs leading-5 text-gray-500">{marginGap}</p> : null}
               <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm> <span className="text-gray-500">{ti('research.model.roicProjected')}</span></span><span className="tabular-nums text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
+              {waccHasSource(model.assumptions.wacc) ? <p className="text-xs leading-5 text-gray-500">{ti('research.model.waccBridge')}</p> : null}
             </div>
             <p className="mt-3 text-xs leading-5 text-gray-500">
               {ti('research.model.revenueSources')} <AssumptionSources fuentes={growthAssumption?.fuentes} ti={ti} /> · {ti('research.model.fcfSources')} <AssumptionSources fuentes={marginAssumption?.fuentes} ti={ti} />
@@ -418,6 +437,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                 ? ti('research.model.reverseOk', { required: pctv(model.reverse_dcf.required_revenue_growth), base: pctv(model.reverse_dcf.base_revenue_growth), margin: model.reverse_dcf.fcf_margin != null ? ti('research.model.reverseMargin', { margin: pctv(model.reverse_dcf.fcf_margin) }) : '' })
                 : ti('research.ficha.reverseDcfUnavailable', { inputs: (model.reverse_dcf.missing_inputs ?? []).map(term).join(', ') || ti('research.ficha.reverseDcfMissingInputs') })}
             </p>
+            {agreementText ? <p className={`mt-2 text-xs leading-5 ${agreement?.state === 'conflict' ? 'text-amber-300' : 'text-gray-400'}`} data-testid="dcf-reverse-agreement">{agreementText}</p> : null}
             <p className="mt-2 text-xs leading-5 text-gray-500">
               {ti('research.model.reverseHelp')}
             </p>

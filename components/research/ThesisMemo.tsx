@@ -430,6 +430,7 @@ export default function ThesisMemo({
           </div>
         </div>
         )}
+        {hideFigures ? null : <p className="mt-2 text-xs leading-5 text-gray-500">{t('research.memo.probabilitySource')}</p>}
         {hideFigures ? null : <ScenarioAssumptions />}
       </section>
       )}

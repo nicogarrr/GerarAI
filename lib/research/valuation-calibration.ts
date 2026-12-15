@@ -1,0 +1,104 @@
+/**
+ * Calibración de la valoración: una banda y una reconciliación, en un solo
+ * sitio, para que cada pantalla no declare su propia versión.
+ *
+ * Auditoría 15-dic-2026: la watchlist enseñaba múltiplos extremos
+ * (12,5x / 0,08x) como insignia roja —se leen como señal, no como aviso—,
+ * el DCF y el DCF inverso concluían en direcciones opuestas sin que nadie
+ * lo declarara, el WACC de metodología (banda 8,5 %) convivía con el del
+ * modelo (NVDA 15,7 %, CAPM) sin puente, y cada superficie pintaba
+ * probabilidades de escenario de una fuente distinta sin nombrarla.
+ * La convención margen/potencial vive en fair-value-gap (PR #9215); esto
+ * es la otra mitad: banda, acuerdo entre modelos y confianza declarada.
+ */
+
+/**
+ * Banda de plausibilidad valor justo / precio. Fuera de [0,2x, 5x] la
+ * cifra no es una señal legible (unidad, base de acciones o supuestos
+ * rotos): se degrada a orientación sin margen ni potencial, y el
+ * múltiplo crudo no se pinta como titular. Dentro, [2x, 5x] y
+ * [0,2x, 0,5x] es «revisar»: margen presentable pero extremo.
+ * Misma banda que el motor (guardrails) y el screener.
+ */
+export const FAIR_VALUE_RATIO_BAND = { min: 0.2, max: 5 } as const;
+export const FAIR_VALUE_REVIEW_RATIO = { low: 0.5, high: 2 } as const;
+
+export type FairValueBand = 'ok' | 'review' | 'extreme' | 'unknown';
+
+export function fairValueBand(ratio: number | null | undefined): FairValueBand {
+  if (typeof ratio !== 'number' || !Number.isFinite(ratio) || ratio <= 0) return 'unknown';
+  if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) {
+    return 'extreme';
+  }
+  if (ratio >= FAIR_VALUE_REVIEW_RATIO.high || ratio <= FAIR_VALUE_REVIEW_RATIO.low) return 'review';
+  return 'ok';
+}
+
+/** Fuera de banda no hay porcentaje derivado publicable, venga de donde venga. */
+export function ratioOutsideBand(ratio: number | null | undefined): boolean {
+  return fairValueBand(ratio) === 'extreme';
+}
+
+export type DcfReverseAgreement = {
+  state: 'aligned' | 'in_line' | 'partial' | 'conflict' | 'unknown';
+  /** Dirección conjunta cuando hay acuerdo; null si no la hay. */
+  direction: 'cheap' | 'expensive' | null;
+  /** Confianza en la conclusión conjunta: el conflicto la baja, no se oculta. */
+  confidence: 'normal' | 'low' | null;
+  /** (valor base − precio) / precio; null sin datos comparables. */
+  valueGap: number | null;
+  /** Crecimiento exigido − crecimiento base, en tanto por uno. */
+  growthGap: number | null;
+};
+
+/**
+ * Zonas muertas declaradas: ±0,5 % de brecha valor/precio (la misma que
+ * «qué hace falta creer» usa para «en línea») y ±0,5 pp de crecimiento
+ * (redondeo de supuestos mostrados a un decimal y precio de sesión
+ * distinta entre corridas). Dentro de la zona muerta no hay señal.
+ */
+export const AGREEMENT_VALUE_DEADBAND = 0.005;
+export const AGREEMENT_GROWTH_DEADBAND = 0.005;
+
+const finitePositive = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value > 0;
+const finite = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/**
+ * Reconciliación DCF ↔ DCF inverso.
+ *
+ * Con los mismos WACC, margen y precio, las dos lecturas son la misma
+ * desigualdad vista desde los dos lados: valor base > precio equivale a
+ * crecimiento exigido < crecimiento base. Cuando salen opuestas
+ * (DCF «barato» y reverse «exigente», o al revés) los inputs no son los
+ * mismos —otra corrida, otro WACC/margen, otro precio— y publicar las
+ * dos conclusiones sin decirlo es la discrepancia de la auditoría.
+ * El conflicto se declara y la confianza conjunta baja; nunca se elige
+ * en silencio una de las dos.
+ */
+export function dcfReverseAgreement(input: {
+  baseValue?: number | null;
+  price?: number | null;
+  requiredGrowth?: number | null;
+  baseGrowth?: number | null;
+}): DcfReverseAgreement {
+  const { baseValue, price, requiredGrowth, baseGrowth } = input;
+  if (!finitePositive(baseValue) || !finitePositive(price) || !finite(requiredGrowth) || !finite(baseGrowth)) {
+    return { state: 'unknown', direction: null, confidence: null, valueGap: null, growthGap: null };
+  }
+  const valueGap = (baseValue - price) / price;
+  const growthGap = requiredGrowth - baseGrowth;
+  // Señal DCF: +1 barato, −1 caro. Señal reverse: exigente = caro (−1).
+  const dcfSignal = valueGap > AGREEMENT_VALUE_DEADBAND ? 1 : valueGap < -AGREEMENT_VALUE_DEADBAND ? -1 : 0;
+  const reverseSignal = growthGap > AGREEMENT_GROWTH_DEADBAND ? -1 : growthGap < -AGREEMENT_GROWTH_DEADBAND ? 1 : 0;
+  if (dcfSignal !== 0 && reverseSignal !== 0 && dcfSignal !== reverseSignal) {
+    return { state: 'conflict', direction: null, confidence: 'low', valueGap, growthGap };
+  }
+  if (dcfSignal === 0 && reverseSignal === 0) {
+    return { state: 'in_line', direction: null, confidence: 'normal', valueGap, growthGap };
+  }
+  const direction = (dcfSignal || reverseSignal) > 0 ? 'cheap' : 'expensive';
+  const state = dcfSignal !== 0 && reverseSignal !== 0 ? 'aligned' : 'partial';
+  return { state, direction, confidence: 'normal', valueGap, growthGap };
+}
