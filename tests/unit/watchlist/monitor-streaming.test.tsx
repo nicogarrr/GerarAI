@@ -217,3 +217,66 @@ describe('primer enlace de Seguimiento', () => {
     expect(find(result, 'WatchlistEntry')).toHaveLength(1);
   });
 });
+
+
+describe('el monitor lento no borra datos ni bloquea ordenaciones independientes', () => {
+  const renderedText = (node: unknown): string => {
+    if (typeof node === 'string') return node;
+    if (Array.isArray(node)) return node.map(renderedText).join(' ');
+    const props = (node as El | undefined)?.props;
+    return props ? [renderedText(props.title), renderedText(props.children)].join(' ') : '';
+  };
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('con rendimientos, usa un monitor válido que responde después del presupuesto de fila', async () => {
+    const slow = Promise.withResolvers<unknown>();
+    m.monitor.mockReturnValue(slow.promise);
+    let returned = false;
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort: 'ret1m' }) }).then(result => {
+      returned = true;
+      return result;
+    });
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(returned).toBe(false);
+    slow.resolve({
+      items: { AAPL: { change_1m_pct: 7, next_earnings_date: '2026-12-28', next_earnings_source: 'NASDAQ' } },
+      earningsStatus: 'stored', unavailable: false,
+    });
+    const rendered = renderedText(await page);
+    expect(rendered).toContain('2026-12-28');
+    expect(rendered).not.toContain('watchlist.page.overview.unavailable');
+  });
+
+  it('con precio, no bloquea el documento y sigue leyendo el monitor por streaming', async () => {
+    const slow = Promise.withResolvers<unknown>();
+    m.monitor.mockReturnValue(slow.promise);
+    let returned = false;
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort: 'price' }) }).then(result => {
+      returned = true;
+      return result;
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(returned).toBe(true);
+    const shell = await page;
+    const streams = find(shell, 'MonitorStockStream');
+    expect(streams.length).toBeGreaterThan(0);
+    slow.resolve({ items: {}, earningsStatus: 'stored', unavailable: false });
+    expect(m.monitor).toHaveBeenCalledTimes(1);
+  });
+
+  it('declares monitor unavailable only after the actual monitor wait expires', async () => {
+    m.monitor.mockReturnValue(new Promise(() => {}));
+    let returned = false;
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort: 'earnings' }) }).then(result => {
+      returned = true;
+      return result;
+    });
+    await vi.advanceTimersByTimeAsync(7499);
+    expect(returned).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const rendered = renderedText(await page);
+    expect(rendered).toContain('watchlist.page.overview.unavailable');
+    expect(rendered).toContain('watchlist.page.earningsUnavailable');
+  });
+});
