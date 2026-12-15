@@ -83,15 +83,28 @@ export async function RecommendationsHistoryPanel({
   const benchmarkRaw = typeof history?.benchmark_ticker === 'string'
     ? history.benchmark_ticker.trim().toUpperCase()
     : '';
-  const benchmark = /^[A-Z0-9.\-]{1,12}$/.test(benchmarkRaw) ? benchmarkRaw : 'SPY';
+  // Sin benchmark válido no se inventa SPY: la tabla diría «frente a
+  // SPY» de un exceso calculado contra otra cosa.
+  const benchmark = /^[A-Z0-9.\-]{1,12}$/.test(benchmarkRaw) ? benchmarkRaw : null;
   // Fecha de vencimiento solo si es un día real; una imposible se lee
   // como no declarada, nunca se pinta tal cual ni como N/D con fecha.
-  const maturity = declaredIsoDate(history?.first_maturity_date, new Date(Date.now() + 366 * 24 * 60 * 60 * 1000));
+  const maturityRaw = declaredIsoDate(history?.first_maturity_date, new Date(Date.now() + 366 * 24 * 60 * 60 * 1000));
+  // Un vencimiento ya pasado en estado pending es incoherente: no se
+  // anuncia como fecha futura del primer resultado.
+  const maturity = maturityRaw && maturityRaw >= new Date().toISOString().slice(0, 10)
+    ? maturityRaw
+    : null;
   const verdictRows = history ? rowsOf(history.by_verdict, VERDICT_ORDER, minSamples) : [];
   const bucketRows = history ? rowsOf(history.by_score_bucket, SCORE_BUCKETS, minSamples) : [];
   // «ready» sin ninguna fila que cuadre no es «pendiente»: es una lectura
   // incoherente y se declara no disponible, sin cifras.
-  const incoherentReady = Boolean(history) && history!.status === 'ready' && verdictRows.length === 0;
+  const incoherentReady = Boolean(history) && (
+    (history!.status === 'ready' && verdictRows.length === 0) ||
+    (history!.status !== 'ready' && history!.status !== 'pending' && history!.status !== 'no_data') ||
+    (history!.status === 'no_data' && (snapshots ?? 0) > 0) ||
+    (history!.status === 'ready' && snapshots === 0) ||
+    benchmark === null
+  );
 
   const table = (rows: Row[], label: (group: string) => string) => (
     <div className="overflow-x-auto">
@@ -109,12 +122,12 @@ export async function RecommendationsHistoryPanel({
             </th>
             <th scope="col" className="py-2 pr-3 font-medium">
               {t('recommendations.history.colMedianExcess', {
-                benchmark,
+                benchmark: benchmark ?? '',
               })}
             </th>
             <th scope="col" className="py-2 font-medium">
               {t('recommendations.history.colBeat', {
-                benchmark,
+                benchmark: benchmark ?? '',
               })}
             </th>
           </tr>
@@ -193,7 +206,7 @@ export async function RecommendationsHistoryPanel({
       ) : (
         <>
           <p className="mt-2 text-sm text-gray-400">
-            {t('recommendations.history.description', { benchmark, snapshots })}
+            {t('recommendations.history.description', { benchmark: benchmark ?? '', snapshots })}
           </p>
           <div className="mt-3">{table(verdictRows, verdictLabel)}</div>
           {bucketRows.length > 0 ? (
