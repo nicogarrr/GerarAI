@@ -14,10 +14,10 @@ from __future__ import annotations
 import logging
 import math
 import re
-from collections import deque
 import threading
 import time
 import traceback
+from collections import deque
 from urllib.parse import parse_qsl
 
 from sqlalchemy import event
