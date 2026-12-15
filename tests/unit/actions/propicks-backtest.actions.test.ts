@@ -16,7 +16,7 @@ function cutoffsFor(months: number): Date[] {
     const baseM = now.getUTCMonth();
     const cutoffs: Date[] = [];
     for (let i = 0; i <= months; i++) {
-        cutoffs.push(new Date(Date.UTC(baseY, baseM - (months - i) + 1, 0, 23, 59, 59)));
+        cutoffs.push(new Date(Date.UTC(baseY, baseM - (months - i), 0, 23, 59, 59)));
     }
     return cutoffs;
 }
@@ -87,7 +87,92 @@ describe('runWalkForwardBacktest', () => {
         expect(result.basis).toEqual({
             currency: 'USD', fxApplied: false, costBpsPerLeg: 15,
             benchmarkCostBps: 0, dividendsIncluded: false, taxesIncluded: false,
+            coverage: { monthsCompared: 1, monthsOmitted: 0, picksPriced: 1, picksTotal: 1 },
         });
+    });
+
+    it('RM-02: no reutiliza el cierre de entrada como salida si SPY dejó de cotizar', async () => {
+        const { cuts, from, to } = seedCandles(1);
+        getCandles.mockImplementation(async (symbol: string) =>
+            series(from, symbol === 'SPY' ? cuts[0].getTime() / 1000 : to, () => 100));
+        const result = await runWalkForwardBacktest({ months: 1, topN: 1 });
+        if ('error' in result || 'timeout' in result) throw new Error('se puede medir el modelo');
+        expect(result.tablaMensual[0].spy).toBeNull();
+        expect(result.spy).toBeNull();
+        expect(result.partialComparison).toBeUndefined();
+        expect(result.basis.coverage).toEqual({ monthsCompared: 0, monthsOmitted: 1, picksPriced: 1, picksTotal: 1 });
+    });
+
+    it('RM-02: compara solo meses emparejados, sin saltar de un cierre al siguiente tras una laguna', async () => {
+        const { cuts, from } = seedCandles(4);
+        const t = cuts.map((cut) => cut.getTime() / 1000);
+        getCandles.mockImplementation(async (symbol: string) => {
+            if (symbol === 'SPY') {
+                return { s: 'ok', t: [t[0], t[1], t[3], t[4]], c: [100, 101, 200, 220] };
+            }
+            if (symbol !== 'AAPL') return null;
+            const history = series(from, t[0] - 86400, () => 100);
+            return { s: 'ok', t: [...history.t, ...t], c: [...history.c, 100, 110, 220, 220, 198] };
+        });
+        const result = await runWalkForwardBacktest({ months: 4, topN: 1 });
+        if ('error' in result || 'timeout' in result) throw new Error('se puede medir el modelo');
+        expect(result.tablaMensual.map((r) => r.spy)).toEqual([1, null, null, 10]);
+        expect(result.tablaMensual[3].through).toBe(cuts[4].toISOString());
+        expect(result.retornoNeto).toBe(97.46);
+        expect(result.spy).toBeNull();
+        expect(result.partialComparison).toEqual({ net: -1.27, spy: 11.1 });
+        expect(result.basis.coverage).toEqual({ monthsCompared: 2, monthsOmitted: 2, picksPriced: 4, picksTotal: 4 });
+    });
+
+    it('RM-02: una salida de un pick ausente no se rellena con el cierre anterior ni se reparte su peso', async () => {
+        const { cuts, from, to } = seedCandles(2);
+        getCandles.mockImplementation(async (symbol: string) => {
+            if (!['SPY', 'AAPL', 'MSFT'].includes(symbol)) return null;
+            return series(from, symbol === 'MSFT' ? cuts[1].getTime() / 1000 : to, () => 100);
+        });
+        const result = await runWalkForwardBacktest({ months: 2, topN: 2 });
+        if ('error' in result || 'timeout' in result) throw new Error('el primer mes es completo');
+        expect(result.months).toBe(1);
+        expect(result.basis.coverage).toEqual({ monthsCompared: 1, monthsOmitted: 1, picksPriced: 3, picksTotal: 4 });
+        expect(result.partialComparison).toEqual({ net: -0.3, spy: 0 });
+    });
+
+    it('admite exactamente 253 cierres y conserva un cero real con días festivos', async () => {
+        const [start, end] = cutoffsFor(1).map((cut) => cut.getTime() / 1000);
+        getCandles.mockImplementation(async (symbol: string) => {
+            if (!['SPY', 'AAPL'].includes(symbol)) return null;
+            const before = series(start - 255 * 86400, start - 3 * 86400, () => 100);
+            return { s: 'ok', t: [...before.t, end - 3 * 86400], c: [...before.c, 100] };
+        });
+        const result = await runWalkForwardBacktest({ months: 1, topN: 1 });
+        if ('error' in result || 'timeout' in result) throw new Error('hay suficientes cierres');
+        expect(result.tablaMensual[0].spy).toBe(0);
+        expect(result.spy).toBe(0);
+    });
+
+    it.each([
+        { age: 7, spyLag: 0, expected: 10 },
+        { age: 1, spyLag: 1, expected: null },
+    ])('RM-02: compara por sesión UTC (antigüedad $age, desfase SPY $spyLag días)', async ({ age, spyLag, expected }) => {
+        const [start, end] = cutoffsFor(1).map((cut) => cut.getTime() / 1000);
+        getCandles.mockImplementation(async (symbol: string) => {
+            if (symbol === 'SPY') return {
+                s: 'ok', t: [start - 3600, end - (age + spyLag) * 86400 - 3600], c: [100, 110],
+            };
+            if (symbol !== 'AAPL') return null;
+            const before = series(start - 252 * 86400, start, () => 100);
+            return { s: 'ok', t: [...before.t, end - age * 86400], c: [...before.c, 110] };
+        });
+        const result = await runWalkForwardBacktest({ months: 1, topN: 1 });
+        if ('error' in result || 'timeout' in result) throw new Error('hay suficientes cierres');
+        expect(result.tablaMensual[0].spy).toBe(expected);
+        expect(result.spy).toBe(expected);
+    });
+
+    it('RM-02: ocho días sin cierre dejan de contar aunque falte la misma semana en todas las series', async () => {
+        const { cuts, from } = seedCandles(1);
+        getCandles.mockResolvedValue(series(from, cuts[1].getTime() / 1000 - 8 * 86400, () => 100));
+        expect(await runWalkForwardBacktest({ months: 1 })).toHaveProperty('error');
     });
 
     it('PROHIBIDO mirar el futuro: una subida entre cortes no influye en la selección', async () => {

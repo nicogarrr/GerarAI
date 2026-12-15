@@ -7,6 +7,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import { getStrategyById } from '@/lib/utils/proPicksStrategies';
 import { CATEGORY_KEYS, CATEGORY_LABEL_KEYS } from './category-display';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
+import { walkForwardComparison } from './walk-forward-comparison';
 
 /** El backtest walk-forward llega completo desde `runWalkForwardBacktest`. */
 export type FactsheetBacktest = WalkForwardBacktestResult | null | undefined;
@@ -30,15 +31,17 @@ interface StrategyFactsheetProps {
  */
 function globalMetrics(backtest: FactsheetBacktest) {
     const wf = (backtest ?? {}) as Partial<WalkForwardBacktestResult>;
+    const comparison = walkForwardComparison(wf);
     return {
         retorno: wf.retornoNeto ?? undefined,
-        benchmark: wf.spy ?? undefined,
+        benchmark: comparison.spy ?? undefined,
+        matchedNet: comparison.partial ? comparison.net : undefined,
         // Exceso = retorno neto − SPY del mismo periodo. No es alfa de
         // regresión (no hay beta ni prima de riesgo): es la diferencia de
         // rentabilidades, y se etiqueta como tal.
         exceso:
-            typeof wf.retornoNeto === 'number' && typeof wf.spy === 'number'
-                ? Math.round((wf.retornoNeto - wf.spy) * 100) / 100
+            typeof comparison.net === 'number' && typeof comparison.spy === 'number'
+                ? Math.round((comparison.net - comparison.spy) * 100) / 100
                 : undefined,
         sharpe: wf.sharpe ?? undefined,
         maxDD: wf.maxDD ?? undefined,
@@ -47,7 +50,7 @@ function globalMetrics(backtest: FactsheetBacktest) {
             wf.tablaMensual && wf.tablaMensual.length > 0
                 ? {
                       start: wf.tablaMensual[0].asOf,
-                      end: wf.tablaMensual[wf.tablaMensual.length - 1].asOf,
+                      end: wf.tablaMensual.at(-1)?.through ?? wf.tablaMensual.at(-1)?.asOf,
                   }
                 : undefined,
     };
@@ -100,7 +103,7 @@ export default function StrategyFactsheet({
 }: StrategyFactsheetProps) {
     const strategy = getStrategyById(strategyId);
     const t = useT();
-    const { formatNumber, formatPercent, formatUserDate } = useFormat();
+    const { formatNumber, formatPercent, formatMarketDate } = useFormat();
     const categoryLabels = Object.fromEntries(CATEGORY_KEYS.map((key) => [key, t(CATEGORY_LABEL_KEYS[key])])) as Record<(typeof CATEGORY_KEYS)[number], string>;
     /** El backtest entrega porcentajes ya multiplicados por 100 (puntos, no ratio). */
     const fmtPct = (v: number | undefined, digits = 2) =>
@@ -178,6 +181,7 @@ export default function StrategyFactsheet({
 
     const m = globalMetrics(backtest);
     const period = m.period;
+    const matchedNet = fmtPct(m.matchedNet);
 
     return (
         <Card className="p-4 sm:p-6">
@@ -189,13 +193,17 @@ export default function StrategyFactsheet({
             </div>
             <p className="mt-1 text-xs text-gray-500">
                 {t('propicks.factsheet.period', {
-                    from: period?.start ? formatUserDate(period.start) : t('propicks.factsheet.noData'),
-                    to: period?.end ? formatUserDate(period.end) : t('propicks.factsheet.noData'),
+                    from: period?.start ? formatMarketDate(period.start) : t('propicks.factsheet.noData'),
+                    to: period?.end ? formatMarketDate(period.end) : t('propicks.factsheet.noData'),
                 })}
             </p>
             <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3">
                 <Metric label={t('propicks.factsheet.netReturn')} value={fmtPct(m.retorno)} footnote={t('propicks.factsheet.netReturnNote')} />
-                <Metric label={t('propicks.factsheet.spyBenchmark')} value={fmtPct(m.benchmark)} footnote={t('propicks.factsheet.samePeriod')} />
+                <Metric
+                    label={matchedNet ? t('propicks.walkForward.spyMatched') : t('propicks.factsheet.spyBenchmark')}
+                    value={fmtPct(m.benchmark)}
+                    footnote={matchedNet ? undefined : t('propicks.factsheet.samePeriod')}
+                />
                 <Metric
                     label={t('propicks.factsheet.netSharpe')}
                     value={
@@ -213,7 +221,11 @@ export default function StrategyFactsheet({
                     value={m.turnover === undefined ? undefined : formatPercent(m.turnover, { fromRatio: false, digits: 0 })}
                     footnote="Turnover"
                 />
-                <Metric label={t('propicks.factsheet.excessVsSpy')} value={fmtPct(m.exceso)} footnote={t('propicks.factsheet.excessNote')} />
+                <Metric
+                    label={t('propicks.factsheet.excessVsSpy')}
+                    value={fmtPct(m.exceso)}
+                    footnote={matchedNet ? t('propicks.walkForward.matchedNet', { value: matchedNet }) : t('propicks.factsheet.excessNote')}
+                />
             </div>
         </Card>
     );
