@@ -46,4 +46,12 @@ describe('readingSections (A10: tesis antigua solo con markdown)', () => {
         expect(readingSections({ narrative_sections: [], thesis_markdown: '  ' })).toEqual([]);
         expect(readingSections({})).toEqual([]);
     });
+    it('no convierte código de un memo antiguo en una sección editorial', () => {
+        const markdown = ['## Resumen ejecutivo', 'Texto primero', '', '```text', '## Falso', 'Contenido literal', '```', '', '## Riesgos', 'Texto segundo'].join('\n');
+        expect(readingSections({ thesis_markdown: markdown })).toEqual([
+            { titulo: 'Resumen ejecutivo', parrafos: ['Texto primero'] },
+            { titulo: 'Riesgos', parrafos: ['Texto segundo'] },
+        ]);
+    });
+
 });

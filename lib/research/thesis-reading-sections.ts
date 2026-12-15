@@ -1,4 +1,4 @@
-import { splitMemoPages } from '@/lib/research/memo-pages';
+import { memoMarkdownLines, splitMemoPages } from '@/lib/research/memo-pages';
 
 export type ReadingSection = { titulo: string; parrafos: string[] };
 
@@ -15,30 +15,28 @@ const normalize = (text: string) =>
 /** Párrafos legibles de un cuerpo markdown: sin encabezados, viñetas ni énfasis. */
 function markdownParagraphs(body: string): string[] {
   const paragraphs: string[] = [];
-  for (const block of body.split(/\n\s*\n/)) {
-    let prose: string[] = [];
-    const flush = () => {
-      if (prose.length) paragraphs.push(prose.join(' '));
-      prose = [];
-    };
-    for (const raw of block.split('\n')) {
-      const line = raw.trim();
-      if (!line || /^#{1,6}\s/.test(line) || /^[-*_]{3,}$/.test(line) || /^\|/.test(line)) {
-        flush();
-        continue;
-      }
-      const bullet = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
-      const text = (bullet ? bullet[1] : line).replace(/\*\*|__|`/g, '').trim();
-      if (!text) continue;
-      if (bullet) {
-        flush();
-        paragraphs.push(text);
-      } else {
-        prose.push(text);
-      }
+  let prose: string[] = [];
+  const flush = () => {
+    if (prose.length) paragraphs.push(prose.join(' '));
+    prose = [];
+  };
+  for (const { line: raw, fenced } of memoMarkdownLines(body)) {
+    const line = raw.trim();
+    if (fenced || !line || /^#{1,6}\s/.test(line) || /^[-*_]{3,}$/.test(line) || /^\|/.test(line)) {
+      flush();
+      continue;
     }
-    flush();
+    const bullet = /^(?:[-*+]|\d+[.)])\s+(.*)$/.exec(line);
+    const text = (bullet ? bullet[1] : line).replace(/\*\*|__|`/g, '').trim();
+    if (!text) continue;
+    if (bullet) {
+      flush();
+      paragraphs.push(text);
+    } else {
+      prose.push(text);
+    }
   }
+  flush();
   return paragraphs;
 }
 
@@ -48,7 +46,7 @@ function markdownParagraphs(body: string): string[] {
  * lectura salía sin catalizadores ni riesgos (el texto solo estaba en la
  * descarga Markdown; auditoría A10). Sin secciones, se derivan de los `## ` del
  * memo. Se omiten las que ya pinta la página aparte (resumen, hipótesis) y las
- * tablas markdown, que en prosa serían ilegibles (siguen en la descarga).
+ * tablas y código, que en prosa serían ilegibles (siguen en el memo completo).
  */
 export function readingSections(thesis: ReadingThesis): ReadingSection[] {
   if (thesis.narrative_sections && thesis.narrative_sections.length > 0) return thesis.narrative_sections;

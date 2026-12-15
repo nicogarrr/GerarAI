@@ -2,43 +2,58 @@
 
 export type MemoPage = { id: string; title: string; body: string };
 
-/** Parte el memorando por sus encabezados `## `; el texto previo (título)
- *  se une a la primera sección. */
+/** Cercas Markdown de nivel superior; las líneas del bloque son literales. */
+export function* memoMarkdownLines(markdown: string) {
+  let fence: string | undefined;
+  for (const line of markdown.split(/\r?\n/)) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && /^[ \t]*$/.test(marker[2])) {
+        fence = undefined;
+      }
+      yield { line, fenced: true };
+    } else {
+      if (marker && (marker[1][0] === '~' || !marker[2].includes('`'))) fence = marker[1];
+      yield { line, fenced: fence !== undefined };
+    }
+  }
+}
+
+/** Parte el memorando por encabezados `## ` fuera de bloques de código.
+ * El texto previo se une a la primera sección sin duplicar el H1. */
 export function splitMemoPages(markdown: string): MemoPage[] {
   const pages: MemoPage[] = [];
   let preface: string[] = [];
-  let current: { title: string; lines: string[] } | null = null;
+  let firstH1: string | undefined;
+  let sectionIndex = 0;
+  let current: { title: string; heading: string; before: string[]; after: string[] } | null = null;
   const flush = () => {
     if (!current) return;
-    pages.push({ id: `p${pages.length}`, title: current.title, body: current.lines.join('\n').trim() });
+    const { title, heading, before, after } = current;
+    const id = `p${sectionIndex++}`;
+    if ([...before, ...after].some(line => line.trim())) {
+      pages.push({ id, title, body: [...before, heading, ...after].join('\n').trim() });
+    }
   };
-  for (const line of markdown.split('\n')) {
-    const heading = /^##\s+(.+?)\s*$/.exec(line);
+  for (const { line, fenced } of memoMarkdownLines(markdown)) {
+    const h1 = !fenced && /^#\s+(.+?)\s*$/.exec(line);
+    if (h1 && firstH1 === undefined) firstH1 = h1[1];
+    const heading = !fenced && /^##\s+(.+?)\s*$/.exec(line);
     if (heading) {
       flush();
-      // El paginador numera las opciones ({i + 1}.): si el propio encabezado
-      // ya trae numeracion ("## 1. Resumen ejecutivo") se duplicaba ("1. 1.").
-      // Se conserva en el cuerpo (lines), solo se limpia el titulo del selector.
-      // Exige separador + espacio: "1.5 Dividendos" no es una enumeracion.
+      // Evita duplicar la numeración del selector sin cambiar el cuerpo.
       const title = heading[1].replace(/[*_`]/g, '').replace(/^\d+[.\-)]\s+/, '');
-      current = { title, lines: [...preface.filter((l) => !/^#\s/.test(l)), line] };
+      current = { title, heading: line, before: preface, after: [] };
       preface = [];
     } else if (current) {
-      current.lines.push(line);
-    } else {
+      current.after.push(line);
+    } else if (!h1) {
       preface.push(line);
     }
   }
   flush();
-  const withBody = pages.filter((page) => page.body.replace(/^##.*$/m, '').trim().length > 0);
-  if (withBody.length > 0) return withBody;
-  // Sin encabezados `## ` (markdown de respaldo, p. ej. la valoración
-  // retenida por input inferido: "# Valoración no disponible" + motivo),
-  // antes la función devolvía [] y el paginador no pintaba NADA bajo
-  // «Memorando completo»: el motivo de la retención desaparecía de la UI.
-  // Con contenido visible se devuelve una única página con el memo íntegro;
-  // markdown vacío sigue devolviendo [] (no hay nada que mostrar).
-  if (!markdown.trim()) return withBody;
-  const firstH1 = /^#\s+(.+?)\s*$/m.exec(markdown);
-  return [{ id: 'p0', title: firstH1 ? firstH1[1].replace(/[*_`]/g, '') : 'Memo', body: markdown.trim() }];
+  if (pages.length > 0) return pages;
+  // Conserva el contenido cuando no hay encabezados reales o secciones con cuerpo.
+  if (!markdown.trim()) return [];
+  return [{ id: 'p0', title: firstH1 ? firstH1.replace(/[*_`]/g, '') : 'Memo', body: markdown.trim() }];
 }
