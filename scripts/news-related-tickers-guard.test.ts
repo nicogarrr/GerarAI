@@ -30,7 +30,7 @@ void test('sin cierre o sin variacion consecutiva: N/D, nunca 0 %', () => {
   const noChange = relatedTickerView({ ticker: 'DTE', currency: 'EUR', price: 30, date: '2026-10-15', change_pct: null });
   assert.equal(noChange.changeText, 'N/D');
   assert.notEqual(noChange.priceText, 'N/D');
-  assert.equal(noChange.dateText, '15/10', 'cierre no comparable: fecha corta visible');
+  assert.equal(noChange.dateText, '15 oct', 'cierre no comparable: fecha visible sin ambigüedad');
 });
 
 void test('divisa no ISO (GBX) se muestra tal cual, sin convertir ni usar USD', () => {
@@ -81,4 +81,13 @@ void test('chip ETF: enlace solo a la pagina oficial https del emisor', () => {
   assert.equal(con.href, 'https://procureetfs.com/ufo/');
   const sin = relatedTickerView({ ticker: 'UFO', kind: 'etf', weight_pct: 3.5, holdings_page: 'http://x.example', price: null, date: null, change_pct: null });
   assert.equal(sin.href, '');
+});
+
+void test('con variacion la fecha del cierre tambien se ve (11 dic, no 11/12)', () => {
+  const view = relatedTickerView({ ticker: 'BN', currency: 'USD', price: 42.1, date: '2026-12-11', change_pct: 1.2 });
+  assert.equal(view.dateText, '11 dic');
+  const en = relatedTickerView({ ticker: 'BN', currency: 'USD', price: 42.1, date: '2026-12-11', change_pct: 1.2 }, 'en');
+  assert.equal(en.dateText, 'Dec 11');
+  const etf = relatedTickerView({ ticker: 'UFO', kind: 'etf', weight_pct: 3.5, price: 30.25, date: '2026-12-11', change_pct: 1.53 });
+  assert.equal(etf.dateText, '11 dic');
 });
