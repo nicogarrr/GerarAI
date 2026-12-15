@@ -9,6 +9,7 @@ import PushNotifications from '@/components/alerts/PushNotifications';
 import { Button } from '@/components/ui/button';
 import { setEmailAlertPreference } from '@/lib/actions/email-alerts.actions';
 import { setPushPreference } from '@/lib/actions/push.actions';
+import { sendDeliveryTest, type DeliveryTestChannel, type DeliveryTestResult } from '@/lib/actions/delivery-test.actions';
 import {
     setTelegramSubscription,
     type TelegramSubscription,
@@ -44,6 +45,32 @@ export default function DeliveryChannelsPanel() {
     const [telegramSaveError, setTelegramSaveError] = useState<PushEventType | null>(null);
     const [telegramReading, setTelegramReading] = useState(false);
     const [channelsData, setChannelsData] = useState<DeliveryChannelsData | null>(null);
+    const [testBusy, setTestBusy] = useState<DeliveryTestChannel | null>(null);
+    const [testResult, setTestResult] = useState<DeliveryTestResult | null>(null);
+
+    // Prueba de entrega real (1/hora y canal, al destino propio verificado):
+    // el resultado se pinta tal cual responde el backend; sin configuración
+    // o sin destino dice eso, nunca «enviado».
+    async function runDeliveryTest(channel: DeliveryTestChannel) {
+        setTestBusy(channel);
+        setTestResult(null);
+        try {
+            setTestResult(await sendDeliveryTest(channel));
+        } catch {
+            setTestResult({ channel, status: 'failed', error: null });
+        } finally {
+            setTestBusy(null);
+        }
+    }
+
+    function testResultText(result: DeliveryTestResult): string {
+        const channelLabel = ti(`alerts.deliveryLabels.channel.${result.channel}`);
+        if (result.status === 'delivered') return ti('alerts.deliveryChannels.testDelivered', { channel: channelLabel });
+        if (result.status === 'not_configured') return ti('alerts.deliveryChannels.testNotConfigured', { channel: channelLabel });
+        if (result.status === 'skipped') return ti('alerts.deliveryChannels.testSkipped', { channel: channelLabel });
+        if (result.status === 'cooldown') return ti('alerts.deliveryChannels.testCooldown', { channel: channelLabel });
+        return ti('alerts.deliveryChannels.testFailed', { channel: channelLabel });
+    }
 
     const loadTelegram = useCallback(async (fresh = false) => {
         // UNA GET compartida con correo y push (las tres lecturas en
@@ -288,6 +315,31 @@ export default function DeliveryChannelsPanel() {
                         ) : channelsData && !anyChannelReady && !presetBusy && !allServerOff ? (
                             <p role="status" className="text-sm text-gray-300" data-testid="channels-next-step">
                                 {ti('alerts.deliveryChannels.presetNextStep', { blockers: blockers.join(' · ') })}
+                            </p>
+                        ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm text-gray-400">{ti('alerts.deliveryChannels.testTitle')}</span>
+                        {(['telegram', 'email', 'push'] as const).map((channel) => (
+                            <Button
+                                key={channel}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                className="min-h-[44px]"
+                                disabled={testBusy !== null}
+                                aria-busy={testBusy === channel}
+                                onClick={() => void runDeliveryTest(channel)}
+                            >
+                                {testBusy === channel
+                                    ? ti('alerts.deliveryChannels.testSending')
+                                    : ti('alerts.deliveryChannels.testButton', { channel: ti(`alerts.deliveryLabels.channel.${channel}`) })}
+                            </Button>
+                        ))}
+                        {testResult ? (
+                            <p role="status" className="text-sm text-gray-300" data-testid="delivery-test-result">
+                                {testResultText(testResult)}
                             </p>
                         ) : null}
                     </div>
