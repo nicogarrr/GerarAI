@@ -47,6 +47,14 @@ DIVERGENCIA_AVISO_PCT = 1.0
 # de volver a intentarlo, para no martillear una fuente caida (cada intento ya
 # lleva sus reintentos con backoff en get_with_retry).
 NEGATIVE_TTL_SECONDS = 15
+# Plazo de espera del refresco en la peticion: Kraken (timeout 8 s) + Coinbase
+# en paralelo caben de sobra; si la fuente se cuelga, no se deja la pagina
+# esperando al timeout del conector (antes 30 s por llamada y Coinbase en
+# serie: la seccion entera tardaba mas que el presupuesto del cliente y
+# salia vacia). Pasado el plazo se sirve la copia fechada si aun es valida
+# (actualizando=True) o un unavailable honesto; el refresco sigue en vuelo
+# (shield) y llena la cache para el reintento.
+REFRESH_WAIT_SECONDS = 6.0
 
 _cache: dict[str, tuple[datetime, dict[str, KrakenQuote], dict[str, float] | None]] = {}
 _failed_at: datetime | None = None
@@ -85,6 +93,7 @@ def _unavailable(aviso: str) -> dict[str, Any]:
         "contraste_url": CONTRASTE_URL,
         "leido": None,
         "fuente_caida": False,
+        "actualizando": False,
         "aviso": aviso,
         "items": [],
     }
@@ -174,15 +183,27 @@ async def get_market(
     caducada = hit is None or (now() - hit[0]).total_seconds() >= CACHE_TTL_SECONDS
     # Cache negativa: tras un fallo de Kraken no se reintenta durante NEGATIVE_TTL_SECONDS.
     en_castigo = _failed_at is not None and 0 <= (now() - _failed_at).total_seconds() < NEGATIVE_TTL_SECONDS
+    actualizando = False
     if caducada and not en_castigo:
         # Anti-estampida: las peticiones concurrentes comparten UNA lectura en vuelo.
         if _inflight is None or _inflight.done():
             _inflight = asyncio.ensure_future(_refresh(client, now))
-        await asyncio.shield(_inflight)
+        try:
+            await asyncio.wait_for(asyncio.shield(_inflight), REFRESH_WAIT_SECONDS)
+        except TimeoutError:
+            # La fuente no contesta dentro del plazo: se declara y se sirve
+            # lo que haya fechado (abajo), sin colgar la pagina.
+            actualizando = True
         hit = _cache.get("spot")
     if hit is None:
-        out = _unavailable("Kraken no responde ahora mismo. No se muestra ninguna cifra.")
+        out = _unavailable(
+            "Kraken no responde dentro del plazo ahora mismo. "
+            "No se muestra ninguna cifra; reintenta en unos segundos."
+            if actualizando
+            else "Kraken no responde ahora mismo. No se muestra ninguna cifra."
+        )
         out["fuente_caida"] = True
+        out["actualizando"] = actualizando
         return out
     leido, quotes, contraste = hit
     kraken_caido = caducada and (_failed_at is not None)
@@ -194,6 +215,7 @@ async def get_market(
         out["status"] = "partial"
         out["leido"] = leido.isoformat()
         out["fuente_caida"] = kraken_caido
+        out["actualizando"] = actualizando
         return out
     items = build_items(quotes, contraste)
     avisos = []
@@ -213,15 +235,21 @@ async def get_market(
             "Coinbase no devuelve contraste para " + ", ".join(sin_contraste)
             + ": esas filas van sin precio de contraste."
         )
+    if actualizando:
+        avisos.append(
+            f"Kraken tarda en responder: se muestra la lectura de las "
+            f"{leido.strftime('%H:%M:%S')} UTC mientras se actualiza."
+        )
     ok = all(i["estado"] == "ok" for i in items)
     return {
-        "status": "ok" if ok and contraste is not None and not sin_contraste and not kraken_caido else "partial",
+        "status": "ok" if ok and contraste is not None and not sin_contraste and not kraken_caido and not actualizando else "partial",
         "fuente": FUENTE,
         "fuente_url": FUENTE_URL,
         "contraste": CONTRASTE,
         "contraste_url": CONTRASTE_URL,
         "leido": leido.isoformat(),
         "fuente_caida": kraken_caido,
+        "actualizando": actualizando,
         "aviso": " ".join(avisos) or None,
         "items": items,
     }
