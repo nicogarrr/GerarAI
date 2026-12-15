@@ -390,7 +390,6 @@ def run_screener_backtest(
     # Periodos entre ejecuciones: ¿cuántas veces ganó al benchmark?
     hits = periods_compared = 0
     if bench_curve:
-        bench_by_date = dict(bench_curve)
         marks = [row["ejecucion"] for row in audit] + [calendar[-1].isoformat()]
         net_by_date = dict(net["curve"])
         for start_s, end_s in zip(marks, marks[1:], strict=False):
