@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useCommandState } from 'cmdk';
 import { Check, ChevronsUpDown, X } from 'lucide-react';
 
@@ -13,6 +13,7 @@ import { METRIC_LABELS, metricLabel } from '@/lib/research/metric-labels';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { UNITS, buildMetricOptions, metricGroupLabel, fromBackendValue, shownValueError, toBackendValue, type MetricOption, type UnitKind } from '@/lib/screener-metrics';
 import type { CustomMetric, ScreenCriterion } from '@/lib/actions/research-tools.actions';
+import { appendMetricToFormula, checkFormula, FORMULA_TEMPLATES, type FormulaCheck, type FormulaTemplateId } from '@/lib/screener-formula';
 
 type CustomMetricInfo = Pick<CustomMetric, 'metric_key' | 'name' | 'unit'>;
 
@@ -47,6 +48,56 @@ function unitOf(key: string, options: readonly MetricOption[]): UnitKind {
   return options.find((option) => option.key === key.trim())?.unit ?? 'number';
 }
 
+
+/** Mensaje de un error de fórmula, con la clave i18n explícita por código. */
+function formulaErrorMessage(t: ReturnType<typeof useT>, check: Extract<FormulaCheck, { ok: false }>): string {
+  const detail = check.detail ?? '';
+  switch (check.code) {
+    case 'badName': return t('screener.formulaCheck.badName', { detail });
+    case 'badFunction': return t('screener.formulaCheck.badFunction', { detail });
+    case 'arity': return t('screener.formulaCheck.arity', { detail });
+    case 'outOfRange': return t('screener.formulaCheck.outOfRange', { detail });
+    case 'tooLong': return t('screener.formulaCheck.tooLong');
+    case 'tooNested': return t('screener.formulaCheck.tooNested');
+    default: return t('screener.formulaCheck.syntax');
+  }
+}
+
+/**
+ * Estado de la fórmula al teclear, con la misma gramática segura que el
+ * backend (lib/screener-formula): antes el primer aviso llegaba tras
+ * enviar, con el error genérico del servidor. Una métrica que no está en
+ * el catálogo avisa pero no bloquea: puede existir en el motor sin estar
+ * en la lista, y quien decide es el backend.
+ */
+function FormulaStatus({ value, options }: { value: string; options: readonly MetricOption[] }) {
+  const t = useT();
+  if (!value.trim()) return null;
+  const check = checkFormula(value);
+  if (!check.ok) {
+    if (check.code === 'empty') return null;
+    return <p aria-live="polite" className="mt-1.5 text-xs text-red-300" role="alert">{formulaErrorMessage(t, check)}</p>;
+  }
+  const known = new Map(options.map((option) => [option.key, option.label]));
+  const unknown = check.names.filter((name) => !known.has(name));
+  if (unknown.length > 0) {
+    return <p aria-live="polite" className="mt-1.5 text-xs text-amber-300">{t('screener.formulaCheck.unknown', { names: unknown.join(', ') })}</p>;
+  }
+  const labels = check.names.map((name) => known.get(name) ?? name).join(', ');
+  return <p aria-live="polite" className="mt-1.5 text-xs text-teal-300">{t('screener.formulaCheck.ok', { names: labels })}</p>;
+}
+
+/** Bloquea el envío mientras la fórmula no pase la gramática segura. */
+function useFormulaValidity(ref: RefObject<HTMLInputElement | null>, value: string) {
+  const t = useT();
+  useEffect(() => {
+    const input = ref.current;
+    if (!input) return;
+    const check = value.trim() ? checkFormula(value) : null;
+    input.setCustomValidity(check && !check.ok && check.code !== 'empty' ? formulaErrorMessage(t, check) : '');
+  }, [ref, t, value]);
+}
+
 /**
  * Selector de métrica con búsqueda y grupos. Lo que se manda es siempre la
  * clave del backend; la fórmula libre queda como modo avanzado dentro del
@@ -61,6 +112,8 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
   const [open, setOpen] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const [formula, setFormula] = useState(() => value.trim() !== '' && !options.some((option) => option.key === value.trim()));
+  const formulaInput = useRef<HTMLInputElement>(null);
+  useFormulaValidity(formulaInput, formula ? value : '');
   const selected = options.find((option) => option.key === value.trim());
   const groups = useMemo(() => {
     const map = new Map<string, MetricOption[]>();
@@ -69,9 +122,13 @@ function MetricPicker({ id, name, value, onChange, options, placeholder, require
   }, [options]);
 
   if (formula) {
-    return <div className="flex min-w-0 gap-2">
-      <Input autoComplete="off" className="min-h-11" id={id} name={name} onChange={(event) => onChange(event.target.value)} placeholder="roic - roa" required={required} value={value} />
-      <Button aria-label={t('screener.backToMetricList')} className="h-11 shrink-0" onClick={() => { setFormula(false); onChange(''); }} type="button" variant="outline"><X aria-hidden="true" className="h-4 w-4" /></Button>
+    const check = value.trim() ? checkFormula(value) : null;
+    return <div className="min-w-0">
+      <div className="flex min-w-0 gap-2">
+        <Input aria-invalid={check && !check.ok ? true : undefined} autoComplete="off" className="min-h-11" id={id} name={name} onChange={(event) => onChange(event.target.value)} placeholder="roic - roa" ref={formulaInput} required={required} value={value} />
+        <Button aria-label={t('screener.backToMetricList')} className="h-11 shrink-0" onClick={() => { setFormula(false); onChange(''); }} type="button" variant="outline"><X aria-hidden="true" className="h-4 w-4" /></Button>
+      </div>
+      <FormulaStatus options={options} value={value} />
     </div>;
   }
 
@@ -215,12 +272,33 @@ export function DirectionToggle({ name, value, onChange }: { name: string; value
   </div>;
 }
 
-export function CustomMetricFields() {
+export function CustomMetricFields({ availableMetrics, customMetrics }: {
+  availableMetrics?: readonly string[]; customMetrics?: readonly CustomMetricInfo[];
+} = {}) {
   const t = useT();
+  const locale = useLocale();
   const [key, setKey] = useState('');
   const [formula, setFormula] = useState('');
   const id = useId();
   const keyInput = useRef<HTMLInputElement>(null);
+  const formulaInput = useRef<HTMLInputElement>(null);
+  const options = useMemo(
+    () => buildMetricOptions(availableMetrics, customMetrics, (metricKey) => metricLabel(metricKey, locale)),
+    [availableMetrics, customMetrics, locale],
+  );
+  // Un identificador que ya es una métrica (del catálogo o personalizada)
+  // taparía la original en cada fórmula: se avisa aquí, no tras enviar.
+  const keyTaken = key.trim() !== '' && options.some((option) => option.key === key.trim());
+  useFormulaValidity(formulaInput, formula);
+  useEffect(() => {
+    keyInput.current?.setCustomValidity(keyTaken ? t('screener.customKeyTaken', { key: key.trim() }) : '');
+  }, [key, keyTaken, t]);
+  const templateLabel = (template: FormulaTemplateId) => t(({
+    excessReturn: 'screener.formulaTemplates.excessReturn',
+    qualitySpread: 'screener.formulaTemplates.qualitySpread',
+    cashMargin: 'screener.formulaTemplates.cashMargin',
+    debtBurden: 'screener.formulaTemplates.debtBurden',
+  } as const)[template]);
   useEffect(() => {
     // The inputs are uncontrolled, but the preview keeps their last values.
     // A form reset does not dispatch change events on individual inputs.
@@ -238,9 +316,28 @@ export function CustomMetricFields() {
     <p className="text-sm text-gray-400">{t('screener.customIntro')}</p>
     <div className="grid gap-3 sm:grid-cols-2">
       <div><label className={fieldLabel} htmlFor={`${id}-name`}>{t('screener.customVisibleName')} *</label><Input className="min-h-11" id={`${id}-name`} name="name" placeholder={t('screener.customVisibleNamePlaceholder')} required /></div>
-      <div><label className={fieldLabel} htmlFor={`${id}-key`}>{t('screener.customIdentifier')} *</label><Input className="min-h-11" id={`${id}-key`} ref={keyInput} name="metric_key" onChange={(event) => setKey(event.target.value)} pattern="[a-z][a-z0-9_]+" placeholder="roic_spread" required /><p className="mt-1 text-xs text-gray-500">{t('screener.customIdentifierHint')}</p></div>
+      <div><label className={fieldLabel} htmlFor={`${id}-key`}>{t('screener.customIdentifier')} *</label><Input aria-invalid={keyTaken ? true : undefined} className="min-h-11" id={`${id}-key`} ref={keyInput} name="metric_key" onChange={(event) => setKey(event.target.value)} pattern="[a-z][a-z0-9_]+" placeholder="roic_spread" required />{keyTaken ? <p aria-live="polite" className="mt-1 text-xs text-red-300" role="alert">{t('screener.customKeyTaken', { key: key.trim() })}</p> : <p className="mt-1 text-xs text-gray-500">{t('screener.customIdentifierHint')}</p>}</div>
     </div>
-    <div><label className={fieldLabel} htmlFor={`${id}-formula`}>{t('screener.customCalc')} *</label><Input className="min-h-11" id={`${id}-formula`} name="formula" onChange={(event) => setFormula(event.target.value)} placeholder="roic - roa" required /><p className="mt-1 text-xs text-gray-500">{t('screener.customCalcHint')}</p></div>
+    <div>
+      <label className={fieldLabel} htmlFor={`${id}-formula`}>{t('screener.customCalc')} *</label>
+      <div className="flex min-w-0 gap-2">
+        <Input aria-invalid={formula.trim() && !checkFormula(formula).ok ? true : undefined} autoComplete="off" className="min-h-11 min-w-0 flex-1" id={`${id}-formula`} name="formula" onChange={(event) => setFormula(event.target.value)} placeholder="roic - roa" ref={formulaInput} required value={formula} />
+        <select aria-label={t('screener.formulaInsertMetric')} className={`${selectClasses} w-auto shrink-0`} onChange={(event) => { if (event.target.value) setFormula((current) => appendMetricToFormula(current, event.target.value)); event.target.value = ''; }} value="">
+          <option value="">{t('screener.formulaInsertMetric')}</option>
+          {options.map((option) => <option key={option.key} value={option.key}>{option.label} ({option.key})</option>)}
+        </select>
+      </div>
+      <FormulaStatus options={options} value={formula} />
+      <p className="mt-1 text-xs text-gray-500">{t('screener.customCalcHint')}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-gray-500">{t('screener.formulaTemplatesLabel')}</span>
+        {FORMULA_TEMPLATES.map((template) => (
+          <button className="inline-flex min-h-11 items-center rounded-full border border-gray-700 px-3 text-xs text-gray-200 transition-colors hover:border-teal-300/50 hover:text-teal-100" key={template.id} onClick={() => setFormula(template.formula)} type="button">
+            {templateLabel(template.id)}
+          </button>
+        ))}
+      </div>
+    </div>
     <p aria-live="polite" className="rounded-md border border-gray-800 bg-surface-2 px-3 py-2 text-sm text-gray-300">{t('screener.customPreview', { key: key || t('screener.customPreviewKeyFallback'), formula: formula || t('screener.customPreviewFormulaFallback') })}</p>
     <div className="grid gap-3 sm:grid-cols-2"><div><label className={fieldLabel} htmlFor={`${id}-unit`}>{t('screener.customUnit')}</label><select className={selectClasses} defaultValue="decimal" id={`${id}-unit`} name="unit"><option value="decimal">{t('screener.unitDecimal')}</option><option value="percent">{t('screener.unitPercent')}</option><option value="USD">{t('screener.unitUsd')}</option><option value="ratio">{t('screener.unitRatio')}</option></select></div><div><label className={fieldLabel} htmlFor={`${id}-description`}>{t('screener.customDefinition')}</label><Input className="min-h-11" id={`${id}-description`} name="description" placeholder={t('screener.customDefinitionPlaceholder')} /></div></div>
   </div>;
