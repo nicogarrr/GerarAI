@@ -34,12 +34,13 @@ describe('valuationBreakdown (barra sobre/infravalorados)', () => {
             byThesis: 1,
             byEngine: 2,
             labels: ['OFICIAL', 'INFERIDO'],
+            unratedReasons: [{ reason: null, count: 2 }],
         });
     });
 
     it('lista vacía: todo a cero, sin etiquetas inventadas', () => {
         expect(valuationBreakdown([])).toEqual({
-            total: 0, overvalued: 0, undervalued: 0, indicative: 0, valuedNoSide: 0, unrated: 0, covered: 0, byThesis: 0, byEngine: 0, labels: [],
+            total: 0, overvalued: 0, undervalued: 0, indicative: 0, valuedNoSide: 0, unrated: 0, covered: 0, byThesis: 0, byEngine: 0, labels: [], unratedReasons: [],
         });
     });
 
@@ -137,11 +138,14 @@ describe('fairValueReading (valor justo por fila)', () => {
         expect(high.ratio).toBeCloseTo(3);
         expect(high.sanity).toBe('review');
         expect(high.extreme).toBe(false);
-        // 0,4x: el margen sería -150 %; la fila enseña el múltiplo, no el %.
+        // 0,4x: el margen sería -150 %; fuera en la raíz (ni se pinta ni
+        // ordena), la fila enseña el múltiplo de cordura.
         const low = fairValueReading({ ...base, fair_value: 40, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
         expect(low.ratio).toBeCloseTo(0.4);
         expect(low.sanity).toBe('review');
-        expect(low.margin).toBeLessThan(-1);
+        expect(low.margin).toBeNull();
+        // Exactamente 0,5x = -100 %: también fuera.
+        expect(fairValueReading({ ...base, fair_value: 50, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD').margin).toBeNull();
         const normal = fairValueReading({ ...base, fair_value: 125, fair_value_publishable: true, fair_value_source: 'motor' }, 100, 'USD');
         expect(normal.sanity).toBe('ok');
     });
@@ -149,5 +153,29 @@ describe('fairValueReading (valor justo por fila)', () => {
         const r = fairValueReading({ ...base, fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_reason: 'faltan ingresos' }, 100, 'USD');
         expect(r).toMatchObject({ kind: 'none', value: null, margin: null, reason: 'faltan ingresos' });
         expect(fairValueReading(null, 100, 'USD').kind).toBe('none');
+    });
+});
+
+describe('valuationBreakdown motivos sin valoración', () => {
+    it('agrupa el motivo exacto del backend y declara el ausente, sin inventar', () => {
+        const noValue = (reason: string | null): ValuationMonitorLike => ({
+            fair_value: null, fair_value_publishable: false, fair_value_source: null,
+            fair_value_label: 'Sin valor justo', valuation_side: null, fair_value_reason: reason,
+        });
+        const breakdown = valuationBreakdown([
+            noValue('No hay tesis publicada y no hay ninguna valoración del motor guardada para esta empresa.'),
+            noValue('No hay tesis publicada y no hay ninguna valoración del motor guardada para esta empresa.'),
+            noValue('faltan revenue, shares_diluted'),
+            null,
+            rated('infravalorada'),
+        ]);
+        expect(breakdown.unrated).toBe(4);
+        expect(breakdown.covered).toBe(1);
+        expect(breakdown.unratedReasons).toEqual([
+            { reason: 'No hay tesis publicada y no hay ninguna valoración del motor guardada para esta empresa.', count: 2 },
+            { reason: 'faltan revenue, shares_diluted', count: 1 },
+            { reason: null, count: 1 },
+        ]);
+        expect(breakdown.unratedReasons.reduce((sum, entry) => sum + entry.count, 0)).toBe(breakdown.unrated);
     });
 });
