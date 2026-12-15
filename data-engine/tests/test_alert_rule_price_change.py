@@ -109,6 +109,38 @@ def test_single_price_is_missing_not_zero(db):
     assert result["matched"] is False
 
 
+def test_zero_latest_quote_does_not_trigger_a_crash_or_price_cross(db):
+    company = _company(db)
+    today = date.today()
+    _price(db, company, day=today - timedelta(days=1), close="100", adj=None)
+    _price(db, company, day=today, close="0", adj=None)
+    service = AlertRuleService()
+    drop = service.create(db, company, rule_type="price_change", operator="<", value=-20)
+    below = service.create(db, company, rule_type="price_below", operator="<", value=50)
+
+    for rule, reason in [(drop, "missing_two_prices"), (below, "missing")]:
+        result = service.evaluate(db, rule)
+        assert result["observed"] is None
+        assert result["observation"]["status"] == reason
+        assert result["matched"] is False
+    assert db.query(ResearchAlert).count() == 0
+
+
+def test_real_flat_session_still_reports_zero_change(db):
+    company = _company(db)
+    today = date.today()
+    _price(db, company, day=today - timedelta(days=1), close="50", adj="50")
+    _price(db, company, day=today, close="50", adj="50")
+    service = AlertRuleService()
+    rule = service.create(db, company, rule_type="price_change", operator="<", value=-5)
+
+    result = service.evaluate(db, rule)
+
+    assert result["status"] == "evaluated"
+    assert Decimal(result["observed"]) == 0
+    assert result["matched"] is False
+
+
 def test_zero_previous_close_never_divides(db):
     company = _company(db)
     today = date.today()

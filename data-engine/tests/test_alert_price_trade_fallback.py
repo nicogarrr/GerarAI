@@ -16,7 +16,7 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
-from app.models.entities import Base, Company, Position
+from app.models.entities import Base, Company, Position, ResearchAlert
 from app.services import alert_rule_service
 from app.services.alert_rule_service import AlertRuleService
 from app.services.portfolio_ledger_service import PortfolioLedgerService
@@ -71,3 +71,21 @@ def test_precio_de_broker_en_la_posicion_si_dispara(db: Session):
     result = AlertRuleService().evaluate(db, rule)
 
     assert result["status"] == "triggered"
+
+
+@pytest.mark.parametrize("price", ["0", "-1"])
+def test_sin_precio_de_broker_no_hay_cruce_bajista(db: Session, price: str):
+    company = _buy(db, "ZZNOPX", "12.5")
+    position = db.scalar(select(Position).where(Position.company_id == company.id))
+    assert position is not None
+    position.source = "ibkr_flex"
+    position.market_price = Decimal(price)
+    db.commit()
+    rule = AlertRuleService().create(db, company, rule_type="price_below", operator="<", value=13)
+
+    result = AlertRuleService().evaluate(db, rule)
+
+    assert result["observed"] is None
+    assert result["observation"]["status"] == "missing"
+    assert result["matched"] is False
+    assert db.scalar(select(ResearchAlert)) is None
