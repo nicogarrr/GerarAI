@@ -611,6 +611,11 @@ def _path_param(name: str, description: str) -> dict:
 
 def openapi_document() -> dict:
     ticker = [_path_param("ticker", "Ticker de la empresa, p. ej. el de su ficha")]
+    discovery = _op("Este documento OpenAPI (sin clave)", None, [{
+        "name": "format", "in": "query", "schema": {"type": "string"},
+        "description": "Usa raw para importar OpenAPI directamente; sin raw se conserva {data, meta}.",
+    }])
+    discovery["responses"]["200"]["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
     return {
         "openapi": "3.1.0",
         "info": {
@@ -636,7 +641,7 @@ def openapi_document() -> dict:
             "schemas": {"Error": _ERROR_SCHEMA},
         },
         "paths": {
-            "/api/v1/openapi.json": {"get": _op("Este documento OpenAPI (sin clave)", None)},
+            "/api/v1/openapi.json": {"get": discovery},
             "/api/v1/me": {"get": _op("Clave actual: nombre, scopes y límite", None)},
             "/api/v1/companies": {"get": _op(
                 "Buscar empresas del universo GerarAI", "research:read",

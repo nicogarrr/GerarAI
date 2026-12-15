@@ -105,7 +105,7 @@ export default async function DevelopersPage() {
                     ))}
                 </ul>
                 <a
-                    href="/api/v1/openapi.json"
+                    href="/api/v1/openapi.json?format=raw"
                     className="mt-4 inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-4 text-base font-medium text-gray-100 hover:border-teal-500/50"
                 >
                     {t('settings.developers.openapiCta')}

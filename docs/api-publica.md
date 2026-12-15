@@ -2,7 +2,8 @@
 
 API de **solo lectura** para leer tus datos de GerarAI desde scripts, hojas
 de cálculo o un LLM. Página para usuarios: <https://gerarai.es/developers>.
-Contrato máquina: `GET https://gerarai.es/api/v1/openapi.json` (sin clave).
+Contrato para importar: `GET https://gerarai.es/api/v1/openapi.json?format=raw`
+(sin clave). La misma ruta sin `format=raw` conserva el envoltorio `{data, meta}`.
 
 La API interna Next.js ↔ FastAPI (HMAC) es otra cosa: ver `docs/api.md`.
 Esta v1 no expone ningún endpoint interno tal cual; cada bloque tiene su
@@ -42,7 +43,8 @@ curl -H "Authorization: Bearer $GERARAI_API_KEY" \
 
 ## Respuestas y errores
 
-Éxito: `{ "data": {…}, "meta": { "request_id": "…" } }`.
+Éxito: `{ "data": {…}, "meta": { "request_id": "…" } }` salvo el
+documento OpenAPI con `format=raw`, que conserva el ID en `X-Request-Id`.
 Error: `{ "error": { "code": "…", "message": "…", "request_id": "…" } }`
 con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 `not_found` (404), `method_not_allowed` (405, la v1 es solo GET),
@@ -53,7 +55,7 @@ con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 
 | Endpoint | Scope | Qué devuelve |
 |---|---|---|
-| `GET /api/v1/openapi.json` | — | Este contrato en OpenAPI 3.1 |
+| `GET /api/v1/openapi.json?format=raw` | — | Este contrato en OpenAPI 3.1, listo para importar |
 | `GET /api/v1/me` | cualquiera | Nombre, scopes y límite de tu clave |
 | `GET /api/v1/companies?query=&sector=&limit=50&offset=0` | `research:read` | Empresas del universo (ticker, nombre, bolsa, divisa, sector…) |
 | `GET /api/v1/companies/{ticker}` | `research:read` | Ficha básica de una empresa |
