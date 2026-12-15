@@ -6,7 +6,7 @@ import { MutationForm } from '@/components/forms/MutationForm';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useT } from '@/lib/i18n/client';
-import { setKnowledgeDocumentVisibility } from '@/lib/actions/research-tools.actions';
+import { setKnowledgeDocumentVisibilityResult } from '@/lib/actions/research-tools.actions';
 
 const SELECT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm';
 
@@ -38,7 +38,7 @@ export function ShareThesisForm({
         {t('knowledge.shareCommunity')}
       </summary>
       <MutationForm
-        action={setKnowledgeDocumentVisibility.bind(null, documentId)}
+        action={setKnowledgeDocumentVisibilityResult.bind(null, documentId)}
         className="grid w-64 max-w-[80vw] gap-2 p-2"
         successMessage={t('knowledge.uploadSuccess')}
       >

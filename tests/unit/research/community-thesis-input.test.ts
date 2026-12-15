@@ -21,6 +21,27 @@ describe('precio de la tesis de pago', () => {
     expect(parsePriceEurToCents('1.000')).toEqual({ ok: true, value: 100_000 });
   });
 
+  it('rechaza separadores repetidos o miles irregulares (antes colaban con otro importe)', () => {
+    // «1.2.3» se leía como 1,20 € (tercer segmento descartado).
+    expect(parsePriceEurToCents('1.2.3')).toMatchObject({
+      ok: false,
+      error: 'El precio debe ser un número en euros, por ejemplo 9,00.',
+    });
+    // «1.2,50» se leía como 1250 € (grupo de miles de dos dígitos).
+    expect(parsePriceEurToCents('1.2,50')).toMatchObject({
+      ok: false,
+      error: 'El precio debe ser un número en euros, por ejemplo 9,00.',
+    });
+    expect(parsePriceEurToCents('12,3.50')).toMatchObject({ ok: false });
+    expect(parsePriceEurToCents('1.2.3,4')).toMatchObject({ ok: false });
+    // Las formas válidas no se rompen: miles regulares, decimal con coma
+    // y entero sin agrupar.
+    expect(parsePriceEurToCents('1.000')).toEqual({ ok: true, value: 100_000 });
+    expect(parsePriceEurToCents('12,50')).toEqual({ ok: true, value: 1250 });
+    expect(parsePriceEurToCents('999,99')).toEqual({ ok: true, value: 99_999 });
+    expect(parsePriceEurToCents('999.99')).toEqual({ ok: true, value: 99_999 });
+  });
+
   it('rechaza con el motivo exacto, no con un genérico', () => {
     for (const raw of ['', 'abc', '9a', '1,2,3']) {
       const result = parsePriceEurToCents(raw);

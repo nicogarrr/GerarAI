@@ -542,7 +542,9 @@ export async function uploadKnowledgeDocument(formData: FormData) {
     // leia «1.000» como 1,00 € (1000x menor) y «1.000,50» como NaN.
     const parsed = parsePriceEurToCents(priceRaw);
     if (!parsed.ok) {
-      throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
+      // El motivo EXACTO del parser (decimales de más, supera el máximo,
+      // no es un número), no un rango genérico que no dice qué corregir.
+      throw new ValidationError(parsed.error, 'price_eur');
     }
     priceCents = parsed.value;
   }
@@ -602,6 +604,11 @@ export type KnowledgeMutationResult = FormMutationResult;
 async function formMutationResult(
   action: () => Promise<unknown>,
   fieldMessages: Record<string, string>,
+  // CT-02: campos cuyo ValidationError.message YA es un literal seguro en
+  // español decidido en servidor (el motivo exacto del parser de precio).
+  // Para esos campos el motivo viaja tal cual en el resultado tipado; un
+  // rango genérico («entre 0,01 € y 1.000 €») no dice qué corregir.
+  safeMessageFields: readonly string[] = [],
 ): Promise<FormMutationResult> {
   try {
     await action();
@@ -609,11 +616,12 @@ async function formMutationResult(
   } catch (error) {
     if (isNextRedirectError(error)) throw error;
     if (error instanceof ValidationError) {
-      return {
-        ok: false,
-        cause: 'validation',
-        message: fieldMessages[error.field ?? ''] ?? 'Revisa el formulario: falta un campo obligatorio.',
-      };
+      const field = error.field ?? '';
+      const message =
+        (safeMessageFields.includes(field) && error.message)
+        || fieldMessages[field]
+        || 'Revisa el formulario: falta un campo obligatorio.';
+      return { ok: false, cause: 'validation', message };
     }
     throw error;
   }
@@ -626,7 +634,20 @@ export async function uploadKnowledgeDocumentResult(formData: FormData): Promise
     file: 'Elige un documento para subir.',
     price_eur: 'El precio debe estar entre 0,01 € y 1.000 €, y solo si compartes con la comunidad.',
     share_confirm: 'Confirma que quieres compartirla con la comunidad.',
-  });
+  }, ['price_eur']);
+}
+
+/** Cambio de visibilidad/precio como resultado tipado: el formulario real
+ *  (ShareThesisForm) no puede depender de que Next preserve el detalle de
+ *  un error lanzado en producción (enmascarado documentado arriba), así que
+ *  el motivo exacto del parser llega en el resultado. Los redirects y el
+ *  resto de errores siguen lanzando. */
+export async function setKnowledgeDocumentVisibilityResult(
+  documentId: number, formData: FormData,
+): Promise<FormMutationResult> {
+  return formMutationResult(() => setKnowledgeDocumentVisibility(documentId, formData), {
+    share_confirm: 'Confirma que quieres compartirla con la comunidad.',
+  }, ['price_eur']);
 }
 
 /** Repo publico/privado de una tesis propia; el precio es solo declarado
@@ -640,7 +661,7 @@ export async function setKnowledgeDocumentVisibility(documentId: number, formDat
     // no uno). Precio inválido no puede convertirse en «gratis» en silencio.
     const parsed = parsePriceEurToCents(priceRaw);
     if (!parsed.ok) {
-      throw new ValidationError('El precio debe estar entre 0,01 € y 1.000 €.', 'price_eur');
+      throw new ValidationError(parsed.error, 'price_eur');
     }
     price = parsed.value;
   }

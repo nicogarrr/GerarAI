@@ -38,8 +38,16 @@ export function parsePriceEurToCents(raw: string): InputResult<number> {
   const hasDot = text.includes('.');
   const hasComma = text.includes(',');
   if (hasDot && hasComma) {
-    // El último separador es el decimal; el otro, miles.
-    normalized = text.lastIndexOf(',') > text.lastIndexOf('.')
+    // El último separador es el decimal; el otro, miles. Los miles deben
+    // ser regulares o no estar: «1.2,50» (grupo de dos) es malformado, no
+    // 1250 €; un entero sin agrupar («1234,56») sí vale.
+    const commaLast = text.lastIndexOf(',') > text.lastIndexOf('.');
+    const decimalAt = commaLast ? text.lastIndexOf(',') : text.lastIndexOf('.');
+    const intPart = text.slice(0, decimalAt);
+    if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(intPart)) {
+      return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+    }
+    normalized = commaLast
       ? text.replace(/\./g, '').replace(',', '.')
       : text.replace(/,/g, '');
   } else if (hasComma) {
@@ -49,6 +57,10 @@ export function parsePriceEurToCents(raw: string): InputResult<number> {
     }
   } else if (hasDot && /^\d{1,3}(\.\d{3})+$/.test(text)) {
     normalized = text.replace(/\./g, '');
+  } else if (hasDot && (text.match(/\./g) ?? []).length > 1) {
+    // Varios puntos sin ser miles regulares: «1.2.3» es malformado, no un
+    // precio con decimales recortados (antes colaba como 1,20 €).
+    return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
   } else {
     normalized = text;
   }
