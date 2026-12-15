@@ -32,6 +32,7 @@ export type ResearchTtmMetric = {
   note?: string | null;
   fact_ids?: number[];
   quarters?: ResearchTtmQuarter[];
+  capex_filing_sources?: 'SEC'[] | null;
 };
 
 export type ResearchTtm = {
@@ -104,17 +105,34 @@ export const TTM_PANEL_METRICS = [
   'net_income',
   'eps_diluted',
   'operating_cash_flow',
+  'capital_expenditure',
   'free_cash_flow',
   'cash_and_equivalents',
   'total_debt',
   'total_equity',
 ] as const;
 
+function hasDisplayableCapex(metric: ResearchTtmMetric): boolean {
+  // The cash-flow convention is a negative outflow. Older stored positives are
+  // normalized only for FCF by the backend; do not reinterpret them here.
+  const filings = metric.capex_filing_sources;
+  if (!Array.isArray(filings) || !filings.length || filings.some((s) => s !== 'SEC')) return false;
+  if (metric.value === null || (typeof metric.value === 'string' && !metric.value.trim())) return false;
+  const amount = Number(metric.value);
+  if (!Number.isFinite(amount) || amount > 0 || !/^[A-Z]{3}$/.test(metric.unit ?? '')) return false;
+  if (metric.basis !== 'TTM' && metric.basis !== 'FY') return false;
+  if (metric.provenance !== 'OFICIAL' && metric.provenance !== 'INFERIDO') return false;
+  const end = metric.period_end;
+  if (!end || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return false;
+  const time = Date.parse(end);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === end;
+}
+
 export function ttmPanelMetrics(ttm: ResearchTtm | null): ResearchTtmMetric[] {
   if (!ttm) return [];
   const byMetric = new Map(ttm.metrics.map((m) => [m.metric, m]));
   return TTM_PANEL_METRICS.map((key) => byMetric.get(key)).filter(
-    (m): m is ResearchTtmMetric => m !== undefined,
+    (m): m is ResearchTtmMetric => m !== undefined && (m.metric !== 'capital_expenditure' || hasDisplayableCapex(m)),
   );
 }
 

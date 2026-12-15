@@ -16,10 +16,12 @@ from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.source_urls import sec_filing_url
 from app.models import Company, FinancialFact
 from app.services.esef_fact_quarantine import fact_quarantine_reason
 from app.services.financial_ingestion_service import SOURCE_PRIORITY
@@ -287,6 +289,70 @@ def _serialize(value: TtmValue) -> dict[str, Any]:
     }
 
 
+def _capex_sec_input(fact: FinancialFact, company: Company, cutoff: date) -> bool:
+    """A dated, direct SEC fact with an exact accession and its linked issuer document."""
+    doc = fact.source
+    end = _period_end(fact)
+    if (
+        not fact.is_reported or fact.source_type != "SEC" or fact.company_id != company.id
+        or doc is None or doc.company_id != company.id or doc.source_type != "SEC"
+        or doc.retention_tombstoned_at is not None or not doc.source_url
+        or end is None or fact.filed is None or not end <= fact.filed <= cutoff
+    ):
+        return False
+    # The existing SEC ingestion links an issuer-level EDGAR document and stores
+    # the exact filing accession/date on each fact. A generic URL alone is never proof.
+    exact_url = sec_filing_url(None, fact.accession_number, company.cik)
+    if exact_url is None:
+        return False
+    try:
+        linked = urlsplit(doc.source_url)
+        if (
+            linked.scheme != "https" or linked.hostname not in {"www.sec.gov", "sec.gov"}
+            or linked.username is not None or linked.password is not None or linked.port not in {None, 443}
+        ):
+            return False
+    except ValueError:
+        return False
+    if linked.path == "/cgi-bin/browse-edgar":
+        # Exact normalized-ingestion query shape. Duplicates, alternate CIKs
+        # and missing issuer evidence cannot vouch for a fact's accession.
+        try:
+            query = parse_qs(linked.query, keep_blank_values=True, strict_parsing=True, max_num_fields=3)
+        except ValueError:
+            return False
+        return (
+            not linked.fragment and query == {"action": ["getcompany"], "ticker": [company.ticker.upper()], "type": ["10-K"]}
+            and (doc.metadata_ or {}).get("provider") == "SEC" and (doc.metadata_ or {}).get("normalized") is True
+        )
+    # If the persisted document is a specific filing, require the URL and its
+    # publication date to agree with the stored fact rather than borrowing them.
+    return (
+        linked.path == urlsplit(exact_url).path
+        and doc.published_at is not None and doc.published_at.date() == fact.filed
+    )
+
+
+def _capex_filing_sources(
+    value: TtmValue, facts_by_id: dict[int, FinancialFact], company: Company, cutoff: date,
+) -> list[str] | None:
+    """Fail closed for ambiguous merged snapshots or invalid cash outflows."""
+    if (
+        value.value is None or not value.value.is_finite() or value.value > 0
+        or not value.fact_ids or not value.unit
+        or any(not q.value.is_finite() or q.value > 0 or not q.fact_ids for q in value.quarters)
+    ):
+        return None
+    for fact_id in value.fact_ids:
+        fact = facts_by_id.get(fact_id)
+        if (
+            fact is None or fact.metric != "capital_expenditure" or fact.unit != value.unit
+            or not fact.value.is_finite() or fact.value > 0 or not _capex_sec_input(fact, company, cutoff)
+        ):
+            return None
+    return ["SEC"]
+
+
 def build_company_ttm(db: Session, company: Company) -> dict[str, Any]:
     """Respuesta del endpoint ``GET /api/companies/{ticker}/ttm``."""
     metrics = set(FLOW_METRICS) | set(POINT_METRICS)
@@ -307,10 +373,11 @@ def build_company_ttm(db: Session, company: Company) -> dict[str, Any]:
             extra_where=(FinancialFact.metric.in_(sorted(metrics)),),
             load_source=True,
         )
+    cutoff = date.today()
     results = compute_company_ttm(
         facts,
         split_events_by_company(db, [company.id]).get(company.id, []),
-        date.today(),
+        cutoff,
     )
     reviewed_ids = {f.id for f in facts if is_reviewed_eps_adjustment(f)}
     for value in results.values():
@@ -320,6 +387,14 @@ def build_company_ttm(db: Session, company: Company) -> dict[str, Any]:
     if fcf_note:
         fcf_value = results["free_cash_flow"]
         fcf_value.note = (fcf_value.note + " " if fcf_value.note else "") + fcf_note
+    metrics_out = [_serialize(results[m]) for m in TTM_METRICS if m in results]
+    capex_facts = {fact.id: fact for fact in facts if fact.metric == "capital_expenditure"}
+    for metric in metrics_out:
+        if metric["metric"] == "capital_expenditure":
+            metric["capex_filing_sources"] = _capex_filing_sources(
+                results["capital_expenditure"], capex_facts, company, cutoff,
+            )
+            break
     ttm_ends = [v.period_end for v in results.values() if v.basis == "TTM" and v.period_end]
     return {
         "ticker": company.ticker,
@@ -329,5 +404,5 @@ def build_company_ttm(db: Session, company: Company) -> dict[str, Any]:
             "(Q4 = FY − 9 meses cuando no hay 10-Q del cuarto trimestre). "
             "Balance: último trimestre. Sin 4 trimestres: último FY."
         ),
-        "metrics": [_serialize(results[m]) for m in TTM_METRICS if m in results],
+        "metrics": metrics_out,
     }

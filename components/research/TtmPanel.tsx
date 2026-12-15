@@ -36,8 +36,10 @@ const METRIC_GLOSSARY: Record<string, GlossaryKey> = {
 export function TtmPanel({ ttm, locale = DEFAULT_LOCALE }: { ttm: ResearchTtm | null; locale?: Locale }) {
   const t = createTranslator(locale);
   if (!ttmHasData(ttm)) {
+    // A stored CapEx that is not safe to show is not proof that no quarter exists.
+    const hasStoredCapex = ttm?.metrics.some((metric) => metric.metric === 'capital_expenditure' && metric.value !== null);
     return (
-      <p className="text-sm text-gray-400">{t('research.ttm.empty')}</p>
+      <p className="text-sm text-gray-400">{t(hasStoredCapex ? 'research.ttm.noData' : 'research.ttm.empty')}</p>
     );
   }
   const metrics = ttmPanelMetrics(ttm);
