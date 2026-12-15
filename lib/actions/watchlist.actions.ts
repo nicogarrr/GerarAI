@@ -492,6 +492,8 @@ export async function getWatchlistMonitor(
     unavailable: boolean;
     /** true = parte de items es la última lectura buena, declarada anterior. */
     stale: boolean;
+    /** Fecha (ISO) de la copia rescatada más antigua; null si todo es vigente. */
+    staleAsOf?: string | null;
     /** Pedidos que el monitor no devolvió ni como último bueno. */
     missing: string[];
 }> {
@@ -499,7 +501,7 @@ export async function getWatchlistMonitor(
     // la cabecera lo contaba como sin valoración. Una sola fuente para
     // cabecera, filas, puesto y tarjetas: esta lectura fusionada.
     const chunks = chunkSymbols(symbols);
-    if (chunks.length === 0) return { items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, missing: [] };
+    if (chunks.length === 0) return { items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, staleAsOf: null, missing: [] };
     const results = await Promise.all(chunks.map(async (chunk) => {
         try {
             const data = await researchRequest<{
@@ -523,15 +525,24 @@ export async function getWatchlistMonitor(
     const items: Record<string, WatchlistMonitorItem> = {};
     let unavailable = false;
     let stale = false;
+    let staleAt: number | null = null;
+    // Rescate declarado y FECHADO: último bueno por símbolo antes que un
+    // 0/total que parece que la lista perdió su valoración. También cuando
+    // el lote responde pero OMITE un símbolo: antes ese hueco contaba como
+    // «sin valoración» en cabecera y N/D en fila mientras la tarjeta podía
+    // enseñar otra cifra; ahora cabecera, fila y tarjeta leen la misma
+    // copia, declarada anterior con su fecha.
+    const rescue = (symbol: string) => {
+        const last = monitorLastGood.getEntry(symbol);
+        if (!last) return;
+        items[symbol] = last.value;
+        stale = true;
+        staleAt = staleAt === null ? last.at : Math.min(staleAt, last.at);
+    };
     for (const result of results) {
         if (result.failed) {
             unavailable = true;
-            // Rescate declarado: último bueno por símbolo antes que un
-            // 0/total que parece que la lista perdió su valoración.
-            for (const symbol of result.chunk) {
-                const last = monitorLastGood.get(symbol);
-                if (last) { items[symbol] = last; stale = true; }
-            }
+            for (const symbol of result.chunk) rescue(symbol);
             continue;
         }
         for (const [symbol, item] of Object.entries(result.items)) {
@@ -539,13 +550,16 @@ export async function getWatchlistMonitor(
             items[key] = item;
             monitorLastGood.set(key, item);
         }
+        for (const symbol of result.chunk) {
+            if (!(symbol in items)) { unavailable = true; rescue(symbol); }
+        }
     }
     const wanted = chunks.flat();
     const missing = wanted.filter((symbol) => !(symbol in items));
     const earningsStatus = results.every((r) => r.failed)
         ? 'unavailable'
         : results.some((r) => r.failed) ? 'partial' : results[0].earningsStatus;
-    return { items, earningsStatus, unavailable, stale, missing };
+    return { items, earningsStatus, unavailable, stale, staleAsOf: staleAt === null ? null : new Date(staleAt).toISOString(), missing };
 }
 
 // Pre/post-mercado (Yahoo via backend propio, cache 60s por ticker).
