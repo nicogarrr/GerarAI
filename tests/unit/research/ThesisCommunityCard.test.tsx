@@ -310,3 +310,56 @@ describe('Comunidad de la tesis', () => {
     });
   });
 });
+
+describe('Recuperación sin repetir escrituras', () => {
+  it('tras un rechazo conserva el borrador y permite un reintento explícito', async () => {
+    actions.createThesisComment
+      .mockRejectedValueOnce(new Error('detalle interno'))
+      .mockResolvedValueOnce({ ok: true, data: { ...comments.comments[1], body: 'Mi análisis' } });
+    renderCard({ comments: { ...comments, comments: [] } });
+    const body = screen.getByLabelText(/Tu comentario/);
+    const send = screen.getByTestId('thesis-comment-publish');
+    fireEvent.change(body, { target: { value: 'Mi análisis' } });
+    fireEvent.click(send);
+    expect(await screen.findByRole('alert')).not.toHaveTextContent('detalle interno');
+    expect(send).toBeEnabled();
+    expect(body).toHaveValue('Mi análisis');
+    expect(actions.createThesisComment).toHaveBeenCalledTimes(1);
+    fireEvent.click(send);
+    expect(await screen.findByText('Mi análisis', { selector: 'p' })).toBeVisible();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(body).toHaveValue('');
+  });
+
+  it('no vuelve a cambiar el alias si el segundo paso de publicación falla', async () => {
+    actions.createThesisComment
+      .mockResolvedValueOnce({ ok: false, code: 'USERNAME_REQUIRED' })
+      .mockRejectedValueOnce(new Error('offline'));
+    usernameActions.updateUsername.mockResolvedValueOnce({ ok: true, username: 'inversor_1' });
+    renderCard({ comments: { ...comments, comments: [] } });
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Comentario pendiente' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    fireEvent.change(await screen.findByTestId('thesis-username-input'), { target: { value: 'Inversor_1' } });
+    fireEvent.click(screen.getByTestId('thesis-username-save'));
+    expect(await screen.findByRole('alert')).toBeVisible();
+    expect(screen.getByTestId('thesis-comment-publish')).toBeEnabled();
+    expect(screen.queryByTestId('thesis-username-form')).toBeNull();
+    expect(screen.getByLabelText(/Tu comentario/)).toHaveValue('Comentario pendiente');
+    expect(usernameActions.updateUsername).toHaveBeenCalledTimes(1);
+    expect(actions.createThesisComment).toHaveBeenCalledTimes(2);
+  });
+
+  it('al editar el comentario propio conserva los me gusta sin permitir votar por uno mismo', async () => {
+    const mine = { ...comments.comments[1], like_count: 7 };
+    actions.editThesisComment.mockResolvedValueOnce({
+      ok: true, data: { ...mine, body: 'Actualizado', like_count: 0, my_like: false },
+    });
+    renderCard({ comments: { ...comments, comments: [mine] } });
+    fireEvent.click(screen.getByTestId('thesis-comment-edit'));
+    fireEvent.change(screen.getByLabelText(/Tu comentario/), { target: { value: 'Actualizado' } });
+    fireEvent.click(screen.getByTestId('thesis-comment-publish'));
+    await waitFor(() => expect(screen.getByTestId('thesis-comment-2')).toHaveTextContent('Actualizado'));
+    expect(screen.getByTestId('thesis-comment-own-likes')).toHaveTextContent('7');
+    expect(screen.queryByTestId('thesis-comment-like-2')).toBeNull();
+  });
+});

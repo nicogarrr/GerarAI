@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useThesisMutation } from './useThesisMutation';
 import { Bell, BellRing, Bookmark, BookmarkCheck, GitFork, History, Lightbulb } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
 import {
@@ -44,25 +45,21 @@ export function ThesisSocialPanel({
   const [makePublic, setMakePublic] = useState(false);
   const [proposalTitle, setProposalTitle] = useState('');
   const [proposalBody, setProposalBody] = useState('');
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { pending, error, setError, run } = useThesisMutation();
   const [notice, setNotice] = useState<string | null>(null);
 
   if (!state || typeof state.version !== 'number' || !Array.isArray(state.history)) return null;
 
-  const run = async (call: () => Promise<{ ok: boolean; status?: number | null; message?: string }>) => {
-    if (pending) return false;
-    setPending(true);
-    setError(null);
-    const result = await call();
-    if (!result.ok) {
-      setError(result.status === 401 ? t('ui.thesisSocial.signIn') : (result.message ?? null));
-    }
-    setPending(false);
-    return result.ok;
-  };
+  const mutate = (call: () => Promise<{ ok: boolean; status?: number | null; message?: string }>) =>
+    run(async () => {
+      setNotice(null);
+      const result = await call();
+      if (!result.ok) {
+        setError(result.status === 401 ? t('ui.thesisSocial.signIn') : (result.message || t('ui.rootError.unexpected')));
+      }
+    });
 
-  const toggleSubscription = () => run(async () => {
+  const toggleSubscription = () => mutate(async () => {
     const result = subscribed
       ? await unsubscribeThesisUpdates(ticker)
       : await subscribeThesisUpdates(ticker);
@@ -70,7 +67,7 @@ export function ThesisSocialPanel({
     return result;
   });
 
-  const toggleCollection = (id: number, contains: boolean) => run(async () => {
+  const toggleCollection = (id: number, contains: boolean) => mutate(async () => {
     const result = contains
       ? await removeThesisFromCollection(ticker, id)
       : await addThesisToCollection(ticker, id);
@@ -80,24 +77,25 @@ export function ThesisSocialPanel({
     return result;
   });
 
-  const createCollection = () => run(async () => {
+  const createCollection = () => mutate(async () => {
     const name = newCollection.trim();
     if (!name) return { ok: false, message: t('ui.thesisSocial.collectionName') };
     const result = await createThesisCollection(name, '', makePublic ? 'public' : 'private');
     if (result.ok) {
-      const added = await addThesisToCollection(ticker, result.data.id);
-      setCollections((prev) => [...prev, {
-        id: result.data.id, name: result.data.name,
-        visibility: result.data.visibility, contains: added.ok,
-      }]);
+      // Crear y añadir son dos operaciones distintas. Si la segunda falla,
+      // la colección ya existe: se reintenta desde su botón y no se duplica.
+      const { id, name, visibility } = result.data;
+      setCollections((prev) => [...prev, { id, name, visibility, contains: false }]);
       setNewCollection('');
       setMakePublic(false);
+      const added = await addThesisToCollection(ticker, id);
       if (!added.ok) return added;
+      setCollections((prev) => prev.map((row) => row.id === id ? { ...row, contains: true } : row));
     }
     return result;
   });
 
-  const doFork = () => run(async () => {
+  const doFork = () => mutate(async () => {
     const result = await forkThesis(ticker);
     if (result.ok) {
       setFork({
@@ -109,7 +107,7 @@ export function ThesisSocialPanel({
     return result;
   });
 
-  const sendProposal = () => run(async () => {
+  const sendProposal = () => mutate(async () => {
     const result = await createThesisProposal(ticker, proposalTitle.trim(), proposalBody.trim());
     if (result.ok) {
       setProposals((prev) => [result.data, ...prev]);
@@ -119,7 +117,7 @@ export function ThesisSocialPanel({
     return result;
   });
 
-  const decide = (id: number, action: 'accept' | 'reject') => run(async () => {
+  const decide = (id: number, action: 'accept' | 'reject') => mutate(async () => {
     const result = await decideThesisProposal(id, action, '');
     if (result.ok) {
       setProposals((prev) => prev.map((row) => (row.id === id ? result.data : row)));
@@ -203,6 +201,7 @@ export function ThesisSocialPanel({
           <input
             id="thesis-social-new-collection"
             type="text"
+            readOnly={pending}
             value={newCollection}
             maxLength={80}
             onChange={(event) => setNewCollection(event.target.value)}
@@ -213,6 +212,7 @@ export function ThesisSocialPanel({
             <input
               type="checkbox"
               checked={makePublic}
+              disabled={pending}
               onChange={(event) => setMakePublic(event.target.checked)}
               className="h-4 w-4"
             />
@@ -280,6 +280,7 @@ export function ThesisSocialPanel({
           <input
             id="thesis-proposal-title"
             type="text"
+            readOnly={pending}
             value={proposalTitle}
             maxLength={120}
             onChange={(event) => setProposalTitle(event.target.value)}
@@ -289,6 +290,7 @@ export function ThesisSocialPanel({
           <label htmlFor="thesis-proposal-body" className="sr-only">{t('ui.thesisSocial.propose')}</label>
           <textarea
             id="thesis-proposal-body"
+            readOnly={pending}
             value={proposalBody}
             maxLength={2000}
             rows={3}

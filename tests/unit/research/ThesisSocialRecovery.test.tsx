@@ -1,0 +1,99 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
+import { ThesisSocialPanel } from '@/components/research/ThesisSocialPanel';
+import type { ThesisSocialOverview, ThesisSocialState } from '@/lib/actions/thesis-social.actions';
+
+const api = vi.hoisted(() => ({
+  createThesisCollection: vi.fn(),
+  addThesisToCollection: vi.fn(),
+  subscribeThesisUpdates: vi.fn(),
+  markThesisNotificationsRead: vi.fn(),
+  deleteThesisCollection: vi.fn(),
+}));
+vi.mock('@/lib/actions/thesis-social.actions', () => api);
+vi.mock('@/lib/i18n/client', () => ({
+  useT: () => (key: string) => key,
+  useFormat: () => ({ formatUserDateTime: String }),
+}));
+
+const state: ThesisSocialState = {
+  ticker: 'NVDA', thesis_version_id: 1, version: 3, subscribed: false, collections: [],
+  fork: null, proposals: [], history: [],
+};
+const overview: ThesisSocialOverview = {
+  unread: 1, subscriptions: [], notifications: [], public_collections: [],
+  collections: [{
+    id: 8, name: 'Favoritas', description: '', visibility: 'private', mine: true,
+    author: null, items: [], created_at: '2026-03-01',
+  }],
+};
+
+beforeEach(() => { vi.resetAllMocks(); });
+
+it.each(['subscriptions', 'public_collections', 'notifications', 'collections'])(
+  'falta %s: ofrece el estado no disponible y se recupera con datos completos',
+  (key) => {
+    const { rerender } = render(<ThesisSocialInbox overview={{ ...overview, [key]: undefined }} />);
+    expect(screen.getByTestId('thesis-social-inbox-unavailable')).toBeVisible();
+    rerender(<ThesisSocialInbox overview={overview} />);
+    expect(screen.getByText('Favoritas')).toBeVisible();
+  },
+);
+
+it('una colección incompleta no tumba la página', () => {
+  const incomplete = { ...overview.collections[0], items: null } as unknown as ThesisSocialOverview['collections'][number];
+  render(<ThesisSocialInbox overview={{ ...overview, public_collections: [incomplete] }} />);
+  expect(screen.getByTestId('thesis-social-inbox-unavailable')).toBeVisible();
+});
+
+it('si falla el marcado no borra el contador ni bloquea otras acciones', async () => {
+  api.markThesisNotificationsRead.mockRejectedValueOnce(new Error('detalle privado'));
+  render(<ThesisSocialInbox overview={overview} />);
+  const button = screen.getByTestId('thesis-notifications-mark-read');
+  fireEvent.click(button);
+  expect(await screen.findByRole('alert')).toHaveTextContent('ui.rootError.unexpected');
+  expect(button).toBeEnabled();
+  expect(screen.getByTestId('thesis-collection-delete-8')).toBeEnabled();
+  expect(api.markThesisNotificationsRead).toHaveBeenCalledTimes(1);
+});
+
+it('si falla el borrado, la colección permanece y se puede reintentar', async () => {
+  api.deleteThesisCollection.mockRejectedValueOnce(new Error('offline'));
+  render(<ThesisSocialInbox overview={overview} />);
+  const button = screen.getByTestId('thesis-collection-delete-8');
+  fireEvent.click(button);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(button).toBeEnabled();
+  expect(screen.getByText('Favoritas')).toBeVisible();
+});
+
+it('si falla guardar tras crear, solo reintenta añadir la tesis a la colección existente', async () => {
+  api.createThesisCollection.mockResolvedValueOnce({ ok: true, data: overview.collections[0] });
+  api.addThesisToCollection.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ ok: true });
+  render(<ThesisSocialPanel ticker="NVDA" state={state} />);
+  const input = screen.getByLabelText('ui.thesisSocial.collectionName');
+  fireEvent.change(input, { target: { value: 'Favoritas' } });
+  fireEvent.click(screen.getByTestId('thesis-social-create-collection'));
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(input).toHaveValue('');
+  const collection = screen.getByTestId('thesis-social-collection-8');
+  expect(collection).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(collection);
+  await waitFor(() => expect(collection).toHaveAttribute('aria-pressed', 'true'));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(api.createThesisCollection).toHaveBeenCalledTimes(1);
+  expect(api.addThesisToCollection).toHaveBeenCalledTimes(2);
+  expect(api.addThesisToCollection).toHaveBeenLastCalledWith('NVDA', 8);
+});
+
+it('un rechazo no finge una suscripción ni impide repetirla', async () => {
+  api.subscribeThesisUpdates.mockRejectedValueOnce(new Error('offline'));
+  render(<ThesisSocialPanel ticker="NVDA" state={state} />);
+  const subscribe = screen.getByTestId('thesis-social-subscribe');
+  fireEvent.click(subscribe);
+  expect(await screen.findByRole('alert')).toBeVisible();
+  expect(subscribe).toHaveAttribute('aria-pressed', 'false');
+  expect(subscribe).toBeEnabled();
+});
