@@ -50,6 +50,12 @@ describe('registro de rutas conocidas (404 real, no 307 a sign-in)', () => {
         expect(requiresSession('/track-record')).toBe(true);
     });
 
+    it('el ejemplo público no exige sesión ni abre Research privado', () => {
+        expect(isKnownRoute('/ejemplo')).toBe(true);
+        expect(requiresSession('/ejemplo')).toBe(false);
+        expect(requiresSession('/research/MSFT')).toBe(true);
+    });
+
     it('barra final: la misma decisión que sin ella', () => {
         expect(requiresSession('/portfolio/')).toBe(true);
         expect(requiresSession('/no-existe/')).toBe(false);

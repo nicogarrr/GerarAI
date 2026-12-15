@@ -622,5 +622,60 @@
     "summary1": "Solo usamos cookies técnicas necesarias: sesión, idioma, modo de experiencia y estado del menú lateral.",
     "summary2": "No usamos cookies de publicidad ni de seguimiento entre sitios, y no vendemos datos de navegación.",
     "summary3": "Puedes borrarlas o bloquearlas en tu navegador; si bloqueas las técnicas, la sesión no se mantendrá."
+  },
+  "demoExample": {
+    "metaTitle": "Ejemplo de ficha de investigación: Microsoft (MSFT)",
+    "metaDescription": "Ficha de ejemplo con datos públicos de la SEC: cada cifra con su fuente y su fecha, y lo que no se puede mostrar sin cuenta declarado como sin datos.",
+    "badge": "Ejemplo con datos públicos",
+    "tickerLine": "MSFT · Nasdaq · USD",
+    "officialTag": "OFICIAL",
+    "noDataTag": "SIN_DATOS",
+    "headerSource": "Fuente: SEC EDGAR · 10-K presentado el {date}",
+    "intro": "Así se ve una ficha de investigación en GerarAI. Este ejemplo usa solo datos públicos de la SEC: cada cifra enlaza a su documento original y declara su fecha.",
+    "figuresTitle": "Cifras publicadas: ejercicio cerrado el {end} y acciones en circulación",
+    "figures": {
+      "revenue": "Ingresos",
+      "operatingIncome": "Resultado operativo",
+      "netIncome": "Beneficio neto",
+      "operatingCashFlow": "Efectivo neto de actividades operativas",
+      "capex": "Pagos para adquirir inmovilizado (capex)",
+      "assets": "Activos totales"
+    },
+    "periodDuration": "Ejercicio {start} – {end}",
+    "periodInstant": "Saldo al {end}",
+    "filedLine": "{form} presentado el {date}",
+    "sourceLink": "Ver documento en la SEC",
+    "conceptLabel": "Concepto XBRL: {concept}",
+    "sharesTitle": "Acciones en circulación",
+    "sharesNote": "Según la portada del 10-Q presentado el {date} (dato al {asOf}).",
+    "unavailableTitle": "Lo que este ejemplo no muestra, y por qué",
+    "unavailable": {
+      "price": {
+        "title": "Cotización en tiempo real",
+        "body": "Esta muestra histórica contiene solo datos publicados en informes de la SEC. No incluye cotizaciones en tiempo real."
+      },
+      "valuation": {
+        "title": "Valoración DCF",
+        "body": "Esta muestra no incluye los supuestos ni una valoración DCF."
+      },
+      "thesis": {
+        "title": "Tesis de inversión",
+        "body": "Esta muestra no incluye una tesis de inversión."
+      }
+    },
+    "sourcesTitle": "Fuentes",
+    "sources10k": "Formulario 10-K (informe anual), presentado el {date}",
+    "sources10q": "Formulario 10-Q (informe trimestral), presentado el {date}",
+    "sourcesIndex": "Índice del informe anual en EDGAR",
+    "sourcesOpenSec": "Abrir en SEC EDGAR",
+    "disclaimer": "Ejemplo con fines ilustrativos. No es una recomendación de inversión.",
+    "ctaMethodology": "Ver metodología",
+    "backToLanding": "Volver a la portada",
+    "previewKicker": "Ejemplo navegable",
+    "previewTitle": "Explora Microsoft sin registrarte",
+    "previewBody": "Datos públicos de la SEC con fuente y fecha en cada cifra, y lo que falta declarado como sin datos.",
+    "previewCta": "Explorar la ficha de ejemplo",
+    "previewFiled": "10-K SEC · presentado el {date}",
+    "previewNoData": "Esta muestra no incluye cotización en vivo."
   }
 }

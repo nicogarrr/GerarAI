@@ -622,5 +622,60 @@
     "summary1": "We only use necessary technical cookies: session, language, experience mode and sidebar state.",
     "summary2": "We use no advertising or cross-site tracking cookies, and we do not sell browsing data.",
     "summary3": "You can delete or block them in your browser; if you block the technical ones, the session will not persist."
+  },
+  "demoExample": {
+    "metaTitle": "Research page example: Microsoft (MSFT)",
+    "metaDescription": "Sample research page built from public SEC data: every figure with its source and date, and anything that needs an account honestly marked as no data.",
+    "badge": "Example with public data",
+    "tickerLine": "MSFT · Nasdaq · USD",
+    "officialTag": "OFFICIAL",
+    "noDataTag": "NO_DATA",
+    "headerSource": "Source: SEC EDGAR · 10-K filed {date}",
+    "intro": "This is what a research page looks like in GerarAI. This example uses only public SEC data: every figure links to its original document and states its date.",
+    "figuresTitle": "Published figures: fiscal year ended {end} and shares outstanding",
+    "figures": {
+      "revenue": "Revenue",
+      "operatingIncome": "Operating income",
+      "netIncome": "Net income",
+      "operatingCashFlow": "Net cash from operating activities",
+      "capex": "Payments to acquire property, plant and equipment",
+      "assets": "Total assets"
+    },
+    "periodDuration": "Fiscal year {start} – {end}",
+    "periodInstant": "Balance as of {end}",
+    "filedLine": "{form} filed {date}",
+    "sourceLink": "View document at the SEC",
+    "conceptLabel": "XBRL concept: {concept}",
+    "sharesTitle": "Shares outstanding",
+    "sharesNote": "From the cover of the 10-Q filed {date} (as of {asOf}).",
+    "unavailableTitle": "What this example does not show, and why",
+    "unavailable": {
+      "price": {
+        "title": "Real-time quote",
+        "body": "This historical example contains only data published in SEC filings. It does not include real-time quotes."
+      },
+      "valuation": {
+        "title": "DCF valuation",
+        "body": "This example does not include model assumptions or a DCF valuation."
+      },
+      "thesis": {
+        "title": "Investment thesis",
+        "body": "This example does not include an investment thesis."
+      }
+    },
+    "sourcesTitle": "Sources",
+    "sources10k": "Form 10-K (annual report), filed {date}",
+    "sources10q": "Form 10-Q (quarterly report), filed {date}",
+    "sourcesIndex": "Annual report index on EDGAR",
+    "sourcesOpenSec": "Open in SEC EDGAR",
+    "disclaimer": "Example for illustration only. Not investment advice.",
+    "ctaMethodology": "Read the methodology",
+    "backToLanding": "Back to the homepage",
+    "previewKicker": "Navigable example",
+    "previewTitle": "Explore Microsoft without signing up",
+    "previewBody": "Public SEC data with source and date on every figure, and anything missing honestly marked as no data.",
+    "previewCta": "Explore the example page",
+    "previewFiled": "SEC 10-K · filed {date}",
+    "previewNoData": "This example does not include live quotes."
   }
 }
