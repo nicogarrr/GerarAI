@@ -14,6 +14,8 @@
             "materia": "Benchmark futures in dollars (European TTF gas, in euros; agriculturals and livestock, in US cents). They arrive about 10 minutes delayed.",
             "divisa": "Exchange rate between currencies, with no appreciable delay."
         },
+        "fxPlain": "In plain terms: EUR/USD 1.1734 USD means 1 euro is worth 1.1734 dollars. The date and time next to each price say how old the figure is.",
+        "fxNext": "Next step: tap a tab to change group; you do not need to do anything else to check the price.",
         "premarket": "pre-market",
         "postmarket": "after-hours",
         "noQuote": "No quote",
