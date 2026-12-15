@@ -257,9 +257,9 @@
       "intro": "Each company is valued with the engine that matches its type and tags. When a required input is missing, the engine returns \"insufficient data\" and does not publish an estimated figure.",
       "dcf": {
         "title": "Standard DCF (default)",
-        "textPre": "5-year FCFF DCF on revenue and FCF margin from the latest coherent snapshot: if the margin is missing it is derived as FCF/revenue (bounded to 1%-50%) and growth comes from the facts or a default (bounded to -15%/+45%). The",
+        "textPre": "5-year FCFF DCF on revenue and FCF margin from the latest coherent snapshot: if the margin is missing it is derived as FCF/revenue (bounded to 1%-50%) and growth comes from the facts or a default (bounded to -15%/+45%; any excess over 25% fades linearly within the 5 years, because faster growth demands reinvestment and cannot stay flat alongside a high FCF margin). The",
         "textWacc": "WACC",
-        "textMid": "comes from a market-cap band in US dollars (8.5% from $200bn; 9.5% from $50bn; 10.5% from $10bn; 11.5% below; without a price or an FX rate, the calculated WACC with its reason) and terminal growth uses a default value labelled as such; the snapshot's net debt is subtracted from equity (net cash adds). Bear/base/bull scenarios, a 3x3 growth x WACC sensitivity and a",
+        "textMid": "comes from a market-cap band in US dollars (8.5% from $200bn; 9.5% from $50bn; 10.5% from $10bn; 11.5% below; within ±10% of market cap around each cut it interpolates in logs between bands, so 0.1% more market cap cannot move the WACC by 100bp; without a price or an FX rate, the calculated WACC with its reason) and terminal growth uses a default value labelled as such; the snapshot's net debt is subtracted from equity (net cash adds). Bear/base/bull scenarios, a 3x3 growth x WACC sensitivity and a",
         "textReverseDcf": "reverse DCF",
         "textPost": "are included."
       },
@@ -404,8 +404,8 @@
       "intro": "Illustrative example with a fictitious company and round numbers, to follow the arithmetic end to end. It is not a real company or a recommendation.",
       "step1": "Initial free cash flow (FCF): 100. It grows 10% a year for 5 years: 110, 121, 133, 146 and 161.",
       "step2": "Discounting at a 10% WACC, each year is worth 100 today: the present value of the 5 years adds up to 500.",
-      "step3": "Terminal value: year-6 FCF (177) with 2.5% perpetual growth and 10% WACC → 177 / (0.10 − 0.025) = 2,362; discounted to today, 1,467.",
-      "step4": "Enterprise value: 500 + 1,467 = 1,967. Minus net debt of 200 → 1,767 for shareholders; over 100 shares, 17.67 per share.",
+      "step3": "Terminal value: year-5 FCF (161) already grows at the 2.5% perpetual rate —not the explicit 10%—: year-6 FCF = 161 × 1.025 = 165; with a 10% WACC → 165 / (0.10 − 0.025) = 2,201; discounted to today, 1,367.",
+      "step4": "Enterprise value: 500 + 1,367 = 1,867. Minus net debt of 200 → 1,667 for shareholders; over 100 shares, 16.67 per share.",
       "note": "In the app, every assumption (growth, FCF margin, WACC, net debt, shares) comes from the company evidence or is declared as your assumption, and the Bear / Base / Bull scenarios move those assumptions in plain sight."
     },
     "annex": {
