@@ -1,5 +1,5 @@
 import { getFormat, getT } from '@/lib/i18n/server';
-import type { AuditCheck, StrategyAudit } from '@/lib/research/strategy-audit';
+import { strategyVerdictKey, type AuditCheck, type StrategyAudit } from '@/lib/research/strategy-audit';
 
 const ORDER = { falla: 0, nd: 1, pasa: 2 } as const;
 
@@ -21,7 +21,7 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
         <article className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-audit-card">
             <h2 className="text-lg font-semibold wrap-anywhere">{audit.key}</h2>
             <p className="mt-1 text-base font-medium text-zinc-200">
-                {t('propicks.audit.verdict', { verdict: audit.verdict })} · {t('propicks.audit.asOf', { date: audit.asOf ?? nd })}
+                {t('propicks.audit.verdict', { verdict: t(strategyVerdictKey(audit.verdict)) })} · {t('propicks.audit.asOf', { date: audit.asOf ? f.formatMarketDate(audit.asOf) : nd })}
             </p>
             <section className="mt-4 text-sm leading-6" data-testid="audit-prereg">
                 <h3 className="font-medium">{t('propicks.audit.prereg')}</h3>
@@ -41,20 +41,20 @@ export async function StrategyAuditCard({ audit }: { audit: StrategyAudit }) {
             <section className="mt-4 text-sm leading-6">
                 <h3 className="font-medium">{t('propicks.audit.exploration')}</h3>
                 <ul className="mt-1 space-y-1">
-                    <li>{t('propicks.audit.variants', { n: audit.variants === null ? nd : String(audit.variants) })}</li>
+                    <li>{t('propicks.audit.variants', { n: audit.variants === null ? nd : f.formatNumber(audit.variants) })}</li>
                     <li>{t('propicks.audit.sharpe', { v: num(audit.metrics.sharpe) })}</li>
                     <li>{t('propicks.audit.annualReturn', { v: pct(audit.metrics.annualReturn) })}</li>
                     <li>{t('propicks.audit.dsr', { v: num(audit.dsr) })}</li>
                     <li>{t('propicks.audit.maxDd', { v: pct(audit.drawdown?.max ?? audit.metrics.maxDrawdown) })}</li>
                     <li>{t('propicks.audit.consistency', { v: pct(audit.metrics.positiveMonths), worst: pct(audit.metrics.worstMonth) })}</li>
                     {audit.drawdown ? (
-                        <li>{t('propicks.audit.ddDuration', { v: audit.drawdown.maxDuration === null ? nd : String(audit.drawdown.maxDuration) })}</li>
+                        <li>{t('propicks.audit.ddDuration', { v: audit.drawdown.maxDuration === null ? nd : f.formatNumber(audit.drawdown.maxDuration) })}</li>
                     ) : null}
                     {audit.market ? (
                         <li>{t('propicks.audit.market', { name: audit.market.name, v: num(audit.market.sharpe) })}</li>
                     ) : null}
                     {audit.segmentStability && audit.segmentStability.segments > 0 ? (
-                        <li>{t('propicks.audit.segmentStability', { pct: pct(audit.segmentStability.positiveFraction), segments: audit.segmentStability.segments, worst: num(audit.segmentStability.worstSharpe) })}</li>
+                        <li>{t('propicks.audit.segmentStability', { pct: pct(audit.segmentStability.positiveFraction), segments: f.formatNumber(audit.segmentStability.segments), worst: num(audit.segmentStability.worstSharpe) })}</li>
                     ) : null}
                     {audit.delay ? (
                         <li>{t('propicks.audit.delay', { base: num(audit.delay.baseSharpe), delayed: num(audit.delay.delaySharpe) })}</li>
