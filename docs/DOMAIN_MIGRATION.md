@@ -1,8 +1,15 @@
 # Migracion a dominio propio (gerarai.es) — runbook y rollback
 
-Estado: **preparado, no ejecutado**. Nada registrado ni pagado desde el
-repo; el registro lo hace el titular (ver lista al final). Sin las
-variables nuevas, produccion sigue identica en `gerarai.duckdns.org`.
+Estado: **ejecutado el 2026-12-15** (pasos 1-3): `gerarai.es`
+registrado por el titular en IONOS (DNS en IONOS: apex A a la VM,
+`www` CNAME al legacy), Caddy sirve `gerarai.es`, `www.gerarai.es` y
+`gerarai.duckdns.org` con TLS Let's Encrypt, y el canonico
+(`NEXT_PUBLIC_SITE_URL`/`BETTER_AUTH_URL`) es `https://gerarai.es`.
+Convivencia (paso 4) en curso: el legacy sigue sirviendo la app y
+Better Auth acepta login desde los tres hosts (`trustedOrigins` desde
+`SITE_TRUSTED_HOSTS`); las sesiones DuckDNS no viajan al `.es`
+(re-login con la misma contrasena). Pendiente: redireccion legacy
+(paso 5, tras la convivencia), correo en el dominio y Search Console.
 El frontend sigue en la VM Oracle detras de Caddy.
 
 Dominios previstos: `gerarai.es` principal (DonDominio, 6,95 EUR/ano
