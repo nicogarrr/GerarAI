@@ -60,6 +60,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from urllib.parse import parse_qsl, urlencode, urlparse
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -221,6 +222,7 @@ def _tokens(text: str | None) -> list[str]:
     return re.findall(r"[a-z0-9]+", plain)
 
 
+@lru_cache(maxsize=8192)
 def normalize_headline(text: str | None) -> str:
     """Titular comparable: sin tildes, sin prefijo de ticker ni medio final."""
     value = (text or "").strip()
@@ -247,6 +249,7 @@ def _safe_url(value: str | None) -> str | None:
     return None
 
 
+@lru_cache(maxsize=8192)
 def _canonical_url(value: str | None) -> str | None:
     url = _safe_url(value)
     if not url:
@@ -350,7 +353,7 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
-    if row.promotional or _generic_news(row):
+    if _RANK[severity] < _RANK["medium"] and (row.promotional or _generic_news(row)):
         # Clickbait, genérica de mercado o lifestyle: visible, pero
         # nunca encabeza la bandeja ni alimenta el badge como crítica/alta.
         severity = _cap(severity, "medium")
@@ -368,17 +371,21 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
             # Accionable = última quincena; después es seguimiento.
             severity = _cap(severity, "medium")
     verifiable, declared = _evidence(row)
-    if severity == "critical" and (not _headline_ok(row) or not verifiable):
-        # Sin titular/fuente verificable no es crítica accionable:
-        # high solo si hay fuente declarada Y titular concreto.
-        severity = "high" if (declared and _headline_ok(row)) else "medium"
+    headline_ok = None
+    if severity == "critical":
+        headline_ok = _headline_ok(row)
+        if not headline_ok or not verifiable:
+            # Sin titular/fuente verificable no es crítica accionable:
+            # high solo si hay fuente declarada Y titular concreto.
+            severity = "high" if (declared and headline_ok) else "medium"
     # La regla explícita del usuario conserva su alta solo fuera de
     # noticias (precio/cartera: la condición disparada es la evidencia).
     # Una noticia de regla sin titular/fuente se degrada igual que la
     # automática: la campana contaba esa alta y la bandeja la pintaba
     # media (displaySeverity), y los contadores no cuadraban.
     if severity == "high" and (not row.user_rule or "news" in alert_type) and (
-        not _headline_ok(row) or not declared
+        not (headline_ok if headline_ok is not None else _headline_ok(row))
+        or not declared
     ):
         severity = "medium"
     if row.status == "acknowledged":
