@@ -214,6 +214,40 @@ describe('RadarDcaView', () => {
         expect(screen.getByText(/no hay barrido DCA vigente/)).toBeInTheDocument();
     });
 
+    it('vacío sin ninguna válida: conteos por causa y sin botón de quitar filtros', async () => {
+        // ok=0: quitar filtros no revela nada; se explica por inválidas,
+        // antiguas y precio ajustado no plausible, no se culpa al filtro.
+        mockGet.mockResolvedValue({
+            ...RESULT, total: 0, items: [], counts_by_level: {},
+            coverage: { universe: 100, evaluated: 90, ok: 0, invalid: 40, stale: 13, implausible: 37 },
+            excluded: { quality: 0, implausible: 37 },
+        });
+        render(<RadarDcaView />);
+        const empty = await screen.findByTestId('radar-dca-empty');
+        expect(empty).toHaveTextContent(/40 son inválidas, 13 tienen el cierre o el barrido antiguo y 37 quedaron fuera/);
+        expect(screen.queryByRole('button', { name: 'Quitar filtros' })).not.toBeInTheDocument();
+    });
+
+    it('con calidad apagada no cuenta un «0 por calidad» que no se aplicó', async () => {
+        mockGet.mockResolvedValue({ ...RESULT, excluded: { quality: null, implausible: 37 } });
+        render(<RadarDcaView />);
+        const line = await screen.findByTestId('radar-dca-excluded');
+        expect(line).toHaveTextContent(/37 por caída del 95 % o más/);
+        expect(line).not.toHaveTextContent(/0 por calidad/);
+    });
+
+    it('no pinta caída del 99 % ni precio 0,00 y declara la señal sin fecha', async () => {
+        mockGet.mockResolvedValue({
+            ...RESULT, total: 1,
+            items: [{ ...RESULT.items[0], drawdown: 0.999, sma_gap: 0.99, close: 0, signal_date: null, price_date: null }],
+        });
+        render(<RadarDcaView />);
+        const card = (await screen.findByText('T04')).closest('li')!;
+        expect(card).not.toHaveTextContent(/99 %|100 %|0,00/);
+        expect(card).toHaveTextContent(/Sin precio válido/);
+        expect(card).toHaveTextContent(/sin fecha de señal/);
+    });
+
     it('vacío con filtro: ofrece quitar filtros y vuelve a consultar sin ellos', async () => {
         mockGet.mockResolvedValue({ ...RESULT, total: 0, items: [] });
         render(<RadarDcaView />);
