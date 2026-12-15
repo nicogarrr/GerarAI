@@ -109,7 +109,7 @@ export interface Recommendation {
   confidence_cap_reason?:
     | 'stale_fair_value' | 'not_publishable' | 'fair_value_not_plausible'
     | 'model_discrepancy' | 'wide_scenario_range' | 'model_warnings'
-    | 'estimated_inputs' | null;
+    | 'estimated_inputs' | 'extreme_upside' | null;
   /** Calidad de la señal 0-100 (valoración/analistas/noticias/insider/
    *  institucional/DCA), separada de la completitud de datos. */
   quality_score?: number | null;
@@ -161,6 +161,14 @@ export interface RecommendationsBatchResponse {
   /** Fecha del lote cacheado en el motor; stale = copia fechada en refresco. */
   as_of?: string;
   stale?: boolean;
+  /** Frío: el motor calcula en fondo y esta respuesta no esperó al lote. */
+  pending?: boolean;
+  /** items es un avance útil pero incompleto del lote en curso. */
+  partial?: boolean;
+  computed?: number;
+  total?: number;
+  /** Sin copia que servir y sin cálculo en marcha: no es «sin datos». */
+  unavailable?: boolean;
 }
 
 /** Nota 0-100 declarada y sana, o null: un 9999 cacheado no se pinta. */
@@ -409,9 +417,18 @@ export function saneRecommendationHorizonSummary(
 export const VALUATION_UPSIDE_BAND = { min: -0.8, max: 4 } as const;
 
 /**
+ * Potencial máximo publicable: por encima de +100 % (valor justo más del
+ * doble del precio) el porcentaje exacto no se publica, no puntúa
+ * valoración y no sostiene «estudiar», aunque la respuesta (antigua o
+ * cacheada) traiga el +165 % dentro con su aviso de «orientativo».
+ * Espejo de EXTREME_UPSIDE_MAX en el motor.
+ */
+export const EXTREME_UPSIDE_MAX = 1;
+
+/**
  * Curva de cordura upside -> puntos máximos de valoración, la misma del
- * motor: el máximo (35) exige ~+100 % y un potencial extremo puntúa menos
- * (+166 % -> 32, +187 % -> 31, +400 % -> 25), porque a esa distancia lo
+ * motor: el máximo (35) exige ~+100 % y por encima de ahí no hay puntos
+ * ni porcentaje publicado (EXTREME_UPSIDE_MAX), porque a esa distancia lo
  * probable es error del modelo. Sin esta cota, una respuesta antigua o
  * cacheada con 35/35 junto a +166/+187 % mandaba en el top.
  */
@@ -423,7 +440,7 @@ const VALUATION_POINT_ANCHORS: ReadonlyArray<readonly [number, number]> = [
 
 export function valuationPointsCap(upside: number | null | undefined): number {
   if (upside === null || upside === undefined || !Number.isFinite(upside)) return 0;
-  if (upside < VALUATION_UPSIDE_BAND.min || upside > VALUATION_UPSIDE_BAND.max) return 0;
+  if (upside < VALUATION_UPSIDE_BAND.min || upside > EXTREME_UPSIDE_MAX) return 0;
   for (let i = 1; i < VALUATION_POINT_ANCHORS.length; i += 1) {
     const [x1, y1] = VALUATION_POINT_ANCHORS[i];
     if (upside <= x1) {
@@ -477,7 +494,9 @@ export function valuationDecisionGrade(
     rec.upside_pct !== null &&
     Number.isFinite(rec.upside_pct) &&
     rec.upside_pct >= VALUATION_UPSIDE_BAND.min &&
-    rec.upside_pct <= VALUATION_UPSIDE_BAND.max
+    // Extremo (>+100 %): no publicable como potencial, aunque el valor
+    // justo venga marcado publicable/vigente/plausible.
+    rec.upside_pct <= EXTREME_UPSIDE_MAX
   );
 }
 
@@ -666,25 +685,25 @@ export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
   return holds ? 'estudiar' : 'vigilar';
 }
 
-/** Potencial por encima del +100 %: extremo. Aunque pase la puerta, se
- *  lee como orientativo (lo probable a esa distancia es error del modelo)
- *  y su puntuación ya va acotada por la curva de cordura; nunca se
- *  presenta como oportunidad sin esa etiqueta. */
+/** Potencial por encima del +100 %: extremo y no publicable. Lo probable
+ *  a esa distancia es error del modelo: la puerta lo cierra (sin % exacto,
+ *  sin puntos de valoración, sin «estudiar») y la fila lo explica. */
 export function isExtremeUpside(rec: Pick<RankingItem, 'upside_pct'>): boolean {
   return rec.upside_pct !== null && Number.isFinite(rec.upside_pct) && rec.upside_pct > 1;
 }
 
 export type StudyBlocker =
   | 'no_fair_value' | 'not_publishable' | 'stale' | 'not_plausible'
-  | 'model_discrepancy' | 'currency_mismatch' | 'upside_out_of_band'
+  | 'model_discrepancy' | 'currency_mismatch' | 'extreme_upside'
+  | 'upside_out_of_band'
   | 'upside_below_15' | 'score_below_threshold' | 'confidence_below_50'
   | 'incoherent';
 
 /** Bloqueos que el motor declara en `study_blockers` (recommendation_engine.py). */
 const BACKEND_STUDY_BLOCKERS = new Set<string>([
   'no_fair_value', 'not_publishable', 'stale', 'not_plausible',
-  'model_discrepancy', 'currency_mismatch', 'upside_below_15',
-  'score_below_threshold', 'confidence_below_50',
+  'model_discrepancy', 'currency_mismatch', 'extreme_upside',
+  'upside_below_15', 'score_below_threshold', 'confidence_below_50',
 ]);
 
 /**
@@ -709,6 +728,9 @@ export function studyBlocker(rec: RankingItem): StudyBlocker | null {
   if (rec.fair_value.plausible !== true) return 'not_plausible';
   if (rec.fair_value.model_discrepancy === true || rec.confidence_cap_reason === 'model_discrepancy') {
     return 'model_discrepancy';
+  }
+  if (isExtremeUpside(rec) || rec.confidence_cap_reason === 'extreme_upside') {
+    return 'extreme_upside';
   }
   if (!valuationDecisionGrade(rec)) {
     return rec.upside_pct !== null && Number.isFinite(rec.upside_pct) &&
