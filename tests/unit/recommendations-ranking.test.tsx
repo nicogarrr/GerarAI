@@ -208,18 +208,19 @@ describe('puerta única: desactualizado tampoco puntúa (coherencia con el marge
 });
 
 describe('cordura: potencial extremo y plausibilidad explícita', () => {
-  it('+166 % publicable no puntúa 35/35: curva de cordura 32/35 y fecha declarada', () => {
+  it('+166 % aunque venga publicable: no se publica el % ni puntúa valoración', () => {
     const extreme = rankingItem({
       ...freshFixture, ticker: 'EXTRE', score: 95, upside_pct: 1.66,
       fair_value: { ...freshFixture.fair_value!, as_of: '2026-12-10' },
     });
     render(<RecommendationsRanking items={[extreme]} origins={{}} />);
     const text = squash(screen.getByTestId('recommendation-EXTRE').textContent ?? '');
-    expect(text).toContain('+166,0 %');
-    expect(text).toContain('Valoración 32/35');
+    expect(text).not.toContain('+166');
     expect(text).not.toContain('35/35');
-    // Puntuación decisoria: desglose 88 con valoración acotada a 32.
-    expect(text).toContain('Puntuación 85/100');
+    expect(text).toContain('Valoración extrema, sin publicar');
+    expect(text).toContain('potencial extremo');
+    // Puntuación decisoria sin valoración: 53 del resto de bloques.
+    expect(text).toContain('Puntuación 53/100');
     expect(text).toContain('Valor justo a 2026-12-10');
     expect(text).toContain('precio sin fecha de sesión declarada');
   });
