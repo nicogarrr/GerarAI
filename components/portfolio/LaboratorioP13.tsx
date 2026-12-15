@@ -198,11 +198,11 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
                             <table className="w-full min-w-[34rem] text-sm">
                                 <thead>
                                     <tr className="text-left text-gray-400">
-                                        <th className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colEmpresa')}</th>
-                                        <th className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colValor')}</th>
-                                        <th className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colPeso')}</th>
-                                        <th className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colObjetivo')}</th>
-                                        <th className="py-1 font-medium">{t('portfolio.laboratorio.colDesviacion')}</th>
+                                        <th scope="col" className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colEmpresa')}</th>
+                                        <th scope="col" className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colValor')}</th>
+                                        <th scope="col" className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colPeso')}</th>
+                                        <th scope="col" className="py-1 pr-3 font-medium">{t('portfolio.laboratorio.colObjetivo')}</th>
+                                        <th scope="col" className="py-1 font-medium">{t('portfolio.laboratorio.colDesviacion')}</th>
                                     </tr>
                                 </thead>
                                 <tbody>
