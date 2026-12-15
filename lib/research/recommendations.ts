@@ -216,6 +216,34 @@ export function dedupeRankingItems(items: RankingItem[]): RankingItem[] {
 }
 
 /** Resumen de un horizonte vencido (GET /api/recommendations/history). */
+/**
+ * Bloques de datos canónicos del motor (DATA_BLOCKS): la cobertura cuenta
+ * solo estos, una vez. Un nombre inventado o repetido en una respuesta
+ * antigua/cacheada no infla «X de 10 bloques», y un total declarado menor
+ * que los presentes no recorta la cuenta a un «3 de 3» que miente.
+ */
+export const RECOMMENDATION_DATA_BLOCKS = [
+  'fair_value', 'price', 'thesis', 'analysts', 'screener',
+  'catalysts', 'news', 'insider_13f', 'dca', 'portfolio',
+] as const;
+
+export function coverageBlocks(
+  rec: Pick<RankingItem, 'confidence_blocks_present' | 'confidence_blocks_total'>,
+): { present: number; total: number } | null {
+  if (!Array.isArray(rec.confidence_blocks_present)) return null;
+  const canonical = new Set<string>(RECOMMENDATION_DATA_BLOCKS);
+  const present = new Set(
+    rec.confidence_blocks_present
+      .map((block) => (typeof block === 'string' ? block.trim().toLowerCase() : ''))
+      .filter((block) => canonical.has(block)),
+  ).size;
+  const declared = rec.confidence_blocks_total;
+  const total = Number.isInteger(declared) && (declared as number) > 0
+    ? Math.max(declared as number, present)
+    : Math.max(RECOMMENDATION_DATA_BLOCKS.length, present);
+  return { present, total };
+}
+
 export interface RecommendationHorizonSummary {
   samples: number;
   distinct_companies: number;
@@ -248,6 +276,63 @@ export interface RecommendationHistory {
   by_verdict: Record<string, Record<string, RecommendationHorizonSummary>>;
   by_score_bucket: Record<string, Record<string, RecommendationHorizonSummary>>;
   note: string;
+}
+
+/**
+ * Resumen histórico publicable: conteos que cuadran entre sí (empresas
+ * distintas y muestras con exceso dentro de las muestras), tasas e IC95
+ * dentro de 0-1 con la tasa dentro de su intervalo, y mediana de exceso /
+ * tasa de acierto presentes solo si hay muestras con exceso. Una fila que
+ * no cuadra no se pinta: «250 % (5/2)» no es un resultado, es una
+ * respuesta rota. `few_samples` debe coincidir con empresas distintas
+ * frente al mínimo declarado cuando este es válido.
+ */
+export function saneRecommendationHorizonSummary(
+  summary: RecommendationHorizonSummary | null | undefined,
+  minSamples?: number | null,
+): summary is RecommendationHorizonSummary {
+  if (!summary || typeof summary !== 'object') return false;
+  const count = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
+  if (!count(summary.samples) || summary.samples === 0) return false;
+  if (!count(summary.distinct_companies) || summary.distinct_companies > summary.samples) return false;
+  if (!count(summary.excess_samples) || summary.excess_samples > summary.samples) return false;
+  if (
+    !count(summary.excess_distinct_companies) ||
+    summary.excess_distinct_companies > summary.excess_samples ||
+    summary.excess_distinct_companies > summary.distinct_companies
+  ) return false;
+  const rateOk = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0 && v <= 1);
+  const ciOk = (ci: [number, number] | null, rate: number | null) =>
+    (ci === null) === (rate === null) &&
+    (ci === null ||
+    (Array.isArray(ci) && ci.length === 2 &&
+      ci.every((v) => Number.isFinite(v) && v >= 0 && v <= 1) &&
+      ci[0] <= ci[1] &&
+      (rate === null || (rate >= ci[0] - 0.0001 && rate <= ci[1] + 0.0001))));
+  if (!rateOk(summary.beat_benchmark_rate) || !ciOk(summary.beat_benchmark_rate_ci95, summary.beat_benchmark_rate)) return false;
+  if (!rateOk(summary.negative_rate) || !ciOk(summary.negative_rate_ci95, summary.negative_rate)) return false;
+  // Retorno realizado de una posición larga: la mediana no puede bajar
+  // de -100 %; por debajo es error de datos, no un resultado extremo.
+  if (
+    summary.median_realized_return !== null &&
+    (!Number.isFinite(summary.median_realized_return) || summary.median_realized_return < -1)
+  ) return false;
+  if (summary.excess_samples === 0) {
+    if (
+      summary.median_excess_return !== null ||
+      summary.beat_benchmark_rate !== null ||
+      summary.beat_benchmark_rate_ci95 !== null
+    ) return false;
+  } else if (
+    summary.median_excess_return === null ||
+    !Number.isFinite(summary.median_excess_return) ||
+    summary.beat_benchmark_rate === null ||
+    summary.beat_benchmark_rate_ci95 === null
+  ) return false;
+  if (Number.isInteger(minSamples) && (minSamples as number) > 0) {
+    if (summary.few_samples !== (summary.distinct_companies < (minSamples as number))) return false;
+  }
+  return true;
 }
 
 /**
@@ -347,6 +432,13 @@ export function decisionScore(rec: RankingItem): number | null {
  * como «vigilar» en conteos, embudo y fila. Investigación, no asesoramiento.
  */
 export function effectiveVerdict(rec: RankingItem): RecommendationVerdict {
+  // Un veredicto que esta versión no conoce (respuesta antigua o futura)
+  // se lee «sin base»: si no, el resumen sumaba menos que el ranking y la
+  // fila pintaba una insignia sin estilo ni etiqueta conocida.
+  if (
+    rec.verdict !== 'estudiar' && rec.verdict !== 'vigilar' &&
+    rec.verdict !== 'no_prioritaria' && rec.verdict !== 'sin_base'
+  ) return 'sin_base';
   if (rec.verdict !== 'estudiar') return rec.verdict;
   const holds =
     valuationDecisionGrade(rec) &&
