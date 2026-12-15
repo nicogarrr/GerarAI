@@ -45,7 +45,7 @@ import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
 import { getT, getFormat } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { macroSourceName } from '@/lib/calendar/macro-text';
+import { macroEventText, macroSourceName } from '@/lib/calendar/macro-text';
 import { dedupeEightKEntries, dedupeMacroEvents } from '@/lib/calendar/macro-events-dedupe';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 
@@ -147,12 +147,16 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     // fecha + título normalizado (dedupeMacroEvents): la misma publicación
     // servida por dos fuentes con otra clase, sin hora o con el título en
     // otra grafía ya no se pinta dos veces, y se queda la copia completa.
-    const macroEvents = dedupeMacroEvents(
-        (Array.isArray(macro.events) ? macro.events : [])
-            .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from),
-    ).sort((a, b) => `${a.date}|${a.time_et ?? ''}`.localeCompare(`${b.date}|${b.time_et ?? ''}`));
+    const macroRaw = (Array.isArray(macro.events) ? macro.events : [])
+        .filter((event) => !/^\d{4}-\d{2}-\d{2}$/.test(macro.from ?? '') || event.date >= macro.from);
+    const macroEvents = dedupeMacroEvents(macroRaw)
+        // Sin hora, al final de su día: antes '' ordenaba primero y un
+        // evento sin hora tapaba la publicación de las 08:30.
+        .sort((a, b) => `${a.date}|${a.time_et ?? '99:99'}`.localeCompare(`${b.date}|${b.time_et ?? '99:99'}`));
+    const macroGrouped = macroRaw.length - macroEvents.length;
     // El mismo 8-K servido dos veces (id o URL SEC repetidos) tampoco.
     const digestItems = dedupeEightKEntries(Array.isArray(digest.items) ? digest.items : []);
+    const digestGrouped = (Array.isArray(digest.items) ? digest.items.length : 0) - digestItems.length;
     const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0 || staleSources.length > 0;
     const excerptCoverage = eightKExcerptCoverage(digestItems);
 
@@ -200,11 +204,18 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         retryLabel={ti('common.actions.retry')}
                     />
                 ) : (
+                    <>
+                    <p className="mt-3 text-sm text-gray-400" role="status">
+                        {ti('calendar.macro.showingPage', { n: macroEvents.length })}
+                        {macroGrouped > 0 ? ` ${ti('calendar.macro.groupedDuplicates', { n: macroGrouped })}` : ''}
+                        {macroEvents[0] ? ` ${ti('calendar.macro.nextEvent', { date: f.formatMarketDate(macroEvents[0].date), title: macroEventText(macroEvents[0].title, f.locale) })}` : ''}
+                    </p>
                     <ul className="mt-4 divide-y divide-gray-800 rounded-xl border border-gray-800">
                         {macroEvents.map((event) => (
                             <MacroEventRow key={`${event.kind}-${event.date}-${event.time_et ?? ''}-${event.title}`} event={event} dateLabel={f.formatMarketDate(event.date)} ti={ti} locale={f.locale} />
                         ))}
                     </ul>
+                    </>
                 )}
                 <Pager page={macro.page} size={macro.page_size} total={macro.total} param="macro" other={k8Page} ti={ti} />
             </section>
@@ -228,6 +239,11 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                         retryLabel={ti('common.actions.retry')}
                     />
                 ) : (
+                    <>
+                    <p className="mt-3 text-sm text-gray-400" role="status">
+                        {ti('calendar.macro.showingPage', { n: digestItems.length })}
+                        {digestGrouped > 0 ? ` ${ti('calendar.macro.groupedDuplicates', { n: digestGrouped })}` : ''}
+                    </p>
                     <ul className="mt-3 flex flex-col gap-3">
                         {digestItems.map((entry) => (
                             <li key={entry.document_id} className="rounded-xl border border-gray-800 p-3">
@@ -261,6 +277,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             </li>
                         ))}
                     </ul>
+                    </>
                 )}
                 <Pager page={digest.page} size={digest.page_size} total={digest.total} param="k8" other={macroPage} ti={ti} />
             </section>

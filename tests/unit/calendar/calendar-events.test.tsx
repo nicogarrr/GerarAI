@@ -49,12 +49,25 @@ describe('CalendarEvents', () => {
         }));
         const headings = await screen.findAllByRole('heading', { level: 2 });
         expect(headings).toHaveLength(2);
-        // El orden de grupos es el de llegada de los eventos (12 antes que 10).
-        expect(headings[0].textContent).toContain('12');
-        expect(headings[1].textContent).toContain('10');
+        // Orden cronológico ascendente aunque lleguen al revés (10 antes que 12).
+        expect(headings[0].textContent).toContain('10');
+        expect(headings[1].textContent).toContain('12');
         expect(screen.getAllByTestId('logo')).toHaveLength(3);
         expect(screen.getAllByText('MSFT').length).toBeGreaterThan(0);
         expect(screen.getByText('0,83 por acción')).toBeInTheDocument();
+    });
+
+    it('duplicado del mismo hecho: una fila, resumen y ticker enlazado táctil', async () => {
+        await show(calendar({
+            count: 2,
+            events: [event({}), event({ origin: 'watchlist', detail: null })],
+        }));
+        expect(screen.getAllByTestId('logo')).toHaveLength(1);
+        expect(screen.getByText(/Qué viene:/)).toBeInTheDocument();
+        expect(screen.getByText(/Nada requiere acción inmediata/)).toBeInTheDocument();
+        const link = screen.getByRole('link', { name: 'AAPL' });
+        expect(link).toHaveAttribute('href', '/research/AAPL');
+        expect(link.className).toContain('min-h-11');
     });
 
     it('etiqueta el tipo en español y marca el origen watchlist', async () => {

@@ -64,5 +64,10 @@
     "breakdown": "{visible} visible · {foreign} hidden by filter · {historical} historical hidden · {total} in total",
     "showHistorical": "Show historical, already reflected",
     "emptyHistorical": "No actionable events. There are {n} historical ones already reflected: check “Show historical, already reflected” to see them."
+  },
+  "summary": {
+    "pending": "Needs action: {n} pending application.",
+    "pendingOne": "Needs action: 1 pending application.",
+    "none": "Nothing pending application."
   }
 }

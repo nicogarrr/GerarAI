@@ -21,19 +21,22 @@ export function isHistoricalCorporateAction(record: CorporateActionLike): boolea
 }
 
 function eventKey(record: CorporateActionLike): string | null {
-    const ticker = String(record.ticker ?? '').trim().toUpperCase();
+    // BN y BN.TO (o SAN y SAN.MC) son la misma empresa en dos bolsas: el
+    // mismo split servido por ambas no son dos eventos.
+    const ticker = String(record.ticker ?? '').trim().toUpperCase().split('.')[0];
     const type = String(record.action_type ?? '');
-    const date = String(record.effective_date ?? '');
+    // La fecha puede venir como día o como instante: identidad por día.
+    const date = String(record.effective_date ?? '').slice(0, 10);
     if (!ticker || !type || !date) return null;
     // El mismo evento económico: mismo ticker, tipo y fecha de efecto y
     // mismo ratio (splits) o mismo importe/divisa (dividendos). Sin
     // ratio ni importe no se puede afirmar que sean el mismo evento
     // (p. ej. dos spin-offs el mismo día): se conservan ambos.
     if (typeof record.ratio === 'number' && Number.isFinite(record.ratio)) {
-        return `${ticker}|${type}|${date}|ratio:${record.ratio}`;
+        return `${ticker}|${type}|${date}|ratio:${record.ratio.toFixed(6)}`;
     }
     if (typeof record.amount_per_share === 'number' && Number.isFinite(record.amount_per_share)) {
-        return `${ticker}|${type}|${date}|amount:${record.amount_per_share}|${String(record.currency ?? '')}`;
+        return `${ticker}|${type}|${date}|amount:${record.amount_per_share.toFixed(6)}|${String(record.currency ?? '').trim().toUpperCase()}`;
     }
     return null;
 }
@@ -68,4 +71,33 @@ export function dedupeCorporateActions<T extends CorporateActionLike>(records: r
         }
     }
     return out;
+}
+
+/**
+ * Orden de lectura: primero lo que viene (fecha ascendente desde hoy),
+ * después lo pasado (descendente). Antes todo iba descendente y un
+ * evento futuro lejano tapaba el de mañana.
+ */
+export function sortCorporateActions<T extends CorporateActionLike>(
+    records: readonly T[],
+    today: string,
+): T[] {
+    const day = (row: T) => String(row.effective_date ?? '').slice(0, 10);
+    return [...records].sort((a, b) => {
+        const da = day(a); const db = day(b);
+        const aFuture = da >= today; const bFuture = db >= today;
+        if (aFuture !== bFuture) return aFuture ? -1 : 1;
+        return aFuture ? da.localeCompare(db) : db.localeCompare(da);
+    });
+}
+
+/** Pendientes de aplicar de verdad: en cartera, no histórico, no dividendo. */
+export function countPendingCorporateActions(records: readonly CorporateActionLike[]): number {
+    return records.filter((record) =>
+        record.action_type !== 'dividend'
+        && record.applied !== true
+        && !isHistoricalCorporateAction(record)
+        && (typeof record.in_portfolio === 'boolean'
+            ? record.in_portfolio
+            : record.no_position !== true)).length;
 }

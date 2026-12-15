@@ -64,5 +64,10 @@
     "breakdown": "{visible} visibles · {foreign} ocultos por filtro · {historical} históricos ocultos · {total} en total",
     "showHistorical": "Mostrar histórico ya reflejado",
     "emptyHistorical": "Sin eventos accionables. Hay {n} históricos ya reflejados: marca «Mostrar histórico ya reflejado» para verlos."
+  },
+  "summary": {
+    "pending": "Qué requiere acción: {n} pendientes de aplicar.",
+    "pendingOne": "Qué requiere acción: 1 pendiente de aplicar.",
+    "none": "Nada pendiente de aplicar."
   }
 }

@@ -11,6 +11,7 @@ import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { catalystActionTitle, catalystDetailParts } from '@/lib/calendar/catalyst-text';
 import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { getT, getFormat } from '@/lib/i18n/server';
+import { dedupeSortCatalystEvents, summarizeCatalystEvents } from '@/lib/calendar/catalyst-events';
 
 // Extraido de app/(root)/calendar/page.tsx (31-oct-2026): Next solo admite
 // exports de page en page.tsx y el build de produccion rechazaba
@@ -69,7 +70,11 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
         );
     }
 
-    const groups = groupByDate(Array.isArray(calendar.events) ? calendar.events : []);
+    // Mismo universo que se pinta: sin duplicados y en orden cronológico
+    // (antes, orden de llegada: el día 12 salía antes que el 10).
+    const events = dedupeSortCatalystEvents(Array.isArray(calendar.events) ? calendar.events : []);
+    const groups = groupByDate(events);
+    const summary = summarizeCatalystEvents(events, calendar.desde);
     const degraded = calendar.status !== 'ok';
     const sources = calendar.incomplete_sources ?? [];
     const affected = [
@@ -117,6 +122,26 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                 </div>
             ) : null}
 
+            {groups.length > 0 ? (
+                <p className="rounded-lg border border-gray-800 bg-surface-1 px-3 py-2 text-sm text-gray-300" role="status">
+                    {ti('calendar.catalysts.summary', {
+                        next7: summary.next7,
+                        portfolio: summary.fromPortfolio,
+                        watchlist: summary.fromWatchlist,
+                    })}{' '}
+                    {summary.needsReview > 0
+                        ? ti(summary.needsReview === 1 ? 'calendar.catalysts.summaryReviewOne' : 'calendar.catalysts.summaryReview', { n: summary.needsReview })
+                        : ti('calendar.catalysts.summaryNoAction')}
+                    {summary.next ? (
+                        <> {ti('calendar.catalysts.summaryNext', {
+                            ticker: summary.next.ticker,
+                            type: TYPE_LABEL[summary.next.type] ?? summary.next.title,
+                            date: f.formatMarketDate(summary.next.date, { day: 'numeric', month: 'short' }),
+                        })}</>
+                    ) : null}
+                </p>
+            ) : null}
+
             {noFollow ? (
                 <div className="rounded-lg border border-gray-800 p-4 text-sm text-gray-400">
                     <p>{ti('calendar.catalysts.emptyNoFollow1')}</p>
@@ -151,6 +176,9 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                         <li key={day} className="rounded-lg border border-gray-800 bg-surface-1 p-3">
                             <h2 className="text-sm font-semibold text-gray-200 first-letter:uppercase">
                                 {f.formatMarketDate(day, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+                                <span className="ml-2 font-normal text-gray-500">
+                                    {events.length} {events.length === 1 ? ti('calendar.catalysts.countSingular') : ti('calendar.catalysts.countPlural')}
+                                </span>
                             </h2>
                             <ul className="mt-2 flex flex-col gap-2">
                                 {events.map((event, index) => {
@@ -163,7 +191,12 @@ export async function CalendarEvents({ calendarPromise }: { calendarPromise: Pro
                                     >
                                         <CompanyLogo ticker={event.ticker} name={event.ticker} className="size-9 shrink-0 rounded-lg" />
                                         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                                        <span className="font-mono font-semibold text-teal-300">{event.ticker}</span>
+                                        <Link
+                                            href={`/research/${encodeURIComponent(event.ticker)}`}
+                                            className="inline-flex min-h-11 min-w-11 items-center font-mono font-semibold text-teal-300 hover:underline"
+                                        >
+                                            {event.ticker}
+                                        </Link>
                                         <span className="text-gray-100">{eventTitle}</span>
                                         {detail.visible ? <span className="text-gray-400">{detail.visible}</span> : null}
                                         {detail.info ? (

@@ -53,7 +53,13 @@
     "typeDividendEx": "Ex-dividendo",
     "typeDividendPayment": "Pago de dividendo",
     "typeFilingDeadline": "Plazo 10-Q/10-K",
-    "typeCorporateAction": "Acción corporativa"
+    "typeCorporateAction": "Acción corporativa",
+    "countOf": "{shown} de {total} eventos",
+    "summary": "Qué viene: {next7} en los próximos 7 días · {portfolio} de tu cartera · {watchlist} de tu watchlist.",
+    "summaryReview": "{n} requieren revisar (acción corporativa o plazo).",
+    "summaryReviewOne": "1 requiere revisar (acción corporativa o plazo).",
+    "summaryNoAction": "Nada requiere acción inmediata.",
+    "summaryNext": "Próximo: {ticker}, {type}, {date}."
   },
   "earnings": {
     "offlineFeature": "Calendario de resultados",
@@ -401,6 +407,9 @@
     "auctionsInvestmentRate": "Tipo de inversión: {rate}",
     "auctionsDiscountMargin": "Margen de descuento máximo: {rate}",
     "auctionsRealYield": "Rendimiento real máximo: {rate}",
-    "auctionsHighYield": "Rendimiento máximo: {rate}"
+    "auctionsHighYield": "Rendimiento máximo: {rate}",
+    "showingPage": "Mostrando {n} en esta página.",
+    "groupedDuplicates": "{n} duplicados agrupados.",
+    "nextEvent": "Próximo: {title}, {date}."
   }
 }
