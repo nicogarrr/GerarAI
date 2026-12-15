@@ -61,7 +61,7 @@ function documentTypeLabel(value: string | null | undefined, t: TranslateFn): st
 function statusTone(status: string) {
   if (status === 'approved' || status === 'ready') return 'border-teal-800 text-teal-300';
   if (status === 'rejected' || status === 'no_text' || status === 'not_searchable') return 'border-red-900 text-red-300';
-  if (status === 'partially_searchable' || status === 'index_unknown') return 'border-amber-800 text-amber-300';
+  if (status === 'partially_searchable' || status === 'index_unknown') return 'border-gray-700 text-gray-400';
   return 'border-gray-700 text-gray-400';
 }
 
