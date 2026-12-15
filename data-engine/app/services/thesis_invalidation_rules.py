@@ -27,11 +27,13 @@ Sin dato no dispara nunca: la observacion queda como ``missing``.
 from __future__ import annotations
 
 import math
+import threading
+import time
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import case, desc, func, or_, select
 from sqlalchemy.orm import Session, load_only
 
 from app.core.config import get_settings
@@ -514,8 +516,90 @@ def sync_thesis_rules(db: Session, company: Company, *, _thesis=_UNSET,
     return active
 
 
-def sync_all_thesis_rules(db: Session) -> None:
-    """Sincroniza empresas con tesis, reglas vivas, posiciones activas o watchlist."""
+# CPU worker-alerts (15-dic-2026, medido en prod): evaluate_alert_rules
+# corre por tenant cada 5 min (18 tenants) y cada pasada re-escaneaba la
+# sincronizacion completa (empresas con tesis/posicion/watchlist, 3
+# consultas ventana de tesis, reglas existentes e hidratacion ORM), aunque
+# ninguna entrada hubiera cambiado: 283-4.668 ms por pasada y tenant. La
+# sincronizacion solo depende de tesis, watchlist, posiciones y reglas de
+# tesis existentes, asi que una huella de agregados (count/max id/max
+# updated_at, sin hidratar filas) decide si hay algo que re-sincronizar.
+# Respaldo: re-sincronizacion completa al menos cada hora, por si una
+# escritura fuera del ORM (SQL directo) no moviera updated_at.
+_SYNC_CACHE: dict[tuple[str, int], tuple[Any, float, Any]] = {}
+_SYNC_CACHE_LOCK = threading.Lock()
+_SYNC_CACHE_TTL_SECONDS = 3600.0
+
+
+def _sync_fingerprint(db: Session) -> tuple:
+    def _agg(model, *where, all_tenants: bool = False) -> tuple:
+        statement = select(
+            func.count(), func.max(model.id), func.max(model.updated_at)
+        ).where(*where)
+        if all_tenants:
+            statement = statement.execution_options(include_all_tenants=True)
+        row = db.execute(statement).one()
+        return (row[0], row[1], str(row[2]))
+
+    # Reglas de tesis: count + activas (sin updated_at: la propia evaluacion
+    # escribe last_evaluated_at cada pasada y moveria la huella siempre).
+    rules = db.execute(
+        select(
+            func.count(),
+            func.coalesce(
+                func.sum(case((AlertRule.active.is_(True), 1), else_=0)), 0
+            ),
+        ).where(AlertRule.rule_type == RULE_TYPE)
+    ).one()
+    shared = (
+        _agg(ThesisVersion, ThesisVersion.status == "published", all_tenants=True)
+        if db.info.get("tenant_id") is not None
+        else None
+    )
+    return (
+        _agg(ThesisVersion),
+        shared,
+        _agg(WatchItem),
+        _agg(Position),
+        (rules[0], int(rules[1])),
+    )
+
+
+def sync_all_thesis_rules(db: Session, *, incremental: bool = False) -> bool:
+    """Sincroniza empresas con tesis, reglas vivas, posiciones activas o watchlist.
+
+    Con ``incremental`` (la pasada periodica de alertas) se salta el
+    re-escaneo si la huella de entradas no cambio desde la ultima
+    sincronizacion de este tenant en este proceso. Devuelve si sincronizo.
+    """
+    cache_key = None
+    if incremental:
+        bind = db.get_bind()
+        cache_key = (repr(db.info.get("tenant_id")), id(bind))
+        fingerprint = _sync_fingerprint(db)
+        with _SYNC_CACHE_LOCK:
+            hit = _SYNC_CACHE.get(cache_key)
+        if (
+            hit is not None
+            and hit[0] == fingerprint
+            and time.monotonic() - hit[1] < _SYNC_CACHE_TTL_SECONDS
+        ):
+            return False
+    _sync_all_thesis_rules(db)
+    if cache_key is not None:
+        # Huella tras sincronizar: la sincronizacion crea/desactiva reglas y
+        # sin esto la siguiente pasada re-sincronizaria una vez de mas. La
+        # referencia al bind evita que su id se reutilice tras liberarse.
+        with _SYNC_CACHE_LOCK:
+            _SYNC_CACHE[cache_key] = (
+                _sync_fingerprint(db),
+                time.monotonic(),
+                db.get_bind(),
+            )
+    return True
+
+
+def _sync_all_thesis_rules(db: Session) -> None:
     company_ids = set(db.scalars(select(ThesisVersion.company_id).distinct()).all())
     company_ids |= set(
         db.scalars(
