@@ -229,10 +229,10 @@ def test_settings_require_username_and_export_includes_profile(api, sessions):
     assert data["community_profiles"][0]["portfolio_public"] is True
 
 
-def test_migration_0189_additive_and_non_destructive():
+def test_migration_0191_additive_and_non_destructive():
     path = (Path(__file__).resolve().parents[1] / "alembic" / "versions"
-            / "0189_perfil_inversor.py")
-    spec = importlib.util.spec_from_file_location("mig0189", path)
+            / "0191_perfil_inversor.py")
+    spec = importlib.util.spec_from_file_location("mig0191", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     eng = sa.create_engine("sqlite://", poolclass=StaticPool,
