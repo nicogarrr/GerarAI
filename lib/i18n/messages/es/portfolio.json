@@ -705,7 +705,9 @@
     "noFairValue": "Sin valor justo",
     "vsPrice": "vs precio",
     "signalsUnavailable": "Señales no disponibles",
-    "signalsUnavailableTitle": "No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo."
+    "signalsUnavailableTitle": "No se pudieron cargar el nivel DCA ni el valor justo. Recarga la página para reintentarlo.",
+    "plausibilityWarning": "Fuera de banda de cordura: {ratio}× el precio (banda {low}×–{high}×). Cifra orientativa, no señal.",
+    "plausibilityWarningGeneric": "Fuera de banda de cordura frente al precio. Cifra orientativa, no señal."
   },
   "scoresExtra": {
     "cumulativeReturn": "Retorno acumulado",
