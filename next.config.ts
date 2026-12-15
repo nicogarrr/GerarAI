@@ -11,6 +11,16 @@ function readPackageVersion(): string {
     }
 }
 
+function readBuildSha(): string {
+    // Preserve Vercel precedence when valid; an empty/malformed placeholder
+    // must not mask Oracle's pinned build or be truncated into a different SHA.
+    for (const source of [process.env.VERCEL_GIT_COMMIT_SHA, process.env.APP_BUILD_SHA]) {
+        const sha = source?.trim();
+        if (sha && /^[0-9a-f]{40}$/i.test(sha)) return sha;
+    }
+    return '';
+}
+
 const nextConfig: NextConfig = {
     distDir: process.env.NEXT_DIST_DIR ?? '.next',
     // pdfkit carga sus fuentes base 14 desde node_modules en runtime. Si el
@@ -81,7 +91,7 @@ const nextConfig: NextConfig = {
     // SHA del build para los informes de errores del navegador (el backend descarta
     // ChunkLoadError de builds viejos comparando con su APP_BUILD_SHA).
     env: {
-        NEXT_PUBLIC_BUILD_SHA: (process.env.VERCEL_GIT_COMMIT_SHA ?? process.env.APP_BUILD_SHA ?? '').slice(0, 40),
+        NEXT_PUBLIC_BUILD_SHA: readBuildSha(),
         // Fuente única para la versión visible de la aplicación.
         NEXT_PUBLIC_APP_VERSION: readPackageVersion(),
     },
