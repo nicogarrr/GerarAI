@@ -66,7 +66,7 @@
     "colFairValue": "Valor justo",
         "fairValueCoverage": "Valor justo publicado en {withFair} de {total} posiciones (símbolos únicos, sin caja)",
         "fairValueCoverageFailed": "Valor justo: no se pudo cargar la cobertura",
-        "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. Sin valor justo la posición no entra en la previsión por escenarios.",
+        "fairValueCoverageHelp": "Valor justo único por posición: tesis publicada o motor de valoración, etiquetado como inferido con su fecha. La fracción cuenta solo valores publicables dentro de la banda de plausibilidad (0,2x-5x el precio); un valor orientativo o extremo se enseña etiquetado en su fila, pero no suma como publicado ni entra en el potencial ni en la previsión por escenarios.",
         "cashAsOf": "Caja a {date}",
         "positionsAsOf": "posiciones a {date}",
     "colAnalyst": "Obj. analistas",
@@ -391,7 +391,8 @@
       "basisUnverified": "Base de valoración no verificada (tesis sin valor por acción del motor): comparación con el precio N/D, nunca asumida.",
       "noComputableIntrinsic": "Tesis sin valores intrínsecos computables.",
       "noBaseValue": "Sin valor en moneda base (conversión N/D): no se suma a la cartera.",
-      "valuationHold": "Valoración pendiente: {reason}."
+      "valuationHold": "Valoración pendiente: {reason}.",
+      "outsidePlausibilityBand": "Valor base de la tesis fuera de la banda de plausibilidad (0,2x-5x el precio): excluida de la previsión."
     }
   },
   "importIbk": {
