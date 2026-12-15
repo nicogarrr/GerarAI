@@ -25,7 +25,7 @@ export default function KnowledgeHubTabs() {
   const t = useT();
   return (
     <nav
-      aria-label={t('nav.items.knowledge')}
+      aria-label={t('knowledge.tabsAria')}
       className="scroll-affordance-x mb-5 flex snap-x flex-nowrap gap-2 overflow-x-auto border-b border-gray-800 pb-3"
     >
       {TABS.map((tab) => {
