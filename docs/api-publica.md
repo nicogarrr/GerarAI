@@ -62,11 +62,17 @@ con códigos estables: `unauthorized` (401), `forbidden_scope` (403),
 | `GET /api/v1/companies/{ticker}/valuation` | `valuation:read` | Escenarios de tu tesis publicada y salidas del modelo |
 | `GET /api/v1/companies/{ticker}/thesis?include_markdown=false` | `thesis:read` | Tu última tesis publicada: resumen, hipótesis, catalizadores, invalidación, probabilidades y notas |
 | `GET /api/v1/portfolio` | `portfolio:read` | Tu cartera: posiciones y valor en EUR (sin totales parciales) |
-| `GET /api/v1/watchlist` | `watchlist:read` | Tu watchlist |
+| `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
 | `GET /api/v1/screener/screens/{id}/matches?limit=100` | `screener:read` | Coincidencias activas de un screener guardado |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
+
+En la watchlist, `total` sigue siendo el número de filas **de la respuesta**.
+`limit` admite de 1 a 500 y `offset` empieza en 0. Si `has_more` es `true`,
+pasa `next_offset` como `offset` para leer la siguiente página. De lo contrario
+`next_offset` es `null`. El orden es por símbolo; si la lista cambia entre
+peticiones, vuelve a empezar para evitar desplazamientos entre páginas.
 
 ## Ejemplos
 

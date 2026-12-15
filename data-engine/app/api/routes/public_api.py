@@ -107,9 +107,13 @@ async def portfolio(request: Request):
 
 
 @public_router.get("/api/v1/watchlist")
-async def watchlist(request: Request):
+async def watchlist(
+    request: Request,
+    limit: int = Query(default=service.WATCHLIST_PAGE_LIMIT, ge=1, le=service.WATCHLIST_PAGE_LIMIT),
+    offset: int = Query(default=0, ge=0),
+):
     return await _serve(request, "watchlist:read", lambda db, key:
-                        service.watchlist_payload(db, key.tenant_id))
+                        service.watchlist_payload(db, key.tenant_id, limit=limit, offset=offset))
 
 
 @public_router.get("/api/v1/screener/screens")
