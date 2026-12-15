@@ -13,6 +13,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import DataError as SQLAlchemyDataError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyPoolTimeoutError
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -347,6 +348,31 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
 app.add_exception_handler(RequestValidationError, request_validation_error_handler)
 app.add_exception_handler(OverflowError, db_value_out_of_range_handler)
 app.add_exception_handler(SQLAlchemyDataError, db_value_out_of_range_handler)
+
+
+async def db_pool_timeout_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Pool de BD saturado: 503 reintentable, no 500 tras 30 s de espera.
+
+    sqlalchemy.exc.TimeoutError salta cuando una peticion agota
+    db_pool_timeout esperando conexion (5 s en el proceso HTTP). Antes
+    caia en el handler generico: 500 «Internal server error» cuando el
+    cliente web ya habia declarado su propio timeout (8/15 s) y reintentado
+    apilando otra peticion sobre el pool saturado. Es saturacion temporal,
+    no un fallo del motor: 503 con Retry-After corto, que el cliente web
+    honra con un unico reintento dentro de su presupuesto
+    (lib/research/client.ts). Sin detalle interno en la respuesta.
+    """
+    logging.getLogger("gerarai.db_pool").warning(
+        "db_pool_timeout path=%s", request.url.path
+    )
+    return JSONResponse(
+        status_code=503,
+        content={"detail": "Database busy; try again shortly."},
+        headers={"Retry-After": "2"},
+    )
+
+
+app.add_exception_handler(SQLAlchemyPoolTimeoutError, db_pool_timeout_handler)
 
 
 async def upstream_network_error_handler(request: Request, exc: Exception) -> JSONResponse:
