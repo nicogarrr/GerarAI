@@ -38,8 +38,15 @@ export default function MobileNavDrawer({ onClose, triggerRef }: Props) {
         dialogRef.current = node;
         setPortalContainer(node);
     }, []);
+    // Cierre SINCRONO en React, no solo nativo: dialog.close() encola el
+    // evento 'close' como tarea y la sincronizacion del estado dependia
+    // solo de ese evento. Si se perdia o llegaba tras la navegacion que
+    // dispara el enlace pulsado, el drawer quedaba montado (modal) sobre
+    // la pagina nueva: el menu movil no cerraba. onClose es idempotente
+    // (setOpen(false)); el evento nativo posterior no hace dano.
     const closeDrawer = () => {
         dialogRef.current?.close();
+        onClose();
     };
     // showModal al montar, propagación del cierre nativo, cierre por fondo y
     // por breakpoint md+: comportamiento compartido en hooks/useNativeNavDrawer.

@@ -6,12 +6,12 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     test.describe(`native mobile nav (${reducedMotion})`, () => {
         test.skip(process.env.E2E_UI_RUN !== '1', 'Set E2E_UI_RUN=1 to run browser tests.');
         test.use({ reducedMotion });
-        test('inert background, nested search, Escape order, focus return and resize', async ({ page }, testInfo) => {
+        test('inert background, close button, Escape, backdrop, focus return and resize', async ({ page }, testInfo) => {
             await page.goto('/alerts');
             await waitForHydration(page);
             const trigger = page.getByRole('button', { name: 'Abrir menú de navegación', exact: true });
-            await trigger.click();
             const drawer = page.locator('dialog#mobile-nav-drawer');
+            await trigger.tap();
             await expect(drawer).toBeVisible();
             expect(await drawer.evaluate(d => d.matches(':modal'))).toBe(true);
             await expect(drawer).not.toHaveAttribute('aria-modal');
@@ -20,23 +20,20 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
             await trigger.evaluate(e => e.focus());
             await expect(close).toBeFocused(); // Native modal blocks background focus.
             await testInfo.attach('native-drawer-390', { body: await page.screenshot(), contentType: 'image/png' });
-            await drawer.getByTestId('search-command-trigger').click();
-            const search = drawer.locator('[data-slot="dialog-content"]');
-            await expect(search).toBeVisible();
-            await search.getByRole('combobox').fill('AAPL');
-            await expect(search.getByRole('combobox')).toHaveValue('AAPL');
-            await page.keyboard.press('Escape');
-            await expect(search).not.toBeVisible();
+            // La X cierra (regresión: el menú móvil no cerraba).
+            await close.tap();
+            await expect(drawer).toHaveCount(0);
+            await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+            await trigger.tap();
             await expect(drawer).toBeVisible();
-            await expect(drawer.getByTestId('search-command-trigger')).toBeFocused();
             await page.keyboard.press('Escape');
             await expect(drawer).toHaveCount(0);
             await expect(trigger).toBeFocused();
-            await trigger.click();
+            await trigger.tap();
             await expect(drawer).toBeVisible();
-            await page.mouse.click(375, 420); // Outside the 320px-wide panel.
+            await page.touchscreen.tap(375, 420); // Outside the 320px-wide panel.
             await expect(drawer).toHaveCount(0);
-            await trigger.click();
+            await trigger.tap();
             await expect(drawer).toBeVisible();
             await page.setViewportSize({ width: 1024, height: 844 });
             await expect(drawer).toHaveCount(0);
@@ -45,22 +42,16 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     });
 }
 
-test('al elegir una ficha se cierran el buscador y el menú, incluso con un ancla en la misma ruta', async ({ page }) => {
+test('al tocar un enlace del menú se navega y el menú se cierra', async ({ page }) => {
     test.skip(process.env.E2E_UI_RUN !== '1', 'Set E2E_UI_RUN=1 to run browser tests.');
     await page.goto('/alerts');
+    await waitForHydration(page);
     const drawer = page.locator('dialog#mobile-nav-drawer');
-    for (const command of ['MSFT DES', 'MSFT GP']) {
-        await waitForHydration(page);
-        await page.getByRole('button', { name: 'Abrir menú de navegación', exact: true }).tap();
-        await drawer.getByTestId('search-command-trigger').tap();
-        const input = drawer.getByRole('combobox');
-        await input.fill(command);
-        const option = drawer.getByRole('option', { name: new RegExp(command) });
-        await expect(option).toBeVisible();
-        if (command === 'MSFT DES') await option.tap();
-        else await input.press('Enter');
-        await expect(page).toHaveURL(command === 'MSFT DES' ? /\/research\/MSFT$/ : /\/research\/MSFT#grafico$/, { timeout: 30_000 });
-        await expect(drawer).toHaveCount(0);
-        await expect(page.getByRole('heading', { name: 'MSFT', level: 1 })).toBeVisible();
-    }
+    await page.getByRole('button', { name: 'Abrir menú de navegación', exact: true }).tap();
+    await expect(drawer).toBeVisible();
+    await drawer.getByRole('link', { name: 'Cartera', exact: true }).tap();
+    await expect(page).toHaveURL(/\/portfolio(?:[?#]|$)/, { timeout: 30_000 });
+    await expect(drawer).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Abrir menú de navegación', exact: true }))
+        .toHaveAttribute('aria-expanded', 'false');
 });

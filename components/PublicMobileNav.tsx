@@ -1,6 +1,7 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { Menu, X } from 'lucide-react';
@@ -29,6 +30,10 @@ export interface PublicNavLinkItem {
 export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkItem[]; cta?: PublicNavLinkItem }) {
     const t = useT();
     const [open, setOpen] = useState(false);
+    const pathname = usePathname();
+    // Al cambiar de ruta el menu nunca sobrevive a la navegacion, aunque
+    // el cierre del enlace se perdiera en la transicion.
+    useEffect(() => { setOpen(false); }, [pathname]);
     const triggerRef = useRef<HTMLButtonElement>(null);
     const closeButtonRef = useRef<HTMLButtonElement>(null);
     const dialogRef = useRef<HTMLDialogElement>(null);
@@ -40,14 +45,19 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
         desktopQuery: '(min-width: 64rem)', // Tailwind lg, como .public-nav.
     });
 
-    const close = () => dialogRef.current?.close();
+    // Cierre sincrono en React (ver MobileNavDrawer): no depender solo
+    // del evento nativo 'close', que el navegador encola como tarea.
+    const close = () => {
+        dialogRef.current?.close();
+        setOpen(false);
+    };
 
     return (
         <>
             <button
                 type="button"
                 ref={triggerRef}
-                onClick={() => setOpen(true)}
+                onClick={() => setOpen((value) => !value)}
                 aria-label={t('shell.publicNav.openMenu')}
                 aria-expanded={open}
                 aria-controls="public-mobile-nav-drawer"
