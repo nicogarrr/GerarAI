@@ -14,6 +14,13 @@ function valuesInOrder(reference: unknown, translated: unknown): (string | null)
 }
 
 describe('copy de acceso de la landing', () => {
+    it('sitúa la elección de nivel en el perfil y no promete un paso que no tiene el alta', () => {
+        expect(es.whatsNew.features.levels.body).toContain('tu perfil');
+        expect(en.whatsNew.features.levels.body).toContain('your profile');
+        expect(es.whatsNew.features.levels.body).not.toMatch(/al crear|durante el registro/i);
+        expect(en.whatsNew.features.levels.body).not.toMatch(/create your account|sign[ -]?up/i);
+    });
+
     it('el CTA de alta abierta no promete tesis, precio ni aprobación', () => {
         expect(es.hero.ctaStart).toBe('Crear mi cuenta');
         expect(en.hero.ctaStart).toBe('Create my account');

@@ -94,7 +94,8 @@ describe('CompanyTechnicalChart: aviso de calidad del coste medio', () => {
             expect(screen.getByText(/Tu precio medio/)).toHaveTextContent(/151,25\s*US\$/);
             await setWidth(720);
             expect(captured.averageLines.at(-1)?.title).toBe('Tu precio medio');
-            expect(screen.queryByText(/Tu precio medio/)).toBeNull();
+            // La ficha de nivel sigue accesible también en escritorio, sin duplicar la leyenda.
+            expect(screen.getByText(/Tu precio medio/)).toHaveTextContent(/151,25\s*US\$/);
         } finally { vi.unstubAllGlobals(); }
     });
 

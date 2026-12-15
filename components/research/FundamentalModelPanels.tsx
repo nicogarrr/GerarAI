@@ -407,9 +407,6 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <p className="mt-3 text-sm text-gray-300">
             {weightedMoney !== null
               ? ti('research.model.weightedValue', { value: weightedMoney })
-                + (locale === 'en'
-                  ? ' — model figure; the fair value at the top of the page is the reference.'
-                  : ' — cifra del modelo; el valor justo de la cabecera es la referencia.')
               : ti('research.model.weightedValueIncomplete')}
           </p>
           <ScenarioAssumptions ti={ti} />

@@ -1248,7 +1248,7 @@
     "marginOutOfRange": "N/D: margen fuera de rango interpretable (más del ±100 % de los ingresos); con ingresos casi nulos el porcentaje no es una proporción usable.",
     "fcfOutOfRange": "N/D: FCF derivado de un margen fuera de rango interpretable; la cifra no es usable.",
     "scenarioProbability": "Peso del modelo",
-    "weightedValue": "Valor ponderado: {value} (Σ peso del modelo × valor/acción)",
+    "weightedValue": "Valor ponderado: {value} (Σ peso del modelo × valor/acción) — cifra del modelo; el valor justo de la cabecera es la referencia.",
     "weightedValueIncomplete": "Valor ponderado: N/D. Requiere los tres valores por acción en una divisa conocida y pesos del modelo válidos que sumen 100 %.",
     "fcfMarginYear": "Margen FCF {year}",
     "marginGap": "El margen FCF terminal del escenario base ({terminal}) difiere del normalizado ({normalized}): el terminal ya incorpora la trayectoria del escenario, no es el supuesto de partida.",
