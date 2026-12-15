@@ -250,7 +250,7 @@ def seed_cuenta(db, company):
 
 
 
-def test_cuenta_con_clave_usuario_scopes_y_36_herramientas(db, monkeypatch):
+def test_cuenta_con_clave_usuario_scopes_y_37_herramientas(db, monkeypatch):
     company = seed(db)
     seed_cuenta(db, company)
     # Operador: cuenta cerrada aunque declare tenant fijo (ya no se usa).
@@ -261,11 +261,12 @@ def test_cuenta_con_clave_usuario_scopes_y_36_herramientas(db, monkeypatch):
     )
     for name in ("consultar_tesis", "consultar_valoracion", "consultar_watchlist"):
         assert tool(c, name, {"ticker": "SAN"}).json()["error"]["code"] == -32602
-    # Clave con todos los scopes: 36 herramientas, datos de su tenant.
+    # Clave con todos los scopes: 37 herramientas, datos de su tenant.
     plain = _user_key(db, ["research:read", "valuation:read", "thesis:read",
                            "watchlist:read", "screener:read", "portfolio:read"])
     names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
-    assert len(names) == 36, names
+    assert len(names) == 37, names
+    assert "consultar_propicks" in names
     tesis = call(c, "tools/call", {"name": "consultar_tesis",
                                    "arguments": {"ticker": "SAN"}},
                  token=plain).json()["result"]["structuredContent"]
@@ -274,6 +275,10 @@ def test_cuenta_con_clave_usuario_scopes_y_36_herramientas(db, monkeypatch):
     watchlist = call(c, "tools/call", {"name": "consultar_watchlist", "arguments": {}},
                      token=plain).json()["result"]["structuredContent"]
     assert [w["ticker"] for w in watchlist["watchlist"]] == ["SAN"]
+    propicks = call(c, "tools/call", {"name": "consultar_propicks",
+                                   "arguments": {"limit": 5}},
+                    token=plain).json()
+    assert propicks["result"]["structuredContent"]["run"] is None
     efectivo = call(c, "tools/call", {"name": "consultar_efectivo", "arguments": {}},
                     token=plain).json()["result"]["structuredContent"]
     assert efectivo["cash"][0]["balance"] == 1000
@@ -281,6 +286,7 @@ def test_cuenta_con_clave_usuario_scopes_y_36_herramientas(db, monkeypatch):
     plain = _user_key(db, ["research:read", "watchlist:read"])
     names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
     assert "consultar_tesis" not in names
+    assert "consultar_propicks" in names  # research:read basta
     assert "consultar_watchlist" in names
     assert "screener_empresas" not in names
 

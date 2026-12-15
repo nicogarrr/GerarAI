@@ -30,6 +30,8 @@ from sqlalchemy.orm import Session
 from app.models.api_key import ApiKey
 from app.models.entities import (
     Company,
+    ProPickCandidate,
+    ProPickRun,
     SavedScreen,
     SavedScreenMatch,
     ThesisVersion,
@@ -592,6 +594,93 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
         "api_path": f"/api/v1/screener/screens/{screen_id}/matches",
     }
 
+def propicks_payload(db: Session, tenant_id: int, limit: int = 20) -> dict:
+    """Selección ProPicks vigente, con la misma regla que la página web.
+
+    Primero el último run utilizable (completed con aptos) del dueño de la
+    clave; si su cuenta aún no tiene uno útil, la selección pública ya
+    ejecutada por otro workspace, marcada ``shared`` (solo lectura: el
+    embudo es sobre datos de mercado, nunca cartera ni watchlist ajenas).
+    Sin run utilizable en ningún sitio: ``run`` nulo y lista vacía, no 404.
+    """
+    limit = max(1, min(100, limit))
+    usable = (ProPickRun.status == "completed", ProPickRun.passed_count > 0)
+    run = db.scalar(
+        select(ProPickRun)
+        .where(ProPickRun.tenant_id == tenant_id, *usable)
+        .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+        .limit(1)
+    )
+    shared = False
+    if run is None:
+        run = db.scalar(
+            # nosemgrep: gerarai-tenant-include-all-in-api -- fallback de solo lectura a la seleccion publica ya ejecutada por otro workspace, igual que la pagina ProPicks.
+            select(ProPickRun)
+            .where(*usable)
+            .order_by(ProPickRun.as_of.desc(), ProPickRun.id.desc())
+            .limit(1)
+            .execution_options(include_all_tenants=True)
+        )
+        shared = run is not None and run.tenant_id != tenant_id
+    if run is None:
+        return {
+            "run": None, "picks": [], "total": 0, "returned": 0,
+            "limit": limit, "shared": False,
+            "note": "Todavía no hay una selección ProPicks utilizable.",
+            "source": "GerarAI", "api_path": "/api/v1/propicks",
+        }
+    base = (
+        select(ProPickCandidate, Company)
+        .join(Company, Company.id == ProPickCandidate.company_id)
+        .where(
+            ProPickCandidate.run_id == run.id,
+            ProPickCandidate.tenant_id == run.tenant_id,
+            ProPickCandidate.passed.is_(True),
+        )
+    )
+    if shared:
+        # nosemgrep: gerarai-tenant-include-all-in-api -- solo aplica cuando el run ya se identifico como compartido publico de solo lectura.
+        base = base.execution_options(include_all_tenants=True)
+    total = db.scalar(select(func.count()).select_from(base.subquery())) or 0
+    rows = db.execute(
+        base.order_by(
+            ProPickCandidate.rank.asc().nulls_last(),
+            ProPickCandidate.score.desc().nulls_last(),
+            Company.ticker,
+        ).limit(limit)
+    ).all()
+    return {
+        "run": {
+            "id": run.id, "as_of": _iso(run.as_of), "status": run.status,
+            "funnel_version": run.funnel_version,
+            "universe_size": run.universe_size,
+            "passed_count": run.passed_count, "top_n": run.top_n,
+            "shared": shared,
+        },
+        "picks": [
+            {
+                "rank": cand.rank, "ticker": company.ticker,
+                "name": company.name, "sector": company.sector,
+                "currency": company.currency, "score": _num(cand.score),
+                "metrics": cand.metrics, "coverage": cand.coverage,
+                "api_path": f"/api/v1/companies/{company.ticker}",
+                "thesis_api_path": f"/api/v1/companies/{company.ticker}/thesis",
+                "valuation_api_path": f"/api/v1/companies/{company.ticker}/valuation",
+            }
+            for cand, company in rows
+        ],
+        "total": total, "returned": len(rows), "limit": limit,
+        "shared": shared,
+        "note": (
+            "Selección pública compartida en solo lectura; tu cuenta aún no "
+            "tiene un run ProPicks utilizable propio. Investigación, no "
+            "asesoramiento financiero."
+            if shared else
+            "Investigación, no asesoramiento financiero."
+        ),
+        "source": "GerarAI", "api_path": "/api/v1/propicks",
+    }
+
 
 # --- OpenAPI público ------------------------------------------------------
 
@@ -704,6 +793,12 @@ def openapi_document() -> dict:
             "/api/v1/portfolio": {"get": _op(
                 "Cartera del dueño de la clave (posiciones y valor en EUR)",
                 "portfolio:read")},
+            "/api/v1/propicks": {"get": _op(
+                "Selección ProPicks vigente (run utilizable propio o compartido)",
+                "research:read",
+                [{"name": "limit", "in": "query",
+                  "schema": {"type": "integer", "minimum": 1, "maximum": 100,
+                             "default": 20}}])},
             "/api/v1/watchlist": {"get": _op(
                 "Watchlist del dueño de la clave, ordenada por símbolo", "watchlist:read",
                 [
