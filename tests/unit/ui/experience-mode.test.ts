@@ -10,8 +10,10 @@ import {
 describe('parseExperienceMode', () => {
   it('respeta los dos modos válidos', () => {
     expect(parseExperienceMode('principiante')).toBe('principiante');
+    expect(parseExperienceMode('intermedio')).toBe('intermedio');
+    // Cookie histórica: «avanzado» es el perfil experto en la interfaz.
     expect(parseExperienceMode('avanzado')).toBe('avanzado');
-    expect(EXPERIENCE_MODES).toEqual(['principiante', 'avanzado']);
+    expect(EXPERIENCE_MODES).toEqual(['principiante', 'intermedio', 'avanzado']);
   });
 
   it('sin cookie o con valor corrupto cae al modo histórico, sin perder detalle', () => {
@@ -25,6 +27,7 @@ describe('parseExperienceMode', () => {
 
   it('isExperienceMode solo acepta los dos valores exactos', () => {
     expect(isExperienceMode('principiante')).toBe(true);
+    expect(isExperienceMode('intermedio')).toBe(true);
     expect(isExperienceMode('avanzado')).toBe(true);
     expect(isExperienceMode('beginner')).toBe(false);
     expect(isExperienceMode(null)).toBe(false);
