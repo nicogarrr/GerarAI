@@ -35,6 +35,7 @@ export const KNOWN_ROUTE_PATTERNS: readonly string[] = [
     '/calendar/suscripcion',
     '/comparador',
     '/comunidad',
+    '/comunidad/inversor/[username]',
     '/cookies',
     '/corporate-actions',
     '/cripto',
