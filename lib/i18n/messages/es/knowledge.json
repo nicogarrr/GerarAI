@@ -251,7 +251,7 @@
   "thesisSyncRetry": "Reintentar",
   "thesisSyncRetryAria": "Reintentar la sincronización {id}",
   "thesisSyncRetried": "Sincronización reintentada",
-  "indexPendingTitle": "Parte de la biblioteca aún no se puede buscar",
-  "indexPendingBody": "{pending} fragmentos pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto. Esos documentos no figuran como listos hasta que su texto sea buscable.",
+  "indexPendingTitle": "Parte de la biblioteca aún no está indexada",
+  "indexPendingBody": "{indexed} de {chunks} fragmentos buscables; {pending} pendientes de indexar en {documents} documentos y {withoutText} documentos sin texto (sin fragmentos). En total, {affected} de {totalDocuments} documentos aún no están completos en el índice que responde a las preguntas. No hay fecha prometida: hasta que se indexen, esos fragmentos no aparecen en esas respuestas.",
   "moreActions": "Más acciones"
 }
