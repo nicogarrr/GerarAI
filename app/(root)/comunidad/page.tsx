@@ -300,7 +300,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                         href={`/research/${encodeURIComponent(post.ticker)}/foro`}
                         prefetch={false}
                       >
-                        <span className="text-sm text-gray-400">
+                        <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
                           <span className="font-semibold text-gray-100">{post.ticker}</span>
                           {' · '}
                           <span className="font-medium text-teal-300">@{post.author}</span>
@@ -506,7 +506,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                     href={`/research/${encodeURIComponent(post.ticker)}/foro`}
                     prefetch={false}
                   >
-                    <span className="text-sm text-gray-400">
+                    <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
                       <span className="font-semibold text-gray-100">{post.ticker}</span>
                       {' · '}
                       <span className="font-medium text-teal-300">@{post.author}</span>
@@ -621,7 +621,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                     <span className="text-sm font-semibold text-teal-300">
                       <Link
                         href={investorProfileHref(leader.author)} prefetch={false}
-                        className="inline-flex min-h-11 items-center hover:text-teal-200"
+                        className="inline-flex min-h-11 min-w-0 items-center hover:text-teal-200 [overflow-wrap:anywhere]"
                       >
                         @{leader.author}
                       </Link>
@@ -650,16 +650,21 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         )}
       </details>
 
-      <section aria-labelledby="library-community-theses-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-        <h2 className="text-lg font-semibold text-gray-100" id="library-community-theses-title">{t('knowledge.communityTheses')}</h2>
+      {/* Segunda lista de tesis (Biblioteca) tras la de arriba: sin
+          tesis era otra tarjeta grande vacia con el mismo titulo. Vacia
+          se colapsa a una fila; con tesis se muestra entera. */}
+      <section aria-labelledby="library-community-theses-title" className={communityTheses.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'} data-testid={communityTheses.length ? undefined : 'library-community-theses-empty-collapsed'}>
+        <h2 className="text-base font-semibold text-gray-100" id="library-community-theses-title">{t('knowledge.communityTheses')}</h2>
+        {communityTheses.length ? (
         <p className="mt-1 text-sm text-gray-400">{t('knowledge.communityThesesHint')}</p>
+        ) : null}
         {communityTheses.length ? (
           <ul className="mt-3 grid gap-2">
             {communityTheses.map((thesis) => (
               <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
                 <div className="min-w-0 flex-1">
-                  <Link className="font-medium text-gray-100 hover:text-teal-200" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
-                  <div className="text-sm text-gray-400">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: (thesis.monetization.price_cents / 100).toFixed(2) })}` : ''}</div>
+                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: (thesis.monetization.price_cents / 100).toFixed(2) })}` : ''}</div>
                 </div>
                 <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
                   <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
@@ -671,8 +676,8 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
               </li>
             ))}
           </ul>
-        ) : <p className="mt-3 text-sm text-gray-500">{t('knowledge.communityThesesEmpty')}</p>}
-        <Link className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
+        ) : <p className="min-w-0 flex-1 text-sm text-gray-400">{t('knowledge.communityThesesEmpty')}</p>}
+        <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
       </section>
 
       <InvestorDiscoverPanel />
