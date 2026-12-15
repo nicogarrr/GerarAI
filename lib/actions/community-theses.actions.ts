@@ -64,9 +64,10 @@ export type CommunityThesisActionResult =
 
 const BASE = '/api/community-theses';
 
-export async function getCommunityTheses(): Promise<CommunityThesis[] | null> {
+export async function getCommunityTheses(query?: string): Promise<CommunityThesis[] | null> {
   try {
-    const data = await researchRequest<{ items?: CommunityThesis[] }>(BASE, { timeoutMs: 8_000 });
+    const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 120))}` : '';
+    const data = await researchRequest<{ items?: CommunityThesis[] }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
     return Array.isArray(data?.items) ? data.items : [];
   } catch {
     return null;
