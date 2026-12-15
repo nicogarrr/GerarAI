@@ -19,6 +19,10 @@ describe('onePerIssuer', () => {
         const rows = [r('KO', 'Coca-Cola Co'), r('KO.MX', 'Femsa SAB'), r('KO.VI', 'Coca Cola Co')];
         expect(syms(onePerIssuer(rows, 'ko'))).toEqual(['KO', 'KO.MX']); // KO.MX es otro emisor (primer término distinto) y se conserva; KO.VI se oculta
     });
+    it('funde el mismo emisor aunque un nombre lleve acento y el otro no', () => {
+        const rows = [r('TEF', 'Telefónica SA'), r('TEF.MC', 'Telefonica SA')];
+        expect(syms(onePerIssuer(rows))).toEqual(['TEF.MC']);
+    });
     it('sin descripción no se oculta nada', () => {
         expect(syms(onePerIssuer([r('AAA'), r('AAA.L')]))).toEqual(['AAA', 'AAA.L']);
     });
@@ -40,6 +44,13 @@ describe('orden de resultados', () => {
         // Nombre que empieza por lo tecleado primero (mercado desempata:
         // MSFT desnudo antes que MSFT.MX); el que solo lo contiene, último.
         expect(syms(marketPriority(rows, 'microsoft'))).toEqual(['MSFT', 'MSFT.MX', 'AAA.L', 'ZZZ']);
+    });
+    it('marketPriority: el nombre exacto gana al prefijo de ticker («ford»)', () => {
+        const rows = [r('FOR', 'Forestar Group'), r('F', 'Ford Motor Co')];
+        expect(syms(marketPriority(rows, 'ford'))).toEqual(['F', 'FOR']);
+        const multi = [r('SNT', 'Santander Bank NA'), r('SAN', 'Banco Santander SA')];
+        // «santander banco»: solo Banco Santander casa todas las palabras.
+        expect(syms(marketPriority(multi, 'santander banco'))).toEqual(['SAN', 'SNT']);
     });
     it('marketPriority: exacto, luego EE. UU., luego bolsas líquidas, luego el resto, estable', () => {
         const rows = [r('CPT.BK'), r('CPT.MC'), r('CPT'), r('CPT.XX'), r('CPT.L')];
