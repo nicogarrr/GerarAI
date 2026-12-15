@@ -40,7 +40,13 @@
     "cashAsOf": "Caja a fecha de",
     "fxRates": "Tipos de cambio usados",
     "valuationDatesDiffer": "Fechas de valoración",
-    "valuationHold": "Valoración en suspenso"
+    "valuationHold": "Valoración en suspenso",
+    "grossExposureNet": "Exposición bruta sobre el patrimonio neto",
+    "debtPctNet": "Deuda sobre el patrimonio neto",
+    "top1WeightNet": "Mayor posición sobre el patrimonio neto",
+    "top5WeightNet": "5 mayores sobre el patrimonio neto",
+    "sectorExposureNet": "Exposición por sector sobre el patrimonio neto",
+    "wipeoutShock": "Caída que anula el patrimonio neto"
   },
   "status": {
     "ok": "Completos",
@@ -88,11 +94,22 @@
     "colValue": "Valor",
     "weightGross": "Peso (valor bruto)",
     "weightWithCash": "Peso (con caja)",
-    "weightUnknown": "Peso (base no disponible)"
+    "weightUnknown": "Peso (base no disponible)",
+    "weightNet": "{pct} del patrimonio neto"
+  },
+  "netRisk": {
+    "title": "Riesgo sobre tu patrimonio neto",
+    "exposure": "Tus posiciones valen el {grossPct} de tu patrimonio neto.",
+    "debt": "deuda de margen {debt} ({debtPct} del neto)",
+    "scenario": "Si las posiciones caen {shock}, tu patrimonio neto varía {netChange} y queda en {netAfter}.",
+    "wipeout": "Una caída uniforme del {shock} en las posiciones anularía tu patrimonio neto (la llamada de margen llegaría antes).",
+    "marginUnknown": "Distancia a la llamada de margen, buffer y coste anual del margen: N/D, tu bróker no comparte el requisito de mantenimiento ni el tipo de interés con GerarAI."
   },
   "alertText": {
     "over20": "{ticker} supera el 20 % de peso en la cartera",
+    "over20Net": "{ticker} supera el 20 % de peso en la cartera: es el {pct} % de tu patrimonio neto",
     "preFcfOver10": "{ticker} es pre-FCF y supera el 10 % de peso en la cartera",
+    "preFcfOver10Net": "{ticker} es pre-FCF y supera el 10 % de peso en la cartera: es el {pct} % de tu patrimonio neto",
     "netCashNegative": "El saldo neto de caja, convertido a {currency}, es negativo",
     "netCashNegativeIn": "El saldo neto de caja, convertido a {currency}, es negativo (saldo negativo en {detail})",
     "cashNegative": "El saldo de caja en {currency} es negativo"
