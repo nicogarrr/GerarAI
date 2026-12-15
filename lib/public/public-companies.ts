@@ -47,3 +47,28 @@ export function findPublicCompany(ticker: string): PublicCompany | null {
     const normalized = ticker.toUpperCase();
     return PUBLIC_COMPANIES.find((company) => company.ticker === normalized) ?? null;
 }
+
+/**
+ * Redirección canónica de una ficha pública, o null si no toca.
+ *
+ * `/empresa/msft` servía la misma ficha que `/empresa/MSFT` con 200
+ * (duplicado indexable; el canónico de la metadata ayudaba, pero la URL
+ * pedida seguía viva). El middleware responde 308 a la forma canónica
+ * antes de renderizar. Un ticker no curado devuelve null: su 404 real lo
+ * decide la página con `notFound()` (sin frontera de carga pública que
+ * lo degrade a soft-404, ver tests/unit/layout/public-status-codes).
+ */
+export function publicCompanyCanonicalRedirect(pathname: string): string | null {
+    const match = /^\/empresa\/([^/]+)$/.exec(pathname);
+    if (!match) return null;
+    let ticker: string;
+    try {
+        ticker = decodeURIComponent(match[1]);
+    } catch {
+        return null;
+    }
+    const company = findPublicCompany(ticker);
+    if (!company) return null;
+    const canonical = publicCompanyPath(company.ticker);
+    return pathname === canonical ? null : canonical;
+}
