@@ -150,7 +150,10 @@ def margin_of_safety(fair_value: float | None, price: float | None) -> float | N
         return None
     if value <= 0 or close <= 0:
         return None
-    return (value - close) / value
+    from app.valuation.margin_convention import guarded_margin_of_safety
+
+    margin, _reason = guarded_margin_of_safety(value, close)
+    return margin
 
 
 def margin_to_level(margin: float, params: ValuationLevelParams = DEFAULT_PARAMS) -> int:

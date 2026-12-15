@@ -1,9 +1,11 @@
 """Direct thesis API serialization must not promote an unknown archived ratio."""
 from datetime import UTC, datetime
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 
+from app.api.routes.thesis import _guarded_history_margin
 from app.models import ThesisVersion
 from app.schemas import ThesisOut
 
@@ -70,3 +72,19 @@ def test_known_convention_on_final_thesis_stays_verified_after_double_serializat
     row.status = status
     out = ThesisOut.model_validate(row)
     assert ThesisOut.model_validate(out.model_dump()).margin_of_safety_status == 'verified'
+
+
+@pytest.mark.parametrize('raw_margin', [Decimal('-15.46'), Decimal('0.9')])
+def test_extreme_known_margin_remains_quarantined_through_double_serialization(raw_margin):
+    row = thesis('discount_to_value_v1', raw_margin)
+    out = ThesisOut.model_validate(row)
+    for payload in (out, ThesisOut.model_validate(out.model_dump())):
+        assert payload.margin_of_safety is None
+        assert payload.archived_margin_of_safety is None
+        assert payload.margin_of_safety_status == 'quarantined_out_of_band'
+    assert row.margin_of_safety == raw_margin
+
+
+@pytest.mark.parametrize('raw,shown', [(Decimal('-15.46'), None), (Decimal('0.80'), 0.8), (None, None)])
+def test_history_only_serializes_a_margin_in_band(raw, shown):
+    assert _guarded_history_margin(SimpleNamespace(margin_of_safety=raw)) == shown

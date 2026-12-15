@@ -444,9 +444,19 @@ class ThesisOut(BaseModel):
 
     @model_validator(mode="after")
     def _separate_archived_margin(self) -> "ThesisOut":
-        from app.valuation.margin_convention import known_margin_status, margin_convention_known
+        from app.valuation.margin_convention import (
+            guarded_stored_margin,
+            known_margin_status,
+            margin_convention_known,
+        )
 
         if self.valuation_withheld_reason and self.margin_of_safety_status == "withheld":
+            return self
+        if (
+            self.margin_of_safety_status == "quarantined_out_of_band"
+            and self.margin_of_safety is None
+            and self.archived_margin_of_safety is None
+        ):
             return self
         if self.archived_margin_of_safety is None:
             self.archived_margin_of_safety = self.margin_of_safety
@@ -454,7 +464,16 @@ class ThesisOut(BaseModel):
         if self.archived_margin_of_safety is None:
             self.margin_of_safety_status = "missing"
         elif margin_convention_known(self.valuation_basis):
-            self.margin_of_safety_status = known_margin_status(self.status)
+            # Cuarentena general: un margen archivado fuera de la banda
+            # 0,2x-5x (p. ej. -1.546 %) no sale por API/MCP/compartir ni
+            # como cifra ni como archivada; queda el estado, no el número.
+            guarded, _reason = guarded_stored_margin(self.archived_margin_of_safety)
+            if guarded is None:
+                self.margin_of_safety = None
+                self.archived_margin_of_safety = None
+                self.margin_of_safety_status = "quarantined_out_of_band"
+            else:
+                self.margin_of_safety_status = known_margin_status(self.status)
         else:
             self.margin_of_safety = None
             self.margin_of_safety_status = "unknown_convention"
