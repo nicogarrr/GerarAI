@@ -45,6 +45,7 @@ import { screenerCatalogHref, visibleCatalogKeys } from '@/lib/screener-catalog'
 import { SCREENER_PRESETS, screenerPresetHref } from '@/lib/screener-presets';
 
 import { deriveScreenRunState, normalizeScreenRunQuery, screenFormKey, type RawScreenRunQuery } from '@/lib/screener-run-state';
+import { summarizeScreenDataDates } from '@/lib/screener-freshness';
 
 export type ScreenersQuery = RawScreenRunQuery;
 
@@ -65,6 +66,10 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   const count = (value: number) => formatNumber(value, { maximumFractionDigits: 0 });
   const newMatches = new Set(result.new_match_company_ids ?? []);
   const matchedRows = result.results.filter(row => row.matched);
+  // Mezcla de fechas declarada de un vistazo: los criterios pueden evaluarse
+  // con hechos de años distintos según la empresa (cada fila declara su
+  // rango, pero sin resumen la mezcla no se veía).
+  const dataDates = summarizeScreenDataDates(matchedRows);
   // Paginación (preferencia del usuario) en vez de una tabla sin fin: el
   // móvil nunca ve una página de 980 px con scroll oculto.
   const totalPages = Math.max(1, Math.ceil(matchedRows.length / RESULTS_PAGE_SIZE));
@@ -83,6 +88,7 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
       t('screener.screens.colCoverage'),
       t('screener.screens.colConfidence'),
       t('screener.screens.colLatest'),
+      t('screener.screens.colOldest'),
       t('screener.screens.colMissing'),
     ],
     matchedRows.map((row) => [
@@ -93,12 +99,16 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
       formatPercent(row.coverage_percent, { fromRatio: false, digits: 0 }),
       formatPercent(Number(row.confidence), { digits: 0 }),
       row.latest_data_at ? formatDate(row.latest_data_at) : NA,
+      // El CSV decía lo mismo que la pantalla salvo el dato más viejo: la
+      // frescura exportada era solo la del criterio más reciente.
+      row.oldest_data_at ? formatDate(row.oldest_data_at) : NA,
       row.missing_fields.length ? screenMissingFieldsLabel(row.missing_fields, fmt.locale) : NA,
     ]),
   );
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
       <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportCsvButton csv={csv} filename="screener-results.csv" label={t('screener.screens.exportCsv')} /></div> : null}</div>
+      {dataDates.oldest && dataDates.latest ? <p className="mb-3 text-sm text-gray-400">{t('screener.screens.dataDatesRange', { from: formatDate(dataDates.oldest), to: formatDate(dataDates.latest) })}{dataDates.undated > 0 ? ` ${t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}` : ''}</p> : dataDates.undated > 0 ? <p className="mb-3 text-sm text-gray-400">{t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}</p> : null}
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? <p className="mb-3 rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">{t('screener.screens.noDataFor', { fields: screenMissingFieldsLabel(result.metrics_without_data, fmt.locale) })}</p> : null}
       {/*
         Misma <table> en el DOM en todos los viewports (accesibilidad): en <md
