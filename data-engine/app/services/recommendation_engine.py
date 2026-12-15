@@ -1160,6 +1160,28 @@ def disabled_source_notes(*, expert_verdict_present: bool = False) -> list[str]:
     )
     return notes
 
+def _expert_verdict_summary(run, result, language: str) -> dict[str, Any]:
+    """Resumen del veredicto persistido que consume la recomendación."""
+    from app.services.expert_team import view as expert_view
+
+    shown = expert_view.thesis_view(run, result, language)
+    return {
+        "label": shown.verdict.label if shown.verdict else None,
+        "rationale": shown.verdict.rationale if shown.verdict else "",
+        "finished_at": shown.finished_at.isoformat() if shown.finished_at else None,
+        "answered": [
+            section.expert for section in shown.sections if section.cited > 0
+        ],
+        "stances": {
+            section.expert: section.stance
+            for section in shown.sections
+            if section.cited > 0
+        },
+        "conflicts": list(shown.conflicts),
+        "judge_timed_out": bool(shown.judge_timed_out),
+    }
+
+
 def build_inputs(
     db,
     company,
@@ -1471,27 +1493,18 @@ def build_inputs(
         from app.core.config import get_settings
 
         if get_settings().expert_team_enabled:
-            from app.services.expert_team import view as expert_view
+            if "expert_verdicts" in shared:
+                # Lote: resuelto una vez para todo el universo (None =
+                # sin corrida guardada para este ticker, no un fallo).
+                inp.expert_verdict = shared["expert_verdicts"].get(ticker)
+            else:
+                from app.services.expert_team import view as expert_view
 
-            found = expert_view.latest_expert_thesis(db, ticker)
-            if found is not None:
-                run, result = found
-                shown = expert_view.thesis_view(run, result, language)
-                inp.expert_verdict = {
-                    "label": shown.verdict.label if shown.verdict else None,
-                    "rationale": shown.verdict.rationale if shown.verdict else "",
-                    "finished_at": shown.finished_at.isoformat() if shown.finished_at else None,
-                    "answered": [
-                        section.expert for section in shown.sections if section.cited > 0
-                    ],
-                    "stances": {
-                        section.expert: section.stance
-                        for section in shown.sections
-                        if section.cited > 0
-                    },
-                    "conflicts": list(shown.conflicts),
-                    "judge_timed_out": bool(shown.judge_timed_out),
-                }
+                found = expert_view.latest_expert_thesis(db, ticker)
+                if found is not None:
+                    inp.expert_verdict = _expert_verdict_summary(
+                        found[0], found[1], language
+                    )
     except Exception:  # noqa: BLE001 - degrada a declarado, nunca rompe
         logger.warning("recommendations: veredicto de expertos no disponible para %s", ticker, exc_info=True)
 
@@ -1619,6 +1632,28 @@ def recommend_for_companies(
             shared["rag_hits"] = dict(zip(tickers, hits))
     except Exception:  # noqa: BLE001
         logger.warning("recommendations lote: RAG no precalculado", exc_info=True)
+
+    try:
+        from app.core.config import get_settings
+
+        if get_settings().expert_team_enabled:
+            from app.services.expert_team import view as expert_view
+
+            # Antes: una consulta JSON + hidratación de payloads por
+            # ticker (hasta 60) dentro de build_inputs; el presupuesto
+            # de queries del lote ni lo veía porque el test corre con
+            # el panel apagado y producción lo tiene encendido.
+            found_by_ticker = expert_view.latest_expert_theses(db, tickers)
+            shared["expert_verdicts"] = {
+                ticker: (
+                    _expert_verdict_summary(*found_by_ticker[ticker], language)
+                    if ticker in found_by_ticker
+                    else None
+                )
+                for ticker in tickers
+            }
+    except Exception:  # noqa: BLE001 - por ticker degradará igual
+        logger.warning("recommendations lote: expertos no precalculados", exc_info=True)
 
     return {
         str(company.ticker).upper(): build_recommendation(
