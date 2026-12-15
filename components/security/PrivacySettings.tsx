@@ -13,7 +13,7 @@ import { deleteAccount, exportAccountData } from '@/lib/actions/privacy.actions'
 import { useLocale, useT } from '@/lib/i18n/client';
 import { knownBackendMessageEn } from '@/lib/research/backend-error-en';
 
-export default function PrivacySettings({ email }: { email: string }) {
+export default function PrivacySettings({ email, hasPassword = true }: { email: string; hasPassword?: boolean }) {
     const t = useT();
     const locale = useLocale();
     // Los avisos de la acción de servidor llegan en castellano; en inglés se traducen al mostrarlos.
@@ -128,6 +128,10 @@ export default function PrivacySettings({ email }: { email: string }) {
                             value={confirmation}
                         />
                     </div>
+                    {!hasPassword ? (
+                        <p className="text-sm leading-6 text-gray-300">{t('security.privacy.oauthDeleteNote')}</p>
+                    ) : null}
+                    {hasPassword ? (
                     <div>
                         <Label htmlFor="delete-password">{t('security.privacy.currentPassword')}</Label>
                         <Input
@@ -141,6 +145,7 @@ export default function PrivacySettings({ email }: { email: string }) {
                             value={password}
                         />
                     </div>
+                    ) : null}
                     <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2 text-sm leading-6 text-gray-300" htmlFor="delete-understood">
                         <input
                             checked={understood}
@@ -159,7 +164,7 @@ export default function PrivacySettings({ email }: { email: string }) {
                     ) : null}
                     <Button
                         className="w-full min-w-0 whitespace-normal text-left sm:w-auto"
-                        disabled={!hydrated || deleting || !understood || !confirmation || !password}
+                        disabled={!hydrated || deleting || !understood || !confirmation || (hasPassword && !password)}
                         type="submit"
                         variant="destructive"
                     >
