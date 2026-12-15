@@ -560,8 +560,9 @@ def list_notifications(db: Session) -> dict:
     scrubbed = False
     for row in rows:
         title, body = row.title, row.body
-        if row.kind == "thesis_update":
+        if row.kind in ("thesis_update", "author_thesis"):
             # El resumen vive en el lector, no en una notificación persistida.
+            # ON DELETE SET NULL también rompe el vínculo con el autor.
             body = ""
             if row.thesis_version_id is None:
                 title = "Una tesis que seguías ya no está publicada"
@@ -597,7 +598,8 @@ def list_notifications(db: Session) -> dict:
                         CommunityProfile.tenant_id == version.tenant_id,
                         CommunityProfile.profile_public.is_(True),
                     ).execution_options(include_all_tenants=True))
-                if profile is None or f"@{profile.username}" not in title:
+                # Un alias más corto no confirma el anterior (@ana ≠ @ana_123).
+                if profile is None or not title.startswith(f"@{profile.username} "):
                     title, body = "Una tesis que seguías ya no está publicada", ""
         elif row.kind in ("proposal_received", "proposal_decided") \
                 and ":" in row.dedup_key:
