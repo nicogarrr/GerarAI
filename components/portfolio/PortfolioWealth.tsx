@@ -116,7 +116,7 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
         <label className="flex flex-col gap-1 text-xs text-gray-400">
             {label}
             <input
-                className="min-h-[44px] w-28 rounded border border-gray-700 bg-gray-900 px-2 text-sm text-gray-100"
+                className="min-h-[44px] w-28 rounded border border-gray-700 bg-gray-900 px-2 text-base text-gray-100 sm:text-sm"
                 inputMode="decimal"
                 min="0"
                 onChange={(event) => set(event.target.value)}

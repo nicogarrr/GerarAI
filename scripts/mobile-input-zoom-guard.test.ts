@@ -8,12 +8,14 @@ import { describe, it } from 'node:test';
 // Convención: `text-base` en móvil y `sm:text-sm`/`sm:text-xs` en desktop.
 
 const FIXED = [
-    ['app/(root)/research/[ticker]/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
+    // Dos desde el formulario de importar por URL (#9544): sigue la misma receta.
+    ['app/(root)/research/[ticker]/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 2],
     ['components/portfolio/PortfolioTransactions.tsx', 'px-2 text-base text-gray-100 sm:text-sm', 2],
     ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 1],
     // La fórmula ya no es un input font-mono en ScreenersWorkspace: vive en
     // MetricPicker (FilterFields) sobre Input/CommandInput con text-base.
-    ['components/screeners/ScreenersWorkspace.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 2],
+    // Tres desde el buscador de métricas del workspace (misma receta).
+    ['components/screeners/ScreenersWorkspace.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 3],
     ['components/screeners/FilterFields.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 1],
     ['components/ui/command.tsx', 'py-3 text-base sm:text-sm outline-hidden', 1],
 ] as const;
@@ -36,8 +38,9 @@ describe('guard móvil: inputs sin zoom automático de iOS (text-base en móvil)
         // FundamentalModelPanels reutiliza selectClass en sus tres <select>;
         // el guard cuenta una sola receta literal, no cada uso.
         const fundamental = readFileSync('components/research/FundamentalModelPanels.tsx', 'utf8');
-        assert.equal(fundamental.split('<select').length - 1, 3, 'tres selects de diario');
-        assert.equal(fundamental.split('className={selectClass}').length - 1, 2, 'dos selects con selectClass');
+        // Cuatro desde el select de veredicto del diario (misma receta selectClass).
+        assert.equal(fundamental.split('<select').length - 1, 4, 'cuatro selects de diario');
+        assert.equal(fundamental.split('className={selectClass}').length - 1, 3, 'tres selects con selectClass');
         assert.equal(
             fundamental.split('className={`${selectClass} min-h-11 text-base sm:h-9 sm:min-h-0 sm:text-sm`}').length - 1,
             1,

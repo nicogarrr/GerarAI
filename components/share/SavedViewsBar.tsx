@@ -139,7 +139,7 @@ export default function SavedViewsBar({
                         placeholder={t("ui.savedViews.namePlaceholder")}
                         maxLength={60}
                         autoFocus
-                        className="min-h-11 rounded-lg border border-gray-700 bg-surface-1 px-3 text-sm text-gray-100 placeholder:text-gray-500"
+                        className="min-h-11 rounded-lg border border-gray-700 bg-surface-1 px-3 text-base text-gray-100 sm:text-sm placeholder:text-gray-500"
                     />
                     <button
                         type="button"

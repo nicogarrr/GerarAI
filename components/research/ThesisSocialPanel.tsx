@@ -19,7 +19,7 @@ import {
 const CHIP = 'flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium disabled:opacity-50';
 const CHIP_OFF = 'border-gray-700 text-gray-200 hover:border-gray-500';
 const CHIP_ON = 'border-teal-600 bg-teal-950/40 text-teal-200';
-const INPUT = 'min-h-11 w-full rounded-lg border border-gray-700 bg-transparent px-3 text-sm text-gray-100';
+const INPUT = 'min-h-11 w-full rounded-lg border border-gray-700 bg-transparent px-3 text-base text-gray-100 sm:text-sm';
 
 /**
  * Social de la tesis publicada: seguir actualizaciones, guardarla en
@@ -294,7 +294,7 @@ export function ThesisSocialPanel({
             rows={3}
             onChange={(event) => setProposalBody(event.target.value)}
             placeholder={t('ui.thesisSocial.proposalBody')}
-            className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2 text-sm text-gray-100"
+            className="w-full rounded-lg border border-gray-700 bg-transparent px-3 py-2 text-base text-gray-100 sm:text-sm"
           />
           <button
             type="button"
