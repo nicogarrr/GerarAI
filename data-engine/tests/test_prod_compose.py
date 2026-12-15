@@ -482,3 +482,29 @@ def test_backend_runs_two_uvicorn_workers_within_cpu_cap():
     # Un solo elemento: el clonador del swap solo copia Entrypoint[0].
     assert 'ENTRYPOINT ["/app/docker-entrypoint.sh"]' in dockerfile
     assert 'CMD ["backend"]' in dockerfile
+
+
+def test_every_app_process_receives_gemini_llm_env():
+    """LLM_PROVIDER=gemini exige clave+confirmacion en TODO proceso que
+    importa Settings (config.py), tambien workers/scheduler sin texto.
+
+    Sin el merge *llm-env, esos servicios nacian sin GEMINI_API_KEY: un
+    recreate por compose los dejaba con el defecto opencode-go del codigo
+    y el clonador del swap (que fuerza gemini antes de la imagen) los
+    metia en crash-loop hasta propagar la clave a mano desde el backend.
+    La lista sale de la imagen, no de un inventario a mano que caduca.
+    """
+    compose = _load_compose()
+    app_services = [
+        name
+        for name, service in compose["services"].items()
+        if service.get("image") == "cavaai-backend:prod" or "build" in service
+    ]
+    assert len(app_services) >= 16, app_services
+    for service in app_services:
+        env = _service_env(compose, service)
+        assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-gemini}", service
+        assert env.get("GEMINI_API_KEY") == "${GEMINI_API_KEY:-}", service
+        assert env.get("GEMINI_FREE_PLAN_CONFIRMED") == (
+            "${GEMINI_FREE_PLAN_CONFIRMED:-false}"
+        ), service
