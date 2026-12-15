@@ -120,7 +120,11 @@ def material_fingerprint(
     sin los campos que solo se conocen tras valorar (status, gates):
     si nada de esto cambió y las versiones de motor/prompt/convención e
     idioma son las mismas, la valoración y la narrativa serían las
-    mismas. Hash en streaming: no materializa listas de miles de filas.
+    mismas. La identidad es el CONTENIDO, nunca la fila: sin ids ni
+    ``updated_at`` (re-ingerir el mismo filing/hecho/noticia crea filas
+    nuevas o toca ``updated_at`` y antes eso solo ya versionaba la tesis
+    con el mismo resumen, p. ej. ASTS v52-v75). Filas duplicadas con el
+    mismo contenido cuentan una vez (conjuntos ordenados).
     """
     digest = hashlib.sha256()
 
@@ -134,26 +138,68 @@ def material_fingerprint(
     feed("prompt_version", prompt_version)
     feed("language", language)
 
-    for doc_id, checksum, updated_at in db.execute(
-        select(Document.id, Document.checksum, Document.updated_at)
-        .where(Document.company_id == company.id, *tenant_filters(db, Document))
-        .order_by(Document.id)
-    ):
-        feed("doc", doc_id, checksum or (updated_at.isoformat() if updated_at else None))
+    documents = {
+        (
+            checksum
+            or "|".join(
+                str(part or "")
+                for part in (
+                    title,
+                    source_type,
+                    source_url,
+                    published_at.isoformat() if published_at else None,
+                )
+            )
+        )
+        for checksum, title, source_type, source_url, published_at in db.execute(
+            select(
+                Document.checksum,
+                Document.title,
+                Document.source_type,
+                Document.source_url,
+                Document.published_at,
+            ).where(Document.company_id == company.id, *tenant_filters(db, Document))
+        )
+    }
+    for document in sorted(documents):
+        feed("doc", document)
 
-    for fact_id, metric, period, value in db.execute(
-        select(FinancialFact.id, FinancialFact.metric, FinancialFact.period, FinancialFact.value)
-        .where(FinancialFact.company_id == company.id, *tenant_filters(db, FinancialFact))
-        .order_by(FinancialFact.id)
-    ):
-        feed("fact", fact_id, metric, period, value)
+    facts = {
+        "|".join(
+            str(part if part is not None else "")
+            for part in (metric, period, value, unit, is_reported, source_type, filed)
+        )
+        for metric, period, value, unit, is_reported, source_type, filed in db.execute(
+            select(
+                FinancialFact.metric,
+                FinancialFact.period,
+                FinancialFact.value,
+                FinancialFact.unit,
+                FinancialFact.is_reported,
+                FinancialFact.source_type,
+                FinancialFact.filed,
+            ).where(
+                FinancialFact.company_id == company.id,
+                *tenant_filters(db, FinancialFact),
+            )
+        )
+    }
+    for fact in sorted(facts):
+        feed("fact", fact)
 
-    for news_id, title, date, source, url in db.execute(
-        select(NewsEvent.id, NewsEvent.title, NewsEvent.date, NewsEvent.source, NewsEvent.url)
-        .where(NewsEvent.company_id == company.id, *tenant_filters(db, NewsEvent))
-        .order_by(NewsEvent.id)
-    ):
-        feed("news", news_id, title, date.isoformat() if date else None, source, url)
+    news = {
+        "|".join(
+            str(part if part is not None else "")
+            for part in (title, date.isoformat() if date else None, source, url)
+        )
+        for title, date, source, url in db.execute(
+            select(NewsEvent.title, NewsEvent.date, NewsEvent.source, NewsEvent.url).where(
+                NewsEvent.company_id == company.id, *tenant_filters(db, NewsEvent)
+            )
+        )
+    }
+    for item in sorted(news):
+        feed("news", item)
 
     market_price = db.scalar(
         select(MarketPrice)
