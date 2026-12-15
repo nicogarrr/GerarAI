@@ -77,16 +77,22 @@ class ScenarioDefinition:
 def evidence_weighted_probabilities(
     *,
     evidence_confidence: float,
-    directional_signal: float = 0.0,
     downside_risk: float = 0.0,
 ) -> dict[str, float]:
-    """Derive scenario weights from sourced evidence and company conditions."""
+    """Pesos por confianza de la evidencia, sin inclinación por nivel.
+
+    El nivel de crecimiento, margen, spread o múltiplo ya está dentro del
+    valor de cada escenario; inclinar además el reparto bear/bull según ese
+    nivel lo contaba dos veces (una empresa que crece mucho recibía más
+    peso alcista solo por crecer). Sin riesgo bajista declarado, las colas
+    se reparten a partes iguales; ``downside_risk`` (financiación, quema de
+    caja) sí es asimétrico y carga peso al bajista.
+    """
     confidence = max(0.0, min(1.0, evidence_confidence))
-    signal = max(-1.0, min(1.0, directional_signal))
     risk = max(0.0, min(1.0, downside_risk))
     base = max(0.40, min(0.68, 0.40 + confidence * 0.24 - risk * 0.08))
     tail = 1.0 - base
-    upside_share = max(0.25, min(0.75, 0.50 + signal * 0.20 - risk * 0.20))
+    upside_share = max(0.25, min(0.75, 0.50 - risk * 0.20))
     bull = tail * upside_share
     return {"bear": tail - bull, "base": base, "bull": bull}
 
@@ -110,10 +116,8 @@ def mechanical_dcf_scenarios(
     base en valoración (bear mejor que base). bear = margen base - 6pp,
     siempre por debajo del base, en signo honesto.
     """
-    direction = (growth - wacc) * 3.0 + (margin - 0.10) * 2.0
     probabilities = evidence_weighted_probabilities(
         evidence_confidence=evidence_confidence,
-        directional_signal=direction,
     )
     # Quema de caja (margen base negativo): variar crecimiento o WACC
     # INVIERTE la economía del escenario — crecer más quema más caja (el
@@ -205,7 +209,6 @@ def speculative_causal_scenarios(
     funding_risk = max(0.0, min(1.0, dilution_pct * 2.0))
     probabilities = evidence_weighted_probabilities(
         evidence_confidence=evidence_confidence,
-        directional_signal=(growth - wacc) * 2.0,
         downside_risk=funding_risk,
     )
     # Quema de caja: igual que en mechanical_dcf_scenarios, con margen
@@ -270,7 +273,6 @@ def holding_company_scenarios(
 ) -> list[ScenarioDefinition]:
     probabilities = evidence_weighted_probabilities(
         evidence_confidence=evidence_confidence,
-        directional_signal=-holding_discount,
         downside_risk=holding_discount,
     )
     return [
