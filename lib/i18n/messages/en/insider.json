@@ -118,6 +118,7 @@
     "csuiteTitle": "CEO and CFO buys",
     "operationsTitle": "Operations",
     "latestOperation": "Most recent trade: {date}.",
+    "latestStale": "No later trades from the source: this is not today’s data.",
     "emptyPeriod": "No operations in this period.",
     "colDate": "Date",
     "colTicker": "Ticker",
