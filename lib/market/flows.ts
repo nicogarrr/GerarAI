@@ -1,5 +1,7 @@
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { DEFAULT_LOCALE, intlLocale, type Locale } from '../i18n/locale.ts';
+import { DEFAULT_LOCALE, type Locale } from '../i18n/locale.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
+import { formatCompact, formatMoneyCompact, formatNumber } from '../format.ts';
 
 /**
  * Flujo de dinero por tema (quién gasta → a dónde va → quién cobra).
@@ -93,23 +95,18 @@ export function formatFlowAmount(
   locale: Locale = DEFAULT_LOCALE,
 ): string {
   if (value === null || !Number.isFinite(value)) return fallback;
-  const abs = Math.abs(value);
-  const scaled = abs >= 1e9 ? value / 1e9 : abs >= 1e6 ? value / 1e6 : value;
-  const suffix = abs >= 1e9 ? 'B' : abs >= 1e6 ? 'M' : '';
-  const digits = abs >= 1e6 ? 1 : 0;
-  if (locale === 'en') {
-    // English: «$35.7B» / «12.3M EUR» (inglés corriente, sin «mil M»).
-    if (unit === 'USD') {
-      const usd = new Intl.NumberFormat(intlLocale(locale), { style: 'currency', currency: 'USD', maximumFractionDigits: digits });
-      return `${usd.format(scaled)}${suffix}`;
-    }
-    const number = scaled.toLocaleString(intlLocale(locale), { maximumFractionDigits: digits });
-    return suffix ? `${number}${suffix} ${unit}` : `${number} ${unit}`;
-  }
+  // Una sola escala para toda la app (lib/format): la copia local elegía la
+  // escala con la cifra sin redondear (999.950.000 salía «1.000 M US$» en vez
+  // de «1 mil M US$»), pintaba «-0 US$» y en español «35,7 B EUR» (la B se
+  // lee billion en inglés y billón en español). Un decimal en compacto,
+  // como hasta ahora en flujos.
   if (unit === 'USD') {
-    const usdSuffix = abs >= 1e9 ? ' mil M' : abs >= 1e6 ? ' M' : '';
-    return `${scaled.toLocaleString('es-ES', { maximumFractionDigits: digits, useGrouping: 'always' } as Intl.NumberFormatOptions)}${usdSuffix}\u00a0US$`;
+    return formatMoneyCompact(value, 'USD', { maximumFractionDigits: 1 }, fallback, locale);
   }
-  const number = scaled.toLocaleString('es-ES', { maximumFractionDigits: digits });
-  return suffix ? `${number} ${suffix} ${unit}` : `${number} ${unit}`;
+  const abs = Math.abs(value);
+  const compact = abs >= 1e6 || Math.abs(Math.round(value)) >= 1e6;
+  const number = compact
+    ? formatCompact(value, { maximumFractionDigits: 1 }, fallback, locale)
+    : formatNumber(value, { maximumFractionDigits: 0 }, fallback, locale);
+  return `${number} ${unit}`;
 }
