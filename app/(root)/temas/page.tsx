@@ -420,7 +420,7 @@ async function TemasBody({ order, requestedPage }: TemasBodyProps) {
               ? ` · ${t('themes.page.m1WindowRange', { earliest: fmt.formatMarketDate(window1m.earliest), latest: fmt.formatMarketDate(window1m.latest), to: fmt.formatMarketDate(window1m.to) })}`
               : ` · ${t('themes.page.m1Window', { from: fmt.formatMarketDate(window1m.from), to: fmt.formatMarketDate(window1m.to) })}`
             : ''}
-          {generatedAt ? ` · ${t('themes.page.generatedAt', { when: fmt.formatDateTime(generatedAt) })}` : ''}
+          {generatedAt ? ` · ${t('themes.page.generatedAt', { when: fmt.formatUserDateTime(generatedAt) })}` : ''}
           {data.status === 'parcial' ? t('themes.page.partial') : ''}
           {data.stale ? t('themes.page.stale') : ''}
         </p>

@@ -301,7 +301,7 @@ function ProofPanel({ data }: { data: TrackRecordResponse }) {
 
 export default function TrackRecordView() {
     const t = useT();
-    const { formatDateTime, formatMarketDate, formatNumber } = useFormat();
+    const { formatUserDateTime, formatMarketDate, formatNumber } = useFormat();
     const [data, setData] = useState<TrackRecordResponse | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [loading, setLoading] = useState(false);
@@ -389,7 +389,7 @@ export default function TrackRecordView() {
     // válida, no la de la primera fila (la tabla va de reciente a antiguo).
     const generatedAt = typeof data?.generated_at === 'string' &&
         Number.isFinite(Date.parse(data.generated_at))
-        ? formatDateTime(data.generated_at)
+        ? formatUserDateTime(data.generated_at)
         : null;
     const hasUndeclaredCurrency = (data?.picks ?? []).some(
         (pick) => !isValidCurrencyCode(pick.currency));
