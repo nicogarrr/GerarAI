@@ -10,6 +10,7 @@ import type { TranslateFn } from '@/lib/i18n/translate';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { getCompanyChartHistory, type CompanyChartHistory, type CompanyChartBar } from '@/lib/actions/company-chart.actions';
 import MobileCollapse from '@/components/ui/mobile-collapse';
+import { AdvancedDetail, ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
 import { TRADINGVIEW_URL } from '@/lib/market/candles';
 import { CHART_RANGES, type CompanyChartRange } from '@/lib/market/chart-ranges';
 import { normalizeChartPriceUnits } from '@/lib/market/chart-price-units';
@@ -51,6 +52,13 @@ function readingLines(t: TranslateFn, trend: ReturnType<typeof structure>) {
 
 export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', defaultChartType = 'line' }: { snapshot: CompanyMarketSnapshot; defaultRange?: CompanyChartRange; defaultChartType?: 'line' | 'candles' }) {
     const t = useT();
+    // Densidad real por nivel en la ficha (mismo dato, distinta
+    // densidad): Simple ve el gráfico y la lectura en llano, con
+    // SMA50/ADX/Fibonacci y las señales técnicas plegadas tras un toque
+    // de 44 px; Intermedio ve las métricas y pliega Fibonacci/señales;
+    // Experto lo ve todo abierto, sin resumen llano.
+    const experienceMode = useExperienceMode();
+    const isSimple = experienceMode === 'principiante';
     const fmt = useFormat();
     const { formatMarketDate, formatNumber } = fmt;
     const [retry, setRetry] = useState(0);
@@ -171,12 +179,40 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
     const chartLevels = daily.currency === visibleCurrency ? levels : [];
     const selectedDayPrice = selectedDay ? barDayChange(visible, selectedDay) : null;
     const dayPriceText = selectedDayPrice ? `${t('research.chart.dayClose', { close: price(selectedDayPrice.close, visibleCurrency, fmt) })}${selectedDayPrice.changePct != null ? ` · ${t('research.chart.dayChange', { change: fmt.formatPercent(selectedDayPrice.changePct, { fromRatio: false, digits: 1, signDisplay: 'always' }) })}` : ''}` : null;
+    const technicalDetail = (
+        <>
+
+                            <dl className="grid grid-cols-3 gap-2">
+                                <Metric label={t('research.chart.structure')} value={t(TREND_KEYS[trend])} detail={t('research.chart.structureDetail')} />
+                                <Metric label={t('research.chart.shortTerm')} value={shortTerm} detail={slope ?? t('research.chart.needs50Sessions')} />
+                                <Metric label={t('research.chart.strength')} value={strength == null ? t('research.chart.noData') : `${formatNumber(strength, { maximumFractionDigits: 1 })} ADX`} detail={strength == null ? t('research.chart.needsOhlc') : strength >= 25 ? t('research.chart.strongTrend') : t('research.chart.weakTrend')} />
+                            </dl>
+                            <div className="space-y-2 border-t border-gray-800 pt-3 leading-5">
+                                {trend !== 'Sin datos' ? <p>{readingLines(t, trend)}</p> : <p>{t('research.chart.structureNoData')}</p>}
+                                {average != null && last ? <p>{{ above: t('research.chart.lastCloseAbove', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), below: t('research.chart.lastCloseBelow', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), at: t('research.chart.lastCloseAt', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }) }[sideKey(last.close, average)]}</p> : null}
+                                {strength != null ? <p>{strength >= 25 ? t('research.chart.adxStrong', { value: formatNumber(strength, { maximumFractionDigits: 1 }) }) : t('research.chart.adxWeak', { value: formatNumber(strength, { maximumFractionDigits: 1 }) })}</p> : null}
+                            </div>
+                        {experienceMode === 'intermedio' ? (
+                            <AdvancedDetail title={t('research.chart.fibTitle', { range: t(RANGE_KEYS[range]) })} className="rounded-lg border border-gray-800 px-3 py-1">
+                                {fib.length ? <dl className="space-y-3">{fib.map((level) => <div key={level.ratio} className="flex justify-between border-b border-gray-800 pb-2"><dt>{t('research.chart.fibRatio', { value: formatNumber(level.ratio * 100) })}</dt><dd className="tabular-nums text-gray-200">{price(level.price, visibleCurrency, fmt)}</dd></div>)}</dl> : <p>{t('research.chart.fibNoData')}</p>}
+                                <p className="mt-3 text-xs text-gray-500">{t('research.chart.fibNote')}</p>
+                            </AdvancedDetail>
+                        ) : (
+                        <div>
+                            <h3 className="mb-2 font-medium text-gray-200">{t('research.chart.fibTitle', { range: t(RANGE_KEYS[range]) })}</h3>
+                            {fib.length ? <dl className="space-y-3">{fib.map((level) => <div key={level.ratio} className="flex justify-between border-b border-gray-800 pb-2"><dt>{t('research.chart.fibRatio', { value: formatNumber(level.ratio * 100) })}</dt><dd className="tabular-nums text-gray-200">{price(level.price, visibleCurrency, fmt)}</dd></div>)}</dl> : <p>{t('research.chart.fibNoData')}</p>}
+                            <p className="mt-3 text-xs text-gray-500">{t('research.chart.fibNote')}</p>
+                        </div>
+                        )}
+        </>
+    );
     return (
         <section className="min-w-0 overflow-hidden rounded-xl border border-gray-800 bg-surface-1" data-testid="company-technical-chart" aria-label={t('research.chart.sectionAria')}>
             <div className="grid min-w-0 xl:grid-cols-[minmax(0,1fr)_340px]">
                 <div className="min-w-0 p-3 sm:p-5">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                         <h2 className="text-sm font-semibold text-gray-200">{t('research.chart.price')}</h2>
+                        <ExperienceLevelLink />
                         <span className="text-xs text-gray-500">{hourly ? t('research.chart.hourlyUtc') : t('research.chart.daily')}{visible.at(-1) ? ` · ${formatMarketDate(visible.at(-1)!.date)}` : ''}</span>
                     </div>
                     <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -223,27 +259,24 @@ export default function CompanyTechnicalChart({ snapshot, defaultRange = '1M', d
                     <div id={`technical-panel-${snapshot.ticker}`} className="mt-3 space-y-4 text-xs text-gray-400">
                         {last ? <p className="text-xs text-gray-500">{t('research.chart.observedUntil', { date: formatMarketDate(last.date) })}</p> : null}
                         {last ? <p className="text-xs text-gray-500">{t('research.chart.unconfirmedClose')}</p> : null}
-                        <>
-                            <dl className="grid grid-cols-3 gap-2">
-                                <Metric label={t('research.chart.structure')} value={t(TREND_KEYS[trend])} detail={t('research.chart.structureDetail')} />
-                                <Metric label={t('research.chart.shortTerm')} value={shortTerm} detail={slope ?? t('research.chart.needs50Sessions')} />
-                                <Metric label={t('research.chart.strength')} value={strength == null ? t('research.chart.noData') : `${formatNumber(strength, { maximumFractionDigits: 1 })} ADX`} detail={strength == null ? t('research.chart.needsOhlc') : strength >= 25 ? t('research.chart.strongTrend') : t('research.chart.weakTrend')} />
-                            </dl>
-                            <div className="space-y-2 border-t border-gray-800 pt-3 leading-5">
-                                {trend !== 'Sin datos' ? <p>{readingLines(t, trend)}</p> : <p>{t('research.chart.structureNoData')}</p>}
-                                {average != null && last ? <p>{{ above: t('research.chart.lastCloseAbove', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), below: t('research.chart.lastCloseBelow', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }), at: t('research.chart.lastCloseAt', { price: price(last.close, daily.currency, fmt), average: price(average, daily.currency, fmt) }) }[sideKey(last.close, average)]}</p> : null}
-                                {strength != null ? <p>{strength >= 25 ? t('research.chart.adxStrong', { value: formatNumber(strength, { maximumFractionDigits: 1 }) }) : t('research.chart.adxWeak', { value: formatNumber(strength, { maximumFractionDigits: 1 }) })}</p> : null}
-                            </div>
-                        </>
-                        <div>
-                            <h3 className="mb-2 font-medium text-gray-200">{t('research.chart.fibTitle', { range: t(RANGE_KEYS[range]) })}</h3>
-                            {fib.length ? <dl className="space-y-3">{fib.map((level) => <div key={level.ratio} className="flex justify-between border-b border-gray-800 pb-2"><dt>{t('research.chart.fibRatio', { value: formatNumber(level.ratio * 100) })}</dt><dd className="tabular-nums text-gray-200">{price(level.price, visibleCurrency, fmt)}</dd></div>)}</dl> : <p>{t('research.chart.fibNoData')}</p>}
-                            <p className="mt-3 text-xs text-gray-500">{t('research.chart.fibNote')}</p>
-                        </div>
+                        {isSimple ? (
+                            <>
+                                <p className="text-sm leading-6 text-gray-200">{trend !== 'Sin datos' ? readingLines(t, trend) : t('research.chart.structureNoData')}</p>
+                                <AdvancedDetail title={t('settings.experience.technicalDetail')} className="rounded-lg border border-gray-800 px-3 py-1">
+                                    <div className="space-y-4">{technicalDetail}</div>
+                                </AdvancedDetail>
+                            </>
+                        ) : technicalDetail}
                     </div>
                 </aside></MobileCollapse>
             </div>
-            <TechnicalSignalsCard bars={bars} />
+            {experienceMode === 'avanzado' ? (
+                <TechnicalSignalsCard bars={bars} />
+            ) : (
+                <AdvancedDetail title={t('research.chart.techTitle')} className="border-t border-gray-800 px-3 py-1 sm:px-5">
+                    <TechnicalSignalsCard bars={bars} />
+                </AdvancedDetail>
+            )}
         </section>
     );
 }
