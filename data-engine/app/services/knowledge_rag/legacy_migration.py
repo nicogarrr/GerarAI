@@ -289,7 +289,11 @@ def select_legacy_documents(
     limit: int | None = None,
     document_ids: Sequence[int] = (),
 ) -> list[KnowledgeDocument]:
-    stmt = select(KnowledgeDocument).where(KnowledgeDocument.tenant_id == tenant_id)
+    stmt = select(KnowledgeDocument).where(
+        KnowledgeDocument.tenant_id == tenant_id,
+        KnowledgeDocument.status == "ready",
+        KnowledgeDocument.metadata_["upload"]["is_latest"].as_boolean().is_not(False),
+    )
     if document_ids:
         stmt = stmt.where(KnowledgeDocument.id.in_(list(document_ids)))
     elif not include_own_thesis:
@@ -312,6 +316,9 @@ def migrate_document(
     embed_batch: int = 16,
     direct_chunks: bool = False,
 ) -> MigrationItem:
+    upload = document.metadata_.get("upload") if isinstance(document.metadata_, dict) else None
+    if document.status != "ready" or (isinstance(upload, dict) and upload.get("is_latest") is False):
+        return MigrationItem(document.id, document.title, document.document_type, 0, "skipped", "no vigente")
     chunks = list(
         db.scalars(
             select(KnowledgeChunk)
@@ -459,17 +466,22 @@ def verify_migration(
     """Comprueba fuentes indexadas, padres en Postgres y puntos en Qdrant."""
     selected = list(documents)
     shas: list[str] = []
+    errors: list[str] = []
     for document in selected:
         chunks = list(
             db.scalars(
                 select(KnowledgeChunk)
-                .where(KnowledgeChunk.knowledge_document_id == document.id)
+                .where(KnowledgeChunk.knowledge_document_id == document.id, KnowledgeChunk.tenant_id == tenant_id)
                 .order_by(KnowledgeChunk.chunk_index)
             ).all()
         )
         if chunks:
             shas.append(legacy_sha256(document, chunks))
+        else:
+            errors.append(f"documento {document.id} sin chunks verificables")
     unique_shas = list(dict.fromkeys(shas))
+    if not unique_shas:
+        errors.append("no hay documentos con chunks para verificar")
 
     sources = list(
         db.scalars(
@@ -480,7 +492,6 @@ def verify_migration(
         ).all()
     ) if unique_shas else []
     source_ids = [source.id for source in sources]
-    errors: list[str] = []
     if len(sources) != len(unique_shas):
         errors.append(f"fuentes registradas {len(sources)} != documentos con chunks {len(unique_shas)}")
     for source in sources:
@@ -492,31 +503,32 @@ def verify_migration(
     points = 0
     parents = 0
     if source_ids:
-        from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
+        from qdrant_client.models import FieldCondition, Filter, MatchValue
 
-        points = int(
-            store.client.count(
-                collection_name=store.collection,
-                count_filter=Filter(
-                    must=[
-                        FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id)),
-                        FieldCondition(key="source_id", match=MatchAny(any=source_ids)),
-                    ]
-                ),
-                exact=True,
-            ).count
-        )
-        parents = int(
-            db.scalar(
-                select(func.count())
-                .select_from(KnowledgeRagParent)
-                .where(
-                    KnowledgeRagParent.tenant_id == tenant_id,
-                    KnowledgeRagParent.source_id.in_(source_ids),
-                )
+        parents_by_source = dict(db.execute(
+            select(KnowledgeRagParent.source_id, func.count())
+            .where(
+                KnowledgeRagParent.tenant_id == tenant_id,
+                KnowledgeRagParent.source_id.in_(source_ids),
             )
-            or 0
-        )
+            .group_by(KnowledgeRagParent.source_id)
+        ).all())
+        for source in sources:
+            actual_points = int(store.client.count(
+                collection_name=store.collection,
+                count_filter=Filter(must=[
+                    FieldCondition(key="tenant_id", match=MatchValue(value=tenant_id)),
+                    FieldCondition(key="source_id", match=MatchValue(value=source.id)),
+                ]),
+                exact=True,
+            ).count)
+            actual_parents = parents_by_source.get(source.id, 0)
+            points += actual_points
+            parents += actual_parents
+            if actual_points <= 0 or actual_points != source.chunk_count:
+                errors.append(f"source {source.id}: puntos Qdrant {actual_points}, declarados {source.chunk_count}")
+            if actual_parents <= 0 or actual_parents != source.parent_count:
+                errors.append(f"source {source.id}: padres Postgres {actual_parents}, declarados {source.parent_count}")
     if points != expected_points:
         errors.append(f"puntos Qdrant {points} != chunks declarados {expected_points}")
     if parents != expected_parents:
