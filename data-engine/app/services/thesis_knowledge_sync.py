@@ -103,9 +103,9 @@ def _export_thesis_to_rag_v2(
         from app.services.knowledge_rag.domain import DocType, SourceMetadata
         from app.services.knowledge_rag.ingest import register_source, resolve_inbox_path
 
-        relative = f"theses/thesis-{company.ticker.lower()}-v{thesis.version}.md"
+        relative = f"theses/t{thesis.tenant_id}/thesis-{company.ticker.lower()}-v{thesis.version}.md"
         inbox = settings.knowledge_rag_inbox_dir
-        (inbox / "theses").mkdir(parents=True, exist_ok=True)
+        (inbox / "theses" / f"t{thesis.tenant_id}").mkdir(parents=True, exist_ok=True)
         (inbox / relative).write_text(markdown, encoding="utf-8")
         path = resolve_inbox_path(inbox, relative, settings.knowledge_rag_max_file_mb)
         published_date = thesis.updated_at.date() if thesis.updated_at else local_today()
