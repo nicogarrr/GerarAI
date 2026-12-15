@@ -18,6 +18,10 @@ import { PageHeader } from '@/components/ui/page-header';
 import { ResumenIA } from '@/components/markets/ResumenIA';
 import { getAiAvailability } from '@/lib/actions/ai-availability.actions';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
+import { cookies } from 'next/headers';
+import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { resumenNivel } from '@/lib/market/mercado-lectura';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -57,6 +61,104 @@ export default async function ResumenesPage() {
     const fotoEnMs = pulso.actualizadoEn !== null ? pulso.actualizadoEn * 1000 : snapshot?.fetchedAt ?? null;
     const momento = resumenMomento(new Date());
     const vigente = momento.vigente ?? 'preapertura';
+    // Nivel de detalle: mismo dato, distinta densidad. Simple lee el
+    // llano y pliega el detalle; Experto ve el as-of completo.
+    const [usuario, cookieStore] = await Promise.all([
+        requireAuthenticatedUser().catch(() => null),
+        cookies(),
+    ]);
+    const nivel = resumenNivel(resolveExperienceMode(
+        usuario?.experienceMode,
+        cookieStore.get(EXPERIENCE_MODE_COOKIE)?.value,
+    ));
+
+    const detalleDatos = (
+        <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-gray-200">
+            <p>
+                {t(`markets.hoy.tono.${pulso.tono}`)}
+                {' · '}
+                {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
+                {' · '}
+                {t('markets.hoy.mediana')}{' '}
+                <span className={`font-medium tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
+                    {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                </span>
+            </p>
+            {nivel.counts ? (
+            <p className="text-gray-300">
+                {t('markets.hoy.suben')}: <span className="font-medium tabular-nums text-good">{pulso.suben}</span>
+                {' · '}
+                {t('markets.hoy.bajan')}: <span className="font-medium tabular-nums text-bad">{pulso.bajan}</span>
+                {' · '}
+                {/* Planos y medidos a la vista (auditoría 9fb0e4cc):
+                    16 + 22 frente a 39 medidos dejaba un índice
+                    sin explicar. Suben + bajan + sin cambio =
+                    medidos, siempre. */}
+                {t('markets.hoy.planos')}: <span className="font-medium tabular-nums">{pulso.planos}</span>
+                {' · '}
+                {t('markets.hoy.medidos')}: <span className="font-medium tabular-nums">{pulso.medidos}</span>
+                {' · '}
+                {t('markets.hoy.amplitud')}: <span className="tabular-nums">{fmt.formatPercent(pulso.amplitud, { digits: 0 })}</span>
+            </p>
+            ) : null}
+            {pulso.lideres.length ? (
+                <p className="text-gray-300">
+                    {t('markets.hoy.lideres')}:{' '}
+                    {pulso.lideres.map((quote) => (
+                        <span key={quote.symbol} className="tabular-nums">
+                            {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
+                            <span className={changeToneClass(quote.changePercent)}>
+                                {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                            </span>{' · '}
+                        </span>
+                    ))}
+                </p>
+            ) : null}
+            {pulso.rezagados.length ? (
+                <p className="text-gray-300">
+                    {t('markets.hoy.rezagados')}:{' '}
+                    {pulso.rezagados.map((quote) => (
+                        <span key={quote.symbol} className="tabular-nums">
+                            {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
+                            <span className={changeToneClass(quote.changePercent)}>
+                                {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                            </span>{' · '}
+                        </span>
+                    ))}
+                </p>
+            ) : null}
+            {pulso.vix ? (
+                <p className="text-gray-300">
+                    {t('markets.hoy.volatilidad')}:{' '}
+                    <span className="tabular-nums">
+                        {fmt.formatNumber(pulso.vix.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
+                        <span className={changeToneClass(pulso.vix.changePercent, true)}>
+                            {fmt.formatPercent(pulso.vix.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                        </span>
+                    </span>
+                </p>
+            ) : null}
+            {/* Fecha siempre a la vista, también con foto stale
+                de caché: hora del proveedor si la hay; si no,
+                cuándo se tomó la foto (fetchedAt). */}
+            {fotoEnMs !== null ? (
+                <p className="text-gray-400">
+                    {nivel.fullAsOf && pulso.fechaSesion !== null ? (
+                        <>
+                            {t('markets.resumenes.sesion', { date: fmt.formatMarketDate(pulso.fechaSesion) })}
+                            {pulso.excluidosOtraSesion > 0
+                                ? <> · {t('markets.resumenes.otraSesion', { count: pulso.excluidosOtraSesion })}</>
+                                : null}
+                            {' · '}
+                        </>
+                    ) : null}
+                    {t('markets.hoy.actualizado', {
+                        time: fmt.formatUserDateTime(fotoEnMs),
+                    })}
+                </p>
+            ) : null}
+        </div>
+    );
 
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
@@ -110,80 +212,26 @@ export default async function ResumenesPage() {
                         </Link>
                     </div>
                 ) : (
-                    <div className="mt-3 space-y-1.5 text-sm leading-relaxed text-gray-200">
-                        <p>
-                            {t(`markets.hoy.tono.${pulso.tono}`)}
-                            {' · '}
-                            {t('markets.hoy.amplitudDetalle', { suben: pulso.suben, medidos: pulso.medidos })}
-                            {' · '}
-                            {t('markets.hoy.mediana')}{' '}
-                            <span className={`font-medium tabular-nums ${changeToneClass(pulso.medianaPct)}`}>
-                                {fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                            </span>
-                        </p>
-                        <p className="text-gray-300">
-                            {t('markets.hoy.suben')}: <span className="font-medium tabular-nums text-good">{pulso.suben}</span>
-                            {' · '}
-                            {t('markets.hoy.bajan')}: <span className="font-medium tabular-nums text-bad">{pulso.bajan}</span>
-                            {' · '}
-                            {/* Planos y medidos a la vista (auditoría 9fb0e4cc):
-                                16 + 22 frente a 39 medidos dejaba un índice
-                                sin explicar. Suben + bajan + sin cambio =
-                                medidos, siempre. */}
-                            {t('markets.hoy.planos')}: <span className="font-medium tabular-nums">{pulso.planos}</span>
-                            {' · '}
-                            {t('markets.hoy.medidos')}: <span className="font-medium tabular-nums">{pulso.medidos}</span>
-                            {' · '}
-                            {t('markets.hoy.amplitud')}: <span className="tabular-nums">{fmt.formatPercent(pulso.amplitud, { digits: 0 })}</span>
-                        </p>
-                        {pulso.lideres.length ? (
-                            <p className="text-gray-300">
-                                {t('markets.hoy.lideres')}:{' '}
-                                {pulso.lideres.map((quote) => (
-                                    <span key={quote.symbol} className="tabular-nums">
-                                        {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
-                                        <span className={changeToneClass(quote.changePercent)}>
-                                            {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                        </span>{' · '}
-                                    </span>
-                                ))}
-                            </p>
-                        ) : null}
-                        {pulso.rezagados.length ? (
-                            <p className="text-gray-300">
-                                {t('markets.hoy.rezagados')}:{' '}
-                                {pulso.rezagados.map((quote) => (
-                                    <span key={quote.symbol} className="tabular-nums">
-                                        {t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}{' '}
-                                        <span className={changeToneClass(quote.changePercent)}>
-                                            {fmt.formatPercent(quote.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                        </span>{' · '}
-                                    </span>
-                                ))}
-                            </p>
-                        ) : null}
-                        {pulso.vix ? (
-                            <p className="text-gray-300">
-                                {t('markets.hoy.volatilidad')}:{' '}
-                                <span className="tabular-nums">
-                                    {fmt.formatNumber(pulso.vix.price, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}{' '}
-                                    <span className={changeToneClass(pulso.vix.changePercent, true)}>
-                                        {fmt.formatPercent(pulso.vix.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
-                                    </span>
-                                </span>
-                            </p>
-                        ) : null}
-                        {/* Fecha siempre a la vista, también con foto stale
-                            de caché: hora del proveedor si la hay; si no,
-                            cuándo se tomó la foto (fetchedAt). */}
-                        {fotoEnMs !== null ? (
-                            <p className="text-gray-400">
-                                {t('markets.hoy.actualizado', {
-                                    time: fmt.formatUserDateTime(fotoEnMs),
+                    <>
+                        {nivel.plain ? (
+                            <p className="mt-3 text-base leading-relaxed text-gray-200">
+                                {t('markets.resumenes.llano', {
+                                    tono: t(`markets.hoy.tono.${pulso.tono}`),
+                                    suben: pulso.suben,
+                                    medidos: pulso.medidos,
+                                    mediana: fmt.formatPercent(pulso.medianaPct, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                                 })}
                             </p>
                         ) : null}
-                    </div>
+                        {nivel.detailOpen ? detalleDatos : (
+                            <details className="mt-2">
+                                <summary className="flex min-h-12 cursor-pointer list-none items-center text-base font-medium text-teal-300 [&::-webkit-details-marker]:hidden">
+                                    {t('markets.resumenes.verDetalle')}
+                                </summary>
+                                {detalleDatos}
+                            </details>
+                        )}
+                    </>
                 )}
             </section>
             <ResumenIA slot={vigente} pausaInicial={pausaInicial} />
