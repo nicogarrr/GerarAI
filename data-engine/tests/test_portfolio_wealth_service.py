@@ -291,6 +291,104 @@ def test_rebalance_sells_overweight_buys_underweight_with_fees_tax_liquidity(db)
     assert rebalance["objective"]["horizon_years"] == 10
 
 
+def _rebalance_plan(db, targets, **options):
+    db.add(InvestmentPlan(
+        monthly_contribution=Decimal("0"), start_date=date.today(),
+        horizon_years=5, status="active",
+        target_allocations=[
+            {"kind": "ticker", "label": ticker, "target_pct": weight, "band_pct": 0}
+            for ticker, weight in targets.items()
+        ],
+    ))
+    db.commit()
+    return PortfolioWealthService().build(
+        db, params=RebalanceParams(**options), today=date(2025, 12, 31),
+    )["rebalance"]
+
+
+def test_rebalance_progressive_tax_aggregates_gains_before_funding_buys(db):
+    main = _portfolio(db, "Main")
+    for ticker in ("AAA", "BBB"):
+        _position(db, main, _company(db, ticker), qty="1000", value="10000", cost="5000", source="manual")
+    _position(db, main, _company(db, "CCC"), qty="100", value="1000", cost="1000", source="manual")
+
+    result = _rebalance_plan(db, {"AAA": 0, "BBB": 0, "CCC": 100})
+    trades = {trade["ticker"]: trade for trade in result["trades"]}
+    # Dos ganancias de 5.000: 6.000 × 19 % + 4.000 × 21 %, no dos veces el primer tramo.
+    assert result["totals"]["estimated_tax_base"] == 1980.0
+    assert [trades[t]["estimated_tax_base"] for t in ("AAA", "BBB")] == [990.0, 990.0]
+    assert trades["CCC"]["amount_base"] == 18020.0
+    assert result["totals"]["cash_after_base"] == 0.0
+
+
+def test_rebalance_allocates_rounding_cent_only_once_and_never_to_loss(db):
+    main = _portfolio(db, "Main")
+    for ticker in ("AAA", "BBB", "CCC", "LOSS"):
+        _position(db, main, _company(db, ticker), qty="1", value="10",
+                  cost="12" if ticker == "LOSS" else "9.98", source="manual")
+    result = _rebalance_plan(db, {"AAA": 0, "BBB": 0, "CCC": 0, "LOSS": 0})
+    taxes = {t["ticker"]: t["estimated_tax_base"] for t in result["trades"]}
+    assert result["totals"]["estimated_tax_base"] == 0.01
+    assert sum(taxes.values()) == 0.01 and taxes["LOSS"] == 0.0
+    assert result["totals"]["cash_after_base"] == 39.99
+
+
+def test_rebalance_unverified_cost_stays_unknown_not_zero(db):
+    main = _portfolio(db, "Main")
+    for ticker, cost in [("AAA", None), ("BBB", "50")]:
+        _position(db, main, _company(db, ticker), qty="10", value="100", cost=cost, source="manual")
+    result = _rebalance_plan(db, {"AAA": 0, "BBB": 0})
+    taxes = {t["ticker"]: t["estimated_tax_base"] for t in result["trades"]}
+    assert taxes == {"AAA": None, "BBB": 9.5}
+    assert result["totals"]["estimated_tax_base"] is None
+    assert result["totals"]["tax_status"] == "SIN_DATOS"
+
+
+def test_rebalance_does_not_spend_twice_when_first_fee_exhausts_cash(db):
+    main = _portfolio(db, "Main")
+    for ticker in ("AAA", "BBB"):
+        _position(db, main, _company(db, ticker), qty="1", value="10", cost="10", source="manual")
+    db.add(CashBalance(currency="EUR", balance=Decimal("10"), settled_cash=Decimal("10"),
+                       source="manual", as_of=date.today()))
+    db.commit()
+    result = _rebalance_plan(db, {"AAA": 60, "BBB": 40}, fee_fixed_base=Decimal("4"))
+    assert [(t["ticker"], t["amount_base"]) for t in result["trades"]] == [("AAA", 6.0)]
+    assert result["totals"]["cash_after_base"] == 0.0
+    assert result["skipped"][0]["ticker"] == "BBB"
+
+
+@pytest.mark.parametrize(
+    ("cash", "reserve_pct", "expected_buy", "expected_cash"),
+    [("0", "25", 25.0, 75.0), ("-30", "0", 70.0, 0.0), ("-100", "0", 0.0, 0.0)],
+)
+def test_rebalance_reserves_proceeds_before_new_buys(db, cash, reserve_pct, expected_buy, expected_cash):
+    main = _portfolio(db, "Main")
+    # Una tercera posición sin objetivo hace que el deseo de compra supere
+    # la caja financiable incluso con deuda y objetivo limitado al 100 %.
+    for ticker in ("AAA", "BBB", "CCC"):
+        _position(db, main, _company(db, ticker), qty="10", value="100", cost="100", source="manual")
+    db.add(CashBalance(currency="EUR", balance=Decimal(cash), settled_cash=Decimal(cash),
+                       source="manual", as_of=date.today()))
+    db.commit()
+    result = _rebalance_plan(db, {"AAA": 0, "BBB": 100}, cash_reserve_pct=Decimal(reserve_pct))
+    buys = [t for t in result["trades"] if t["action"] == "buy"]
+    assert sum(t["amount_base"] for t in buys) == expected_buy
+    assert result["totals"]["cash_after_base"] == expected_cash
+
+
+def test_rebalance_resizes_buy_to_include_fixed_and_variable_fees(db):
+    main = _portfolio(db, "Main")
+    _position(db, main, _company(db, "AAA"), qty="1", value="10", cost="10", source="manual")
+    db.add(CashBalance(currency="EUR", balance=Decimal("100"), settled_cash=Decimal("100"),
+                       source="manual", as_of=date.today()))
+    db.commit()
+    result = _rebalance_plan(db, {"AAA": 100}, fee_fixed_base=Decimal("1"), fee_bps=Decimal("100"))
+    # Máximo de céntimos completos: 98,01 + 1 + 1 % <= 100.
+    assert result["trades"][0]["amount_base"] == 98.01
+    assert result["totals"]["buys_scaled_to_liquidity"] is True
+    assert result["totals"]["cash_after_base"] == 0.01
+
+
 def test_rebalance_sector_sell_prefers_lowest_gain(db):
     main = _portfolio(db, "Main")
     winner = _company(db, "WIN")
