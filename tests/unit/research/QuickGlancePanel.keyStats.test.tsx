@@ -57,6 +57,18 @@ describe('QuickGlancePanel · datos clave (estilo Stock Analysis)', () => {
         expect(screen.queryByRole('link', { name: /Beta/ })).toBeNull();
     });
 
+    it('muestra el PER con una cotización en peniques y un BPA TTM oficial en libras', async () => {
+        const london: ResearchTtm = {
+            ...ttm, ticker: 'TSCO.L', metrics: [{ ...ttm.metrics[0], unit: 'GBP/share', value: '0.20' }],
+        };
+        render(await QuickGlancePanel({ ...base, ticker: 'TSCO.L', currency: 'GBP', liveCurrency: 'GBp',
+            livePrice: 250.5, ttm: london, keyStats: stats({ currency: 'GBP' }),
+            priceObservation: 'Última regular · 14 dic, 17:29 CET' }));
+        expect(screen.getByText('PER (TTM)')).toBeVisible();
+        expect(screen.getByText('12,5x')).toBeVisible();
+        expect(screen.getByText(/BPA TTM · cierre 30 sept 2026/)).toBeVisible();
+    });
+
     it('conserva la aclaración poscierre sin cambiar el PER ni llamarlo vivo', async () => {
         render(await QuickGlancePanel({ ...base, livePrice: 100, liveCurrency: 'USD', ttm,
             keyStats: stats(), priceObservation: 'Post-cierre · 15 dic, 01:24 CET' }));

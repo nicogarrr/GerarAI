@@ -1,4 +1,4 @@
-import { sameTargetUnit } from '@/lib/analyst-target-currency';
+import { convertWithPortfolioFx, sameTargetUnit } from '@/lib/analyst-target-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import type { AnalystTargets } from '@/lib/research/analyst-targets';
 import type { ResearchTtm, ResearchTtmMetric } from '@/lib/research/ttm-display';
@@ -106,9 +106,16 @@ export function canonicalPer(
   adr?: AdrBasis,
 ): number | null {
   const divisor = adrDivisor(adr);
-  if (divisor === null || !quote || !epsTtm || !sameTargetUnit(quote.currency, epsTtm.currency)
-    || !positive(quote.price) || !positive(epsTtm.value)) return null;
-  return quote.price / divisor / epsTtm.value;
+  if (divisor === null || !quote || !epsTtm || !positive(quote.price) || !positive(epsTtm.value)) return null;
+  const quoteUnit = chartPriceUnit(quote.currency);
+  const epsUnit = chartPriceUnit(epsTtm.currency);
+  // Same as the backend's LSE PER: GBP/share and a declared pence quote
+  // describe the same currency. Divide the price by 100, with no FX rate.
+  const price = sameTargetUnit(quote.currency, epsTtm.currency) ? quote.price
+    : quoteUnit?.currency === 'GBP' && quoteUnit.divisor === 100 && epsUnit?.currency === 'GBP' && epsUnit.divisor === 1
+      ? convertWithPortfolioFx(quote.price, quote.currency, epsTtm.currency, null, null)
+      : null;
+  return positive(price) ? price / divisor / epsTtm.value : null;
 }
 
 /** El hecho canónico de BPA diluido TTM: sin FY/trimestre, sin SIN_DATOS y con cierre de periodo. */
