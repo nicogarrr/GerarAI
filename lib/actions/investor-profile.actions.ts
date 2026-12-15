@@ -1,7 +1,9 @@
 'use server';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
+import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
+import { AppError } from '@/lib/types/errors';
 import type { SharedList } from '@/lib/actions/shared-lists.actions';
 
 /**
@@ -63,24 +65,38 @@ export type CopyPortfolioResult = {
   orders_placed: boolean;
 };
 
-type Result<T> = { ok: true; data: T } | { ok: false };
+type Result<T> = { ok: true; data: T } | { ok: false; status?: number; message?: string };
 
 async function run<T>(task: () => Promise<T>): Promise<Result<T>> {
   try {
     await requireAuthenticatedUser();
     return { ok: true, data: await task() };
-  } catch {
-    return { ok: false };
+  } catch (error) {
+    if (!(error instanceof AppError)) return { ok: false };
+    const status = error.statusCode;
+    if (status >= 400 && status < 500 && status !== 401 && error.code !== 'EXTERNAL_API_ERROR') {
+      return { ok: false, status, message: await backendMessageForRequest(error.message) };
+    }
+    return { ok: false, status };
   }
 }
 
 const profilePath = (username: string) =>
   `/api/community/profiles/${encodeURIComponent(username.trim().toLowerCase())}`;
 
+function checkedSettings(data: ProfileSettings): ProfileSettings {
+  if (
+    !data || (data.username !== null && (typeof data.username !== 'string' || !data.username.trim()))
+    || typeof data.bio !== 'string' || typeof data.profile_public !== 'boolean'
+    || typeof data.portfolio_public !== 'boolean'
+  ) throw new Error('profile settings');
+  return { ...data, portfolio_public: data.profile_public && data.portfolio_public };
+}
+
 export async function getMyProfileSettings() {
-  return run(() => researchRequest<ProfileSettings>('/api/community/profile/me', {
+  return run(async () => checkedSettings(await researchRequest<ProfileSettings>('/api/community/profile/me', {
     fast: true, retryOnTimeout: false,
-  }));
+  })));
 }
 
 export async function updateMyProfileSettings(input: {
@@ -88,9 +104,19 @@ export async function updateMyProfileSettings(input: {
   profile_public: boolean;
   portfolio_public: boolean;
 }) {
-  return run(() => researchRequest<ProfileSettings>('/api/community/profile/me', {
-    method: 'PUT', body: jsonBody(input), retryOnRateLimit: false,
-  }));
+  return run(async () => {
+    if (
+      typeof input?.bio !== 'string' || typeof input.profile_public !== 'boolean'
+      || typeof input.portfolio_public !== 'boolean'
+    ) throw new Error('profile settings');
+    return checkedSettings(await researchRequest<ProfileSettings>('/api/community/profile/me', {
+      method: 'PUT', retryOnRateLimit: false,
+      body: jsonBody({
+        bio: input.bio, profile_public: input.profile_public,
+        portfolio_public: input.profile_public && input.portfolio_public,
+      }),
+    }));
+  });
 }
 
 export async function getInvestorProfile(
