@@ -127,13 +127,13 @@ describe('una sola lectura del monitor por carga', () => {
     expect(m.monitor.mock.calls[0][0]).toHaveLength(13);
   });
 
-  it('por encima del tope de 60 del backend mantiene página y lista por separado', async () => {
-    m.state.mockResolvedValue(items(61));
+  it('con 61 símbolos, página y resumen comparten la única lectura lógica de la lista completa', async () => {
+    const list = items(61);
+    m.state.mockResolvedValue(list);
     m.basics.mockResolvedValue({});
     await renderPage();
-    expect(m.monitor).toHaveBeenCalledTimes(2);
-    expect(m.monitor.mock.calls[0][0]).toHaveLength(12);
-    expect(m.monitor.mock.calls[1][0]).toHaveLength(61);
+    // getWatchlistMonitor reparte el lote antes de llamar al backend.
+    expect(m.monitor.mock.calls.map(([symbols]) => symbols)).toEqual([list.items.map(({ symbol }) => symbol)]);
   });
 });
 

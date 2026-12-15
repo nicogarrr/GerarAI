@@ -219,11 +219,9 @@ describe('/watchlist columnas de seguimiento', () => {
     expect(order(page)).toEqual(symbols.slice(12, 24));
     expect(m.basics).toHaveBeenCalledWith(symbols.slice(12, 24));
     expect(m.entry).toHaveBeenCalledTimes(12);
-    // Se necesitan la lista completa y exactamente la página visible;
-    // el resumen puede adelantarse para agrupar por valoración.
-    expect(m.monitor).toHaveBeenCalledTimes(2);
-    expect(m.monitor).toHaveBeenCalledWith(symbols);
-    expect(m.monitor).toHaveBeenCalledWith(symbols.slice(12, 24));
+    // Filas y resumen comparten el mismo monitor de la lista completa.
+    // Las cotizaciones de arriba se limitan a la página visible.
+    expect(m.monitor).toHaveBeenCalledExactlyOnceWith(symbols);
     expect(m.fx).toHaveBeenCalledTimes(1);
     expect(m.coverage).toHaveBeenCalledTimes(1);
     const fxRates = [{ currency: 'USD', rate: 0.9 }];
