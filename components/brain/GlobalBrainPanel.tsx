@@ -3,7 +3,7 @@ import { AiAvailabilityNotice, aiWaitCopy, useAiAvailability, type AiAvailabilit
 import { readBrainChatModel } from '@/lib/brain/chat-model';
 import { TickerSearchInput } from '@/components/search/TickerSearchInput';
 
-import { memo, useCallback, useId, useMemo, useState, useRef, useEffect } from 'react';
+import { memo, useCallback, useId, useMemo, useState, useRef, useEffect, useLayoutEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
@@ -234,7 +234,7 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
     const [preflightRevision, setPreflightRevision] = useState(0);
     const handledAutoSendSeq = useRef<number | null>(null);
     const latestOpenSeq = useRef(openDetail?.seq);
-    useEffect(() => {
+    useLayoutEffect(() => {
         latestOpenSeq.current = openDetail?.seq;
         return () => { latestOpenSeq.current = undefined; };
     }, [openDetail?.seq]);
@@ -498,6 +498,8 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
         const rawAtSend = question ?? input;
         const text = rawAtSend.trim();
         if (readingSources || !text || loading || preflightPending.current) return;
+        const dialogAtSend = dialogRef.current;
+        const openSeqAtSend = handoffSeq ?? openDetail?.seq;
         // En pausa no se añade ninguna burbuja: el aviso del pie (la única
         // fuente) ya dice el motivo y la espera. Antes se añadía una burbuja
         // por intento y el mensaje salía TRES veces a la vez (burbuja, aviso
@@ -535,7 +537,9 @@ export function GlobalBrainPanel({ userId, availabilityBlocks, knowledge, openDe
             }
         }
 
-        if (handoffSeq !== undefined && latestOpenSeq.current !== handoffSeq) return;
+        // A manual send also belongs to this opening. Native close() sets
+        // open=false before its close event and before availability cleanup.
+        if (!dialogAtSend?.open || dialogRef.current !== dialogAtSend || latestOpenSeq.current !== openSeqAtSend) return;
         const userMsg = text;
         // Move focus before hiding the keyboard-activated retry; never steal
         // it if the user moved elsewhere while availability was being checked.
