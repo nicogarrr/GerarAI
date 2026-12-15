@@ -9,7 +9,11 @@
  *
  * Módulo puro (sin alias `@/`, sin APIs de Next/Node) para que
  * `scripts/middleware-guard.test.ts` pruebe el mapa real. La query original
- * se descarta, como hacía `redirects()` (p. ej. `?inversor=` en canales).
+ * se descarta, como hacía `redirects()` (p. ej. `?inversor=` en canales),
+ * salvo en los alias en español de abajo (`PRESERVE_QUERY`): son nombres
+ * que la gente teclea o comparte con parámetros vivos del destino
+ * (`/laboratorio?empresa=MSFT`, `/explorar?vista=...`), y perderlos
+ * aterrizaba en la vista por defecto en vez de en la pedida.
  */
 const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     '/research/settings': '/settings',
@@ -55,7 +59,18 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     // «Mis filtros» es la pestaña de filtros guardados del screener
     // (/screeners redirige allí); directo, sin doble salto.
     '/screener/filtros': '/screener?tab=filtros',
+    // Alias en español tecleados/compartidos (auditoría 2026-12-15): las
+    // páginas viven con nombre en inglés (/portfolio, /discover) y el
+    // laboratorio cuelga de cartera; /cartera, /explorar y /laboratorio
+    // daban 404. 308 antes del gating, como el resto: sin sesión el
+    // destino protegido sigue pidiendo entrar con ?next= al destino real.
+    '/cartera': '/portfolio',
+    '/explorar': '/discover',
+    '/laboratorio': '/portfolio/laboratorio',
 };
+
+/** Alias cuya query pertenece al destino y viaja con la redirección. */
+const PRESERVE_QUERY: ReadonlySet<string> = new Set(['/cartera', '/explorar', '/laboratorio']);
 
 /**
  * Prefijos históricos con un segmento dinámico: el Cerebro emitía
@@ -73,9 +88,17 @@ const LEGACY_PREFIX_REDIRECTS: Readonly<Record<string, string>> = {
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
 
-export function legacyRedirect(pathname: string): string | null {
-    const exact = LEGACY_REDIRECTS[pathname];
-    if (exact) return exact;
+export function legacyRedirect(pathname: string, search = ''): string | null {
+    // Barra final tecleada (/cartera/): mismo alias, sin depender de que
+    // Next normalice antes de llegar al middleware.
+    const normalized = pathname.length > 1 && pathname.endsWith('/') ? pathname.slice(0, -1) : pathname;
+    const exact = LEGACY_REDIRECTS[normalized];
+    if (exact) {
+        if (PRESERVE_QUERY.has(normalized) && search.startsWith('?') && search.length > 1) {
+            return exact.includes('?') ? `${exact}&${search.slice(1)}` : `${exact}${search}`;
+        }
+        return exact;
+    }
     for (const [prefix, target] of Object.entries(LEGACY_PREFIX_REDIRECTS)) {
         if (!pathname.startsWith(prefix)) continue;
         const segment = pathname.slice(prefix.length);
