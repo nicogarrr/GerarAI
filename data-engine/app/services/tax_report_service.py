@@ -429,6 +429,62 @@ def zero_cost_buys_for_review(events_by_ticker, start, end) -> list[dict]:
     return sorted(rows, key=lambda r: (r["date"], r["ticker"]))
 
 
+#: Acciones fiscales donde una copia exacta contamina coste o ingresos.
+_DUPLICATE_ACTIONS = BUY_ACTIONS | SELL_ACTIONS | DIVIDEND_ACTIONS | {
+    "interest", "fee", "cash_misc",
+}
+
+
+def find_duplicate_movements(pairs) -> tuple[set[int], list[dict]]:
+    """Copias exactas de un movimiento ya registrado (doble importación).
+
+    Misma cartera, empresa, fecha, acción, cantidad, precio, comisiones,
+    divisa y hora de ejecución (si el ledger la trae). Dos ejecuciones del
+    bróker con ``external_id`` distinto son operaciones distintas aunque
+    coincidan en todo lo demás, y nunca se marcan. Devuelve los ids de las
+    copias sobrantes y su lista para revisión manual: la copia no entra en
+    el FIFO ni en los agregados (no contamina el coste), pero queda
+    señalada hasta que el usuario la borre o confirme que era real.
+    """
+    seen: dict[tuple, object] = {}
+    duplicate_ids: set[int] = set()
+    duplicates: list[dict] = []
+    for transaction, company in pairs:
+        action = (transaction.action or "").lower()
+        if action not in _DUPLICATE_ACTIONS and "dividend" not in action \
+                and "withholding" not in action and "interest" not in action \
+                and "fee" not in action:
+            continue
+        ticker = company.ticker if company is not None else _unattributed_label(transaction)
+        key = (
+            transaction.portfolio_id, ticker, transaction.trade_date, action,
+            transaction.quantity, transaction.price, transaction.fees,
+            (transaction.currency or "").strip().upper(),
+            _execution_time(transaction),
+        )
+        first = seen.get(key)
+        if first is None:
+            seen[key] = transaction
+            continue
+        first_external = getattr(first, "external_id", None)
+        external = getattr(transaction, "external_id", None)
+        if first_external and external and first_external != external:
+            continue
+        if transaction.id is not None:
+            duplicate_ids.add(transaction.id)
+        duplicates.append({
+            "ticker": ticker,
+            "date": transaction.trade_date.isoformat(),
+            "action": action,
+            "quantity": float(transaction.quantity or 0),
+            "price": _money(transaction.price),
+            "currency": transaction.currency,
+            "reason": "movimiento duplicado exacto de otro ya registrado: "
+                      "la copia no entra en el cálculo; bórrala o confirma "
+                      "que fueron dos operaciones reales",
+        })
+    return duplicate_ids, duplicates
+
 def _minor_divisor(transaction) -> Decimal:
     """Subunidades por unidad de la divisa de la operacion (``GBp`` -> 100).
 
@@ -872,9 +928,14 @@ class TaxReportService:
         dividends_by_company: dict[str, dict] = {}
         realized_by_company: dict[str, dict] = {}
         misc_rows: list[dict] = []
+        # Copias exactas (doble importación): señaladas y fuera de los
+        # agregados, para que no dupliquen dividendos ni coste FIFO.
+        duplicate_ids, duplicate_movements = find_duplicate_movements(rows)
 
         # First pass: dividends, withholding and misc cash movements.
         for transaction, company in rows:
+            if transaction.id in duplicate_ids:
+                continue
             action = (transaction.action or "").lower()
             if company is None:
                 # Taxable cash with no resolvable company (an IBKR dividend or
@@ -1082,9 +1143,21 @@ class TaxReportService:
 
         last_data_date = tx_rows[-1][0].trade_date if tx_rows else end
 
+        fifo_duplicate_ids, fifo_duplicates = find_duplicate_movements(tx_rows)
+        for item in fifo_duplicates:
+            # Una copia de un ejercicio anterior también cambia el coste de
+            # este (su lote no entra en el FIFO): se señala igualmente.
+            if item not in duplicate_movements and item["date"] <= end.isoformat():
+                duplicate_movements.append(item)
+        duplicate_movements.sort(key=lambda r: (r["date"], r["ticker"], r["action"]))
+        # El libro de divisas reutiliza tx_rows: la copia tampoco entra ahí.
+        tx_rows = [row for row in tx_rows if row[0].id not in fifo_duplicate_ids]
+
         events_by_ticker: dict[str, list] = {}
         company_id_by_ticker: dict[str, int] = {}
         for transaction, company in tx_rows:
+            if transaction.id in fifo_duplicate_ids:
+                continue
             events_by_ticker.setdefault(company.ticker, []).append(transaction)
             company_id_by_ticker[company.ticker] = company.id
 
@@ -1489,7 +1562,9 @@ class TaxReportService:
             "mixed_currency": sorted(
                 b["ticker"] for b in realized if b.get("mixed_currency")
             ),
-            "manual_review": dividend_ambiguous or bool(unclassified_rows) or any(
+            "duplicate_movements": duplicate_movements,
+            "manual_review": dividend_ambiguous or bool(unclassified_rows)
+            or bool(duplicate_movements) or any(
                 b.get("cancelled_lot") or b.get("mixed_currency")
                 or b.get("pending_split") for b in realized
             ),
