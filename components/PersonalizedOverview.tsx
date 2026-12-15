@@ -6,7 +6,7 @@ import IntentLink from '@/components/layout/IntentLink';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUp, ArrowUpRight, BellRing, CalendarDays, ChartNoAxesCombined, CheckCircle2, Circle, CircleDashed, Columns2, Eye, SlidersHorizontal, Wallet } from 'lucide-react';
 import { DcaLevelChip, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage, fairValueGapPercent } from '@/lib/portfolio/holding-signals';
 import { type PortfolioHolding, type PortfolioSummary } from '@/lib/actions/portfolio.actions';
@@ -40,8 +40,8 @@ import { InfoTip } from '@/components/ui/info-tip';
 import PriceProvenanceLine from '@/components/common/PriceProvenanceLine';
 import { InlineSectionError, SectionSkeleton } from '@/components/home/home-section-states';
 import {
-    DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, moveHomeBlock,
-    parseHomeLayout, serializeHomeLayout, toggleHomeBlock, visibleHomeBlocks,
+    DEFAULT_HOME_LAYOUT, HOME_VIEWS, homePresetLayout, isDefaultHomeLayout, isHomeBlockHalfWidth, moveHomeBlock,
+    parseHomeLayout, serializeHomeLayout, toggleHomeBlock, toggleHomeBlockWidth, visibleHomeBlocks,
     type HomeBlock, type HomeLayout, type HomePresetView,
 } from '@/lib/home/home-layout';
 
@@ -921,6 +921,18 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
                                 </label>
                                 <button
                                     type="button"
+                                    aria-label={t(isHomeBlockHalfWidth(layout, block) ? 'home.customize.fullWidth' : 'home.customize.halfWidth', { block: name })}
+                                    aria-pressed={isHomeBlockHalfWidth(layout, block)}
+                                    disabled={!visible}
+                                    onClick={() => onApply(toggleHomeBlockWidth(layout, block))}
+                                    className={isHomeBlockHalfWidth(layout, block)
+                                        ? 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-teal-400/10 text-teal-300 transition-colors disabled:cursor-not-allowed disabled:opacity-30'
+                                        : moveButtonClass}
+                                >
+                                    <Columns2 aria-hidden="true" className="h-4 w-4" />
+                                </button>
+                                <button
+                                    type="button"
                                     aria-label={t('home.customize.moveUp', { block: name })}
                                     disabled={index === 0}
                                     onClick={() => onApply(moveHomeBlock(layout, block, -1))}
@@ -1794,7 +1806,24 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 />
             ) : null}
 
-            {visibleHomeBlocks(effectiveLayout).map((block) => (
+            {/* Widgets a media anchura: solo con alguno elegido se pasa a
+                rejilla de dos columnas en pantallas grandes; sin ninguno, el
+                Inicio es la columna de siempre, sin envoltorios nuevos. En
+                móvil todo sigue a anchura completa. */}
+            {visibleHomeBlocks(effectiveLayout).some((block) => isHomeBlockHalfWidth(effectiveLayout, block)) ? (
+                <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+                    {visibleHomeBlocks(effectiveLayout).map((block) => (
+                        <div
+                            key={block}
+                            className={isHomeBlockHalfWidth(effectiveLayout, block)
+                                ? 'min-w-0 [&:empty]:hidden'
+                                : 'min-w-0 lg:col-span-2 [&:empty]:hidden'}
+                        >
+                            {blocks[block]}
+                        </div>
+                    ))}
+                </div>
+            ) : visibleHomeBlocks(effectiveLayout).map((block) => (
                 <Fragment key={block}>{blocks[block]}</Fragment>
             ))}
         </div>
