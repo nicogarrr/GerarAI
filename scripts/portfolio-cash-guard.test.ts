@@ -186,13 +186,26 @@ describe('AllocationTooltip montado con react-dom/server', () => {
         assert.ok(html.includes('€'), 'importe en la moneda base recibida');
     });
 
-    it('las etiquetas por defecto del tooltip coinciden con el diccionario es', async () => {
-        const { readFileSync } = await import('node:fs');
-        const dict = JSON.parse(readFileSync(new URL('../lib/i18n/messages/es/portfolio.json', import.meta.url), 'utf8'));
+    it('las etiquetas por defecto del tooltip salen del diccionario es', async () => {
+        // Paridad por construcción: DEFAULT_LABELS importa el diccionario es
+        // en vez de duplicar sus literales (que además contaban contra el
+        // techo de español a mano de check:i18n).
         const src = source('components/portfolio/AllocationTooltip.ts');
-        for (const [key, value] of Object.entries(dict.allocationTooltip)) {
-            assert.ok(src.includes(`'${value}'`), `DEFAULT_LABELS.${key} debe ser '${value}' del diccionario es`);
-        }
+        assert.ok(
+            src.includes("from '../../lib/i18n/messages/es/portfolio.json'"),
+            'DEFAULT_LABELS debe importar el diccionario es de portfolio',
+        );
+        assert.ok(src.includes('...portfolioEs.allocationTooltip'), 'DEFAULT_LABELS extiende allocationTooltip del diccionario');
+        const { renderToStaticMarkup } = await import('react-dom/server');
+        const { createElement } = await import('react');
+        // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
+        const { AllocationTooltip } = await import('../components/portfolio/AllocationTooltip.ts');
+        const html = renderToStaticMarkup(createElement(AllocationTooltip, {
+            active: true,
+            currency: 'EUR',
+            payload: [{ payload: { symbol: 'AAPL', value: 300, percentage: 75, gain: 30, gainPercent: 10 } }],
+        }));
+        assert.ok(html.includes('Peso entre posiciones'), `etiqueta es por defecto esperada, obtuvo: ${html}`);
     });
 
     it('la moneda base llega desde el summary hasta los importes del panel', () => {

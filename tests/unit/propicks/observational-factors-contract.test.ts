@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { CATEGORY_LABEL_EN, CATEGORY_LABEL_ES } from '@/components/proPicks/category-display';
+import propicksEs from '@/lib/i18n/messages/es/propicks.json';
+import propicksEn from '@/lib/i18n/messages/en/propicks.json';
 import { PROPICKS_SCORING_WEIGHTS, validateScoreFormula } from '@/lib/utils/propicksValidation';
 import { PROPICKS_STRATEGIES } from '@/lib/utils/proPicksStrategies';
 
@@ -51,10 +52,10 @@ describe('contrato factors-v0-observational (front)', () => {
     });
 
     it('la categoría value se etiqueta en llano, sin «Valor» ni jerga CFROI/WACC', () => {
-        expect(CATEGORY_LABEL_ES.value).toBe('Rentabilidad sobre coste del capital');
-        expect(CATEGORY_LABEL_EN.value).toBe('Return over cost of capital');
-        expect(CATEGORY_LABEL_ES.value).not.toMatch(/valor/i);
-        expect(CATEGORY_LABEL_EN.value).not.toMatch(/valuation/i);
+        expect(propicksEs.category.label.value).toBe('Rentabilidad sobre coste del capital');
+        expect(propicksEn.category.label.value).toBe('Return over cost of capital');
+        expect(propicksEs.category.label.value).not.toMatch(/valor/i);
+        expect(propicksEn.category.label.value).not.toMatch(/valuation/i);
     });
 
     it('la estrategia value se renombra sin tocar pesos ni minScore', () => {

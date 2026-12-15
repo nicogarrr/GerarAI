@@ -7,59 +7,35 @@ import { holdingClassLabel } from "@/lib/ownership-display";
 import { createFormatters } from "@/lib/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { getLocale, getT } from "@/lib/i18n/server";
+import type { TranslationKey } from "@/lib/i18n/t";
 import { Pagination, paginate } from "./Pagination";
 import { periodLabel } from "./format";
 
-const ACTIONS: Record<string, string> = {
-  compra: "Compra",
-  venta: "Venta",
-  nueva: "Nueva",
-  cerrada: "Cerrada",
-  aumento: "Aumento",
-  reduccion: "Reducción",
-  donacion: "Donación",
-  alta: "Alta",
-  otro: "Otro",
-  sin_datos: "Sin datos",
-  concesion: "Concesión",
-  ejercicio: "Ejercicio",
-  retencion: "Retención",
-  conversion: "Conversión de derivado",
-  disposicion_emisor: "Disposición al emisor",
-  expiracion: "Expiración de derivado",
-  discrecional: "Transacción discrecional",
-  swap: "Swap de equity",
-  adquisicion_menor: "Adquisición menor",
-  opa: "Disposición por OPA",
-  declaracion_anticipada: "Declaración anticipada voluntaria",
-  herencia: "Herencia",
-  fideicomiso_voto: "Fideicomiso de voto",
-};
-
-const ACTIONS_EN: Record<string, string> = {
-  compra: "Buy",
-  venta: "Sell",
-  nueva: "New",
-  cerrada: "Closed",
-  aumento: "Increased",
-  reduccion: "Reduced",
-  donacion: "Gift",
-  alta: "Added",
-  otro: "Other",
-  sin_datos: "Unavailable",
-  concesion: "Grant",
-  ejercicio: "Exercise",
-  retencion: "Tax withholding",
-  conversion: "Derivative conversion",
-  disposicion_emisor: "Disposition to the issuer",
-  expiracion: "Derivative expiration",
-  discrecional: "Discretionary transaction",
-  swap: "Equity swap",
-  adquisicion_menor: "Small acquisition",
-  opa: "Tender offer disposition",
-  declaracion_anticipada: "Voluntary early report",
-  herencia: "Inheritance",
-  fideicomiso_voto: "Voting trust",
+/** Token de acción del backend -> clave i18n (investors.portfolio.actions.*). */
+const ACTION_KEYS: Record<string, TranslationKey> = {
+  compra: "investors.portfolio.actions.compra",
+  venta: "investors.portfolio.actions.venta",
+  nueva: "investors.portfolio.actions.nueva",
+  cerrada: "investors.portfolio.actions.cerrada",
+  aumento: "investors.portfolio.actions.aumento",
+  reduccion: "investors.portfolio.actions.reduccion",
+  donacion: "investors.portfolio.actions.donacion",
+  alta: "investors.portfolio.actions.alta",
+  otro: "investors.portfolio.actions.otro",
+  sin_datos: "investors.portfolio.actions.sin_datos",
+  concesion: "investors.portfolio.actions.concesion",
+  ejercicio: "investors.portfolio.actions.ejercicio",
+  retencion: "investors.portfolio.actions.retencion",
+  conversion: "investors.portfolio.actions.conversion",
+  disposicion_emisor: "investors.portfolio.actions.disposicion_emisor",
+  expiracion: "investors.portfolio.actions.expiracion",
+  discrecional: "investors.portfolio.actions.discrecional",
+  swap: "investors.portfolio.actions.swap",
+  adquisicion_menor: "investors.portfolio.actions.adquisicion_menor",
+  opa: "investors.portfolio.actions.opa",
+  declaracion_anticipada: "investors.portfolio.actions.declaracion_anticipada",
+  herencia: "investors.portfolio.actions.herencia",
+  fideicomiso_voto: "investors.portfolio.actions.fideicomiso_voto",
 };
 
 export function Datum({
@@ -149,7 +125,6 @@ export async function Portfolio({
 }) {
   const t = await getT();
   const locale = await getLocale();
-  const actions = locale === "en" ? ACTIONS_EN : ACTIONS;
   const positions = paginate(portfolio.positions, pagina, 20);
   const movements = paginate(portfolio.movements, pagina, 20);
   const paged = view === "cambios" ? movements : positions;
@@ -189,7 +164,7 @@ export async function Portfolio({
               <div className="flex flex-wrap justify-between gap-2">
                 <h3 className="text-sm text-gray-100">{row.issuer}</h3>
                 <span className="text-sm text-gray-400">
-                  {actions[row.action] ?? actions.otro} · {periodLabel(row.date, locale)}
+                  {t(ACTION_KEYS[row.action] ?? ACTION_KEYS.otro)} · {periodLabel(row.date, locale)}
                 </span>
               </div>
               <div className="grid gap-3 sm:grid-cols-3">

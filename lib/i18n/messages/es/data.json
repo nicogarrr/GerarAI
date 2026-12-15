@@ -5,5 +5,28 @@
   "actions": "Acciones",
   "yes": "Sí",
   "no": "No",
-  "moreItems": "+{count} más"
+  "moreItems": "+{count} más",
+  "recordKeys": {
+    "computed_at": "Calculado el",
+    "data_as_of": "Datos a fecha de",
+    "as_of": "A fecha de",
+    "fetched_at": "Consultado el",
+    "created_at": "Creado el",
+    "updated_at": "Actualizado el",
+    "provenance": "Procedencia",
+    "market_cap": "Capitalización",
+    "enterprise_value": "Valor de empresa",
+    "free_cash_flow": "Flujo de caja libre",
+    "dividend_yield": "Rentabilidad por dividendo",
+    "payout_ratio": "Porcentaje de beneficio repartido",
+    "revenue": "Ingresos",
+    "net_income": "Beneficio neto",
+    "total_debt": "Deuda total",
+    "cash": "Caja",
+    "shares_outstanding": "Acciones en circulación",
+    "price": "Precio",
+    "currency": "Divisa",
+    "source": "Fuente",
+    "status": "Estado"
+  }
 }

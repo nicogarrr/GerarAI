@@ -236,7 +236,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
             key,
             picks.filter((pick) => categoryDisplay(pick, key).kind === 'neutral').length,
         ]));
-        return categoryNeutralNote(missingByCategory, picks.length, locale, t);
+        return categoryNeutralNote(missingByCategory, picks.length, t);
     }, [picks, locale, t]);
 
     // Un run existente con 0 candidatos aptos NO ofrece «Actualizar»: releer

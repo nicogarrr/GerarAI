@@ -1,5 +1,4 @@
 {
-  "app/(root)/inversores/_components/Portfolio.tsx": 5,
   "app/(root)/inversores/_components/investor-views.ts": 2,
   "app/(root)/inversores/cartas/investor-letters.ts": 2,
   "app/(root)/inversores/cartas/letters.ts": 1,
@@ -29,7 +28,6 @@
   "app/api/thesis/[ticker]/versions/[versionId]/package.zip/route.ts": 3,
   "app/api/v1/[...path]/route.ts": 2,
   "app/manifest.ts": 9,
-  "components/data/RecordViews.tsx": 3,
   "components/knowledge-graph/KnowledgeGraphCanvas.tsx": 1,
   "components/market/MarketRegime.tsx": 2,
   "components/paper-trading/ManualDemoPanel.tsx": 1,
@@ -37,7 +35,6 @@
   "components/plan/PlanView.tsx": 1,
   "components/portfolio/transactionValidation.ts": 7,
   "components/proPicks/DcaBacktestPanel.tsx": 2,
-  "components/proPicks/category-display.ts": 7,
   "components/proPicks/gemsFormat.ts": 3,
   "components/proPicks/monthlyRebalance.ts": 9,
   "components/research/CompanyHeaderQuote.tsx": 6,

@@ -759,5 +759,23 @@
     "trackingWait": "On your watchlist",
     "reviewThesis": "Review thesis"
   },
-  "helpJourney": "How to read ProPicks"
+  "helpJourney": "How to read ProPicks",
+  "category": {
+    "label": {
+      "value": "Return over cost of capital",
+      "growth": "Growth",
+      "profitability": "Profitability",
+      "cashFlow": "Cash flow",
+      "momentum": "Momentum",
+      "debtLiquidity": "Debt & liquidity"
+    },
+    "neutralCause": {
+      "value": "missing cash return on capital or its cost",
+      "growth": "insufficient revenue history to calculate annualized growth",
+      "profitability": "missing the audited quality score",
+      "cashFlow": "missing the 5-year free cash flow margin",
+      "momentum": "missing the 12-month price series",
+      "debtLiquidity": "missing net debt to EBITDA (not applicable to banks)"
+    }
+  }
 }
