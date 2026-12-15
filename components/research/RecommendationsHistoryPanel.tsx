@@ -1,8 +1,10 @@
 import { getFormat, getT } from '@/lib/i18n/server';
-import type {
-  RecommendationHistory,
-  RecommendationHorizonSummary,
-  RecommendationVerdict,
+import {
+  declaredIsoDate,
+  saneRecommendationHorizonSummary,
+  type RecommendationHistory,
+  type RecommendationHorizonSummary,
+  type RecommendationVerdict,
 } from '@/lib/research/recommendations';
 
 /**
@@ -27,14 +29,20 @@ const SCORE_BUCKETS = ['<40', '40-59', '60-79', '80+'] as const;
 type Row = { group: string; horizon: string; summary: RecommendationHorizonSummary };
 
 function rowsOf(
-  groups: Record<string, Record<string, RecommendationHorizonSummary>>,
+  groups: Record<string, Record<string, RecommendationHorizonSummary>> | null | undefined,
   order: readonly string[],
+  minSamples: number | null,
 ): Row[] {
   const rows: Row[] = [];
+  if (!groups || typeof groups !== 'object') return rows;
   for (const group of order) {
     for (const horizon of HORIZONS) {
       const summary = groups[group]?.[horizon];
-      if (summary && summary.samples > 0) rows.push({ group, horizon, summary });
+      // Solo filas que cuadran: conteos imposibles, tasas fuera de 0-1 o
+      // un IC95 que no contiene su tasa no se publican como resultado.
+      if (saneRecommendationHorizonSummary(summary, minSamples)) {
+        rows.push({ group, horizon, summary });
+      }
     }
   }
   return rows;
@@ -64,6 +72,27 @@ export async function RecommendationsHistoryPanel({
     }
   };
 
+  const minSamples =
+    history && Number.isInteger(history.min_samples) && history.min_samples > 0
+      ? history.min_samples
+      : null;
+  const snapshots =
+    history && Number.isInteger(history.snapshots) && history.snapshots >= 0
+      ? history.snapshots
+      : null;
+  const benchmarkRaw = typeof history?.benchmark_ticker === 'string'
+    ? history.benchmark_ticker.trim().toUpperCase()
+    : '';
+  const benchmark = /^[A-Z0-9.\-]{1,12}$/.test(benchmarkRaw) ? benchmarkRaw : 'SPY';
+  // Fecha de vencimiento solo si es un día real; una imposible se lee
+  // como no declarada, nunca se pinta tal cual ni como N/D con fecha.
+  const maturity = declaredIsoDate(history?.first_maturity_date, new Date(Date.now() + 366 * 24 * 60 * 60 * 1000));
+  const verdictRows = history ? rowsOf(history.by_verdict, VERDICT_ORDER, minSamples) : [];
+  const bucketRows = history ? rowsOf(history.by_score_bucket, SCORE_BUCKETS, minSamples) : [];
+  // «ready» sin ninguna fila que cuadre no es «pendiente»: es una lectura
+  // incoherente y se declara no disponible, sin cifras.
+  const incoherentReady = Boolean(history) && history!.status === 'ready' && verdictRows.length === 0;
+
   const table = (rows: Row[], label: (group: string) => string) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[34rem] text-left text-sm">
@@ -80,12 +109,12 @@ export async function RecommendationsHistoryPanel({
             </th>
             <th scope="col" className="py-2 pr-3 font-medium">
               {t('recommendations.history.colMedianExcess', {
-                benchmark: history?.benchmark_ticker ?? 'SPY',
+                benchmark,
               })}
             </th>
             <th scope="col" className="py-2 font-medium">
               {t('recommendations.history.colBeat', {
-                benchmark: history?.benchmark_ticker ?? 'SPY',
+                benchmark,
               })}
             </th>
           </tr>
@@ -102,11 +131,9 @@ export async function RecommendationsHistoryPanel({
                   samples: summary.samples,
                   companies: summary.distinct_companies,
                 })}
-                {summary.few_samples ? (
+                {summary.few_samples && minSamples !== null ? (
                   <span className="ml-2 text-gray-300">
-                    {t('recommendations.history.fewSamples', {
-                      min: history?.min_samples ?? 0,
-                    })}
+                    {t('recommendations.history.fewSamples', { min: minSamples })}
                   </span>
                 ) : null}
               </td>
@@ -139,9 +166,6 @@ export async function RecommendationsHistoryPanel({
     </div>
   );
 
-  const verdictRows = history ? rowsOf(history.by_verdict, VERDICT_ORDER) : [];
-  const bucketRows = history ? rowsOf(history.by_score_bucket, SCORE_BUCKETS) : [];
-
   return (
     <section
       aria-labelledby="recommendations-history-title"
@@ -151,7 +175,7 @@ export async function RecommendationsHistoryPanel({
       <h2 id="recommendations-history-title" className="text-base font-semibold text-gray-50">
         {t('recommendations.history.title')}
       </h2>
-      {unavailable || !history ? (
+      {unavailable || !history || snapshots === null || incoherentReady ? (
         <p role="status" className="mt-2 text-sm text-gray-300">
           {t('recommendations.history.unavailable')}
         </p>
@@ -159,22 +183,17 @@ export async function RecommendationsHistoryPanel({
         <p className="mt-2 text-sm text-gray-400">{t('recommendations.history.noData')}</p>
       ) : history.status === 'pending' || verdictRows.length === 0 ? (
         <p className="mt-2 text-sm text-gray-400">
-          {history.first_maturity_date
+          {maturity
             ? t('recommendations.history.pending', {
-                snapshots: history.snapshots,
-                maturity: fmt.formatDate(history.first_maturity_date),
+                snapshots,
+                maturity: fmt.formatDate(maturity),
               })
-            : t('recommendations.history.pendingNoDate', {
-                snapshots: history.snapshots,
-              })}
+            : t('recommendations.history.pendingNoDate', { snapshots })}
         </p>
       ) : (
         <>
           <p className="mt-2 text-sm text-gray-400">
-            {t('recommendations.history.description', {
-              benchmark: history.benchmark_ticker,
-              snapshots: history.snapshots,
-            })}
+            {t('recommendations.history.description', { benchmark, snapshots })}
           </p>
           <div className="mt-3">{table(verdictRows, verdictLabel)}</div>
           {bucketRows.length > 0 ? (
