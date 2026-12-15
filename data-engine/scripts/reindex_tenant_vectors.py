@@ -15,9 +15,19 @@ Uso:
 
 --missing-only repara sin borrar el indice: indexa solo los documentos con
 chunks sin punto en Qdrant (lo ingerido con CAVAAI_ENABLE_VECTOR_INGEST
-apagado, «0 de N fragmentos buscables»). Idempotente; --limit-documents
-acota el lote. Sin --missing-only se hace el rebuild completo de siempre
-(borra los puntos del tenant y regenera: necesario al cambiar de dims).
+apagado, «0 de N fragmentos buscables»). Corre en bucle de lotes acotados
+(--batch-documents/--batch-chunks, los mismos topes que el boton de la
+app) imprimiendo una linea JSON de progreso por lote, con frenos:
+--max-batches, --max-seconds, --max-errors y parada si un lote no reduce
+los pendientes (quedan solo documentos que fallan). Es reanudable sin
+estado guardado: cada lote es idempotente y lo ya indexado no vuelve a
+salir como pendiente, asi que interrumpir (Ctrl-C incluido) y relanzar el
+mismo comando continua donde iba. --limit-documents acota el TOTAL de
+documentos de la corrida, no el lote. Salida: 0 vaciado (o limite total
+alcanzado), 1 errores, 2 freno alcanzado con pendientes (relanzar para
+seguir), 130 interrumpido. Sin --missing-only se hace el rebuild completo
+de siempre (borra los puntos del tenant y regenera: necesario al cambiar
+de dims).
 
 Objetivos (--target):
     legacy  la coleccion historica con los settings actuales (default;
@@ -44,8 +54,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -90,6 +103,132 @@ def apply_target_env(overrides: dict) -> None:
         os.environ["RAG_DENSE_MODEL"] = str(overrides["model"])
     if overrides.get("dims"):
         os.environ["RAG_DENSE_DIMS"] = str(overrides["dims"])
+
+
+# Topes por lote: los mismos que el boton «Indexar ahora» de Biblioteca,
+# para que operador y app reparen con la misma presion sobre CPU/Qdrant.
+DEFAULT_BATCH_DOCUMENTS = 10
+DEFAULT_BATCH_CHUNKS = 300
+DEFAULT_MAX_BATCHES = 25
+DEFAULT_MAX_SECONDS = 1800.0
+DEFAULT_MAX_ERRORS = 5
+DEFAULT_PAUSE_SECONDS = 1.0
+
+
+def drain_missing_backfill(
+    run_batch: Callable[[int], dict],
+    *,
+    max_batches: int = DEFAULT_MAX_BATCHES,
+    max_seconds: float = DEFAULT_MAX_SECONDS,
+    max_errors: int = DEFAULT_MAX_ERRORS,
+    pause_seconds: float = DEFAULT_PAUSE_SECONDS,
+    clock: Callable[[], float] = time.monotonic,
+    sleep: Callable[[float], None] = time.sleep,
+    on_batch: Callable[[dict], None] | None = None,
+) -> dict:
+    """Drena el backlog --missing-only lote a lote, con frenos.
+
+    ``run_batch(n)`` ejecuta el lote ``n`` (1-based) y devuelve el dict de
+    ``RAGIndex.backfill_missing_documents``. Antes una sola llamada sin
+    topes re-embebia miles de fragmentos en silencio: ni progreso, ni
+    forma de parar sin matar el proceso a ciegas, ni distincion entre
+    «terminado» y «quedan los que fallan».
+
+    Frenos, en orden de comprobacion tras cada lote: pendientes a cero
+    (``done``), errores acumulados >= ``max_errors`` (``max_errors``),
+    lote sin progreso —los pendientes no bajan: encabezan la cola
+    documentos que siempre fallan y repetir no los repara—
+    (``no_progress``), tope de lotes (``max_batches``) y presupuesto de
+    tiempo agotado antes del siguiente lote (``max_seconds``). Entre
+    lotes se duerme ``pause_seconds`` para no monopolizar la VM.
+
+    Reanudable por construccion: no guarda estado; cada lote es
+    idempotente y lo indexado deja de contar como pendiente, asi que
+    relanzar el comando continua. ``KeyboardInterrupt`` se propaga con
+    el resumen parcial en ``exc.args[0]`` si ya hubo lotes.
+    """
+    if max_batches < 1:
+        raise ValueError("max_batches must be >= 1")
+    if max_seconds <= 0:
+        raise ValueError("max_seconds must be > 0")
+    if max_errors < 1:
+        raise ValueError("max_errors must be >= 1")
+    if pause_seconds < 0:
+        raise ValueError("pause_seconds must be >= 0")
+
+    started = clock()
+    summary: dict = {
+        "batches": 0,
+        "documents_indexed": 0,
+        "chunks_indexed": 0,
+        "errors": [],
+        "chunks_missing_before": None,
+        "chunks_missing_after": None,
+        "stop_reason": None,
+        "elapsed_seconds": 0.0,
+    }
+    previous_missing: int | None = None
+    try:
+        for batch_number in range(1, max_batches + 1):
+            if batch_number > 1 and clock() - started >= max_seconds:
+                summary["stop_reason"] = "max_seconds"
+                break
+            result = run_batch(batch_number)
+            if result.get("stop_reason") == "limit_documents":
+                # Cupo total de la corrida agotado: no es un lote real,
+                # no cuenta ni imprime progreso.
+                summary["stop_reason"] = "limit_documents"
+                if summary["chunks_missing_after"] is None:
+                    summary["chunks_missing_after"] = int(
+                        result.get("chunks_missing_after") or 0
+                    )
+                break
+            summary["batches"] = batch_number
+            if summary["chunks_missing_before"] is None:
+                summary["chunks_missing_before"] = int(
+                    result.get("chunks_missing_before") or 0
+                )
+            summary["documents_indexed"] += int(result.get("documents_indexed") or 0)
+            summary["chunks_indexed"] += int(result.get("chunks_indexed") or 0)
+            summary["errors"].extend(result.get("errors") or [])
+            missing_after = int(result.get("chunks_missing_after") or 0)
+            summary["chunks_missing_after"] = missing_after
+            summary["elapsed_seconds"] = round(clock() - started, 3)
+            if on_batch is not None:
+                on_batch(
+                    {
+                        "batch": batch_number,
+                        "documents_indexed": summary["documents_indexed"],
+                        "chunks_indexed": summary["chunks_indexed"],
+                        "chunks_missing_after": missing_after,
+                        "errors": len(summary["errors"]),
+                        "elapsed_seconds": summary["elapsed_seconds"],
+                    }
+                )
+            if missing_after <= 0:
+                summary["stop_reason"] = "done"
+                break
+            if len(summary["errors"]) >= max_errors:
+                summary["stop_reason"] = "max_errors"
+                break
+            if previous_missing is not None and missing_after >= previous_missing:
+                summary["stop_reason"] = "no_progress"
+                break
+            if previous_missing is None and int(result.get("chunks_indexed") or 0) == 0:
+                summary["stop_reason"] = "no_progress"
+                break
+            previous_missing = missing_after
+            if batch_number == max_batches:
+                summary["stop_reason"] = "max_batches"
+                break
+            if pause_seconds:
+                sleep(pause_seconds)
+    except KeyboardInterrupt as exc:
+        summary["stop_reason"] = "interrupted"
+        summary["elapsed_seconds"] = round(clock() - started, 3)
+        raise KeyboardInterrupt(summary) from exc
+    summary["elapsed_seconds"] = round(clock() - started, 3)
+    return summary
 
 
 def _resolve_tenant(db, tenant_id: int | None, external_id: str | None) -> Tenant:
@@ -208,7 +347,43 @@ def main() -> None:
         "--limit-documents",
         type=int,
         default=None,
-        help="con --missing-only, maximo de documentos a indexar en esta corrida.",
+        help="con --missing-only, maximo TOTAL de documentos a indexar en esta corrida (todos los lotes).",
+    )
+    parser.add_argument(
+        "--batch-documents",
+        type=int,
+        default=DEFAULT_BATCH_DOCUMENTS,
+        help=f"con --missing-only, documentos por lote (default {DEFAULT_BATCH_DOCUMENTS}).",
+    )
+    parser.add_argument(
+        "--batch-chunks",
+        type=int,
+        default=DEFAULT_BATCH_CHUNKS,
+        help=f"con --missing-only, fragmentos a re-embeber por lote (default {DEFAULT_BATCH_CHUNKS}).",
+    )
+    parser.add_argument(
+        "--max-batches",
+        type=int,
+        default=DEFAULT_MAX_BATCHES,
+        help=f"con --missing-only, freno de lotes por corrida (default {DEFAULT_MAX_BATCHES}); relanzar continua.",
+    )
+    parser.add_argument(
+        "--max-seconds",
+        type=float,
+        default=DEFAULT_MAX_SECONDS,
+        help=f"con --missing-only, freno de tiempo antes de abrir otro lote (default {DEFAULT_MAX_SECONDS:.0f}s).",
+    )
+    parser.add_argument(
+        "--max-errors",
+        type=int,
+        default=DEFAULT_MAX_ERRORS,
+        help=f"con --missing-only, freno de errores acumulados (default {DEFAULT_MAX_ERRORS}).",
+    )
+    parser.add_argument(
+        "--pause-seconds",
+        type=float,
+        default=DEFAULT_PAUSE_SECONDS,
+        help=f"con --missing-only, pausa entre lotes (default {DEFAULT_PAUSE_SECONDS:.0f}s).",
     )
     parser.add_argument(
         "--verify-only",
@@ -216,6 +391,14 @@ def main() -> None:
         help="no reindexa: solo verifica puntos/dims del tenant en la coleccion objetivo.",
     )
     args = parser.parse_args()
+    for name in ("limit_documents", "batch_documents", "batch_chunks", "max_batches", "max_errors"):
+        value = getattr(args, name)
+        if value is not None and value < 1:
+            parser.error(f"--{name.replace('_', '-')} debe ser >= 1")
+    if args.max_seconds <= 0:
+        parser.error("--max-seconds debe ser > 0")
+    if args.pause_seconds < 0:
+        parser.error("--pause-seconds debe ser >= 0")
 
     overrides = resolve_target(args.target)
     apply_target_env(overrides)
@@ -238,9 +421,30 @@ def main() -> None:
                 "dry_run": True,
             }
             if args.missing_only:
-                payload["missing"] = RAGIndex().backfill_missing_documents(
-                    db, limit_documents=args.limit_documents, dry_run=True
-                )
+                missing = RAGIndex().backfill_missing_documents(db, dry_run=True)
+                payload["missing"] = missing
+                pending = int(missing.get("chunks_missing_before") or 0)
+                # Cota inferior: re-ingerir re-embebe el documento entero,
+                # no solo lo pendiente, asi que los lotes reales pueden
+                # ser mas. Sirve para dimensionar la corrida, no promete.
+                payload["plan"] = {
+                    "batch_documents": args.batch_documents,
+                    "batch_chunks": args.batch_chunks,
+                    "max_batches": args.max_batches,
+                    "max_seconds": args.max_seconds,
+                    "max_errors": args.max_errors,
+                    "limit_documents_total": args.limit_documents,
+                    "estimated_batches_min": (
+                        math.ceil(pending / args.batch_chunks) if pending else 0
+                    ),
+                    "resumable": True,
+                    "note": (
+                        "Sin --dry-run corre en lotes con esos frenos e "
+                        "imprime progreso por lote; interrumpir y relanzar "
+                        "el mismo comando continua (idempotente, no borra "
+                        "lo ya buscable)."
+                    ),
+                }
             print(json.dumps(payload, indent=2, default=str))
             return
         status = RAGIndex().status()
@@ -259,18 +463,91 @@ def main() -> None:
                 raise SystemExit(f"Verificacion fallida: {verification.get('error')}.")
             return
         if args.missing_only:
-            result = RAGIndex().backfill_missing_documents(
-                db, limit_documents=args.limit_documents
-            )
+            attempted = 0
+
+            def run_batch(_batch_number: int) -> dict:
+                nonlocal attempted
+                # --limit-documents es el total de la corrida: cada lote
+                # recibe solo el cupo que queda.
+                if args.limit_documents is not None:
+                    remaining_quota = args.limit_documents - attempted
+                    if remaining_quota < 1:
+                        # Cupo agotado: lote vacio sin tocar Qdrant; el
+                        # bucle lo lee como sin progreso y para, y abajo
+                        # se distingue de un freno real.
+                        return {
+                            "stop_reason": "limit_documents",
+                            "chunks_missing_after": last_missing[0],
+                        }
+                    batch_documents = min(args.batch_documents, remaining_quota)
+                else:
+                    batch_documents = args.batch_documents
+                result = RAGIndex().backfill_missing_documents(
+                    db,
+                    limit_documents=batch_documents,
+                    limit_chunks=args.batch_chunks,
+                )
+                attempted += int(result.get("batch_documents") or 0)
+                last_missing[0] = int(result.get("chunks_missing_after") or 0)
+                return result
+
+            last_missing = [0]
+
+            def print_progress(progress: dict) -> None:
+                print(
+                    json.dumps(
+                        {"tenant_id": tenant.id, "target": args.target, **progress},
+                        default=str,
+                    ),
+                    flush=True,
+                )
+
+            try:
+                summary = drain_missing_backfill(
+                    run_batch,
+                    max_batches=args.max_batches,
+                    max_seconds=args.max_seconds,
+                    max_errors=args.max_errors,
+                    pause_seconds=args.pause_seconds,
+                    on_batch=print_progress,
+                )
+            except KeyboardInterrupt as exc:
+                partial = exc.args[0] if exc.args else {}
+                print(json.dumps(
+                    {
+                        "tenant_id": tenant.id,
+                        "target": args.target,
+                        **partial,
+                        "resumable": True,
+                        "note": "Interrumpido: relanza el mismo comando para continuar.",
+                    },
+                    indent=2, default=str,
+                ))
+                raise SystemExit(130) from exc
+            if (
+                args.limit_documents is not None
+                and attempted >= args.limit_documents
+                and summary["stop_reason"] in {"no_progress", "max_batches"}
+                and summary["chunks_missing_after"]
+            ):
+                summary["stop_reason"] = "limit_documents"
             print(json.dumps(
-                {"tenant_id": tenant.id, "target": args.target, **result},
+                {"tenant_id": tenant.id, "target": args.target, **summary},
                 indent=2, default=str,
             ))
-            if result.get("errors"):
-                raise SystemExit(f"Backfill con {len(result['errors'])} errores.")
-            if args.limit_documents is None and result.get("chunks_missing_after"):
+            if summary["errors"]:
+                raise SystemExit(f"Backfill con {len(summary['errors'])} errores.")
+            if summary["stop_reason"] not in {"done", "limit_documents"} and summary[
+                "chunks_missing_after"
+            ]:
+                # Freno alcanzado con pendientes: no es un fallo del
+                # indice, es una corrida acotada. Exit 2 para que un
+                # operador/cron relance hasta vaciar sin confundirlo
+                # con errores (1).
                 raise SystemExit(
-                    f"Quedan {result['chunks_missing_after']} chunks sin indexar."
+                    f"Freno {summary['stop_reason']}: quedan "
+                    f"{summary['chunks_missing_after']} chunks sin indexar; "
+                    "relanza el mismo comando para continuar."
                 )
             return
         result = RAGIndex().rebuild_tenant(db)
