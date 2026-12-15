@@ -68,9 +68,9 @@ def test_get_language_defaults_to_spanish(client):
     body = res.json()
     assert body["language"] == "es"
     assert body["supported"] == ["es", "en"]
-    # Sin I18N_GENERATION_ENABLED la eleccion se guarda pero no cambia la
-    # generacion: la respuesta lo dice, no lo esconde.
-    assert body["generation_enabled"] is False
+    # Generacion multidioma encendida por defecto (2026-12-15); sin
+    # preferencia guardada el idioma sigue siendo espanol.
+    assert body["generation_enabled"] is True
 
 
 def test_put_language_persists_and_get_reads_it_back(client):
