@@ -187,11 +187,20 @@ def project(sp: StartingPoint, d: Drivers, years: int = 10) -> list[YearRow]:
         net_debt = net_debt - (distributable - dividends - buybacks)
         multiple_t = _interp(m0, d.exit_multiple, t, years)
         shares_pre = shares * (1 + d.sbc_dilution)
-        price_t = _equity(sp, multiple_t, earnings, net_debt, rev) / shares_pre if shares_pre > 0 else 0.0
+        # Precio de recompra: el patrimonio ANTES de gastar la caja de la
+        # recompra. ``net_debt`` ya solo retuvo lo no distribuido, así que
+        # hay que sumar ``buybacks``; sin sumarlo el precio salía bajo, se
+        # recompran más acciones de las que la caja compra y la TIR se
+        # infla (doble conteo de la misma caja: sale y sigue dentro).
+        equity_pre_buyback = _equity(sp, multiple_t, earnings, net_debt, rev) + buybacks
+        price_t = equity_pre_buyback / shares_pre if shares_pre > 0 else 0.0
         bought = buybacks / price_t if price_t > 0 else 0.0
         shares = max(shares_pre - bought, shares_pre * 0.5)  # nunca se recompra más de media empresa en un año
+        # Dividendo por acción sobre las acciones que lo cobran (antes de la
+        # recompra del año), no sobre las que quedan después: dividir por
+        # ``shares`` inflaba el DPS del accionista que se queda.
         rows.append(YearRow(t, rev, margin, earnings, fcf, mna_spend, dividends, buybacks, net_debt, shares,
-                            price_t, dividends / shares if shares > 0 else 0.0))
+                            price_t, dividends / shares_pre if shares_pre > 0 else 0.0))
     return rows
 
 
