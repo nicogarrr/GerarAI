@@ -44,9 +44,10 @@ vi.mock('@/components/proPicks/StrategySelector', () => ({
     ),
 }));
 vi.mock('@/components/proPicks/StrategyFactsheet', () => ({
-    default: (props: { strategyId: string; name: string; available: boolean }) => (
+    default: (props: { strategyId: string; name: string; available: boolean; backtest?: { months?: number } | null; loading?: boolean; error?: string | null }) => (
         <div>
-            ficha:{props.strategyId}:{props.name}:{props.available ? 'disponible' : 'sin-datos'}
+            <span>ficha:{props.strategyId}:{props.name}:{props.available ? 'disponible' : 'sin-datos'}</span>
+            <span>bt:{props.backtest ? `run:${props.backtest.months}` : props.loading ? 'calculando' : props.error ? 'error' : 'sin-run'}</span>
         </div>
     ),
 }));
@@ -193,6 +194,20 @@ describe('ProPicksTabs', () => {
         openTab('Joyas');
         openTab('Backtest');
         await screen.findByText('walk-forward:12');
+        expect(runWalkForwardBacktest).toHaveBeenCalledTimes(1);
+    });
+
+    it('RM-18: la ficha de estrategia recibe el backtest global de la pestaña', async () => {
+        render(<ProPicksTabs strategies={strategies} initialPicks={[]} />);
+        openTab('Estrategia y rebalanceo');
+        // Sin visitar Backtesting la ficha declara que no hay run.
+        expect(await screen.findByText(/ficha:adaptive/)).toBeInTheDocument();
+        expect(screen.getByText(/bt:sin-run/)).toBeInTheDocument();
+        runWalkForwardBacktest.mockResolvedValueOnce({ months: 12, retornoNeto: 8 });
+        openTab('Backtest');
+        await screen.findByText('walk-forward:12');
+        openTab('Estrategia y rebalanceo');
+        expect(await screen.findByText(/bt:run:12/)).toBeInTheDocument();
         expect(runWalkForwardBacktest).toHaveBeenCalledTimes(1);
     });
 
