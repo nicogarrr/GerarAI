@@ -348,3 +348,34 @@ def test_own_tenant_documents_take_precedence_over_shared(library_db: Session):
     assert page["total"] == 1
     assert [d["title"] for d in page["items"]] == ["My Own Research Note"]
     assert page["items"][0]["shared"] is False
+
+
+def test_documents_page_filters_by_type_and_language_before_pagination(library_db: Session):
+    """Filtro Biblioteca en servidor: total filtrado != total biblioteca.
+
+    Antes el filtro era local sobre la página de 20 en el frontend:
+    «Libros» podía decir sin resultados habiendo libros en otra página.
+    Y un filtro sin resultados con biblioteca propia no debe enseñar
+    el catálogo compartido como si fuera propio.
+    """
+    library_db.add_all([
+        KnowledgeDocument(id=60, tenant_id=2, title="Libro ES", document_type="book",
+                          language="es", status="ready", checksum="sha-book-es", metadata_={}),
+        KnowledgeDocument(id=61, tenant_id=2, title="Book EN", document_type="book",
+                          language="en", status="ready", checksum="sha-book-en", metadata_={}),
+        KnowledgeDocument(id=62, tenant_id=2, title="Carta ES", document_type="fund_letter",
+                          language="es", status="ready", checksum="sha-letter-es", metadata_={}),
+    ])
+    library_db.commit()
+
+    page = knowledge_routes.documents_page(document_type="book", language="es", db=library_db)
+    assert [d["title"] for d in page["items"]] == ["Libro ES"]
+    assert page["total"] == 1
+    assert page["library_total"] == 3
+
+    theses = knowledge_routes.documents_page(
+        document_type="own_thesis,third_party_thesis", db=library_db,
+    )
+    assert theses["items"] == []
+    assert theses["total"] == 0
+    assert theses["library_total"] == 3
