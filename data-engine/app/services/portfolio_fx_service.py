@@ -28,7 +28,7 @@ def is_rate_fresh(rate_date: date | None, *, as_of: date, max_age_days: int) -> 
     La ventana se mide contra la fecha de la operación (no contra hoy): un
     tipo de 2024 no vale para una compra de 2026 aunque sea el último guardado.
     """
-    return rate_date is not None and (as_of - rate_date).days <= max_age_days
+    return rate_date is not None and 0 <= (as_of - rate_date).days <= max_age_days
 
 
 def rate_not_older_than(
@@ -222,7 +222,7 @@ class PortfolioFXService:
 
     @staticmethod
     def latest_point_from_table(
-        table: dict[tuple[str, str], list[tuple[date, Decimal]]],
+        table: dict[tuple[str, str], list[tuple]],
         *,
         base: str,
         quote: str,
@@ -237,9 +237,23 @@ class PortfolioFXService:
         empate la directa. ``base``/``quote`` ya normalizados (mayusculas).
         Con ``max_age_days`` los puntos fuera de la ventana se ignoran.
         """
+        point = PortfolioFXService._latest_point_with_source(
+            table, base=base, quote=quote, as_of=as_of, max_age_days=max_age_days
+        )
+        return point[:3] if point is not None else None
+
+    @staticmethod
+    def _latest_point_with_source(
+        table: dict[tuple[str, str], list[tuple]],
+        *,
+        base: str,
+        quote: str,
+        as_of: date,
+        max_age_days: int | None = None,
+    ) -> tuple[date, Decimal, bool, str | None] | None:
         from bisect import bisect_right
 
-        best: tuple[date, Decimal, bool] | None = None
+        best: tuple[date, Decimal, bool, str | None] | None = None
         for key, inverted in (((base, quote), False), ((quote, base), True)):
             series = table.get(key)
             if not series:
@@ -247,7 +261,10 @@ class PortfolioFXService:
             idx = bisect_right(series, (as_of, Decimal("Infinity"))) - 1
             if idx < 0:
                 continue
-            rate_date, rate = series[idx]
+            # Las filas de fx_table llevan (fecha, tipo, fuente); las tablas
+            # construidas a mano en lecturas historicas pueden no llevarla.
+            rate_date, rate = series[idx][0], series[idx][1]
+            source = series[idx][2] if len(series[idx]) > 2 else None
             if not rate:
                 continue
             if (
@@ -256,7 +273,7 @@ class PortfolioFXService:
             ):
                 continue
             if best is None or rate_date > best[0]:
-                best = (rate_date, rate, inverted)
+                best = (rate_date, rate, inverted, source)
         return best
 
     def fx_table(
@@ -266,10 +283,10 @@ class PortfolioFXService:
         currencies: set[str] | list[str],
         base_currency: str,
         as_of_max: date,
-    ) -> dict[tuple[str, str], list[tuple[date, Decimal]]]:
+    ) -> dict[tuple[str, str], list[tuple[date, Decimal, str | None]]]:
         """Tabla FX (una query) para resolución point-in-time por fila.
 
-        Devuelve {(base, quote): [(rate_date, rate), ...]} ordenado por
+        Devuelve {(base, quote): [(rate_date, rate, source), ...]} ordenado por
         fecha ascendente; combínese con :meth:`rate_from_table` para
         replicar :meth:`rate` sin N+1 y sin filtrar futuro (lookahead).
         """
@@ -288,6 +305,7 @@ class PortfolioFXService:
                 FXRate.quote_currency,
                 FXRate.rate_date,
                 FXRate.rate,
+                FXRate.source,
             )
             .where(
                 FXRate.base_currency.in_(codes),
@@ -297,18 +315,49 @@ class PortfolioFXService:
             )
             .order_by(FXRate.rate_date, FXRate.created_at)
         ).all()
-        table: dict[tuple[str, str], list[tuple[date, Decimal]]] = {}
-        for row_base, row_quote, rate_date, rate in rows:
+        table: dict[tuple[str, str], list[tuple[date, Decimal, str | None]]] = {}
+        for row_base, row_quote, rate_date, rate, source in rows:
             if rate is None:
                 continue
             table.setdefault(
                 (row_base.upper(), row_quote.upper()), []
-            ).append((rate_date, rate))
+            ).append((rate_date, rate, source))
         return table
 
     @staticmethod
+    def rate_from_table_with_provenance(
+        table: dict[tuple[str, str], list[tuple]],
+        *,
+        quote_currency: str,
+        base_currency: str,
+        as_of: date,
+        max_age_days: int | None = MAX_FX_AGE_DAYS,
+    ) -> dict | None:
+        """Como ``rate_from_table`` pero con la fecha y la fuente REALES del
+        tipo usado (no la fecha del saldo/precio que se convierte): es lo que
+        cada pantalla declara junto a la conversion, y tiene que ser el mismo
+        tipo, de la misma fuente y fecha, en Inicio, Cartera y Riesgo."""
+        quote, quote_divisor = normalize_currency(quote_currency)
+        base, base_divisor = normalize_currency(base_currency)
+        factor = Decimal(base_divisor) / Decimal(quote_divisor)
+        if quote == base:
+            return {"rate": factor, "rate_date": None, "source": None, "direction": "same"}
+        point = PortfolioFXService._latest_point_with_source(
+            table, base=base or "", quote=quote or "", as_of=as_of, max_age_days=max_age_days
+        )
+        if point is None:
+            return None
+        rate_date, rate, inverted, source = point
+        return {
+            "rate": factor / rate if inverted else rate * factor,
+            "rate_date": rate_date,
+            "source": source,
+            "direction": "inverse" if inverted else "direct",
+        }
+
+    @staticmethod
     def rate_from_table(
-        table: dict[tuple[str, str], list[tuple[date, Decimal]]],
+        table: dict[tuple[str, str], list[tuple]],
         *,
         quote_currency: str,
         base_currency: str,
