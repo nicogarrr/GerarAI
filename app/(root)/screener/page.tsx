@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { lastGoodRouteEvidence } from '@/lib/cache/last-good';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { quoteObserved } from '@/lib/market/quote-observed';
@@ -355,6 +356,8 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
     getWatchlistState(),
   ]);
   const followed = new Set(watchlist.items.map((item) => item.symbol.trim().toUpperCase()));
+  // One opaque identity per successful read; no watchlist contents cross via the token.
+  const membershipSnapshot = watchlist.unavailable ? undefined : randomUUID();
   const {
     rows,
     refreshing: screenerRefreshing,
@@ -706,7 +709,7 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
                         <td data-col="follow" className="mt-1 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-2 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colFollow')}</span>
                           <div className="min-w-0 [&_button]:h-auto [&_button]:whitespace-normal">
-                            <FollowButton symbol={r.symbol} company={companyDisplayName(r.name, r.symbol, locale)} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />
+                            <FollowButton symbol={r.symbol} company={companyDisplayName(r.name, r.symbol, locale)} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} membershipSnapshot={membershipSnapshot} />
                           </div>
                         </td>
                       </tr>

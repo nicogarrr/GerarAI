@@ -109,6 +109,25 @@ describe('seguimiento en la ficha', () => {
         expect(m.remove).not.toHaveBeenCalled();
     });
 
+    it('reconcilia dos lecturas false con un alta local confirmada entre ellas', async () => {
+        const first = Promise.resolve(false);
+        const next = Promise.resolve(false);
+        m.add.mockResolvedValue({ success: true });
+        let view!: ReturnType<typeof render>;
+        await act(async () => {
+            view = render(<FollowButtonSlot symbol="MSFT" company="Microsoft" membership={first} />);
+        });
+        const control = screen.getByRole('button');
+        await act(async () => fireEvent.click(control));
+        expect(control).toHaveAttribute('aria-pressed', 'true');
+        await act(async () => view.rerender(<FollowButtonSlot symbol="MSFT" company="Microsoft Inc." membership={first} />));
+        expect(control).toHaveAttribute('aria-pressed', 'true');
+        await act(async () => view.rerender(<FollowButtonSlot symbol="MSFT" company="Microsoft Inc." membership={next} />));
+        expect(screen.getByRole('button')).toBe(control);
+        expect(control).toHaveAttribute('aria-pressed', 'false');
+        expect(m.add).toHaveBeenCalledTimes(1);
+    });
+
     it('un rechazo inesperado conserva el estado desconocido', async () => {
         m.read.mockRejectedValue(new Error('offline'));
         expect(await getCompanyFollowState('MSFT')).toBeNull();

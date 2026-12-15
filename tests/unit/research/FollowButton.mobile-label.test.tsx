@@ -110,4 +110,81 @@ describe('FollowButton · cableado de la acción', () => {
         await waitFor(() => expect(button).toHaveAttribute('aria-pressed', 'true'));
         expect(m.success).toHaveBeenCalledOnce();
     });
+
+    it('se resincroniza si el servidor confirma un nuevo seguimiento', async () => {
+        const view = render(<FollowButton symbol="ASTS" isFollowed={false} />);
+        view.rerender(<FollowButton symbol="ASTS" isFollowed />);
+        const button = screen.getByRole('button', { name: /dejar de seguir/i });
+        expect(button).toHaveAttribute('aria-pressed', 'true');
+        fireEvent.click(button);
+        await waitFor(() => expect(m.remove).toHaveBeenCalledExactlyOnceWith('ASTS'));
+        expect(m.add).not.toHaveBeenCalled();
+    });
+
+    it('no permite que un aviso anterior reenvíe una acción con seguimiento desconocido', async () => {
+        m.add.mockRejectedValueOnce(new Error('Offline'));
+        const view = render(<FollowButton symbol="ASTS" />);
+        fireEvent.click(screen.getByRole('button'));
+        await waitFor(() => expect(m.showError).toHaveBeenCalledOnce());
+        const { onRetry } = m.showError.mock.calls[0][1] as { onRetry: () => Promise<void> };
+        view.rerender(<FollowButton symbol="ASTS" stateUnknown />);
+        expect(screen.getByRole('button')).toBeDisabled();
+        await act(async () => onRetry());
+        expect(m.add).toHaveBeenCalledOnce();
+        expect(screen.getByRole('button')).not.toHaveAttribute('aria-pressed');
+    });
+
+    it('una lectura nueva reemplaza el cambio local incluso si repite el valor inicial', async () => {
+        const first = { membershipSnapshot: 'read-1' };
+        const next = { membershipSnapshot: 'read-2' };
+        const view = render(<FollowButton symbol="ASTS" isFollowed={false} {...first} />);
+        const control = screen.getByRole('button');
+        control.focus();
+        await act(async () => fireEvent.click(control));
+        expect(control).toHaveAttribute('aria-pressed', 'true');
+        view.rerender(<FollowButton symbol="ASTS" company="AST SpaceMobile" isFollowed={false} {...first} />);
+        expect(control).toHaveAttribute('aria-pressed', 'true');
+        view.rerender(<FollowButton symbol="ASTS" company="AST SpaceMobile" isFollowed={false} {...next} />);
+        expect(screen.getByRole('button')).toBe(control);
+        expect(control).toHaveAttribute('aria-pressed', 'false');
+        expect(control).toHaveFocus();
+        expect(m.add).toHaveBeenCalledTimes(1);
+        expect(m.remove).not.toHaveBeenCalled();
+    });
+
+    it('una lectura nueva del mismo símbolo invalida el resultado pendiente sin reenviar la acción', async () => {
+        const previous = Promise.withResolvers<{ success: true }>();
+        m.add.mockReturnValueOnce(previous.promise);
+        const view = render(<FollowButton symbol="ASTS" isFollowed={false} membershipSnapshot="read-1" />);
+        fireEvent.click(screen.getByRole('button'));
+        view.rerender(<FollowButton symbol="ASTS" isFollowed={false} membershipSnapshot="read-2" />);
+        expect(screen.getByRole('button')).toBeDisabled();
+        await act(async () => previous.resolve({ success: true }));
+        const control = screen.getByRole('button');
+        expect(control).toBeEnabled();
+        expect(control).toHaveAttribute('aria-pressed', 'false');
+        expect(m.success).not.toHaveBeenCalled();
+        expect(m.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('no marca como confirmado un seguimiento anterior si la lectura actual falla', () => {
+        const view = render(<FollowButton symbol="ASTS" isFollowed />);
+        expect(screen.getByRole('button')).toHaveAttribute('aria-pressed', 'true');
+        view.rerender(<FollowButton symbol="ASTS" isFollowed stateUnknown />);
+        const control = screen.getByRole('button');
+        expect(control).toBeDisabled();
+        expect(control).not.toHaveAttribute('aria-pressed');
+        expect(control.querySelector('svg')).toBeNull();
+    });
+
+    it('una respuesta tardía del símbolo anterior no cambia el botón nuevo', async () => {
+        const previous = Promise.withResolvers<{ success: true }>();
+        m.add.mockReturnValueOnce(previous.promise);
+        const view = render(<FollowButton symbol="ASTS" />);
+        fireEvent.click(screen.getByRole('button'));
+        view.rerender(<FollowButton symbol="MSFT" />);
+        await act(async () => previous.resolve({ success: true }));
+        expect(screen.getByRole('button', { name: 'Seguir' })).toHaveAttribute('aria-pressed', 'false');
+        expect(m.success).not.toHaveBeenCalled();
+    });
 });
