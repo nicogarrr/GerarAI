@@ -298,18 +298,24 @@ VULNS_QA = json.dumps({"dependencies": [
 
 
 def test_ignored_pins_waive_only_the_exact_pinned_version(tmp_path):
-    rc, _, _ = exercise(tmp_path, [result(1, VULNS_QA)],
-                        _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"})
+    # Keep version matching independent of the wall clock. Expiry is
+    # asserted separately on both sides of the production deadline.
+    def audit(report):
+        return exercise(
+            tmp_path, [result(1, report)],
+            _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"},
+            _today=lambda: gate.QA_AGENTS_IGNORED_PINS_SINCE,
+        )[0]
+
+    rc = audit(VULNS_QA)
     assert rc == 0
     # Otra version del mismo paquete con advisories sigue en rojo.
     moved = VULNS_QA.replace('"12.3.0"', '"12.4.0"')
-    rc, _, _ = exercise(tmp_path, [result(1, moved)],
-                        _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"})
+    rc = audit(moved)
     assert rc == 1
     # Otro paquete con advisories sigue en rojo.
     other = VULNS_QA.replace('"anyio"', '"starlette"')
-    rc, _, _ = exercise(tmp_path, [result(1, other)],
-                        _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"})
+    rc = audit(other)
     assert rc == 1
 
 
@@ -324,6 +330,33 @@ def test_real_qa_agents_pins_match_current_advisories():
     # auditan en serio. Este test fija que la tabla sigue siendo la de
     # browser-use 0.13.14 (la del requirements).
     assert set(gate.QA_AGENTS_IGNORED_PINS) == {"anyio", "mcp", "pillow", "pypdf"}
+
+
+@pytest.mark.parametrize(
+    ("code", "report"),
+    [(1, CLEAN), (0, VULNS_QA)],
+    ids=["error-without-advisories", "success-with-advisories"],
+)
+@pytest.mark.parametrize("after_expiry", [False, True])
+def test_ignored_pins_never_accept_contradictory_evidence(tmp_path, code, report, after_expiry):
+    from datetime import date
+
+    day = date(2026, 12, 19) if after_expiry else date(2026, 12, 10)
+    rc, calls, _ = exercise(
+        tmp_path, [result(code, report)],
+        _ignored_pins=dict(gate.QA_AGENTS_IGNORED_PINS), _today=lambda: day,
+    )
+    assert rc == 1 and len(calls) == 1
+
+
+def test_clean_qa_report_needs_no_waiver_after_expiry(tmp_path):
+    from datetime import date
+
+    rc, _, _ = exercise(
+        tmp_path, [result(0, CLEAN)],
+        _ignored_pins=dict(gate.QA_AGENTS_IGNORED_PINS), _today=lambda: date(2026, 12, 19),
+    )
+    assert rc == 0
 
 
 def test_ignored_pins_crash_exit_code_stays_red(tmp_path):
@@ -343,7 +376,8 @@ def test_ignored_pins_crash_exit_code_stays_red(tmp_path):
 def test_ignored_pins_valid_exit_codes_pass(tmp_path):
     # 1 es el codigo de pip-audit cuando hay advisories (los que se excepcionan).
     rc, _, _ = exercise(
-        tmp_path, [result(1, VULNS_QA)], _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"}
+        tmp_path, [result(1, VULNS_QA)], _ignored_pins={"anyio": "4.12.1", "pillow": "12.3.0"},
+        _today=lambda: gate.QA_AGENTS_IGNORED_PINS_SINCE,
     )
     assert rc == 0
     # 0 si la resolucion ya viene limpia.
