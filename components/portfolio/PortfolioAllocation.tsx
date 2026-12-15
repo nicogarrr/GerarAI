@@ -7,6 +7,7 @@ import { PieChart as PieChartIcon } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { COLORS } from './allocation-colors';
 import { buildAllocationSlices, CASH_SLICE_SYMBOL } from '@/lib/portfolio-allocation';
+import { netRisk, weightOnNet } from '@/lib/portfolio/net-risk';
 
 type Props = {
     holdings: PortfolioHolding[];
@@ -15,6 +16,13 @@ type Props = {
     cash?: number | null;
     /** Moneda base para el importe de la caja. */
     baseCurrency?: string;
+    /** Patrimonio neto (bruto + caja − deuda) y valor bruto: con deuda de
+     *  margen el peso entre posiciones esconde el apalancamiento, así que
+     *  cada fila declara también su peso sobre el neto y la tarjeta los
+     *  escenarios −20 %/−40 % sobre el neto (lib/portfolio/net-risk). */
+    netValue?: number | null;
+    equityValue?: number | null;
+    marginDebt?: number | null;
 };
 
 /**
@@ -24,7 +32,7 @@ type Props = {
  * rejilla (captura 14-dic-2026). Los pesos reparten solo entre
  * posiciones con valor conocido y suman ~100 %; la caja va aparte.
  */
-export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Props) {
+export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, marginDebt }: Props) {
     const ti = useT();
     const f = useFormat();
     const hasCash = typeof cash === 'number' && cash !== 0;
@@ -55,12 +63,18 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
     const slices = buildAllocationSlices(knownHoldings);
     const topSlice = slices[0] ?? null;
     const concentrationSlice = topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL && topSlice.percentage >= 50 ? topSlice : null;
+    // Riesgo sobre el neto: solo se pinta cuando hay deuda (sin deuda el
+    // peso entre posiciones y el peso sobre el neto casi coinciden y la
+    // segunda columna sería ruido) y el neto es positivo.
+    const risk = netRisk({ equityValue, cash, marginDebt, totalValue: netValue });
+    const showNetRisk = risk !== null && risk.leveraged && risk.grossExposurePctNet !== null;
+    const topWeightNet = concentrationSlice ? weightOnNet(concentrationSlice.value, netValue) : null;
 
     return (
         <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-3">
                 <span className="text-gray-400 text-sm font-medium">{ti('portfolio.allocation.title')}</span>
-                <span className="text-xs text-gray-500">{ti('portfolio.allocation.weightsNote')}</span>
+                <span className="text-xs text-gray-500">{ti(showNetRisk ? 'portfolio.allocation.weightsNoteNet' : 'portfolio.allocation.weightsNote')}</span>
             </div>
 
             {slices.length > 0 ? (
@@ -85,6 +99,15 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
                             <span className="w-14 shrink-0 text-right text-sm text-gray-300 tabular-nums">
                                 {f.formatPercent(item.percentage, { fromRatio: false, digits: 1 })}
                             </span>
+                            {showNetRisk && weightOnNet(item.value, netValue) !== null ? (
+                                <span
+                                    className="w-20 shrink-0 text-right text-sm font-semibold text-amber-300 tabular-nums"
+                                    data-testid={`allocation-net-weight-${item.symbol}`}
+                                    title={ti('portfolio.allocation.netWeightTitle')}
+                                >
+                                    {f.formatPercent(weightOnNet(item.value, netValue), { fromRatio: true, digits: 1 })}
+                                </span>
+                            ) : null}
                         </li>
                     ))}
                 </ul>
@@ -94,8 +117,40 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency }: Pr
 
             {concentrationSlice ? (
                 <p className="mt-3 text-sm text-gray-400">
-                    {ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }), tenths: Math.round(concentrationSlice.percentage / 10) })}
+                    {showNetRisk && topWeightNet !== null
+                        ? ti('portfolio.allocation.concentrationNet', {
+                            symbol: concentrationSlice.symbol,
+                            pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }),
+                            netPct: f.formatPercent(topWeightNet, { fromRatio: true, digits: 1 }),
+                        })
+                        : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }), tenths: Math.round(concentrationSlice.percentage / 10) })}
                 </p>
+            ) : null}
+
+            {showNetRisk && risk ? (
+                <div className="mt-3 space-y-1 border-t border-gray-800 pt-3 text-sm text-gray-400" data-testid="allocation-net-risk">
+                    <p>
+                        {ti('portfolio.allocation.netExposure', {
+                            grossPct: f.formatPercent(risk.grossExposurePctNet, { fromRatio: true, digits: 0 }),
+                            debt: f.formatMoney(risk.marginDebt, baseCurrency ?? 'EUR'),
+                            debtPct: f.formatPercent(risk.debtPctNet, { fromRatio: true, digits: 0 }),
+                        })}
+                    </p>
+                    <p>
+                        {risk.scenarios.map((scenario) => ti('portfolio.allocation.netScenario', {
+                            shock: f.formatPercent(scenario.shockPct, { fromRatio: true, digits: 0, signDisplay: 'always' }),
+                            netChange: f.formatPercent(scenario.netChangePct, { fromRatio: true, digits: 1, signDisplay: 'always' }),
+                            netAfter: f.formatMoney(scenario.netAfter, baseCurrency ?? 'EUR'),
+                        })).join(' · ')}
+                    </p>
+                    {risk.wipeoutShockPct !== null ? (
+                        <p>{ti('portfolio.allocation.netWipeout', { shock: f.formatPercent(risk.wipeoutShockPct, { fromRatio: true, digits: 0 }) })}</p>
+                    ) : null}
+                    {/* Un solo N/D honesto: sin requisito de mantenimiento ni
+                        tipo del bróker no hay distancia a margin call, buffer
+                        ni coste anual que calcular sin inventarlos. */}
+                    <p className="text-gray-500">{ti('portfolio.allocation.marginUnknown')}</p>
+                </div>
             ) : null}
 
             {missingCount > 0 && (
