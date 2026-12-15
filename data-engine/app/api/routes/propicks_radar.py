@@ -203,6 +203,9 @@ def list_radar_opportunities(
     for signal in signals:
         company = companies.get(signal["company_id"])
         if company is None:
+            # Cuenta como inválida: ok+invalid+stale+implausible debe sumar
+            # evaluated; sin esto la cobertura no cuadraba.
+            invalid += 1
             continue
         payload = signal["payload"]
         if payload["status"] == "stale":

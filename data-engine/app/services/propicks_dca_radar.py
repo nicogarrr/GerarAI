@@ -30,9 +30,26 @@ def implausible_adjusted_price(row: dict) -> bool:
     """
     for key in ('drawdown', 'sma_gap'):
         value = row.get(key)
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
+        if value is None:
             continue
+        # Métrica declarada pero imposible (bool, texto, NaN/inf): el ajuste
+        # está corrupto. Antes el bool se saltaba aquí y _depth lo leía como
+        # profundidad 1,0, encabezando el ranking con una caída del 100 %.
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            return True
         if not math.isfinite(value) or value >= MAX_PLAUSIBLE_DRAWDOWN:
+            return True
+        # La caída desde el máximo vive en [0, 1): un valor negativo es
+        # imposible con precios positivos (sma_gap sí puede ser negativo:
+        # precio sobre su media larga).
+        if key == 'drawdown' and value < 0:
+            return True
+    # Precio declarado no positivo/no finito: nunca oportunidad («0,00»).
+    # Sin clave close no se inventa la exclusión (filas de diagnóstico).
+    if 'close' in row and row['close'] is not None:
+        close = row['close']
+        if (isinstance(close, bool) or not isinstance(close, (int, float))
+                or not math.isfinite(close) or close <= 0):
             return True
     return False
 
@@ -139,7 +156,8 @@ def _depth(row: dict) -> float:
     values = []
     for key in ('drawdown', 'sma_gap'):
         value = row.get(key)
-        if isinstance(value, (int, float)) and math.isfinite(value):
+        if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                and math.isfinite(value)):
             values.append(float(value))
     return max(values) if values else 0.0
 
@@ -152,7 +170,11 @@ def page_candidates(candidates: list[dict], *, page: int = 1, level: int | None 
     último mes confirmado, mes en curso confirmado, precio verificado y
     profundidad de la caída; el ticker solo desempata.
     """
-    selected = [row for row in candidates if (level is None or row.get('level') == level)
+    # La puerta de precio plausible también aquí: ningún llamante puede
+    # encabezar la lista con caídas del 99-100 % ni precios 0,00 saltándose
+    # el filtro de la ruta. La ruta ya las contó como excluidas.
+    selected = [row for row in candidates if not implausible_adjusted_price(row)
+                and (level is None or row.get('level') == level)
                 and (outside_tracked is None or row['ticker'] not in outside_tracked)]
     selected.sort(key=lambda r: (
         -int(r.get('level') or 0),

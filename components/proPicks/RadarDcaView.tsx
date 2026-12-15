@@ -139,7 +139,11 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
     const { formatMarketDate } = useFormat();
     // El radar evalúa cierres ajustados positivos, no efectivo ni precios en vivo.
     // La fecha del barrido y la de consulta no sustituyen al día de mercado.
-    const price = typeof item.close === 'number' && item.close > 0 ? dcaPrice(item.close, { currency: item.currency }, locale) : null;
+    const price = typeof item.close === 'number' && Number.isFinite(item.close) && item.close > 0 ? dcaPrice(item.close, { currency: item.currency }, locale) : null;
+    // Defensa en la vista: una caída >=95 % (o imposible) no se pinta como
+    // oportunidad aunque una respuesta vieja la trajera; el backend la excluye.
+    const drawdown = typeof item.drawdown === 'number' && Number.isFinite(item.drawdown) && item.drawdown > 0 && item.drawdown < 0.95 ? item.drawdown : null;
+    const smaGap = typeof item.sma_gap === 'number' && Number.isFinite(item.sma_gap) && item.sma_gap > 0 && item.sma_gap < 0.95 ? item.sma_gap : null;
     const priceDay = formatMarketDate(item.price_date, undefined, '');
     const signalDay = formatMarketDate(item.signal_date, undefined, '');
     const pricedSignal = Boolean(price && priceDay && item.price_date === item.signal_date);
@@ -179,18 +183,20 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                         : [
                             price ? t('propicks.radarDca.close', { price }) : t('propicks.radarDca.noPrice'),
                             price && priceDay,
-                            signalDay && t('propicks.radarDca.signal', { date: signalDay }),
+                            // Toda señal lleva fecha o declara que no la tiene:
+                            // sin fecha no se presenta como vigente a secas.
+                            signalDay ? t('propicks.radarDca.signal', { date: signalDay }) : t('propicks.radarDca.noSignalDate'),
                         ].filter(Boolean).join(' · ')}
                 </div>
-                {(item.drawdown != null || (item.sma_gap != null && item.sma_gap > 0)
+                {(drawdown != null || smaGap != null
                     || margin
-                    || (item.suggested_amount != null && item.suggested_amount > 0)) && (
+                    || (item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0)) && (
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-400">
-                        {item.drawdown != null && (
-                            <span>{t('propicks.radarDca.drawdown', { value: formatPct(item.drawdown, locale) })}</span>
+                        {drawdown != null && (
+                            <span>{t('propicks.radarDca.drawdown', { value: formatPct(drawdown, locale) })}</span>
                         )}
-                        {item.sma_gap != null && item.sma_gap > 0 && (
-                            <span>{t('propicks.radarDca.belowSma', { value: formatPct(item.sma_gap, locale) })}</span>
+                        {smaGap != null && (
+                            <span>{t('propicks.radarDca.belowSma', { value: formatPct(smaGap, locale) })}</span>
                         )}
                         {/* Margen e importe solo con dato real: sin valoración
                             o fuera del plan no se pinta «0 %» ni «0,00 €». */}
@@ -199,7 +205,7 @@ function OpportunityCard({ item }: { item: RadarDcaOpportunity }) {
                                 ? t('propicks.radarDca.margin', { value: margin })
                                 : t('propicks.radarDca.marginFrom', { value: margin, date: valuationDay })}</span>
                         )}
-                        {item.suggested_amount != null && item.suggested_amount > 0 && (
+                        {item.suggested_amount != null && Number.isFinite(item.suggested_amount) && item.suggested_amount > 0 && (
                             <span className="font-medium text-teal-300">
                                 {t('propicks.radarDca.suggested', {
                                     amount: dcaPrice(item.suggested_amount, { currency: item.suggested_currency }, locale) ?? '—',
@@ -230,10 +236,13 @@ export default function RadarDcaView() {
     const result = active?.kind === 'result' ? active.data : null;
     const sectorOptions = sector && !knownSectors.includes(sector) ? [...knownSectors, sector] : knownSectors;
     const counts = result?.counts_by_level ?? {};
-    const distribution = [4, 3, 2, 1]
-        .filter((n) => counts[n] > 0)
-        .map((n) => `${n}X ${counts[n]}`)
-        .join(' · ');
+    const trimCount = (counts[-1] ?? 0) + (counts[-2] ?? 0);
+    const distribution = [
+        ...[4, 3, 2, 1].filter((n) => counts[n] > 0).map((n) => `${n}X ${counts[n]}`),
+        // Los recortes también cuentan: sin ellos la distribución no sumaba
+        // el total listado y parecía que faltaban filas.
+        ...(trimCount > 0 ? [t('propicks.radarDca.trimCount', { count: trimCount })] : []),
+    ].join(' · ');
     const loading = active === null;
     const error = active?.kind === 'error'
         ? t('propicks.radarDca.unavailable')
@@ -376,10 +385,16 @@ export default function RadarDcaView() {
             {result?.excluded && ((result.excluded.quality ?? 0) > 0 || result.excluded.implausible > 0) && (
                 <p className="flex flex-wrap items-center gap-1 text-sm text-gray-400" data-testid="radar-dca-excluded">
                     <span>
-                        {t('propicks.radarDca.excluded', {
-                            quality: result.excluded.quality ?? 0,
-                            implausible: result.excluded.implausible,
-                        })}
+                        {result.excluded.quality == null
+                            // Filtro de calidad apagado: no se aplicó, así que
+                            // no hay un «0 por calidad» que contar.
+                            ? t('propicks.radarDca.excludedImplausibleOnly', {
+                                implausible: result.excluded.implausible,
+                            })
+                            : t('propicks.radarDca.excluded', {
+                                quality: result.excluded.quality,
+                                implausible: result.excluded.implausible,
+                            })}
                     </span>
                     <InfoTip label={t('propicks.radarDca.excludedLabel')}>
                         <p>{t('propicks.radarDca.excludedHelp')}</p>
@@ -414,19 +429,32 @@ export default function RadarDcaView() {
                     <p className="min-w-0 flex-1 text-sm text-gray-400">
                         {result.coverage.evaluated === 0
                             ? t('propicks.radarDca.emptyNoSweep')
-                            : qualityClear && (result.excluded?.quality ?? 0) > 0
-                                // El filtro por defecto dejo la lista a cero:
-                                // decir cuantos cayeron por calidad/liquidez y
-                                // por precio ajustado dudoso, no un generico.
-                                ? t('propicks.radarDca.emptyQuality', {
-                                    quality: result.excluded?.quality ?? 0,
-                                    implausible: result.excluded?.implausible ?? 0,
+                            : result.coverage.ok === 0
+                                // Ninguna válida tras el barrido: no es culpa
+                                // de los filtros (quitarlos no revela nada,
+                                // las de precio no plausible no se listan).
+                                // Conteos por causa, no un genérico.
+                                ? t('propicks.radarDca.emptyNoValid', {
+                                    invalid: result.coverage.invalid,
+                                    stale: result.coverage.stale,
+                                    implausible: result.excluded?.implausible ?? result.coverage.implausible ?? 0,
                                 })
-                                : (level !== null || sector !== '' || outsideTracked || qualityClear)
-                                    ? t('propicks.radarDca.emptyFiltered')
-                                    : t('propicks.radarDca.emptyUniverse')}
+                                : qualityClear && (result.excluded?.quality ?? 0) > 0
+                                    && level === null && sector === '' && !outsideTracked
+                                    // El filtro por defecto dejo la lista a cero:
+                                    // decir cuantos cayeron por calidad/liquidez y
+                                    // por precio ajustado dudoso, no un generico.
+                                    // Solo si es el único filtro: si no, prometer
+                                    // que quitarlo revela el resto sería falso.
+                                    ? t('propicks.radarDca.emptyQuality', {
+                                        quality: result.excluded?.quality ?? 0,
+                                        implausible: result.excluded?.implausible ?? 0,
+                                    })
+                                    : (level !== null || sector !== '' || outsideTracked || qualityClear)
+                                        ? t('propicks.radarDca.emptyFiltered')
+                                        : t('propicks.radarDca.emptyUniverse')}
                     </p>
-                    {(level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && (
+                    {(level !== null || sector !== '' || outsideTracked || qualityClear) && result.coverage.evaluated > 0 && result.coverage.ok > 0 && (
                         <Button
                             className="min-h-[44px] shrink-0"
                             variant="outline"

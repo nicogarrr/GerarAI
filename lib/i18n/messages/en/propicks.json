@@ -534,7 +534,7 @@
     "marginFrom": "Margin of safety: {value} (valuation on {date})",
     "suggested": "Suggested this month: {amount}",
     "levelWithCount": "{level}X · {count}",
-    "distribution": "Distribution by level: {summary}. Within each level, confirmed signals and the deepest falls come first.",
+    "distribution": "Level distribution with these filters: {summary}. Within each level, confirmed signals and the deepest falls come first.",
     "orderExplained": "Ordering is by relevance: level, confirmed signal with a verified price, and depth of the fall. It is not a buy recommendation.",
     "emptyFiltered": "No opportunities with these filters. The rest of the universe has been scanned: clear a filter to see it.",
     "emptyQuality": "No opportunities with these filters: {quality} stocks were left out for quality/liquidity and {implausible} for a fall of 95% or more from the high (dubious adjusted price). Clear the quality filter to see the rest of the scan.",
@@ -543,7 +543,11 @@
     "clearFilters": "Clear filters",
     "excluded": "Excluded by default: {quality} for quality/liquidity and {implausible} for a fall of 95% or more from the high.",
     "excludedLabel": "Why they are excluded",
-    "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities."
+    "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities.",
+    "excludedImplausibleOnly": "Always excluded: {implausible} for a fall of 95% or more from the high (implausible adjusted price).",
+    "emptyNoValid": "No current opportunities: of those evaluated, {invalid} are invalid, {stale} have an outdated close or scan and {implausible} were left out for a fall of 95% or more from the high (dubious adjusted price). Clearing filters does not turn them into opportunities.",
+    "noSignalDate": "no signal date",
+    "trimCount": "Pullback {count}"
   },
   "trackRecord": {
     "noExitPrice": "exit price missing",
