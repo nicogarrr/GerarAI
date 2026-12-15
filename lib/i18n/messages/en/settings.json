@@ -416,5 +416,12 @@
     "savedBrowserOnly": "Saved only in this browser: it could not be saved to your account.",
     "failed": "The text size could not be saved. Check your connection and try again.",
     "invalid": "Invalid text size."
+  },
+  "privacyDefaults": {
+    "title": "Private by default",
+    "description": "Your profile, portfolio and Community activity start private. Nothing is shared until you publish it.",
+    "profile": "Profile: private. Your username only appears if you post in Community.",
+    "portfolio": "Portfolio: private. There is no public portfolio and it is never shared by default.",
+    "community": "Community: you only publish if you choose a username and post; shared lists start as a revocable link, outside the shared library."
   }
 }

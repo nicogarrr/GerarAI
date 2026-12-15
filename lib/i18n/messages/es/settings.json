@@ -416,5 +416,12 @@
     "savedBrowserOnly": "Guardado solo en este navegador: no se pudo guardar en tu cuenta.",
     "failed": "No se pudo guardar el tamaño de letra. Comprueba tu conexión e inténtalo de nuevo.",
     "invalid": "Tamaño de letra no válido."
+  },
+  "privacyDefaults": {
+    "title": "Privacidad por defecto",
+    "description": "Tu perfil, tu cartera y tu actividad en Comunidad nacen privados. Nada se comparte hasta que tú lo publicas.",
+    "profile": "Perfil: privado. Tu nombre de usuario solo aparece si publicas en Comunidad.",
+    "portfolio": "Cartera: privada. No hay cartera pública ni se comparte por defecto.",
+    "community": "Comunidad: solo publicas si eliges nombre de usuario y escribes; las listas compartidas nacen con enlace revocable, fuera de la biblioteca común."
   }
 }

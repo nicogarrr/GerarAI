@@ -72,6 +72,13 @@ export default async function SettingsProfilePage() {
       <Panel id="username" className="scroll-mt-24" title={t('settings.username.title')} description={t('settings.username.description')}>
         <UsernameForm initial={username} />
       </Panel>
+      <Panel title={t('settings.privacyDefaults.title')} description={t('settings.privacyDefaults.description')}>
+        <ul className="grid gap-2 text-sm leading-6 text-gray-300">
+          <li>{t('settings.privacyDefaults.profile')}</li>
+          <li>{t('settings.privacyDefaults.portfolio')}</li>
+          <li>{t('settings.privacyDefaults.community')}</li>
+        </ul>
+      </Panel>
       <Panel title={t('settings.horizon.title')} description={t('settings.horizon.description')}>
         <HorizonForm initial={horizon} />
       </Panel>
