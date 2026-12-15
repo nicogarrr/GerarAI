@@ -356,14 +356,36 @@ def test_chunked_body_over_limit_is_413_in_the_handler(monkeypatch):
     assert r.status_code == 413 and r.content == b""
 
 
-def test_csrf_exemption_is_only_post_client_errors():
+# Cada exención CSRF lleva aquí su mecanismo de autenticación (o su
+# mitigación, si va sin auth a propósito). Quien añada una ruta a
+# _EXCLUDED_METHOD_PATHS sin documentar aquí cómo se autentica rompe este
+# test: el conjunto exacto viejo quedó en rojo permanente cuando entraron
+# telegram/webhook y mcp, y un rojo crónico deja de ser señal.
+CSRF_EXEMPTION_AUTH = {
+    ("POST", "/api/telegram/link-proof"): (
+        "firma HMAC del bot de Asistenta (X-Asistenta-*, TELEGRAM_LINK_SECRET, "
+        "ventana de 60 s, token de un solo uso)"
+    ),
+    ("POST", "/api/telegram/webhook"): (
+        "secret_token propio de Telegram (X-Telegram-Bot-Api-Secret-Token, "
+        "fail-closed sin secreto)"
+    ),
+    ("POST", "/api/client-errors"): (
+        "sin auth a propósito (sendBeacon no puede firmar); mitigación: tope "
+        "de 8 KB, límite por IP, sin auth ni datos de vuelta"
+    ),
+    ("POST", "/api/mcp"): (
+        "Bearer/clave API propia con scopes (cliente no navegador, sin sesión "
+        "que proteger con CSRF; flag apagado por defecto)"
+    ),
+}
+
+
+def test_every_csrf_exemption_has_its_auth_documented():
     from app.core import csrf
 
-    assert ("POST", "/api/client-errors") in csrf._EXCLUDED_METHOD_PATHS
-    assert (
-        frozenset({("POST", "/api/telegram/link-proof"), ("POST", "/api/client-errors")})
-        == csrf._EXCLUDED_METHOD_PATHS
-    )
+    assert set(CSRF_EXEMPTION_AUTH) == set(csrf._EXCLUDED_METHOD_PATHS)
+    assert all(reason.strip() for reason in CSRF_EXEMPTION_AUTH.values())
     assert not any("client-errors" in p for p in csrf._EXCLUDED_PATH_PREFIXES)
 
 
