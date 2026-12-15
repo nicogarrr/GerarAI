@@ -65,7 +65,8 @@
     "removeFavorite": "Remove {symbol} from favorites",
     "asOf": "Fair value as of {date}",
     "stale": "Fair value is stale",
-    "notPublishable": "Fair value not publishable yet"
+    "notPublishable": "Fair value not publishable yet",
+    "best": "Best"
   },
   "search": {
     "placeholder": "Search by name or symbol",
@@ -296,5 +297,16 @@
       "yearOne": "{n} year ago",
       "yearOther": "{n} years ago"
     }
+  },
+  "savedViews": {
+    "copyLink": "Copy link to this view",
+    "saveView": "Save view",
+    "nameLabel": "View name",
+    "namePlaceholder": "View name",
+    "save": "Save",
+    "saved": "View saved in this browser.",
+    "copied": "Link copied.",
+    "copyFailed": "The link could not be copied.",
+    "delete": "Delete the {name} view"
   }
 }

@@ -148,6 +148,10 @@ export type FinancialTerminal = {
       status: string;
       formula: string | null;
       comparison_basis?: string;
+      /** Fecha de publicación del filing (ISO); null si el backend no la conoce. Nunca es la de ingesta. */
+      published_at?: string | null;
+      /** Fecha de cálculo (solo métricas calculadas); no se presenta como publicación. */
+      computed_at?: string | null;
       source: { type: string; document_id?: number | null; title?: string | null; url?: string | null; source_fact_ids?: number[] };
     }>;
   }>;

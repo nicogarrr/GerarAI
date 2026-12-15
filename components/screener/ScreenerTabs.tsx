@@ -5,12 +5,13 @@ import { usePathname } from 'next/navigation';
 import { useT } from '@/lib/i18n/client';
 import { scrollToHashAnchor } from '@/lib/search/scroll-to-hash';
 
-export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos';
+export type ScreenerTabKey = 'explorar' | 'filtros' | 'fosos' | 'backtest';
 
 const TABS = [
   { href: '/screener', key: 'explorar', labelKey: 'screener.tabs.explore' },
   { href: '/screener?tab=filtros#filtros-guardados', key: 'filtros', labelKey: 'screener.tabs.saved' },
   { href: '/screener/fosos', key: 'fosos', labelKey: 'screener.tabs.moat' },
+  { href: '/screener/backtest', key: 'backtest', labelKey: 'screener.tabs.backtest' },
 ] as const;
 
 /**
@@ -35,7 +36,9 @@ export default function ScreenerTabs({ active }: { active?: ScreenerTabKey }) {
       ? 'filtros'
       : pathname === '/screener/fosos' || pathname.startsWith('/screener/fosos/')
         ? 'fosos'
-        : 'explorar';
+        : pathname === '/screener/backtest' || pathname.startsWith('/screener/backtest/')
+          ? 'backtest'
+          : 'explorar';
   const activeKey = active ?? deduced;
   return (
     <nav

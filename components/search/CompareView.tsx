@@ -10,6 +10,8 @@ import type { ExtendedQuote } from "@/lib/market/extended-quote";
 import { boundedSafetyMargin, safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
 import { loadRecentStocks } from "@/lib/search/recent-stocks";
 import { requestOpenSearchCommand } from "@/lib/search/search-command-store";
+import SavedViewsBar from "@/components/share/SavedViewsBar";
+import { bestCompareIndices, compareHref } from "@/lib/saved-views";
 import {
     clearCompareStocks,
     loadCompareStocks,
@@ -74,6 +76,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
     const { formatPercent, formatPrice, formatMarketDate } = useFormat();
     const [stocks, setStocks] = useState<SavedStock[]>([]);
     const [favorites, setFavorites] = useState<SavedStock[]>([]);
+    const [seeded, setSeeded] = useState(false);
 
     // Siembra inicial: ?symbols= manda (deep-link) y se guarda en la
     // bandeja; sin parámetro, manda la bandeja guardada. Los nombres se
@@ -91,6 +94,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
             setStocks(loadCompareStocks());
         }
         setFavorites(loadFavoriteStocks());
+        setSeeded(true);
         return subscribeSavedStocks(() => {
             setStocks(loadCompareStocks());
             setFavorites(loadFavoriteStocks());
@@ -100,6 +104,18 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
     }, []);
 
     const symbolsKey = stocks.map((stock) => stock.symbol).join(",");
+
+    // La URL sigue a la selección: quitar/añadir empresas actualiza
+    // ?symbols= sin navegar, así copiar el enlace comparte lo que se ve
+    // y no la selección con la que se entró. replaceState, no push: cada
+    // toque en la bandeja no debe ensuciar el historial.
+    useEffect(() => {
+        if (!seeded) return;
+        const href = compareHref(symbolsKey ? symbolsKey.split(",") : []);
+        if (`${window.location.pathname}${window.location.search}` !== href) {
+            window.history.replaceState(null, "", href);
+        }
+    }, [seeded, symbolsKey]);
 
     // Precios y valoraciones llegan por separado: una fuente lenta no
     // oculta la otra y se reintenta únicamente la que haya fallado.
@@ -186,6 +202,36 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
         }
     };
 
+    // Valor numérico comparable por fila para destacar la mejor celda.
+    // Precio/valor justo no compiten: divisas y escalas distintas por
+    // empresa harían «mejor» a un número sin significado.
+    const numericCell = (stock: SavedStock, row: string): number | null => {
+        const quote = quotes.data?.[stock.symbol] ?? null;
+        const summary = summaries.data?.[stock.symbol] ?? null;
+        switch (row) {
+            case "change":
+                return quote?.change_percent ?? quote?.close_change_percent ?? null;
+            case "margin": {
+                const fair = summary?.fair_value ?? null;
+                return fair ? safetyMargin(quote?.price ?? null, quote?.currency ?? null, fair) : null;
+            }
+            case "health":
+                return summary?.health.piotroski.score ?? null;
+            case "reverseDcf":
+                return summary?.reverse_dcf.status === "ok"
+                    ? summary.reverse_dcf.required_revenue_growth
+                    : null;
+            default:
+                return null;
+        }
+    };
+    const bestDirection: Record<string, "higher" | "lower"> = {
+        change: "higher",
+        margin: "higher",
+        health: "higher",
+        reverseDcf: "lower",
+    };
+
     const rows = [
         ["price", "ui.compare.price"],
         ["change", "ui.compare.change"],
@@ -218,6 +264,10 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     </button>
                 ) : null}
             </header>
+
+            <div className="mt-4">
+                <SavedViewsBar scope="comparador" currentHref={compareHref(stocks.map((stock) => stock.symbol))} />
+            </div>
 
             {stocks.length === 0 ? (
                 <section className="mt-6 rounded-2xl border border-gray-800 bg-surface-1 p-5">
@@ -325,18 +375,29 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.map(([row, labelKey]) => (
+                                {rows.map(([row, labelKey]) => {
+                                    const direction = bestDirection[row];
+                                    const best = direction
+                                        ? bestCompareIndices(stocks.map((stock) => numericCell(stock, row)), direction)
+                                        : [];
+                                    return (
                                     <tr key={row} className="border-b border-gray-800/60 last:border-0">
                                         <th scope="row" className="px-4 py-3 font-medium text-gray-400">
                                             {t(labelKey)}
                                         </th>
-                                        {stocks.map((stock) => (
-                                            <td key={stock.symbol} className="px-4 py-3 tabular-nums text-gray-100">
+                                        {stocks.map((stock, stockIndex) => (
+                                            <td key={stock.symbol} className={`px-4 py-3 tabular-nums text-gray-100 ${best.includes(stockIndex) ? "bg-teal-500/10 font-semibold" : ""}`}>
                                                 {cell(stock, row)}
+                                                {best.includes(stockIndex) ? (
+                                                    <span className="ml-2 rounded-full border border-teal-700 px-2 py-0.5 text-xs font-medium text-teal-300">
+                                                        {t("ui.compare.best")}
+                                                    </span>
+                                                ) : null}
                                             </td>
                                         ))}
                                     </tr>
-                                ))}
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>

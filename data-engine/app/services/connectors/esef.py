@@ -485,16 +485,33 @@ def read_esef_snapshot(ticker: str) -> dict[str, Any] | None:
         manifest = json.loads(manifest_path.read_text())
     except (OSError, ValueError):
         return None
-    # Sufijos de bolsa con snapshot ESEF reviewed: .MC (BME/ES) y .AS
-    # (Euronext Amsterdam/NL, ASML).
-    normalized = ticker.upper().removesuffix(".MC").removesuffix(".AS")
-    for lei, info in manifest.get("issuers", {}).items():
-        if str(info.get("ticker", "")).upper() == normalized:
-            snap_path = base / "snapshots" / f"{lei}.json"
-            if snap_path.exists():
-                try:
-                    data = json.loads(snap_path.read_text())
-                except (OSError, ValueError):
-                    return None
-                return data if isinstance(data, dict) else None
-    return None
+    # El manifest guarda el ticker reviewed sin sufijo de bolsa (ES/NL/IE hoy,
+    # cualquier país ESEF mañana): match exacto primero; si no, la base sin
+    # sufijo (.MC, .AS, .DE, .PA…) solo cuando es ÚNICA en el manifest, en
+    # cualquier dirección (ficha SAP.DE -> manifest SAP, ficha SAP ->
+    # manifest SAP.DE). Ambiguo o ausente: None, nunca se adivina el emisor.
+    wanted = ticker.strip().upper()
+    issuers = manifest.get("issuers", {})
+    exact = [lei for lei, info in issuers.items()
+             if str(info.get("ticker", "")).upper() == wanted]
+    if len(exact) == 1:
+        candidates = exact
+    elif exact:
+        return None
+    else:
+        def _base(value: str) -> str:
+            head, dot, suffix = value.rpartition(".")
+            return head if dot and head and 1 <= len(suffix) <= 3 and suffix.isalpha() else value
+
+        candidates = [lei for lei, info in issuers.items()
+                      if _base(str(info.get("ticker", "")).upper()) == _base(wanted)]
+        if len(candidates) != 1:
+            return None
+    snap_path = base / "snapshots" / f"{candidates[0]}.json"
+    if not snap_path.exists():
+        return None
+    try:
+        data = json.loads(snap_path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None

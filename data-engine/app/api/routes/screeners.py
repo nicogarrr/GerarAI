@@ -268,6 +268,53 @@ def validate_pro_score(payload: FactorValidationRequest) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+class BacktestCriterion(BaseModel):
+    metric: str = Field(pattern=r"^[a-z][a-z0-9_]{1,119}$")
+    operator: Literal[">", ">=", "<", "<=", "==", "!="]
+    threshold: float
+
+
+class ScreenerBacktestRequest(BaseModel):
+    criteria: list[BacktestCriterion] = Field(min_length=1, max_length=10)
+    ranking_metric: str = Field(pattern=r"^[a-z][a-z0-9_]{1,119}$")
+    ranking_direction: Literal["asc", "desc"] = "desc"
+    top_n: int = Field(default=10, ge=1, le=50)
+    rebalance: Literal["monthly", "quarterly"] = "quarterly"
+    commission_bps: float = Field(default=5.0, ge=0, le=1000)
+    slippage_bps: float = Field(default=10.0, ge=0, le=1000)
+    years: int = Field(default=10, ge=1, le=15)
+
+
+@router.post("/backtest")
+def screener_backtest(payload: ScreenerBacktestRequest, db: Session = Depends(get_db)) -> dict:
+    """Backtest PIT del filtro: solo datos publicados antes de cada decisión.
+
+    Ejecución en la sesión siguiente, costes por lado sobre lo negociado y
+    benchmark SPY comprar-y-mantener. Los sesgos que no se pueden eliminar
+    (supervivencia, reexpresión) viajan declarados en ``avisos``.
+    """
+    from app.services.screener_backtest import Criterion
+    from app.services.screener_backtest_loader import run_screener_backtest_from_db
+
+    try:
+        return run_screener_backtest_from_db(
+            db,
+            criteria=[
+                Criterion(item.metric, item.operator, item.threshold)
+                for item in payload.criteria
+            ],
+            ranking_metric=payload.ranking_metric,
+            ranking_direction=payload.ranking_direction,
+            top_n=payload.top_n,
+            rebalance=payload.rebalance,
+            commission_bps=payload.commission_bps,
+            slippage_bps=payload.slippage_bps,
+            years=payload.years,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
 @router.post("/run")
 def run_ad_hoc_screen(payload: AdHocScreen, db: Session = Depends(get_db)) -> dict:
     try:

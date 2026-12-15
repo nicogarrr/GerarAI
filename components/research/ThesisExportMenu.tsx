@@ -1,7 +1,9 @@
 "use client";
 
 import { useT } from "@/lib/i18n/client";
-import { BookOpen, FileDown, FileText, PackageCheck } from "lucide-react";
+import { BookOpen, FileDown, FileSpreadsheet, FileText, PackageCheck } from "lucide-react";
+import { toCsvTable, downloadCsv } from "@/lib/export/download-csv";
+import { buildXlsx, downloadBytes, type ExportRow } from "@/lib/export/table-export";
 
 import {
   DropdownMenu,
@@ -23,6 +25,7 @@ export default function ThesisExportMenu({
   publishedVersion = null,
   latestDraftVersion = null,
   sharedPublishedVersion = null,
+  exportRows = null,
 }: {
   ticker: string;
   /** Sin versión publicada solo se ofrece el PDF del borrador. */
@@ -34,6 +37,9 @@ export default function ThesisExportMenu({
   latestDraftVersion?: number | null;
   /** Versión publicada que se ve pero es de OTRO workspace (solo lectura). */
   sharedPublishedVersion?: number | null;
+  /** Resumen de la ficha (campo/valor) ya cargado en la página: CSV/Excel
+      sin pedir nada más; el PDF sigue siendo el de la tesis. */
+  exportRows?: ExportRow[] | null;
 }) {
   const t = useT();
   const encoded = encodeURIComponent(ticker);
@@ -62,10 +68,38 @@ export default function ThesisExportMenu({
       {hasPublished ? t('research.thesisExport.pdf') : draftLabel}
     </a>
   ) : null;
-  if (!hasPublished) return pdfButton;
+  const tableButtons = exportRows && exportRows.length > 0 ? (
+    <>
+      <button
+        type="button"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 transition hover:border-teal-700 hover:text-teal-200 sm:min-h-0"
+        onClick={() => downloadCsv(
+          toCsvTable([t('research.thesisExport.field'), t('research.thesisExport.value')], exportRows),
+          `ficha-${ticker}.csv`,
+        )}
+      >
+        <FileSpreadsheet className="h-4 w-4" />
+        {t('research.thesisExport.csv')}
+      </button>
+      <button
+        type="button"
+        className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 transition hover:border-teal-700 hover:text-teal-200 sm:min-h-0"
+        onClick={() => downloadBytes(
+          buildXlsx([t('research.thesisExport.field'), t('research.thesisExport.value')], exportRows),
+          `ficha-${ticker}.xlsx`,
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )}
+      >
+        <FileSpreadsheet className="h-4 w-4" />
+        {t('research.thesisExport.excel')}
+      </button>
+    </>
+  ) : null;
+  if (!hasPublished) return (<>{pdfButton}{tableButtons}</>);
   return (
     <>
     {pdfButton}
+    {tableButtons}
     <DropdownMenu>
       <DropdownMenuTrigger className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-gray-700 px-4 py-2 text-sm font-medium text-gray-200 transition hover:border-teal-700 hover:text-teal-200 sm:min-h-0">
         <FileDown className="h-4 w-4" />

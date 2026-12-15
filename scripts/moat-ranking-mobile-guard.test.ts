@@ -8,9 +8,9 @@ import test from 'node:test';
 const table = readFileSync('components/research/MoatRankingTable.tsx', 'utf8');
 const page = readFileSync('app/(root)/screener/fosos/page.tsx', 'utf8');
 
-test('fosos: enlaces táctiles y columna de política fuera en móvil', () => {
+test('fosos: enlaces táctiles y columna de política oculta por defecto en móvil', () => {
     assert.match(table, /min-h-11 items-center font-semibold text-teal-300/);
-    assert.match(table, /hidden py-3 pl-2 md:table-cell/);
+    assert.match(table, /max-md:group-data-\[moat-policy-default\]\/moat:hidden/);
     assert.match(page, /inline-flex min-h-11 items-center text-sm text-teal-300 underline/);
 });
 

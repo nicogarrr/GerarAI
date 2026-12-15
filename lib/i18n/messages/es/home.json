@@ -158,7 +158,7 @@
   "customize": {
     "button": "Personalizar",
     "title": "Personalizar Inicio",
-    "hint": "Elige una vista o ajusta qué bloques se ven y en qué orden. Se guarda en tu cuenta.",
+    "hint": "Elige una vista o ajusta qué bloques se ven, en qué orden y con qué anchura. Se guarda en tu cuenta.",
     "viewLabel": "Vista",
     "blocksLabel": "Bloques",
     "reset": "Restablecer",
@@ -189,7 +189,9 @@
       "watchlist": "Watchlist",
       "opportunities": "Oportunidades",
       "news": "Noticias"
-    }
+    },
+    "halfWidth": "Media anchura: {block}",
+    "fullWidth": "Anchura completa: {block}"
   },
   "changes": {
     "title": "Qué ha cambiado hoy",

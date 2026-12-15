@@ -708,6 +708,7 @@ class PortfolioIntelligenceService:
         )
         drawdown = self._drawdown(portfolio_returns)
         var_95, cvar_95 = self._historical_var(portfolio_returns)
+        var_99, cvar_99 = self._historical_var(portfolio_returns, confidence=0.99)
         calmar = (
             annualized_return / abs(drawdown["max_drawdown"])
             if annualized_return is not None and drawdown["max_drawdown"] not in {None, 0}
@@ -811,6 +812,8 @@ class PortfolioIntelligenceService:
                 "sortino": sortino,
                 "var_95": var_95,
                 "cvar_95": cvar_95,
+                "var_99": var_99,
+                "cvar_99": cvar_99,
                 "calmar": calmar,
                 "beta": beta,
                 "beta_trace": beta_trace,
@@ -1124,10 +1127,14 @@ class PortfolioIntelligenceService:
         VaR is the return at the (1 - confidence) quantile of observed daily
         returns; CVaR (expected shortfall) is the mean of returns at or below
         that quantile. Both are negative numbers for losses. Requires enough
-        observations to be meaningful; otherwise (None, None).
+        observations to be meaningful; otherwise (None, None). The minimum
+        scales with the tail: 20 sessions for 95 % (1 expected tail obs) and
+        100 for 99 %, so a 99 % tail is never a single day dressed as a
+        quantile.
         """
         values = sorted(returns.values())
-        if len(values) < 20:
+        min_observations = max(20, math.ceil(1.0 / (1.0 - confidence)))
+        if len(values) < min_observations:
             return None, None
         index = max(0, min(len(values) - 1, int(len(values) * (1 - confidence))))
         var = values[index]

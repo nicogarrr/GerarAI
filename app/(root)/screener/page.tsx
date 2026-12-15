@@ -33,6 +33,7 @@ import { exploreSortHref, parseExploreSort, sortExploreRows, type ExploreSortKey
 import { summarizeScreenerFreshness } from '@/lib/screener-freshness';
 import { companyDisplayName } from '@/lib/company-display';
 import ScreenerTabs from '@/components/screener/ScreenerTabs';
+import SavedViewsBar from '@/components/share/SavedViewsBar';
 import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/ScreenersWorkspace';
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
 
@@ -146,6 +147,7 @@ async function MoversVista({ vista }: { vista: Exclude<Vista, 'empresas'> }) {
           «Ranking de fosos» (las vistas solo pintaban VistaTabs). Activa en
           «Explorar»: estas vistas son sub-vistas de Explorar. */}
       <ScreenerTabs active="explorar" />
+      <SavedViewsBar scope="screener" />
       <div className="min-w-0">
         <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
         {movers.session_date ? (
@@ -209,6 +211,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
         {/* Igual que en las vistas de movimientos: sin la barra única no
             había forma de llegar a «Mis filtros» ni a «Ranking de fosos». */}
         <ScreenerTabs active="explorar" />
+        <SavedViewsBar scope="screener" />
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold break-words text-gray-100">{t('nav.screener')}</h1>
         </div>
@@ -370,6 +373,7 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   return (
     <main id="content" tabIndex={-1} data-last-good-route={routeEvidence} className="mx-auto w-full max-w-[1600px] min-w-0 space-y-6 overflow-x-clip">
       <ScreenerTabs active="explorar" />
+      <SavedViewsBar scope="screener" />
       <div className="min-w-0 space-y-1">
         <h1 className="text-xl font-semibold break-words text-gray-100 sm:text-2xl">{t('nav.screener')}</h1>
         <p className="text-sm tabular-nums text-gray-400">{coverage}</p>

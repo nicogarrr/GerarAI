@@ -43,7 +43,7 @@ vi.mock('@/lib/portfolio/holding-signals-fetch', () => ({
 }));
 
 import PersonalizedOverview from '@/components/PersonalizedOverview';
-import { homePresetLayout, parseHomeLayout, serializeHomeLayout } from '@/lib/home/home-layout';
+import { homePresetLayout, isHomeBlockHalfWidth, parseHomeLayout, serializeHomeLayout } from '@/lib/home/home-layout';
 
 async function renderHome(props: Partial<React.ComponentProps<typeof PersonalizedOverview>> = {}) {
     const view = render(
@@ -147,5 +147,18 @@ describe('Inicio configurable', () => {
         finish();
         await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(2));
         expect(parseHomeLayout(updateHomeLayout.mock.calls[1][0])?.view).toBe('decisiones');
+    });
+
+    it('la media anchura de un bloque se guarda en la cuenta y se puede deshacer', async () => {
+        await renderHome();
+        fireEvent.click(screen.getByRole('button', { name: 'Personalizar' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Media anchura: Tu cartera hoy' }));
+        await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(1));
+        const layout = parseHomeLayout(updateHomeLayout.mock.calls[0][0] as string);
+        expect(layout && isHomeBlockHalfWidth(layout, 'portfolio')).toBe(true);
+        fireEvent.click(screen.getByRole('button', { name: 'Anchura completa: Tu cartera hoy' }));
+        await waitFor(() => expect(updateHomeLayout).toHaveBeenCalledTimes(2));
+        const back = parseHomeLayout(updateHomeLayout.mock.calls[1][0] as string);
+        expect(back && isHomeBlockHalfWidth(back, 'portfolio')).toBe(false);
     });
 });
