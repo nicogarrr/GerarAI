@@ -171,14 +171,6 @@ function DiscoveryCard({ item, t, fmt, locale, today }: { item: DiscoveryView; t
         {t('bottlenecks.page.discoveryMeta', { date: fmt.formatUserDate(item.created_at) })}{' '}
         {item.theme_last_seen ? fmt.formatUserDate(item.theme_last_seen) : fmt.na}
       </p>
-<<<<<<< /tmp/rescate-9228/main/app/(root)/cuellos/page.tsx
-      {/* Hipótesis de meses atrás con señales recientes: se declara la
-          distancia, no se presenta como lectura actual. */}
-      {item.theme_last_seen
-        && Date.parse(item.theme_last_seen) - Date.parse(item.created_at) > 30 * 24 * 3600 * 1000 ? (
-          <p role="status" className="mt-1 text-xs font-medium text-gray-400">{t('bottlenecks.page.staleHypothesis')}</p>
-        ) : null}
-=======
       {/* Hipótesis antigua por su propia edad (antes solo avisaba si la
           señal del tema era mucho más reciente que ella: con la señal
           también vieja, una hipótesis de octubre pasaba por actual). */}
@@ -190,7 +182,6 @@ function DiscoveryCard({ item, t, fmt, locale, today }: { item: DiscoveryView; t
           </p>
         ) : null;
       })()}
->>>>>>> /tmp/rescate-9228/head/app/(root)/cuellos/page.tsx
     </li>
   );
 }
