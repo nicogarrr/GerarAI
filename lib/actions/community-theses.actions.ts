@@ -70,7 +70,7 @@ export async function getCommunityTheses(query?: string): Promise<CommunityThesi
   try {
     const suffix = query?.trim() ? `?q=${encodeURIComponent(query.trim().slice(0, 120))}` : '';
     const data = await researchRequest<{ items?: CommunityThesis[] }>(`${BASE}${suffix}`, { timeoutMs: 8_000 });
-    return Array.isArray(data?.items) ? data.items : [];
+    return Array.isArray(data?.items) ? data.items : null;
   } catch {
     return null;
   }
@@ -246,14 +246,14 @@ export async function forkCommunityThesis(
 
 export async function getCommunityThesisComments(
   id: number,
-): Promise<CommunityThesisComment[]> {
+): Promise<CommunityThesisComment[] | null> {
   try {
     const data = await researchRequest<{ items?: CommunityThesisComment[] }>(
       `${BASE}/${pathId(id, 'tesis')}/comments`, { timeoutMs: 8_000 },
     );
-    return Array.isArray(data?.items) ? data.items : [];
+    return Array.isArray(data?.items) ? data.items : null;
   } catch {
-    return [];
+    return null;
   }
 }
 

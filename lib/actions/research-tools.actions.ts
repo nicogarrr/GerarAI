@@ -677,12 +677,14 @@ export async function setKnowledgeDocumentVisibility(documentId: number, formDat
 }
 
 /** Tesis propias publicas de la comunidad (ultima version de cada autor). */
-export async function getCommunityTheses(): Promise<KnowledgeDocument[]> {
+export async function getCommunityTheses(): Promise<KnowledgeDocument[] | null> {
   try {
-    return await researchRequest<KnowledgeDocument[]>('/api/knowledge/community/theses?limit=50');
+    const theses = await researchRequest<KnowledgeDocument[]>('/api/knowledge/community/theses?limit=50');
+    return Array.isArray(theses) ? theses : null;
   } catch (error) {
+    if (isNextRedirectError(error)) throw error;
     console.error('getCommunityTheses error:', error);
-    return [];
+    return null;
   }
 }
 

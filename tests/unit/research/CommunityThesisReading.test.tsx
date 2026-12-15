@@ -1,0 +1,109 @@
+import type { ReactNode } from 'react';
+import { render, screen, within } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+
+import { CommunityTheses } from '@/components/research/CommunityTheses';
+import { createFormatters } from '@/lib/format';
+
+const { feed, detail, comments } = vi.hoisted(() => ({
+  feed: vi.fn(), detail: vi.fn(), comments: vi.fn(),
+}));
+
+vi.mock('@/components/forms/FileUploadInputLazy', () => ({ FileUploadInputLazy: () => null }));
+vi.mock('@/components/forms/MutationForm', () => ({
+  MutationForm: ({ children }: { children: ReactNode }) => <form>{children}</form>,
+}));
+vi.mock('@/lib/i18n/server', () => ({
+  getT: async () => (key: string) => key,
+  getFormat: async () => createFormatters('es'),
+}));
+vi.mock('@/lib/actions/community-theses.actions', () => ({
+  getCommunityTheses: feed,
+  getCommunityThesisDetail: detail,
+  getCommunityThesisComments: comments,
+  getCommunityNotifications: async () => null,
+  uploadCommunityThesis: vi.fn(),
+  toggleCommunityThesisLike: vi.fn(),
+  forkCommunityThesis: vi.fn(),
+  adoptCommunityThesis: vi.fn(),
+  checkCommunityThesisCorrections: vi.fn(),
+  commentCommunityThesis: vi.fn(),
+  checkoutCommunityThesis: vi.fn(),
+}));
+
+const thesis = {
+  id: 8, version: 3, title: 'Tesis elegida', visibility: 'public', mine: false,
+  author: 'ana_inversora', can_read_full: true, ticker: 'NVDA',
+};
+const full = { ...thesis, corrections: [], chunks: [{ chunk_index: 0, content: 'Texto de la tesis' }] };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  feed.mockResolvedValue([]);
+  detail.mockResolvedValue(full);
+  comments.mockResolvedValue([{ id: 7, author: 'lector', body: 'Mi comentario' }]);
+});
+
+it('enlaza a cada tarjeta sin perder la consulta ni pedir comentarios del listado', async () => {
+  feed.mockResolvedValue([thesis, { ...thesis, id: 9 }]);
+  render(await CommunityTheses({ query: 'A & B' }));
+  expect(screen.getAllByRole('link', { name: 'research.fichaReadFullThesis' })[1])
+    .toHaveAttribute('href', '/comunidad?tesis=A%20%26%20B&leer=9#community-thesis-9');
+  expect(document.getElementById('community-thesis-9')).toHaveAttribute('tabindex', '-1');
+  expect(comments).not.toHaveBeenCalled();
+  expect(detail).not.toHaveBeenCalled();
+});
+
+it.each([{ result: [] }, { result: null }])('conserva lectura y conversación fuera de la lista ($result)', async ({ result }) => {
+  feed.mockResolvedValue(result);
+  render(await CommunityTheses({ query: 'otro', selectedId: 8 }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    result === null ? 'research.communityTheses.unavailable' : 'common.states.noResults',
+  );
+  expect(screen.queryByTestId('community-theses-empty')).toBeNull();
+  const card = within(document.getElementById('community-thesis-8')!);
+  expect(card.getByText('Texto de la tesis')).toBeInTheDocument();
+  expect(card.getByText('Mi comentario')).toBeInTheDocument();
+  expect(card.getByRole('textbox', { name: 'research.communityTheses.comments' }))
+    .toHaveAttribute('id', 'community-comment-8');
+  expect(comments).toHaveBeenCalledTimes(1);
+  expect(comments).toHaveBeenCalledWith(8);
+});
+
+it('la fila de detalle sustituye la del listado y no revela texto de pago', async () => {
+  feed.mockResolvedValue([thesis]);
+  detail.mockResolvedValue({ ...full, can_read_full: false, visibility: 'paid', price_cents: 1930, currency: 'EUR' });
+  render(await CommunityTheses({ selectedId: 8 }));
+  expect(screen.getAllByText('Tesis elegida')).toHaveLength(1);
+  expect(screen.getByText(/19,30/)).toBeInTheDocument();
+  expect(screen.queryByText('Texto de la tesis')).toBeNull();
+  expect(screen.queryByText('research.fichaReadFullThesis')).toBeNull();
+  expect(screen.getByText('research.communityTheses.checkout')).toBeInTheDocument();
+});
+
+it('conserva la cita, con fechas e importes localizados, si fallan los comentarios', async () => {
+  const citation = { news_date: '2026-03-04', updated_at: '2026-05-01', claimed_per: 23.8, actual_per: 21.3 };
+  detail.mockResolvedValue({ ...full, corrections: [{ id: 1, correction: 'Datos revisados', citation }] });
+  comments.mockResolvedValue(null);
+  render(await CommunityTheses({ selectedId: 8 }));
+  const correction = screen.getByText('Datos revisados').closest('li')!;
+  expect(correction).toHaveTextContent('PER 23,8 → 21,3');
+  expect(correction).toHaveTextContent(createFormatters('es').formatMarketDate(citation.news_date));
+  expect(correction).toHaveTextContent(createFormatters('es').formatUserDate(citation.updated_at));
+  expect(screen.getByRole('status')).toHaveTextContent('ui.sectionError.generic');
+  expect(screen.queryByTestId('community-theses-empty')).toBeNull();
+});
+
+it('no mezcla la conversación con otra tesis si el detalle no corresponde', async () => {
+  detail.mockResolvedValue({ ...full, id: 9 });
+  render(await CommunityTheses({ selectedId: 8 }));
+  expect(screen.getByRole('status')).toHaveTextContent('ui.sectionError.generic');
+  expect(screen.queryByText('Texto de la tesis')).toBeNull();
+  expect(screen.queryByText('Mi comentario')).toBeNull();
+  expect(screen.queryByTestId('community-theses-empty')).toBeNull();
+});
+
+it('solo sugiere subir la primera en una lista vacía sin consulta ni lectura', async () => {
+  render(await CommunityTheses({ query: '  ' }));
+  expect(screen.getByTestId('community-theses-empty')).toBeInTheDocument();
+});

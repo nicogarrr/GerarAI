@@ -21,7 +21,7 @@ import {
   uploadCommunityThesis,
   type CommunityThesis,
 } from '@/lib/actions/community-theses.actions';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
@@ -37,21 +37,31 @@ const QUIET = 'inline-flex min-h-11 items-center justify-center rounded-lg borde
 export async function CommunityTheses(
   { query = '', selectedId }: { query?: string; selectedId?: number },
 ) {
-  const [t, theses, notifications, selected] = await Promise.all([
-    getT(), getCommunityTheses(query), getCommunityNotifications(),
-    selectedId ? getCommunityThesisDetail(selectedId) : Promise.resolve(null),
+  const [t, fmt, theses, notifications, detail, comments] = await Promise.all([
+    getT(), getFormat(), getCommunityTheses(query), getCommunityNotifications(),
+    selectedId ? getCommunityThesisDetail(selectedId) : null,
+    // Una sola conversación, nunca una petición por cada tarjeta del listado.
+    selectedId ? getCommunityThesisComments(selectedId) : null,
   ]);
-  // Solo se cargan los comentarios de la tesis abierta (leer=<id>): antes
-  // se pedía la lista de comentarios de cada tesis del feed (hasta 50
-  // llamadas al backend por carga de /comunidad).
-  const commentsByThesis = new Map<number, Awaited<ReturnType<typeof getCommunityThesisComments>>>();
-  if (selectedId) {
-    commentsByThesis.set(selectedId, await getCommunityThesisComments(selectedId));
+
+  // «leer» puede venir de un enlace directo, de otra página o de una
+  // búsqueda anterior. El detalle manda también en versión y permisos.
+  const selected = detail?.id === selectedId ? detail : null;
+  const rows = [...(theses ?? [])];
+  if (selected) {
+    const index = rows.findIndex((thesis) => thesis.id === selected.id);
+    if (index < 0) rows.unshift(selected);
+    else rows[index] = selected;
   }
   const price = (thesis: CommunityThesis) =>
     thesis.price_cents != null
-      ? `${(thesis.price_cents / 100).toLocaleString('es-ES', { minimumFractionDigits: 2 })} €`
+      ? fmt.formatMoney(thesis.price_cents / 100, thesis.currency || 'EUR', {
+        minimumFractionDigits: 2, maximumFractionDigits: 2,
+      })
       : null;
+  const per = (value: number) => fmt.formatNumber(value, {
+    minimumFractionDigits: 1, maximumFractionDigits: 4,
+  });
 
   const readingView = selected && selected.can_read_full ? (
     <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
@@ -81,11 +91,11 @@ export async function CommunityTheses(
                       ) : correction.citation.news_title
                     ) : null}
                     {correction.citation.news_source ? ` · ${correction.citation.news_source}` : ''}
-                    {correction.citation.news_date ? ` · ${correction.citation.news_date.slice(0, 10)}` : ''}
+                    {correction.citation.news_date ? ` · ${fmt.formatMarketDate(correction.citation.news_date)}` : ''}
                     {correction.citation.actual_per != null
-                      ? ` · PER ${correction.citation.claimed_per ?? ''} → ${correction.citation.actual_per.toFixed(1)}`
+                      ? ` · PER ${correction.citation.claimed_per != null ? `${per(correction.citation.claimed_per)} → ` : ''}${per(correction.citation.actual_per)}`
                       : ''}
-                    {correction.citation.updated_at ? ` · ${correction.citation.updated_at.slice(0, 10)}` : ''}
+                    {correction.citation.updated_at ? ` · ${fmt.formatUserDate(correction.citation.updated_at)}` : ''}
                     {correction.citation.page_number ? ` · p. ${correction.citation.page_number}` : ''}
                   </p>
                 </li>
@@ -117,7 +127,7 @@ export async function CommunityTheses(
       </h2>
       <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.description')}</p>
 
-      <form action="/comunidad" className="mt-3 flex flex-wrap gap-2" method="get">
+      <form action="/comunidad#community-theses-title" className="mt-3 flex flex-wrap gap-2" method="get">
         <label className="sr-only" htmlFor="community-theses-search">
           {t('research.documentsList.searchAria')}
         </label>
@@ -212,19 +222,24 @@ export async function CommunityTheses(
       </MutationForm>
       </details>
 
-      {selected && readingView && !(theses ?? []).some((thesis) => thesis.id === selected.id) ? (
-        <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
-          <h3 className="text-base font-semibold text-gray-100">{selected.title}</h3>
-          {selected.author ? <p className="mt-1 text-sm text-gray-400">@{selected.author}</p> : null}
-          {readingView}
-        </div>
-      ) : null}
-
       {theses === null ? (
         <p className="mt-4 text-sm text-gray-400" role="status">
           {t('research.communityTheses.unavailable')}
         </p>
-      ) : theses.length === 0 ? (
+      ) : selectedId && !selected ? (
+        <p className="mt-4 text-sm text-gray-400" role="status">
+          {t('ui.sectionError.generic')}
+        </p>
+      ) : !theses.length && query.trim() ? (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <p className="min-w-0 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
+            {t('common.states.noResults')}: «{query.trim()}»
+          </p>
+          <Link className={QUIET} href="/comunidad#community-theses-title">
+            {t('common.actions.back')}
+          </Link>
+        </div>
+      ) : !rows.length ? (
         <div className="mt-4" data-testid="community-theses-empty">
           <p className="text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
           <p className="mt-1 text-sm leading-6 text-gray-400">{t('research.communityTheses.emptyHint')}</p>
@@ -237,10 +252,17 @@ export async function CommunityTheses(
             </Link>
           </div>
         </div>
-      ) : (
+      ) : null}
+
+      {rows.length ? (
         <ul className="mt-4 grid grid-cols-1 gap-3">
-          {theses.map((thesis) => (
-            <li className="rounded-xl border border-gray-800 bg-surface-2/40 p-4" key={thesis.id}>
+          {rows.map((thesis) => (
+            <li
+              className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-2/40 p-4 [overflow-wrap:anywhere]"
+              id={`community-thesis-${thesis.id}`}
+              key={thesis.id}
+              tabIndex={-1}
+            >
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <h3 className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{thesis.title}</h3>
                 {thesis.ticker ? (
@@ -344,7 +366,7 @@ export async function CommunityTheses(
                 {thesis.can_read_full ? (
                   <Link
                     className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
-                    href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${thesis.id}#community-theses-title`}
+                    href={`/comunidad?${query ? `tesis=${encodeURIComponent(query)}&` : ''}leer=${thesis.id}#community-thesis-${thesis.id}`}
                   >
                     {t('research.fichaReadFullThesis')}
                   </Link>
@@ -363,14 +385,16 @@ export async function CommunityTheses(
 
               {selected && selected.id === thesis.id ? readingView : null}
 
-              {selectedId === thesis.id ? (
+              {selected?.id === thesis.id ? (
               <div className="mt-4 scroll-mt-32 border-t border-gray-800 pt-3" id={`community-thesis-comments-${thesis.id}`}>
                 <h4 className="text-sm font-semibold text-gray-200">
                   {t('research.communityTheses.comments')}
                 </h4>
-                {(commentsByThesis.get(thesis.id) ?? []).length > 0 ? (
+                {comments === null ? (
+                  <p className="mt-2 text-sm text-gray-400" role="status">{t('ui.sectionError.generic')}</p>
+                ) : comments.length ? (
                   <ul className="mt-2 grid gap-2">
-                    {(commentsByThesis.get(thesis.id) ?? []).map((comment) => (
+                    {comments.map((comment) => (
                       <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
                         <span className="min-w-0 font-medium text-teal-300 [overflow-wrap:anywhere]">@{comment.author}</span>
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
@@ -462,7 +486,7 @@ export async function CommunityTheses(
             </li>
           ))}
         </ul>
-      )}
+      ) : null}
     </section>
   );
 }

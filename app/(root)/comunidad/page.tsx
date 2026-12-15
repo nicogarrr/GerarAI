@@ -64,7 +64,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
   const tesisSearch = (Array.isArray(tesisQuery) ? tesisQuery[0] : tesisQuery)?.slice(0, 120) ?? '';
   const leerQuery = (await searchParams).leer;
   const leerId = Number(Array.isArray(leerQuery) ? leerQuery[0] : leerQuery);
-  const selectedThesisId = Number.isInteger(leerId) && leerId > 0 ? leerId : undefined;
+  const selectedThesisId = Number.isSafeInteger(leerId) && leerId > 0 && leerId <= 2_147_483_647 ? leerId : undefined;
   const { id: userId, username } = await requireAuthenticatedUser();
   const [t, fmt, watchlist, alerts, communityTheses, socialOverview] = await Promise.all([
     getT(), getFormat(), getWatchlistState(), getUserAlertsResult(), getCommunityTheses(), getThesisSocialOverview(),
@@ -677,18 +677,18 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
       {/* Segunda lista de tesis (Biblioteca) tras la de arriba: sin
           tesis era otra tarjeta grande vacia con el mismo titulo. Vacia
           se colapsa a una fila; con tesis se muestra entera. */}
-      <section aria-labelledby="library-community-theses-title" className={communityTheses.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'} data-testid={communityTheses.length ? undefined : 'library-community-theses-empty-collapsed'}>
+      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'} data-testid={communityTheses?.length === 0 ? 'library-community-theses-empty-collapsed' : undefined}>
         <h2 className="text-base font-semibold text-gray-100" id="library-community-theses-title">{t('knowledge.communityTheses')}</h2>
-        {communityTheses.length ? (
+        {communityTheses?.length ? (
         <p className="mt-1 text-sm text-gray-400">{t('knowledge.communityThesesHint')}</p>
         ) : null}
-        {communityTheses.length ? (
+        {communityTheses?.length ? (
           <ul className="mt-3 grid gap-2">
             {communityTheses.map((thesis) => (
               <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
                 <div className="min-w-0 flex-1">
                   <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
-                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: (thesis.monetization.price_cents / 100).toFixed(2) })}` : ''}</div>
+                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
                 </div>
                 {!thesis.mine && !thesis.monetization?.price_cents ? (<>
                 <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('knowledge.uploadSuccess')}>
@@ -712,7 +712,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
               </li>
             ))}
           </ul>
-        ) : <p className="min-w-0 flex-1 text-sm text-gray-400">{t('knowledge.communityThesesEmpty')}</p>}
+        ) : (
+          <p className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1" role="status">
+            {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
+          </p>
+        )}
         <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
       </section>
 

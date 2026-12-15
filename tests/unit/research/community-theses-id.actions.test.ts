@@ -20,7 +20,7 @@ it.each([0, -1, 3.5, 2_147_483_648, '001', true])('rejects an invalid publicatio
     form.set('visibility', 'private');
     form.set('body', 'Comentario de prueba');
     expect(await actions.getCommunityThesisDetail(id)).toBeNull();
-    expect(await actions.getCommunityThesisComments(id)).toEqual([]);
+    expect(await actions.getCommunityThesisComments(id)).toBeNull();
     const writes = await Promise.all([
         actions.uploadCommunityThesisVersion(id, form), actions.adoptCommunityThesis(id),
         actions.syncCommunityThesis(id), actions.unadoptCommunityThesis(id),
