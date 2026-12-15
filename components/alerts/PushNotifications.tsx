@@ -31,6 +31,7 @@ export const PUSH_TYPE_LABELS: Record<PushEventType, string> = {
     daily_digest: esAlerts.push.types.dailyDigest,
     price_alert: esAlerts.push.types.priceAlert,
     screen_new_matches: esAlerts.push.types.screenNewMatches,
+    community_activity: esAlerts.push.types.communityActivity,
 };
 
 type Device = 'absent' | 'registered' | 'registration-failed' | 'removal-failed';
