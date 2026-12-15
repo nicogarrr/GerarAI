@@ -11,6 +11,7 @@ import type { CanonicalFairValue } from '@/lib/research/fair-value';
 import { canShowThesisText, type ThesisTextVersion } from '@/components/research/ThesisSummary';
 import CashBurnVerdict from '@/components/research/CashBurnVerdict';
 import { cashBurnEvidenceFromThesis, isCashBurn } from '@/lib/research/cash-burn';
+import { upcomingCatalysts } from '@/lib/research/catalyst-label';
 
 type DecisionThesis = ThesisTextVersion & {
   rating?: string | null;
@@ -126,25 +127,29 @@ export function ThesisDecisionCard({
   // thesis margin. Historical and canonical pairs are kept separate.
   const liveMargin = live && verifiedBasis(expectedBasis) && sameUnit(live.currency, expectedCurrency)
     ? marginAgainst(expectedNumber, live.price) : fmt.na;
-  const price = live ? money(live.price, live.currency) : canonical ? fmt.na : thesisPrice;
-  const margin = live || canonical ? liveMargin : thesisMargin;
-  const priceLabel = live?.label ?? (canonical
-    ? t('research.thesisDecision.quotePrice')
-    : snapshotDate ? t('research.thesisDecision.priceAtThesis', { date: snapshotDate }) : t('research.thesisDecision.priceThesis'));
-  const marginLabel = live || canonical || !snapshotDate
+  // Una sola verdad de precio: sin cotización viva, el precio fechado de la
+  // tesis es el precio que hay; pintarlo N/D habiendo precio (solo porque el
+  // valor esperado es el canónico) contradice la propia tarjeta. El margen
+  // acompaña a ESE precio y a su fecha, nunca a un precio ausente.
+  const price = live ? money(live.price, live.currency) : thesisPrice;
+  const margin = live ? liveMargin : thesisMargin;
+  const priceLabel = live?.label ?? (snapshotDate
+    ? t('research.thesisDecision.priceAtThesis', { date: snapshotDate })
+    : t('research.thesisDecision.priceThesis'));
+  const marginLabel = live || !snapshotDate
     ? t('research.thesisDecision.margin')
     : t('research.thesisDecision.marginAtThesis', { date: snapshotDate });
-  const thesisSnapshotNote = (canonical || live) && snapshotDate && thesisPrice !== fmt.na
+  const thesisSnapshotNote = live && snapshotDate && thesisPrice !== fmt.na
     ? t('research.thesisDecision.snapshotNote', { date: snapshotDate, price: thesisPrice, margin: thesisMargin })
     : null;
   // «Precio incompleto» es un rating persistido al generar la tesis: si
   // hoy hay cotización verificada en la propia tarjeta, repetirlo dice
   // que falta un precio que está justo debajo. Se omite el badge.
-  const rating = thesis.rating === 'incomplete_price' && live ? null
+  const rating = thesis.rating === 'incomplete_price' && (live || thesisPrice !== fmt.na || canonical) ? null
     : thesis.rating && RATING_KEYS[thesis.rating]
     ? t(RATING_KEYS[thesis.rating])
     : thesis.rating?.replaceAll('_', ' ') ?? null;
-  const catalysts = (thesis.catalysts ?? [])
+  const catalysts = upcomingCatalysts(thesis.catalysts ?? [])
     .map((item) => catalystText(item, t('research.memo.estimated'), (value) => fmt.formatUserDate(value, { dateStyle: 'medium' })))
     .filter((item): item is string => Boolean(item))
     .slice(0, 3);

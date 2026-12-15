@@ -37,7 +37,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { LinkPendingIndicator } from '@/components/layout/LinkPendingIndicator';
 import { Panel } from '@/components/ui/panel';
-import { sectorIndustryLine } from '@/lib/labels';
+import { hasSectorIndustry, sectorIndustryLine } from '@/lib/labels';
 import { sortCompaniesByRelevance } from '@/lib/research/relevance';
 import { pageNumbers } from '@/lib/knowledge/library-search';
 import { fetchInBatches } from '@/lib/research/snapshots';
@@ -234,7 +234,13 @@ function buildRow(
         };
     }
     const reasonValue = researchValuabilityReason(snapshot as ResearchIndexSnapshot);
-    const margin = researchIndexMargin(snapshot as ResearchIndexSnapshot);
+    // Una sola verdad de publicabilidad: si el motivo dice «valoración no
+    // publicable» (o tesis/modelo sin publicar), la tarjeta no pinta a la
+    // vez un margen —negativo o no— ni ordena por él. El margen solo existe
+    // en la fila cuando la empresa es valorable.
+    const margin = reasonValue === 'valuable'
+        ? researchIndexMargin(snapshot as ResearchIndexSnapshot)
+        : null;
     return {
         ...base,
         // Solo el snapshot completo se pinta: el lean (sin research_health) clasifica y no entra en tarjetas.
@@ -311,7 +317,7 @@ function CompanyCard({
                                 completo al usuario visual (hover), no solo al lector de pantalla. */}
                             <span className="min-w-0 line-clamp-1 text-sm text-gray-400" title={company.name}>{company.name}</span>
                         </div>
-                        {company.sector || company.industry ? (
+                        {hasSectorIndustry(company.sector, company.industry) ? (
                             <p className="mt-1 line-clamp-1 text-xs text-gray-500" title={sectorLine}>
                                 {sectorLine}
                             </p>
@@ -340,7 +346,7 @@ function CompanyCard({
                                         })}
                                         {margin.indicative ? ` · ${t('research.marginIndicative')}` : ''}
                                     </Explained>
-                                ) : (
+                                ) : reason ? null : (
                                     // Sin margen publicado el motivo va visible
                                     // siempre, no solo fuera de banda: un margen
                                     // ausente sin explicación junto a «Tesis sin
@@ -439,7 +445,7 @@ function CompanyGrid({
     return (
         <>
         {sessionDates.length > 1 ? (
-            <p className="mb-3 text-sm font-medium text-amber-300" role="status">
+            <p className="mb-3 text-sm font-medium text-amber-300" role="status" data-testid="research-mixed-sessions">
                 {t('research.mixedSessions', {
                     from: fmt.formatMarketDate(sessionDates[0]),
                     to: fmt.formatMarketDate(sessionDates[sessionDates.length - 1]),
@@ -508,7 +514,11 @@ async function ValuableCount({
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEGRADED_TIMEOUT_MS); }),
     ]);
     if (timer) clearTimeout(timer);
-    if (!classification) return mode === 'count' ? <span title={t('research.scopePartial')}>{fmt.na}</span> : null;
+    // N/D nunca mudo: la nota de lectura parcial también se pinta cuando la
+    // clasificación agota su plazo (antes el N/D solo se explicaba en title).
+    if (!classification) return mode === 'count'
+        ? <span title={t('research.scopePartial')}>{fmt.na}</span>
+        : <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>;
     const { valuableTickers, unreadableClassified } = deriveValuable(thesisCompanies, classification);
     const partial = unreadableClassified > 0;
     if (mode === 'note') return partial ? <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p> : null;

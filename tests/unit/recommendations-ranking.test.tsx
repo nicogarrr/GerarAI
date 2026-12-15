@@ -138,7 +138,7 @@ describe('ranking paginado en memoria', () => {
     expect(row.missing_data).toEqual([fixture.missing_data[0]]);
     expect(row).not.toHaveProperty('sources');
     expect(row).not.toHaveProperty('risks');
-    expect(row.fair_value).toEqual({ thesis_version: 3 });
+    expect(row.fair_value).toEqual({ thesis_version: 3, publishable: true });
   });
 });
 
@@ -159,5 +159,13 @@ describe('valor justo no publicable (coherencia 15-dic-2026)', () => {
     expect(text).toContain('Valoración sin publicar');
     // Puntuación decisoria: 95 - 35 de valoración no publicable.
     expect(text).toContain('Puntuación 60/100');
+  });
+  it('sin valor justo tampoco hay 35/35 ni potencial (fail-closed)', () => {
+    const noFair = rankingItem({ ...fixture, ticker: 'NOFV', score: 88, fair_value: null, confidence_cap_reason: null });
+    render(<RecommendationsRanking items={[noFair]} origins={{}} />);
+    const text = squash(screen.getByTestId('recommendation-NOFV').textContent ?? '');
+    expect(text).not.toContain('35/35');
+    expect(text).not.toContain('+12,5');
+    expect(text).toContain('Puntuación 53/100');
   });
 });

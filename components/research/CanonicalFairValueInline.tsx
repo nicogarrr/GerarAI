@@ -108,7 +108,9 @@ export function CanonicalFairValueInline({
 
   // Defensa en la superficie: un potencial fuera de la banda 0,2x-5x
   // ([-80 %, +400 %]) no se pinta aunque un llamador lo calcule sin guarda.
-  const hasUpside = plausibleUpsidePct(upsidePct) !== null;
+  // Potencial solo con valor publicable: junto a «Orientativo» un % de
+  // margen/potencial se lee como señal decisoria de una cifra retenida.
+  const hasUpside = publishable && plausibleUpsidePct(upsidePct) !== null;
   const formattedLabel = label ? valuationSummaryText(fairValueLabelText(label, locale), locale) : null;
   const dateText = asOf ? formatMarketDate(asOf) : t('researchShared.canonicalFairValue.noDate');
 

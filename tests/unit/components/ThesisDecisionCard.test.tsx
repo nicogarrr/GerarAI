@@ -197,3 +197,22 @@ describe('ThesisDecisionCard: un solo precio actual por ficha', () => {
         expect(screen.getByText('Margen de seguridad').closest('div')).toHaveTextContent('N/D');
     });
 });
+
+describe('coherencia precio/catalizadores (15-dic-2026)', () => {
+    it('«precio incompleto» no se pinta habiendo precio fechado de la tesis', () => {
+        render(<ThesisDecisionCard thesis={{ ...thesis, rating: 'incomplete_price' }} model={{ publishable: true }} currency="USD" locale="es" />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent(/precio incompleto/i);
+        expect(card).toHaveTextContent(/100,00/);
+    });
+
+    it('un catalizador pasado no se mezcla entre los próximos', () => {
+        render(<ThesisDecisionCard thesis={{ ...thesis, catalysts: [
+            { label: 'Resultados antiguos', date: '2026-05-14' },
+            { label: 'Resultados próximos', date: '2099-01-28' },
+        ] }} model={{ publishable: true }} currency="USD" locale="es" />);
+        const card = screen.getByTestId('thesis-decision-card');
+        expect(card).not.toHaveTextContent('Resultados antiguos');
+        expect(card).toHaveTextContent('Resultados próximos');
+    });
+});

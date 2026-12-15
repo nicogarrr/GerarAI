@@ -141,7 +141,7 @@ import { exchangeDisplayName } from '@/lib/exchangeName';
 import { auditScoreText, auditStatusLabel, sortAuditsRecentFirst } from '@/lib/audit-status-copy';
 import { SourceAuditBlockNotice } from '@/components/research/SourceAuditBlockNotice';
 import { companyTypeLabel, etiquetaTierFuente,
-  tierRankFuente, etiquetaValor, sectorIndustryLine } from '@/lib/labels';
+  tierRankFuente, etiquetaValor, hasSectorIndustry, sectorIndustryLine } from '@/lib/labels';
 import { Button } from '@/components/ui/button';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
@@ -2514,7 +2514,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
           <div className="-mt-1 sm:pl-[72px]">
             {/* Identidad en una línea: nombre · sector · tenencia. La
                 tenencia en fila propia sumaba una fila antes del precio. */}
-            <p className="text-sm text-gray-400 sm:text-base">{company.name} · {sectorIndustryLine(company.sector, company.industry, locale)} <span className="inline-flex items-center gap-1 text-xs text-gray-500">· <Target aria-hidden className="h-3.5 w-3.5" />{holdingBadge}</span></p>
+            <p className="text-sm text-gray-400 sm:text-base">{company.name}{hasSectorIndustry(company.sector, company.industry) ? <> · {sectorIndustryLine(company.sector, company.industry, locale)}</> : null} <span className="inline-flex items-center gap-1 text-xs text-gray-500">· <Target aria-hidden className="h-3.5 w-3.5" />{holdingBadge}</span></p>
           </div>
         </header>
         <CompanyNavigation ticker={ticker} activeView={activeView} locale={locale} />

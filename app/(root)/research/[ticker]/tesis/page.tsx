@@ -42,8 +42,8 @@ import { capitalizeLabel, formatProvenanceValue } from '@/lib/research/provenanc
 import { metricLabel } from '@/lib/research/metric-labels';
 import { publicEditorial } from '@/lib/public-fonts-editorial';
 import { cn } from '@/lib/utils';
-import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
-import { visiblePublishedThesisRating } from '@/lib/research/coverage-state';
+import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
+import { NOT_VALUABLE, researchValuability, visiblePublishedThesisRating } from '@/lib/research/coverage-state';
 import { ThesisTrackRecordCard } from '@/components/research/ThesisTrackRecordCard';
 import { getThesisTrackRecord } from '@/lib/actions/thesis-track-record.actions';
 import { ThesisCommunityCard } from '@/components/research/ThesisCommunityCard';
@@ -293,9 +293,19 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   const generated = published ? formatGeneratedDate(published.created_at) : null;
   // Un veredicto de valoración («cara») no puede convivir con una valoración
   // no publicable: el cuerpo del documento dice que no es un veredicto.
-  const publishedRating = published && snapshot
+  // «Precio incompleto» no convive con el precio del modelo pintado abajo:
+  // si la versión trae precio, ese rating persistido ya no describe la ficha.
+  const publishedRatingRaw = published && snapshot
     ? visiblePublishedThesisRating(published.rating, snapshot)
     : null;
+  const publishedRating = publishedRatingRaw === 'incomplete_price'
+    && Number(published?.current_price) > 0
+    ? null
+    : publishedRatingRaw;
+  // El margen solo se publica si la valoración es publicable: un margen
+  // negativo junto a «valoración no publicable» es una segunda verdad.
+  const marginPublishable = snapshot ? researchValuability(snapshot) !== NOT_VALUABLE : false;
+  const upcoming = upcomingCatalysts(published?.catalysts ?? []);
   // El precio persistido con la versión es el que usó el MODELO al generarla
   // (snapshot de posición o último cierre), no la cotización de hoy: nunca
   // se rotula "Precio actual". La fecha de la cotización solo se muestra si
@@ -383,7 +393,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
   }
 
   const toc = published
-    ? tocFor(published, { provenance: Boolean(provenance && provenance.length > 0), fromMarkdown: true }, t)
+    ? tocFor({ ...published, catalysts: upcoming }, { provenance: Boolean(provenance && provenance.length > 0), fromMarkdown: true }, t)
     : latest
       ? tocFor(latest, { provenance: false }, t)
       : [];
@@ -558,7 +568,7 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
                   <dt className="text-xs text-gray-500">{t('research.thesisDoc.expectedValue')}</dt>
                   <dd className="mt-0.5 font-medium tabular-nums text-gray-100">{money(scenarioDisplay?.values.expected ?? published.expected_value, displayedCurrency, locale)}</dd>
                 </div>
-                {published.margin_of_safety !== null ? (
+                {marginPublishable && published.margin_of_safety !== null ? (
                   <div>
                     <dt className="text-xs text-gray-500">{t('research.thesisDoc.marginOfSafety')}</dt>
                     <dd className="mt-0.5 font-medium tabular-nums text-gray-100">
@@ -632,11 +642,11 @@ export default async function ThesisReadingPage({ params, searchParams }: PagePr
               </section>
             ))}
 
-            {(published.catalysts ?? []).length > 0 ? (
+            {upcoming.length > 0 ? (
               <section>
                 <SectionTitle id="catalizadores">{t('research.thesisDoc.catalysts')}</SectionTitle>
                 <ul className={LIST}>
-                  {(published.catalysts ?? []).map((catalyst, index) => (
+                  {upcoming.map((catalyst, index) => (
                     <li key={index}>
                       {catalyst.label ? thesisCatalystLabel(catalyst.label, locale, t) : t('research.thesisDoc.catalyst')}{catalyst.date ? ` (${formatUserDate(catalyst.date)})` : ''}
                     </li>

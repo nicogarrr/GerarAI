@@ -44,7 +44,9 @@ function interpolate(template: string, path: string, vars?: TranslationVars): st
       if (process.env.NODE_ENV !== 'production') {
         throw new Error(`[i18n] Falta la variable "{${name}}" para la clave "${path}"`);
       }
-      return match;
+      // Producción nunca pinta el hueco crudo («v{version}» en un
+      // aria-label, auditoría 15-dic): sin variable se declara ausencia.
+      return '—';
     }
     return String(replacement);
   });
