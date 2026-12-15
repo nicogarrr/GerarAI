@@ -19,17 +19,19 @@ import { useState, type ComponentProps } from 'react';
  */
 export default function IntentLink(props: Omit<ComponentProps<typeof Link>, 'prefetch'>) {
     const [intent, setIntent] = useState(false);
-    const { onMouseEnter, onFocus, ...rest } = props;
+    const { onPointerEnter, onFocus, ...rest } = props;
     return (
         <Link
             {...rest}
             prefetch={intent ? true : false}
-            onMouseEnter={(event) => {
-                setIntent(true);
-                onMouseEnter?.(event);
+            onPointerEnter={(event) => {
+                // Un toque también puede emitir mouseenter y foco de
+                // compatibilidad. No son intención de precargar.
+                if (event.pointerType === 'mouse') setIntent(true);
+                onPointerEnter?.(event);
             }}
             onFocus={(event) => {
-                setIntent(true);
+                if (event.currentTarget.matches(':focus-visible')) setIntent(true);
                 onFocus?.(event);
             }}
         />
