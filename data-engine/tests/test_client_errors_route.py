@@ -198,6 +198,15 @@ def test_stack_head_uses_only_three_lines_and_drops_columns():
     assert ce.stack_head(None) == []
 
 
+def test_route_with_public_link_token_is_redacted_like_the_backend_path(env):
+    post(env, body(route="/s/gts_0123456789abcdef0123456789abcdef?x=1"))
+    (row,) = rows(env)
+    assert "gts_" not in row.route
+    assert row.route.startswith("/s/")
+    assert ce.clean_route("/l/gls_0123456789abcdef0123456789abcdef") == "/l/gls_0123456789abcdef0123456789abcdef"
+    assert ce.redact_secrets(ce.clean_route("/l/gls_0123456789abcdef0123456789abcdef")).startswith("/l/")
+
+
 def test_route_query_and_hash_are_trimmed(env):
     post(env, body(route="/companies/AAPL?token=abc#seccion"))
     (row,) = rows(env)

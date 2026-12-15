@@ -162,7 +162,10 @@ async def client_errors(request: Request) -> Response:
             message=message,
             traceback_text=stack,
             fingerprint=fingerprint,
-            route=clean_route(payload.route),
+            # BPS-03 (cierre): la limpieza conserva el pathname y un enlace
+            # público (/s/gts_..., /l/gls_...) viajaría crudo a error_events;
+            # misma redacción que la vía del backend (error_reporting).
+            route=redact_secrets(clean_route(payload.route)),
             build=payload.build,
             ua_class=payload.ua_class,
             digest=payload.digest,
