@@ -5,7 +5,11 @@ import { ArrowLeft, ArrowRight, ExternalLink, FileText } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { isPublicSignUpOpen } from '@/lib/config/product';
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
+import { headers } from 'next/headers';
+import { readSessionWhenCookies } from '@/lib/anonymous-session';
+import { getAuth } from '@/lib/better-auth/auth';
 import type { TranslationKey } from '@/lib/i18n/t';
 import {
     MSFT_DEMO_10Q_FILED,
@@ -20,14 +24,14 @@ import { cn } from '@/lib/utils';
 export const dynamic = 'force-dynamic';
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getT();
-    return {
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // Ejemplo público y estable: indexable, como /metodologia.
+    return publicPageMetadata({
         title: t('landing.demoExample.metaTitle'),
         description: t('landing.demoExample.metaDescription'),
-        // Ejemplo público y estable: indexable, como /metodologia.
-        robots: { index: true, follow: true },
-        alternates: { canonical: '/ejemplo' },
-    };
+        path: '/ejemplo',
+        locale,
+    });
 }
 
 const OFFICIAL_CHIP = 'border-teal-800/70 bg-teal-950/40 text-teal-300';
@@ -45,6 +49,22 @@ const FIGURE_LABEL_KEYS: Record<string, TranslationKey> = {
 
 export default async function PublicExamplePage() {
     const [t, f] = await Promise.all([getT(), getFormat()]);
+    // Misma detección que el shell público y Ayuda: con sesión el CTA final
+    // lleva al panel, no a crear la cuenta que ya existe. Sin cookie no se
+    // paga la validación; si la base de datos falla, el ejemplo se sigue
+    // leyendo como público.
+    const browserTestBypass =
+        process.env.E2E_AUTH_BYPASS === '1' && process.env.NODE_ENV !== 'production';
+    let signedIn = false;
+    if (!browserTestBypass) {
+        const requestHeaders = await headers();
+        const session = await readSessionWhenCookies(requestHeaders, async () => {
+            const auth = await getAuth().catch(() => null);
+            return auth ? auth.api.getSession({ headers: requestHeaders }).catch(() => null) : null;
+        });
+        signedIn = Boolean(session?.user);
+    }
+    const cta = resolvePublicCta({ signedIn, signUpOpen: isPublicSignUpOpen() });
     const company = MSFT_DEMO_COMPANY;
 
     const filed10k = f.formatUserDate(MSFT_DEMO_FIGURES[0].filed, { dateStyle: 'long' }, f.na);
@@ -295,9 +315,9 @@ export default async function PublicExamplePage() {
                 <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
                     <Link
                         className={cn(buttonVariants({ size: 'lg' }), 'bg-primary text-primary-foreground hover:bg-primary/90')}
-                        href="/sign-up"
+                        href={cta.href}
                     >
-                        {(isPublicSignUpOpen() ? t('landing.hero.ctaStart') : t('landing.hero.ctaAccess'))}
+                        {t(cta.labelKey)}
                         <ArrowRight aria-hidden="true" className="ml-2 h-4 w-4" />
                     </Link>
                     <Link
