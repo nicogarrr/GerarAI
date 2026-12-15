@@ -22,14 +22,14 @@ def _fv(value, **kw):
 
 
 def _score(**kw):
-    """Puntuación con fair_value=100 y precio=100 (upside 0 -> 8 puntos de valoración)."""
+    """Puntuación con fair_value=100 y precio=100 (upside 0 -> 9 puntos de valoración)."""
     kw.setdefault("fair_value", _fv(100.0))
     kw.setdefault("price", 100.0)
     kw.setdefault("price_currency", "EUR")
     return build_recommendation(RecommendationInputs(ticker="ACME", **kw))
 
 
-BASE = 8  # valoración con upside 0
+BASE = 9  # valoración con upside 0 (curva continua rec-v2)
 
 
 # ------------------------------------------------------------- valoración
@@ -38,11 +38,13 @@ BASE = 8  # valoración con upside 0
 @pytest.mark.parametrize(
     ("fair", "points"),
     [
-        (130.0, 35), (129.99, 28),  # upside 0,30
-        (115.0, 28), (114.99, 18),  # 0,15
-        (105.0, 18), (104.99, 8),  # 0,05
-        (95.0, 8), (94.99, 3),  # -0,05
-        (85.0, 3), (84.99, 0),  # -0,15
+        (200.0, 35),  # upside +100 %: único máximo
+        (266.0, 32),  # +166 % ya no satura en 35/35 (auditoría 15-dic)
+        (150.0, 30), (130.0, 26), (129.99, 26),  # sin salto al cruzar el 30 %
+        (115.0, 20), (114.99, 20),  # 0,15
+        (105.0, 13), (104.99, 13),  # 0,05: sin salto de 8 a 18
+        (100.0, 9),
+        (95.0, 6), (85.0, 2), (70.0, 0),  # -0,05 / -0,15 / -0,30
     ],
 )
 def test_valuation_points_at_each_edge(fair, points):
@@ -69,7 +71,7 @@ def test_non_positive_price_never_scores_the_analyst_target(price):
 
 @pytest.mark.parametrize(
     ("target", "points"),
-    [(115.0, 10), (114.99, 6), (105.0, 6), (104.99, 2), (100.0, 2), (99.99, 0), (50.0, 0)],
+    [(130.0, 10), (115.0, 8), (114.99, 8), (105.0, 5), (104.99, 5), (100.0, 2), (99.99, 0), (50.0, 0)],
 )
 def test_analyst_target_points_at_each_edge(target, points):
     assert _score(analyst_target_mean=target).score == BASE + points
@@ -142,8 +144,8 @@ def test_insider_sells_over_buys_is_a_risk_but_equal_is_not():
 # ------------------------------------------- screener, catalizadores y resto
 
 
-@pytest.mark.parametrize(("n", "points"), [(0, 0), (1, 5), (2, 10), (3, 10)])
-def test_screener_and_catalyst_points_are_five_each_capped_at_ten(n, points):
+@pytest.mark.parametrize(("n", "points"), [(0, 0), (1, 4), (2, 7), (3, 9), (4, 10), (6, 10)])
+def test_screener_and_catalyst_points_desaturate(n, points):
     assert _score(screener_matches=[f"s{i}" for i in range(n)]).score == BASE + points
     cats = [{"title": f"c{i}", "date": "2027-01-01"} for i in range(n)]
     assert _score(catalysts=cats).score == BASE + points
@@ -326,7 +328,7 @@ def test_a_real_full_case_with_stale_fair_value_is_watch_not_study():
         "institutional_buying": True, "dca_level": 3, "held": False,
     }
     rec = build_recommendation(RecommendationInputs(ticker="ACME", **full))
-    assert rec.score is not None and rec.score >= 65
+    assert rec.score is not None and rec.score_components["valoracion"] == 0  # stale: puerta cerrada
     assert rec.verdict == "vigilar"
 
 
@@ -388,11 +390,33 @@ def test_the_insider_13f_block_is_present_with_any_one_of_its_three_data(kw):
     assert "SIN_DATOS: insider / 13F" in _score().missing_data
 
 
-def test_a_fair_value_without_the_publishable_key_is_publishable():
-    fv = {"value": 100.0, "stale": False}
+def test_a_fair_value_without_the_publishable_key_is_not_publishable():
+    # Regla única fail-closed: sin clave (lectura antigua/cacheada) no hay
+    # potencial ni puntos, igual que en ranking y en el margen de la ficha.
+    fv = {"value": 266.0, "currency": "EUR", "stale": False}
     rec = _score(fair_value=fv)
-    assert rec.fair_value["publishable"] is True
-    assert not any("no es publicable" in r for r in rec.risks)
+    assert rec.fair_value["publishable"] is False
+    assert rec.upside_pct is None
+    assert rec.score_components["valoracion"] == 0
+    assert any("no es publicable" in r for r in rec.risks)
+    assert not any("Potencial frente al valor justo" in w for w in rec.why)
+
+
+@pytest.mark.parametrize("flag", [None, "true", 1, 0, False])
+def test_only_the_boolean_true_is_publishable(flag):
+    rec = _score(fair_value=_fv(266.0, publishable=flag))
+    assert rec.fair_value["publishable"] is False
+    assert rec.upside_pct is None
+    assert rec.score_components["valoracion"] == 0
+
+
+def test_stale_publishable_value_scores_no_valuation_either():
+    # La misma puerta que oculta el margen en la ficha (publishable+stale):
+    # ni potencial ni puntos de una cifra desactualizada.
+    rec = _score(fair_value=_fv(266.0, stale=True))
+    assert rec.upside_pct is None
+    assert rec.score_components["valoracion"] == 0
+    assert rec.confidence_cap_reason == "stale_fair_value"
 
 
 def test_source_labels_name_what_is_missing_instead_of_inventing_it():
@@ -581,8 +605,8 @@ def test_what_texts_for_each_verdict_in_both_languages(monkeypatch):
     assert _score(**_study_inputs(), language="en").what == (
         "Watch ACME: score 40/100, confidence 50%; there are signals, but not enough to prioritise studying it now."
     )
-    assert _score().what == "ACME no es prioritaria ahora: puntuación 8/100 y confianza 20%."
-    assert _score(language="en").what == "ACME is not a priority now: score 8/100, confidence 20%."
+    assert _score().what == "ACME no es prioritaria ahora: puntuación 9/100 y confianza 20%."
+    assert _score(language="en").what == "ACME is not a priority now: score 9/100, confidence 20%."
     _with_score(monkeypatch, 95)
     assert _score(**_study_inputs(blocks=10)).what == (
         "Estudiar ACME en profundidad: potencial del 15.0% frente al valor justo, puntuación 95/100 y confianza 100%."
@@ -622,6 +646,6 @@ def test_out_of_band_fair_value_never_reaches_estudiar():
 
 def test_band_edges_still_score():
     # 5x y 0,2x exactos estan dentro de banda (bordes incluidos).
-    assert _score(fair_value=_fv(500.0)).score_components["valoracion"] == 35
+    assert _score(fair_value=_fv(500.0)).score_components["valoracion"] == 25  # +400 %: curva a la baja
     rec = _score(fair_value=_fv(20.0))
     assert rec.fair_value["plausible"] is True
