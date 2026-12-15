@@ -93,6 +93,51 @@ describe('GlobalBrainPanel: errores del chat general', () => {
         expect(screen.queryByRole('button', { name: 'Reintentar' })).toBeNull();
     });
 
+    it('recupera la pregunta si el chat devuelve éxito sin respuesta visible, sin reenviar solo', async () => {
+        chatWithPortfolio.mockResolvedValueOnce({ success: true, message: '  \n  ', citations: [] })
+            .mockResolvedValueOnce({ success: true, message: 'Respuesta comprobada', citations: [] });
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        const question = '¿Qué riesgos tiene mi cartera?';
+        await send(question);
+        expect(await screen.findByText('No se pudo completar la respuesta. Si tarda más de lo normal, reinténtalo en unos segundos.')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveValue(question);
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+        await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Reintentar' })); });
+        expect(await screen.findByText('Respuesta comprobada')).toBeInTheDocument();
+        expect(chatWithPortfolio.mock.calls[1][3]).not.toEqual(expect.arrayContaining([{ role: 'user', content: question }]));
+        expect(screen.getAllByText(question)).toHaveLength(1);
+    });
+
+    it('no trata citas descartadas por el render como respuesta ni pierde el foco al reintentar por teclado', async () => {
+        chatWithPortfolio.mockResolvedValueOnce({ success: true, message: '', citations: [null, {}, { document: '   ' }] })
+            .mockResolvedValueOnce({ success: true, message: 'Respuesta al reintentar', citations: [] });
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        await send('¿Qué riesgos tiene mi cartera?');
+        const retry = await screen.findByRole('button', { name: 'Reintentar' });
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+        retry.focus();
+        await act(async () => { fireEvent.click(retry, { detail: 0 }); });
+        expect(await screen.findByText('Respuesta al reintentar')).toBeInTheDocument();
+        expect(screen.getByLabelText('Pregunta al cerebro')).toHaveFocus();
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(2);
+    });
+
+    it('conserva las fuentes de una respuesta sin texto y no ofrece reintento', async () => {
+        chatWithPortfolio.mockResolvedValue({ success: true, message: '', citations: [{
+            chunk_id: 1, document: 'Carta de prueba', locator: 'knowledge_chunk:1',
+            source_type: 'knowledge_chunk', url: null, page: null,
+        }] });
+        render(<GlobalBrain userId="u1" />);
+        await openPanel();
+        await send('¿Dónde están las cifras de mi cartera?');
+        expect(await screen.findByText('Carta de prueba')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Reintentar' })).not.toBeInTheDocument();
+        expect(chatWithPortfolio).toHaveBeenCalledTimes(1);
+    });
+
     it('mientras responde muestra el indicador de escritura y bloquea el envío', async () => {
         let release: (v: { success: boolean; message: string }) => void = () => undefined;
         chatWithPortfolio.mockImplementation(() => new Promise((resolve) => { release = resolve; }));
