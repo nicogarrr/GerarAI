@@ -39,12 +39,21 @@ export type TriggeredGroupable = {
  * (alert_triage.effective_severity): crítica solo con URL verificable;
  * alta con fuente declarada. Sin esto, una copia antigua sin fuente se
  * pintaba crítica en Inicio/bandeja mientras la campana no la contaba. */
+const GENERIC_HEADLINE = /^(revision necesaria|revisión necesaria|review needed|noticia material|material news|sin titular|untitled|alerta de revision|alerta de revisión|alerta|alert|sin titulo|sin título)\b/i;
+
+/** Titular concreto, mismo criterio que alert_triage._headline_ok: un
+ *  titular plantilla o de menos de tres palabras no sostiene crítica/alta
+ *  en la campana, así que tampoco la pinta la lista (antes «Titular real»
+ *  se veía crítica en la muestra y media en el conteo). */
 export function hasVerifiableHeadline(item: TriggeredGroupable): boolean {
-  return Boolean(alertSourceForm(item) || alertSourceHeadline(item));
+  if (alertSourceForm(item)) return true;
+  const headline = alertSourceHeadline(item)?.trim() ?? '';
+  if (!headline || GENERIC_HEADLINE.test(headline)) return false;
+  return headline.split(/\s+/).filter(Boolean).length >= 3;
 }
 
 export function needsHeadlineReview(item: TriggeredGroupable): boolean {
-  return item.alert_type.includes('news') && !hasVerifiableHeadline(item);
+  return triggeredFamily(item.alert_type) === 'news' && !hasVerifiableHeadline(item);
 }
 
 /**
@@ -136,7 +145,10 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   // Crítica/alta solo con fecha válida: titular + fuente + fecha, como
   // el triaje del servidor que alimenta la campana.
   const dated = hasValidDate(item, nowMs);
-  if (!item.alert_type.includes('news')) {
+  // thesis_invalidation es familia noticia (nace de la misma noticia)
+  // aunque su tipo no contenga «news»: con titular y fuente conserva su
+  // severidad como en el servidor; sin ellos se degrada igual.
+  if (triggeredFamily(item.alert_type) !== 'news') {
     if ((item.severity === 'critical' || item.severity === 'high') && !dated) return 'medium';
     if ((item.severity === 'critical' || item.severity === 'high')
       && GENERIC_TITLE.test((item.title ?? '').trim())
@@ -249,6 +261,15 @@ export type TriggeredDedupable = TriggeredGroupable & {
 
 /** Compatibilidad con respuestas antiguas. /ix?doc=... identifica un
  * documento concreto de la SEC: se quita la campaña, nunca el documento. */
+/** Identidad de empresa para dedup: ticker primero, como en el servidor.
+ *  Dos filas Company del mismo ticker (o una con companyId y otra solo
+ *  con ticker, copias ASTS de ingestas distintas) son la misma empresa;
+ *  con companyId primero nunca plegaban. Sin ticker manda companyId, para
+ *  no plegar dos emisores sin ticker sobre el mismo documento. */
+function companyIdentity(item: TriggeredGroupable): string {
+  return item.ticker?.trim().toUpperCase() || String(item.companyId ?? '');
+}
+
 function documentKey(item: TriggeredDedupable): string | null {
   if (!item.sourceUrl) return null;
   try {
@@ -260,16 +281,16 @@ function documentKey(item: TriggeredDedupable): string | null {
     }
     query.sort();
     // Nunca plegar dos condiciones de precio o una valoración por
-    // compartir ficha. Solo estos productores se refieren al mismo hecho.
-    const kind = item.alert_type.toLowerCase();
-    const document = ['news', 'news_alert', 'tracked_news', 'news_material_update', 'thesis_invalidation'].includes(kind);
-    // Insider/filing: varios tipos sobre el mismo documento, un hecho.
-    const family = kind.startsWith('insider') ? 'insider'
-      : kind.includes('filing') ? 'filing'
-        : document ? 'news' : kind;
+    // compartir ficha. Solo estos productores se refieren al mismo hecho:
+    // familia noticia completa (también direccionales e invalidación de
+    // tesis, que antes quedaban fuera y duplicaban el mismo documento),
+    // insider y filing; el resto conserva su tipo.
+    const family = triggeredFamily(item.alert_type);
+    const documentFamily = family === 'news' || family === 'insider' || family === 'filing'
+      ? family : item.alert_type.toLowerCase();
     return JSON.stringify([
-      item.companyId ?? item.ticker?.trim().toUpperCase() ?? '', url.host,
-      family, url.pathname.replace(/\/+$/, ''), query.toString(),
+      companyIdentity(item), url.host,
+      documentFamily, url.pathname.replace(/\/+$/, ''), query.toString(),
       // Un enlace genérico de la SEC puede respaldar formularios distintos.
       item.eventForm ?? '', item.eventDate ?? '',
     ]);
@@ -286,9 +307,15 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
   if (triggeredFamily(item.alert_type) !== 'news') return null;
   if (item.alert_type === 'news_potential_invalidation' || item.alert_type === 'news_material_positive') return null;
   const raw = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? '';
-  const normalized = raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
+  // Espejo de alert_triage.normalize_headline: prefijo de ticker y sufijo
+  // « - Medio» se quitan ANTES de tokenizar; después ya no hay guiones que
+  // reconocer y la copia sindicada («… - Reuters») no plegaba con la
+  // original.
+  const withoutSuffix = raw.trim()
+    .replace(/^\$?[A-Z][A-Z0-9.\-]{0,9}\s*[:\-–]\s+/, '')
     .replace(/\s+-\s+[^-]{2,60}$/, '');
+  const normalized = withoutSuffix.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const ticker = item.ticker?.trim().toLowerCase() ?? '';
   const headline = ticker && normalized.startsWith(`${ticker} `)
     ? normalized.slice(ticker.length + 1) : normalized;
@@ -296,8 +323,7 @@ function headlineDayKey(item: TriggeredDedupable): string | null {
   const at = Date.parse(item.eventDate ?? item.triggeredAt ?? item.createdAt);
   if (!Number.isFinite(at)) return null;
   const day = new Date(at).toISOString().slice(0, 10);
-  const company = item.companyId ?? item.ticker?.trim().toUpperCase() ?? '';
-  return JSON.stringify([company, 'news-headline-day', headline, day]);
+  return JSON.stringify([companyIdentity(item), 'news-headline-day', headline, day]);
 }
 
 export function dedupeTriggeredAlerts<T extends TriggeredDedupable>(alerts: T[]): T[] {

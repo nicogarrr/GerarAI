@@ -192,7 +192,7 @@
     "busyReason": "Wait for the inbox update to finish.",
     "firstPage": "You are already on the first inbox page.",
     "lastPage": "You are already on the last inbox page.",
-    "globalSummary": "Open inbox events: {count} · {summary}. These are accumulated alerts that are still not closed, including from previous days: they are not active rules, nor only today's triggers.",
+    "globalSummary": "Accumulated open events: {count} · {summary}. The bell and “To review” count only {pending} (critical/high); the rest is follow-up, not active rules nor only today’s triggers.",
     "allCount": "Full history ({count})",
     "pageRange": "{start}–{end} of {total}",
     "previousPage": "Previous alerts page",

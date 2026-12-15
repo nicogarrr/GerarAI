@@ -18,6 +18,15 @@ describe('sortFiredFirst', () => {
         ];
         expect(sortFiredFirst(list).map((alert) => alert._id)).toEqual(['d', 'b', 'a', 'c']);
     });
+    it('las silenciadas bajan al final aunque hayan disparado hace poco', () => {
+        const list = [
+            make('a', 'A', { lastTriggered: '2026-11-20T00:00:00Z' }),
+            make('b', 'B'),
+            make('c', 'C', { lastTriggered: '2026-11-01T00:00:00Z' }),
+        ];
+        const snoozed = (alert: Alert) => alert._id === 'a';
+        expect(sortFiredFirst(list, snoozed).map((alert) => alert._id)).toEqual(['c', 'b', 'a']);
+    });
     it('no muta la lista recibida', () => {
         const list = [make('a', 'A'), make('b', 'B', { lastTriggered: '2026-11-01T00:00:00Z' })];
         sortFiredFirst(list);

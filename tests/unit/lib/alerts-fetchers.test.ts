@@ -138,6 +138,33 @@ describe('fetchAlertsOverview', () => {
         expect(onInbox).toHaveBeenCalledTimes(1);
         expect(preview).not.toHaveBeenCalled();
     });
+    it('si reglas falla, la bandeja exacta que llega después no se descarta', async () => {
+        let finishInbox!: (response: Response) => void;
+        const delayedInbox = new Promise<Response>((resolve) => { finishInbox = resolve; });
+        fetchMock.mockReturnValueOnce(delayedInbox)
+            .mockResolvedValueOnce(jsonResponse({}, 500));
+        const onInbox = vi.fn();
+        await expect(fetchAlertsOverview(undefined, onInbox)).rejects.toThrow('alerts overview http 500');
+        expect(onInbox).not.toHaveBeenCalled();
+        finishInbox(jsonResponse({ data: exact, error: null }));
+        await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith(exact));
+        expect(onInbox).toHaveBeenCalledTimes(1);
+    });
+
+    it('resultado !ok con bandeja en vuelo declara inboxPending y entrega al llegar', async () => {
+        let finishInbox!: (response: Response) => void;
+        const delayedInbox = new Promise<Response>((resolve) => { finishInbox = resolve; });
+        fetchMock.mockReturnValueOnce(delayedInbox)
+            .mockResolvedValueOnce(jsonResponse({
+                data: { result: { ok: false, cause: 'offline' }, telegramStatus: null, recent: [] },
+                error: null,
+            }));
+        const onInbox = vi.fn();
+        const result = await fetchAlertsOverview(undefined, onInbox);
+        expect(result.inboxPending).toBe(true);
+        finishInbox(jsonResponse({ data: exact, error: null }));
+        await vi.waitFor(() => expect(onInbox).toHaveBeenCalledWith(exact));
+    });
 });
 
 describe('fetchDeliveryChannels', () => {

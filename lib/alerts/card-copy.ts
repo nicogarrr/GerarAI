@@ -55,7 +55,7 @@ export function alertCardCopy(alert: TriggeredAlertDelivery, t: TranslateFn, loc
         ? t('alerts.card.formSummary', { form, company })
         : headline ?? (alert.alert_type === 'tracked_news'
             ? t('alerts.card.trackedNewsFallback', { company })
-            : alert.alert_type.includes('news')
+            : alert.alert_type.includes('news') || alert.alert_type === 'thesis_invalidation'
                 ? t('alerts.card.newsNoHeadline', { company })
                 : alertOwnText(alert, company, t));
     return { heading: `${company} · ${kind}${suffix}`, summary, sourceHeadline: headline, technical: `${alert.title}\n${alert.message}`, dateSuffix };
@@ -69,7 +69,11 @@ type HeadlineFields = Pick<TriggeredAlertDelivery, 'alert_type' | 'eventHeadline
 
 /** Use the source field first; legacy tracked-news titles use the ES/EN producer prefixes. */
 export function alertSourceHeadline(alert: HeadlineFields): string | null {
-    if (!alert.alert_type.includes('news') || alertSourceForm(alert)) return null;
+    // thesis_invalidation nace de la misma noticia: su titular de origen
+    // es el resumen, no un genérico «sin titular» (el servidor ya lo
+    // expone en eventHeadline para esta familia).
+    if ((!alert.alert_type.includes('news') && alert.alert_type !== 'thesis_invalidation')
+        || alertSourceForm(alert)) return null;
     const explicit = alert.eventHeadline?.trim();
     if (explicit) return explicit;
     // El titular público verificado por el backend es el mismo titular de
@@ -96,7 +100,8 @@ export function alertSummaryIsSourceHeadline(alert: Pick<TriggeredAlertDelivery,
 
 /** A news alert without either a source link or a source headline is not shown. */
 export function alertCardIsPublishable(alert: Pick<TriggeredAlertDelivery, 'alert_type' | 'title' | 'eventHeadline' | 'publicSourceHeadline' | 'eventForm' | 'sourceUrl'>): boolean {
-    return !alert.alert_type.includes('news') || Boolean(alert.sourceUrl?.trim() || alertSourceHeadline(alert));
+    return (!alert.alert_type.includes('news') && alert.alert_type !== 'thesis_invalidation')
+        || Boolean(alert.sourceUrl?.trim() || alertSourceHeadline(alert));
 }
 
 /** Texto propio de la alerta (regla, posiciones cortas, cribado) en vez de una frase genérica. */

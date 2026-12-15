@@ -192,7 +192,7 @@
     "busyReason": "Espera a que termine la actualización de la bandeja.",
     "firstPage": "Ya estás en la primera página de la bandeja.",
     "lastPage": "Ya estás en la última página de la bandeja.",
-    "globalSummary": "Eventos abiertos en la bandeja: {count} · {summary}. Son avisos acumulados sin cerrar, también de días anteriores: no son reglas activas ni solo disparos de hoy.",
+    "globalSummary": "Abiertos acumulados sin cerrar: {count} · {summary}. La campana y «Por revisar» cuentan solo {pending} (crítica/alta); el resto es seguimiento, no reglas activas ni solo disparos de hoy.",
     "allCount": "Historial completo ({count})",
     "pageRange": "{start}–{end} de {total}",
     "previousPage": "Página anterior de alertas",

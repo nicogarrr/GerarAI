@@ -316,7 +316,7 @@ export function AlertsList(props: Props) {
      * en la misma pantalla sin explicar la unidad.
      */
     const visible = useMemo(() => filterAlerts(alerts, filter, query, isSnoozed), [alerts, filter, query, isSnoozed]);
-    const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible)), [visible]);
+    const entries = useMemo<AlertListEntry[]>(() => groupAlertEntries(sortFiredFirst(visible, isSnoozed)), [visible, isSnoozed]);
     const visibleCount = visible.length;
     const firedCount = visible.filter(isFiredAlert).length;
     const slice = useMemo(() => paginateItems(entries, page, pageSize), [entries, page, pageSize]);

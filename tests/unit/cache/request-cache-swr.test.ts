@@ -207,6 +207,19 @@ describe('RequestCache acotada (P5: memoria del proceso)', () => {
         expect(internal.has('k4')).toBe(true);
     });
 
+    it('invalidatePrefix tira solo las claves del prefijo, también en vuelo', async () => {
+        const cache = new RequestCache();
+        const load = vi.fn(async () => 'v');
+        await cache.get('alerts:user:u1:inbox:0:true', load, 60);
+        await cache.get('alerts:user:u1:open-count', load, 60);
+        await cache.get('alerts:user:u2:inbox:0:true', load, 60);
+        cache.invalidatePrefix('alerts:user:u1:');
+        expect(cache.size).toBe(1);
+        await cache.get('alerts:user:u1:inbox:0:true', load, 60);
+        await cache.get('alerts:user:u2:inbox:0:true', load, 60);
+        expect(load).toHaveBeenCalledTimes(4);
+    });
+
     it('un tope inválido cae al defecto acotado y la caché sigue funcionando', async () => {
         const cache = new RequestCache(0);
         const load = vi.fn(async () => 'v');

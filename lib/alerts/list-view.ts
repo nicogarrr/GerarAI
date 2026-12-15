@@ -55,15 +55,28 @@ function firedAt(alert: Alert): number {
     return Number.isFinite(time) ? time : 0;
 }
 
-/** Disparadas primero (la más reciente arriba); el resto conserva el orden recibido. */
-export function sortFiredFirst(alerts: Alert[]): Alert[] {
+/**
+ * Prioriza lo accionable entre cientos de reglas: primero las no
+ * silenciadas disparadas (la más reciente arriba), luego las no
+ * silenciadas sin disparar, y las silenciadas al final aunque hayan
+ * disparado hace poco — están pausadas por decisión del usuario y no
+ * deben encabezar la lista de trabajo. Dentro de cada banda se conserva
+ * el orden recibido.
+ */
+export function sortFiredFirst(
+    alerts: Alert[],
+    isSnoozed: (alert: Alert) => boolean = () => false,
+): Alert[] {
+    const band = (alert: Alert): number =>
+        (isSnoozed(alert) ? 2 : 0) + (isFiredAlert(alert) ? 0 : 1);
     return alerts
         .map((alert, index) => ({ alert, index }))
         .sort((a, b) => {
-            const fa = isFiredAlert(a.alert);
-            const fb = isFiredAlert(b.alert);
-            if (fa !== fb) return fa ? -1 : 1;
-            if (fa && fb && firedAt(a.alert) !== firedAt(b.alert)) return firedAt(b.alert) - firedAt(a.alert);
+            const byBand = band(a.alert) - band(b.alert);
+            if (byBand !== 0) return byBand;
+            if (isFiredAlert(a.alert) && firedAt(a.alert) !== firedAt(b.alert)) {
+                return firedAt(b.alert) - firedAt(a.alert);
+            }
             return a.index - b.index;
         })
         .map((entry) => entry.alert);

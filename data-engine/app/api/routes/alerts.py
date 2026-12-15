@@ -414,6 +414,13 @@ def _parse_alert_date(value: object) -> datetime | None:
     return None
 
 
+def _is_news_family(alert_type: str | None) -> bool:
+    """Familia noticia del triaje: la invalidación de tesis nace de la
+    misma noticia aunque su tipo no contenga «news»."""
+    kind = (alert_type or "").lower()
+    return "news" in kind or kind == "thesis_invalidation"
+
+
 def _source_evidence(alert, event, source_url):
     """Triaje y tarjeta deben ver el mismo titular, enlace y formulario."""
     metadata = alert.metadata_ or {}
@@ -423,9 +430,14 @@ def _source_evidence(alert, event, source_url):
     if isinstance(source_headline, str):
         match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", source_headline, re.IGNORECASE)
         form = match.group(1).upper() if match else None
-    if "news" not in (alert.alert_type or ""):
+    if not _is_news_family(alert.alert_type):
         return None, None, form
-    candidates = (event.title if event else None, metadata.get("event_headline"), metadata.get("headline"))
+    candidates = (
+        event.title if event else None,
+        metadata.get("event_headline"),
+        metadata.get("headline"),
+        metadata.get("source_headline"),
+    )
     title = next((value.strip() for value in candidates if isinstance(value, str) and value.strip()), None)
     public = None
     if (
@@ -484,10 +496,13 @@ def _triage_row(alert, company, event):
     event_metadata = (event.metadata_ or {}) if event else {}
     source_url = _safe_http_url(metadata.get("source_url")) or (_safe_http_url(event.url) if event else None)
     headline, public_headline, event_form = _source_evidence(alert, event, source_url)
-    if "news" in (alert.alert_type or ""):
+    if _is_news_family(alert.alert_type):
         headline = headline or public_headline
     else:
-        headline = metadata.get("event_headline") or metadata.get("headline")
+        headline = (
+            metadata.get("event_headline") or metadata.get("headline")
+            or metadata.get("source_headline")
+        )
         if not (isinstance(headline, str) and headline.strip()) and event:
             headline = event.title
     from app.services.news_relevance import (
@@ -521,9 +536,15 @@ def _triage_row(alert, company, event):
         company_id=alert.company_id,
         ticker=company.ticker if company else None,
         headline=headline if isinstance(headline, str) else None,
-        event_form=event_form if "news" in (alert.alert_type or "") else None,
+        event_form=event_form if _is_news_family(alert.alert_type) else None,
         source_url=source_url,
-        source_name=metadata.get("source") or (event.source if event else None),
+        # La fuente declarada puede venir como source o source_name según
+        # el productor; la tarjeta ya leía source_name y el triaje no, así
+        # que una alta con fuente visible se contaba como media.
+        source_name=(
+            metadata.get("source") or metadata.get("source_name")
+            or (event.source if event else None)
+        ),
         event_date=event.date if event and event_metadata.get("date_source") in ("source", "gdelt_first_seen") else None,
         triggered_at=alert.last_triggered_at,
         created_at=alert.created_at,
@@ -939,7 +960,10 @@ def _inbox_page(
         # Fuente declarada (nombre, no solo dominio): la del evento
         # enlazado o la que el productor dejó en metadata. Sin ninguna
         # no se inventa; la UI cae al dominio de source_url o lo dice.
-        declared_source = (event.source if event else None) or metadata.get("source")
+        declared_source = (
+            (event.source if event else None)
+            or metadata.get("source") or metadata.get("source_name")
+        )
         if isinstance(declared_source, str) and declared_source.strip():
             out.metadata["source_name"] = declared_source.strip()[:80]
         if alert.status == "snoozed" and _snooze_expired(alert.snoozed_until, now):
