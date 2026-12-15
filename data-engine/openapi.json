@@ -164315,6 +164315,24 @@
             }
           },
           {
+            "in": "query",
+            "name": "thesis_version_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2147483647,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thesis Version Id"
+            }
+          },
+          {
             "in": "header",
             "name": "x-cavaai-user",
             "required": false,

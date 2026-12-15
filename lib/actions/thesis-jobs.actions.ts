@@ -7,6 +7,7 @@ import { debateErrorMessage } from '@/lib/research/debate-error';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { assertPositiveInt } from '@/lib/validation/pathParams';
+import { AppError } from '@/lib/types/errors';
 import type { components } from '@/lib/research/openapi.generated';
 
 export type ThesisJobPhase = components['schemas']['ThesisJobPhaseOut'];
@@ -58,7 +59,7 @@ export type ThesisDebateResult = SanitizedDebate;
 
 export type ThesisDebateOutcome =
     | { ok: true; debate: ThesisDebateResult }
-    | { ok: false; error: string };
+    | { ok: false; error: string; needsReload?: true };
 
 /**
  * El debate encadena 2 llamadas LLM (~35 s): el timeout global de 15 s lo cortaba.
@@ -74,20 +75,31 @@ const DEBATE_TIMEOUT_MS = 55_000;
  * llega a produccion como el error React #441 sin mensaje. La salida del LLM se
  * sanea y valida antes de salir del servidor.
  */
-export async function runThesisDebate(ticker: string): Promise<ThesisDebateOutcome> {
+export async function runThesisDebate(ticker: string, thesisVersionId: number): Promise<ThesisDebateOutcome> {
     await requireAuthenticatedUser();
     const clean = ticker.trim().toUpperCase();
     if (!/^[A-Z0-9.\-]{1,20}$/.test(clean)) return { ok: false, error: 'Ticker no válido' };
+    const locale = await requestLocale();
+    const t = createTranslator(locale);
+    if (!Number.isSafeInteger(thesisVersionId) || thesisVersionId <= 0 || thesisVersionId > 2 ** 31 - 1) {
+        return { ok: false, error: t('shell.error.body'), needsReload: true };
+    }
     try {
-        const raw = await researchRequest<unknown>(`/api/thesis/${encodeURIComponent(clean)}/debate`, {
+        const raw = await researchRequest<unknown>(`/api/thesis/${encodeURIComponent(clean)}/debate?thesis_version_id=${thesisVersionId}`, {
             method: 'POST',
             timeoutMs: DEBATE_TIMEOUT_MS,
         });
         const debate = sanitizeDebate(raw);
-        if (!debate) return { ok: false, error: createTranslator(await requestLocale())('research.debateErrors.discarded') };
+        if (!debate) return { ok: false, error: t('research.debateErrors.discarded') };
+        if (debate.thesis_version_id !== thesisVersionId) {
+            return { ok: false, error: t('research.debateErrors.discarded'), needsReload: true };
+        }
         return { ok: true, debate };
     } catch (exc) {
-        return { ok: false, error: debateErrorMessage(exc, await requestLocale()) };
+        if (exc instanceof AppError && exc.statusCode === 409 && exc.message === 'Displayed thesis version is stale') {
+            return { ok: false, error: t('shell.error.body'), needsReload: true };
+        }
+        return { ok: false, error: debateErrorMessage(exc, locale) };
     }
 }
 
