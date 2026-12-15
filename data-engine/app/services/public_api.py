@@ -264,8 +264,8 @@ async def enforce_limits(
     tras haber contado ya la IP antes de autenticar (así los intentos con
     clave mala también consumen presupuesto y el 401 lleva cabeceras).
     """
-    from app.core.rate_limit import public_client_ip, record_public_api_hit
     from app.core.config import get_settings
+    from app.core.rate_limit import public_client_ip, record_public_api_hit
 
     settings = get_settings()
     ip = public_client_ip(request, settings)
