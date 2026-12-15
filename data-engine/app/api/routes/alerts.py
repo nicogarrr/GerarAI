@@ -490,12 +490,28 @@ def _triage_row(alert, company, event):
         headline = metadata.get("event_headline") or metadata.get("headline")
         if not (isinstance(headline, str) and headline.strip()) and event:
             headline = event.title
-    from app.services.news_relevance import is_promotional_noise
+    from app.services.news_relevance import (
+        is_generic_market_headline,
+        is_promotional_noise,
+        nonfinancial_noise_reason,
+    )
 
+    # Ruido que nunca crea crítica/alta (auditoría 2026-12-15): no solo
+    # clickbait — también genérica de mercado y lifestyle/suceso sin
+    # señal financiera, aunque la fila traiga titular y URL. El triaje
+    # aplica el mismo criterio sobre el titular; aquí se aporta además
+    # el resumen del evento enlazado.
+    _headline_text = headline.strip() if isinstance(headline, str) else ""
+    _summary_text = event.summary if event and isinstance(event.summary, str) else None
     return TriageRow(
         promotional=bool(
-            isinstance(headline, str) and headline.strip()
-            and is_promotional_noise(headline=headline, text="")
+            _headline_text
+            and (
+                is_promotional_noise(headline=_headline_text, text="")
+                or is_generic_market_headline(_headline_text)
+                or nonfinancial_noise_reason(
+                    headline=_headline_text, summary=_summary_text)
+            )
         ),
         id=alert.id,
         severity=alert.severity or "info",
