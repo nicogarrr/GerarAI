@@ -66,16 +66,17 @@ export default function ExportView() {
     const [year, setYear] = useState(0);
     const [format, setFormat] = useState<UiExportFormat>('csv');
     const [loading, setLoading] = useState(false);
-    const [preview, setPreview] = useState<string | null>(null);
-    // Año cuya exportación salió vacía (null = no hay aviso). Se limpia al
-    // cambiar de año/formato y al reintentar: el aviso siempre habla del año
-    // que acaba de exportarse.
-    const [emptyYear, setEmptyYear] = useState<number | null>(null);
+    // La respuesta puede llegar después de que el usuario elija otro año o
+    // formato. La descarga conserva lo solicitado; el aviso y la vista previa
+    // solo se pintan junto a la selección de ese mismo envío.
+    const [feedback, setFeedback] = useState<{ year: number; format: UiExportFormat; preview: string | null } | null>(null);
     // Reintentar desde el toast debe exportar año/formato actuales, no los
     // del render que falló (el usuario pudo cambiarlos entre el fallo y Reintentar).
     const exportRef = useRef<() => Promise<void>>(async () => {});
 
     const selectedYear = year || currentYear;
+    const selectedFeedback = feedback?.year === selectedYear && feedback.format === format ? feedback : null;
+    const preview = selectedFeedback?.preview ?? null;
     const years = currentYear === 0
         ? []
         : Array.from({ length: YEAR_RANGE + 1 }, (_, index) => currentYear - index);
@@ -84,8 +85,7 @@ export default function ExportView() {
         // El Reintentar del toast puede llegar con una exportación en curso.
         if (loading) return;
         setLoading(true);
-        setPreview(null);
-        setEmptyYear(null);
+        setFeedback(null);
         try {
             if (format === 'xlsx' || format === 'zip') {
                 const response = await fetch(
@@ -110,13 +110,13 @@ export default function ExportView() {
             }
             const result = await exportJournal(selectedYear, format);
             if (isEmptyExport(result.content, format)) {
-                setEmptyYear(selectedYear);
+                setFeedback({ year: selectedYear, format, preview: null });
                 return;
             }
             const blob = new Blob([result.content], { type: result.contentType });
             downloadBlob(result.filename, blob);
 
-            setPreview(result.content.slice(0, 2000));
+            setFeedback({ year: selectedYear, format, preview: result.content.slice(0, 2000) });
             toast.success(t('export.journal.success', { filename: result.filename }));
         } catch (error) {
             showErrorToast(error, { onRetry: () => void exportRef.current() });
@@ -145,7 +145,7 @@ export default function ExportView() {
                 <div className="grid gap-4 sm:grid-cols-2 lg:max-w-2xl">
                     <div className="space-y-2">
                         <Label htmlFor="export-year" className="text-gray-300">{t('export.journal.yearLabel')}</Label>
-                        <Select value={String(selectedYear)} onValueChange={(value) => { setYear(Number(value)); setEmptyYear(null); }}>
+                        <Select value={String(selectedYear)} onValueChange={(value) => { setYear(Number(value)); setFeedback(null); }}>
                             <SelectTrigger id="export-year" className="border-gray-700/80 bg-surface-2 tabular-nums text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
@@ -161,7 +161,7 @@ export default function ExportView() {
 
                     <div className="space-y-2">
                         <Label htmlFor="export-format" className="text-gray-300">{t('export.journal.formatLabel')}</Label>
-                        <Select value={format} onValueChange={(value) => { setFormat(value as UiExportFormat); setEmptyYear(null); }}>
+                        <Select value={format} onValueChange={(value) => { setFormat(value as UiExportFormat); setFeedback(null); }}>
                             <SelectTrigger id="export-format" className="border-gray-700/80 bg-surface-2 text-gray-100">
                                 <SelectValue />
                             </SelectTrigger>
@@ -188,9 +188,9 @@ export default function ExportView() {
                     {loading ? t('export.journal.exporting') : t('export.journal.exportCta')}
                 </Button>
 
-                {emptyYear !== null && (
+                {selectedFeedback !== null && selectedFeedback.preview === null && (
                     <p role="status" className="mt-4 max-w-md text-sm text-gray-400">
-                        {t('export.journal.emptyYear', { year: emptyYear })}
+                        {t('export.journal.emptyYear', { year: selectedFeedback.year })}
                     </p>
                 )}
 
