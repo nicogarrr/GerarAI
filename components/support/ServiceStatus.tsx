@@ -267,13 +267,12 @@ export default function ServiceStatus({
             </p>
             {components && affected.length > 0 ? (
                 <p className="mt-2 text-sm leading-6 text-gray-300">
-                    {t('help.status.affectedSummary', { list: affectedList })}
-                    {operational.length > 0 ? (
-                        <> {t('help.status.restOk', {
+                    {operational.length > 0
+                        ? `${t('help.status.affectedSummary', { list: affectedList })} ${t('help.status.restOk', {
                             count: operational.length,
                             total: COMPONENT_ORDER.length,
-                        })}</>
-                    ) : null}
+                        })}`
+                        : t('help.status.affectedSummary', { list: affectedList })}
                 </p>
             ) : null}
             {causeUnknown ? (
