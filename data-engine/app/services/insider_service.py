@@ -307,6 +307,7 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                 {
                     "signal": "big_buy",
                     "ticker": tx.get("ticker"),
+                    "issuer_name": tx.get("issuer_name"),
                     "insider": tx.get("insider"),
                     "role": tx.get("role"),
                     "officer_title": tx.get("officer_title"),
@@ -334,6 +335,7 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
                 {
                     "signal": "c_suite_buy",
                     "ticker": tx.get("ticker"),
+                    "issuer_name": tx.get("issuer_name"),
                     "insider": tx.get("insider"),
                     "role": tx.get("role"),
                     "officer_title": tx.get("officer_title"),
@@ -390,6 +392,9 @@ def detect_signals(transactions: list[dict]) -> list[dict]:
             {
                 "signal": "cluster_buy",
                 "ticker": ticker,
+                "issuer_name": next(
+                    (tx.get("issuer_name") for tx in items if tx.get("issuer_name")), None
+                ),
                 "insiders": sorted(insiders),
                 "insider_count": len(insiders),
                 "window_days": CLUSTER_WINDOW_DAYS,
