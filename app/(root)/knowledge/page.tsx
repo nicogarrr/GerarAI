@@ -69,7 +69,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const KNOWLEDGE_PAGE_SIZE = LIBRARY_PAGE_SIZE;
 
-type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string }> };
+type PageProps = { searchParams: Promise<{ document?: string; thesis?: string; chunk?: string; index?: string; status?: string; tab?: string; documentOffset?: string; principleOffset?: string; q?: string; collection?: string }> };
 
 /** Pestañas de la página. El estado vive en la URL (?tab=): los disparadores
  *  son enlaces, así que la vista se puede compartir, recargar y usar sin
@@ -278,6 +278,12 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       empty: withCount.filter((entry) => entry.count === 0),
     };
   })();
+  // «Añadir documento» de una colección vacía llega con ?collection=<id> y
+  // la pestaña Subir la trae preseleccionada; un id ajeno o caducado cae a
+  // «Sin colección», nunca a una colección que no es del tenant.
+  const uploadCollectionId = collections.some((collection) => String(collection.id) === query.collection)
+    ? String(query.collection)
+    : '';
   const latestJobByDocument = new Map<number, (typeof jobs)[number]>();
   jobs.forEach((job) => {
     if (job.entity_id && !latestJobByDocument.has(job.entity_id)) {
@@ -516,7 +522,13 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
           {/* Salida del aviso: sin boton, los pendientes solo se
               reparaban con un script de operador. Solo con fragmentos
               pendientes; los documentos sin texto no se indexan aqui. */}
-          {library.indexTotals.pending_chunks > 0 ? <LibraryIndexBackfillButton /> : null}
+          {library.indexTotals.pending_chunks > 0 ? (
+            <LibraryIndexBackfillButton
+              indexedChunks={library.indexTotals.indexed_chunks}
+              totalChunks={library.indexTotals.chunks}
+              pendingChunks={library.indexTotals.pending_chunks}
+            />
+          ) : null}
         </section>
       ) : null}
 
@@ -669,11 +681,20 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
                 <summary className="inline-flex min-h-12 cursor-pointer items-center break-words py-2 text-base text-gray-400">
                   {collectionsWithCount.empty.length === 1 ? t('knowledge.emptyCollections.one', { count: collectionsWithCount.empty.length }) : t('knowledge.emptyCollections.other', { count: collectionsWithCount.empty.length })}
                 </summary>
+                <p className="mb-2 text-sm text-gray-400">{t('knowledge.emptyCollectionsHint')}</p>
                 <ul className="grid gap-2 sm:grid-cols-2">
                   {collectionsWithCount.empty.map(({ collection }) => (
-                    <li className="flex items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
+                    <li className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-700/50 bg-surface-2/40 p-3 text-sm" key={collection.id}>
                       <span className="font-medium text-gray-200">{collection.name}</span>
-                      <DeleteCollectionButton collectionId={collection.id} name={collection.name} />
+                      <span className="flex flex-wrap items-center gap-2">
+                        <Link
+                          className="inline-flex min-h-11 items-center rounded-md border border-teal-800 px-3 py-2 text-sm font-medium text-teal-300 hover:border-teal-600 hover:text-teal-200"
+                          href={`/knowledge?tab=subir&collection=${collection.id}`}
+                        >
+                          {t('knowledge.addDocumentToCollection')}
+                        </Link>
+                        <DeleteCollectionButton collectionId={collection.id} name={collection.name} />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -698,7 +719,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-gray-400" htmlFor="kw-collection">{t('knowledge.colCollection')}</label>
-                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-collection" name="collection_id" defaultValue="">
+                <select className="h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 transition-colors focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm" id="kw-collection" name="collection_id" defaultValue={uploadCollectionId}>
                   <option value="">{t('knowledge.noCollection')}</option>
                   {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
                 </select>
