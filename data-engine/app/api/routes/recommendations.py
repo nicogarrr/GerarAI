@@ -10,6 +10,8 @@ actor ``refresh_recommendation_history``, nunca este GET; aquí solo se lee
 su agregado en ``/history``.
 """
 
+import hashlib
+import json
 import logging
 import threading
 import time
@@ -21,6 +23,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, get_db
+from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.i18n import current_language
 from app.models import Company
 from app.services.company_resolver import resolve_company
@@ -50,6 +53,13 @@ logger = logging.getLogger(__name__)
 # Sin tenant no se cachea (dev/tests sin identidad mezclarían alcances:
 # la recomendación depende de cartera/DCA del tenant); ese camino sigue
 # síncrono porque no hay identidad a la que atar el fondo.
+#
+# Dos procesos uvicorn (A23, 2026-12-15): la caché en memoria es POR
+# PROCESO, así que el precalentado de Inicio caía en un worker y la
+# página en el otro y volvía el frío (pending/degradado) aunque el lote
+# ya estuviera calculado. La entrada (completa o parcial) y el marcador
+# de cálculo en curso se comparten por Redis, fail-open: sin Redis el
+# comportamiento es el de antes, solo memoria local.
 _BATCH_TTL_S = 120.0
 _BATCH_RETRY_S = 30.0
 _BATCH_FIRST_CHUNK = 10
@@ -59,6 +69,102 @@ _batch_cache: dict = {}
 _batch_inflight: dict = {}
 _batch_retry_after: dict = {}
 _batch_guard = threading.Lock()
+# Copia completa compartida: vive más que el TTL de frescura para seguir
+# sirviéndose fechada (SWR) tras reinicios y entre workers.
+_SHARED_COMPLETE_TTL_S = 6 * 3600
+_SHARED_PARTIAL_TTL_S = 600
+_SHARED_INFLIGHT_TTL_S = 300
+_redis_state: dict = {"client": None, "down_until": 0.0}
+
+
+def _redis():
+    return redis_client_with_backoff(
+        _redis_state, connect_timeout=0.25, socket_timeout=0.25,
+    )
+
+
+def _shared_key(key) -> str:
+    _bind, tenant_id, language, wanted = key
+    digest = hashlib.sha256(",".join(wanted).encode()).hexdigest()[:24]
+    return f"recommendations:batch:{tenant_id}:{language}:{digest}"
+
+
+def _shared_read(key):
+    client = _redis()
+    if client is None:
+        return None
+    try:
+        raw = client.get(_shared_key(key))
+    except Exception:  # noqa: BLE001 - caché compartida fail-open
+        redis_down(_redis_state)
+        return None
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+        items = payload["items"]
+        if not isinstance(items, dict):
+            return None
+        return (float(payload["computed_at"]), items, payload["complete"] is True)
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
+def _shared_write(key, computed_at, items, *, complete: bool) -> None:
+    client = _redis()
+    if client is None:
+        return
+    try:
+        client.setex(
+            _shared_key(key),
+            _SHARED_COMPLETE_TTL_S if complete else _SHARED_PARTIAL_TTL_S,
+            json.dumps(
+                {"computed_at": computed_at, "items": items, "complete": complete},
+                default=str,
+            ),
+        )
+    except Exception:  # noqa: BLE001 - caché compartida fail-open
+        redis_down(_redis_state)
+
+
+def _best_entry(key):
+    """La mejor entrada entre memoria local y Redis (otro worker).
+
+    Completa manda sobre parcial; a igualdad, la más reciente. Sin esto
+    un worker servía pending mientras el otro ya tenía el lote entero.
+    """
+    with _batch_guard:
+        local = _batch_cache.get(key)
+    shared = _shared_read(key)
+    candidates = [entry for entry in (local, shared) if entry is not None]
+    if not candidates:
+        return None
+    return max(candidates, key=lambda entry: (entry[2], entry[0]))
+
+
+def _shared_claim(key) -> bool | None:
+    """True si este proceso reclama el cálculo, False si otro worker ya
+    calcula, None sin Redis (se calcula como antes, solo local)."""
+    client = _redis()
+    if client is None:
+        return None
+    try:
+        return bool(client.set(
+            f"{_shared_key(key)}:inflight", "1", nx=True, ex=_SHARED_INFLIGHT_TTL_S,
+        ))
+    except Exception:  # noqa: BLE001 - caché compartida fail-open
+        redis_down(_redis_state)
+        return None
+
+
+def _shared_release(key) -> None:
+    client = _redis()
+    if client is None:
+        return
+    try:
+        client.delete(f"{_shared_key(key)}:inflight")
+    except Exception:  # noqa: BLE001 - el marcador caduca solo
+        redis_down(_redis_state)
 
 
 def _batch_session():
@@ -101,6 +207,7 @@ def _store_batch(key, items, *, complete: bool = True) -> float:
         _batch_cache[key] = (computed_at, items, complete)
         if complete:
             _batch_retry_after.pop(key, None)
+    _shared_write(key, computed_at, items, complete=complete)
     return computed_at
 
 
@@ -114,8 +221,7 @@ def _compute_batch_background(key, tenant_id, wanted, language, event, *, publis
     """
     started = time.monotonic()
     try:
-        with _batch_guard:
-            entry = _batch_cache.get(key)
+        entry = _best_entry(key)
         items = dict(entry[1]) if publish_partial and entry is not None and not entry[2] else {}
         remaining = [ticker for ticker in wanted if ticker not in items]
         with _batch_session() as session:
@@ -134,6 +240,7 @@ def _compute_batch_background(key, tenant_id, wanted, language, event, *, publis
         with _batch_guard:
             _batch_retry_after[key] = time.monotonic() + _BATCH_RETRY_S
     finally:
+        _shared_release(key)
         with _batch_guard:
             if _batch_inflight.get(key) is event:
                 _batch_inflight.pop(key, None)
@@ -164,6 +271,13 @@ def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool) -> 
             return True
         if time.monotonic() < _batch_retry_after.get(key, 0.0):
             return False
+    # Otro worker ya calcula este lote: pending sin duplicar el cálculo
+    # (duplicarlo en los dos procesos era la mitad del frío percibido).
+    if _shared_claim(key) is False:
+        return True
+    with _batch_guard:
+        if key in _batch_inflight:
+            return True
         event = threading.Event()
         _batch_inflight[key] = event
     try:
@@ -172,6 +286,7 @@ def _spawn_batch(key, tenant_id, wanted, language, *, publish_partial: bool) -> 
             publish_partial=publish_partial,
         ))
     except BaseException:
+        _shared_release(key)
         logger.warning("recommendations batch spawn failed", exc_info=True)
         with _batch_guard:
             if _batch_inflight.get(key) is event:
@@ -190,8 +305,8 @@ def _recommendations_batch(db, wanted, language) -> dict:
     # El orden pedido no cambia el lote: la clave es el conjunto. El
     # orden sí manda en qué trozo parcial llega primero (cartera antes).
     key = (db.get_bind(), tenant_id, language, tuple(sorted(wanted)))
+    entry = _best_entry(key)
     with _batch_guard:
-        entry = _batch_cache.get(key)
         inflight = key in _batch_inflight
     if entry is not None and entry[2] and entry[0] + _BATCH_TTL_S > time.time():
         return _batch_response(entry[1], entry[0], wanted, stale=False)
