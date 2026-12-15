@@ -36,7 +36,7 @@ import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 import { peNdNote } from '@/lib/watchlist/pe-nd-reason';
-import { WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_ROW_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
 import { marketCapGapReason, type MarketCapGapReason } from '@/lib/watchlist/market-cap-gap';
 import { emptyWatchlistEntry } from '@/lib/watchlist/entry-fallback';
 import New13fSection from '@/components/watchlist/New13fSection';
@@ -157,8 +157,8 @@ type SettledEntry = { ok: true; value: WatchlistEntryData | null } | { ok: false
 const ENTRY_DATA_BUDGET_MS = WATCHLIST_ROW_BUDGET_MS;
 
 /** Promesa de slot acotada: valor, o null si tarda más del presupuesto o falla. */
-async function boundedSlot<T>(promise: Promise<T>): Promise<T | null> {
-    return withinBudget(promise.catch(() => null), ENTRY_DATA_BUDGET_MS).then((r) => r.value);
+async function boundedSlot<T>(promise: Promise<T>, budgetMs: number = ENTRY_DATA_BUDGET_MS): Promise<T | null> {
+    return withinBudget(promise.catch(() => null), budgetMs).then((r) => r.value);
 }
 
 /** Fila con sus datos de entrada (cotización viva, cap, PER) por streaming:
@@ -222,9 +222,13 @@ async function ThesisCoverageStream({ promise, retryHref, t }: {
 
 type MonitorData = Awaited<ReturnType<typeof getWatchlistMonitor>>;
 async function MonitorStockStream({ promise, render }: { promise: Promise<MonitorData>; render: (data: MonitorData) => ReactNode }) {
-    // Métricas del monitor acotadas al mismo presupuesto: pasado el plazo
-    // cada slot pinta su parcial «no disponible» en vez de «—»/cargando.
-    const data = await boundedSlot(promise);
+    // El slot espera lo que la propia lectura del monitor puede tardar
+    // (WATCHLIST_MONITOR_TIMEOUT_MS) más un margen de entrega: cortarlo al
+    // presupuesto de fila (3 s) declaraba «valoración no disponible» y
+    // dejaba el valor justo vacío aunque el backend respondiera bien a
+    // los 4-7 s en frío (retest 15-dic). Pasado ese plazo sí pinta su
+    // parcial «no disponible» en vez de «—»/cargando sin fin.
+    const data = await boundedSlot(promise, WATCHLIST_MONITOR_TIMEOUT_MS + 500);
     return <>{render(data ?? { items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] } as MonitorData)}</>;
 }
 
