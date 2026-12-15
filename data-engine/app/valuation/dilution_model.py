@@ -1,3 +1,4 @@
+import math
 from dataclasses import dataclass
 
 
@@ -19,6 +20,16 @@ def run_dilution(inputs: DilutionInput) -> dict:
     capital captado como si tuviera valor cero, que es equivalente a emitir
     siempre con descuento y destruye valor en cualquier caso.
     """
+    if not all(
+        math.isfinite(v)
+        for v in (
+            inputs.current_shares, inputs.new_capital_needed,
+            inputs.issuance_price, inputs.current_value_per_share,
+        )
+    ):
+        # NaN pasa los <= de abajo y producía acciones/valor NaN con pinta
+        # de resultado; inf en capital daba dilución del 100 % silenciosa.
+        raise ValueError("dilution inputs must be finite")
     if inputs.current_shares <= 0:
         raise ValueError("current_shares must be positive")
     if inputs.issuance_price <= 0:
@@ -39,7 +50,13 @@ def run_dilution(inputs: DilutionInput) -> dict:
         pre_equity / pro_forma_shares if pro_forma_shares else None
     )
     # >1 = emision por encima del valor (acretiva), <1 = por debajo (dilutiva).
-    issuance_premium = inputs.issuance_price / inputs.current_value_per_share if inputs.current_value_per_share else None
+    # Con valor por acción <= 0 la prima no significa nada (emitir a 5 sobre
+    # un valor de -3 daba prima -1,67, que se lee como descuento): None.
+    issuance_premium = (
+        inputs.issuance_price / inputs.current_value_per_share
+        if inputs.current_value_per_share > 0
+        else None
+    )
 
     return {
         "new_shares": new_shares,
