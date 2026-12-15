@@ -27,11 +27,14 @@ describe('sin menú superior duplicado (2026-12-13)', () => {
 });
 
 describe('BottomNav: cinco destinos, etiqueta legible y Cerebro fuera de la rejilla', () => {
-    it('la etiqueta va a text-xs (12 px) en todo ancho, sin carve-out de 11 px', () => {
-        // Diseño actual: 12 px fijos con truncate; el suelo de lectura ya no
-        // baja a 11 px por debajo de 360 px.
+    it('la etiqueta va a text-xs (12 px) entera, sin truncate ni carve-out de 11 px', () => {
+        // «Investigación» se truncaba con ellipsis en la celda de ~72 px.
+        // Ahora la barra pinta la etiqueta corta («Investigar», shortLabelKey)
+        // entera a 12 px y el nombre completo va en el aria-label.
         const s = src('components/layout/BottomNav.tsx');
-        expect(s).toContain('truncate px-0.5 text-xs font-medium');
+        expect(s).toContain('whitespace-nowrap text-xs');
+        expect(s).toContain('shortLabelKey');
+        expect(s).not.toContain('truncate');
         expect(s).not.toContain('text-[11px]');
     });
 

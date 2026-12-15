@@ -241,6 +241,13 @@
     }
     body {
         @apply bg-gray-900 text-foreground selection:bg-teal-400/25 selection:text-teal-100;
+        /* Sin scroll horizontal de pagina: un bloque ancho (tabla, grafico)
+           desplazaba todo el shell en movil y la barra inferior parecia
+           moverse. `clip` no crea contenedor de scroll, asi que el sticky
+           del header/sidebar sigue funcionando (overflow-x:hidden en body
+           lo rompia en algunos navegadores). Las tablas con scroll propio
+           conservan su overflow-x-auto interno. */
+        overflow-x: clip;
         scrollbar-width: thin;
         scrollbar-color: rgb(63 63 70 / 0.6) transparent;
     }
