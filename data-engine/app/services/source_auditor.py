@@ -1,7 +1,6 @@
 import re
 from dataclasses import dataclass, field
 
-
 _PERIOD_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2})")
 
 
