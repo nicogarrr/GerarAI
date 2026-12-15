@@ -180,7 +180,7 @@ class PortfolioWealthService:
         rebalance = self._rebalance(
             db, consolidated, cash, net_worth, base, params, today
         )
-        income = self._income(db, cash_rows, cash, base)
+        income = self._income(db, cash["interest_basis"])
         decisions = self._decisions(db, today)
 
         return {
@@ -284,6 +284,7 @@ class PortfolioWealthService:
 
     def _cash(self, cash_rows, cash_table, base):
         detail = []
+        interest_basis = []
         assets = ZERO
         debt = ZERO
         missing_fx: list[dict[str, Any]] = []
@@ -304,6 +305,9 @@ class PortfolioWealthService:
                 continue
             converted = Decimal(row.balance or 0) * rate
             settled = Decimal(row.settled_cash or 0) * rate
+            interest_rate = normalize_interest_rate(row.interest_rate)
+            if converted > 0:
+                interest_basis.append((row.currency, row.source or "manual", converted, interest_rate))
             if converted >= 0:
                 assets += converted
             else:
@@ -320,12 +324,13 @@ class PortfolioWealthService:
                     "interest_rate_raw": _f(Decimal(row.interest_rate))
                     if row.interest_rate is not None
                     else None,
-                    "interest_rate_annual": _f(normalize_interest_rate(row.interest_rate)),
+                    "interest_rate_annual": _f(interest_rate),
                     "as_of": row.as_of.isoformat() if row.as_of else None,
                 }
             )
         return {
             "detail": detail,
+            "interest_basis": interest_basis,
             "assets_base": assets,
             "debt_base": debt,
             "net_base": assets - debt,
@@ -766,14 +771,15 @@ class PortfolioWealthService:
         trades, skipped = [], []
         sell_proceeds = ZERO
         total_fees = ZERO
-        total_tax = ZERO
         tax_known = True
         liquidity = self._liquidity(db, consolidated)
 
         def fee(amount: Decimal) -> Decimal:
             return params.fee_fixed_base + amount * params.fee_bps / Decimal(10000)
 
-        # Ventas primero: financian las compras.
+        # Ventas primero: financian las compras. La escala IRPF se aplica
+        # una vez al conjunto de ganancias del escenario, no por operación.
+        sales = []
         for ticker, delta in sorted(desired.items(), key=lambda kv: kv[1]):
             if delta >= 0:
                 continue
@@ -783,18 +789,36 @@ class PortfolioWealthService:
                 continue
             c = by_ticker[ticker]
             trade_fee = fee(amount)
-            tax = None
+            taxable_gain = None
             if base == "EUR" and c["cost_base"] is not None and c["value_base"] > 0:
                 gain = amount * (c["value_base"] - c["cost_base"]) / c["value_base"]
-                tax = calculate_savings_tax(max(gain, ZERO), today.year)
-                total_tax += tax
+                # El escenario conserva su criterio conservador: no aplica
+                # compensaciones fiscales de pérdidas ni de otras rentas.
+                taxable_gain = max(gain, ZERO)
             else:
                 tax_known = False
-            sell_proceeds += amount - trade_fee - (tax or ZERO)
+            sales.append((ticker, amount, trade_fee, taxable_gain))
+
+        annual_scenario_base = sum((gain for _, _, _, gain in sales if gain is not None), ZERO)
+        scenario_tax = _cents(calculate_savings_tax(annual_scenario_base, today.year))
+        allocated = ZERO
+        gain_seen = ZERO
+        for ticker, amount, trade_fee, gain in sales:
+            tax = None
+            if gain is not None:
+                gain_seen += gain
+                # Prorrateo sobre ganancias, con redondeo acumulado: cada
+                # fila queda en céntimos y la suma concilia con el total.
+                cumulative = (_cents(scenario_tax * gain_seen / annual_scenario_base)
+                              if annual_scenario_base > 0 else ZERO)
+                tax = cumulative - allocated
+                allocated = cumulative
+            sell_proceeds += amount - trade_fee - (tax if tax is not None else ZERO)
             total_fees += trade_fee
             trades.append(
-                self._trade_out(ticker, "sell", amount, trade_fee, tax, c, liquidity)
+                self._trade_out(ticker, "sell", amount, trade_fee, tax, by_ticker[ticker], liquidity)
             )
+        total_tax = allocated
         budget = available_cash + sell_proceeds
         buys = {t: d for t, d in desired.items() if d > 0}
         buy_total = sum(buys.values(), ZERO)
@@ -851,8 +875,8 @@ class PortfolioWealthService:
             },
             "note": (
                 "Ventas ordenadas por menor ganancia latente primero. "
-                "Impuesto estimado solo si base EUR y coste conocido; "
-                "pérdidas no generan crédito fiscal en este escenario. "
+                "IRPF estimado sobre las ganancias de estas ventas en EUR, sin otras rentas; "
+                "sin compensación de pérdidas. Si falta algún coste, el total es N/D. "
                 "Días de ejecución al 10 % del volumen medio guardado; "
                 "sin volumen, SIN_DATOS."
             ),
@@ -904,7 +928,7 @@ class PortfolioWealthService:
         }
 
     # -- ingresos ------------------------------------------------------
-    def _income(self, db, cash_rows, cash, base):
+    def _income(self, db, interest_basis):
         projection = DividendProjectionService().project(db, months=12)
         monthly_dividends = [
             Decimal(str(m.get("gross_total_base") or 0)) for m in projection["months"]
@@ -913,20 +937,10 @@ class PortfolioWealthService:
         annual_interest = ZERO
         interest_detail = []
         sin_tipo = []
-        detail_by_key = {
-            (d["currency"], d["source"]): d for d in cash["detail"]
-        }
-        for row in cash_rows:
-            rate = normalize_interest_rate(row.interest_rate)
-            converted = detail_by_key.get((row.currency, row.source or "manual"))
-            if converted is None:
-                continue
-            balance_base = Decimal(str(converted["balance_base"] or 0))
-            if balance_base <= 0:
-                continue
+        for currency, source, balance_base, rate in interest_basis:
             if rate is None:
                 sin_tipo.append(
-                    {"currency": row.currency, "source": row.source or "manual",
+                    {"currency": currency, "source": source,
                      "balance_base": _money(balance_base)}
                 )
                 continue
@@ -934,8 +948,8 @@ class PortfolioWealthService:
             annual_interest += annual
             interest_detail.append(
                 {
-                    "currency": row.currency,
-                    "source": row.source or "manual",
+                    "currency": currency,
+                    "source": source,
                     "balance_base": _money(balance_base),
                     "rate_annual": _f(rate),
                     "annual_interest_base": _money(annual),
@@ -946,12 +960,9 @@ class PortfolioWealthService:
         def scenario(div_cut: Decimal, rate_cut_bp: Decimal) -> dict[str, Any]:
             # Recorte de tipos: se reaplica sobre cada fila con suelo 0.
             annual_int = ZERO
-            for item in interest_detail:
-                rate = max(
-                    Decimal(str(item["rate_annual"])) - rate_cut_bp / Decimal(10000),
-                    ZERO,
-                )
-                annual_int += Decimal(str(item["balance_base"])) * rate
+            for _, _, balance_base, rate in interest_basis:
+                if rate is not None:
+                    annual_int += balance_base * max(rate - rate_cut_bp / Decimal(10000), ZERO)
             months = [
                 _money(div * (1 - div_cut) + annual_int / 12)
                 for div in monthly_dividends
