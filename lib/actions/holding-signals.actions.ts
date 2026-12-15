@@ -5,6 +5,9 @@ import { researchRequest } from '@/lib/research/client';
 import { mapDcaSignals, mapFairValues, type HoldingSignalsWithFailures } from '@/lib/portfolio/holding-signals';
 
 /** Nivel DCA + valor justo único de un grupo de posiciones, en dos peticiones.
+ *  Valor justo: `live_missing=12` deriva en el backend, etiquetadas como
+ *  motor/orientativo, las lecturas sin valoración persistida utilizable
+ *  (Cartera salía 1 de 7 porque el lote solo servía lo persistido).
  *  Cada mitad degrada por separado: sin valor justo → mapa vacío; sin motor
  *  DCA (endpoint aún no desplegado) o caído → dca=null («sin nivel»). */
 export async function getHoldingSignals(symbols: string[]): Promise<HoldingSignalsWithFailures> {
@@ -12,7 +15,7 @@ export async function getHoldingSignals(symbols: string[]): Promise<HoldingSigna
     const wanted = Array.from(new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))).slice(0, 60);
     if (wanted.length === 0) return { fairValues: {}, fairValuesFailed: false, dca: null, dcaFailed: false };
     const [fair, dca] = await Promise.allSettled([
-        researchRequest<unknown>(`/api/valuation/fair-value?tickers=${encodeURIComponent(wanted.join(','))}`, {
+        researchRequest<unknown>(`/api/valuation/fair-value?tickers=${encodeURIComponent(wanted.join(','))}&live_missing=12`, {
             cache: 'no-store',
         }),
         researchRequest<unknown>('/api/watchlist/dca-signals', { cache: 'no-store' }),

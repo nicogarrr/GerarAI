@@ -718,6 +718,7 @@
     "allMissing": "Todavía no hay indicadores: hacen falta sesiones verificadas de la cartera o dividendos declarados con cobertura en tus posiciones.",
     "loadError": "No se pudieron cargar los indicadores. Reintenta en unos segundos.",
     "insufficientHistory": "{labels}: necesitan {min} sesiones verificadas; hay {snapshots} valoraciones y {observations} observaciones de rentabilidad.",
+    "provisional": "Consistencia, retorno y resiliencia son provisionales: derivados del historial disponible ({sessions} de {min} sesiones verificadas) y encogidos hacia el neutro hasta completar el historial.",
     "strongestWeakest": "Más fuerte: {strong} ({strongValue}/100) · Más débil: {weak} ({weakValue}/100)."
   },
   "tearsheetExtra": {

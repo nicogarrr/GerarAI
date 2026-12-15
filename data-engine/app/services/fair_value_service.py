@@ -1037,9 +1037,21 @@ def persisted_engine_candidates(db: Session, company_ids: Iterable[int]) -> dict
 
 
 def resolve_fair_values(
-    db: Session, companies: Iterable[Company], *, today: date | None = None
+    db: Session, companies: Iterable[Company], *, today: date | None = None,
+    live_missing_limit: int = 0,
 ) -> dict[int, dict]:
-    """Valor justo por empresa (por lotes, sin recalcular el motor)."""
+    """Valor justo por empresa (por lotes).
+
+    Por defecto no recalcula el motor: sirve lo persistido. Con
+    ``live_missing_limit > 0`` (cartera: las posiciones del propio usuario,
+    1 de 7 con valor justo en la auditoría) deriva en vivo —desde los
+    fundamentales reales ya ingeridos, con la caché Redis del
+    single-ticker— hasta ese número de empresas SIN lectura persistida
+    utilizable. La cifra derivada conserva su etiqueta y su
+    ``publishable``: un orientativo sigue siendo orientativo, nunca se
+    promociona por venir de la cartera. Sin fundamentales suficientes el
+    motor responde sin valor y la ausencia queda declarada con su motivo.
+    """
     companies = list(companies)
     # Misma cifra que la ficha: si el single-ticker ya calculó la lectura en
     # vivo (cache Redis 15 min), el lote la sirve tal cual en vez de la
@@ -1080,6 +1092,25 @@ def resolve_fair_values(
         reading["ticker"] = str(company.ticker).upper()
         out[company_id] = cached_live.get(company_id) or _canonical_projection(
             reading, company, theses.get(company_id), engines.get(company_id))
+    if live_missing_limit > 0:
+        derived = 0
+        for company in companies:
+            if derived >= live_missing_limit:
+                break
+            company_id = int(company.id)
+            if out[company_id].get("value") is not None:
+                continue
+            derived += 1
+            try:
+                live = resolve_fair_value_cached(db, company, live=True)
+            except Exception:  # noqa: BLE001 - derivar nunca rompe el lote
+                logger.warning(
+                    "fair value: derivación en vivo falló para %s",
+                    company.ticker, exc_info=True,
+                )
+                continue
+            if live.get("value") is not None:
+                out[company_id] = live
     return out
 
 

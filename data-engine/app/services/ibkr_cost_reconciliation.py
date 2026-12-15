@@ -116,6 +116,66 @@ def _trade_cost_in_currency(trades: list[Transaction], currency: str, base: str)
     return total
 
 
+def derived_cost_from_trades(
+    trades: list[Transaction], position_currency: str,
+) -> dict | None:
+    """Coste medio derivado de las operaciones reales del ledger.
+
+    Cuando la conciliación IBKR enmascara el coste del extracto (ventas,
+    cantidad que no cuadra, extracto sin evidencia de divisa…), las
+    operaciones importadas siguen siendo un dato real con divisa propia:
+    coste medio ponderado cronológico (compras suman coste+comisiones,
+    ventas reducen al coste medio; con splits no se deriva). Solo se
+    deriva si todas las operaciones comparten la divisa de la posición y
+    queda cantidad positiva; en caso contrario None (ausencia declarada,
+    nunca una unidad adivinada). Es una estimación etiquetada
+    (``basis="trades_ledger"``), no el coste conciliado: no entra en
+    totales ni en la G/P verificada.
+    """
+    if not trades:
+        return None
+    if any(currency_key(t.currency) != currency_key(position_currency) for t in trades):
+        return None
+    quantity = Decimal("0")
+    cost = Decimal("0")
+    for trade in sorted(trades, key=lambda t: (t.trade_date, t.id or 0)):
+        qty = _number(trade.quantity)
+        price = _number(trade.price)
+        fees = _number(trade.fees) or Decimal("0")
+        if qty is None or qty == 0:
+            return None
+        if trade.action == "buy":
+            if qty < 0 or price is None or price < 0 or fees < 0:
+                return None
+            quantity += qty
+            cost += qty * price + fees
+        elif trade.action == "sell":
+            sold = abs(qty)
+            if quantity <= 0:
+                return None
+            average = cost / quantity
+            quantity -= sold
+            cost -= average * sold
+            if quantity <= 0:
+                quantity = Decimal("0")
+                cost = Decimal("0")
+        elif trade.action == "split":
+            # Semántica de quantity en splits no verificada en este
+            # ledger: no se adivina el factor, no se deriva.
+            return None
+        else:
+            return None
+    if quantity <= 0 or cost <= 0:
+        return None
+    return {
+        "average_cost": float(cost / quantity),
+        "cost_basis_native": float(cost),
+        "currency": position_currency,
+        "basis": "trades_ledger",
+        "trades_quantity": float(quantity),
+    }
+
+
 def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, dict]:
     candidates = [p for p in positions if p.source == "ibkr_flex" and p.quantity > 0]
     if not candidates:
@@ -198,6 +258,18 @@ def reconcile_ibkr_costs(db: Session, positions: list[Position]) -> dict[int, di
             "tolerance_native": float(tolerance), "currency": currency,
             "cost_unit_verified": currency_key(currency) == currency_key(p.currency),
         }
+    # Estimación etiquetada desde el ledger para las posiciones cuyo coste
+    # queda enmascarado: sin ella, 7 de 7 posiciones salían con coste y
+    # G/P N/D pese a tener operaciones reales importadas.
+    for p in candidates:
+        review = result.get(p.id)
+        if review is None or not cost_review_masks(review):
+            continue
+        trades = [t for t in by_company[p.company_id]
+                  if t.portfolio_id == p.portfolio_id and t.trade_date <= _cost_date(p)]
+        derived = derived_cost_from_trades(trades, p.currency)
+        if derived is not None:
+            review["cost_derived"] = derived
     return result
 
 
@@ -247,14 +319,44 @@ def mask_cost_under_review(
         review = {**review, "message": review.get("message") or UNKNOWN_MESSAGE}
     payload["cost_reconciliation"] = review
     if cost_review_masks(review):
-        # Only the positions view opts in, and only when the ledger
-        # verified the currency unit. A disputed amount is not a license
-        # to guess its currency or compute a return in an unknown unit.
-        if include_unverified and review.get("cost_unit_verified") is True:
+        # Only the positions view opts in. Two labelled estimates, never
+        # facts: (a) derived from the real trades ledger (its own
+        # currency, average-cost method) when reconciliation could not
+        # verify the snapshot; (b) the stored snapshot itself, only when
+        # the ledger verified its currency unit. A disputed amount is not
+        # a license to guess its currency or compute a return in an
+        # unknown unit, so without (a) or a verified unit there is none.
+        derived = review.get("cost_derived") if include_unverified else None
+        if isinstance(derived, dict) and derived.get("average_cost"):
+            quantity = _number(payload.get("quantity"))
+            market_price = _number(payload.get("market_price"))
+            average = _number(derived["average_cost"])
+            pnl = None
+            if quantity is not None and market_price is not None and average is not None:
+                pnl = float(quantity * (market_price - average))
+            payload["cost_unverified"] = {
+                "average_cost": derived["average_cost"],
+                # Coste de la posición actual al coste medio derivado, no
+                # el del subconjunto de operaciones si las cantidades
+                # difieren: la G/P y el % deben cuadrar entre sí.
+                "cost_basis_native": (
+                    float(quantity * average)
+                    if quantity is not None and average is not None
+                    else derived.get("cost_basis_native")
+                ),
+                "unrealized_pnl_native": pnl,
+                "basis": "trades_ledger",
+                "currency": derived.get("currency"),
+                "trades_quantity": derived.get("trades_quantity"),
+            }
+        elif include_unverified and review.get("cost_unit_verified") is True:
             payload["cost_unverified"] = {
                 "average_cost": payload.get("average_cost"),
                 "cost_basis_native": payload.get("cost_basis_native"),
                 "unrealized_pnl_native": payload.get("unrealized_pnl_native"),
+                "basis": "stored_snapshot",
+                "currency": review.get("currency"),
+                "trades_quantity": None,
             }
         for field in ("average_cost", "cost_basis", "cost_basis_native", "cost_basis_base",
                       "unrealized_pnl", "unrealized_pnl_native", "unrealized_pnl_base",

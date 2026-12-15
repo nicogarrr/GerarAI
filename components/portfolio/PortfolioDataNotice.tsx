@@ -123,11 +123,18 @@ export default function PortfolioDataNotice({ quality, mode = 'full' }: { qualit
                     positionDates: validDates(quality.position_dates).map((d) => f.formatDate(d)).join(', ') || ti('portfolio.dataNotice.dateUnavailable'),
                     cashDates: validDates(quality.cash_dates).map((d) => f.formatDate(d)).join(', ') || ti('portfolio.dataNotice.dateUnavailable'),
                 })}</p>
-            {mode === 'details' ? <div className="mt-2 space-y-2">{warningDetail}</div> : null}
             <p className="mt-2">{ti('portfolio.dataNotice.cashLine', {
                     balances: Object.entries(quality.cash_native).map(([currency, balance]) => f.formatMoney(balance, currency)).join(' · ') || ti('portfolio.dataNotice.noBalances'),
                 })}</p>
-            <p className="mt-2">{ti('portfolio.dataNotice.snapshotsLine', { snapshots: quality.snapshots, complete: quality.complete_snapshots, returns: quality.return_observations })}</p>
+            {/* En Historial (details) no se repiten ni los avisos —ya van
+                tras la (i) de Resumen— ni la línea de «valoraciones
+                guardadas»: el tearsheet de esta misma pestaña ya declara
+                valoraciones y observaciones. Repetir el bloque en cada
+                pestaña era ruido (auditoría Cartera). En modo full, donde
+                no hay tearsheet al lado, la línea se conserva. */}
+            {mode === 'details' ? null : (
+                <p className="mt-2">{ti('portfolio.dataNotice.snapshotsLine', { snapshots: quality.snapshots, complete: quality.complete_snapshots, returns: quality.return_observations })}</p>
+            )}
         </details>
     );
     if (mode === 'details') {

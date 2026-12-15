@@ -325,7 +325,7 @@ describe('getPortfolioScores: null es ausencia, no un cero', () => {
         expect((await getPortfolioScores('tenant-one')).dividend).toBe(50);
     });
 
-    it('bandas históricas: con 2 observaciones no hay puntuación; con 30 sí', async () => {
+    it('bandas históricas: con 2 observaciones son provisionales encogidas; con 30, firmes', async () => {
         // Serie verificada de n retornos diarios del 1 %: base + n fotos.
         const seedHistory = (returns: number) => {
             const snapshots = Array.from({ length: returns + 1 }, (_, i) => ({
@@ -359,17 +359,22 @@ describe('getPortfolioScores: null es ausencia, no un cero', () => {
 
         seedHistory(2);
         const short = await getPortfolioScores('tenant-one');
-        // El Sharpe de 2 días no se convierte en banda 0-100; el retorno
-        // acumulado del historial disponible sí es un hecho y se conserva.
-        expect(short.quality).toBeNull();
-        expect(short.growth).toBeNull();
-        expect(short.value).toBeNull();
+        // Derivadas de las métricas reales pero provisionales y encogidas
+        // hacia 50 (2/30): no se venden como banda firme ni se ocultan
+        // dejando la pestaña Factores casi vacía. El retorno acumulado
+        // del historial disponible es un hecho y se conserva.
+        expect(short.provisionalFactors).toBe(true);
+        expect(short.quality).not.toBeNull();
+        expect(Math.abs((short.quality as number) - 50)).toBeLessThanOrEqual(3);
+        expect(short.growth).not.toBeNull();
+        expect(short.value).not.toBeNull();
         expect(short.cagr3y).toBeCloseTo(2.01, 2);
         expect(short.historyObservations).toBe(2);
         expect(short.historySnapshots).toBe(3);
 
         seedHistory(30);
         const enough = await getPortfolioScores('tenant-one');
+        expect(enough.provisionalFactors).toBe(false);
         expect(enough.quality).not.toBeNull();
         expect(enough.growth).not.toBeNull();
         expect(enough.value).not.toBeNull();

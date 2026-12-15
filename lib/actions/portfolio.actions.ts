@@ -7,7 +7,8 @@ import type { components } from '@/lib/research/openapi.generated';
 import { BACKEND_PAGE_SIZE, fetchAllBackendPages, type PaginatedBackendResponse } from '@/lib/paginated-backend';
 
 import { qualifiedHistoricalMetrics, verifiedPortfolioHistory, type PortfolioSnapshotPoint } from '@/lib/portfolio-history';
-import { hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
+import { verifiedRiskCount } from '@/lib/portfolio/risk-history';
+import { deriveFactorScores } from '@/lib/portfolio/factor-scores';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { jsonBody, researchRequest } from '@/lib/research/client';
@@ -692,6 +693,9 @@ export type PortfolioScores = {
      *  para decir cuánto historial falta, sin inventar el avance. */
     historyObservations?: number | null;
     historySnapshots?: number | null;
+    /** Bandas históricas provisionales (historial < 30 sesiones, encogidas
+     *  hacia 50): la UI las etiqueta, no las vende como firmes. */
+    provisionalFactors?: boolean;
 };
 
 const NO_PORTFOLIO_SCORES = {
@@ -763,27 +767,24 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
         const winRate = m?.win_rate ?? null;
         const maxDD = m?.max_drawdown ?? null;
         const cumulative = m?.cumulative_return ?? null;
-        // Misma puerta que Historial: con 2 observaciones el Sharpe, la
-        // caída máxima y el acumulado existen como aritmética, pero una
-        // banda 0-100 derivada de ellos no significa nada y se leía como
-        // una puntuación firme de la cartera. Hasta 30 observaciones y 30
-        // valoraciones verificadas las tres bandas históricas son null
-        // (ausencia declarada, no un 0). El retorno acumulado sí se
-        // conserva: es el hecho del historial disponible, rotulado como
-        // tal, y la banda de dividendos no depende de este historial.
-        const enoughHistory = hasEnoughRiskHistoryForTearsheet(
-            m?.n_observations,
-            sheet?.trace?.n_snapshots,
-        );
-        const quality = !enoughHistory || sharpe == null ? null : clamp100(50 + sharpe * 25);
-        const growth = !enoughHistory || cumulative == null ? null : clamp100(50 + cumulative * 200);
-        const value = !enoughHistory || maxDD == null ? null : clamp100(100 + maxDD * 200);
-        const consistency =
-            quality == null
-                ? null
-                : winRate == null
-                  ? quality
-                  : clamp100(quality * 0.7 + winRate * 100 * 0.3);
+        // Bandas históricas derivadas de las métricas reales con
+        // encogimiento por historial corto (ver factor-scores): con
+        // menos de 30 sesiones salen provisionales y etiquetadas en vez
+        // de null —la pestaña enseñaba 1 de 5 indicadores teniendo
+        // Sharpe/acumulado/caída reales—. Sin métrica o sin conteo
+        // verificado siguen siendo null. Dividendos no depende de este
+        // historial y el retorno acumulado es el hecho disponible.
+        const factors = deriveFactorScores({
+            sharpe,
+            winRate,
+            cumulative,
+            maxDrawdown: maxDD,
+            observations: verifiedRiskCount(m?.n_observations),
+            snapshots: verifiedRiskCount(sheet?.trace?.n_snapshots),
+        });
+        const consistency = factors.quality;
+        const growth = factors.growth;
+        const value = factors.value;
         const data: PortfolioAnalyticsResult = {
             cagr: null, // No annualised return is provided by this endpoint.
             volatility_ann: null,
@@ -814,6 +815,7 @@ export async function getPortfolioScores(userId: string): Promise<PortfolioScore
             history,
             historyObservations: verifiedRiskCount(m?.n_observations),
             historySnapshots: verifiedRiskCount(sheet?.trace?.n_snapshots),
+            provisionalFactors: factors.provisional,
         };
     } catch (error) {
         console.error('Error getting portfolio scores:', error);

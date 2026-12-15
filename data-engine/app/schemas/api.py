@@ -2152,6 +2152,7 @@ class PortfolioCostReconciliationOut(BaseModel):
     tolerance_native: float | None = None
     currency: str | None = None
     cost_unit_verified: bool | None = None
+    cost_derived: dict | None = None
 
 
 class PortfolioCostUnverifiedOut(BaseModel):
@@ -2166,6 +2167,12 @@ class PortfolioCostUnverifiedOut(BaseModel):
     average_cost: float | None = None
     cost_basis_native: float | None = None
     unrealized_pnl_native: float | None = None
+    # Procedencia de la estimación: "trades_ledger" (derivada de las
+    # operaciones reales, coste medio) o "stored_snapshot" (extracto con
+    # unidad verificada). Nunca es el coste conciliado.
+    basis: str | None = None
+    currency: str | None = None
+    trades_quantity: float | None = None
 
 
 class PortfolioPositionItemOut(BaseModel):
