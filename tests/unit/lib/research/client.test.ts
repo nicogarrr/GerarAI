@@ -75,6 +75,10 @@ describe('researchTimeoutFor', () => {
         expect(researchTimeoutFor('/api/watchlist', 'GET')).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
         expect(researchTimeoutFor('/api/portfolio/transactions', 'POST')).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
         expect(researchTimeoutFor('/api/otra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/propicks/track-record', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.TRACK_RECORD_MS);
+        expect(researchTimeoutFor('/api/propicks/track-record-extra', 'GET', { fast: true })).toBe(RESEARCH_TIMEOUTS.GET_FAST_MS);
+        expect(researchTimeoutFor('/api/thesis-track-record', 'GET')).toBe(RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS);
+        expect(researchTimeoutFor('/api/decision-ledger?limit=50', 'GET')).toBe(RESEARCH_TIMEOUTS.THESIS_TRACK_RECORD_MS);
         expect(researchTimeoutFor('/api/otra', 'POST', { fast: true })).toBe(RESEARCH_TIMEOUTS.GLOBAL_MS);
     });
 });
@@ -200,7 +204,7 @@ describe('researchRequest', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
     it('timeout en lectura pesada (deep-value/insider) NO reintenta: no apilar trabajo en el motor (A14/A11)', async () => {
-        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified']) {
+        for (const path of ['/api/propicks/deep-value?pb_max=1&limit=50', '/api/insider/signals?days=90', '/api/propicks/radar/opportunities?page=1', '/api/watchlist/dca-signals/NVDA/backtest?base=100', '/api/propicks/unified', '/api/propicks/track-record', '/api/thesis-track-record', '/api/decision-ledger?limit=50']) {
             fetchMock.mockClear();
             fetchMock.mockRejectedValue(new DOMException('t', 'TimeoutError'));
             await expect(researchRequest(path, { fast: true })).rejects.toMatchObject({ name: 'ExternalAPIError' });
