@@ -18,6 +18,7 @@ import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/d
 import { deliveryChannelsAllServerOff } from '@/lib/alerts/channel-status';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
+import { ownKey } from '@/lib/i18n/own-key';
 import { useT } from '@/lib/i18n/client';
 
 const ESSENTIAL_TYPES: readonly PushEventType[] = ['price_alert', 'thesis_broken', 'daily_digest'];
@@ -379,7 +380,7 @@ export default function DeliveryChannelsPanel() {
                                     </legend>
                                     {telegramSubs.map((sub) => {
                                         const key = sub.event_type as PushEventType;
-                                        const labelKey = PUSH_TYPE_LABEL_KEYS[key];
+                                        const labelKey = ownKey(PUSH_TYPE_LABEL_KEYS, key);
                                         return (
                                             <label
                                                 key={sub.event_type}

@@ -15,9 +15,23 @@ test('las claves heredadas de Object no pasan por el mapa', () => {
     assert.equal(ownKey(map, 'desconocida'), undefined);
 });
 
-test('los dos indexadores de claves externas usan ownKey', () => {
-    const views = readFileSync('components/data/RecordViews.tsx', 'utf8');
-    assert.match(views, /ownKey\(KEY_LABEL_KEYS, key\)/, 'humanizeKey debe filtrar por clave propia');
-    const portfolio = readFileSync('app/(root)/inversores/_components/Portfolio.tsx', 'utf8');
-    assert.match(portfolio, /ownKey\(ACTION_KEYS, row\.action\)/, 'el mapa de acciones debe filtrar por clave propia');
+test('todos los indexadores de claves externas usan ownKey', () => {
+    const cases = [
+        ['components/data/RecordViews.tsx', /ownKey\(KEY_LABEL_KEYS, key\)/],
+        ['app/(root)/inversores/_components/Portfolio.tsx', /ownKey\(ACTION_KEYS, row\.action\)/],
+        ['components/settings/TelegramLinkPanel.tsx', /ownKey\(PUSH_TYPE_LABEL_KEYS, key\)/],
+        ['components/alerts/DeliveryChannelsPanel.tsx', /ownKey\(PUSH_TYPE_LABEL_KEYS, key\)/],
+        ['components/taxes/TaxesView.tsx', /ownKey\(TAX_LABEL_KEYS, key\)/],
+        ['components/research/InsidersSection.tsx', /ownKey\(NATURE_KEYS, row\.nature\)/],
+        ['components/research/InsidersSection.tsx', /ownKey\(NATURE_KEYS, nature\)/],
+        ['components/research/InsidersSection.tsx', /ownKey\(NATURE_TONE, row\.nature\)/],
+        ['components/brain/BrainExpertTeam.tsx', /ownKey\(map, token\)/],
+    ];
+    for (const [rel, pattern] of cases) {
+        assert.match(readFileSync(rel, 'utf8'), pattern, `${rel} debe filtrar por clave propia`);
+    }
+    // FilingSections.tsx NO lleva ownKey a propósito: sus claves son el array
+    // literal interno ['valores', 'cuentas', 'inmuebles'], nunca dato externo.
+    const filings = readFileSync('components/taxes/FilingSections.tsx', 'utf8');
+    assert.match(filings, /\(\['valores', 'cuentas', 'inmuebles'\] as const\)/, 'CATEGORY_LABEL_KEYS se indexa con literales internos');
 });
