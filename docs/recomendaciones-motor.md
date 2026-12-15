@@ -55,7 +55,7 @@ determinista y la explicación sale de plantillas.
 
 | Bloque | Puntos | Regla |
 |---|---|---|
-| Valoración | 0–35 | Curva continua con rendimientos decrecientes (`_VALUATION_ANCHORS`, rec-v2; umbrales de veredicto rec-v3): 0% → 9; +15% → 20; +30% → 26; +50% → 30; +100% → 35 (único máximo); +166% → 32; +400% → 25. Sin saltos ni saturación desde el 30% |
+| Valoración | 0–35 | Curva continua con rendimientos decrecientes (`_VALUATION_ANCHORS`, rec-v2; umbrales de veredicto rec-v3): 0% → 9; +15% → 20; +30% → 26; +50% → 30; +100% → 35 (único máximo); por encima de +100% el potencial es extremo y no se publica ni puntúa (bloqueo `extreme_upside`). Sin saltos ni saturación desde el 30% |
 | Tesis publicada vigente | 0–10 | 10 solo si `thesis_status` es `published`. Un borrador o una tesis archivada no puntúa y se cita como «Tesis (estado: borrador) vN», nunca como «publicada» |
 | Consenso de analistas | 0–10 | Curva continua sobre el upside del objetivo medio (0% → 2; +5% → 5; +15% → 8; +30% → 10); un objetivo por debajo del precio o una recomendación de venta/reducción (vender, reducir, sell, reduce, underperform, underweight) no puntúa. 5 si solo hay recomendación no negativa |
 | Screener | 0–10 | Por nº de screens que casa: 1 → 4; 2 → 7; 3 → 9; 4+ → 10 |
@@ -119,9 +119,15 @@ embudo secuencial con conteos por filtro (evaluadas → publicable → vigente
 fuera de valoración → confianza ≥50%,
 `recommendationFunnel`); si no hay empresas o el motor no responde, pinta
 los conteos del universo (cartera/watchlist/únicas/consultadas/devueltas/
-sin empresa) y, en fallo, reintento manual. La primera carga pinta el
-shell por streaming y el esqueleto del ranking vence a los 50 s
-(universo en frío + lote de 30 s) con reintento, nunca eterno.
+sin empresa) y, en fallo, reintento manual. En frío el lote no bloquea:
+el motor responde `pending` al instante, calcula en fondo por trozos
+(primero 10, luego de 25 en 25) y sirve parciales fechados
+(`pending`/`partial`/`computed`/`total`) hasta completar; la vista pinta
+el parcial útil y reintenta sola unos segundos. Inicio precalienta el
+mismo universo tras responder (`warmRecommendations` en `after()`), así
+que al abrir la página el lote suele estar caliente (fresco 120 s) o con
+parcial. Una copia completa vencida se sirve fechada (`stale` + `as_of`)
+mientras refresca en fondo y la página declara su fecha.
 
 **Veredictos** (acciones de investigación, nunca órdenes):
 
