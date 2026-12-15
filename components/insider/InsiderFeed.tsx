@@ -116,13 +116,18 @@ const FEED_PAGE_SIZE = 25;
  *  porque la clave anterior incluía el accession. Tramos distintos ya vienen
  *  agregados por el backend en una fila; si difieren en algo visible, la
  *  clave difiere y se conservan. */
+const visibleName = (name: string | null | undefined) => insiderName(name)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
 export function dedupeFeedTransactions(transactions: InsiderFeedTransaction[]): InsiderFeedTransaction[] {
     const seen = new Set<string>();
     return transactions.filter((tx) => {
         const key = [
-            tx.ticker?.trim().toUpperCase() ?? '', tx.insider?.trim().toLowerCase() ?? '',
-            tx.role ?? '', tx.officer_title ?? '', tx.side ?? '', tx.date ?? '',
-            tx.shares ?? '', tx.price ?? '', tx.value ?? '',
+            tx.ticker?.trim().toUpperCase() ?? '', visibleName(tx.insider),
+            // Cargo VISIBLE: role y officer_title son dos campos para el mismo
+            // texto; exigir ambos dejaba pasar copias idénticas en pantalla.
+            (tx.officer_title || tx.role || '').trim().toLowerCase(), tx.side ?? '', (tx.date ?? '').slice(0, 10),
+            tx.shares ?? '', tx.price ?? '', tx.value ?? '', tx.currency ?? '',
             // 4 y 4/A son la misma operación (enmienda); PDMR/CA sí se distinguen.
             tx.form === 'PDMR' || tx.form === 'CA-INSIDER' ? tx.form : 'SEC', tx.tranches ?? '', tx.rule_10b5_1 ? '10b5-1' : '',
         ].join('|');
@@ -132,17 +137,21 @@ export function dedupeFeedTransactions(transactions: InsiderFeedTransaction[]): 
     });
 }
 
-function dedupeSignals(signals: InsiderFeedSignal[]): InsiderFeedSignal[] {
-    const seen = new Set<string>();
+function signalKey(signal: InsiderFeedSignal): string {
+    return [
+        signal.ticker?.trim().toUpperCase() ?? '', visibleName(signal.insider),
+        (signal.officer_title || signal.role || '').trim().toLowerCase(), signal.value ?? '',
+        signal.total_value ?? '', signal.known_total_value ?? '',
+        signal.window_value_missing ?? '', (signal.date ?? '').slice(0, 10),
+        (signal.window_start ?? '').slice(0, 10), signal.insider_count ?? '',
+    ].join('|');
+}
+
+function dedupeSignals(signals: InsiderFeedSignal[], alreadySeen: ReadonlySet<string> = new Set()): InsiderFeedSignal[] {
+    const seen = new Set(alreadySeen);
     return signals.filter((signal) => {
         // Misma regla: identidad visible, sin accession (copia re-presentada).
-        const key = [
-            signal.ticker?.trim().toUpperCase() ?? '', signal.insider?.trim().toLowerCase() ?? '',
-            signal.role ?? '', signal.officer_title ?? '', signal.value ?? '',
-            signal.total_value ?? '', signal.known_total_value ?? '',
-            signal.window_value_missing ?? '', signal.date ?? '',
-            signal.window_start ?? '', signal.insider_count ?? '',
-        ].join('|');
+        const key = signalKey(signal);
         if (seen.has(key)) return false;
         seen.add(key);
         return true;
@@ -190,11 +199,19 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
         );
     }
     // Cached responses from before quarantine must not flash unverified money.
-    const transactions = dedupeFeedTransactions(feed.transactions.map((tx) => tx.form === "PDMR" ? {...tx, price: null, value: null} : tx));
+    const rawTransactions = feed.transactions.map((tx) => tx.form === "PDMR" ? {...tx, price: null, value: null} : tx);
+    const transactions = dedupeFeedTransactions(rawTransactions);
+    const frontendDuplicates = rawTransactions.length - transactions.length;
     const clusters = dedupeSignals(feed.clusters);
-    const csuiteBuys = dedupeSignals(feed.c_suite_buys);
     const totals = feed.totals;
     const bigBuys = dedupeSignals(feed.big_buys ?? []);
+    // La misma compra no se pinta dos veces por calificar en dos secciones.
+    const csuiteBuys = dedupeSignals(feed.c_suite_buys, new Set(bigBuys.map(signalKey)));
+    const latestTxDate = transactions.reduce<string | null>(
+        (latest, tx) => (tx.date && (!latest || tx.date > latest) ? tx.date.slice(0, 10) : latest), null);
+    const latestAgeDays = latestTxDate
+        ? Math.floor((Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())) - Date.parse(latestTxDate)) / 86_400_000)
+        : null;
     const txPages = Math.max(1, Math.ceil(transactions.length / FEED_PAGE_SIZE));
     const currentTxPage = Math.min(txPage, txPages);
     const visibleTransactions = transactions.slice((currentTxPage - 1) * FEED_PAGE_SIZE, currentTxPage * FEED_PAGE_SIZE);
@@ -220,7 +237,7 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
             </dl>
             <p className="-mt-3 text-xs text-gray-500">
                 {t('insider.feed.totalsNote')}
-                {(totals.duplicates_removed ?? 0) > 0 ? ` ${t('insider.feed.duplicatesRemoved', { count: f.formatNumber(totals.duplicates_removed ?? 0, { maximumFractionDigits: 0 }) })}` : ''}
+                {((totals.duplicates_removed ?? 0) + frontendDuplicates) > 0 ? ` ${t('insider.feed.duplicatesRemoved', { count: f.formatNumber((totals.duplicates_removed ?? 0) + frontendDuplicates, { maximumFractionDigits: 0 }) })}` : ''}
             </p>
             {/* Las filas con fecha futura excluidas se avisan una sola vez,
                 bajo la cabecera de /insider (antes salia tambien aqui y en
@@ -263,8 +280,11 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
 
             <section className="rounded-xl border border-gray-800 bg-surface-1 p-4">
                 <h2 className="text-base font-semibold text-gray-100">{t('insider.feed.operationsTitle')}</h2>
-                {transactions[0]?.date ? (
-                    <p className="mt-1 text-sm text-gray-400">{t('insider.feed.latestOperation', { date: f.formatDate(transactions[0].date) })}</p>
+                {latestTxDate ? (
+                    <p className={`mt-1 text-sm ${latestAgeDays !== null && latestAgeDays > 4 ? 'font-medium text-amber-300' : 'text-gray-400'}`} role={latestAgeDays !== null && latestAgeDays > 4 ? 'status' : undefined}>
+                        {t('insider.feed.latestOperation', { date: f.formatDate(latestTxDate) })}
+                        {latestAgeDays !== null && latestAgeDays > 4 ? ` ${t('insider.feed.latestStale')}` : ''}
+                    </p>
                 ) : null}
                 {transactions.length === 0 ? (
                     <p className="mt-3 text-sm text-gray-500">{t('insider.feed.emptyPeriod')}</p>
