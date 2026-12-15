@@ -1705,16 +1705,23 @@ def _inbox_page(
 def alert_backlog_summary(db: Session = Depends(get_db)) -> dict:
     """«Qué cambió y si requiere acción», en una sola lectura.
 
-    Hechos abiertos deduplicados por severidad efectiva (misma
-    proyección cacheada que la campana), cuántos exigen acción hoy,
-    cuántos son archivados seguros en bloque y el desglose de reglas
-    por origen (propias frente a automáticas). Sin canal externo: el
-    resumen es en la app; ningún canal se inventa aquí.
+    Hechos abiertos y reconocidos deduplicados por severidad efectiva,
+    cuántos exigen acción hoy, cuántos son archivables seguros en bloque
+    y el desglose de reglas por origen (propias frente a automáticas).
+    Sin canal externo: el resumen es en la app; ningún canal se inventa.
     """
     now = datetime.now(UTC)
-    statement = _visible_alerts(db, now, status="open")
+    # Abierto + reconocido (y aplazado ya vencido, que cuenta como abierto).
+    # La poda archiva open/acknowledged: con solo status="open" la rama
+    # acknowledged y las candidatas reconocidas no llegaban nunca al
+    # resumen. Caché con alcance propio: la huella es por filas, no por
+    # SQL, y compartir "open" con la campana invalidaría ambas copias.
+    expired = (ResearchAlert.status == "snoozed") & (ResearchAlert.snoozed_until <= now)
+    statement = _visible_alerts(db, now, include_snoozed=True).where(
+        or_(ResearchAlert.status.in_(("open", "acknowledged")), expired)
+    )
     representatives, _, _ = _alert_projection(
-        db, statement, now, cache_scope="open",
+        db, statement, now, cache_scope="backlog",
     )
     summary = backlog_summary(representatives, now)
     rules = db.scalars(select(AlertRule).where(AlertRule.active.is_(True))).all()

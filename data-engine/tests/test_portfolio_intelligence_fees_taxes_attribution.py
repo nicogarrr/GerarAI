@@ -205,3 +205,28 @@ def test_attribution_uses_company_ledger_once_across_accounts(db, basis, currenc
     assert row["weight"] == 1.0
     assert row["components"]["dividends"] == expected
     assert row["components"]["fees"] == (-expected if expected else None)
+
+
+def test_attribution_compares_cash_and_cost_in_the_same_unit(db):
+    company, position, prices = _setup(db, currency="GBp")
+    position.cost_basis_native = Decimal("10000")  # £100
+    second = Position(company_id=company.id, currency="GBP", cost_basis_native=Decimal("100"))
+    day = date(2026, 3, 15)
+    _tx(db, company, day, "dividend", price="1000", currency="GBp")
+    _tx(db, company, day, "dividend", price="10", currency="GBP")
+    _tx(db, company, day, "withholding", price="200", currency="GBp")
+    _tx(db, company, day, "fee", price="1", currency="GBP")
+    out = PortfolioIntelligenceService()._attribution(
+        db, [(position, company), (second, company)], {company.id: 1.0}, {company.id: prices}, CUTOFF
+    )
+    components = out["positions"][0]["components"]
+    assert components["dividends"] == pytest.approx(20 / 200)
+    assert components["fees"] == pytest.approx(-1 / 200)
+    assert components["taxes"] == pytest.approx(-2 / 200)
+
+
+def test_attribution_does_not_treat_foreign_dividends_as_native(db):
+    company, position, prices = _setup(db)
+    _tx(db, company, date(2026, 3, 15), "dividend", price="100", currency="EUR")
+    out = _attribution(db, company, position, prices)
+    assert out["positions"][0]["components"]["dividends"] is None

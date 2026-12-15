@@ -12,13 +12,14 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
 from app.models import Company, FinancialFact
 from app.valuation.engines.base import snapshot_trace
-from app.valuation.fact_reference import latest_facts
+from app.valuation.fact_reference import latest_facts, latest_facts_multi
 from app.valuation.financial_snapshot import FinancialSnapshotBuilder
 from app.valuation.share_scale import per_share_scale_is_wrong, share_scale_factor
 
@@ -85,10 +86,11 @@ def _thousands_company() -> tuple[Session, Company]:
     return db, company
 
 
-def test_latest_facts_rescales_shares_reported_in_thousands_with_reference():
+@pytest.mark.parametrize("read", [latest_facts, latest_facts_multi])
+def test_latest_facts_rescales_shares_reported_in_thousands_with_reference(read):
     db, company = _thousands_company()
     try:
-        shares = latest_facts(db, company.id, ["shares_diluted"])["shares_diluted"]
+        shares = read(db, company.id, ["shares_diluted", "revenue"])["shares_diluted"]
         assert shares.value == 221_769_000.0
         trace = shares.as_trace()["share_scale"]
         assert trace["factor"] == 1_000.0
@@ -142,7 +144,8 @@ def test_snapshot_point_in_time_does_not_use_a_later_filing_as_reference():
         db.close()
 
 
-def test_latest_facts_skips_an_eps_with_broken_scale():
+@pytest.mark.parametrize("read", [latest_facts, latest_facts_multi])
+def test_latest_facts_skips_an_eps_with_broken_scale(read):
     db, company = _db()
     try:
         # BPA antiguo con la escala rota, guardado sin fiscal_year (ultimo por
@@ -153,7 +156,7 @@ def test_latest_facts_skips_an_eps_with_broken_scale():
         db.commit()
         _fact(db, company, "eps_diluted", 17_600_000, "2020-03-31:Q1", unit="USD/share")
         db.commit()
-        eps = latest_facts(db, company.id, ["eps_diluted"])["eps_diluted"]
+        eps = read(db, company.id, ["eps_diluted", "net_income"])["eps_diluted"]
         assert eps.value == -0.39
     finally:
         db.close()

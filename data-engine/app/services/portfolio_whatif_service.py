@@ -474,7 +474,9 @@ class PortfolioWhatIfService:
                 quantity = quantities[key]
                 value = values.get(key)
                 if value is None:
-                    if key not in unpriced and position.market_value_base is None:
+                    if getattr(position, "valuation_hold_reason", None) or key in unpriced:
+                        valuation_sin_datos.append(ticker)
+                    elif position.market_value_base is None:
                         missing_fx.append(ticker)
                     else:
                         valuation_sin_datos.append(ticker)

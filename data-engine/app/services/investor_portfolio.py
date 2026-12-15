@@ -317,10 +317,12 @@ def _portfolio_13f(db: Session, slug: str) -> dict[str, Any]:
             "note": "Sin datos: no hay 13F ingerido para este gestor.",
         }
     rows.sort(key=lambda r: r.value_usd_thousands or Decimal(0), reverse=True)
-    complete = manager.coverage == "ok" and all(r.value_usd_thousands is not None for r in rows)
-    # Peso y total solo si TODAS las filas tienen valor: un denominador parcial
-    # daria porcentajes "oficiales" no verificables.
-    total = _total(rows) if complete else None
+    positions_only = [row for row in rows if not row.put_call]
+    options_present = len(positions_only) != len(rows)
+    complete = manager.coverage == "ok" and all(r.value_usd_thousands is not None for r in positions_only)
+    # El declarado en una put/call no es valor de mercado de la posición:
+    # ni su nocional ni una posible ausencia de este se mezclan con valores.
+    total = _total(positions_only) if complete and positions_only else None
     report = manager.last_report_date  # type: ignore[union-attr]
     positions = [
         _position_item(
@@ -333,7 +335,7 @@ def _portfolio_13f(db: Session, slug: str) -> dict[str, Any]:
             value_usd=_value_usd(r.value_usd_thousands, report.isoformat()),
             value_label=OFICIAL if r.value_usd_thousands is not None else SIN_DATOS,
             weight_pct=round(float(r.value_usd_thousands) / total * 100, 2)
-            if total and r.value_usd_thousands is not None
+            if total and not r.put_call and r.value_usd_thousands is not None
             else None,
             label=OFICIAL,
             as_of=report,
@@ -385,6 +387,11 @@ def _portfolio_13f(db: Session, slug: str) -> dict[str, Any]:
                     note="Diferencia entre dos 13F trimestrales (fecha = cierre del trimestre, no del trade).",
                 )
             )
+    coverage_notes = []
+    if not complete:
+        coverage_notes.append("Cobertura parcial: el 13F no esta verificado como completo; pesos y total no disponibles (N/D).")
+    if options_present:
+        coverage_notes.append("Los pesos y el total son solo de valores sin opciones; los nocionales se muestran aparte y no se suman.")
     return {
         "positions": positions,
         "movements": movements,
@@ -394,12 +401,10 @@ def _portfolio_13f(db: Session, slug: str) -> dict[str, Any]:
             _value_usd(total, report.isoformat()) if total else None,
             OFICIAL,
             report,
-            next((r.filing_url for r in rows if r.filing_url), ""),
+            next((r.filing_url for r in positions_only if r.filing_url), ""),
         ),
         "coverage": "ok" if complete else "partial",
-        "note": None
-        if complete
-        else "Cobertura parcial: el 13F no esta verificado como completo; pesos y total no disponibles (N/D).",
+        "note": " ".join(coverage_notes) or None,
     }
 
 

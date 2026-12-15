@@ -445,3 +445,26 @@ def test_visible_coverage_notes_do_not_carry_the_internal_code():
     assert out is not None
     assert "SIN_DATOS" not in out["limitations"]
     assert "N/D" in out["limitations"]
+
+
+@pytest.mark.parametrize("notional", [900, None])
+def test_13f_options_keep_original_notional_but_not_equity_weights(notional):
+    db = _db()
+    _seed_13f(db)
+    mgr = db.scalars(select(FundManager)).one()
+    db.add(ManagerHolding(
+        manager_id=mgr.id, accession_number="0000000000-26-000001",
+        report_date=date(2026, 6, 30), filing_date=date(2026, 8, 14),
+        name_of_issuer="OPCION ALFA", title_of_class="COM", cusip="AAA", put_call="PUT",
+        value_usd_thousands=Decimal(notional) if notional is not None else None,
+        shares=Decimal("90"), filing_url="https://www.sec.gov/f",
+    ))
+    db.commit()
+    out = investor_portfolio(db, "buffett")
+    by_issuer = {row["issuer"]: row for row in out["positions"]}
+    assert by_issuer["OPCION ALFA"]["value_usd"]["value"] == (900 if notional else None)
+    assert by_issuer["OPCION ALFA"]["weight_pct"]["value"] is None
+    assert by_issuer["ALFA"]["weight_pct"]["value"] == 75.0
+    assert by_issuer["BETA"]["weight_pct"]["value"] == 25.0
+    assert out["total_value_usd"]["value"] == 400.0
+    assert "sin opciones" in out["note"]
