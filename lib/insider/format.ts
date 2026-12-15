@@ -56,9 +56,28 @@ const ES_PARTS = esInsider.feed.roleParts;
 const EN_TITLES = enInsider.feed.roleTitles;
 const EN_PARTS = enInsider.feed.roleParts;
 
+/** Textos que la fuente pega sin espacios («SMITH,JOHN», «EVP&Chief…»):
+ *  se separan solo en puntuación inequívoca, nunca dentro de un apellido
+ *  (McDonald, DeSantis quedan intactos). */
+export function spaceGluedPunctuation(value: string): string {
+    return value
+        .replace(/\s*([,;])\s*/g, '$1 ')
+        .replace(/\s*&\s*/g, ' & ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+/** Cargos pegados («ChiefExecutiveOfficer», «SeniorVicePresident»): se
+ *  insertan espacios solo ante palabras cerradas del vocabulario de cargos,
+ *  para que la traducción las reconozca en vez de pintar el pegote crudo. */
+const GLUED_TITLE_WORDS = /(Chief|Executive|Financial|Operating|Technology|Legal|Commercial|Medical|Information|Accounting|Strategy|Investment|Marketing|Revenue|Product|Risk|Compliance|Data|Officer|President|Vice|Senior|Director|General|Counsel|Secretary|Treasurer|Chairman|Chairwoman|Chair|Assistant|Deputy|Global)(?=[A-Z])/g;
+export function spaceGluedTitle(value: string): string {
+    return spaceGluedPunctuation(value).replace(GLUED_TITLE_WORDS, '$1 ');
+}
+
 /** La SEC da «APELLIDO NOMBRE» en mayúsculas: se pasa a «Apellido Nombre». */
 export function insiderName(value: string | null | undefined): string {
-    const raw = (value ?? '').trim();
+    const raw = spaceGluedPunctuation((value ?? '').trim());
     if (!raw) return '—';
     if (raw !== raw.toUpperCase()) return raw;
     return raw
@@ -143,7 +162,7 @@ export function insiderRole(
     officerTitle: string | null | undefined,
     locale: 'es' | 'en' = 'es',
 ): string {
-    const title = (officerTitle ?? '').trim();
+    const title = spaceGluedTitle((officerTitle ?? '').trim());
     const parts: string[] = [];
     const roleText = (role ?? '').toLowerCase();
     if (locale === 'en') return insiderRoleEn(roleText, title);
