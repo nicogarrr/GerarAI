@@ -309,6 +309,7 @@ def retrieve_library_context(
     limit: int = 3,
     *,
     vector: bool = True,
+    enable_v2_with_legacy_off: bool = False,
     lexical_fallback: bool = False,
     diagnostics: dict | None = None,
 ) -> list[dict]:
@@ -325,11 +326,16 @@ def retrieve_library_context(
     if type(tenant_id) is not int or tenant_id <= 0:
         return []
     investors = named_investors(question)
-    contexts = (
-        _vector_library_context(db, question, limit, tenant_id, diagnostics=diagnostics)
-        if vector
-        else []
-    )
+    contexts = []
+    if vector:
+        contexts = _vector_library_context(db, question, limit, tenant_id, diagnostics=diagnostics)
+    elif enable_v2_with_legacy_off:
+        from app.core.config import get_settings
+
+        if get_settings().knowledge_rag_enabled:
+            contexts = _vector_library_context(
+                db, question, limit, tenant_id, diagnostics=diagnostics, include_legacy=False,
+            )
     if investors and not any(
         any(name in _fold(str(item.get("author") or "")) for name in investors) for item in contexts
     ):
@@ -342,7 +348,8 @@ def retrieve_library_context(
 
 
 def _vector_library_context(
-    db: Session, question: str, limit: int, tenant_id: int, *, diagnostics: dict | None = None
+    db: Session, question: str, limit: int, tenant_id: int, *,
+    diagnostics: dict | None = None, include_legacy: bool = True,
 ) -> list[dict]:
     """Doctrina por la frontera unificada (v2 verificado + legacy + nada mas).
 
@@ -366,6 +373,8 @@ def _vector_library_context(
     # presupuesto del chat. La frontera fusiona variantes en v2 (un
     # rerank) y corre el legacy por variante intercalado.
     expanded = expand_query_en(question)
+    # retrieve_unified accepts an empty injected leg for intentional skips.
+    legacy_override = {} if include_legacy else {"legacy_search": lambda *_: []}
     try:
         result = retrieve_unified(
             question,
@@ -374,6 +383,7 @@ def _vector_library_context(
             limit=20,
             include_lexical=False,
             query_variants=[expanded] if expanded else [],
+            **legacy_override,
         )
     except Exception as exc:  # noqa: BLE001 - degradar a lexico, no tumbar el chat
         if diagnostics is not None:
@@ -415,7 +425,7 @@ def _vector_library_context(
             if hit["id"] in seen:
                 continue
             seen.add(hit["id"])
-            contexts.append({k: v for k, v in hit.items() if k not in {"retrieval_origin", "verified"}})
+            contexts.append(hit)
             if len(contexts) >= limit:
                 break
             continue
