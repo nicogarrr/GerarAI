@@ -138,7 +138,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
         throw error;
     }
     const down = macro.sources.filter((s) => s.status === 'unavailable');
-    const short = macro.sources.filter((s) => s.status === 'partial');
+    // Copia guardada vencida: parcial, pero su aviso es la fecha de
+    // lectura, no «no cubre todo el rango» (eso es otra cobertura).
+    const staleSources = macro.sources.filter((s) => s.stale);
+    const short = macro.sources.filter((s) => s.status === 'partial' && !s.stale);
     // Próximos de verdad y sin duplicar: fuera eventos anteriores al inicio
     // del rango declarado por el backend y repetidos. La identidad es
     // fecha + título normalizado (dedupeMacroEvents): la misma publicación
@@ -150,7 +153,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     ).sort((a, b) => `${a.date}|${a.time_et ?? ''}`.localeCompare(`${b.date}|${b.time_et ?? ''}`));
     // El mismo 8-K servido dos veces (id o URL SEC repetidos) tampoco.
     const digestItems = dedupeEightKEntries(Array.isArray(digest.items) ? digest.items : []);
-    const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0;
+    const macroDegraded = macro.status === 'unavailable' || macro.status === 'partial' || down.length > 0 || short.length > 0 || staleSources.length > 0;
     const excerptCoverage = eightKExcerptCoverage(digestItems);
 
     return (
@@ -164,10 +167,10 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 <CalendarSectionHeading
                     id="macro-title"
                     title={ti('calendar.macro.macroTitle')}
-                    alert={down.length > 0 || short.length > 0}
+                    alert={down.length > 0 || short.length > 0 || staleSources.length > 0}
                     alertLabel={ti('calendar.notices.alertLabel')}
                 >
-                    {(down.length > 0 || short.length > 0) && macroEvents.length > 0 ? (
+                    {(down.length > 0 || short.length > 0 || staleSources.length > 0) && macroEvents.length > 0 ? (
                         <>
                             {down.length > 0 ? (
                                 <p role="status">{ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
@@ -175,6 +178,9 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             {short.length > 0 ? (
                                 <p role="status">{ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') })}</p>
                             ) : null}
+                            {staleSources.map((s) => (
+                                <p key={s.name} role="status">{ti('calendar.macro.sourcesStale', { name: macroSourceName(s.name, f.locale), date: f.formatMarketDate(s.fetched_at) })}</p>
+                            ))}
                         </>
                     ) : null}
                 </CalendarSectionHeading>
@@ -188,6 +194,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             ? [
                                 down.length > 0 ? ti('calendar.macro.sourcesDown', { names: down.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null,
                                 short.length > 0 ? ti('calendar.macro.sourcesPartial', { names: short.map((s) => macroSourceName(s.name, f.locale)).join(', ') }) : null,
+                                ...staleSources.map((s) => ti('calendar.macro.sourcesStale', { name: macroSourceName(s.name, f.locale), date: f.formatMarketDate(s.fetched_at) })),
                             ].filter(Boolean).join(' ') || ti('calendar.macro.emptyMacroUnavailable')
                             : ti('calendar.macro.emptyMacro')}
                         retryLabel={ti('common.actions.retry')}
