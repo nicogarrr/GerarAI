@@ -60,14 +60,18 @@ export async function fetchAlertsOverview(
     // Sin signal compartida: abortar el overview no debe matar la bandeja,
     // que tiene su propio plazo en fetchAlertInbox.
     let pending = true;
-    let overviewSettled = false;
     let delivered: AlertsInboxArrival | null = null;
     const inbox = fetchAlertInbox(0, true)
         .then((value) => ({ value }), (error: unknown) => ({ error }))
         .finally(() => { pending = false; });
     if (onInbox) {
         void inbox.then((read) => {
-            if (overviewSettled || delivered) return;
+            // Entregar también si el overview ya resolvió o falló antes:
+            // descartar la bandeja exacta porque reglas tardó menos (o
+            // expiró) dejaba la página sin total y la campana en blanco
+            // hasta el siguiente refresco, con el dato ya en la mano. La
+            // secuencia del gestor descarta llegadas de cargas superadas.
+            if (delivered) return;
             delivered = arrivalOf(read);
             onInbox(delivered);
         });
@@ -81,7 +85,16 @@ export async function fetchAlertsOverview(
             throw new Error(body.error ?? 'alerts overview: resultado ausente');
         }
         const { result, recent, telegramStatus } = data;
-        if (!result.ok) return { result, telegramStatus, recent: [] };
+        if (!result.ok) {
+            // La bandeja puede seguir en vuelo y llegar por onInbox: se
+            // declara pendiente para que la vista no dé el total por
+            // cerrado (ni apague «Calculando…») antes de esa llegada.
+            return {
+                result, telegramStatus, recent: [],
+                ...(pending && !delivered ? { inboxPending: true } : {}),
+                ...(delivered && 'inboxError' in delivered ? { inboxError: true } : {}),
+            };
+        }
         if (delivered) {
             // La bandeja ya se pintó: ni preview con la muestra ni un
             // segundo onInbox. Un acceso retirado sigue mandando.
@@ -113,7 +126,6 @@ export async function fetchAlertsOverview(
         }
         return { result, telegramStatus, ...read.value };
     } finally {
-        overviewSettled = true;
         clearTimeout(timeout);
     }
 }
