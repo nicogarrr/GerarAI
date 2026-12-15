@@ -503,7 +503,10 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               honesto, sin prometer fecha de indexado. */}
           <AdvancedDetail title={t('knowledge.indexTechnicalDetail')} className="mt-2">
           <p className="mt-1 break-words text-base leading-7 text-gray-300">{t('knowledge.indexPendingBody', {
-            pct: formatNumber(library.indexTotals.chunks > 0 ? Math.round(1000 * library.indexTotals.indexed_chunks / library.indexTotals.chunks) / 10 : 100, { maximumFractionDigits: 1 }, undefined, locale),
+            // El % lo publica el backend (searchable_pct); el cálculo
+            // local solo cubre respuestas viejas sin el campo. Sin
+            // fragmentos pero con documentos sin texto es 0 %, no 100 %.
+            pct: formatNumber(library.indexTotals.searchable_pct ?? (library.indexTotals.chunks > 0 ? Math.round(1000 * library.indexTotals.indexed_chunks / library.indexTotals.chunks) / 10 : (library.indexTotals.documents_without_text > 0 ? 0 : 100)), { maximumFractionDigits: 1 }, undefined, locale),
             indexed: formatNumber(library.indexTotals.indexed_chunks, { maximumFractionDigits: 0 }, undefined, locale),
             chunks: formatNumber(library.indexTotals.chunks, { maximumFractionDigits: 0 }, undefined, locale),
             pending: formatNumber(library.indexTotals.pending_chunks, { maximumFractionDigits: 0 }, undefined, locale),
