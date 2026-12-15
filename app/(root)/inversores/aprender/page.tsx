@@ -24,12 +24,13 @@ export default async function AprenderPage() {
     return (
         <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-col gap-6 overflow-x-clip" id="content" tabIndex={-1}>
             <KnowledgeHubTabs />
-            <header className="flex flex-col gap-1">
-                <h1 className="flex items-center gap-1 text-xl font-bold text-gray-100 sm:text-2xl">{t('investors.learn.title')}<InfoTip label={t('investors.learn.title')}><p>{t('investors.learn.description')}</p></InfoTip></h1>
-            </header>
+            {/* La pestaña activa ya dice «Aprender»: repetirlo como título
+                visible era el título duplicado. El h1 queda para lectores
+                de pantalla y la explicación va junto a Conceptos. */}
+            <h1 className="sr-only">{t('investors.learn.title')}</h1>
             <section aria-labelledby="aprender-conceptos">
-                <h2 className="text-base font-semibold text-gray-100" id="aprender-conceptos">
-                    {t('investors.learn.concepts')}
+                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100" id="aprender-conceptos">
+                    {t('investors.learn.concepts')}<InfoTip label={t('investors.learn.title')}><p>{t('investors.learn.description')}</p></InfoTip>
                 </h2>
                 <p className="mt-1 text-sm text-gray-400">{t('investors.learn.conceptsText')}</p>
                 <ul className="mt-3 grid gap-3 sm:grid-cols-2">
