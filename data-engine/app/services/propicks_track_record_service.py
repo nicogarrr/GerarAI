@@ -91,6 +91,52 @@ def _net_est(pct: float | None, round_trip_bps: float) -> float | None:
     return (1.0 + pct) * (1.0 - round_trip_bps / 10_000.0) - 1.0
 
 
+def _resolve_currency(pick: dict, company) -> tuple[str | None, str]:
+    """Divisa de cotizacion de la fila y su fuente, sin inventarla.
+
+    Orden: la congelada en el snapshot (normalizada: «usd» en minusculas
+    dejaba el precio en N/D en la vista, que exige codigo ISO), la de la
+    ficha de la empresa y la unidad inequivoca del sufijo del listado
+    (.L -> GBX peniques, .MC -> EUR...). Sin ninguna de las tres queda
+    sin declarar y el precio va en N/D contado, no con una divisa supuesta.
+    """
+    from app.valuation.currency import (
+        SUFFIX_QUOTE_UNIT,
+        _ticker_suffix,
+        canonical_currency_code,
+        is_currency_code,
+    )
+
+    for raw, source in ((pick.get("currency"), "snapshot"),
+                        (getattr(company, "currency", None), "company")):
+        text = str(raw or "").strip()
+        if text and is_currency_code(text):
+            return canonical_currency_code(text), source
+    suffix = _ticker_suffix(str(pick.get("ticker") or ""))
+    if suffix and suffix in SUFFIX_QUOTE_UNIT:
+        return SUFFIX_QUOTE_UNIT[suffix], "listing_suffix"
+    return None, "undeclared"
+
+
+def track_record_summary(payload: dict[str, Any]) -> dict[str, Any]:
+    """Resumen ligero para junto a la recomendacion, sin las 855 filas.
+
+    La recomendacion de hoy debe llevar al lado si hay historial vencido
+    que la respalde: medidos/maduros a 90 dias y el primer vencimiento.
+    """
+    summary = payload.get("summary_90d") or {}
+    return {
+        "generated_at": payload.get("generated_at"),
+        "snapshots_count": payload.get("snapshots_count", 0),
+        "horizon_days": payload.get("horizon_days", HORIZON_DAYS),
+        "counts": payload.get("counts"),
+        "summary_90d": summary,
+        "first_horizon_date": summary.get("first_horizon_date"),
+        "next_horizon_date": summary.get("next_horizon_date"),
+        "has_matured_history": bool(summary.get("picks_measured_90d")),
+    }
+
+
 def _cost_bps(currency: str | None) -> float:
     return COST_ROUND_TRIP_BPS_USD if (currency or "").upper() == "USD" else COST_ROUND_TRIP_BPS_NON_USD
 
@@ -137,6 +183,16 @@ def _summary_90d(rows: list[dict[str, Any]], today: date) -> dict[str, Any]:
         "currency": COMPARISON_CURRENCY,
         "picks_total": len(rows),
         "picks_matured_90d": len(matured),
+        "picks_pending_90d": len(rows) - len(matured),
+        # Primer vencimiento del horizonte y proximo por vencer: sin
+        # historial vencido hay que poder decir desde cuando lo habra
+        # (p. ej. primer 90d el 24 dic), no solo que aun no hay datos.
+        "first_horizon_date": min(
+            (r["horizon_date"] for r in rows if r["horizon_date"]), default=None),
+        "next_horizon_date": min(
+            (r["horizon_date"] for r in rows
+             if r["horizon_date"] and date.fromisoformat(r["horizon_date"]) > today),
+            default=None),
         "picks_measured_90d": len(measured),
         "picks_missing_fx_90d": len(missing_fx),
         "picks_stale_entry_90d": len(stale_entry),
@@ -581,6 +637,9 @@ def build_track_record(
             "horizon_days": HORIZON_DAYS,
             "spy": {"available": False, "source": "sin_datos", "latest_date": None},
             "picks": [],
+            "counts": {"registered_picks": 0, "without_ticker": 0,
+                       "duplicates_collapsed": 0, "table_rows": 0,
+                       "passed_count_total": 0, "currency_undeclared_rows": 0},
             "cohorts": [],
             "summary_90d": _summary_90d([], today),
             "summary_90d_top20": _summary_90d([], today),
@@ -600,14 +659,27 @@ def build_track_record(
         cid = p.get("company_id")
         return f"id:{cid}" if isinstance(cid, int) and cid > 0 else str(p["ticker"])
 
-    picks_by_month: list[dict[str, dict]] = [
-        {
-            _pick_key(p): {**p, "_rank": i + 1}
-            for i, p in enumerate(s.payload.get("picks") or [])
-            if p.get("ticker")
-        }
-        for s in snapshots
-    ]
+    # Conteos que cuadran: registradas en los snapshots = filas de la
+    # tabla + sin ticker + duplicadas del mismo mes colapsadas. Sin estos
+    # cajones, 780 registradas frente a 767 en tabla dejaban 13 sin
+    # explicar y la vista los atribuia a duplicados sin saberlo.
+    registered_picks = 0
+    without_ticker = 0
+    duplicates_collapsed = 0
+    picks_by_month: list[dict[str, dict]] = []
+    for s in snapshots:
+        month_picks: dict[str, dict] = {}
+        for i, p in enumerate(s.payload.get("picks") or []):
+            registered_picks += 1
+            if not p.get("ticker"):
+                without_ticker += 1
+                continue
+            key = _pick_key(p)
+            if key in month_picks:
+                duplicates_collapsed += 1
+                continue
+            month_picks[key] = {**p, "_rank": i + 1}
+        picks_by_month.append(month_picks)
     tickers = sorted({p["ticker"] for picks in picks_by_month for p in picks.values()})
     company_ids = sorted({
         p["company_id"] for picks in picks_by_month for p in picks.values()
@@ -660,10 +732,13 @@ def build_track_record(
     from app.services.portfolio_fx_service import PortfolioFXService
 
     fx_currencies = {
-        str(pick.get("currency"))
+        currency
         for picks in picks_by_month
         for pick in picks.values()
-        if pick.get("currency")
+        if (currency := _resolve_currency(
+            pick,
+            companies_by_id.get(pick.get("company_id")) or companies.get(pick["ticker"]),
+        )[0])
     } | {"EUR"}
     fx_table = PortfolioFXService().fx_table(
         db, currencies=fx_currencies, base_currency=COMPARISON_CURRENCY, as_of_max=today
@@ -757,7 +832,7 @@ def build_track_record(
                         if spy_point and spy_entry:
                             spy_pct_90d = _pct(spy_point[1], spy_entry[1])
 
-            currency = pick.get("currency")
+            currency, currency_source = _resolve_currency(pick, company)
             exit_pct_usd, _ = _pct_usd(fx_table, currency, exit_pct, entry_price_date, exit_end_date)
             pct_since_entry_usd, _ = _pct_usd(
                 fx_table, currency, pct_since_entry, entry_price_date, current_end_date
@@ -775,8 +850,10 @@ def build_track_record(
                     "ticker": ticker,
                     "company_id": pick.get("company_id"),
                     "name": pick.get("name") or (company.name if company else ticker),
-                    "currency": pick.get("currency"),
-                    **({"currency_note": pick["currency_note"]} if pick.get("currency_note") else {}),
+                    "currency": currency,
+                    "currency_source": currency_source,
+                    **({"currency_note": pick["currency_note"]}
+                       if currency is None and pick.get("currency_note") else {}),
                     "entry_month": snapshot.month,
                     "entry_price": float(entry_price) if entry_price is not None else None,
                     "entry_price_date": entry_price_date.isoformat() if entry_price_date else None,
@@ -824,6 +901,15 @@ def build_track_record(
             "latest_date": spy_latest_date,
         },
         "picks": rows,
+        "counts": {
+            "registered_picks": registered_picks,
+            "without_ticker": without_ticker,
+            "duplicates_collapsed": duplicates_collapsed,
+            "table_rows": len(rows),
+            "passed_count_total": sum(s.passed_count or 0 for s in snapshots),
+            "currency_undeclared_rows": sum(
+                1 for r in rows if r["currency_source"] == "undeclared"),
+        },
         # Pruebas visibles por cohorte: reglas congeladas (version + params),
         # universo, cuantos pasaron y calidad del precio de entrada. Sin
         # esto la tabla no permite reproducir ni auditar la seleccion.
