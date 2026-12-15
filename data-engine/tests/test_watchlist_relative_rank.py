@@ -64,7 +64,7 @@ def _db_with_peers(n_peers: int) -> Session:
         db.flush()
         db.add(ValuationOutput(valuation_model_id=old.id, scenario="base",
                                output_payload={"expected_value": 9999.0, "current_price": 100.0}))
-    for ticker, thesis_value in (("CHEAP", 140.0), ("DEAR", 35.0)):
+    for ticker, thesis_value in (("CHEAP", 140.0), ("DEAR", 35.0), ("EXTREME", 2700.0)):
         company = Company(ticker=ticker, name=ticker, exchange="NYSE", currency="USD",
                           company_type="listed", valuation_model="dcf")
         db.add(company)
@@ -125,4 +125,18 @@ def test_monitor_rank_ships_the_measured_evidence():
     db = _db_with_peers(50)
     items = watchlist.watchlist_monitor(tickers="CHEAP", db=db)["items"]
     assert items["CHEAP"]["valuation_rank"]["evidence"] == rank_evidence()
+    db.close()
+
+
+def test_monitor_extreme_fair_value_gets_no_side_and_no_rank():
+    # 27x el precio: fuera de la banda de cordura 0,2x-5x. La cifra se sirve
+    # (la fila la etiqueta como orientación), pero ni lado sobre/infravalorada
+    # ni puesto relativo la presentan como juicio fiable.
+    db = _db_with_peers(50)
+    items = watchlist.watchlist_monitor(tickers="EXTREME,CHEAP", db=db)["items"]
+    assert items["EXTREME"]["fair_value"] == 2700.0
+    assert items["EXTREME"]["valuation_side"] is None
+    assert items["EXTREME"]["valuation_rank"] is None
+    assert items["CHEAP"]["valuation_side"] == "infravalorada"
+    assert items["CHEAP"]["valuation_rank"]["quintile"] == 1
     db.close()

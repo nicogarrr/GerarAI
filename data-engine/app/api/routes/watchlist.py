@@ -477,8 +477,17 @@ def watchlist_monitor(
                 # Ficha en subunidad («GBX»): el cierre queda en peniques y el
                 # valor justo va en libras (precio del modelo en divisa principal).
                 comparable = comparable / Decimal(normalize_currency(company.currency)[1])
-                side = "infravalorada" if float(comparable) < fair_value else "sobrevalorada"
-                target_ratios[ticker] = value_ratio(fair_value, float(comparable))
+                ratio = value_ratio(fair_value, float(comparable))
+                # Fuera de la banda de cordura 0,2x-5x (la misma que pinta la
+                # fila) la cifra es orientación, no juicio fiable: sin lado
+                # sobre/infravalorada y sin puesto relativo que la presente
+                # como la más barata/cara. La cifra y su motivo siguen en la
+                # fila con el badge de fuera de banda.
+                if ratio is not None and 0.2 <= ratio <= 5.0:
+                    side = "infravalorada" if float(comparable) < fair_value else "sobrevalorada"
+                    target_ratios[ticker] = ratio
+                else:
+                    target_ratios[ticker] = None
         high_row = highs.get(company.id)
         items[ticker] = {
             "low_52w": float(low_row.close) if low_row is not None else None,

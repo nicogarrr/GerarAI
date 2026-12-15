@@ -556,6 +556,21 @@ export default async function WatchlistPage({
                     {segment(breakdown.valuedNoSide, 'bg-sky-400')}
                     {segment(breakdown.unrated, 'bg-gray-500')}
                 </div>
+                {/* Por qué falta el valor justo, con el motivo exacto del
+                    backend agrupado (top 3 + resto): la cobertura no es solo
+                    un conteo. Sin motivo del servidor se dice así. */}
+                {breakdown.unrated > 0 ? (
+                    <p className="mt-2 text-sm text-gray-400" data-testid="watchlist-unrated-reasons">
+                        {t('watchlist.page.overview.unratedWhy', {
+                            reasons: [
+                                ...breakdown.unratedReasons.slice(0, 3).map((entry) => `${entry.count}× ${entry.reason ?? t('watchlist.page.overview.unratedNoReason')}`),
+                                ...(breakdown.unratedReasons.length > 3
+                                    ? [t('watchlist.page.overview.unratedMore', { count: breakdown.unratedReasons.slice(3).reduce((sum, entry) => sum + entry.count, 0) })]
+                                    : []),
+                            ].join(' · '),
+                        })}
+                    </p>
+                ) : null}
             </section>
         );
     };
@@ -1033,7 +1048,7 @@ export default async function WatchlistPage({
                                             const ratioText = reading.ratio === null ? null : formatNumber(reading.ratio, { minimumFractionDigits: reading.ratio < 1 ? 2 : 1, maximumFractionDigits: reading.ratio < 1 ? 2 : 1 });
                                             const sanityText = reading.sanity === 'extreme' && ratioText ? `${ratioText}× · ${t('watchlist.page.fairValue.extreme')}`
                                                 : reading.sanity === 'review' && ratioText ? t('watchlist.page.fairValue.review', { ratio: ratioText }) : null;
-                                            const sourceText = reading.kind === 'indicative'
+                                            const sourceText = reading.kind === 'indicative' || reading.sanity === 'extreme'
                                                 ? t('watchlist.page.fairValue.indicative')
                                                 : reading.source === 'tesis' ? t('watchlist.page.fairValue.fromThesis') : t('watchlist.page.fairValue.fromEngine');
                                             const detail = [reading.label, reading.asOf ? formatMarketDate(reading.asOf) : null, reading.reason].filter(Boolean).join(' · ') || undefined;

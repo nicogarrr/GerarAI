@@ -41,6 +41,10 @@ function rowSafetyMargin(price: number | null, priceCurrency: string | null, val
     const major = price / quoteUnit.divisor;
     const ratio = value / major;
     if (ratio < 0.2 * (1 - 1e-9) || ratio > 5 * (1 + 1e-9)) return null;
+    // Margen ≤-100 % (valor ≤0,5x el precio) no es una cifra presentable ni
+    // ordenable: fuera aquí, en la raíz, no solo tapado en la celda. La fila
+    // enseña el múltiplo de cordura (ratio/sanity) en su lugar.
+    if (ratio <= 0.5) return null;
     return (value - major) / value;
 }
 /** Valor/precio comparable (misma guarda de divisa/unidad), o null. */
@@ -135,6 +139,10 @@ export type ValuationBreakdown = {
     byEngine: number;
     /** Etiquetas de procedencia presentes entre los valorados (OFICIAL/INFERIDO…). */
     labels: string[];
+    /** Por qué no hay valor justo, agrupado por el motivo exacto del backend
+        (reason null = el monitor no trajo motivo: se declara, no se inventa).
+        Ordenado de más a menos frecuente; suma = unrated. */
+    unratedReasons: Array<{ reason: string | null; count: number }>;
 };
 
 /**
@@ -155,7 +163,9 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         byThesis: 0,
         byEngine: 0,
         labels: [],
+        unratedReasons: [],
     };
+    const reasonCounts = new Map<string | null, number>();
     for (const monitor of monitors) {
         const rated = !!monitor
             && monitor.fair_value_publishable
@@ -176,7 +186,11 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
                 && monitor.fair_value > 0;
             if (hasFigure && monitor && !monitor.fair_value_publishable) breakdown.indicative += 1;
             else if (hasFigure) breakdown.valuedNoSide += 1;
-            else breakdown.unrated += 1;
+            else {
+                breakdown.unrated += 1;
+                const reason = monitor?.fair_value_reason?.trim() || null;
+                reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
+            }
             continue;
         }
         if (monitor.valuation_side === 'sobrevalorada') breakdown.overvalued += 1;
@@ -188,6 +202,9 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
     }
     breakdown.covered = breakdown.overvalued + breakdown.undervalued
         + breakdown.indicative + breakdown.valuedNoSide;
+    breakdown.unratedReasons = [...reasonCounts.entries()]
+        .map(([reason, count]) => ({ reason, count }))
+        .sort((a, b) => b.count - a.count || (a.reason ?? '').localeCompare(b.reason ?? ''));
     return breakdown;
 }
 
