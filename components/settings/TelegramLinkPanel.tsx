@@ -17,6 +17,7 @@ import {
 import { fetchTelegramPanel } from '@/lib/settings/telegram-panel-fetch';
 import type { PushEventType } from '@/lib/alerts/push-event-types';
 import { PUSH_TYPE_LABEL_KEYS } from '@/lib/alerts/push-type-labels';
+import { ownKey } from '@/lib/i18n/own-key';
 import { useFormat, useT } from '@/lib/i18n/client';
 
 /** El reto caduca a los 10 minutos; sondeamos cada 3 s mientras espera. */
@@ -452,7 +453,7 @@ export default function TelegramLinkPanel() {
                                 <legend className="sr-only">{t('settings.telegram.subscriptionsLegend')}</legend>
                                 {subscriptions.map((sub) => {
                                     const key = sub.event_type as PushEventType;
-                                    const labelKey = PUSH_TYPE_LABEL_KEYS[key];
+                                    const labelKey = ownKey(PUSH_TYPE_LABEL_KEYS, key);
                                     return (
                                         <label
                                             key={sub.event_type}
