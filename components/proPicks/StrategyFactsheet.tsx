@@ -3,9 +3,9 @@
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { InfoTip } from '@/components/ui/info-tip';
-import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { useFormat, useT } from '@/lib/i18n/client';
 import { getStrategyById } from '@/lib/utils/proPicksStrategies';
-import { CATEGORY_KEYS, CATEGORY_LABEL_EN, CATEGORY_LABEL_ES } from './category-display';
+import { CATEGORY_KEYS, CATEGORY_LABEL_KEYS } from './category-display';
 import type { WalkForwardBacktestResult } from '@/lib/actions/propicks-backtest.actions';
 
 /** El backtest walk-forward llega completo desde `runWalkForwardBacktest`. */
@@ -100,9 +100,8 @@ export default function StrategyFactsheet({
 }: StrategyFactsheetProps) {
     const strategy = getStrategyById(strategyId);
     const t = useT();
-    const locale = useLocale();
     const { formatNumber, formatPercent, formatUserDate } = useFormat();
-    const categoryLabels = locale === 'en' ? CATEGORY_LABEL_EN : CATEGORY_LABEL_ES;
+    const categoryLabels = Object.fromEntries(CATEGORY_KEYS.map((key) => [key, t(CATEGORY_LABEL_KEYS[key])])) as Record<(typeof CATEGORY_KEYS)[number], string>;
     /** El backtest entrega porcentajes ya multiplicados por 100 (puntos, no ratio). */
     const fmtPct = (v: number | undefined, digits = 2) =>
         v === undefined
