@@ -11,6 +11,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { isModelCurrency } from '@/lib/research/model-valuation-currency';
 import { hasMarketSummary, hasModelPanel } from '@/lib/research/model-readiness';
 import { modelUnvaluedCauseKeys, scenarioValuationCause } from '@/lib/research/valuation-blockers';
+import { displayProbabilitiesPercent } from '@/lib/research/scenario-probabilities';
 import { financialFormula } from '@/lib/research/financial-display';
 import { frameworkLabel, frameworkTerm } from '@/lib/research/framework-terms';
 import { expectationMetricLabel, reviewStatusLabel } from '@/lib/research/expectation-labels';
@@ -232,7 +233,35 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
     ? fmt.formatMoney(weightedValuePerShare, valuationCurrency) : null;
   const scenarioMoney = (valuation: typeof base.valuation) => valuation && isModelCurrency(valuation.currency)
     ? fmt.formatMoney(valuation.value_per_share, valuation.currency) : fmt.na;
-  const displayModelWeight = (weight: unknown) => validModelWeight(weight) ? pctv(weight) : fmt.na;
+  // Orden fijo bajista/base/alcista: el orden de claves del JSON persistido
+  // no es contrato: sin orden fijo la tabla puede empezar por el alcista.
+  const scenarioEntries = [...WEIGHTED_SCENARIOS.filter((name) => Object.hasOwn(model.scenarios, name))
+    .map((name) => [name, model.scenarios[name]] as const),
+    ...Object.entries(model.scenarios).filter(([name]) => !(WEIGHTED_SCENARIOS as readonly string[]).includes(name))];
+  // Pesos enteros que suman 100 exacto (mayor resto): redondear cada peso
+  // por su cuenta daba 13+64+24=101 y la tabla no cuadraba consigo misma.
+  const scenarioWeight = (name: (typeof WEIGHTED_SCENARIOS)[number]) => {
+    const weight: unknown = model.scenarios[name]?.probability;
+    return validModelWeight(weight) ? weight : null;
+  };
+  const shownWeights = displayProbabilitiesPercent({
+    bear: scenarioWeight('bear'), base: scenarioWeight('base'), bull: scenarioWeight('bull'),
+  });
+  const displayModelWeight = (name: string, weight: unknown) => {
+    const shown = shownWeights && (WEIGHTED_SCENARIOS as readonly string[]).includes(name)
+      ? shownWeights[name as (typeof WEIGHTED_SCENARIOS)[number]] : null;
+    if (shown !== null) return fmt.formatPercent(shown / 100, { digits: 0 });
+    return validModelWeight(weight) ? pctv(weight) : fmt.na;
+  };
+  // Coherencia margen: el margen FCF del año terminal base debe leerse
+  // contra el normalizado; si difieren, se dice en vez de dejar dos cifras
+  // de «margen FCF» sin relación visible en la misma vista.
+  const terminalMargin = terminal?.fcf_margin;
+  const normalizedMargin = marginAssumption?.value;
+  const marginGap = fcfMarginSane(terminalMargin) && fcfMarginSane(normalizedMargin)
+    && Math.abs(terminalMargin - normalizedMargin) > 0.005
+    ? ti('research.model.marginGap', { terminal: fcfMarginDisplay(terminalMargin, fmt), normalized: fcfMarginDisplay(normalizedMargin, fmt) })
+    : null;
 
   return (
     <section className="rounded-lg border border-gray-800 bg-surface-1 p-5">
@@ -283,7 +312,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <ModelStat label={ti('research.model.revenueYear', { year: year5?.year ?? ti('research.model.year5') })} value={num(year5?.revenue)} />
         <ModelStat label={ti('research.model.fcfYear', { year: year5?.year ?? ti('research.model.year5') })} value={year5MarginSane ? num(year5?.free_cash_flow) : fmt.na} positive hint={year5MarginSane ? undefined : ti('research.model.fcfOutOfRange')} />
-        <ModelStat label={ti('research.model.fcfMargin')} value={fcfMarginDisplay(year5?.fcf_margin, fmt)} hint={year5MarginSane ? undefined : ti('research.model.marginOutOfRange')} />
+        <ModelStat label={ti('research.model.fcfMarginYear', { year: year5?.year ?? ti('research.model.year5') })} value={fcfMarginDisplay(year5?.fcf_margin, fmt)} hint={year5MarginSane ? undefined : ti('research.model.marginOutOfRange')} />
         <ModelStat label={ti('research.model.fcfPerShare')} value={num(year5?.fcf_per_share)} positive hint={year5?.fcf_per_share == null ? ti('research.model.fcfPerShareNa') : undefined} />
       </div>
 
@@ -302,7 +331,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">{ti('research.model.scenariosHeading')}</div>
           {/* Móvil: cards sin scroll horizontal */}
           <div className="space-y-3 md:hidden">
-            {Object.entries(model.scenarios).map(([name, scenario]) => {
+            {scenarioEntries.map(([name, scenario]) => {
               const point = scenario.terminal_year;
               return (
                 <div key={name} className="rounded-lg border border-gray-800 bg-surface-2/40 p-3">
@@ -312,7 +341,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcf')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginSane(point?.fcf_margin) ? num(point?.free_cash_flow) : fmt.na}</dd></div>
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.fcfMargin')}</dt><dd className="tabular-nums text-gray-300">{fcfMarginDisplay(point?.fcf_margin, fmt)}</dd></div>
                     <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.valuePerShare')}</dt><dd className="font-semibold tabular-nums text-teal-200">{scenarioMoney(scenario.valuation)}</dd></div>
-                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.scenarioProbability')}</dt><dd className="tabular-nums text-gray-300">{displayModelWeight(scenario.probability)}</dd></div>
+                    <div className="flex items-center justify-between gap-2"><dt className="text-gray-500">{ti('research.model.scenarioProbability')}</dt><dd className="tabular-nums text-gray-300">{displayModelWeight(name, scenario.probability)}</dd></div>
                     {scenario.valuation == null && scenarioValuationCause(scenario, ti) ? (
                       <p className="[overflow-wrap:anywhere] text-xs leading-5 text-gray-500">{scenarioValuationCause(scenario, ti)}</p>
                     ) : null}
@@ -335,7 +364,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                 </tr>
               </thead>
               <tbody>
-                {Object.entries(model.scenarios).map(([name, scenario]) => {
+                {scenarioEntries.map(([name, scenario]) => {
                   const point = scenario.terminal_year;
                   return (
                     <tr key={name} className="border-b border-gray-900 transition-colors hover:bg-surface-2/40 last:border-0">
@@ -349,7 +378,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
                           <div className="[overflow-wrap:anywhere] mt-1 text-xs leading-4 text-gray-500">{scenarioValuationCause(scenario, ti)}</div>
                         ) : null}
                       </td>
-                      <td className="py-3 text-right text-gray-300">{displayModelWeight(scenario.probability)}</td>
+                      <td className="py-3 text-right text-gray-300">{displayModelWeight(name, scenario.probability)}</td>
                     </tr>
                   );
                 })}
@@ -371,6 +400,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             <div className="mt-2 grid gap-2 text-sm">
               <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.revenueCagr')}</span><span className="tabular-nums text-gray-200">{pctv(growthAssumption?.value)}</span></div>
               <div className="flex justify-between gap-3"><span className="text-gray-400">{ti('research.model.normalizedFcfMargin')}</span><span className="tabular-nums text-gray-200">{fcfMarginDisplay(marginAssumption?.value, fmt)}</span></div>
+              {marginGap ? <p className="text-xs leading-5 text-gray-500">{marginGap}</p> : null}
               <div className="flex justify-between gap-3"><span className="text-gray-400"><GlossaryTerm k="roic" icon={false}>ROIC</GlossaryTerm> / <GlossaryTerm k="wacc" icon={false}>WACC</GlossaryTerm> <span className="text-gray-500">{ti('research.model.roicProjected')}</span></span><span className="tabular-nums text-gray-200">{pctv(terminal?.roic)} / {waccDisplay(model.assumptions.wacc, fmt)}</span></div>
             </div>
             <p className="mt-3 text-xs leading-5 text-gray-500">
@@ -413,7 +443,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
           <div className="mt-2 text-sm font-semibold text-gray-200">{locale === 'en' ? model.framework.label : frameworkLabel(model.framework.label)}</div>
           {hasMarketSummary(model.market_opportunity) ? (
             <>
-              <p className="mt-2 text-gray-400">{ti('research.model.tamLine', { tam: num(model.market_opportunity.top_down.tam.value), bottom: num(model.market_opportunity.bottom_up.value) })}</p>
+              <p className="mt-2 text-gray-400">{ti('research.model.tamLine', { tam: num(model.market_opportunity.top_down.tam.value), bottom: num(model.market_opportunity.bottom_up.value) })} <span className="text-xs uppercase text-gray-500">{ti('research.model.tamInferred')}</span></p>
               <p className="mt-2 text-gray-400">{ti('research.model.binding', { constraint: model.market_opportunity.constraints.binding_constraint ? termLabel(model.market_opportunity.constraints.binding_constraint, locale) : ti('research.model.unknownConstraint') })}</p>
               <p className="mt-2 text-xs leading-5 text-gray-500">
                 {translate(VERDICT_LABELS, model.market_opportunity.verdict.label, ti, etiquetaValor(model.market_opportunity.verdict.label, locale))} ·{' '}

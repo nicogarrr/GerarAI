@@ -634,9 +634,9 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Stat label={t('research.ficha.tam')} value={metricValue(opportunity.top_down.tam.value, opportunity.top_down.tam.unit, t, locale)} />
-        <Stat label={t('research.ficha.sam')} value={metricValue(opportunity.top_down.sam.value, opportunity.top_down.sam.unit, t, locale)} />
-        <Stat label={t('research.ficha.som')} value={metricValue(opportunity.top_down.som.value, opportunity.top_down.som.unit, t, locale)} />
+        <Stat hint={t('research.ficha.tamHint')} label={t('research.ficha.tam')} value={metricValue(opportunity.top_down.tam.value, opportunity.top_down.tam.unit, t, locale)} />
+        <Stat hint={t('research.ficha.samHint')} label={t('research.ficha.sam')} value={metricValue(opportunity.top_down.sam.value, opportunity.top_down.sam.unit, t, locale)} />
+        <Stat hint={t('research.ficha.somHint')} label={t('research.ficha.som')} value={metricValue(opportunity.top_down.som.value, opportunity.top_down.som.unit, t, locale)} />
       </div>
       <Panel title={t('research.ficha.verdictTitle')}>
         <div className="flex flex-wrap gap-2">
@@ -646,12 +646,12 @@ async function MarketOpportunityView({ model, ticker }: { model: ResearchLongTer
         </div>
         <p className="mt-3 text-sm text-gray-300">{opportunity.verdict.conclusion}</p>
       </Panel>
-      <Panel collapsible="mobile" title={t('research.ficha.bottomUpTitle')}>
+      <Panel collapsible title={t('research.ficha.bottomUpTitle')}>
         <div className="space-y-3">
           {opportunity.bottom_up.formulas.map((formula) => (
             <div className="rounded-lg border border-gray-800 p-3" key={formula.label}>
               <div className="flex justify-between gap-4 text-sm">
-                <span className="text-gray-200">{formula.label}</span>
+                <span className="text-gray-200">{termLabel(formula.label, locale)}</span>
                 <span className="text-teal-300">{formula.value === null ? label(formula.status, t, locale) : metricValue(formula.value, formula.unit ?? '', t, locale)}</span>
               </div>
               {formula.missing_inputs?.length ? <p className="mt-2 text-sm text-gray-400">{t('research.ficha.missingInputsShort', { list: formula.missing_inputs.map((item) => termLabel(item, locale)).join(', ') })}</p> : null}
@@ -2020,7 +2020,7 @@ async function ResearchCompanyContent({ params, searchParams }: PageProps, ssr: 
             const definition = moatDefinition(item.type, t);
             return (
               <div className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={item.type}>
-                <div className="flex justify-between gap-3"><MoatTerm type={item.type} /><Badge>{item.strength}/100</Badge></div>
+                <div className="flex justify-between gap-3"><MoatTerm type={item.type} /><Badge>{t('research.fichaMoatStrength', { value: item.strength })}</Badge></div>
                 <p className="mt-3 text-sm text-gray-400">{label(item.status, t, locale)} · {label(item.trend, t, locale)} · {t('research.fichaPersistence')} {label(item.persistence, t, locale)}</p>
                 {definition ? <p className="mt-2 text-xs leading-5 text-gray-500">{definition}</p> : null}
                 <p className="mt-2 text-xs text-gray-500">{t('research.fichaMoatClaims', { forCount: item.supporting_claim_ids.length, againstCount: item.contradicting_claim_ids.length })}</p>
