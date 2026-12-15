@@ -32,6 +32,16 @@ describe('tamaño de letra ajustable', () => {
     }
   });
 
+  it('reserva las dos filas de la barra inferior al ampliar el texto en una pantalla estrecha', () => {
+    const css = readFileSync('app/globals.css', 'utf8');
+    const nav = readFileSync('components/layout/BottomNav.tsx', 'utf8');
+    expect(css).toMatch(/@media \(max-width: 389px\)[\s\S]*?html:is\(\[data-text-size='grande'\], \[data-text-size='muy-grande'\]\):has\(nav\[data-bottom-nav\]\) \{\s*--bottom-nav-h: 5\.6rem;/);
+    expect(css).toContain('grid-template-rows: repeat(2, minmax(0, 1fr))');
+    expect(css).toContain('--bottom-nav-clearance: calc(var(--bottom-nav-h)');
+    expect(css).toContain('scroll-padding-bottom: var(--bottom-nav-clearance)');
+    expect(nav).toContain('h-[var(--bottom-nav-h)]');
+  });
+
   it('el layout raíz pinta el tamaño guardado y no bloquea el zoom', () => {
     const layout = readFileSync('app/layout.tsx', 'utf8');
     expect(layout).toContain('data-text-size={textSize}');
