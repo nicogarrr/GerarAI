@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 
 import { useT } from '@/lib/i18n/client';
@@ -16,6 +16,7 @@ import type { ExperienceMode } from '@/lib/ui/experience-mode';
  * cuenta > cookie > Simple y ese es el nivel que se ve y se marca.
  */
 const ExperienceModeContext = createContext<ExperienceMode>('avanzado');
+const SetExperienceModeContext = createContext<(mode: ExperienceMode) => void>(() => {});
 
 export function ExperienceModeProvider({
   mode,
@@ -24,13 +25,48 @@ export function ExperienceModeProvider({
   mode: ExperienceMode;
   children: ReactNode;
 }) {
+  // Estado vivo, no solo la prop del layout: al guardar un nivel en
+  // Perfil la cabecera (y la densidad de toda la app) se sincroniza en
+  // el acto vía setExperienceMode, sin depender de que router.refresh()
+  // re-resuelva la sesión/layout —antes la cabecera seguía enseñando el
+  // nivel anterior tras guardar el nuevo—. La prop del servidor sigue
+  // mandando cuando cambia (navegación/recarga con otro nivel guardado).
+  const [current, setCurrent] = useState<ExperienceMode>(mode);
+  const [serverMode, setServerMode] = useState<ExperienceMode>(mode);
+  if (mode !== serverMode) {
+    setServerMode(mode);
+    setCurrent(mode);
+  }
+  const setExperienceMode = useCallback((next: ExperienceMode) => setCurrent(next), []);
   return (
-    <ExperienceModeContext.Provider value={mode}>{children}</ExperienceModeContext.Provider>
+    <SetExperienceModeContext.Provider value={setExperienceMode}>
+      <ExperienceModeContext.Provider value={current}>{children}</ExperienceModeContext.Provider>
+    </SetExperienceModeContext.Provider>
   );
 }
 
 export function useExperienceMode(): ExperienceMode {
   return useContext(ExperienceModeContext);
+}
+
+/** Actualiza el nivel efectivo en cliente tras guardarlo (cuenta/cookie). */
+export function useSetExperienceMode(): (mode: ExperienceMode) => void {
+  return useContext(SetExperienceModeContext);
+}
+
+/**
+ * Nivel en cabecera: lee el contexto vivo, así coincide siempre con el
+ * nivel guardado/elegido y no con la prop que el layout pintó al cargar.
+ */
+export function HeaderExperienceLevel() {
+  const t = useT();
+  const mode = useExperienceMode();
+  return (
+    <Link href="/settings/perfil#nivel" data-testid="header-experience-level" aria-label={`${t('settings.experience.title')}: ${t(`settings.experience.options.${mode}`)}`} className="hidden min-h-11 shrink-0 items-center gap-1.5 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200 sm:inline-flex">
+      <span className="hidden text-gray-500 lg:inline">{t('settings.experience.title')}</span>
+      <span className="font-semibold text-teal-200">{t(`settings.experience.options.${mode}`)}</span>
+    </Link>
+  );
 }
 
 /**
