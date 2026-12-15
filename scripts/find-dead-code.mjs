@@ -104,6 +104,15 @@ const ENTRY_POINTS = {
     'scripts/theme-fundamentals/import_eia.py',
     'scripts/theme-fundamentals/import_usgs.py',
     'scripts/theme-fundamentals/import_world_bank.py',
+    // Entrypoints legitimos (Ola0 G8/QA-07): bin del CLI oficial
+    // (cli/package.json "bin"), CLI INPI por modulo
+    // (python -m app.services.fr_inpi_evidence), declaracion ambiental de
+    // jsdom para tsc y barrel publico del kit Liquid Glass vendido tal
+    // cual (los consumidores importan ficheros directos).
+    'cli/bin/gerarai.mjs',
+    'data-engine/app/services/fr_inpi_evidence.py',
+    'tests/jsdom.d.ts',
+    'components/liquid-glass/index.ts',
   ],
   /** Globs: every match is an entry point. */
   globs: [
