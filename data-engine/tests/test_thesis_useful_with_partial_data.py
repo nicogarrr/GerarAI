@@ -292,14 +292,13 @@ def test_compendio_factual_no_declara_la_razon_interna():
     now = datetime(2026, 10, 21, tzinfo=UTC)
     for razon in ("flag", "provider", "budget", "error", None):
         sections = compendio_factual(items, now, razon)
-        text = "
-".join(p for sec in sections for p in sec["parrafos"])
+        text = "\n".join(p for sec in sections for p in sec["parrafos"])
         assert "sin análisis" in text
         for ruido in ("configuración", "proveedor de modelo", "presupuesto", "no está disponible"):
             assert ruido not in text
 
 
-def test_maybe_news_narrative_flag_off_reports_config_not_unavailability(monkeypatch):
+def test_maybe_news_narrative_flag_off_hides_internal_reasons(monkeypatch):
     from app.services.thesis_news_narrative import maybe_news_narrative_sections
 
     monkeypatch.delenv("THESIS_NARRATIVE_LLM_ENABLED", raising=False)
@@ -312,5 +311,6 @@ def test_maybe_news_narrative_flag_off_reports_config_not_unavailability(monkeyp
 
     sections = maybe_news_narrative_sections(None, _Co(), items, now=datetime(2026, 10, 21, tzinfo=UTC))
     text = "\n".join(p for sec in sections for p in sec["parrafos"])
-    assert "apagada por configuración" in text
     assert "HYMC 8-K filed 2026-10-13" in text
+    for ruido in ("configuración", "proveedor de modelo", "presupuesto", "no está disponible"):
+        assert ruido not in text

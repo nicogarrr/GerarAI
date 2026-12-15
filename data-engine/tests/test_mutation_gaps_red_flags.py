@@ -123,11 +123,10 @@ BENEISH_FORMULA = (
     " - 0.172*SGAI + 4.679*TATA - 0.327*LVGI"
 )
 BENEISH_DETAIL = (
-    "La ingesta SEC aun no guarda estas metricas; el score completo "
-    "se activa cuando esten. Los componentes disponibles ya son flags "
-    "independientes (TATA, LVGI, GMI)."
+    "Sin datos suficientes para este chequeo. Los componentes "
+    "disponibles ya son flags independientes (TATA, LVGI, GMI)."
 )
-AR_DETAIL = "Sin receivables/inventario ingeridos no se puede medir el desacople frente a ingresos."
+AR_DETAIL = "Sin datos suficientes para este chequeo."
 
 
 def test_full_data_flags_are_exact_dicts():
