@@ -45,6 +45,8 @@ export async function createThesisShareLink(ticker: string): Promise<ThesisShare
   const normalized = ticker.toUpperCase();
   try {
     const data = await researchRequest<{ path: string }>(path(normalized), { method: 'POST' });
+    // CT-01: el boton vive en la ficha; la ruta historica redirige a ella.
+    revalidatePath(`/research/${normalized}`);
     revalidatePath(`/research/${normalized}/tesis`);
     return { ok: true, path: data.path };
   } catch (error) {
@@ -57,6 +59,8 @@ export async function revokeThesisShareLinks(ticker: string): Promise<ThesisShar
   const normalized = ticker.toUpperCase();
   try {
     await researchRequest<{ revoked: number }>(path(normalized), { method: 'DELETE' });
+    // CT-01: el boton vive en la ficha; la ruta historica redirige a ella.
+    revalidatePath(`/research/${normalized}`);
     revalidatePath(`/research/${normalized}/tesis`);
     return { ok: true, path: '' };
   } catch (error) {
