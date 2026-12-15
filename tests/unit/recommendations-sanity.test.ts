@@ -32,9 +32,9 @@ const base: Recommendation = {
   confidence_blocks_total: 10,
   confidence_cap: null,
   confidence_cap_reason: null,
-  upside_pct: 1.66,
+  upside_pct: 0.5,
   fair_value: {
-    value: 266, currency: 'EUR', source: 'motor', rule: 'dcf',
+    value: 150, currency: 'EUR', source: 'motor', rule: 'dcf',
     stale: false, publishable: true, as_of: '2026-12-10',
     thesis_version: 3, reason: null, plausible: true,
   },
@@ -45,11 +45,12 @@ const base: Recommendation = {
 };
 
 describe('curva de cordura del potencial', () => {
-  it('el máximo exige ~+100 % y el extremo puntúa menos', () => {
+  it('el máximo exige ~+100 % y el extremo no puntúa ni se publica', () => {
     expect(valuationPointsCap(1)).toBe(35);
-    expect(valuationPointsCap(1.66)).toBe(32);
-    expect(valuationPointsCap(1.87)).toBe(31);
-    expect(valuationPointsCap(4)).toBe(25);
+    expect(valuationPointsCap(1.01)).toBe(0);
+    expect(valuationPointsCap(1.66)).toBe(0);
+    expect(valuationPointsCap(1.87)).toBe(0);
+    expect(valuationPointsCap(4)).toBe(0);
     expect(valuationPointsCap(0.3)).toBe(26);
   });
   it('fuera de banda o sin potencial no hay puntos', () => {
@@ -74,10 +75,22 @@ describe('puerta explícita (fail-closed)', () => {
     expect(valuationDecisionGrade(rankingItem({ ...base, upside_pct: null }))).toBe(false);
     expect(valuationDecisionGrade(rankingItem({ ...base, upside_pct: 26.06 }))).toBe(false);
   });
-  it('+166 % con 35/35 cacheado se acota a 32 y la puntuación lo refleja', () => {
-    const row = rankingItem(base);
-    expect(cappedValuationPoints(row)).toBe(32);
-    expect(decisionScore(row)).toBe(92);
+  it('+166 % cacheado con 35/35: puerta cerrada, sin puntos ni estudiar', () => {
+    const row = rankingItem({ ...base, upside_pct: 1.66 });
+    expect(valuationDecisionGrade(row)).toBe(false);
+    expect(cappedValuationPoints(row)).toBe(0);
+    // La puntuación decisoria pierde la valoración entera (60 del resto).
+    expect(decisionScore(row)).toBe(60);
+    expect(effectiveVerdict(row)).toBe('vigilar');
+    expect(studyBlocker({ ...row, verdict: 'vigilar' })).toBe('extreme_upside');
+    // Bloqueo declarado por el motor nuevo (upside ya viene null).
+    const declared = rankingItem({
+      ...base, verdict: 'vigilar', upside_pct: null,
+      confidence_cap: 0.5, confidence_cap_reason: 'extreme_upside',
+      study_blockers: ['extreme_upside'],
+    });
+    expect(studyBlocker(declared)).toBe('extreme_upside');
+    expect(valuationDecisionGrade(declared)).toBe(false);
   });
 });
 
@@ -100,14 +113,14 @@ describe('veredicto coherente', () => {
 });
 
 describe('motivo llano de no llegar a estudiar', () => {
-  it('+166 % con confianza 70 % pero puntuación 44: frena la puntuación, y el extremo es orientativo', () => {
+  it('+166 % con confianza 70 %: frena el extremo, no la puntuación', () => {
     const row = rankingItem({
-      ...base, verdict: 'vigilar', score: 44, confidence: 0.7,
+      ...base, verdict: 'vigilar', score: 44, confidence: 0.7, upside_pct: 1.66,
       score_components: { valoracion: 35, tesis: 0, analistas: 5, screener: 4, catalizadores: 3, noticias: 0, insider: 0, institucional: 0, dca: 0, cartera: 0 },
       confidence_blocks_present: ['fair_value', 'price', 'analysts', 'screener', 'catalysts', 'news', 'insider_13f'],
     });
-    expect(decisionScore(row)).toBe(44);
-    expect(studyBlocker(row)).toBe('score_below_threshold');
+    expect(decisionScore(row)).toBe(9);
+    expect(studyBlocker(row)).toBe('extreme_upside');
     expect(isExtremeUpside(row)).toBe(true);
     expect(isExtremeUpside(rankingItem({ ...base, upside_pct: 0.5 }))).toBe(false);
   });
@@ -319,9 +332,9 @@ describe('coherencia de modelos y umbral rec-v3 (15-dic)', () => {
 describe('calidad de señal frente a completitud', () => {
   it('separa señal y cobertura también en respuestas antiguas sin los campos', () => {
     const row = rankingItem(base);
-    // Señal: valoración acotada 32 + analistas 10 + noticias 5 + insider 5
-    // + institucional 5 + DCA 5 = 62/65; completitud: 8 de 10 bloques.
-    expect(qualityCompleteness(row)).toEqual({ quality: 95, completeness: 80 });
+    // Señal: valoración acotada 30 (+50 %) + analistas 10 + noticias 5 +
+    // insider 5 + institucional 5 + DCA 5 = 60/65; completitud: 8 de 10.
+    expect(qualityCompleteness(row)).toEqual({ quality: 92, completeness: 80 });
   });
   it('datos completos pero señal floja no leen como calidad alta', () => {
     const row = rankingItem({
