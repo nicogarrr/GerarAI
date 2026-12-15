@@ -29,6 +29,7 @@ from app.models import Company, Position, WatchItem
 from app.services.propicks_dca_radar import (
     PAGE_SIZE,
     implausible_adjusted_price,
+    is_penny_stock,
     page_candidates,
     radar_day,
 )
@@ -255,7 +256,12 @@ def list_radar_opportunities(
     # excluye y se cuenta, también cuando el usuario desmarca calidad.
     plausible_rows = [r for r in rows if not implausible_adjusted_price(r)]
     implausible = len(rows) - len(plausible_rows)
-    rows = plausible_rows
+    # Penny stocks (cierre < 5 en su divisa, 500 en subunidad): tampoco
+    # son oportunidad DCA aunque el usuario apague calidad. Se cuentan
+    # aparte para que la cobertura cuadre:
+    # ok+invalid+stale+implausible+penny = evaluated.
+    rows = [r for r in plausible_rows if not is_penny_stock(r)]
+    penny = len(plausible_rows) - len(rows)
 
     # Cobertura GLOBAL del universo: se calcula antes de los filtros y no
     # cambia con ellos (el tamaño filtrado está en ``total``).
@@ -266,6 +272,7 @@ def list_radar_opportunities(
         "invalid": invalid,
         "stale": stale,
         "implausible": implausible,
+        "penny": penny,
         # Hueco fechado: con 0 vigentes hay que poder decir de cuándo es
         # el último barrido/cierre, no solo cuántas caducaron.
         "latest_scan_date": max((s["scan_date"] for s in signals), default=None),
@@ -316,8 +323,11 @@ def list_radar_opportunities(
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
     for row in eligible_rows:
-        key = str(row["level"])
-        counts_by_level[key] = counts_by_level.get(key, 0) + 1
+        # Solo niveles de zona reales: un nivel ausente/corrupto contaba
+        # como clave "None" y la distribución no sumaba el total listado.
+        if type(row["level"]) is int and row["level"] in (-2, -1, 1, 2, 3, 4):
+            key = str(row["level"])
+            counts_by_level[key] = counts_by_level.get(key, 0) + 1
     paged = page_candidates(rows, page=page, level=level, outside_tracked=tracked)
     if quality != "clear":
         verdicts = quality_for_companies(
@@ -345,5 +355,6 @@ def list_radar_opportunities(
         # en la vista: calidad/liquidez (solo si se pidió el filtro, que la
         # vista activa por defecto) y precio ajustado no plausible.
         "excluded": {"quality": quality_excluded, "implausible": implausible,
+                     "penny": penny,
                      "quality_fallback": quality_fallback},
     }
