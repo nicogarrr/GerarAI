@@ -3,6 +3,7 @@
 import { headers } from 'next/headers';
 
 import { getAuth } from '@/lib/better-auth/auth';
+import { getCredentialState } from '@/lib/auth/credential-account';
 import { callAuthEndpoint } from '@/lib/auth/endpoint';
 import {
     DELETE_REAUTH_HEADER,
@@ -259,12 +260,27 @@ export async function deleteAccount(input: {
             message: 'Escribe exactamente el email de tu cuenta para confirmar.',
         };
     }
-    if (!input.password) {
+    // Cuenta OAuth-only (PAS-01): no hay contraseña que verificar. La
+    // reautenticación es una sesión creada hace <=15 min por el proveedor;
+    // con una sesión vieja se pide volver a entrar, nunca se borra solo
+    // con la cookie de 7 días. Si no se puede saber el estado credential
+    // (null), manda el camino de siempre: contraseña.
+    const credential = await getCredentialState();
+    const oauthOnly = Boolean(credential && !credential.hasPassword);
+    if (oauthOnly && !credential?.sessionFresh) {
+        return {
+            success: false,
+            message: 'Por seguridad, cierra sesión, vuelve a entrar con tu proveedor y repite el borrado justo después. No se ha borrado nada.',
+        };
+    }
+    if (!oauthOnly && !input.password) {
         return { success: false, message: 'Introduce tu contraseña para reautenticarte.' };
     }
 
     try {
-        await callAuthEndpoint('/verify-password', { password: input.password });
+        if (!oauthOnly) {
+            await callAuthEndpoint('/verify-password', { password: input.password });
+        }
     } catch (error: unknown) {
         const appError = toAppError(error);
         console.error('Account deletion reauth failed:', appError.code);
@@ -352,7 +368,10 @@ export async function deleteAccount(input: {
         );
         await callAuthEndpoint(
             '/delete-user',
-            { password: input.password },
+            // OAuth-only: sin contraseña que enviar; el token firmado de
+            // reautenticación (emitido tras la sesión fresca) sigue siendo
+            // la puerta en beforeDelete.
+            oauthOnly ? {} : { password: input.password },
             { [DELETE_REAUTH_HEADER]: reauthToken },
         );
     } catch (error: unknown) {
