@@ -13,7 +13,16 @@ import pytest
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import FXRate, Base, CashBalance, Company, FxConversion, Portfolio, TaxReport, Transaction
+from app.models.entities import (
+    Base,
+    CashBalance,
+    Company,
+    FxConversion,
+    FXRate,
+    Portfolio,
+    TaxReport,
+    Transaction,
+)
 from app.services.tax_report_service import TaxReportService
 from app.services.tax_report_versioning import (
     MARKER_DATA_FINGERPRINT,
