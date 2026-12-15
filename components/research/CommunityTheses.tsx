@@ -22,7 +22,7 @@ import {
   type CommunityThesis,
 } from '@/lib/actions/community-theses.actions';
 import { getT } from '@/lib/i18n/server';
-import { investorProfileHref } from '@/components/research/InvestorProfilePanel';
+import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
 const BUTTON = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-500/40 px-3 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';

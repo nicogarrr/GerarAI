@@ -4,7 +4,8 @@ import { Bell, BellOff, Compass, MessageCircle, ThumbsUp } from 'lucide-react';
 
 import { CommunityHubJump } from '@/components/research/CommunityHubJump';
 import { CommunityTheses } from '@/components/research/CommunityTheses';
-import { InvestorDiscoverPanel, investorProfileHref } from '@/components/research/InvestorProfilePanel';
+import { InvestorDiscoverPanel } from '@/components/research/InvestorProfilePanel';
+import { investorProfileHref } from '@/lib/research/investor-profile-href';
 import { SharedListsPanel } from '@/components/research/SharedListsPanel';
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
