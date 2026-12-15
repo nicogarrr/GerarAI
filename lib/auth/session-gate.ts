@@ -44,6 +44,10 @@ const PUBLIC_PATHS = new Set([
     // Ejemplo público de research (QA 15-dic-2026): ficha de muestra con
     // datos SEC, fuente y fecha; sin sesión y sin datos de mercado en vivo.
     '/ejemplo',
+    // Landing en inglés y demo pública sin cuenta (directorios/agentes):
+    // mismo criterio que /ejemplo, datos de muestra etiquetados.
+    '/en',
+    '/demo',
     '/forgot-password',
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.
