@@ -12,8 +12,12 @@ from sqlalchemy.pool import StaticPool
 
 from app.models.entities import Base, Company, NewsEvent, Tenant
 from app.services.news_relevance import (
+    GENERIC_MARKET_MAX_MATERIALITY,
     PROMOTIONAL_NOISE_MAX_MATERIALITY,
     company_is_central,
+    company_is_relevant,
+    headline_cites_company,
+    is_generic_market_headline,
     effective_materiality,
     is_promotional_noise,
     news_display_rank_key,
@@ -256,13 +260,43 @@ def test_nonfinancial_noise_con_senal_financiera_o_directivo_entra():
     assert nonfinancial_noise_reason(headline=None, summary=None) is None
 
 
-def test_clickbait_y_ruido_nunca_criticos_y_orden_por_materialidad():
+def test_clickbait_y_ruido_nunca_criticos_y_orden_temporal():
     assert effective_materiality(9, headline="Top 5 AI Stocks to Buy Right Now") == PROMOTIONAL_NOISE_MAX_MATERIALITY
     assert effective_materiality(9, headline="Microsoft Xbox game review") == PROMOTIONAL_NOISE_MAX_MATERIALITY
     assert effective_materiality(9, headline="Microsoft earnings beat") == 9.0
     assert effective_materiality(None, headline="Microsoft earnings beat") is None
-    # Crítico de ayer sobre materialidad baja de hoy; mismo día, mayor score.
-    critico = news_display_rank_key(8, datetime(2026, 12, 14, 9, tzinfo=UTC), 1)
+    # Genérica de mercado: contexto, nunca crítica de una empresa.
+    assert is_generic_market_headline("Stock market today: Dow closes higher")
+    assert is_generic_market_headline("Stocks to watch this week")
+    assert not is_generic_market_headline("Brookfield earnings beat, guidance raised")
+    assert effective_materiality(
+        9, headline="Stock market today: Dow closes higher",
+    ) == GENERIC_MARKET_MAX_MATERIALITY
+    # Orden por hora estricto: lo de hoy, aunque sea materialidad baja,
+    # va antes que el crítico de ayer; a igual hora, id mayor primero.
+    critico_ayer = news_display_rank_key(8, datetime(2026, 12, 14, 9, tzinfo=UTC), 1)
     bajo_hoy = news_display_rank_key(2, datetime(2026, 12, 15, 9, tzinfo=UTC), 2)
-    medio_hoy = news_display_rank_key(5, datetime(2026, 12, 15, 8, tzinfo=UTC), 3)
-    assert critico > medio_hoy > bajo_hoy
+    medio_hoy_temprano = news_display_rank_key(5, datetime(2026, 12, 15, 8, tzinfo=UTC), 3)
+    assert bajo_hoy > medio_hoy_temprano > critico_ayer
+    assert news_display_rank_key(2, datetime(2026, 12, 15, 9, tzinfo=UTC), 9) > bajo_hoy
+
+
+def test_toponimo_homonimo_no_cita_a_la_empresa_bn():
+    # Auditoría 2026-12-15: noticia de Brookfield (Wisconsin) etiquetada BN.
+    bn = ("BN", "Brookfield Corporation")
+    assert not headline_cites_company(*bn, "Brookfield, Wisconsin approves new library")
+    assert not headline_cites_company(*bn, "Brookfield, WI school district hires superintendent")
+    assert not headline_cites_company(*bn, "City of Brookfield announces road work")
+    assert not headline_cites_company(*bn, "Brookfield city council votes on zoning")
+    assert not company_is_relevant(
+        *bn, headline="Road work in Brookfield, Wisconsin",
+        summary="Brookfield, Wisconsin. Brookfield, WI. Brookfield Wisconsin crews.",
+    )
+    # La empresa de verdad sigue citando, también junto al topónimo.
+    assert headline_cites_company(*bn, "Brookfield Corporation raises dividend")
+    assert headline_cites_company(*bn, "Brookfield Asset Management closes fund")
+    assert headline_cites_company(
+        *bn, "Brookfield, Wisconsin plant sold by Brookfield Corporation")
+    assert company_is_relevant(
+        *bn, headline="Brookfield Corporation reports earnings",
+        summary="Brookfield Corporation. Brookfield. Brookfield.")

@@ -33,6 +33,11 @@ usuario):
   abierta y agrupada, no se borra ni se resuelve por el sistema.
 - Máximo una «critical» y tres accionables (critical+high) por
   empresa; el resto baja a medium. Una lista de trabajo, no un volcado.
+- Una noticia genérica de mercado («stock market today», «stocks to
+  watch», cierre de índices) o lifestyle/suceso sin hecho material de
+  la empresa nunca es critical/high aunque traiga titular y URL
+  (auditoría 2026-12-15: genéricas «críticas» inflaban la campana,
+  que cambió de 40 a 59 sin hechos nuevos que lo explicaran).
 - Dedup real: mismo hecho disparado por varias reglas (misma empresa,
   familia de alerta y URL fuente, o mismo titular normalizado) se pliega
   en un representante con ``grouped_count``. El badge y la lista cuentan
@@ -90,6 +95,44 @@ _GENERIC_PREFIXES = (
     "claim classified", "noticia material", "material news",
     "sin titular", "untitled", "alerta de revision",
 )
+
+
+# Titular sin hecho material de la empresa: contexto de mercado o
+# lifestyle/suceso. Mismo criterio que news_relevance (genérica /
+# nonfinancial), duplicado mínimo para que este módulo siga sin
+# dependencias y la campana cuadre aunque el llamador no lo marque.
+_GENERIC_NEWS = re.compile(
+    r"\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b"
+    r"|\bstocks?\s+(?:to watch|making the biggest moves|in focus)\b"
+    r"|\bwhat to know\b[^.]{0,60}\b(?:market|stocks?|wall street)\b"
+    r"|\b(?:dow|s&p(?:\s?500)?|nasdaq|ibex(?:\s?35)?|stocks?|shares?)\s+"
+    r"(?:rises?|rose|falls?|fell|closes?|closed|opens?|opened|edges?|slips?|"
+    r"gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b"
+    r"|\b(?:parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|"
+    r"famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos|"
+    r"career (?:advice|coach|tips)|work-life balance|salary negotiation)\b"
+    r"|\b(?:review|rese[ñn]a|gameplay)\b[^.]{0,80}\b(?:game|videojuego|"
+    r"videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler)\b",
+    re.IGNORECASE,
+)
+_MATERIAL_EVENT = re.compile(
+    r"\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|"
+    r"lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|"
+    r"investigat\w*|resign\w*|appoint\w*|contract|resultados|ingresos|"
+    r"beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|"
+    r"dimite|dimisi[oó]n|nombramiento|contrato|multa|investigaci[oó]n|"
+    r"fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|"
+    r"inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|"
+    r"inflaci[oó]n|aranceles|recesi[oó]n)\b",
+    re.IGNORECASE,
+)
+
+
+def _generic_news(row: TriageRow) -> bool:
+    if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
+        return False
+    text = _evidence_headline(row)
+    return bool(text and _GENERIC_NEWS.search(text) and not _MATERIAL_EVENT.search(text))
 
 
 @dataclass
@@ -252,8 +295,8 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     opportunity = alert_type.startswith(OPPORTUNITY_PREFIXES) and not row.user_rule
     if opportunity:
         severity = _cap(severity, "medium")
-    if row.promotional:
-        # Clickbait/genérica promocional: visible en el historial, pero
+    if row.promotional or _generic_news(row):
+        # Clickbait, genérica de mercado o lifestyle: visible, pero
         # nunca encabeza la bandeja ni alimenta el badge como crítica/alta.
         severity = _cap(severity, "medium")
     actionable = row.status == "acknowledged" or is_open(row, now)
@@ -366,8 +409,17 @@ def price_rule_event(alert_type: str, row_id: int, metadata: dict, observation: 
 
 def dedup_key(row: TriageRow) -> tuple:
     """Identidad del hecho, no de la fila: varias reglas, un aviso."""
-    company = row.company_id if row.company_id is not None else (row.ticker or "")
+    # Identidad de empresa por ticker cuando consta: dos filas Company
+    # del mismo ticker (copias por tenant/ingesta) son la misma empresa
+    # a efectos de hecho; con company_id primero no deduplicaban y la
+    # campana contaba el mismo aviso dos veces.
+    company = (row.ticker or "").strip().upper() or row.company_id or ""
     family = _family(row.alert_type)
+    # El evento enlazado manda sobre la URL: varias reglas sobre la
+    # misma noticia pueden guardar source_url distintas (agregador,
+    # medio, ficha) y son un solo hecho, no uno por URL.
+    if family == "news" and row.news_event_id is not None:
+        return (company, "news", row.news_event_id)
     url = _canonical_url(row.source_url)
     if family in _PRICE_TYPES:
         if row.price_rule_event is not None:
@@ -394,6 +446,9 @@ def dedup_key(row: TriageRow) -> tuple:
     if row.news_event_id is not None:
         return (company, "news", row.news_event_id)
     headline = normalize_headline(_evidence_headline(row))
+    ticker = (row.ticker or "").strip().lower()
+    if ticker and headline.startswith(f"{ticker} "):
+        headline = headline[len(ticker) + 1:]
     if headline:
         # Un titular sin enlace ni evento común no prueba que una revisión
         # positiva y una posible invalidación sean la misma decisión.
@@ -443,7 +498,7 @@ def triage(rows: list[TriageRow], now: datetime | None = None) -> list[TriageRow
     for row in result:
         if row.effective_severity not in ("critical", "high") or not is_open(row, now):
             continue
-        company = row.company_id if row.company_id is not None else (row.ticker or f"row:{row.id}")
+        company = (row.ticker or "").strip().upper() or row.company_id or f"row:{row.id}"
         if row.effective_severity == "critical":
             if company in seen_critical:
                 row.effective_severity = "high"

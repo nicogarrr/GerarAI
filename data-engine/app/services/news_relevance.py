@@ -204,10 +204,10 @@ def company_is_central(
     def _strip(value: str) -> str:
         return re.sub(rf"^\s*\$?{tk}\b[\s:\-]*", "", value or "", flags=re.IGNORECASE) if tk else (value or "")
 
-    head = _strip(headline or "")
+    head = _strip_place_mentions(_strip(headline or ""), terms)
     if head and _count_mentions(terms, head) > 0:
         return True
-    return _count_mentions(terms, _strip(text)) >= min_mentions
+    return _count_mentions(terms, _strip_place_mentions(_strip(text), terms)) >= min_mentions
 
 
 # Palabras del nombre que NO citan a la empresa sueltas: «Banco de España»
@@ -255,6 +255,86 @@ def distinctive_terms(
     return terms
 
 
+# --- Topónimo homónimo de la empresa (auditoría 2026-12-15: BN) ---
+# «Brookfield, Wisconsin» es una ciudad, no Brookfield Corporation (BN):
+# el token distintivo casaba y la noticia local salía etiquetada BN en
+# Noticias/«Para ti». Una mención con forma de lugar (ciudad de X,
+# X, <estado>, X <estado>, ayuntamiento/policía de X) no cita a la
+# empresa; se retira antes de contar y solo cuenta otra mención real
+# («Brookfield Corporation anuncia…», «Brookfield Asset Management…»).
+_US_STATES = (
+    "Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|"
+    "Florida|Georgia|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|"
+    "Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|"
+    "Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|"
+    "New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|"
+    "Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|"
+    "Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia"
+)
+_US_STATE_ABBR = (
+    "AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|"
+    "MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|"
+    "VT|VA|WA|WV|WI|WY|DC"
+)
+_PLACE_SUFFIX = (
+    r"(?:city council|town council|school district|police(?: department)?|"
+    r"fire department|mayor|town hall|city hall|high school|public library|"
+    r"ayuntamiento|alcalde|polic[ií]a local)"
+)
+
+
+def _strip_place_mentions(text: str, terms: list[str]) -> str:
+    """Retira menciones-lugar de los términos distintivos (ver arriba)."""
+    out = text or ""
+    for term in sorted({t for t in terms if len(t) >= 4}, key=len, reverse=True):
+        t = re.escape(term)
+        out = re.sub(
+            rf"\b(?:city|town|village|borough|municipality|county|ciudad|pueblo)\s+of\s+{t}\b",
+            " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s*,\s*(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
+        # Abreviatura solo en mayúsculas: «Brookfield, WI» sí; «…, in» no.
+        out = re.sub(rf"\b{t}\s*,\s*(?-i:{_US_STATE_ABBR})\b", " ", out)
+        out = re.sub(rf"\b{t}\s+(?:{_US_STATES})\b", " ", out, flags=re.IGNORECASE)
+        out = re.sub(rf"\b{t}\s+{_PLACE_SUFFIX}\b", " ", out, flags=re.IGNORECASE)
+    return out
+
+
+# --- Titular genérico de mercado: contexto, no hecho material ---
+# «Stock market today», «stocks to watch», cierre de índices… con
+# materialidad heredada >=7 salían como «crítica» de una empresa
+# (auditoría 2026-12-15). Sin señal de hecho material de la empresa
+# (resultados, guidance, fusión, demanda, dividendo…) se capa por
+# debajo de crítico; sigue visible como contexto de mercado.
+_GENERIC_MARKET = re.compile(
+    r"\b(?:stock market|wall street|market)\s+(?:today|wrap|recap|update|live)\b"
+    r"|\bstocks?\s+(?:to watch|making the biggest moves|in focus)\b"
+    r"|\bwhat to know\b[^.]{0,60}\b(?:market|stocks?|wall street)\b"
+    r"|\b(?:dow|s&p(?:\s?500)?|nasdaq|ibex(?:\s?35)?|stocks?|shares?)\s+"
+    r"(?:rises?|rose|falls?|fell|closes?|closed|opens?|opened|edges?|slips?|"
+    r"gains?|drops?|dropped|climbs?|sinks?|sube|baja|cae|cierra|abre)\b"
+    r"|\b(?:premarket|after[- ]hours|midday|morning)\s+(?:movers|wrap|recap)\b"
+    r"|\bmarket\s+(?:movers|snapshot|summary)\b",
+    re.IGNORECASE,
+)
+_MATERIAL_EVENT = re.compile(
+    r"\b(?:earnings|revenue|guidance|merger|acquisition|takeover|bankruptcy|"
+    r"lawsuit|antitrust|fda|approval|dividend|buyback|layoffs?|recall|"
+    r"investigat\w*|resign\w*|appoint\w*|contract|resultados|ingresos|"
+    r"beneficio|fusi[oó]n|adquisici[oó]n|quiebra|demanda|dividendo|despidos|"
+    r"dimite|dimisi[oó]n|nombramiento|contrato|multa|investigaci[oó]n|"
+    r"fed|federal reserve|central bank|rate (?:cut|hike)|interest rates?|"
+    r"inflation|cpi|payrolls|gdp|tariffs?|recession|bce|tipos de inter[eé]s|"
+    r"inflaci[oó]n|aranceles|recesi[oó]n)\b",
+    re.IGNORECASE,
+)
+GENERIC_MARKET_MAX_MATERIALITY = 4.0
+
+
+def is_generic_market_headline(headline: str | None) -> bool:
+    text = (headline or "").strip()
+    return bool(text and _GENERIC_MARKET.search(text) and not _MATERIAL_EVENT.search(text))
+
+
 def headline_cites_company(
     ticker: str | None, name: str | None, headline: str | None,
     aliases: tuple[str, ...] = (),
@@ -285,7 +365,7 @@ def headline_cites_company(
         text = re.sub(rf"^\s*\$?{re.escape(tk)}\s*[:\-–]\s*", "", text, flags=re.IGNORECASE)
         text = re.sub(rf"^\s*{re.escape(tk)}\s+", "", text)
     terms = distinctive_terms(ticker, name, aliases)
-    if terms and _count_mentions(terms, text) > 0:
+    if terms and _count_mentions(terms, _strip_place_mentions(text, terms)) > 0:
         return True
     if tk and re.search(rf"(?<![\w$]){re.escape(tk)}(?![\w])", text, flags=re.IGNORECASE):
         # Ticker corto o palabra corriente: solo con contexto financiero.
@@ -318,6 +398,7 @@ def company_is_relevant(
     if tk:
         body = re.sub(rf"^\s*\$?{tk}\s*[:\-–]\s*", "", body, flags=re.IGNORECASE)
         body = re.sub(rf"^\s*{tk}\s+", "", body)
+    body = _strip_place_mentions(body, terms)
     if _count_mentions(terms, body) < MIN_BODY_MENTIONS:
         return False
     # Protagonista, no citada al final: la primera mención distintiva debe
@@ -415,24 +496,29 @@ def effective_materiality(
     score: float | None, *, headline: str | None, summary: str | None = None,
     source: str | None = None,
 ) -> float | None:
-    """Materialidad servida: clickbait/ruido nunca como crítico (cap 2)."""
+    """Materialidad servida: clickbait/ruido cap 2; genérica de mercado, <crítico."""
     if score is None:
         return None
     if is_promotional_noise(headline=headline, text=summary or "", source=source):
         return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
     if nonfinancial_noise_reason(headline=headline, summary=summary):
         return min(float(score), float(PROMOTIONAL_NOISE_MAX_MATERIALITY))
+    if is_generic_market_headline(headline):
+        return min(float(score), GENERIC_MARKET_MAX_MATERIALITY)
     return float(score)
 
 
 def news_display_rank_key(
     materiality: float | None, when, event_id: int = 0,
 ) -> tuple:
-    """Orden «Para ti»/ficha: crítico (>=7) primero, luego día, materialidad
-    y recencia. Antes era fecha pura: lo último, aunque fuera materialidad
-    1-2, encabezaba sobre resultados del mismo día. Sin score (legacy N/D)
-    vale 3: ni encabeza ni se hunde bajo lo conocido como bajo."""
-    score = 3.0 if materiality is None else float(materiality)
-    day = when.date().toordinal() if when is not None else 0
+    """Orden de Noticias/«Para ti»/ficha: temporal estricto (hora, id).
+
+    Auditoría 2026-12-15: no ordenaba por hora —un crítico de ayer
+    encabezaba sobre lo de hoy y dentro del día mandaba el score—.
+    La materialidad se etiqueta en la fila, no reordena el feed: quien
+    abre Noticias espera lo último primero y poder fiarse de la hora.
+    ``materiality`` se conserva en la firma por los llamadores.
+    """
+    del materiality
     stamp = when.timestamp() if when is not None else 0.0
-    return (1 if score >= 7 else 0, day, score, stamp, event_id)
+    return (stamp, event_id)
