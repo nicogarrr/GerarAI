@@ -484,6 +484,9 @@
     "curlTitle": "curl",
     "jsTitle": "JavaScript",
     "pythonTitle": "Python",
+    "cliTitle": "CLI en tu terminal",
+    "cliText": "El CLI oficial usa tu misma clave de API: cartera, watchlist, valoración, tesis, screeners guardados y alertas sin abrir el navegador, con --json para scripts. Hoy se instala desde el repositorio (Node 20 o superior, cero dependencias); la publicación en npm como @gerarai/cli está preparada y pendiente de la cuenta del propietario.",
+    "cliCodeTitle": "Instalar y primeros comandos",
     "blocksTitle": "Bloques en la ficha",
     "blocksText": "En cada bloque de datos de la ficha y la valoración tienes los botones API, Sheets, CSV y Copiar para LLM: el mismo dato que ves, con su fuente y su fecha, listo para pegar donde lo necesites.",
     "note": "Investigación, no asesoramiento financiero. Los datos pueden llevar retraso según la fuente."
