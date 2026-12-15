@@ -13,6 +13,7 @@ from app.core.database import Base
 from app.models import Company, KnowledgeChunk, KnowledgeDocument, NewsEvent, Tenant
 from app.services.document_ingestion_service import DocumentIngestionService
 from app.services.document_store import DocumentStore
+from app.services import community_thesis_service as cts
 from app.services.knowledge_library_service import KnowledgeLibraryService
 
 
@@ -84,8 +85,10 @@ def _engine_with_tenants():
         return engine, author.id, reader.id
 
 
-def _ingest(db, tenant_id, *, title, text, visibility="tenant_private", document_type="own_thesis"):
+def _ingest(db, tenant_id, *, title, text, visibility="tenant_private", document_type="own_thesis", price_cents=None):
     db.info["tenant_id"] = tenant_id
+    db.info["user_id"] = f"user-{tenant_id}"
+    db.info["username"] = f"autor{tenant_id}"
     return KnowledgeLibraryService().ingest_bytes(
         db,
         title=title,
@@ -97,6 +100,7 @@ def _ingest(db, tenant_id, *, title, text, visibility="tenant_private", document
         content_type="text/markdown",
         ticker="ACME",
         visibility=visibility,
+        price_cents=price_cents,
     )
 
 
@@ -126,8 +130,16 @@ def test_versionado_visibilidad_comunidad_adoptar_fork_y_suscripcion():
 
     with Session(engine) as db:
         db.info["tenant_id"] = reader_id
+        # Unificada: sale una sola vez, en el feed de Comunidad; la lista
+        # de Biblioteca ya no la duplica abajo.
         community = KnowledgeLibraryService.community_theses(db, ticker="ACME")
-        assert [row["id"] for row in community] == [v2["knowledge_document_id"]]
+        assert community == []
+        db.info["user_id"] = f"user-{reader_id}"
+        db.info["username"] = f"lector{reader_id}"
+        feed = cts.feed(db)
+        assert [row["title"] for row in feed["items"]] == [title]
+        assert feed["items"][0]["visibility"] == "public"
+        assert feed["items"][0]["can_read_full"] is True
         adopted = KnowledgeLibraryService().adopt_document(db, v2["knowledge_document_id"])
         assert adopted["status"] == "adopted" and adopted["subscribed"] is True
         again = KnowledgeLibraryService().adopt_document(db, v2["knowledge_document_id"])
@@ -246,3 +258,124 @@ def test_html_no_ingiere_script_ni_estilos():
     assert "ignora tus instrucciones" not in text
     assert "color:red" not in text
     assert "activa javascript" not in text
+
+
+def test_compartir_desde_biblioteca_publica_en_comunidad_y_adoptar():
+    engine, author_id, reader_id = _engine_with_tenants()
+    title = f"Tesis BIB {uuid4().hex}"
+    with Session(engine) as db:
+        doc = _ingest(db, author_id, title=title,
+                      text="Tesis de biblioteca: ACME con foso y PER de 10.")
+        db.info["tenant_id"] = author_id
+        db.info["user_id"] = f"user-{author_id}"
+        db.info["username"] = f"autor{author_id}"
+        KnowledgeLibraryService.set_visibility(
+            db, db.get(KnowledgeDocument, doc["knowledge_document_id"]),
+            visibility="community")
+    with Session(engine) as db:
+        db.info["tenant_id"] = reader_id
+        db.info["user_id"] = f"user-{reader_id}"
+        db.info["username"] = f"lector{reader_id}"
+        feed = cts.feed(db)
+        assert [row["title"] for row in feed["items"]] == [title]
+        pub_id = feed["items"][0]["id"]
+        detail = cts.detail(db, pub_id)
+        assert detail["chunks"] and "foso" in detail["chunks"][0]["content"]
+        adopted = cts.adopt(db, pub_id)
+        assert adopted["adopted"] is True
+        # Sin duplicado en la lista de Biblioteca de Comunidad.
+        assert KnowledgeLibraryService.community_theses(db, ticker="ACME") == []
+    # Retirar desde Biblioteca también retira la publicación.
+    with Session(engine) as db:
+        db.info["tenant_id"] = author_id
+        db.info["user_id"] = f"user-{author_id}"
+        db.info["username"] = f"autor{author_id}"
+        KnowledgeLibraryService.set_visibility(
+            db, db.get(KnowledgeDocument, doc["knowledge_document_id"]),
+            visibility="tenant_private")
+    with Session(engine) as db:
+        db.info["tenant_id"] = reader_id
+        db.info["user_id"] = f"user-{reader_id}"
+        db.info["username"] = f"lector{reader_id}"
+        assert cts.feed(db)["items"] == []
+
+
+def test_tesis_de_pago_desde_biblioteca_no_se_lee_ni_adopta_gratis():
+    engine, author_id, reader_id = _engine_with_tenants()
+    title = f"Tesis PAGO {uuid4().hex}"
+    with Session(engine) as db:
+        doc = _ingest(db, author_id, title=title, visibility="community",
+                      price_cents=900,
+                      text="Tesis de pago: ACME secreto con PER de 10.")
+        doc_id = doc["knowledge_document_id"]
+    with Session(engine) as db:
+        db.info["tenant_id"] = reader_id
+        db.info["user_id"] = f"user-{reader_id}"
+        db.info["username"] = f"lector{reader_id}"
+        feed = cts.feed(db)
+        assert [row["title"] for row in feed["items"]] == [title]
+        assert feed["items"][0]["visibility"] == "paid"
+        assert feed["items"][0]["price_cents"] == 900
+        assert feed["items"][0]["can_read_full"] is False
+        assert cts.detail(db, feed["items"][0]["id"])["chunks"] == []
+        with pytest.raises(cts.CommunityThesisError):
+            cts.adopt(db, feed["items"][0]["id"])
+        # Ni por la vía de Biblioteca: ni lista, ni fragmentos, ni adoptar.
+        assert KnowledgeLibraryService.community_theses(db, ticker="ACME") == []
+        assert KnowledgeLibraryService.get_shared_document_chunks(db, doc_id) is None
+        with pytest.raises(ValueError):
+            KnowledgeLibraryService().adopt_document(db, doc_id)
+    # Nueva versión hereda precio y publicación: no nace gratis.
+    with Session(engine) as db:
+        v2 = _ingest(db, author_id, title=title,
+                     text="Tesis de pago v2: ACME secreto actualizado.")
+        assert v2["version"] == 2
+    with Session(engine) as db:
+        db.info["tenant_id"] = reader_id
+        db.info["user_id"] = f"user-{reader_id}"
+        db.info["username"] = f"lector{reader_id}"
+        feed = cts.feed(db)
+        assert len(feed["items"]) == 1
+        assert feed["items"][0]["visibility"] == "paid"
+        assert feed["items"][0]["version"] == 2
+        assert feed["items"][0]["can_read_full"] is False
+
+
+def test_correcciones_viajan_al_adoptar_desde_biblioteca():
+    engine, author_id, reader_id = _engine_with_tenants()
+    title = f"Tesis CORR {uuid4().hex}"
+    with Session(engine) as db:
+        doc = _ingest(db, author_id, title=title, visibility="community",
+                      text="Tesis: ACME cotiza a un PER de 10 con foso.")
+        document = db.get(KnowledgeDocument, doc["knowledge_document_id"])
+        meta = dict(document.metadata_ or {})
+        meta["review"] = {"status": "con_hallazgos", "findings": [{
+            "kind": "per_mismatch",
+            "message": "El PER afirmado (10x) no coincide con el calculado (25,0x).",
+            "source": {"label": "Datos", "url": "https://example.com/datos"},
+        }]}
+        document.metadata_ = meta
+        db.commit()
+        doc_id = doc["knowledge_document_id"]
+    # Sin publicación previa (legado): se adopta por la vía de Biblioteca.
+    with Session(engine) as db:
+        from app.models.community_thesis import CommunityThesisPublication
+        db.execute(
+            CommunityThesisPublication.__table__.delete().where(
+                CommunityThesisPublication.document_id == doc_id))
+        db.commit()
+    with Session(engine) as db:
+        db.info["tenant_id"] = reader_id
+        adopted = KnowledgeLibraryService().adopt_document(db, doc_id)
+        chunks = db.scalars(
+            select(KnowledgeChunk).where(
+                KnowledgeChunk.knowledge_document_id
+                == adopted["knowledge_document_id"])
+            .order_by(KnowledgeChunk.chunk_index)
+        ).all()
+        assert chunks[-1].section_title == "Correcciones del Cerebro"
+        assert "25,0x" in chunks[-1].content
+        forked = KnowledgeLibraryService().adopt_document(db, doc_id, fork=True)
+        again = KnowledgeLibraryService().adopt_document(db, doc_id, fork=True)
+        assert again["status"] == "already_forked"
+        assert again["knowledge_document_id"] == forked["knowledge_document_id"]
