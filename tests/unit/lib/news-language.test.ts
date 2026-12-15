@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headlineLanguage, isTranslatable } from '@/lib/news-language';
+import { hasEnglishMarks, headlineLanguage, isTranslatable } from '@/lib/news-language';
 
 // Etiqueta del idioma de la fuente: el titular
 // extranjero se etiqueta, no se traduce, y nunca se inventa un idioma.
@@ -16,6 +16,17 @@ describe('headlineLanguage', () => {
 
     it('no inventa idioma sin marcas (Title Case sin palabras inglesas)', () => {
         expect(headlineLanguage('Acme Presenta Resultados Trimestrales')).toBeNull();
+    });
+
+    it('etiqueta EN un titular inglés sin marcas clásicas', () => {
+        expect(headlineLanguage('Aston Martin Signs New Title Sponsor')).toBe('en');
+        expect(isTranslatable('Aston Martin Signs New Title Sponsor')).toBe(true);
+    });
+
+    it('una traducción parcial conserva marcas y se descarta', () => {
+        expect(hasEnglishMarks('Alibaba presenta new AI model para empresas')).toBe(true);
+        expect(hasEnglishMarks('Alibaba presenta un nuevo modelo de IA')).toBe(false);
+        expect(hasEnglishMarks('La empresa abre oficina en New York')).toBe(false);
     });
 
     it('isTranslatable sigue marcando el titular extranjero', () => {
