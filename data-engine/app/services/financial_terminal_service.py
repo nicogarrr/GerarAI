@@ -399,6 +399,10 @@ class FinancialTerminalService:
                         "title": document.title if document else None,
                         "url": document.source_url if document else None,
                     },
+                    # Frescura por cifra: fecha de publicacion del filing
+                    # (fact.filed), nunca la de ingesta. null si no se conoce.
+                    "published_at": fact.filed.isoformat() if getattr(fact, "filed", None) else None,
+                    "computed_at": None,
                     "confidence": fact.confidence,
                     "status": "reported" if fact.is_reported else "calculated",  # no-reportado = cifra derivada/calculada (FCF, margenes, acciones
                     # derivadas): la UI la marca "Calculado", nunca como publicada
@@ -440,6 +444,10 @@ class FinancialTerminalService:
                         "type": "calculated_metric",
                         "source_fact_ids": metric.source_fact_ids,
                     },
+                    # Una metrica calculada no se "publica": se fecha su
+                    # calculo y la UI lo etiqueta como tal.
+                    "published_at": None,
+                    "computed_at": metric.created_at.isoformat() if getattr(metric, "created_at", None) else None,
                     "confidence": metric.confidence,
                     "status": metric.status,
                     "formula": metric.formula,
