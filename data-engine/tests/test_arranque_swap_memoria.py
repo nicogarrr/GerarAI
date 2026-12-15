@@ -100,7 +100,13 @@ def test_warmups_no_criticos_escalonados_en_el_lifespan():
 
 
 def test_uvicorn_drena_acotado_antes_del_sigkill():
-    cmd = next(
-        line for line in (ROOT / "Dockerfile.prod").read_text().splitlines() if line.startswith("CMD ")
-    )
-    assert "--timeout-graceful-shutdown 8" in cmd  # < 10 s de gracia de docker stop
+    # El flag vive en el entrypoint de la imagen: en el CMD del Dockerfile
+    # nunca llegaba a produccion porque el swap clona el Cmd del contenedor
+    # viejo sobre la imagen nueva (main-275893d9: imagen con el flag,
+    # contenedor vivo sin el). Ver docker-entrypoint.sh.
+    entrypoint = (ROOT / "docker-entrypoint.sh").read_text()
+    assert "--timeout-graceful-shutdown 8" in entrypoint  # < 10 s de docker stop
+    dockerfile = (ROOT / "Dockerfile.prod").read_text()
+    # Un solo elemento: el clonador del swap solo copia Entrypoint[0]; un
+    # ENTRYPOINT ["sh", script] se truncaria a "sh" en el segundo swap.
+    assert 'ENTRYPOINT ["/app/docker-entrypoint.sh"]' in dockerfile
