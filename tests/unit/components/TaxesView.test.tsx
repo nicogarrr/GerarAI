@@ -232,3 +232,51 @@ describe('TaxesView libro de divisas', () => {
         expect(screen.getAllByText('No calculado').length).toBeGreaterThan(0);
     });
 });
+
+describe('TaxesView coherencia del detalle (auditoría 15-dic)', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    it('el ejercicio se pinta 2026, no 2.026 con separador de miles', () => {
+        view({
+            year: 2026,
+            initialReport: {
+                summary: { fiscal_year: 2026, base_currency: 'EUR', manual_review: false },
+                generated_at: '2026-10-18T10:00:00Z', persisted: true,
+            },
+        });
+        expect(screen.getAllByText('2026').length).toBeGreaterThanOrEqual(2);
+        expect(document.body.textContent).not.toContain('2.026');
+    });
+
+    it('revisión manual del detalle cuenta lo mismo que la tarjeta (7, no «No»)', () => {
+        view({
+            year: 2026,
+            initialReport: {
+                summary: { fiscal_year: 2026, base_currency: 'EUR', manual_review: false },
+                filing: {
+                    double_taxation: {
+                        manual_review: Array.from({ length: 7 }, (_, i) => ({ ticker: `T${i}` })),
+                    },
+                },
+                generated_at: '2026-10-18T10:00:00Z', persisted: true,
+            },
+        });
+        // Tarjeta de preparación y detalle: mismo texto y mismo conteo.
+        expect(screen.getAllByText(/Requiere revisión \(7 puntos\)/).length).toBeGreaterThanOrEqual(2);
+    });
+
+    it('informe guardado sin fecha válida no pinta «Generado: N/D» y el N/D lleva motivo', () => {
+        view({
+            year: 2026,
+            initialReport: {
+                summary: {
+                    fiscal_year: 2026, base_currency: 'EUR', manual_review: false,
+                    total_realized_gain_base: null, generated_at: null,
+                },
+                generated_at: null, persisted: true,
+            },
+        });
+        expect(document.body.textContent).not.toContain('Generado: N/D');
+        expect(screen.getByRole('button', { name: /Más información: Plusvalías/ })).toBeInTheDocument();
+    });
+});
