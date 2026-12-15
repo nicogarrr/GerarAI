@@ -116,6 +116,26 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByTestId('analyst-report').querySelector('header')?.textContent).not.toMatch(/valor justo [−-]\d.*vs precio/);
   });
 
+  it.each([true, false])('FICHA-05: una valoración publicable (stale=%s) conserva cifra, fecha y rango', (stale) => {
+    view('es', {
+      fair: { ...data.fair!, value: 120, currency: 'USD', publishable: true, stale,
+        label: stale ? 'Valoración antigua' : 'Valoración', as_of: '2026-10-01' },
+      report: { ...data.report!, market: { ...data.report!.market, price: 100, currency: 'USD' } },
+      engineRange: { low: 100, high: 140, currency: 'USD' },
+    });
+    const fair = screen.getByTestId('informe-fair');
+    expect(fair).toHaveTextContent('120,00');
+    expect(fair.parentElement).toHaveTextContent('1 oct 2026');
+    expect(screen.getByTestId('informe-range')).toHaveTextContent(/100,00.*140,00/);
+    const header = screen.getByTestId('analyst-report').querySelector('header');
+    if (stale) {
+      expect(fair.parentElement).toHaveTextContent('antigua');
+      expect(header).not.toHaveTextContent(/vs precio/);
+    } else {
+      expect(header).toHaveTextContent(/\+20,0\s?% vs precio/);
+    }
+  });
+
   it('sin valor canónico publicable, el SOTP del informe va plegado como hipótesis (A13 H-6)', () => {
     view('es', { fair: { ...data.fair!, value: null, publishable: false } });
     const details = screen.getByTestId('sotp-hypothesis');
