@@ -305,8 +305,9 @@ export function TickerSearchInput({ value: controlledValue, defaultValue = '', n
                     update(event.target.value);
                 }}
                 onKeyDown={(event) => {
+                    // La composición (IME) decide sus flechas, Intro y Escape.
+                    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
                     if (submitRef && event.key === 'Enter') {
-                        if (event.nativeEvent.isComposing) return;
                         event.preventDefault();
                         submitChoice();
                         return;
