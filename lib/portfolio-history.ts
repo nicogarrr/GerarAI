@@ -83,11 +83,18 @@ export function verifiedPortfolioHistory(rows: readonly PortfolioSnapshotPoint[]
         valid = closed.rows;
         rebuildReset = closed.rebuildReset;
     }
+    // TWR del tramo VISIBLE, no el acumulado desde el origen de la serie:
+    // tras un hueco o un corte por incoherencia el tramo empieza a mitad de
+    // serie y el cumulative_twr de la última foto incluye retornos de antes
+    // de start_date (la gráfica fechaba un tramo y la cifra contaba otro).
+    // Se compone de los mismos daily_returns que se publican, así TWR,
+    // retornos y fechas cuentan siempre el mismo tramo.
+    const dailyReturns = valid.flatMap((r) => r.daily_return === null ? [] : [r.daily_return]);
     return {
         dates: valid.map((r) => r.snapshot_date), nav: valid.map((r) => r.total_value_base),
         // Solo retornos reales: la foto base (null) no aporta ninguno.
-        daily_returns: valid.flatMap((r) => r.daily_return === null ? [] : [r.daily_return]),
-        twr: valid.at(-1)?.cumulative_twr as number,
+        daily_returns: dailyReturns,
+        twr: dailyReturns.reduce((wealth, r) => wealth * (1 + r), 1) - 1,
         start_date: valid[0].snapshot_date, end_date: valid.at(-1)?.snapshot_date as string,
         // null = la serie no empieza en un corte de reconstrucción.
         rebuild_reset_date: rebuildReset,
