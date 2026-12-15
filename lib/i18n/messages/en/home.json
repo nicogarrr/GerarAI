@@ -10,7 +10,8 @@
     "empty": "No index data at the moment.",
     "changeMissing": "Change N/A",
     "source": "Source: Yahoo Finance",
-    "sourceCut": "Source: Yahoo Finance · as of {time} (Madrid)",
+    "sourceCut": "Source: Yahoo Finance · as of {date} {time} (Madrid)",
+    "dateUnavailable": "Date not available",
     "note": "Yahoo Finance, the same snapshot as Markets and Explore: live price against the previous session close. Each index shows its session date and cut-off time (Madrid); a difference of a few minutes versus another screen is cache timing, not a different metric.",
     "snapshot": "Yahoo Finance · snapshot at {time} (Madrid), the same as in Markets"
   },
