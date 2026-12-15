@@ -220,7 +220,7 @@ export default async function PublicLanding() {
                         </LandingGlassButton>
                         <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.product.access.methodology')}</Link>
                     </div>
-                    <p className="mx-auto mt-5 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.product.access.note')}</p>
+                    {/* La nota de alta manual ya va junto al CTA del hero: repetirla aquí era el mismo aviso dos veces. */}
                 </div>
             </section>
         </main>
