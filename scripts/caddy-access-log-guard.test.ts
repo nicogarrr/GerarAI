@@ -44,3 +44,12 @@ test('el tamaño del log queda acotado por la rotación de Docker (json-file 10m
     assert.ok(block.includes('logging: *default-logging'), 'caddy sin el ancla de rotación de logs');
     assert.match(compose, /x-default-logging: &default-logging\n  driver: json-file\n  options:\n    max-size: "10m"\n    max-file: "3"/);
 });
+
+test('public bearer-link paths never enter Caddy access logs', () => {
+    const matcher = caddy.match(/^\s*@privateLink path (.+)$/m);
+    assert.ok(matcher);
+    for (const path of ['/t/*', '/l/*', '/api/calendar-feed/*', '/api/thesis/share/*', '/api/community/lists/by-token/*']) {
+        assert.ok(matcher[1].split(/\s+/).includes(path), path);
+    }
+    assert.match(caddy, /^\s*log_skip @privateLink\s*$/m);
+});

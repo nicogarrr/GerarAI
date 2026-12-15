@@ -132,3 +132,12 @@ describe('error de frontera: ni mensaje ni causa ni log llevan el secreto', () =
         );
     });
 });
+
+it('public links hide bearer path segments in text and absolute URLs', () => {
+    const marker = 'fixture-path-secret-1234';
+    for (const path of ['/t/', '/l/', '/api/calendar-feed/', '/api/thesis/share/', '/api/community/lists/by-token/']) {
+        const raw = `https://example.test${path}${marker}?tab=1`;
+        assert.equal(redactUrl(raw), `https://example.test${path}REDACTED?tab=1`);
+        assert.equal(redactSecretsInText(`GET ${raw}`), `GET https://example.test${path}REDACTED?tab=1`);
+    }
+});

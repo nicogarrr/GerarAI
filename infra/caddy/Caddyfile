@@ -20,6 +20,9 @@
 	# Proxy-Authorization y Set-Cookie salen REDACTED por defecto desde
 	# Caddy 2.5 y aqui se borran del todo; en la query se eliminan los
 	# parametros que suelen llevar credenciales antes de escribir.
+	# El path de estos enlaces contiene la credencial, no solo la query.
+	@privateLink path /t/* /l/* /api/calendar-feed/* /api/thesis/share/* /api/community/lists/by-token/*
+	log_skip @privateLink
 	log {
 		format filter {
 			wrap json
