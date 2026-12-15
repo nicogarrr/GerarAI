@@ -19,6 +19,9 @@ vi.mock('@/lib/i18n/server', () => ({
         formatUserDate: (d: string) => d,
         formatMoney: (n: number | null) => String(n),
         formatPercent: (n: number | null) => String(n),
+        // La página la usa desde #9204; sin ella el render válido rompía antes
+        // de llegar a las aserciones (rojo preexistente del mock, no de la app).
+        marginOfSafety: (m: number | null, b: number | null) => `mos(${m},${b})`,
         na: 'N/D',
     }),
     getLocale: async () => 'es',
