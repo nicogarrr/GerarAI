@@ -2,6 +2,11 @@
   "audit": {
     "title": "Estrategia",
     "intro": "Estrategias puestas a prueba con pre-registro; cuando la auditoría exista, cada veredicto irá con sus comprobaciones y sus fallos a la vista. No es consejo de inversión.",
+    "rampTitle": "Cómo leer esta página, paso a paso",
+    "rampStep1": "1. Pulsa «Ejecutar auditoría ahora»: se prueban las estrategias con datos reales ya guardados, sin tocar tu dinero.",
+    "rampStep2": "2. Mira el veredicto de cada estrategia: dice si pasó las comprobaciones o dónde falló, en lenguaje llano.",
+    "rampStep3": "3. Compara rentabilidad y riesgo entre estrategias. Que una pase no significa que debas invertir en ella.",
+    "detailTitle": "Detalle completo por estrategia (para quien quiera profundizar)",
     "empty": "Todavía no hay ningún veredicto de auditoría para mostrar.",
     "loadError": "No se pudieron leer los veredictos de las estrategias.",
     "loadErrorHint": "Tus objetivos y el resto de la página siguen disponibles. Reintenta la lectura cuando quieras.",
