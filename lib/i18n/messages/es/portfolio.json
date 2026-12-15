@@ -56,7 +56,8 @@
     "colAverage": "Promedio",
     "colCurrent": "Actual",
     "colValue": "Valor",
-    "colWeight": "Peso",
+    "colWeight": "Peso (posiciones)",
+    "weightNet": "{pct} del neto",
     "colGain": "G/P",
     "estimatedGainNote": "G/P estimada al último precio de venta ({date}); no es una cotización actual.",
     "colSymbol": "Símbolo",
@@ -970,7 +971,7 @@
   },
   "allocationTooltip": {
     "value": "Valor",
-    "weight": "Peso",
+    "weight": "Peso entre posiciones",
     "pnl": "G/P"
   },
   "moves": {
