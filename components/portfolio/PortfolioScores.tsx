@@ -49,11 +49,14 @@ export default function PortfolioScores({ scores, loadError }: PortfolioScoresPr
     const historyKnown = snapshots !== null && observations !== null;
     const historyShort = historyKnown
         && (snapshots < MIN_SESSIONS_FOR_RISK_STATS || observations < MIN_SESSIONS_FOR_RISK_STATS);
+    // Con un solo conteo (datos parciales) la etiqueta usa ese conteo, no 0.
+    const knownCounts = [snapshots, observations].filter((n): n is number => n !== null);
+    const provisionalSessions = knownCounts.length > 0 ? Math.min(...knownCounts) : 0;
 
     const provisionalLine = scores.provisionalFactors ? (
         <p className="mt-3 text-sm text-gray-400" data-testid="portfolio-scores-provisional">
             {ti('portfolio.scoresExtra.provisional', {
-                sessions: Math.min(snapshots ?? 0, observations ?? 0),
+                sessions: provisionalSessions,
                 min: MIN_SESSIONS_FOR_RISK_STATS,
             })}
         </p>
