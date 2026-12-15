@@ -737,3 +737,21 @@ def test_el_autor_no_puede_darse_like_a_su_propia_tesis(db):
     assert exc.value.status == 422
     as_user(db, 2, "reader", "marco")
     assert service.toggle_like(db, pub_id) == {"liked": True, "like_count": 1}
+
+
+def test_repeated_adopt_keeps_existing_copy_without_rebuilding(db, monkeypatch):
+    as_user(db, 2, "reader", "marco")
+    pub_id = db.info["public_id"]
+    first = service.adopt(db, pub_id)
+    assert first["adopted"]
+
+    def unexpected_copy(*_args):
+        pytest.fail("An unchanged adoption should not rebuild the reader's copy")
+
+    monkeypatch.setattr(service, "_copy_into_my_library", unexpected_copy)
+    assert service.adopt(db, pub_id)["adopted"]
+
+
+def test_unadopt_unknown_publication_remains_noop(db):
+    as_user(db, 2, "reader", "marco")
+    assert service.unadopt(db, 999999) == {"adopted": False}
