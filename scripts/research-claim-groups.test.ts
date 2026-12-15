@@ -27,3 +27,20 @@ test('missing forecast or actual value cannot render a successful review status'
   assert.match(list, /research\.expect\.list\.naHelp/);
   assert.match(JSON.parse(readFileSync('lib/i18n/messages/es/research.json', 'utf8')).expect.list.naHelp, /N\/D significa que falta el dato esperado o real/);
 });
+
+test('repeated claim text dedupes within a version, never across versions', async () => {
+  const { dedupeClaims } = await import('../lib/research/claim-groups.ts');
+  const claims = [
+    { id: 1, thesis_version_id: 40, claim_text: 'El margen crece.', evidence: [] },
+    { id: 2, thesis_version_id: 40, claim_text: 'el margen crece', evidence: [{}, {}] },
+    { id: 3, thesis_version_id: 40, claim_text: 'EL MARGEN CRECE', evidence: [{}] },
+    { id: 4, thesis_version_id: 3, claim_text: 'El margen crece.', evidence: [] },
+    { id: 5, thesis_version_id: 40, claim_text: 'Cotiza en NASDAW', evidence: [] },
+    { id: 6, thesis_version_id: 40, claim_text: 'Cotiza en NASDAQ', evidence: [] },
+  ];
+  const out = dedupeClaims(claims);
+  assert.deepEqual(out.map((c) => c.id), [2, 4, 5]);
+  const groups = groupClaimsByVersion(claims, [{ id: 40, version: 40 }, { id: 3, version: 3 }]);
+  assert.equal(groups[0].claims.length, 2);
+  assert.equal(groups[1].claims.length, 1);
+});
