@@ -8,6 +8,7 @@ el formato real de la SEC.
 from __future__ import annotations
 
 import json
+from datetime import UTC
 from decimal import Decimal
 from pathlib import Path
 
@@ -247,7 +248,7 @@ def _capex_response(db, company):
     ],
 )
 def test_capex_zero_requires_traceable_filing_and_remains_zero(db, case, expected):
-    from datetime import date, datetime, timedelta, timezone
+    from datetime import date, datetime, timedelta
 
     company = _company(db, "CAPS")
     company.cik = "1234"
@@ -267,7 +268,7 @@ def test_capex_zero_requires_traceable_filing_and_remains_zero(db, case, expecte
             "alternate_wrapper_cik": _CAPEX_GENERIC.replace("ticker=CAPS", "CIK=9876"),
             "missing_wrapper_query": _CAPEX_GENERIC.split("?")[0],
         }.get(case, _CAPEX_GENERIC),
-        published=datetime(2025, 2, 11 if case == "wrong_doc_date" else 10, tzinfo=timezone.utc),
+        published=datetime(2025, 2, 11 if case == "wrong_doc_date" else 10, tzinfo=UTC),
     )
     date_override = {"missing_date": None, "before_period": end - timedelta(days=1), "future": date.today() + timedelta(days=1)}
     source = {"vendor": "FMP", "merged_esef": "ESEF"}.get(case, "SEC")
