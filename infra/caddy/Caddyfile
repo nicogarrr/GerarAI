@@ -7,12 +7,12 @@
 
 # Oracle frontend. Keep the backend block and Vercel deployment unchanged.
 # FRONTEND_DOMAIN (desde .env.production) admite lista separada por comas
-# para servir dominio propio + legacy a la vez durante la migracion, p. ej.
-# FRONTEND_DOMAIN=gerarai.es, www.gerarai.es, gerarai.duckdns.org
-# Sin la variable, comportamiento identico al historico (solo DuckDNS).
+# para servir dominio propio + alias declarados, p. ej.
+# FRONTEND_DOMAIN=gerarai.es, www.gerarai.es
+# Sin la variable, solo el canonico gerarai.es.
 # Runbook completo y bloque de redireccion 301 ruta a ruta (a activar tras
 # la ventana de convivencia): docs/DOMAIN_MIGRATION.md
-{$FRONTEND_DOMAIN:gerarai.duckdns.org} {
+{$FRONTEND_DOMAIN:gerarai.es} {
 	encode zstd gzip
 	# Access logs JSON a stdout para medir latencia por request (cola de red
 	# de /watchlist, 5-nov-2026); los rota Docker (json-file 10m x 3 del
