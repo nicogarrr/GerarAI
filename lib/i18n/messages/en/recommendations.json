@@ -26,6 +26,8 @@
     "disclaimer": "Not financial advice — This is research, not financial advice.",
     "empty": "You are not following any company yet.",
     "emptyHint": "Add positions to your portfolio or companies to your watchlist and you will see here what to study first.",
+    "funnelZero": "Why 0 to study: {evaluated} evaluated → {publishable} with a publishable value → {fresh} current → {plausible} plausible → {upside} with upside ≥15% → {score} scoring ≥65 → {confidence} with confidence ≥50%.",
+    "loading": "Reading your portfolio and watchlist and scoring each company; cold it can take up to {seconds}s. Past that deadline you will see the notice with a retry, not an endless skeleton.",
     "missingTickers": "No recommendation for {tickers}: the engine does not know those tickers.",
     "propicksNote": "This ranking covers only your portfolio and watchlist. For new ideas across the whole market, the AI funnel selection is in",
     "sourcePortfolio": "the portfolio",
@@ -36,6 +38,8 @@
     "summaryWatch": "to watch",
     "title": "Recommendations",
     "unavailable": "The recommendations engine is not responding right now. Try again in a few seconds.",
+    "unavailableHint": "The batch did not answer within its deadline. Retry: this is a read-only query and no partial ranking was stored.",
+    "universeCounts": "Universe: {portfolio} in portfolio · {watchlist} in watchlist · {universe} unique · {requested} queried · {returned} with a recommendation · {missing} with no company in the engine.",
     "universeIncomplete": "The list may be incomplete: could not read",
     "universeTruncated": "Showing {shown} of {total} companies: the batch query accepts up to 60."
   },
@@ -50,11 +54,12 @@
     "inWatchlist": "In watchlist",
     "mainGap": "Main gap",
     "noScore": "No score",
+    "scoreLabel": "Score {score}/{max}",
+    "valuationNotPublishable": "not publishable",
+    "valuationStale": "stale",
     "viewCompany": "View company",
     "viewThesis": "View thesis",
-    "vsFairValue": "upside vs fair value",
-    "scoreLabel": "Score {score}/{max}",
-    "valuationNotPublishable": "not publishable"
+    "vsFairValue": "upside vs fair value"
   },
   "scoreBlocks": {
     "analistas": "Analysts",

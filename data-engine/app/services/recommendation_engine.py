@@ -52,10 +52,20 @@ Fuentes reutilizadas (todas leídas, ninguna reescrita):
 
 Regla de puntuación (máx. 100, documentada en ``docs/recomendaciones-motor.md``)
 -------------------------------------------------------------------------------
-* valoración (upside frente al valor justo): 0–35; un valor justo fuera
-  de la banda de plausibilidad del motor (0,2x–5x el precio, la misma de
-  los niveles #8180) puntúa 0: un DCF a 26x el precio no es potencial,
-  es una cifra que el propio motor marca como no plausible
+* valoración (upside frente al valor justo): 0–35 con curva continua y
+  rendimientos decrecientes (ver ``_VALUATION_ANCHORS``): el máximo exige
+  ~+100 % y un potencial extremo (>+100 %) puntúa algo menos, porque a
+  esa distancia lo probable es error del modelo, no ganga. Antes todo
+  upside >= 30 % saturaba en 35/35 y el top era indistinguible.
+  PUERTA ÚNICA antes de puntuar (la misma que oculta el margen en la
+  ficha, ``safetyMargin``): solo un valor justo ``publishable is True``,
+  vigente (no ``stale``), plausible (banda 0,2x–5x) y en divisa
+  comparable genera potencial y puntos. Sin clave ``publishable``, con
+  ``None`` o con cualquier valor que no sea el booleano ``True`` no es
+  publicable (fail-closed: una lectura cacheada/antigua sin el campo
+  daba 35/35 y +166 % junto a «no publicable» en otra superficie).
+  Sin puerta no hay margen, ni potencial, ni 35/35: la cifra orientativa
+  se cita etiquetada y nada derivado de ella se publica.
 * tesis publicada vigente: 0–10
 * consenso de analistas: 0–10 (un objetivo por debajo del precio o una
   recomendación de venta/reducción no puntúan)
@@ -133,7 +143,7 @@ BLOCK_LABELS_ES = {
 
 #: Versión de pesos/reglas del motor. La foto diaria la congela: si cambian
 #: los pesos, se sube la versión y la validación histórica no mezcla épocas.
-ENGINE_VERSION = "rec-v1"
+ENGINE_VERSION = "rec-v2"
 
 VERDICTS = ("estudiar", "vigilar", "no_prioritaria", "sin_base")
 
@@ -279,6 +289,22 @@ class RecommendationInputs:
         )
 
     @property
+    def fair_value_publishable(self) -> bool:
+        """Regla única: solo ``publishable is True`` explícito es publicable.
+
+        Ausente/None/otro tipo = no publicable (fail-closed), igual que la
+        vista de ranking y que el margen de la ficha. Antes la ausencia de
+        la clave se leía como publicable y una lectura antigua/cacheada
+        puntuaba 35/35 con potencial derivado de una cifra orientativa.
+        """
+        return self.fair_value is not None and self.fair_value.get("publishable") is True
+
+    @property
+    def fair_value_decision_grade(self) -> bool:
+        """Valor que puede generar potencial/puntos: publicable y vigente."""
+        return self.fair_value_publishable and not bool((self.fair_value or {}).get("stale"))
+
+    @property
     def upside_pct(self) -> float | None:
         """Potencial (valor justo − precio) / precio, o None si no evaluable.
 
@@ -291,11 +317,12 @@ class RecommendationInputs:
         price = self.comparable_price
         if self.fair_value is None or price is None or price <= 0:
             return None
-        # No publicable = sin potencial ni puntos de valoración: un
-        # 35/35 junto a «valor justo no publicable» se leía como decisión
-        # (auditoría 15-dic-2026). La cifra orientativa se declara en
-        # risks; el porcentaje derivado no se publica.
-        if self.fair_value.get("publishable") is False:
+        # Puerta única antes de derivar nada: no publicable (incluida la
+        # clave ausente) o desactualizado = sin potencial ni puntos de
+        # valoración, la misma puerta que oculta el margen en la ficha.
+        # La cifra orientativa/antigua se declara en risks etiquetada; el
+        # porcentaje derivado no se publica.
+        if not self.fair_value_decision_grade:
             return None
         value = self.fair_value.get("value")
         if value is None or not fair_value_plausible(value, price):
@@ -381,22 +408,47 @@ class Recommendation:
 # ------------------------------------------------------------- puntuación
 
 
+#: Curva de valoración (upside -> puntos), interpolación lineal entre
+#: anclas. Continua y con rendimientos decrecientes: nada de saltos de
+#: 8 a 18 al cruzar el 5 % ni de saturar en 35/35 desde el 30 %. El
+#: máximo (35) exige ~+100 %; por encima la curva baja despacio (un
+#: +166 % da 32, un +400 % da 25): un potencial extremo dentro de la
+#: banda 0,2x-5x sigue siendo señal, pero también es donde más probable
+#: es que el modelo se equivoque, así que no manda sobre un +50 % sólido.
+_VALUATION_ANCHORS = (
+    (-0.80, 0.0), (-0.30, 0.0), (-0.15, 2.0), (-0.05, 6.0), (0.0, 9.0),
+    (0.05, 13.0), (0.15, 20.0), (0.30, 26.0), (0.50, 30.0), (0.75, 33.0),
+    (1.00, 35.0), (1.66, 32.0), (2.50, 29.0), (4.00, 25.0),
+)
+
+#: Objetivo de analistas (upside del objetivo -> puntos 0-10), misma idea:
+#: antes >= 15 % saturaba en 10/10.
+_ANALYST_ANCHORS = ((0.0, 2.0), (0.05, 5.0), (0.15, 8.0), (0.30, 10.0))
+
+#: Screener/catalizadores por nº de coincidencias: antes 2 ya saturaban
+#: en 10/10; ahora el máximo exige 4.
+_COUNT_POINTS = (0, 4, 7, 9, 10)
+
+
+def _interp_points(value: float, anchors: tuple[tuple[float, float], ...]) -> int:
+    if value <= anchors[0][0]:
+        return int(anchors[0][1] + 0.5)
+    for (x0, y0), (x1, y1) in zip(anchors, anchors[1:]):
+        if value <= x1:
+            return int(y0 + (y1 - y0) * (value - x0) / (x1 - x0) + 0.5)
+    return int(anchors[-1][1] + 0.5)
+
+
 def _valuation_points(upside: float | None, plausible: bool | None = True) -> int:
     if upside is None or plausible is False:
-        # Fuera de banda 0,2x-5x no hay puntos de valoracion: el upside de
-        # una cifra no plausible (A21: PRM 26,8x) no es una senal.
+        # Sin puerta de publicación/vigencia (upside None) o fuera de
+        # banda 0,2x-5x no hay puntos de valoración.
         return 0
-    if upside >= 0.30:
-        return 35
-    if upside >= 0.15:
-        return 28
-    if upside >= 0.05:
-        return 18
-    if upside >= -0.05:
-        return 8
-    if upside >= -0.15:
-        return 3
-    return 0
+    return _interp_points(upside, _VALUATION_ANCHORS)
+
+
+def _count_points(n: int) -> int:
+    return _COUNT_POINTS[min(max(n, 0), len(_COUNT_POINTS) - 1)]
 
 
 #: Recomendaciones de analistas que no son una señal positiva (es/en).
@@ -430,13 +482,13 @@ def _score_components(inp: RecommendationInputs) -> dict[str, int]:
         if analyst_upside < 0:  # objetivo por debajo del precio: no es una señal positiva
             comps["analistas"] = 0
         else:
-            comps["analistas"] = 10 if analyst_upside >= 0.15 else 6 if analyst_upside >= 0.05 else 2
+            comps["analistas"] = _interp_points(analyst_upside, _ANALYST_ANCHORS)
     elif inp.analyst_recommendation:
         comps["analistas"] = 0 if _is_negative_recommendation(inp.analyst_recommendation) else 5
     else:
         comps["analistas"] = 0
-    comps["screener"] = min(10, 5 * len(inp.screener_matches))
-    comps["catalizadores"] = min(10, 5 * len(inp.catalysts))
+    comps["screener"] = _count_points(len(inp.screener_matches))
+    comps["catalizadores"] = _count_points(len(inp.catalysts))
     directions = [str(n.get("impact_direction", "")).lower() for n in inp.news]
     if any(d in POSITIVE_IMPACTS for d in directions):
         comps["noticias"] = 5
@@ -546,7 +598,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             "source": fair.get("source"),
             "rule": fair.get("rule"),
             "stale": bool(fair.get("stale")),
-            "publishable": bool(fair.get("publishable", True)),
+            "publishable": inp.fair_value_publishable,
             "as_of": fair.get("as_of"),
             "thesis_version": fair.get("thesis_version"),
             "reason": fair.get("reason"),
@@ -591,7 +643,7 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 f"{inp.price_currency or 'no declared currency'}): upside is not "
                 "evaluable without a dated FX rate and no percentage is published."
             )
-        if not fair_value["publishable"]:
+        if not inp.fair_value_publishable:
             risks.append(
                 "El valor justo no es publicable (orientativo): no debe leerse como precio objetivo."
                 if not english
@@ -904,10 +956,14 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
     # Un valor justo desactualizado, no publicable o fuera de la banda de
     # plausibilidad nunca permite «estudiar»: el tope es «vigilar», con aviso.
     fair_value_capped = bool(
-        fair_value["stale"] or not fair_value["publishable"] or fair_value.get("plausible") is False
+        fair_value["stale"] or not inp.fair_value_publishable or fair_value.get("plausible") is False
     )
     capped_from_study = False
-    if score >= 65 and confidence >= 0.5 and (upside is not None and upside >= 0.15):
+    # Detrás de la puerta el upside es None por diseño: el aviso de tope
+    # debe salir igual si puntuación/confianza habrían dado «estudiar».
+    if score >= 65 and confidence >= 0.5 and (
+        (upside is not None and upside >= 0.15) or fair_value_capped
+    ):
         if fair_value_capped:
             verdict = "vigilar"
             capped_from_study = True

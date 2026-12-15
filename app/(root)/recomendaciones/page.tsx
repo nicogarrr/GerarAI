@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { InfoTip } from '@/components/ui/info-tip';
+import { DegradedState, TimedFallback } from '@/components/ui/degraded-state';
 
 import { RecommendationsHistoryPanel } from '@/components/research/RecommendationsHistoryPanel';
 import { RecommendationsRanking, type RecommendationOrigin } from '@/components/research/RecommendationsRanking';
@@ -9,7 +10,12 @@ import { getRecommendations, getRecommendationsHistory } from '@/lib/actions/rec
 import { getTickerContext } from '@/lib/actions/ticker-context.actions';
 import { getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
-import { rankingItem } from '@/lib/research/recommendations';
+import {
+  RECOMMENDATIONS_PAGE_TIMEOUT_MS,
+  RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS,
+  rankingItem,
+  recommendationFunnel,
+} from '@/lib/research/recommendations';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -18,19 +24,72 @@ export async function generateMetadata(): Promise<Metadata> {
   return i18nPageMetadata('recommendations.page.title', 'recommendations.page.description');
 }
 
+type Translator = Awaited<ReturnType<typeof getT>>;
+
 /**
  * Ranking de recomendaciones del cerebro (UX-4 + hueco P0 nº 4 de la
  * auditoría 3): qué estudiar hoy, con veredicto + puntuación + confianza
  * como cobertura de datos + hueco principal por ticker, sobre la cartera y
  * la watchlist del usuario, vía la API por lotes que ya existía.
  *
- * Antes esta ruta solo redirigía a Research (#7300): el motor
- * existía pero no tenía pantalla y `getRecommendation` no tenía llamadores.
- * Solo lectura: no persiste nada ni ejecuta órdenes. Sin verificación local:
- * lo verifica la CI.
+ * Primera carga (auditoría 4f): el shell (título, explicación e histórico)
+ * pinta de inmediato y el ranking llega por streaming en su propio
+ * Suspense. Antes la página entera esperaba al universo + el lote tras el
+ * esqueleto de ruta, cuyo plazo (30 s, solo el lote) vencía antes que la
+ * lectura completa (universo en frío hasta ~17 s + lote 30 s): error
+ * declarado mientras seguía trabajando, o esqueleto percibido como eterno.
+ * Ahora el esqueleto del ranking tiene el plazo completo de la página
+ * (RECOMMENDATIONS_PAGE_TIMEOUT_MS) y al vencer ofrece reintento.
+ * Solo lectura: no persiste nada ni ejecuta órdenes.
  */
 export default async function RecomendacionesPage() {
   const t = await getT();
+  return (
+    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
+      <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('recommendations.page.title')}<InfoTip label={t('recommendations.page.title')}>
+        <p>{t('recommendations.page.description')}</p>
+        <p>{t('recommendations.page.propicksNote')}{' '}<Link href="/propicks" className="font-medium text-sky-300 hover:underline">{t('nav.items.propicks')}</Link></p>
+        <p>{t('recommendations.page.disclaimer')}</p>
+      </InfoTip></h1>
+      <Suspense fallback={<RankingSkeleton t={t} />}>
+        <RankingStream t={t} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <HistoryPanelStream />
+      </Suspense>
+    </main>
+  );
+}
+
+function RankingSkeleton({ t }: { t: Translator }) {
+  return (
+    <TimedFallback
+      description={t('ui.system.timedOutBody', { seconds: RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS })}
+      retryLabel={t('common.actions.retry')}
+      timeoutMs={RECOMMENDATIONS_PAGE_TIMEOUT_MS}
+      skeleton={
+        <div aria-busy="true" data-testid="recommendations-loading">
+          <p className="mt-2 text-sm text-gray-400">
+            {t('recommendations.page.loading', { seconds: RECOMMENDATIONS_PAGE_TIMEOUT_SECONDS })}
+          </p>
+          <div className="mt-4 space-y-3">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-lg border border-gray-800 bg-gray-900/60 p-4">
+                <div className="h-5 w-24 animate-pulse rounded bg-gray-800" />
+                <div className="mt-2 h-4 w-full animate-pulse rounded bg-gray-800" />
+                <div className="mt-2 h-4 w-3/4 animate-pulse rounded bg-gray-800" />
+                <div className="mt-3 h-2 w-full animate-pulse rounded-full bg-gray-800" />
+              </div>
+            ))}
+          </div>
+        </div>
+      }
+      title={t('ui.system.timedOutTitle')}
+    />
+  );
+}
+
+async function RankingStream({ t }: { t: Translator }) {
   const ctx = await getTickerContext();
   // La API por lotes admite 60 tickers como máximo: si el universo es mayor
   // se recorta aquí y se dice en pantalla. Es un aviso distinto del de
@@ -39,12 +98,9 @@ export default async function RecomendacionesPage() {
   const universe = [...new Set([...ctx.portfolioTickers, ...ctx.watchlistTickers])];
   const tickers = universe.slice(0, 60);
   const truncatedOut = universe.length - tickers.length;
-  // La validación histórica no bloquea el ranking: antes Promise.all
-  // retenía toda la página (esqueleto) hasta que el histórico en frío
-  // respondía, y solo al recargar —ya caliente— aparecía el ranking.
-  // Ahora el histórico llega por streaming en su propio Suspense.
   const batch = await getRecommendations(tickers);
   const items = Object.values(batch.items);
+  const rankedItems = items.map(rankingItem);
   const origins: Record<string, RecommendationOrigin> = {};
   for (const ticker of tickers) {
     const inPortfolio = ctx.portfolioTickers.includes(ticker);
@@ -61,14 +117,20 @@ export default async function RecomendacionesPage() {
     ...(ctx.availability.portfolio ? [] : [t('recommendations.page.sourcePortfolio')]),
     ...(ctx.availability.watchlist ? [] : [t('recommendations.page.sourceWatchlist')]),
   ];
-  const disclaimer = items.length > 0 ? items[0].disclaimer : t('recommendations.page.disclaimer');
+  // Conteos del universo para explicar cualquier cero (sin empresas, sin
+  // respuesta o sin «estudiar») sin que el usuario tenga que adivinar qué
+  // filtro lo dejó fuera.
+  const universeCounts = t('recommendations.page.universeCounts', {
+    portfolio: ctx.portfolioTickers.length,
+    watchlist: ctx.watchlistTickers.length,
+    universe: universe.length,
+    requested: tickers.length,
+    returned: items.length,
+    missing: batch.missing.length,
+  });
+  const funnel = recommendationFunnel(rankedItems);
   return (
-    <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
-      <h1 className="flex items-center gap-1 text-xl font-semibold text-gray-50">{t('recommendations.page.title')}<InfoTip label={t('recommendations.page.title')}>
-        <p>{t('recommendations.page.description')}</p>
-        <p>{t('recommendations.page.propicksNote')}{' '}<Link href="/propicks" className="font-medium text-sky-300 hover:underline">{t('nav.items.propicks')}</Link></p>
-        <p>{disclaimer}</p>
-      </InfoTip></h1>
+    <>
       {incompleteSources.length > 0 ? (
         <p role="status" className="mt-2 text-sm text-gray-300">
           {t('recommendations.page.universeIncomplete')}: {incompleteSources.join(' / ')}
@@ -80,9 +142,13 @@ export default async function RecomendacionesPage() {
         </p>
       ) : null}
       {batch.unavailable ? (
-        <p role="alert" className="mt-4 text-sm text-red-300" data-testid="recommendations-unavailable">
-          {t('recommendations.page.unavailable')}
-        </p>
+        <div className="mt-4" data-testid="recommendations-unavailable">
+          <DegradedState
+            description={`${t('recommendations.page.unavailableHint')} ${universeCounts}`}
+            retryLabel={t('common.actions.retry')}
+            title={t('recommendations.page.unavailable')}
+          />
+        </div>
       ) : tickers.length === 0 || items.length === 0 ? (
         <div className="mt-4 rounded-lg border border-gray-800 bg-gray-900/60 p-4">
           <p className="text-sm font-medium text-gray-50">{t('recommendations.page.empty')}</p>
@@ -90,6 +156,9 @@ export default async function RecomendacionesPage() {
             {tickers.length === 0
               ? t('recommendations.page.emptyHint')
               : t('recommendations.page.missingTickers', { tickers: (batch.missing.length > 0 ? batch.missing : tickers).join(', ') })}
+          </p>
+          <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-universe-counts">
+            {universeCounts}
           </p>
           <p className="mt-2 text-sm">
             <Link href="/portfolio" className="inline-flex min-h-11 items-center font-medium text-sky-300 hover:underline">
@@ -109,7 +178,20 @@ export default async function RecomendacionesPage() {
             {t('recommendations.page.summaryLow')} · {counts.sin_base}{' '}
             {t('recommendations.page.summaryNoBase')}
           </p>
-          <RecommendationsRanking items={items.map(rankingItem)} origins={origins} />
+          {counts.estudiar === 0 ? (
+            <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-funnel-zero">
+              {t('recommendations.page.funnelZero', {
+                evaluated: funnel.evaluated,
+                publishable: funnel.publishable,
+                fresh: funnel.fresh,
+                plausible: funnel.plausible,
+                upside: funnel.upside,
+                score: funnel.score,
+                confidence: funnel.confidence,
+              })}
+            </p>
+          ) : null}
+          <RecommendationsRanking items={rankedItems} origins={origins} />
           {batch.missing.length > 0 ? (
             <p className="mt-4 text-sm text-gray-400">
               {t('recommendations.page.missingTickers', { tickers: batch.missing.join(', ') })}
@@ -117,10 +199,7 @@ export default async function RecomendacionesPage() {
           ) : null}
         </>
       )}
-      <Suspense fallback={null}>
-        <HistoryPanelStream />
-      </Suspense>
-    </main>
+    </>
   );
 }
 

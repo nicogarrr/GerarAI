@@ -19,7 +19,7 @@ vi.mock('@/lib/i18n/client', async () => {
 
 
 import { RecommendationsRanking } from '@/components/research/RecommendationsRanking';
-import { rankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { rankingItem, recommendationFunnel, type Recommendation } from '@/lib/research/recommendations';
 
 /** Espacios normales, duros y estrechos colapsan: lo que se fija es la cifra. */
 const squash = (s: string) => s.replace(/[\s  ]+/g, ' ');
@@ -64,6 +64,14 @@ async function renderRow() {
   render(<RecommendationsRanking items={[rankingItem(fixture)]} origins={{ ACME: 'portfolio' }} />);
 }
 
+/** Misma fila pero con valor vigente: pasa la puerta y pinta potencial. */
+const freshFixture: Recommendation = {
+  ...fixture,
+  confidence_cap: null,
+  confidence_cap_reason: null,
+  fair_value: { ...fixture.fair_value!, stale: false, plausible: true },
+};
+
 beforeEach(() => {
   h.locale = 'es';
   window.history.replaceState(null, '', '/recomendaciones');
@@ -87,10 +95,10 @@ describe('etiqueta combinada de cobertura (UX-5)', () => {
 
 describe('formato ligado al locale', () => {
   it('el upside se pinta con las reglas del locale, nunca con coma a fuego', async () => {
-    await renderRow();
+    render(<RecommendationsRanking items={[rankingItem(freshFixture)]} origins={{ ACME: 'portfolio' }} />);
     expect(squash(screen.getByTestId('recommendation-ACME').textContent ?? '')).toContain('+12,5 %');
     h.locale = 'en';
-    render(<RecommendationsRanking items={[rankingItem(fixture)]} origins={{ ACME: 'portfolio' }} />);
+    render(<RecommendationsRanking items={[rankingItem(freshFixture)]} origins={{ ACME: 'portfolio' }} />);
     expect(squash(screen.getAllByTestId('recommendation-ACME')[1].textContent ?? '')).toContain('+12.5%');
   });
 });
@@ -138,7 +146,7 @@ describe('ranking paginado en memoria', () => {
     expect(row.missing_data).toEqual([fixture.missing_data[0]]);
     expect(row).not.toHaveProperty('sources');
     expect(row).not.toHaveProperty('risks');
-    expect(row.fair_value).toEqual({ thesis_version: 3, publishable: true });
+    expect(row.fair_value).toEqual({ thesis_version: 3, publishable: true, stale: true, plausible: null });
   });
 });
 
@@ -167,5 +175,32 @@ describe('valor justo no publicable (coherencia 15-dic-2026)', () => {
     expect(text).not.toContain('35/35');
     expect(text).not.toContain('+12,5');
     expect(text).toContain('Puntuación 53/100');
+  });
+});
+
+describe('puerta única: desactualizado tampoco puntúa (coherencia con el margen)', () => {
+  it('stale publicable: sin potencial, sin 35/35 y puntuación sin valoración', async () => {
+    await renderRow();
+    const text = squash(screen.getByTestId('recommendation-ACME').textContent ?? '');
+    expect(text).not.toContain('+12,5');
+    expect(text).not.toContain('35/35');
+    expect(text).toContain('Valoración desactualizada');
+    expect(text).toContain('Puntuación 53/100');
+  });
+
+  it('embudo del cero: conteos secuenciales por filtro', () => {
+    const items = [
+      rankingItem({ ...freshFixture, ticker: 'OKOK', verdict: 'vigilar', score: 70, upside_pct: 0.2, confidence: 0.4 }),
+      rankingItem({ ...fixture, ticker: 'STAL', verdict: 'vigilar', upside_pct: 1.66 }),
+      rankingItem({
+        ...freshFixture, ticker: 'ORIE', verdict: 'vigilar', upside_pct: 1.66,
+        fair_value: { ...freshFixture.fair_value!, publishable: false },
+      }),
+      rankingItem({ ...freshFixture, ticker: 'LOWU', verdict: 'vigilar', score: 90, upside_pct: 0.1, confidence: 0.9 }),
+    ];
+    expect(recommendationFunnel(items)).toEqual({
+      evaluated: 4, publishable: 3, fresh: 2, plausible: 2,
+      upside: 1, score: 1, confidence: 0, study: 0,
+    });
   });
 });
