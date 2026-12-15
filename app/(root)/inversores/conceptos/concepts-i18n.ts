@@ -168,9 +168,27 @@ function localize(concept: InvestorConcept, locale: Locale): InvestorConcept {
   return { ...concept, ...text, source: { ...concept.source, title: sourceTitle ?? concept.source.title } };
 }
 
-/** Conceptos en el idioma elegido (español por defecto). */
+/**
+ * Rampa principiante: Aprender enseña los seis primeros y Conceptos pagina
+ * en este orden, así que la lista se ordena como recorrido de lectura
+ * (qué entiendo → ventaja/foso → paciencia → beneficio del propietario →
+ * trampa de valor) y no como inventario. Opciones, WACC y CFROI exigen
+ * base previa y quedan después; el resto conserva su orden editorial.
+ */
+export const BEGINNER_CONCEPT_SLUGS = [
+  "circulo-de-competencia",
+  "ventaja-competitiva",
+  "foso-competitivo",
+  "paciencia",
+  "owner-earnings",
+  "trampa-de-valor",
+] as const;
+
+/** Conceptos en el idioma elegido (español por defecto), en orden de lectura. */
 export function conceptsFor(locale: Locale): InvestorConcept[] {
-  return CONCEPTS.map((concept) => localize(concept, locale));
+  const rank = new Map<string, number>(BEGINNER_CONCEPT_SLUGS.map((slug, index) => [slug, index]));
+  return CONCEPTS.map((concept) => localize(concept, locale))
+    .sort((a, b) => (rank.get(a.slug) ?? BEGINNER_CONCEPT_SLUGS.length) - (rank.get(b.slug) ?? BEGINNER_CONCEPT_SLUGS.length));
 }
 
 export function conceptsForInvestorIn(slug: string, locale: Locale): InvestorConcept[] {
