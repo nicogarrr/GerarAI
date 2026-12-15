@@ -89,6 +89,17 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByTestId('informe-fair').textContent).toBe('Sin valor justo fiable');
   });
 
+  it('una cifra canónica no publicable no aparece en la cabecera ni da un rango o diferencia', () => {
+    view('es', {
+      fair: { ...data.fair!, value: 24.4, publishable: false, reason: 'Valor orientativo' },
+      engineRange: { low: 10, high: 30, currency: 'USD' },
+    });
+    expect(screen.getByTestId('informe-fair').textContent).toBe('Sin valor justo fiable');
+    expect(screen.getByTestId('informe-fair-reason').textContent).toContain('orientativo');
+    expect(screen.getByTestId('informe-range').textContent).toBe('N/D');
+    expect(screen.getByTestId('analyst-report').querySelector('header')?.textContent).not.toMatch(/valor justo [−-]\d.*vs precio/);
+  });
+
   it('sin valor canónico publicable, el SOTP del informe va plegado como hipótesis (A13 H-6)', () => {
     view('es', { fair: { ...data.fair!, value: null, publishable: false } });
     const details = screen.getByTestId('sotp-hypothesis');

@@ -58,7 +58,11 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
   const priceLabel = priceIsClose && priceDate
     ? t('research.informe.priceClose', { date: fmt.formatMarketDate(priceDate, { day: 'numeric', month: 'short' }) })
     : t('research.informe.price');
-  const range = fairValueRange(fair, thesis, data.engineRange);
+  // Usa la decisión booleana del resumen canónico, no el estado de una
+  // tesis o de un motor. Sin permiso explícito, no muestra valor, rango
+  // ni comparación con el precio en la cabecera.
+  const publishableFair = fair?.publishable === true ? fair : null;
+  const range = publishableFair ? fairValueRange(publishableFair, thesis, data.engineRange) : null;
   const rangeCurrency = range?.source === 'engine' ? data.engineRange?.currency : fairCurrency;
   const zone = card?.available ? card.current : undefined;
   const sections = thesis ? readingSections(thesis) : [];
@@ -85,10 +89,10 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
           </div>
           <div>
             <p className="text-xs text-gray-500">{t('research.informe.fairValue')}</p>
-            <p className="mt-1 text-lg font-semibold text-gray-100" data-testid="informe-fair">{fair?.value != null ? money(fair.value, fairCurrency) : t('research.informe.noFairValue')}</p>
+            <p className="mt-1 text-lg font-semibold text-gray-100" data-testid="informe-fair">{publishableFair?.value != null ? money(publishableFair.value, fairCurrency) : t('research.informe.noFairValue')}</p>
             {/* Sin cifra, la etiqueta («Sin valor justo») repetía el titular: solo el motivo, legible. */}
-            {fair?.value != null ? <p className="text-xs text-gray-400">{fair.label ? valuationSummaryText(fair.label, locale) : ''}{fair.as_of ? ` · ${fmt.formatMarketDate(fair.as_of)}` : ''}</p> : null}
-            {fair?.value == null && fair?.reason ? <p className="text-xs text-gray-400" data-testid="informe-fair-reason">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}
+            {publishableFair?.value != null ? <p className="text-xs text-gray-400">{publishableFair.label ? valuationSummaryText(publishableFair.label, locale) : ''}{publishableFair.as_of ? ` · ${fmt.formatMarketDate(publishableFair.as_of)}` : ''}</p> : null}
+            {publishableFair?.value == null && fair?.reason ? <p className="text-xs text-gray-400" data-testid="informe-fair-reason">{readableMissingReason(valuationSummaryText(fair.reason, locale), locale)}</p> : null}
           </div>
           <div>
             <p className="text-xs text-gray-500">{t('research.informe.fairRange')}</p>
@@ -98,7 +102,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
           <div>
             <p className="text-xs text-gray-500" data-testid="informe-price-label">{priceLabel}</p>
             <p className="mt-1 text-lg font-semibold text-gray-100" data-testid="informe-price">{money(price, priceCurrency)}</p>
-            <p className="text-xs text-gray-400">{[priceIsClose || !priceDate ? null : fmt.formatMarketDate(priceDate), fair?.value != null && price ? t('research.informe.fairVsPrice', { pct: pct(reportVsPrice(fair.value, fairCurrency, price, priceCurrency)) }) : null].filter(Boolean).join(' · ')}</p>
+            <p className="text-xs text-gray-400">{[priceIsClose || !priceDate ? null : fmt.formatMarketDate(priceDate), publishableFair?.value != null && price ? t('research.informe.fairVsPrice', { pct: pct(reportVsPrice(publishableFair.value, fairCurrency, price, priceCurrency)) }) : null].filter(Boolean).join(' · ')}</p>
           </div>
         </div>
         <p className="mt-3 text-xs text-gray-500">{t('research.informe.notARating')}</p>

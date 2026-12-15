@@ -299,7 +299,7 @@ function CompanyCard({
                 a un toque (Explained, <button>) no pueden vivir dentro de
                 un enlace (interactivo dentro de interactivo). Enlaza la
                 cabecera ticker/nombre; meta y precio quedan fuera. */}
-            <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 transition-all hover:border-teal-500/40 hover:bg-surface-2/40">
+            <div className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-3.5 transition-colors hover:border-teal-500/40 hover:bg-surface-2/40">
             <Link
                 className="block"
                 href={`/research/${encodeURIComponent(company.ticker)}`}
@@ -877,7 +877,7 @@ async function ResearchIndexSection({
                                 <Link prefetch={false}
                                     key={tab.scope}
                                     aria-current={active ? 'page' : undefined}
-                                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition-all sm:min-h-0 ${
+                                    className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm transition-colors sm:min-h-0 ${
                                         active
                                             ? 'border-teal-500/50 bg-teal-500/10 font-medium text-teal-200 shadow-xs'
                                             : 'border-gray-700/70 bg-surface-1/60 text-gray-300 hover:border-gray-600 hover:text-gray-100'
