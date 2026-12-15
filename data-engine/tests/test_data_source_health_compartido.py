@@ -80,6 +80,37 @@ def test_circuito_abierto_fresco_degrada(registry):
     assert reg.overall_status() == "degraded"
 
 
+def test_gdelt_suplementario_fresco_no_degrada_el_agregado(registry):
+    # #9424 excluyo el freno GDELT del agregado, pero el registro
+    # compartido seguia degradando por la misma fuente (429 casi siempre,
+    # fallback RSS automatico, news vigila la frescura real).
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "eurostat"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    fake.hash["gdelt"] = f"failing|open|{now:.0f}"
+    assert reg.overall_status() == "healthy"
+    # El detalle sigue mostrando la fuente y su estado real.
+    gdelt = next(s for s in reg.summary()["sources"] if s["name"] == "GDELT Project")
+    assert gdelt["fallback_source"] == "rss"
+    assert gdelt["fallback_automatic"] is True
+
+
+def test_gdelt_sano_no_cuenta_como_prueba_de_salud(registry):
+    reg, fake = registry
+    now = time.time()
+    for key in ("yahoo_finance", "ecb", "gdelt"):
+        fake.hash[key] = f"healthy|closed|{now:.0f}"
+    assert reg.overall_status() == "unknown"
+
+
+def test_gdelt_local_con_circuito_abierto_no_degrada(registry):
+    reg, _fake = registry
+    reg.sources["gdelt"].state = dsh.CircuitState.OPEN
+    reg.sources["gdelt"].last_checked_at = "2026-12-15T21:21:00+00:00"
+    assert reg.overall_status() == "unknown"
+
+
 def test_entrada_vieja_no_prueba_nada(registry):
     reg, fake = registry
     viejo = time.time() - reg.SHARED_FRESH_SECONDS - 60
