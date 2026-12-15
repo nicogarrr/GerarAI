@@ -438,7 +438,7 @@
     "pendingSampleTitle": "Sample still to be verified",
     "pendingSampleBody": "Decisions being tracked: {count}. They have not yet reached 30, 90 or 365 days and count as neither hits nor misses.",
     "pendingSampleShowing": "Showing {shown} of {total}.",
-    "verifiedCounts": "{days}d: verified {verified} of {total} · pending {pending}",
+    "verifiedCounts": "{days}d: {verified} verified + {pending} pending + {unverifiable} unverifiable (no price to check them against) = {total} decisions",
     "horizonPending": "{days}d: pending until {date}",
     "horizonUnverifiable": "{days}d: not verifiable"
   },
