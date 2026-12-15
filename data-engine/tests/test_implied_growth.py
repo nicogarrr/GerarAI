@@ -52,3 +52,31 @@ def test_sensitivity_grid_is_3x3_and_moves_the_right_way():
     # Más WACC exige más crecimiento; más margen exige menos.
     assert rows[2][1] > middle > rows[0][1]
     assert rows[1][0] > middle > rows[1][2]
+
+
+def test_implied_perpetual_growth_refuses_non_positive_fcf():
+    # Con FCF <= 0, g = WACC - FCF/EV >= WACC: artefacto, no lectura.
+    assert implied_perpetual_growth(fcf=0.0, enterprise_value=1000.0, wacc=0.09) is None
+    assert implied_perpetual_growth(fcf=-50.0, enterprise_value=1000.0, wacc=0.09) is None
+
+
+def test_value_split_sums_to_exactly_one():
+    for growth, margin, wacc in [(0.08, 0.2, 0.09), (0.205, 0.09, 0.1037), (-0.03, 0.31, 0.077)]:
+        split = value_split(revenue=1000.0, growth=growth, fcf_margin=margin,
+                            wacc=wacc, terminal_growth=0.025, years=5)
+        assert split is not None
+        assert sum(split.values()) == pytest.approx(1.0, abs=1e-12)
+
+
+def test_sensitivity_centre_equals_headline_required_growth():
+    # Inputs con más de 4 decimales: redondear el centro de la rejilla
+    # daba una segunda cifra de crecimiento exigido en la misma caja.
+    from app.valuation.reverse_dcf import solve_required_growth
+
+    base = ReverseDCFInputs(market_price=40.0, revenue=1000.0, fcf_margin=0.123456,
+                            wacc=0.091234, terminal_growth=0.025,
+                            net_debt=0.0, shares_outstanding=100.0, years=5)
+    headline = solve_required_growth(base)["required_revenue_growth"]
+    centre = growth_sensitivity(base)["required_growth"][1][1]
+    assert headline is not None and centre is not None
+    assert centre == pytest.approx(round(headline, 4), abs=1e-9)
