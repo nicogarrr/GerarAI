@@ -263,7 +263,7 @@ function AccountTabs({ userId }: { userId: string }) {
             </div>
 
             {listFull && (
-                <p id={`${panelId}-limit`} role="status" className="mt-1 text-sm text-amber-200">
+                <p id={`${panelId}-limit`} role="status" className="mt-1 text-sm text-gray-400">
                     {ti('watchlist.tabs.fullList', { limit: MAX_TICKERS_POR_LISTA, ticker: currentTicker })}
                 </p>
             )}
@@ -365,7 +365,7 @@ function AccountTabs({ userId }: { userId: string }) {
                             </Label>
                             <output
                                 htmlFor="tabs-list-tickers"
-                                className={`relative shrink-0 text-xs tabular-nums ${tooMany ? 'text-amber-200' : 'text-gray-400'}`}
+                                className={`relative shrink-0 text-xs tabular-nums text-gray-400`}
                             >
                                 <span aria-hidden="true">{count}/{MAX_TICKERS_POR_LISTA}</span>
                                 <span id={countId} className="sr-only">
@@ -390,12 +390,12 @@ function AccountTabs({ userId }: { userId: string }) {
                         {ti('watchlist.tabs.createList')}
                     </Button>
                     {tabsFull && (
-                        <p id={tabsLimitId} role="status" className="text-sm text-amber-200 sm:col-span-3">
+                        <p id={tabsLimitId} role="status" className="text-sm text-gray-400 sm:col-span-3">
                             {ti('watchlist.tabs.tabLimit', { count: tabs.length, limit: MAX_PESTANAS })}
                         </p>
                     )}
                     {tooMany && (
-                        <p id={limitId} role="status" className="text-sm text-amber-200 sm:col-span-3">
+                        <p id={limitId} role="status" className="text-sm text-gray-400 sm:col-span-3">
                             {ti('watchlist.tabs.tickerLimit', { limit: MAX_TICKERS_POR_LISTA })}
                         </p>
                     )}
