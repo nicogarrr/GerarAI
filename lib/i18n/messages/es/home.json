@@ -64,7 +64,8 @@
       "tesis": "tesis",
       "motor": "motor",
       "orient": "motor (orientativo)"
-    }
+    },
+    "indicative": "orientativo, no es una señal"
   },
   "steps": {
     "title": "Primeros pasos",
