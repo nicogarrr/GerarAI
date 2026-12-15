@@ -293,13 +293,25 @@ def list_radar_opportunities(
     # visible (20 filas); con ``quality=clear`` hace falta para decidir el
     # filtro, y se acota a las filas ya filtradas por sector.
     quality_excluded: int | None = None
+    quality_fallback = False
     if quality == "clear":
         verdicts = quality_for_companies(db, [r["_company_id"] for r in rows], as_of=as_of)
         for row in rows:
             row["quality"] = verdicts.get(row["_company_id"])
         before_quality = len(rows)
-        rows = [r for r in rows if (r["quality"] or {}).get("passed")]
-        quality_excluded = before_quality - len(rows)
+        passed_rows = [r for r in rows if (r["quality"] or {}).get("passed")]
+        quality_excluded = before_quality - len(passed_rows)
+        if passed_rows or not rows:
+            rows = passed_rows
+        else:
+            # El filtro de calidad viene activado por defecto y sus inputs
+            # (embudo, fundamentales, liquidez) no cubren todo el universo
+            # del barrido: cuando excluye a TODAS las vigentes, la vista
+            # quedaba vacia pese a haber barrido vigente. Se listan las
+            # vigentes con su veredicto por fila (ninguna pasa) y se
+            # declara el repliegue; el filtro sigue aplicando en cuanto
+            # al menos una empresa lo supera.
+            quality_fallback = True
     tracked = _tracked_symbols(db) if outside_tracked else None
     counts_by_level: dict[str, int] = {}
     eligible_rows = [r for r in rows if tracked is None or r["ticker"].upper() not in tracked]
@@ -332,5 +344,6 @@ def list_radar_opportunities(
         # Excluidas por los filtros por defecto, contadas para explicarlo
         # en la vista: calidad/liquidez (solo si se pidió el filtro, que la
         # vista activa por defecto) y precio ajustado no plausible.
-        "excluded": {"quality": quality_excluded, "implausible": implausible},
+        "excluded": {"quality": quality_excluded, "implausible": implausible,
+                     "quality_fallback": quality_fallback},
     }

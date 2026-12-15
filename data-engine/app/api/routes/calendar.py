@@ -171,13 +171,19 @@ async def catalysts_calendar(
     hasta: date | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Calendario unico de catalizadores de la cartera (por defecto, 14 dias).
+    """Calendario unico de catalizadores de la cartera (por defecto, 30 dias).
 
     Une resultados y fecha ex-dividendo (NASDAQ publico, posiciones y
     watchlist en bolsa US y USD), acciones corporativas registradas sin
     aplicar y, desde el historial de dividendos ya ingerido (posiciones y
     watchlist de cualquier mercado), las fechas de PAGO declaradas y los
-    ex-dividendos no-US que NASDAQ no cubre. Cuando la fila de NASDAQ trae
+    ex-dividendos no-US que NASDAQ no cubre. Los resultados ya guardados
+    (``earnings_dates``, cualquier mercado) se unen a los de NASDAQ en vivo
+    sin duplicar ticker+dia: con la ventana corta y solo lineas US el
+    calendario quedaba vacio aunque la proxima fecha ya constara en BD.
+    La ventana por defecto es de 30 dias (el tope del conector es 31):
+    14 dias sin resultados ni dividendos de lo seguido era lo normal, no
+    la excepcion, y la pagina se leia como rota. Cuando la fila de NASDAQ trae
     fecha de pago se muestra en el detalle del evento ex. Nada se estima:
     si la fuente no trae fecha de pago, no hay evento de pago. Si NASDAQ no
     responde, ``status`` lo declara (``partial``/``unavailable``) y las
@@ -185,7 +191,7 @@ async def catalysts_calendar(
     mostrando; nunca devuelve 5xx por un fallo del proveedor.
     """
     start = desde or _madrid_today()
-    end = hasta or _plus_days(start, 14)
+    end = hasta or _plus_days(start, 30)
     start, end = _resolve_range(start, end)
 
     def _scope():
@@ -221,26 +227,22 @@ async def catalysts_calendar(
             "events": [],
             "errors": ["deadline del calendario agotado al leer cartera y watchlist"],
         }
-    if not held and not watch_all:
-        return {
-            "status": "ok",
-            "desde": start.isoformat(),
-            "hasta": end.isoformat(),
-            "stale_days": [],
-            "incomplete_sources": [],
-            "held_count": 0,
-            "watchlist_count": 0,
-            "count": 0,
-            "events": [],
-            "errors": [],
-        }
+    # Sin cartera ni watchlist con ficha no se sale todavia: un simbolo de
+    # la watchlist sin ficha Company puede tener fecha guardada, y salir
+    # aqui lo dejaba fuera del calendario sin aviso.
     def _local_reads():
         # Acciones corporativas + historial de dividendos ingerido (pagos
-        # de cualquier mercado y ex-dividendos no-US): solo BD local, en
-        # un hilo para no compartir la Session entre hilos.
+        # de cualquier mercado y ex-dividendos no-US) + resultados ya
+        # guardados: solo BD local, en un hilo para no compartir la
+        # Session entre hilos.
+        from app.services.earnings_dates_service import followed_calendar
+
+        followed = followed_calendar(db, start, end)
         return (
             catalyst_service.pending_actions(db, start, end),
             catalyst_service.upcoming_dividend_records(db, held | watch_all, start, end),
+            catalyst_service.stored_earnings_events(followed, start, end),
+            int(followed.get("followed_count") or 0),
         )
 
     local_incomplete = False
@@ -286,18 +288,20 @@ async def catalysts_calendar(
         filings = resolved["filings"] or _unavailable_source()
         if resolved["local"] is None:
             local_incomplete = True
-            pending_actions, dividend_records = [], []
+            pending_actions, dividend_records, stored_earnings, followed_count = [], [], [], 0
         else:
-            pending_actions, dividend_records = resolved["local"]
+            pending_actions, dividend_records, stored_earnings, followed_count = resolved["local"]
     else:  # sin posiciones ni seguimiento US no hay nada que cruzar con NASDAQ/EDGAR: no se les pregunta
         earnings = dividends = filings = {"status": "ok", "events": [], "errors": []}
         try:
-            pending_actions, dividend_records = await asyncio.wait_for(
-                run_in_threadpool(_local_reads), timeout=CATALYSTS_SOURCES_BUDGET_S
+            pending_actions, dividend_records, stored_earnings, followed_count = (
+                await asyncio.wait_for(
+                    run_in_threadpool(_local_reads), timeout=CATALYSTS_SOURCES_BUDGET_S
+                )
             )
         except TimeoutError:
             local_incomplete = True
-            pending_actions, dividend_records = [], []
+            pending_actions, dividend_records, stored_earnings, followed_count = [], [], [], 0
     events = catalyst_service.build_catalysts(
         held=held,
         held_us=held_us,
@@ -310,6 +314,7 @@ async def catalysts_calendar(
         watchlist=watch_all,
         records=dividend_records,
     )
+    events = catalyst_service.merge_stored_earnings(events, stored_earnings)
     events = sorted(
         [*events, *filings["events"]],
         key=lambda e: (e["date"], catalyst_service._TYPE_ORDER[e["type"]], e["ticker"]),  # noqa: SLF001
@@ -333,7 +338,9 @@ async def catalysts_calendar(
         "desde": start.isoformat(),
         "hasta": end.isoformat(),
         "held_count": len(held),
-        "watchlist_count": len(watch_all),
+        # La watchlist sin ficha tambien cuenta como seguida: sin esto la
+        # pagina decia «no sigues a nadie» con eventos de esos simbolos.
+        "watchlist_count": max(len(watch_all), followed_count - len(held)),
         "count": len(events),
         "events": events,
         "errors": earnings["errors"] + dividends["errors"] + filings["errors"] + (

@@ -70,6 +70,8 @@ export interface RadarDcaExcluded {
     /** Excluidas por calidad/liquidez; null si ese filtro no se aplicó. */
     quality: number | null;
     implausible: number;
+    /** El filtro de calidad excluía a todas las vigentes: se listan igual, declarado. */
+    quality_fallback?: boolean;
 }
 
 export interface RadarDcaResult {

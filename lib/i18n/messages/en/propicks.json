@@ -544,6 +544,7 @@
     "excluded": "Excluded by default: {quality} for quality/liquidity and {implausible} for a fall of 95% or more from the high.",
     "excludedLabel": "Why they are excluded",
     "excludedHelp": "By default only companies that pass quality and liquidity (enough market cap and daily volume, recent fundamentals and positive growing FCF) with a plausible adjusted price are listed: a fall of 95% or more is usually a doubtful split or dividend adjustment, not an opportunity. Uncheck \u201cClear quality only\u201d to also see those excluded for quality; implausible adjusted prices are never listed as opportunities.",
+    "qualityFallback": "The quality filter excluded all {quality} current scan companies, so they are shown without that filter (none pass quality/liquidity yet).",
     "excludedImplausibleOnly": "Always excluded: {implausible} for a fall of 95% or more from the high (implausible adjusted price).",
     "emptyNoValid": "No current opportunities: of those evaluated, {invalid} are invalid, {stale} have an outdated close or scan and {implausible} were left out for a fall of 95% or more from the high (dubious adjusted price). Clearing filters does not turn them into opportunities.",
     "noSignalDate": "no signal date",

@@ -17,7 +17,9 @@ from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+import app.api.routes.calendar as calendar_route
 import app.services.catalyst_calendar_service as catalyst_service
+import app.services.earnings_dates_service as earnings_dates_service
 import app.services.connectors.earnings_calendar as earnings_connector
 import app.services.connectors.ipo_calendar as ipo_connector
 from app.api.routes.calendar import (
@@ -215,6 +217,10 @@ def _fake_catalyst_common(monkeypatch, held, held_us, watch_us, watch_all):
     monkeypatch.setattr(catalyst_service, "company_listings_by_ticker", lambda db_, us: {})
     monkeypatch.setattr(catalyst_service, "pending_actions", lambda db_, s, e: [])
     monkeypatch.setattr(catalyst_service, "upcoming_dividend_records", lambda db_, t, s, e: [])
+    monkeypatch.setattr(
+        earnings_dates_service, "followed_calendar",
+        lambda db_, s, e: {"days": [], "followed_count": len(held) + len(watch_all)},
+    )
 
 
 def test_catalysts_sin_cartera_ni_watchlist_devuelve_ceros(db, monkeypatch):
@@ -307,6 +313,57 @@ def test_catalysts_sin_us_no_llama_a_los_conectores(db, monkeypatch):
     assert llamadas == []
     assert out["status"] == "ok"
     assert out["count"] == 0
+
+
+def test_catalysts_une_resultados_guardados_sin_duplicar_nasdaq(db, monkeypatch):
+    # Regresion calendario vacio: solo se cruzaba NASDAQ en vivo (US, ventana
+    # corta). La fecha ya guardada de una no-US de la watchlist (sin ficha)
+    # no salia aunque constara en BD; la de AAPL el mismo dia que NASDAQ no
+    # debe duplicarse.
+    _fake_catalyst_common(monkeypatch, {"AAPL"}, {"AAPL"}, set(), set())
+    monkeypatch.setattr(
+        catalyst_service, "build_catalysts",
+        lambda **kw: [{"date": "2026-03-05", "type": "earnings", "ticker": "AAPL",
+                       "title": "Resultados trimestrales", "detail": None,
+                       "source": "NASDAQ", "origin": "cartera"}],
+    )
+    monkeypatch.setattr(
+        earnings_dates_service, "followed_calendar",
+        lambda db_, s, e: {"followed_count": 2, "days": [
+            {"date": "2026-03-05", "events": [
+                {"ticker": "AAPL", "date": "2026-03-05", "origin": "cartera",
+                 "session": None, "fiscal_label": None, "confirmed": True,
+                 "source": "Yahoo Finance (calendarEvents)"}]},
+            {"date": "2026-03-10", "events": [
+                {"ticker": "SAN.MC", "date": "2026-03-10", "origin": "watchlist",
+                 "session": None, "fiscal_label": "Dic/2025", "confirmed": False,
+                 "source": "Yahoo Finance (calendarEvents)"}]},
+        ]},
+    )
+
+    async def fake_source(*args, **kwargs):
+        return {"status": "ok", "events": [], "errors": []}
+
+    monkeypatch.setattr(earnings_connector, "fetch_earnings_range", fake_source)
+    monkeypatch.setattr(earnings_connector, "fetch_dividends_range", fake_source)
+    monkeypatch.setattr(catalyst_service, "fetch_filing_deadlines", fake_source)
+    out = asyncio.run(catalysts_calendar(desde=date(2026, 3, 1), hasta=date(2026, 3, 31), db=db))
+    assert [e["ticker"] for e in out["events"]] == ["AAPL", "SAN.MC"]
+    assert out["count"] == 2
+    san = out["events"][1]
+    assert san["origin"] == "watchlist" and "fecha estimada" in san["detail"]
+    # La seguida sin ficha cuenta: la pagina no debe decir «no sigues a nadie».
+    assert out["watchlist_count"] == 1
+
+
+def test_catalysts_ventana_por_defecto_30_dias(db, monkeypatch):
+    # 14 dias sin resultados ni dividendos de lo seguido era lo normal y la
+    # pagina se leia vacia/roto; el tope del conector NASDAQ es 31 dias.
+    _fake_catalyst_common(monkeypatch, {"SAN.MC"}, set(), set(), set())
+    monkeypatch.setattr(catalyst_service, "build_catalysts", lambda **kw: [])
+    monkeypatch.setattr(calendar_route, "_madrid_today", lambda: date(2026, 3, 1))
+    out = asyncio.run(catalysts_calendar(db=db))
+    assert out["desde"] == "2026-03-01" and out["hasta"] == "2026-03-31"
 
 
 # --- /ipos ----------------------------------------------------------------
