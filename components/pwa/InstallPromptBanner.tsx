@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 
 import { usePathname } from 'next/navigation';
 
@@ -58,10 +58,17 @@ export default function InstallPromptBanner() {
     const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
     const [visible, setVisible] = useState(false);
 
+    const bannerRef = useRef<HTMLDivElement>(null);
+    const previousFocus = useRef<HTMLElement | null>(null);
+    const offerHasFocus = useRef(false);
+    const dismissedThisSession = useRef(false);
+
     useEffect(() => {
-        if (suppressed || isStandalone() || dismissedRecently(Date.now())) return;
+        // Sin medición fiable no interceptamos la oferta nativa del navegador.
+        if (typeof ResizeObserver === 'undefined' || suppressed || isStandalone() || dismissedRecently(Date.now())) return;
         const onPrompt = (event: Event) => {
             event.preventDefault();
+            if (dismissedThisSession.current) return;
             setDeferred(event as BeforeInstallPromptEvent);
             setVisible(true);
         };
@@ -77,12 +84,64 @@ export default function InstallPromptBanner() {
         };
     }, [suppressed]);
 
-    function dismiss() {
+    useLayoutEffect(() => {
+        const banner = bannerRef.current;
+        if (!banner || typeof ResizeObserver === 'undefined') return;
+        const root = document.documentElement;
+        let frame = 0;
+        const revealCoveredFocus = () => {
+            const focused = document.activeElement;
+            if (!(focused instanceof HTMLElement) || !focused.matches('.app-content :focus-visible')) return;
+            const offer = banner.getBoundingClientRect();
+            const control = focused.getBoundingClientRect();
+            if (offer.height && control.right > offer.left && control.left < offer.right
+                && control.bottom + 8 > offer.top && control.top < offer.bottom) {
+                focused.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+            }
+        };
+        const checkFocus = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(revealCoveredFocus);
+        };
+        const reserveClearance = () => {
+            const rect = banner.getBoundingClientRect();
+            if (!rect.height) {
+                banner.removeAttribute('data-pwa-install-ready');
+                root.style.removeProperty('--pwa-install-clearance');
+                if (offerHasFocus.current && (document.activeElement === document.body || banner.contains(document.activeElement))) {
+                    offerHasFocus.current = false;
+                    if (previousFocus.current?.isConnected) previousFocus.current.focus();
+                }
+                return;
+            }
+            banner.setAttribute('data-pwa-install-ready', '');
+            const clearance = `calc(${Math.ceil(root.clientHeight - rect.top)}px + 0.75rem)`;
+            root.style.setProperty('--pwa-install-clearance', clearance);
+            checkFocus();
+        };
+        reserveClearance();
+        const observer = new ResizeObserver(reserveClearance);
+        observer.observe(banner, { box: 'border-box' });
+        window.addEventListener('resize', reserveClearance);
+        document.addEventListener('focusin', checkFocus);
+        return () => {
+            cancelAnimationFrame(frame);
+            observer.disconnect();
+            window.removeEventListener('resize', reserveClearance);
+            document.removeEventListener('focusin', checkFocus);
+            root.style.removeProperty('--pwa-install-clearance');
+        };
+    }, [suppressed, visible]);
+
+    function dismiss(event: MouseEvent<HTMLButtonElement>) {
+        dismissedThisSession.current = true;
         try {
             window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
         } catch {
             // Sin storage no se puede recordar: se oculta solo en esta sesión.
         }
+        if (event.detail === 0 && previousFocus.current?.isConnected) previousFocus.current.focus();
+        setDeferred(null);
         setVisible(false);
     }
 
@@ -99,9 +158,26 @@ export default function InstallPromptBanner() {
 
     return (
         <div
+            ref={bannerRef}
+            data-pwa-install-banner
+            onFocus={(event) => {
+                offerHasFocus.current = true;
+                const previous = event.relatedTarget;
+                if (!event.currentTarget.contains(previous)) {
+                    previousFocus.current = previous instanceof HTMLElement ? previous : null;
+                }
+            }}
+            onBlur={(event) => {
+                // Al ocultarse con CSS, Chromium puede emitir blur sin un
+                // destino. Dejamos que la medición devuelva ese foco perdido.
+                if (!event.currentTarget.contains(event.relatedTarget)
+                    && (event.relatedTarget || event.currentTarget.getBoundingClientRect().height)) {
+                    offerHasFocus.current = false;
+                }
+            }}
             role="region"
             aria-label={t('ui.pwa.bannerAria')}
-            className="fixed left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 rounded-lg border border-gray-700 bg-surface-1 p-4 shadow-lg shadow-black/40 md:left-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:max-w-sm"
+            className="fixed left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(max(5rem,calc(var(--bottom-nav-h)_+_1rem))_+_env(safe-area-inset-bottom))] z-50 rounded-lg border border-gray-700 bg-surface-1 p-4 shadow-lg shadow-black/40 md:left-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:max-w-sm"
         >
             <p className="text-sm text-gray-300">{t('ui.pwa.bannerText')}</p>
             <div className="mt-3 flex items-center gap-2">
