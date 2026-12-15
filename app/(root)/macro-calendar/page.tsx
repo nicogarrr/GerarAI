@@ -271,7 +271,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 data={await ecbRead}
                 ti={ti}
                 locale={f.locale}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />} />
 
@@ -308,7 +308,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             <Indicator build={async () => <SofrSection
                 data={await sofrRead}
                 ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 5, maximumFractionDigits: 5 })}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDailyValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />} />
@@ -336,7 +336,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     f.formatNumber(value, id === 'bls_empleo'
                         ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
                         : id === 'bls_cpi'
-                            ? { minimumFractionDigits: 3, maximumFractionDigits: 3 }
+                            ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
                             : { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
             />} />
 
@@ -358,14 +358,14 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
             <Indicator build={async () => <CpiEffectsSection
                 data={await cpiEffectsRead}
                 ti={ti}
-                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatValue={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatMonth={(period) => f.formatMarketDate(`${period}-01`, { month: 'long', year: 'numeric' })}
             />} />
 
             <Indicator build={async () => <TreasuryAuctionsSection
                 data={await treasuryAuctionsRead}
                 ti={ti}
-                formatRate={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 3 })}
+                formatRate={(value) => f.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 formatMoneyUsd={(value) => f.formatMoney(value, 'USD', { maximumFractionDigits: 0 })}
                 formatDate={(iso) => f.formatMarketDate(iso)}
             />} />
