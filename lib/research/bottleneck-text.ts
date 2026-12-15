@@ -48,21 +48,53 @@ function stripModelName(text: string): string {
  *  logistica»): se corrigen las palabras cerradas de la plantilla al pintar,
  *  sin tocar títulos de evidencia ni texto libre. */
 const ACCENT_FIXES: Record<string, string> = {
-  Hipotesis: 'Hipótesis',
   hipotesis: 'hipótesis',
   podria: 'podría',
   logistica: 'logística',
   senal: 'señal',
   senales: 'señales',
   ultima: 'última',
-  Extraccion: 'Extracción',
+  ultimo: 'último',
+  extraccion: 'extracción',
   recomendacion: 'recomendación',
   inversion: 'inversión',
+  analisis: 'análisis',
+  informacion: 'información',
+  produccion: 'producción',
+  fabricacion: 'fabricación',
+  distribucion: 'distribución',
+  regulacion: 'regulación',
+  situacion: 'situación',
+  operacion: 'operación',
+  compania: 'compañía',
+  companias: 'compañías',
+  energia: 'energía',
+  tecnologia: 'tecnología',
+  quimica: 'química',
+  electronica: 'electrónica',
+  electrica: 'eléctrica',
+  mecanica: 'mecánica',
+  mineria: 'minería',
+  pais: 'país',
+  paises: 'países',
+  tambien: 'también',
+  segun: 'según',
+  ademas: 'además',
+  numero: 'número',
+  limite: 'límite',
+  limites: 'límites',
 };
 
 function fixAccents(text: string): string {
-  return text.replace(/\b(Hipotesis|hipotesis|podria|logistica|senales|senal|ultima|Extraccion|recomendacion|inversion)\b/g,
-    (word) => ACCENT_FIXES[word] ?? word);
+  // Solo palabras cerradas inequívocas de la plantilla; se conserva la
+  // capitalización inicial («Hipotesis» -> «Hipótesis»).
+  return text.replace(/\b[A-Za-z]+\b/g, (word) => {
+    const fixed = ACCENT_FIXES[word.toLowerCase()];
+    if (!fixed) return word;
+    return word[0] === word[0].toUpperCase()
+      ? fixed.charAt(0).toUpperCase() + fixed.slice(1)
+      : fixed;
+  });
 }
 
 export function bottleneckText<T extends string | null | undefined>(text: T, locale: Locale): T | string {
