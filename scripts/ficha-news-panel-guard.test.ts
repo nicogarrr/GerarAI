@@ -27,7 +27,8 @@ test('sin relleno de traducción bajo el titular', () => {
     const es = JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8')).translate;
     assert.ok(headline.includes("{t('researchShared.translate.autoLabel')}"));
     assert.equal(es.autoLabel, 'Traducción automática · español');
-    assert.ok(headline.includes("<summary className=\"min-h-11 cursor-pointer py-3\">{t('researchShared.translate.viewOriginal')}</summary>"), 'misma etiqueta que el resumen: una sola «Ver original» por fila');
+    // Forma vigente: summary táctil de 48px.
+    assert.ok(headline.includes("<summary className=\"flex min-h-12 cursor-pointer items-center py-2 text-base\">{t('researchShared.translate.viewOriginal')}</summary>"), 'misma etiqueta que el resumen: una sola «Ver original» por fila');
     assert.equal(es.viewOriginal, 'Ver original');
     assert.ok(!headline.includes('Ver titular original'), 'sin doble etiqueta «Ver titular original»/«Ver original» (Tester 4 nº4)');
 });

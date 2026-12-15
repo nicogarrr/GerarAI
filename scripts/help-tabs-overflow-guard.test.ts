@@ -30,9 +30,11 @@ test('F302: la barra de tabs de /help usa el primitivo Tabs de Radix', () => {
         /import \{ Tabs, TabsContent, TabsList, TabsTrigger \} from '@\/components\/ui\/tabs';/,
         'importa el primitivo de components/ui/tabs',
     );
-    for (const part of ['<Tabs ', '<TabsList', '<TabsTrigger', '<TabsContent']) {
+    for (const part of ['<TabsList', '<TabsTrigger', '<TabsContent']) {
         assert.ok(help.includes(part), `renderiza ${part}`);
     }
+    // <Tabs puede abrir en la misma línea o en multilínea.
+    assert.match(help, /<Tabs[\s>]/, 'renderiza <Tabs');
     // Sin semantica de pestanas propia: los <button> a mano solo comunicaban la
     // activa por color, y grep role="tablist" no encontraba nada en el repo.
     assert.equal(/<button[\s\S]*?onClick=\{\(\) => setActiveTab/.test(help), false, 'sin boton de tab a mano');

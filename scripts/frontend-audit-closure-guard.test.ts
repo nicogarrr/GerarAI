@@ -46,8 +46,12 @@ test('los documentos legales llevan disclaimer y no se indexan ni se anuncian en
     const esLanding = JSON.parse(read('lib/i18n/messages/es/landing.json'));
     assert.ok(esLanding.privacidad.legalNote.includes('informativo y no constituye asesoramiento jurídico'));
     assert.ok(esLanding.terminos.legalNote.includes('informativo y no constituye asesoramiento jurídico'));
+    // Forma vigente: noindex via publicPageMetadata(indexable: false); el
+    // helper emite robots { index, follow } desde ese flag.
+    const helper = read('lib/public/public-pages.ts');
+    assert.ok(helper.includes('robots: { index: indexable, follow: indexable }'));
     for (const page of [privacy, terms]) {
-        assert.ok(page.includes('robots: { index: false, follow: false }'));
+        assert.ok(page.includes('indexable: false'));
         assert.ok(page.includes('legalNote'));
         assert.ok(!page.includes('[PENDIENTE]'));
         assert.ok(page.includes('role="note"'));
