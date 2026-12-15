@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useThesisMutation } from './useThesisMutation';
 
 import {
   createSharedList, getCommunityLists, getMySharedLists, revokeSharedList,
@@ -14,8 +15,9 @@ const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
 const ghost = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 
-function ListRow({ list, onRevoke }: {
+function ListRow({ list, onRevoke, busy }: {
   list: SharedList;
+  busy?: boolean;
   onRevoke?: (id: number) => void;
 }) {
   const t = useT();
@@ -56,7 +58,7 @@ function ListRow({ list, onRevoke }: {
               : t('research.sharedLists.active')}
           </span>
           {!list.revoked && (
-            <button type="button" className={ghost} onClick={() => onRevoke(list.id)}>
+            <button type="button" className={ghost} disabled={busy} onClick={() => onRevoke(list.id)}>
               {t('research.sharedLists.revoke')}
             </button>
           )}
@@ -76,46 +78,57 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
   const [visibility, setVisibility] = useState<'link' | 'community'>('link');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [link, setLink] = useState<string | null>(null);
+  const [created, setCreated] = useState<{ id: number; url: string } | null>(null);
+  const link = created?.url;
   const [notice, setNotice] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { pending: busy, error, setError, run } = useThesisMutation();
+  const generation = useRef<symbol | null>(null);
 
-  async function refresh() {
-    const [mineResult, libraryResult] = await Promise.all([
-      getMySharedLists(), getCommunityLists(),
-    ]);
-    setMine(mineResult.ok ? mineResult.data : null);
-    setLibrary(libraryResult.ok ? libraryResult.data : null);
-    if (!mineResult.ok && !libraryResult.ok) {
-      setNotice(t('research.sharedLists.unavailable'));
-    }
-  }
-  useEffect(() => { void refresh(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = useCallback(async () => {
+    const id = Symbol();
+    generation.current = id;
+    const [own, shared] = await Promise.allSettled([getMySharedLists(), getCommunityLists()]);
+    if (generation.current !== id) return;
+    const rows = own.status === 'fulfilled' && own.value.ok ? own.value.data : null;
+    setMine(rows);
+    setLibrary(shared.status === 'fulfilled' && shared.value.ok ? shared.value.data : null);
+    setCreated((current) => current && rows?.some((row) => row.id === current.id && row.revoked) ? null : current);
+  }, []);
 
-  async function create() {
-    if (!title.trim() || busy) return;
-    setBusy(true);
+  useEffect(() => {
+    void refresh();
+    return () => { generation.current = null; };
+  }, [refresh]);
+
+  const create = () => run(async () => {
+    if (!title.trim()) return;
     setNotice(null);
     const result = await createSharedList({
       kind, title: title.trim(), description: description.trim(), visibility,
     });
-    setBusy(false);
     if (!result.ok || !result.data.token) {
-      setNotice((!result.ok && result.message) || t('research.sharedLists.unavailable'));
+      setError((!result.ok && result.message) || t('research.sharedLists.unavailable'));
       return;
     }
-    setLink(`${window.location.origin}/l/${result.data.token}`);
+    setCreated({ id: result.data.id, url: `${window.location.origin}/l/${result.data.token}` });
     setNotice(t('research.sharedLists.created'));
     setTitle('');
     setDescription('');
-    void refresh();
-  }
+    await refresh();
+  });
 
-  async function revoke(id: number) {
+  const revoke = (id: number) => run(async () => {
+    setNotice(null);
+    // Retirar solo el enlace correspondiente. Si se corta la respuesta,
+    // tampoco sabemos si sigue vigente: no ofrecerlo para copiar.
+    setCreated((current) => current?.id === id ? null : current);
     const result = await revokeSharedList(id);
-    if (result.ok) void refresh();
-    else setNotice(result.message || t('research.sharedLists.unavailable'));
-  }
+    if (!result.ok) {
+      setError(result.message || t('research.sharedLists.unavailable'));
+      return;
+    }
+    await refresh();
+  });
 
   return (
     <section aria-labelledby="shared-lists-title" className="space-y-4">
@@ -156,7 +169,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
           <label className="text-sm text-gray-300">
             {t('research.sharedLists.titleLabel')}
             <input
-              className={input} value={title} maxLength={120} required
+              className={input} readOnly={busy} value={title} maxLength={120} required
               placeholder={t('research.sharedLists.titlePlaceholder')}
               onChange={(event) => setTitle(event.target.value)}
             />
@@ -164,29 +177,29 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
           <label className="text-sm text-gray-300">
             {t('research.sharedLists.descriptionLabel')}
             <input
-              className={input} value={description} maxLength={280}
+              className={input} readOnly={busy} value={description} maxLength={280}
               onChange={(event) => setDescription(event.target.value)}
             />
           </label>
         </div>
         <div className="flex flex-wrap gap-4 text-sm text-gray-300">
           <label className="inline-flex min-h-11 items-center gap-2">
-            <input type="radio" name="list-kind" checked={kind === 'model'}
+            <input type="radio" disabled={busy} name="list-kind" checked={kind === 'model'}
               onChange={() => setKind('model')} />
             {t('research.sharedLists.kindModel')}
           </label>
           <label className="inline-flex min-h-11 items-center gap-2">
-            <input type="radio" name="list-kind" checked={kind === 'watchlist'}
+            <input type="radio" disabled={busy} name="list-kind" checked={kind === 'watchlist'}
               onChange={() => setKind('watchlist')} />
             {t('research.sharedLists.kindWatchlist')}
           </label>
           <label className="inline-flex min-h-11 items-center gap-2">
-            <input type="radio" name="list-visibility" checked={visibility === 'link'}
+            <input type="radio" disabled={busy} name="list-visibility" checked={visibility === 'link'}
               onChange={() => setVisibility('link')} />
             {t('research.sharedLists.visibilityLink')}
           </label>
           <label className="inline-flex min-h-11 items-center gap-2">
-            <input type="radio" name="list-visibility" checked={visibility === 'community'}
+            <input type="radio" disabled={busy} name="list-visibility" checked={visibility === 'community'}
               onChange={() => setVisibility('community')} />
             {t('research.sharedLists.visibilityCommunity')}
           </label>
@@ -201,7 +214,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
               {link}
             </Link>
             <button
-              type="button" className={ghost}
+              type="button" className={ghost} disabled={busy}
               onClick={async () => {
                 // En móvil el portapapeles falla a menudo: no se
                 // anuncia «copiado» si no se ha copiado nada.
@@ -224,6 +237,12 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
       </details>
       )}
 
+      {mine === null || library === null ? (
+        <button type="button" className={ghost} disabled={busy} onClick={() => void run(refresh)}>
+          {t('common.actions.retry')}
+        </button>
+      ) : null}
+      {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       {notice && (
         <p className="text-sm text-teal-300" data-testid="shared-lists-notice" role="status">{notice}</p>
       )}
@@ -242,7 +261,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
         ) : (
           <ul className="mt-2 grid gap-3">
             {mine.map((list) => (
-              <ListRow key={list.id} list={list} onRevoke={(id) => void revoke(id)} />
+              <ListRow key={list.id} list={list} busy={busy} onRevoke={(id) => void revoke(id)} />
             ))}
           </ul>
         )}
