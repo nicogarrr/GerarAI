@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i >= 0 ? process.argv[i + 1] : d; };
-const BASE = arg('--base', 'https://gerarai.duckdns.org');
+const BASE = arg('--base', 'https://gerarai.es');
 const SAMPLES = Number(arg('--samples', '3'));
 const ROUTES = ['/inicio', '/portfolio', '/research', '/alerts', '/propicks', '/discover', '/mercados', '/risk'];
 const email = readFileSync(process.env.AUDIT_EMAIL_FILE, 'utf8').trim();
