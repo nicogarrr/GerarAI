@@ -159,6 +159,14 @@
   "fichaSecOportunidad": "Oportunidad de mercado",
   "fichaSecComparables": "Comparables",
   "fichaSecFoso": "Foso",
+  "fichaSecResumen": "Resumen",
+  "plainSummary": {
+    "title": "En llano",
+    "what": "¿Qué hace?",
+    "how": "¿Cómo gana dinero?",
+    "risks": "¿Qué puede salir mal?",
+    "source": "Sale de la tesis vigente; el detalle, en Tesis."
+  },
   "fichaSecTesis": "Tesis",
   "fichaSecCambios": "Cambios y revisiones",
   "fichaSecSuperinversores": "Superinversores",
@@ -169,6 +177,7 @@
   "fichaSecFuentes": "Fuentes",
   "fichaSecChat": "Chat con fuentes",
   "fichaSecIntro": {
+    "resumen": "La empresa en llano, la última tesis y el vistazo rápido antes de bajar al detalle.",
     "tesisActual": "La idea de inversión vigente: por qué se compraría o se evitaría, qué tiene que salir bien y qué la invalidaría.",
     "oportunidad": "Cuánto mercado puede capturar la empresa y qué parte ya tiene; una oportunidad grande no garantiza que la aproveche.",
     "comparables": "Empresas parecidas lado a lado: sirve para ver si esta cotiza cara o barata frente a sus iguales, no en absoluto.",

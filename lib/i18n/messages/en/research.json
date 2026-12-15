@@ -119,6 +119,14 @@
   "fichaSecOportunidad": "Market opportunity",
   "fichaSecComparables": "Comparables",
   "fichaSecFoso": "Moat",
+  "fichaSecResumen": "Summary",
+  "plainSummary": {
+    "title": "In plain words",
+    "what": "What does it do?",
+    "how": "How does it make money?",
+    "risks": "What could go wrong?",
+    "source": "From the current thesis; details under Thesis."
+  },
   "fichaSecTesis": "Thesis",
   "fichaSecCambios": "Changes and revisions",
   "fichaSecSuperinversores": "Superinvestors",
@@ -129,6 +137,7 @@
   "fichaSecFuentes": "Sources",
   "fichaSecChat": "Chat with sources",
   "fichaSecIntro": {
+    "resumen": "The company in plain words, the latest thesis and the quick glance before the detail.",
     "tesisActual": "The current investment idea: why you might buy or avoid it, what has to go right and what would invalidate it.",
     "oportunidad": "How much market the company could capture and how much it already has; a big opportunity does not guarantee it will seize it.",
     "comparables": "Similar companies side by side: shows whether this one trades cheap or expensive versus its peers, not in absolute terms.",
