@@ -76,6 +76,8 @@ const DECISION_KEYS: Record<string, string> = {
   descartar: 'research.thesisWatch.decisions.descartar',
 };
 
+const WATCH_ACTION = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2 py-1 text-xs';
+
 const STATE_CLASS: Record<string, string> = {
   confirmado: 'bg-emerald-500/10 text-emerald-300',
   cumplido: 'bg-emerald-500/10 text-emerald-300',
@@ -216,7 +218,7 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                     href={event.source_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-1 inline-block text-xs text-teal-400 underline"
+                    className="mt-1 inline-flex min-h-11 min-w-11 items-center text-xs text-teal-400 underline underline-offset-4"
                   >
                     {t('research.thesisWatch.source')}
                   </a>
@@ -228,15 +230,15 @@ export function ThesisWatchPanel({ ticker }: { ticker: string }) {
                 ) : (
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" onClick={() => decide(event.id, 'mantener')}
-                      className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-200">
+                      className={`${WATCH_ACTION} border-gray-700 text-gray-200`}>
                       {t('research.thesisWatch.keep')}
                     </button>
                     <button type="button" onClick={() => decide(event.id, 'actualizar')}
-                      className="rounded-md border border-teal-600 px-2 py-1 text-xs text-teal-200">
+                      className={`${WATCH_ACTION} border-teal-600 text-teal-200`}>
                       {t('research.thesisWatch.update', { version: thesisVersion + 1 })}
                     </button>
                     <button type="button" onClick={() => decide(event.id, 'descartar')}
-                      className="rounded-md border border-gray-700 px-2 py-1 text-xs text-gray-400">
+                      className={`${WATCH_ACTION} border-gray-700 text-gray-400`}>
                       {t('research.thesisWatch.discard')}
                     </button>
                   </div>
