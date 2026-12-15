@@ -416,3 +416,27 @@ def test_review_priority_reports_total_and_sanction_extension(api, sessions):
     with sessions() as db:
         sanctions = db.scalars(sa.select(CompanyForumSanction)).all()
         assert len(sanctions) == 1
+
+
+def test_follow_forum_author_from_post(api):
+    post_id = api(data={"body": TEXT}).json()["id"]
+    follow = f"{NVDA}/{post_id}/follow"
+    # Seguirse a uno mismo no vale; otro miembro sí, y es idempotente.
+    assert api(follow, {}).status_code == 422
+    followed = api(follow, {}, actor="account-b", alias="norte")
+    assert followed.status_code == 200
+    assert followed.json() == {"followed": True, "author": "luz_3"}
+    assert api(follow, {}, actor="account-b", alias="norte").json()["followed"] is True
+    # El feed marca el autor como seguido solo para quien le sigue.
+    mine = api(actor="account-b", alias="norte").json()["posts"][0]
+    assert mine["followed"] is True and not mine["mine"]
+    assert api().json()["posts"][0]["followed"] is False
+    assert api(actor="account-c", alias=None).json()["posts"][0]["followed"] is False
+    # Otra cotizada o un id inexistente: 404 al seguir, 200 al dejar de
+    # seguir (sin oráculo y sin follow atascado).
+    assert api(f"{MSFT}/{post_id}/follow", {}, actor="account-b", alias="norte").status_code == 404
+    assert api(f"{NVDA}/999999/follow", {}, actor="account-b", alias="norte").status_code == 404
+    assert api(f"{NVDA}/999999/follow", actor="account-b", method="DELETE").status_code == 200
+    unfollowed = api(follow, actor="account-b", method="DELETE")
+    assert unfollowed.json() == {"followed": False, "author": None}
+    assert api(actor="account-b", alias="norte").json()["posts"][0]["followed"] is False
