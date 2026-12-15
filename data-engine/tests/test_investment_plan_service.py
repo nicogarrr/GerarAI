@@ -49,6 +49,41 @@ def test_no_plan_reports_absent_honestly(db):
         service.add_contribution(db, date_=date(2026, 9, 1), amount=Decimal("300"))
 
 
+def test_drift_sin_plan_es_preview_con_cartera_real(db):
+    """Sin plan, drift devuelve valor y pesos reales (vista previa de la
+    página de Plan) sin objetivos, desviaciones ni cuota inventados."""
+    service = InvestmentPlanService()
+    from app.models.entities import CashBalance, Company, Position, Portfolio
+
+    db.add(Portfolio(name="Main", base_currency="EUR", is_default=True))
+    company = Company(
+        ticker="AAPL", name="Apple", exchange="NASDAQ", currency="USD",
+        sector="Tech", industry="Tech", company_type="holding",
+        valuation_model="unassigned", special_sources=[], special_risks=[], factor_tags=[],
+    )
+    db.add(company)
+    db.flush()
+    db.add(
+        Position(
+            company_id=company.id, quantity=Decimal("10"), market_price=Decimal("100"),
+            currency="EUR", market_value_base=Decimal("1000"), as_of=date(2026, 9, 20),
+        )
+    )
+    db.add(CashBalance(currency="EUR", balance=Decimal("1000"), as_of=date(2026, 9, 20)))
+    db.commit()
+
+    drift = service.drift_analysis(db)
+    assert drift["plan_exists"] is False
+    assert drift["status"] == "sin_plan"
+    assert drift["portfolio_value_base"] == pytest.approx(2000.0)
+    assert drift["cash_base"] == pytest.approx(1000.0)
+    assert drift["current_weights"]["ticker:AAPL"] == pytest.approx(50.0)
+    assert drift["current_weights"]["asset_class:Cash"] == pytest.approx(50.0)
+    assert drift["deviations"] == []
+    assert drift["suggestions"] == []
+    assert drift["next_contribution"] is None
+
+
 def test_upsert_keeps_single_plan_and_updates_in_place(db):
     service = InvestmentPlanService()
     first = _plan(service, db)
