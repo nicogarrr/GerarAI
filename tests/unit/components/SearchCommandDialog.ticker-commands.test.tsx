@@ -65,6 +65,18 @@ describe('buscador global: comandos de ficha traducidos', () => {
         expect(push).toHaveBeenCalledWith('/research/ASTS?view=valoracion#financieros');
     });
 
+    it('no abre un comando exacto al confirmar texto con un IME', async () => {
+        const input = open('es');
+        fireEvent.change(input, { target: { value: 'ASTS FA' } });
+        await screen.findByRole('option', { name: /ASTS FA/ });
+        expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBe(true);
+        expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBe(true);
+        expect(push).not.toHaveBeenCalled();
+        expect(input).toHaveFocus();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(push).toHaveBeenCalledExactlyOnceWith('/research/ASTS?view=valoracion#financieros');
+    });
+
     it('con English activado las etiquetas se traducen', async () => {
         fireEvent.change(open('en'), { target: { value: 'ASTS FA' } });
         const item = await screen.findByRole('option', { name: /ASTS FA/ });
