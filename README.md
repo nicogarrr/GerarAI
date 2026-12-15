@@ -1,6 +1,6 @@
 # GerarAI
 
-**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. El estado del servicio se puede consultar en [/estado](https://gerarai.duckdns.org/estado).
+**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. El estado del servicio se puede consultar en [/estado](https://gerarai.es/estado).
 
 [Qué incluye hoy](#qué-incluye-hoy) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
 
@@ -62,7 +62,7 @@ Para observar una idea sin abrir una posición puedes usar **Seguimiento**, cons
 
 ## Arranque rápido
 
-Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.duckdns.org](https://gerarai.duckdns.org). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
+Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.es](https://gerarai.es). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
 
 Elige **una** de estas formas de arrancar en local. La primera permite probar la interfaz y la API sin contratar un proveedor de IA. La segunda ejecuta los servicios en contenedores y exige que el modelo esté configurado.
 

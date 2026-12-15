@@ -72,3 +72,19 @@ export function trustedSiteHosts(
     }
     return hosts;
 }
+
+/**
+ * Orígenes https de confianza para Better Auth (`trustedOrigins`): sin esto,
+ * al pasar `BETTER_AUTH_URL` al dominio propio, el login servido desde el
+ * legacy (o desde www) se rechaza por origen no confiable durante la
+ * convivencia. Misma fuente que `trustedSiteHosts()`: entorno + legacy,
+ * nunca una cabecera sin contrastar. En local se añade el origen de
+ * desarrollo para no romper el login en `next dev`.
+ */
+export function trustedSiteOrigins(
+    env: Record<string, string | undefined> = process.env,
+): string[] {
+    const origins = [...trustedSiteHosts(env)].map((host) => `https://${host}`);
+    if (env.NODE_ENV !== 'production') origins.push('http://localhost:3000');
+    return origins;
+}

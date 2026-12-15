@@ -90,3 +90,20 @@ describe('trustedSiteHosts (migracion de dominio)', () => {
         expect([...hosts].some((h) => h.includes('/'))).toBe(false);
     });
 });
+
+describe('trustedSiteOrigins (Better Auth, convivencia de dominios)', () => {
+    it('incluye apex, www y legacy como origenes https', async () => {
+        vi.resetModules();
+        const mod = await import('@/lib/config/site');
+        const origins = mod.trustedSiteOrigins({
+            NODE_ENV: 'production',
+            NEXT_PUBLIC_SITE_URL: 'https://gerarai.es',
+            BETTER_AUTH_URL: 'https://gerarai.es',
+            SITE_TRUSTED_HOSTS: 'gerarai.es,www.gerarai.es,gerarai.duckdns.org',
+        });
+        expect(origins).toContain('https://gerarai.es');
+        expect(origins).toContain('https://www.gerarai.es');
+        expect(origins).toContain('https://gerarai.duckdns.org');
+        expect(origins).not.toContain('http://localhost:3000');
+    });
+});

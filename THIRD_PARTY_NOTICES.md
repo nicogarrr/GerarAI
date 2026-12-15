@@ -5,7 +5,7 @@ Inventario de licencias de las dependencias de terceros de GerarAI.
 - **Proyecto:** GerarAI — Research OS de inversión personal (Next.js + FastAPI).
 - **Licencia del proyecto:** GNU Affero General Public License v3.0 (AGPL-3.0), ver `LICENSE`.
 - **Código fuente:** <https://github.com/nicogarrr/GerarAI>
-- **Servicio desplegado:** <https://gerarai.duckdns.org> (Oracle Cloud, `docker-compose.prod.yml`).
+- **Servicio desplegado:** <https://gerarai.es> (Oracle Cloud, `docker-compose.prod.yml`).
 - **Generado:** 2026-12-07, a partir de `main` en `26820ba`.
 - **Fuentes de datos:** `package-lock.json` (lockfileVersion 3) y `data-engine/uv.lock`.
 
@@ -27,7 +27,7 @@ que están usando.
 
 Por eso:
 
-- El código fuente del servicio desplegado en <https://gerarai.duckdns.org> es
+- El código fuente del servicio desplegado en <https://gerarai.es> es
   <https://github.com/nicogarrr/GerarAI> (rama `main`).
 - El pie de las páginas públicas de la app enlaza al repositorio
   («Código fuente», `app/(public)/layout.tsx`).
