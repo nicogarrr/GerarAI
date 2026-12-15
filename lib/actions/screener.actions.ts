@@ -241,7 +241,7 @@ export const getFairValueReading = cache(
       }>(`/api/valuation/${encodeURIComponent(symbol)}/fair-value`, { cache: 'no-store' });
       const value = data?.value ?? null;
       const source = FAIR_VALUE_SOURCES.find((s) => s === data?.source);
-      if (value == null || !(value > 0) || !source) return null;
+      if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || !source) return null;
       // Cuarentena general: extremo no publicable (aviso de banda) no llega
       // a inicio/screener/comparador como cifra, venga de caché o de un
       // backend anterior a la cuarentena canónica.
@@ -258,7 +258,9 @@ export const getFairValueReading = cache(
           : null;
       return {
         value,
-        publishable: data?.publishable === true,
+        // El precio local puede ser de otra sesión. No rehabilita un
+        // valor que el propio motor marcó fuera de banda u orientativo.
+        publishable: data?.publishable === true && !data.plausibility_warning && source !== 'motor_orientativo',
         source,
         label: data?.label || 'Valor justo',
         asOf: data?.as_of ?? null,

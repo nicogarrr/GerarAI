@@ -126,8 +126,19 @@ describe('getScreenerStocksRealWithStatus', () => {
     it('vacío + unavailable + sin refresh -> unavailable (proveedor sin datos, no filtro sin resultados)', async () => {
         researchRequest.mockResolvedValue({ screener: [], unavailable: true });
         fetchDatedChanges.mockResolvedValue({});
-        const result = await getScreenerStocksRealWithStatus();
+        // Otra consulta: no reutiliza la fila de la prueba de cierre anterior.
+        const result = await getScreenerStocksRealWithStatus({ limit: 17 });
         expect(result).toEqual({ rows: [], refreshing: false, unavailable: true, universeSize: null, staleAsOf: null });
+    });
+
+    it('una consulta con lectura previa conserva la fecha de esa lectura al fallar la siguiente', async () => {
+        fetchDatedChanges.mockResolvedValue({});
+        researchRequest.mockResolvedValueOnce({ screener: [baseRow] }).mockResolvedValueOnce({ screener: [], unavailable: true });
+        const filters = { limit: 18 };
+        await getScreenerStocksRealWithStatus(filters);
+        const cached = await getScreenerStocksRealWithStatus(filters);
+        expect(cached.rows).toEqual([baseRow]);
+        expect(cached.staleAsOf).toEqual(expect.any(String));
     });
 
     it('vacío con refresh en vuelo -> refreshing, no unavailable', async () => {
@@ -140,6 +151,23 @@ describe('getScreenerStocksRealWithStatus', () => {
 });
 
 describe('getFairValueReading: la misma cifra en todas las páginas', () => {
+    it('un aviso de banda del motor prevalece aunque otro precio local parezca normal', async () => {
+        researchRequest.mockResolvedValue({
+            value: 180, source: 'tesis', publishable: true, currency: 'USD',
+            plausibility_warning: { ratio_to_price: 9, message_es: 'Fuera de banda' },
+        });
+        expect(await getFairValueReading('OLD')).toMatchObject({ value: 180, publishable: false });
+    });
+
+    it('la fuente orientativa no se vuelve publicable por una bandera contradictoria', async () => {
+        researchRequest.mockResolvedValue({ value: 140, source: 'motor_orientativo', publishable: true });
+        expect(await getFairValueReading('IND')).toMatchObject({ value: 140, publishable: false });
+    });
+
+    it.each([Number.POSITIVE_INFINITY, '180'])('rechaza un valor no numérico o no finito (%s)', async (value) => {
+        researchRequest.mockResolvedValue({ value, source: 'motor', publishable: true });
+        expect(await getFairValueReading('BAD')).toBeNull();
+    });
     it('valor válido con fuente conocida -> lectura con precedencia declarada', async () => {
         researchRequest.mockResolvedValue({ value: 185.5, source: 'tesis', label: 'Tesis publicada v3', publishable: true, as_of: '2026-10-20' });
         expect(await getFairValueReading('AAPL')).toEqual({
@@ -210,7 +238,7 @@ describe('motor de screener', () => {
         await runScreenerEngine(criteria);
         expect(researchRequest).toHaveBeenCalledWith('/api/screeners/run', {
             method: 'POST',
-            body: JSON.stringify({ criteria, ranking_formula: null, ranking_direction: 'desc' }),
+            body: JSON.stringify({ criteria, ranking_formula: null, ranking_direction: 'desc', universe: 'all' }),
         });
     });
 
