@@ -141,8 +141,10 @@ function AnalystTargetReading({
         // celdas en streaming: guion discreto con aria-busy, no un «…» por
         // fila que se lee como dato a medias en movil.
         return discreetEmpty ? (
-            <span className="text-gray-600" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol })}>
-                <span aria-hidden="true">—</span>
+            // Sin texto «cargando» por fila: hueco reservado con pulso, el
+            // estado solo para lector de pantalla; la fila ya es usable.
+            <span className="inline-block min-h-5" role="status" aria-busy="true" aria-label={t('ui.analystTargets.loading', { symbol })}>
+                <span aria-hidden="true" className="block h-4 w-16 animate-pulse rounded bg-gray-800 xl:ml-auto" />
             </span>
         ) : (
             <span className="text-gray-500" role="status" aria-label={t('ui.analystTargets.loading', { symbol })}>
