@@ -70,6 +70,9 @@ async function getQuote(symbol: string): Promise<{ c: number } | null> {
 export type PortfolioHolding = {
     analysis?: TrackedAnalysisStatus | null;
     symbol: string;
+    /** Nombre de la empresa: el ticker solo no dice qué se tiene. El
+        backend ya lo manda (name) y el mapeo lo descartaba. */
+    name?: string | null;
     quantity: number;
     /** Precio medio de coste; null si el backend no lo conoce (nunca 0). */
     avgPrice: number | null;
@@ -402,6 +405,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         const gain = position.unrealized_pnl_base ?? null;
         return {
             symbol: position.ticker,
+            name: position.name ?? null,
             analysis: position.analysis,
             quantity: position.quantity,
             avgPrice: position.average_cost ?? null,
