@@ -78,9 +78,9 @@ describe('lista compacta de alertas', () => {
 
     it('la cabecera del grupo colapsado muestra cuántas están disparadas y silenciadas', async () => {
         await load();
-        expect(screen.getAllByTestId('alert-group')[0]).toHaveTextContent('T17 · 3 alertas · 1 disparada');
+        expect(screen.getAllByTestId('alert-group')[0]).toHaveTextContent('T17 · 3 alertas · Precio por encima de ×3 · 1 disparada');
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T05' } });
-        expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas · 1 silenciada');
+        expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas · Precio por encima de ×3 · 1 silenciada');
     });
 
     it('a11y de la cabecera de grupo: recuentos como descripción y sin número huérfano', async () => {
@@ -118,7 +118,7 @@ describe('lista compacta de alertas', () => {
         fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 't05' } });
         expect(screen.getByTestId('alert-group')).toHaveTextContent('T05 · 3 alertas');
         fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar por ticker' }), { target: { value: 'ZZZ' } });
-        expect(screen.getByRole('status')).toHaveTextContent('Ninguna alerta coincide con el filtro.');
+        expect(screen.getByText('Ninguna alerta coincide con el filtro.').closest('[role="status"]')).toBeVisible();
         fireEvent.click(screen.getByRole('button', { name: 'Quitar filtros' }));
         expect(rowCount()).toBe(10);
     });
@@ -137,8 +137,9 @@ describe('lista compacta de alertas', () => {
         expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
         const notice = screen.getByTestId('alerts-channels-once');
         expect(notice).toHaveAttribute('role', 'alert');
-        expect(notice).toHaveTextContent('Sin canal activo');
-        expect(within(notice).getByRole('link', { name: 'Ir a Canales de entrega' }))
+        expect(notice).toHaveTextContent('ningún aviso fuera de la app está activado');
+        expect(notice).toHaveTextContent('Telegram aún no está activado');
+        expect(within(notice).getByRole('link', { name: 'Activar avisos en este dispositivo' }))
             .toHaveAttribute('href', '#canales-entrega');
         expect(notice).not.toHaveTextContent('En la app · Telegram');
     });
@@ -236,7 +237,9 @@ describe('recargas tras mutación', () => {
         slowRefetch();
         fireEvent.change(screen.getByLabelText('Buscar por ticker'), { target: { value: 'T05' } });
         fireEvent.click(screen.getByRole('button', { name: 'Ver las 3 alertas de T05' }));
-        fireEvent.click(await menuItem('Reactivar'));
+        // Las silenciadas van al final: abrir la fila concreta, no la primera.
+        fireEvent.click(screen.getByRole('button', { name: /^Acciones de T05: Precio por encima de 106/ }));
+        fireEvent.click(await screen.findByRole('menuitem', { name: 'Reactivar' }));
         await waitFor(() => expect(api.setAlertSnooze).toHaveBeenCalledTimes(1));
         await waitFor(() => expect(toast.success).toHaveBeenCalled());
         expect(screen.getByLabelText('Buscar por ticker')).toHaveValue('T05');

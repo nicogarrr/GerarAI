@@ -1,7 +1,20 @@
 import type { Alert, AlertType } from '@/lib/actions/alerts.actions';
 
 /** Filtro de la lista de reglas: todas, por origen, disparadas, sin disparar nunca, silenciadas o un tipo. */
-export type AlertListFilter = 'all' | 'mine' | 'automatic' | 'fired' | 'never_fired' | 'snoozed' | AlertType | 'thesis_invalidation';
+export type AlertListFilter = 'all' | 'mine' | 'automatic' | 'fired' | 'never_fired' | 'snoozed' | AlertListKind;
+
+const SIMPLE_TYPES: readonly AlertType[] = ['price_above', 'price_below', 'price_change', 'news', 'earnings'];
+const LIST_KINDS = [...SIMPLE_TYPES, 'thesis_invalidation', 'ma_cross', 'combined'] as const;
+export type AlertListKind = typeof LIST_KINDS[number];
+
+/** El editor simple no sabe conservar una especificación compuesta ni una
+ * condición sincronizada por el motor. Los orígenes legacy sin marca sí
+ * siguen siendo editables si el tipo guardado coincide con el formulario. */
+export function canEditAlert(alert: Alert): boolean {
+    return alertOrigin(alert) !== 'automatic'
+        && SIMPLE_TYPES.includes(alert.type)
+        && (alert.ruleType == null || alert.ruleType === alert.type);
+}
 
 /**
  * Origen de una regla según metadata.source del motor. Con cientos de
@@ -132,8 +145,7 @@ export function filterAlerts(
         if (filter === 'fired') return isFiredAlert(alert);
         if (filter === 'never_fired') return !isFiredAlert(alert);
         if (filter === 'snoozed') return isSnoozed(alert);
-        if (filter === 'thesis_invalidation') return alert.ruleType === 'thesis_invalidation';
-        return alert.type === filter;
+        return (alert.ruleType ?? alert.type) === filter;
     });
 }
 
@@ -166,12 +178,9 @@ export function groupAlertEntries(alerts: Alert[]): AlertListEntry[] {
 }
 
 /** Tipos presentes en la lista, en orden estable, para los chips de filtro. */
-export function presentAlertTypes(alerts: Alert[]): Array<AlertType | 'thesis_invalidation'> {
-    const order: AlertType[] = ['price_above', 'price_below', 'price_change', 'news', 'earnings'];
-    const present = new Set(alerts.filter((alert) => alert.ruleType !== 'thesis_invalidation').map((alert) => alert.type));
-    const kinds: Array<AlertType | 'thesis_invalidation'> = order.filter((type) => present.has(type));
-    if (alerts.some((alert) => alert.ruleType === 'thesis_invalidation')) kinds.push('thesis_invalidation');
-    return kinds;
+export function presentAlertTypes(alerts: Alert[]): AlertListKind[] {
+    const present = new Set(alerts.map((alert) => alert.ruleType ?? alert.type));
+    return LIST_KINDS.filter((type) => present.has(type));
 }
 
 /** Desglose legible de un grupo de reglas por tipo (con copias plegadas):
@@ -179,16 +188,13 @@ export function presentAlertTypes(alerts: Alert[]): Array<AlertType | 'thesis_in
  *  obligar a abrir el grupo para saber qué contiene. */
 export function groupTypeCounts(
     entry: Extract<AlertListEntry, { kind: 'group' }>,
-): Array<{ kind: AlertType | 'thesis_invalidation'; count: number }> {
-    const counts = new Map<AlertType | 'thesis_invalidation', number>();
+): Array<{ kind: AlertListKind; count: number }> {
+    const counts = new Map<string, number>();
     for (const { alert, duplicates } of entry.alerts) {
-        const kind = alert.ruleType === 'thesis_invalidation' ? 'thesis_invalidation' : alert.type;
+        const kind = alert.ruleType ?? alert.type;
         counts.set(kind, (counts.get(kind) ?? 0) + 1 + duplicates);
     }
-    const order: Array<AlertType | 'thesis_invalidation'> = [
-        'price_above', 'price_below', 'price_change', 'news', 'earnings', 'thesis_invalidation',
-    ];
-    return order
+    return LIST_KINDS
         .filter((kind) => counts.has(kind))
         .map((kind) => ({ kind, count: counts.get(kind) ?? 0 }));
 }

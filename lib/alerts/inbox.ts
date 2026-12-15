@@ -43,6 +43,8 @@ export function parseInboxPage(value: unknown, length: number): AlertInboxMeta |
 
 export const ALERT_INBOX_COUNT = 'gerarai:alert-inbox-count';
 export const ALERT_INBOX_REFRESH = 'gerarai:alert-inbox-refresh';
+/** Mutación de reglas desde un panel hermano; sin símbolos ni datos de cuenta. */
+export const ALERT_RULES_REFRESH = 'gerarai:alert-rules-refresh';
 
 /** Solo se comparte el desglose de esta pestaña; ni filas ni datos persistidos. */
 export function publishInboxCount(count: OpenAlertsCount | null) {

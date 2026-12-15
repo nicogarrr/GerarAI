@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
+    createCompoundAlertResult: vi.fn(),
     createAlertResult: vi.fn(), deleteAlert: vi.fn(), getUserAlertsResult: vi.fn(),
     getTelegramStatus: vi.fn(), getRecentTriggeredAlerts: vi.fn(),
     updateAlert: vi.fn(), setAlertSnooze: vi.fn(), getAlertTickerQuote: vi.fn(),
@@ -37,6 +38,7 @@ import { expandFirst, loadedRows, menuItem } from './alerts-menu';
 import { fetchDeliveryChannels } from '@/lib/alerts/delivery-channels-fetch';
 import { LocaleProvider } from '@/lib/i18n/client';
 import AlertsManager from '@/components/alerts/AlertsManager';
+import CombinedAlertPanel from '@/components/alerts/CombinedAlertPanel';
 import { showErrorToast } from '@/lib/toast';
 import { toast } from 'sonner';
 import type { Alert, TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
@@ -62,6 +64,44 @@ async function load() {
 }
 
 describe('editar una regla', () => {
+    it.each([
+        ['thesis_invalidation', undefined],
+        ['ma_cross', 'user'],
+        ['combined', 'user'],
+        ['price_above', 'thesis'],
+        ['legacy', undefined],
+    ])('no ofrece el editor simple para %s (%s), sin quitar el resto de acciones', async (kind, source) => {
+        const row = baseAlert({ type: kind as Alert['type'], ruleType: kind, source });
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [row] });
+        fireEvent.click(await load());
+        const menu = within(screen.getByRole('menu'));
+        expect(menu.queryByRole('menuitem', { name: /^Editar alerta:/ })).toBeNull();
+        expect(menu.getByRole('menuitem', { name: 'Silenciar' })).toBeEnabled();
+        expect(menu.getByRole('menuitem', { name: /^Eliminar alerta:/ })).toBeEnabled();
+    });
+
+    it('al crear un cruce, las reglas se actualizan sin desmontar la página; un alta fallida no las recarga', async () => {
+        const added = baseAlert({ _id: '43', symbol: 'MSFT', type: 'ma_cross' as Alert['type'], ruleType: 'ma_cross',
+            source: 'user', name: 'MSFT: cruce 20/50' });
+        api.createCompoundAlertResult.mockResolvedValueOnce({ ok: false, message: 'No se pudo crear' })
+            .mockResolvedValueOnce({ ok: true, alert: added });
+        render(<><AlertsManager /><div data-testid="compound"><CombinedAlertPanel /></div></>);
+        await loadedRows();
+        const form = within(screen.getByTestId('compound'));
+        fireEvent.change(form.getByLabelText('Símbolo'), { target: { value: 'MSFT' } });
+        const create = form.getByRole('button', { name: 'Crear alerta' });
+        fireEvent.click(create);
+        expect(await form.findByText('No se pudo crear')).toBeVisible();
+        expect(api.getUserAlertsResult).toHaveBeenCalledTimes(1);
+        api.getUserAlertsResult.mockResolvedValue({ ok: true, alerts: [baseAlert(), added] });
+        fireEvent.click(create);
+        expect(await screen.findByText(added.name!)).toBeVisible();
+        expect(api.getUserAlertsResult).toHaveBeenCalledTimes(2);
+        fireEvent.click(screen.getByRole('button', { name: 'Cruce de medias', pressed: false }));
+        expect(screen.getByText(added.name!)).toBeVisible();
+        expect(screen.queryByText('AAPL: Precio por encima de 150')).toBeNull();
+    });
+
     beforeEach(() => {
         api.getTelegramStatus.mockResolvedValue({ configured: true });
     });
@@ -341,7 +381,7 @@ describe('precio evaluado y distancia al umbral', () => {
         await expandFirst();
         const line = await screen.findByText(/^Precio evaluado:/);
         expect(line).toHaveTextContent('Precio evaluado: 160');
-        expect(line).toHaveTextContent('cierre de 28 nov 2026');
+        expect(line).toHaveTextContent('cierre del 28 nov 2026');
         expect(line).toHaveTextContent('distancia al umbral: 6,7');
     });
 
@@ -492,29 +532,29 @@ describe('copy de staleness', () => {
 
 describe('canales reales con lectura parcial', () => {
     beforeEach(() => {
-        // Solo conocemos el estado del servidor de Telegram, no los permisos
-        // de entrega: la lista enlaza a Ajustes sin prometer una suscripción.
+        // No conocemos los permisos: el aviso remite al panel de canales.
         vi.mocked(fetchDeliveryChannels).mockResolvedValueOnce({
             telegramSubs: null, emailStatus: null, pushStatus: null,
         });
     });
 
-    it('nombra la app como canal y enlaza Ajustes sin prometer Telegram sin configurar', async () => {
+    it('no promete entrega si falta el resto de canales y Telegram no está configurado', async () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
-        expect(screen.getByText('Canales: En la app')).toBeVisible();
-        const settings = screen.getByRole('link', { name: 'Telegram sin configurar' });
-        expect(settings).toHaveAttribute('href', '/settings/conexiones');
-        expect(screen.getByRole('link', { name: /^correo y push/ })).toHaveAttribute('href', '#canales-entrega');
+        const status = await screen.findByTestId('alerts-channels-once');
+        expect(status).toHaveTextContent('no se pudo comprobar este aviso');
+        expect(status).not.toHaveTextContent('Canales: En la app');
+        expect(within(status).getByRole('link')).toHaveAttribute('href', '#canales-entrega');
     });
 
-    it('con Telegram configurado lo dice sin afirmar que esta regla lo entregue', async () => {
+    it('Telegram configurado en el servidor tampoco confirma la entrega sin leer las preferencias', async () => {
         api.getTelegramStatus.mockResolvedValue({
             enabled: true, has_bot_token: true, has_chat_id: true, configured: true,
         });
         await load();
-        expect(screen.getByText('Canales: En la app')).toBeVisible();
-        const link = screen.getByRole('link', { name: 'Telegram configurado en el servidor' });
-        expect(link).toHaveAttribute('href', '/settings/conexiones');
+        const status = await screen.findByTestId('alerts-channels-once');
+        expect(status).toHaveTextContent('no se pudo comprobar este aviso');
+        expect(status).not.toHaveTextContent('Telegram');
+        expect(within(status).getByRole('link')).toHaveAttribute('href', '#canales-entrega');
     });
 });
