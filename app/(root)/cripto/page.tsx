@@ -44,6 +44,11 @@ export default async function CriptoPage() {
     if (marketRes.status === 'fulfilled') market = marketRes.value;
     if (senalesRes.status === 'fulfilled') senales = senalesRes.value;
     if (informeRes.status === 'fulfilled') informe = informeRes.value;
+    // El backend manda instantes UTC, a veces sin offset («…T14:00:00» en
+    // señales): sin la Z, JS los lee en la zona del proceso y la hora
+    // pintada depende de dónde corra el servidor. Se declara UTC y se
+    // pinta en la hora del usuario, como el resto de la app.
+    const asUtc = (iso: string) => (/(?:Z|[+-]\d{2}:?\d{2})$/.test(iso) ? iso : `${iso}Z`);
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <h1 className="flex items-center gap-1 text-2xl font-semibold text-gray-100">{t('markets.cripto.title')}<InfoTip label={t('markets.cripto.title')}><p>{t('markets.cripto.intro')}</p></InfoTip></h1>
@@ -60,9 +65,12 @@ export default async function CriptoPage() {
                         price: (usd) => f.formatPrice(usd, 'USD'),
                         percent: (pct) => f.formatPercent(pct, { fromRatio: false, digits: 2, signDisplay: 'always' }),
                         volume: (usd) => f.formatMoneyCompact(usd, 'USD'),
-                        dateTime: (iso) => f.formatDateTime(iso, {
+                        // Hora del usuario, como el resto de la app: antes
+                        // Cripto forzaba UTC y la misma lectura se leía
+                        // 1-2 h antes que en Mercados/Hoy.
+                        dateTime: (iso) => f.formatUserDateTime(asUtc(iso), {
                             day: 'numeric', month: 'short', year: 'numeric',
-                            hour: '2-digit', minute: '2-digit', second: '2-digit', timeZone: 'UTC',
+                            hour: '2-digit', minute: '2-digit', second: '2-digit',
                         }),
                     }}
                 />
@@ -70,9 +78,9 @@ export default async function CriptoPage() {
                     data={senales}
                     ti={t}
                     fmt={{
-                        dateTime: (iso) => f.formatDateTime(iso, {
+                        dateTime: (iso) => f.formatUserDateTime(asUtc(iso), {
                             day: 'numeric', month: 'short', year: 'numeric',
-                            hour: '2-digit', minute: '2-digit', timeZone: 'UTC',
+                            hour: '2-digit', minute: '2-digit',
                         }),
                     }}
                 />
