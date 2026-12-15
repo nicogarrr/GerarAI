@@ -7,6 +7,9 @@ import {
     formatUserDate,
     formatDateTime,
     formatMarketDateTime,
+    formatGeneratedDate,
+    formatMoney,
+    formatNumber,
     naFor,
     noCorridoFor,
 } from '@/lib/format';
@@ -397,5 +400,23 @@ describe('isValidCurrencyCode', () => {
         expect(isValidCurrencyCode('USDD')).toBe(false);
         expect(isValidCurrencyCode(null)).toBe(false);
         expect(isValidCurrencyCode(undefined)).toBe(false);
+    });
+});
+
+describe('fecha imposible e importe en blanco (auditoría a05b9d3f)', () => {
+    it('un día que no existe es N/D, no rueda a otra fecha válida', () => {
+        expect(formatDate('2026-02-31', { day: 'numeric', month: 'short', year: 'numeric' }, undefined, 'es')).toBe('N/D');
+        expect(formatMarketDate('2026-02-31', undefined, undefined, 'es')).toBe('N/D');
+        expect(formatUserDate('2026-13-01', undefined, undefined, 'es')).toBe('N/D');
+        expect(formatDateNumeric('2026-04-31', undefined, 'es')).toBe('N/D');
+        expect(formatGeneratedDate('2026-02-31')).toBeNull();
+        // El 29-feb bisiesto sí existe y se pinta literal.
+        expect(formatUserDate('2028-02-29', { day: 'numeric', month: 'short', year: 'numeric' }, undefined, 'es')).toBe('29 feb 2028');
+    });
+    it('importe en blanco es ausencia, no «0,00»', () => {
+        expect(formatMoney(' ', 'EUR')).toBe('N/D');
+        expect(formatMoney('', 'EUR')).toBe('N/D');
+        expect(formatNumber('  ')).toBe('N/D');
+        expect(formatMoney(0, 'EUR')).toContain('0,00');
     });
 });
