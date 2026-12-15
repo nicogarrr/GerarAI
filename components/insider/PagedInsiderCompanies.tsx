@@ -5,6 +5,7 @@ import { useT } from '@/lib/i18n/client';
 import { Pager } from '@/components/research/Pager';
 import { CompanyCard } from '@/components/insider/InsiderOperationsView';
 import type { InsiderOperationsCompany, InsiderOperationsInsider, InsiderOperationsSide } from '@/lib/actions/insider.actions';
+import { insiderName } from '@/lib/insider/format';
 
 const PAGE_SIZE = 10;
 
@@ -28,10 +29,28 @@ function mergeSide(a: InsiderOperationsSide, b: InsiderOperationsSide): InsiderO
     };
 }
 
-function mergeInsiders(a: InsiderOperationsInsider[], b: InsiderOperationsInsider[]): InsiderOperationsInsider[] {
+/** Identidad VISIBLE del insider (misma regla que el feed): nombre sin
+ *  acentos/mayúsculas y cargo visible (officer_title o role, no ambos:
+ *  exigir los dos dejaba a la misma persona en dos filas). */
+const visibleInsiderKey = (row: InsiderOperationsInsider): string => {
+    const name = insiderName(row.insider)
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const role = (row.officer_title || row.role || '').trim().toLowerCase();
+    return `${name}|${role}`;
+};
+
+/** Filas de insider sin duplicados: la fila exacta repetida es el mismo
+ *  dato dos veces (se descarta, no se suma); filas distintas de la misma
+ *  persona visible se fusionan sumando. Vale también para una empresa que
+ *  llega una sola vez: antes sus insiders no se deduplicaban nunca. */
+function dedupeInsiders(rows: InsiderOperationsInsider[], dropExact = true): InsiderOperationsInsider[] {
+    const seenExact = new Set<string>();
     const byKey = new Map<string, InsiderOperationsInsider>();
-    for (const row of [...a, ...b]) {
-        const key = `${(row.insider ?? '').trim().toLowerCase()}|${row.role ?? ''}|${row.officer_title ?? ''}`;
+    for (const row of rows) {
+        const exact = JSON.stringify(row);
+        if (dropExact && seenExact.has(exact)) continue;
+        seenExact.add(exact);
+        const key = visibleInsiderKey(row);
         const prev = byKey.get(key);
         if (!prev) { byKey.set(key, row); continue; }
         byKey.set(key, {
@@ -42,6 +61,10 @@ function mergeInsiders(a: InsiderOperationsInsider[], b: InsiderOperationsInside
         });
     }
     return [...byKey.values()];
+}
+
+function mergeInsiders(a: InsiderOperationsInsider[], b: InsiderOperationsInsider[]): InsiderOperationsInsider[] {
+    return dedupeInsiders([...a, ...b], false);
 }
 
 /** Duplicado exacto: mismos filings, periodo, totales e insiders (REPX
@@ -55,7 +78,10 @@ function sameCompanyData(a: InsiderOperationsCompany, b: InsiderOperationsCompan
         && a.rows_without_date === b.rows_without_date
         && JSON.stringify(a.period) === JSON.stringify(b.period)
         && JSON.stringify(a.totals) === JSON.stringify(b.totals)
-        && JSON.stringify(a.insiders) === JSON.stringify(b.insiders);
+        // Sin orden: el mismo agregado con los insiders en otro orden es el
+        // mismo duplicado; compararlo tal cual lo sumaba dos veces.
+        && JSON.stringify([...a.insiders].map((r) => JSON.stringify(r)).sort())
+            === JSON.stringify([...b.insiders].map((r) => JSON.stringify(r)).sort());
 }
 
 /** Una tarjeta por ticker: el mismo emisor puede llegar dos veces (cartera y
@@ -64,7 +90,10 @@ function sameCompanyData(a: InsiderOperationsCompany, b: InsiderOperationsCompan
  *  El duplicado exacto no se suma: es el mismo dato dos veces. */
 export function dedupeInsiderCompanies(companies: InsiderOperationsCompany[]): InsiderOperationsCompany[] {
     const byTicker = new Map<string, InsiderOperationsCompany>();
-    for (const company of companies) {
+    for (const rawCompany of companies) {
+        // Normalizar antes de comparar: si no, un duplicado exacto con una
+        // fila de insider repetida no casaba con la mitad ya deduplicada.
+        const company = { ...rawCompany, insiders: dedupeInsiders(rawCompany.insiders) };
         const key = company.ticker.trim().toUpperCase();
         const prev = byTicker.get(key);
         if (!prev) { byTicker.set(key, { ...company, ticker: key }); continue; }

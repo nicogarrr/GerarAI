@@ -1,7 +1,7 @@
 import { impliedGrowthView } from '@/lib/research/implied-growth';
 import type { TranslateFn } from '@/lib/i18n/translate';
 import Link from 'next/link';
-import { modelConditionState } from '@/lib/research/coverage-state';
+import { modelConditionState, modelIsPublishable } from '@/lib/research/coverage-state';
 import { createFormatters, type Formatters } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
@@ -222,6 +222,9 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
   // nulas pintaba 3× N/D; el bloque de escenarios se oculta y la causa queda
   // en la cabecera («valor/acción no calculable: …»).
   const hasScenarioValuation = Object.values(model.scenarios).some((scenario) => scenario.valuation?.value_per_share != null);
+  // Regla única de publicabilidad: un flag rancio a true con estado duro
+  // (blocked/insufficient_data) no publica escenarios ni se declara publicable.
+  const publishable = modelIsPublishable(model);
   const weightedValuePerShare = weightedScenarioValue(model.scenarios);
   const valuationCurrency = base?.valuation?.currency;
   const weightedMoney = weightedValuePerShare !== null && isModelCurrency(valuationCurrency)
@@ -244,7 +247,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
               (missing_inputs, bloqueos o cobertura <60), con la causa visible. */}
           {ti('research.model.horizon', { years: model.horizon_years, status: translate(MODEL_STATUS_LABELS, model.status, ti, etiquetaValor(model.status, locale)) })}
           {ti('research.model.coverage', { pct: fmt.formatNumber(model.source_coverage.coverage_percent, { maximumFractionDigits: 0 }) })}
-          {model.publishable ? '' : ti('research.model.notPublishableTag')}
+          {publishable ? '' : ti('research.model.notPublishableTag')}
           {unvaluedCauseKeys.length ? ti('research.model.noValuationTag', { causes: unvaluedCauseKeys.map((key) => ti(key)).join(' · ') }) : ''}
         </span>
       </div>
@@ -267,7 +270,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
 
       {model.missing_inputs.length ? (
         <div className="mb-4 rounded-md border border-gray-700/70 bg-gray-800/20 p-3 text-sm text-gray-300">
-          {ti(model.publishable ? 'research.model.pendingInputs' : 'research.model.notPublishable', { items: model.missing_inputs.map(term).join(', ') })}
+          {ti(publishable ? 'research.model.pendingInputs' : 'research.model.notPublishable', { items: model.missing_inputs.map(term).join(', ') })}
         </div>
       ) : null}
 
@@ -294,7 +297,7 @@ export function LongTermModelPanel({ model, ticker, t: ti = esT, locale = 'es' }
             incompatibles a la vez. Se muestran solo cuando publishable. */}
         {/* Auditoría 5: si las 3 valoraciones son nulas, el bloque salía 3×
             N/D; se oculta entero (la causa sigue en la cabecera). */}
-        {model.publishable && hasScenarioValuation ? (
+        {publishable && hasScenarioValuation ? (
         <div className="min-w-0">
           <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-gray-500">{ti('research.model.scenariosHeading')}</div>
           {/* Móvil: cards sin scroll horizontal */}

@@ -8,7 +8,7 @@ vi.mock('next/navigation', () => ({
     useRouter: () => ({ refresh, push: vi.fn(), replace: vi.fn() }),
 }));
 
-import InsiderFeed, { dedupeFeedTransactions } from '@/components/insider/InsiderFeed';
+import InsiderFeed, { dedupeFeedTransactions, latestInsiderDate } from '@/components/insider/InsiderFeed';
 import type { InsiderFeedResult, InsiderFeedTransaction } from '@/lib/actions/insider.actions';
 
 function tx(over: Partial<InsiderFeedTransaction> = {}): InsiderFeedTransaction {
@@ -174,6 +174,13 @@ it.each(['unverified', 'inconsistent'] as const)('PDMR %s: single responsive row
 it('PDMR cached raw money is not displayed even before the response cache refreshes', () => {
     render(<InsiderFeed feed={feed({transactions:[tx({form:'PDMR', price:987.65, value:987654, currency:'USD'})]})} side="all" days={90} />);
     expect(screen.queryByText(/987/)).toBeNull();
+});
+
+it('frescura: la fecha más reciente sale de todas las secciones y nunca del futuro', () => {
+    expect(latestInsiderDate(['2026-10-01', null, '2026-10-05T00:00:00Z'], '2026-10-06')).toBe('2026-10-05');
+    // Caché anterior a la cuarentena con fecha futura: no es frescura.
+    expect(latestInsiderDate(['2026-10-01', '2027-01-01'], '2026-10-06')).toBe('2026-10-01');
+    expect(latestInsiderDate([null, undefined], '2026-10-06')).toBeNull();
 });
 
 it('operación exacta duplicada (REPX) se pinta una vez y la tabla pagina 25', () => {

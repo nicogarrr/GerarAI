@@ -86,6 +86,13 @@ describe('Cobertura del resto del catalogo', () => {
         expect(sectorIndustryLine(null, null)).toBe('Sector sin dato');
         expect(sectorIndustryLine(null, null, 'en')).toBe('Sector not available');
         expect(sectorIndustryLine('unknown', ' ')).toBe('Sector sin dato');
+        // Placeholders del master (mismo conjunto que el backend): no son sector.
+        for (const placeholder of ['Other', 'otros', 'N/A', 'n/d', 'None', '-', 'Sin sector']) {
+            expect(sectorIndustryLine(placeholder, null)).toBe('Sector sin dato');
+            expect(sectorIndustryLine(placeholder, 'Software')).toBe('Software');
+        }
+        // Colapso insensible a mayúsculas: una sola parte visible.
+        expect(sectorIndustryLine('Technology', 'technology', 'en')).toBe('Technology');
     });
 
     it('severidad insensible a mayusculas, instrumento y atribucion honestos', () => {

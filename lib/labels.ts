@@ -779,10 +779,17 @@ export function etiquetaTemaMacro(value: string, locale: 'es' | 'en' = 'es'): st
  * cruda en la UI española es un placeholder en inglés que parece dato.
  * 'Unknown' se trata como ausencia: se omiten las partes sin dato y, si no
  * hay ninguna, la línea lo declara. */
+// Mismo conjunto de placeholders que el backend (unofficial_sector
+// _PLACEHOLDERS, portfolio_xray _UNKNOWN): «Other»/«N/A»/«-» en el master
+// se pintaban crudos como si fueran un sector real.
+const SECTOR_PLACEHOLDERS = new Set([
+    '', 'unknown', 'other', 'otros', 'n/a', 'n/d', 'none', 'null', '-',
+    'sin sector', 'sin industria', 'sin datos',
+]);
 const cleanSectorPart = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
-    return trimmed && trimmed.toLowerCase() !== 'unknown' ? trimmed : null;
+    return SECTOR_PLACEHOLDERS.has(trimmed.toLowerCase()) ? null : trimmed;
 };
 
 /** Línea «Sector · Industria» de la ficha y las tarjetas de research.
@@ -800,7 +807,15 @@ export function sectorIndustryLine(sector: unknown, industry: unknown, locale: '
     const parts = [cleanSectorPart(sector), cleanSectorPart(industry)]
         .filter((p): p is string => p !== null)
         .map((part) => (locale === 'en' ? part : INDUSTRIAS[part] ?? etiquetaSector(part)));
-    const unique = parts.filter((part, index) => parts.indexOf(part) === index);
+    // Colapso insensible a mayúsculas/acentos: «Technology · technology»
+    // o «Tecnología · Tecnologia» es una sola parte, no dos.
+    const seen = new Set<string>();
+    const unique = parts.filter((part) => {
+        const key = part.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
     if (unique.length) return unique.join(' · ');
     return locale === 'en' ? enLabels.misc.sectorNotAvailable : esLabels.misc.sectorNotAvailable;
 }

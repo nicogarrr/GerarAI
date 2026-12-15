@@ -147,6 +147,24 @@ function signalKey(signal: InsiderFeedSignal): string {
     ].join('|');
 }
 
+/** Fecha de operación más reciente de la fuente: entre TODAS las secciones
+ *  (la tabla va limitada a 100 filas y filtrada por lado; un cluster o una
+ *  gran compra posterior no puede quedar fuera de la frescura declarada).
+ *  Las fechas futuras (caché anterior a la cuarentena) no cuentan: declarar
+ *  «más reciente» una fecha de mañana es frescura inventada. */
+export function latestInsiderDate(
+    dates: Array<string | null | undefined>,
+    todayIso: string,
+): string | null {
+    let latest: string | null = null;
+    for (const raw of dates) {
+        const date = raw?.slice(0, 10);
+        if (!date || date > todayIso) continue;
+        if (!latest || date > latest) latest = date;
+    }
+    return latest;
+}
+
 function dedupeSignals(signals: InsiderFeedSignal[], alreadySeen: ReadonlySet<string> = new Set()): InsiderFeedSignal[] {
     const seen = new Set(alreadySeen);
     return signals.filter((signal) => {
@@ -207,10 +225,18 @@ export default function InsiderFeed({ feed, side, days, showFilters = true }: { 
     const bigBuys = dedupeSignals(feed.big_buys ?? []);
     // La misma compra no se pinta dos veces por calificar en dos secciones.
     const csuiteBuys = dedupeSignals(feed.c_suite_buys, new Set(bigBuys.map(signalKey)));
-    const latestTxDate = transactions.reduce<string | null>(
-        (latest, tx) => (tx.date && (!latest || tx.date > latest) ? tx.date.slice(0, 10) : latest), null);
+    const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date());
+    const latestTxDate = latestInsiderDate(
+        [
+            ...transactions.map((tx) => tx.date),
+            ...clusters.map((signal) => signal.date),
+            ...bigBuys.map((signal) => signal.date),
+            ...csuiteBuys.map((signal) => signal.date),
+        ],
+        todayIso,
+    );
     const latestAgeDays = latestTxDate
-        ? Math.floor((Date.parse(new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' }).format(new Date())) - Date.parse(latestTxDate)) / 86_400_000)
+        ? Math.floor((Date.parse(todayIso) - Date.parse(latestTxDate)) / 86_400_000)
         : null;
     const txPages = Math.max(1, Math.ceil(transactions.length / FEED_PAGE_SIZE));
     const currentTxPage = Math.min(txPage, txPages);
