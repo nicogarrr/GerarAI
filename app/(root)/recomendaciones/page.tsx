@@ -274,18 +274,33 @@ async function RankingContent({ t, userId }: { t: Translator; userId: string | n
             </p>
           ) : null}
           {counts.estudiar === 0 ? (
-            <p className="mt-1 text-sm text-gray-400" data-testid="recommendations-funnel-zero">
-              {t('recommendations.page.funnelZero', {
-                evaluated: funnel.evaluated,
-                publishable: funnel.publishable,
-                fresh: funnel.fresh,
-                plausible: funnel.plausible,
-                upside: funnel.upside,
-                score: funnel.score,
-                confidence: funnel.confidence,
-              })}
+            <>
+              <p className="mt-2 text-base leading-7 text-gray-200" data-testid="recommendations-plain-zero">
+                {t('recommendations.page.plainZero')}
+              </p>
+              <details className="mt-1">
+                <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-sky-300">
+                  {t('recommendations.page.funnelToggle')}
+                </summary>
+                <p className="pb-2 text-sm leading-6 text-gray-400" data-testid="recommendations-funnel-zero">
+                  {t('recommendations.page.funnelZero', {
+                    evaluated: funnel.evaluated,
+                    publishable: funnel.publishable,
+                    fresh: funnel.fresh,
+                    plausible: funnel.plausible,
+                    upside: funnel.upside,
+                    score: funnel.score,
+                    confidence: funnel.confidence,
+                    study: funnel.study,
+                  })}
+                </p>
+              </details>
+            </>
+          ) : (
+            <p className="mt-2 text-base leading-7 text-gray-200" data-testid="recommendations-plain-next">
+              {t('recommendations.page.plainNext', { study: counts.estudiar })}
             </p>
-          ) : null}
+          )}
           {/* Solo la lectura completa pisa la copia guardada: una
               parcial (fuente caída, empresas sin respuesta o universo
               recortado a 60) dejaría el fallback peor que el anterior. */}
