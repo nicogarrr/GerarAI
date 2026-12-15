@@ -178,4 +178,12 @@ describe('fairValueCoverage: solo publicables en el numerador', () => {
     it('tesis antigua (stale): sin potencial, como en la ficha', () => {
         expect(fairValueGapPercent(10, 'EUR', fv({ value: 15, stale: true }))).toBeNull();
     });
+    it('tesis antigua (stale) tampoco suma en la cobertura: no es 1 de 7 vigente', () => {
+        const holdings = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((symbol) => ({ symbol, quantity: 1 }));
+        const out = fairValueCoverage(holdings, { A: fv({ stale: true }) });
+        expect(out.withFairValue).toBe(0);
+        expect(out.total).toBe(7);
+        expect(out.indicative).toEqual(['A']);
+        expect(out.withFairValue + out.missing.length).toBe(out.total);
+    });
 });
