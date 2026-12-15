@@ -82,7 +82,7 @@ export const ROUTE_AREAS: Readonly<Record<string, readonly string[]>> = {
   "/research/[ticker]/informe": [...BASE_AREAS, "research", "shorts"],
   "/research/[ticker]/management-credibility": [...BASE_AREAS],
   "/research/[ticker]/share-capital": [...BASE_AREAS],
-  "/research/[ticker]/shorts": [...BASE_AREAS, "shorts"],
+  "/research/[ticker]/shorts": [...BASE_AREAS, "research", "shorts"],
   "/research/[ticker]/tesis": [...BASE_AREAS, "research"],
   "/research/assistant": [...BASE_AREAS, "research"],
   "/research/moat-ranking": [...BASE_AREAS],

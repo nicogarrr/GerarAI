@@ -1030,7 +1030,18 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                 </TabsContent>
 
                 <TabsContent value="cosecha" forceMount hidden={activeTab !== 'cosecha'} className="m-0">
-                    {harvestVisited ? <TaxHarvestTab year={currentYear} /> : null}
+                    {harvestVisited && currentYear > 0 ? (
+                        year === currentYear ? <TaxHarvestTab key={year} year={year} /> : (
+                            <Card className="flex flex-wrap items-center justify-between gap-4 p-4">
+                                <p role="status" className="text-sm text-gray-300">
+                                    {ti('taxes.harvest.unavailableForYear', { year })}
+                                </p>
+                                <Button variant="outline" onClick={() => handleYearChange(String(currentYear))}>
+                                    {ti('taxes.harvest.openCurrentYear', { year: currentYear })}
+                                </Button>
+                            </Card>
+                        )
+                    ) : null}
                 </TabsContent>
             </Tabs>
         </div>

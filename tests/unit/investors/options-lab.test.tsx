@@ -77,3 +77,19 @@ describe('Laboratorio de opciones (aprender haciendo)', () => {
     expect(screen.getByText(/Theta · rent for time/)).toBeTruthy();
   });
 });
+
+it('mantiene el lado vendido y el signo del resultado al mover los controles', () => {
+  renderLab();
+  fireEvent.click(screen.getByRole('button', { name: 'Call vendida' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Vender 1 contrato (paper)' }));
+  expect(screen.getByText(/Posición: Call vendida.*prima cobrada/)).toBeTruthy();
+  expect(screen.getByText(/10\.500/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Put comprada' }));
+  expect(screen.getByText(/Posición: Call vendida/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Días hasta el vencimiento/), { target: { value: '0' } });
+  const pnl = screen.getByText('Resultado paper').parentElement;
+  expect(pnl).toHaveTextContent(/[-−]500/);
+  fireEvent.change(screen.getByLabelText(/Precio de la acción al vencimiento/), { target: { value: '80' } });
+  expect(pnl).toHaveTextContent(/\+500/);
+  expect(screen.getByText(/conservas la prima cobrada/)).toBeTruthy();
+});
