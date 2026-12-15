@@ -12,14 +12,14 @@ export function GerarAIMark({ className }: { className?: string }) {
   );
 }
 
-export function GerarAIWordmark({ compact = false }: { compact?: boolean }) {
+export function GerarAIWordmark({ compact = false, textClassName }: { compact?: boolean; textClassName?: string }) {
   return (
     <span className="inline-flex items-center gap-2" aria-label="GerarAI">
       <span className="grid h-9 w-9 place-items-center rounded-xl border border-teal-300/30 bg-teal-400/10 text-teal-300">
         <GerarAIMark className="h-5 w-5" />
       </span>
       {!compact && (
-        <span className="text-xl font-semibold tracking-tight text-white">
+        <span className={`text-xl font-semibold tracking-tight text-white${textClassName ? ` ${textClassName}` : ''}`}>
           Gerar<span className="text-teal-300">AI</span>
         </span>
       )}

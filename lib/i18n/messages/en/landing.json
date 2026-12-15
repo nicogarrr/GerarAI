@@ -47,7 +47,7 @@
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone",
     "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources; it does not promise returns.",
-    "accessNote": "We email you when your account is ready. No card required."
+    "accessNote": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required."
   },
   "product": {
     "kicker": "The full investment loop",
@@ -96,7 +96,7 @@
       "title": "Whatever your horizon, this is for you",
       "body": "Intraday, short, medium or long term: GerarAI adapts to your profile with candles and alerts for the day to day, theses and valuation for the long run, and the same sourced evidence for everyone. Market data may be delayed depending on the source; the app shows the timestamp and delay of every price.",
       "methodology": "See what is inside",
-      "note": "The access page shows whether sign-up is open or requires a request."
+      "note": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you."
     }
   },
   "journey": {

@@ -1,5 +1,5 @@
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({ open: false, locale: 'es' as 'es' | 'en' }));
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => state.open }));
 vi.mock('@/lib/i18n/server', async () => {
@@ -15,16 +15,25 @@ import helpEs from '@/lib/i18n/messages/es/help.json';
 import helpEn from '@/lib/i18n/messages/en/help.json';
 
 describe('PublicLanding: registro abierto o cerrado', () => {
-    afterEach(() => vi.unstubAllEnvs());
+    beforeEach(() => {
+        // Probar la copia con el fallback CSS, sin depender de WebGL en jsdom.
+        vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })));
+    });
+    afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
     it.each([['es', false], ['es', true], ['en', false], ['en', true]] as const)('%s abierto=%s', async (locale, open) => {
         state.locale = locale; state.open = open;
         const text = locale === 'es' ? es : en;
         const view = render(await PublicLanding());
         const cta = open ? text.hero.ctaStart : text.hero.ctaAccess;
         expect(screen.getAllByRole('link', { name: cta })).toHaveLength(2);
+        expect(screen.getByText(text.hero.accessNote)).toBeInTheDocument();
         expect(screen.getByText(text.product.access.body)).toBeInTheDocument();
         expect(screen.getByText(text.product.access.note)).toBeInTheDocument();
-        expect(view.container.textContent).not.toMatch(/aprobación manual|invitación|invite-only|manually approved|te contamos las condiciones|share the terms|cobro automático|automatic charge/i);
+        // QA 15-dic-2026: la home SÍ declara las condiciones reales del alta
+        // (aprobación manual por tandas), igual que /sign-up. Lo prohibido es
+        // inventar condiciones: invitación, cobro automático, condiciones por
+        // revelar.
+        expect(view.container.textContent).not.toMatch(/invitación|invite-only|te contamos las condiciones|share the terms|cobro automático|automatic charge/i);
         for (const link of screen.getAllByRole('link', { name: cta })) expect(link).toHaveAttribute('href', '/sign-up');
         expect((await generateMetadata()).openGraph).toMatchObject({ locale: locale === 'es' ? 'es_ES' : 'en_US' });
     });

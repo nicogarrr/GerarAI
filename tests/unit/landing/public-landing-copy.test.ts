@@ -22,11 +22,14 @@ describe('copy de acceso de la landing', () => {
         }
     });
 
-    it('la nota de acceso explica alta o solicitud sin condiciones inventadas', () => {
-        expect(es.product.access.note).toBe('La pantalla de acceso indica si el alta está abierta o requiere solicitud.');
-        expect(en.product.access.note).toBe('The access page shows whether sign-up is open or requires a request.');
+    it('la nota de acceso declara la aprobación real sin condiciones inventadas', () => {
+        // QA 15-dic-2026: la portada debe decir lo mismo que /sign-up (alta
+        // manual por tandas, sin plazo). Lo que sigue prohibido es prometer
+        // condiciones no verificadas (precio, invitación, cobro).
+        expect(es.product.access.note).toBe('El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email.');
+        expect(en.product.access.note).toBe('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you.');
         for (const note of [es.product.access.note, en.product.access.note]) {
-            expect(note).not.toMatch(/aprobación manual|manually approved|precio|price|cobro|charge|invitación|invite-only/i);
+            expect(note).not.toMatch(/precio|price|cobro|charge|invitación|invite-only/i);
         }
     });
 
@@ -52,6 +55,6 @@ describe('copy de acceso de la landing', () => {
         const compact = JSON.parse(readFileSync('lib/i18n/messages/en.compact.json', 'utf8')) as Record<string, (string | null)[]>;
         expect(compact.landing).toEqual(valuesInOrder(es, en));
         expect(compact.landing).toContain('Create my account');
-        expect(compact.landing).toContain('The access page shows whether sign-up is open or requires a request.');
+        expect(compact.landing).toContain('Accounts are approved manually, in batches and with no guaranteed timeframe: we email you.');
     });
 });

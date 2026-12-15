@@ -47,7 +47,7 @@
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil",
     "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes ni promete rentabilidad; organiza y contrasta tus decisiones con fuentes.",
-    "accessNote": "Te avisamos por email cuando tu cuenta esté lista. Sin tarjeta."
+    "accessNote": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta."
   },
   "product": {
     "kicker": "Todo el ciclo de inversión",
@@ -96,7 +96,7 @@
       "title": "Sea cual sea tu plazo, esto es para ti",
       "body": "Intradía, corto, medio o largo plazo: GerarAI se adapta a tu perfil con velas y alertas para el día a día, tesis y valoración para el largo, y la misma evidencia con fuente para todos. Los datos de mercado pueden llegar con retraso según la fuente; la app muestra la hora de cada precio y su retraso.",
       "methodology": "Ver qué hay dentro",
-      "note": "La pantalla de acceso indica si el alta está abierta o requiere solicitud."
+      "note": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email."
     }
   },
   "journey": {
