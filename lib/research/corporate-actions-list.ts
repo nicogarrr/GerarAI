@@ -73,6 +73,41 @@ export function dedupeCorporateActions<T extends CorporateActionLike>(records: r
     return out;
 }
 
+/** En cartera según el backend; sin `in_portfolio`, manda `no_position`. */
+export function isInPortfolioCorporateAction(record: CorporateActionLike): boolean {
+    return typeof record.in_portfolio === 'boolean'
+        ? record.in_portfolio
+        : record.no_position !== true;
+}
+
+export type CorporateActionsHeaderCounts = {
+    /** Filas que la tabla muestra al abrir (cartera o ticker, sin histórico). */
+    visible: number;
+    /** Históricos ocultos dentro de ese mismo alcance. */
+    historicalHidden: number;
+    total: number;
+};
+
+/**
+ * Conteos de cabecera que cuadran con la tabla al abrir. Antes la cabecera
+ * anunciaba «13 en tu cartera» y la tabla mostraba 1 fila: los otros 12
+ * eran históricos ocultos por defecto y el número no lo decía.
+ */
+export function corporateActionsHeaderCounts(
+    records: readonly CorporateActionLike[],
+    ticker?: string | null,
+): CorporateActionsHeaderCounts {
+    const inScope = records.filter((record) => (ticker
+        ? String(record.ticker ?? '').toUpperCase() === ticker
+        : isInPortfolioCorporateAction(record)));
+    const historicalHidden = inScope.filter(isHistoricalCorporateAction).length;
+    return {
+        visible: inScope.length - historicalHidden,
+        historicalHidden,
+        total: records.length,
+    };
+}
+
 /**
  * Orden de lectura: primero lo que viene (fecha ascendente desde hoy),
  * después lo pasado (descendente). Antes todo iba descendente y un
@@ -97,7 +132,5 @@ export function countPendingCorporateActions(records: readonly CorporateActionLi
         record.action_type !== 'dividend'
         && record.applied !== true
         && !isHistoricalCorporateAction(record)
-        && (typeof record.in_portfolio === 'boolean'
-            ? record.in_portfolio
-            : record.no_position !== true)).length;
+        && isInPortfolioCorporateAction(record)).length;
 }
