@@ -138,7 +138,7 @@ export function FairValueCard({
           {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
         </p>
       ) : null}
-      {marginComparable && margin === null ? (
+      {marginComparable && margin === null && !reading.stale ? (
         <p className="mt-1 text-sm leading-6 text-gray-400" data-testid="fair-value-margin-out-of-band">
           {t(reading.publishable ? 'researchShared.valuationSummary.marginOutOfBand' : 'researchShared.valuationSummary.marginNotPublishable')}
         </p>

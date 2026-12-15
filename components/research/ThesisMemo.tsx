@@ -40,7 +40,7 @@ import {
 } from '@/components/research/LazyMemoControls';
 import type { ResearchThesis } from '@/lib/actions/research.actions';
 import type { GlossaryKey } from '@/lib/glossary';
-import { thesisCatalystLabel } from '@/lib/research/catalyst-label';
+import { thesisCatalystLabel, upcomingCatalysts } from '@/lib/research/catalyst-label';
 
 const STATUS_KEYS: Record<string, TranslationKey> = {
   final: 'research.memo.statusFinal', draft: 'research.memo.statusDraft', review: 'research.memo.statusReview',
@@ -516,9 +516,12 @@ export default function ThesisMemo({
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
             {t('research.memo.catalysts')}
           </h3>
-          {thesis.catalysts && thesis.catalysts.length > 0 ? (
+          {/* Misma verdad de fecha que la tarjeta de decisión: un
+              catalizador pasado es historia, no un próximo catalizador
+              (MSFT, auditoría 15-dic-2026). Sin próximos, se dice. */}
+          {upcomingCatalysts(thesis.catalysts).length > 0 ? (
             <ul className="mt-2 space-y-2 text-sm text-gray-300">
-              {thesis.catalysts.map((catalyst, index) => (
+              {upcomingCatalysts(thesis.catalysts).map((catalyst, index) => (
                 <li key={index} className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-medium text-gray-200">{catalyst.label ? thesisCatalystLabel(catalyst.label, locale, t) : t('research.memo.catalyst')}</span>
                   {catalyst.date ? (
