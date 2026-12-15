@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-/** La tarjeta «Última tesis» de la ficha no enseña veredicto ni resumen (con cifras) de un borrador. */
+/** La tarjeta «Última tesis» no enseña veredicto ni cifras de un borrador; su texto sí, con aviso llano. */
 // @ts-expect-error TS5097: node strip-types requires the extension.
 const { thesisIsPublic } = await import('../lib/research/thesis-publication.ts');
 
@@ -26,9 +26,10 @@ describe('ficha: borrador sin veredicto ni cifras en «Última tesis»', () => {
         assert.match(summary, /thesisIsPublic\(thesis\.status\)/);
         // #6208: la condición vive en canShowThesisText; el resumen solo sale con ella.
         assert.match(summary, /canShowThesisText\(thesis, model\)/);
-        // La final auditada se muestra con marca de agua; el modelo no publicable
-        // sigue reteniéndola.
+        // La final auditada se muestra con marca de agua; el borrador se lee
+        // con aviso llano y sus cifras siguen tras la puerta publicable.
         assert.match(summary, /thesis\.status === 'final'/);
-        assert.match(summary, /model == null \|\| model\.publishable === true/);
+        assert.match(summary, /canShowThesisFigures/);
+        assert.match(summary, /draftPlain/);
     });
 });
