@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
 
 import { useFormat, useT } from '@/lib/i18n/client';
-import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, isExtremeUpside, SCORE_COMPONENT_MAX, studyBlocker, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
+import { cappedValuationPoints, coverageBlocks, declaredIsoDate, decisionScore, dedupeRankingItems, effectiveVerdict, isExtremeUpside, qualityCompleteness, SCORE_COMPONENT_MAX, studyBlocker, valuationDecisionGrade, type RankingItem, type Recommendation } from '@/lib/research/recommendations';
 import { safetyMarginFromUpside } from '@/lib/research/fair-value-gap';
 import { paginateItems } from '@/lib/ux/pagination';
 
@@ -179,6 +179,10 @@ export function RecommendationsRanking({
         // Cobertura solo con bloques canónicos, sin duplicados ni nombres
         // inventados; el total nunca recorta por debajo de los presentes.
         const coverage = coverageBlocks(rec);
+        // Calidad de señal y completitud separadas: el total mezclaba
+        // «hay datos» con «la señal es buena» y la cobertura se leía
+        // como probabilidad de acierto.
+        const { quality, completeness } = qualityCompleteness(rec);
         const capReason =
           rec.confidence_cap_reason === 'stale_fair_value'
             ? t('recommendations.row.capStale')
@@ -325,6 +329,14 @@ export function RecommendationsRanking({
               ) : (
                 t('recommendations.row.coverageUnavailable')
               )}
+              {quality !== null && completeness !== null ? (
+                <>
+                  {' · '}
+                  <span data-testid={`recommendation-quality-${ticker}`}>
+                    {t('recommendations.row.qualityCompleteness', { quality, completeness })}
+                  </span>
+                </>
+              ) : null}
             </p>
             <p className="mt-1 text-sm text-gray-400" data-testid={`recommendation-dates-${ticker}`}>
               {fairDate !== null
