@@ -385,7 +385,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     const groupFetchedAt = entry && validTime(entry.fetchedAt) ? entry.fetchedAt : 0;
                     return (
                         <TabsContent key={tab.key} value={tab.key}>
-                            <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p></InfoTip></span>
+                            <span className="mb-1 inline-flex"><InfoTip label={t(tab.label)}><p>{t(tab.note)}</p><p>{t('markets.live.footer')}</p></InfoTip></span>
                             {tab.key === 'divisa' ? (
                                 <div className="mb-3">
                                     <PlainSummary nextStep={t('markets.live.fxNext')}>
@@ -438,9 +438,6 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
                     );
                 })}
             </Tabs>
-            <p className="mt-4 text-xs leading-5 text-gray-500">
-                {t('markets.live.footer')}
-            </p>
         </div>
     );
 }
