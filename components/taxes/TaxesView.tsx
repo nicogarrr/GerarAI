@@ -180,8 +180,11 @@ function summaryText(value: string, i18n: TaxI18n): string {
 
 function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecord | null = null): DataRecord {
     const tFn = i18n.t;
-    const currency = typeof summary.base_currency === 'string' && summary.base_currency
-        ? summary.base_currency
+    // Subunidades (GBp = peniques) conservan su forma, como en
+    // lib/taxes/holding-money: rotularlas GBP multiplica la lectura x100.
+    const rawCurrency = typeof summary.base_currency === 'string' ? summary.base_currency.trim() : '';
+    const currency = /^[A-Za-z]{3}$/.test(rawCurrency)
+        ? (['GBp', 'GBX', 'GBx', 'ZAc', 'ILa'].includes(rawCurrency) ? rawCurrency : rawCurrency.toUpperCase())
         : 'EUR';
     const moneyKeys = new Set([
         'total_dividends_base',
@@ -282,7 +285,7 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
                 incomplete: tFn('taxes.ledger.incomplete'),
                 computed: tFn('taxes.ledger.computed'),
             };
-            const parts = Object.entries(byCurrency).map(([cur, v]) => `${cur}: ${v.gain_base === null || v.gain_base === undefined ? tFn('taxes.ledger.notComputed') : i18n.f.formatMoney(v.gain_base, 'EUR')} (${names[String(v.status)] ?? String(v.status)}${v.unconverted === null || v.unconverted === undefined ? '' : `, ${tFn('taxes.ledger.unconverted', { amount: i18n.f.formatNumber(v.unconverted, { maximumFractionDigits: 2 }), currency: cur })}`})`);
+            const parts = Object.entries(byCurrency).map(([cur, v]) => `${cur}: ${v.gain_base === null || v.gain_base === undefined ? tFn('taxes.ledger.notComputed') : i18n.f.formatMoney(v.gain_base, currency)} (${names[String(v.status)] ?? String(v.status)}${v.unconverted === null || v.unconverted === undefined ? '' : `, ${tFn('taxes.ledger.unconverted', { amount: i18n.f.formatNumber(v.unconverted, { maximumFractionDigits: 2 }), currency: cur })}`})`);
             display[label] = parts.length > 0 ? parts.join(' · ') : tFn('taxes.ledger.noConversions');
         } else if (key === 'currency_ledger_reason') {
             display[label] = typeof value === 'string' && value ? summaryText(value, i18n) : tFn('taxes.values.noneM');
@@ -368,9 +371,12 @@ function downloadTaxSummary(holdings: DataRecord[], report: DataRecord | null, y
     }
     lines.push('');
     if (holdings.length > 0) {
+        // Sin recorte: la exportación se anuncia completa (ver csvFullValue)
+        // y slice(0, 12) perdía en silencio las columnas 13+ de las
+        // posiciones fiscales (coste/plusvalía según el orden de claves).
         const headers = Array.from(
             new Set(holdings.flatMap((holding) => Object.keys(holding))),
-        ).slice(0, 12);
+        );
         lines.push(headers.map((header) => csvExportCell(header, tFn)).join(','));
         for (const holding of holdings) {
             lines.push(
