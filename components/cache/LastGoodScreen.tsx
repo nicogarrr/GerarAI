@@ -207,7 +207,15 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             if (timer) clearTimeout(timer);
             timer = setTimeout(() => evaluateRef.current(), 300);
         });
-        observer.observe(node, { childList: true, subtree: true, characterData: true });
+        observer.observe(node, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+            attributes: true,
+            // Un panel puede cambiar de estado sin reemplazar contenido. Observa
+            // solo los atributos que lee el clasificador, no estilos ni animaciones.
+            attributeFilter: ['data-backend-offline', 'role', 'aria-busy', 'data-loading'],
+        });
         return () => {
             observer.disconnect();
             if (timer) clearTimeout(timer);
