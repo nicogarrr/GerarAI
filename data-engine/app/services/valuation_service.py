@@ -43,7 +43,7 @@ from app.valuation.engines.base import (
 from app.valuation.engines.registry import declared_engine_fallback
 from app.valuation.engines.scenario_engine import SCENARIO_FALLBACK_REASONS
 from app.valuation.implied_growth_note import implied_growth_vs_history
-from app.valuation.margin_convention import MARGIN_OF_SAFETY_CONVENTION
+from app.valuation.margin_convention import MARGIN_OF_SAFETY_CONVENTION, guarded_margin_of_safety
 from app.valuation.normalized_fcf import fy_history
 from app.valuation.point_in_time import (
     PRECISION_UNKNOWN,
@@ -526,7 +526,7 @@ def _inferred_screen_fallback(
         "base_value": median,
         "bull_value": bull,
         "expected_value": median,
-        "margin_of_safety": (median - price) / median if price is not None and price > 0 else None,
+        "margin_of_safety": guarded_margin_of_safety(median, price)[0],
         "listed_share_values": listed,
         "adr_ratio": cross.get("adr_ratio"),
     })
