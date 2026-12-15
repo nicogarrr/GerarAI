@@ -213,6 +213,7 @@
     "sourcesDown": "No data from: {names}. Dates from those sources are not shown.",
     "sourcesPartial": "The official calendar of {names} does not cover the whole range.",
     "emptyMacro": "No official events in the next 60 days.",
+    "emptyMacroUnavailable": "Upcoming macro events could not be loaded right now. This does not mean there are none.",
     "official": "Official",
     "k8Title": "8-Ks of your companies",
     "k8Note": "At most the 300 most recent 8-Ks of your companies are reviewed.",
