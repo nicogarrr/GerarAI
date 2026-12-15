@@ -1178,6 +1178,7 @@ class Settings(BaseSettings):
     @field_validator(
         "ibkr_flex_tenant_id", "ibkr_flex_account_id", "ibkr_flex_complete_query_id",
         "smtp_host", "smtp_username", "smtp_password", "smtp_from", "alert_email_to",
+        "knowledge_rag_min_rerank_score", "rag_min_rerank_score",
         mode="before",
     )
     @classmethod
