@@ -394,6 +394,7 @@ export async function QuickGlancePanel({ ticker, currency, model, analysts, live
       <Row
         key="shares"
         label={t('research.glance.sharesLabel')}
+        explain={t('research.glance.sharesExplain')}
         note={yahooNote}
         value={formatCompact(keyStats.shares_outstanding, { maximumFractionDigits: 1 })}
       />,

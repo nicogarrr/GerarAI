@@ -37,6 +37,16 @@ export function versionHistoryBadges(
   return badges;
 }
 
+/** Total único de versiones para cabecera e historial de la ficha.
+ *  Las lecturas vienen topadas (/versions devuelve 25, /history 50) y la
+ *  última versión puede ser v75: enseñar 25 en un sitio y 50 en otro era
+ *  dos verdades (ASTS, auditoría 15-dic-2026). El total es el `count`
+ *  del historial (total real en backend); si esa lectura degrada, nunca
+ *  menos de lo ya mostrado por alguna de las dos listas. */
+export function thesisVersionsTotal(count: number | null | undefined, ...shown: number[]): number {
+  return Math.max(0, count ?? 0, ...shown);
+}
+
 export function collapseVersionHistory<T extends VersionHistoryEntryLike>(history: T[]): T[][] {
   const groups: T[][] = [];
   for (const entry of history) {

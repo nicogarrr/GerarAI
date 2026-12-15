@@ -6,7 +6,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -682,6 +682,13 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
     company = resolve_company(db, ticker)
     if not company:
         raise HTTPException(status_code=404, detail="Company not found")
+    # count = total real de versiones, no len(items): la lista va topada a
+    # 50 y la ficha enseñaba «50 versiones» junto a una última v75 (ASTS,
+    # auditoría 15-dic-2026). La lista sigue topada; el total no.
+    total_versions = db.scalar(
+        select(func.count()).select_from(ThesisVersion)
+        .where(ThesisVersion.company_id == company.id)
+    ) or 0
     versions = list(
         db.scalars(
             select(ThesisVersion)
@@ -766,7 +773,7 @@ def thesis_history(ticker: str, db: Session = Depends(get_db)) -> dict:
     latest_at = versions[0].created_at.isoformat() if versions else None
     return {
         "ticker": company.ticker,
-        "count": len(items),
+        "count": total_versions,
         "history": items,
         "data_as_of": latest_at,
         "provenance": provenance(

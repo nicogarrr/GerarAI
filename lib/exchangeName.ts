@@ -6,7 +6,8 @@
  * Devuelve null cuando no hay mercado conocido que mostrar.
  */
 const EXCHANGE_ALIASES: Array<[RegExp, string]> = [
-    [/NASDAQ/i, 'NASDAQ'],
+    // NASDAW: errata del proveedor (ASTS, auditoría 15-dic-2026); es NASDAQ.
+    [/NASDA[QW]/i, 'NASDAQ'],
     [/NEW YORK STOCK EXCHANGE|^NYSE$/i, 'NYSE'],
     [/NYSE\s*(MKT|AMERICAN)/i, 'NYSE American'],
     [/NYSE\s*ARCA/i, 'NYSE Arca'],
