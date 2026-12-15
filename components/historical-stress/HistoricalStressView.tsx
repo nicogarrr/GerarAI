@@ -32,7 +32,7 @@ function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f:
     return <article className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h3 className="text-xl font-semibold text-gray-100">{window.year}</h3>
         {window.status === 'SIN_DATOS' ? <div className="mt-3 text-sm text-gray-400">
-            <p>{ti('common.na')}</p><p className="mt-1 text-gray-400">{ti(REASON_LABEL_KEYS[reasonKey] as Parameters<TFunction>[0])}</p>
+            <p className="text-gray-400">{ti(REASON_LABEL_KEYS[reasonKey] as Parameters<TFunction>[0])}</p>
             {window.missing_tickers?.length ? <p className="mt-2 break-words">{ti('portfolio.stress.noHistoryFor', { tickers: window.missing_tickers.join(', ') })}</p> : null}
         </div> : <>
             <dl className="mt-3 space-y-3 text-sm">

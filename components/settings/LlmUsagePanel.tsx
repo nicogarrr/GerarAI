@@ -1,7 +1,7 @@
 'use client';
 
 import type { LlmUsage, LlmUsageLeg } from '@/lib/actions/llm-settings.actions';
-import { formatUserDateTime } from '@/lib/format';
+import { formatNumber, formatPercent, formatUserDateTime } from '@/lib/format';
 import { useLocale, useT } from '@/lib/i18n/client';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 
@@ -87,7 +87,7 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
                 <div className="mt-3">
                     <div className="flex justify-between text-xs text-gray-400">
                         <span>{t('settings.llm.usage.weekly')}</span>
-                        <span>{weeklyPercent}%{resetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: resetsAt })}` : ''}</span>
+                        <span>{formatPercent(weeklyPercent, { fromRatio: false, digits: 0 }, undefined, locale)}{resetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: resetsAt })}` : ''}</span>
                     </div>
                     <div className="mt-1 h-2 rounded bg-gray-800">
                         <div className="h-2 rounded bg-sky-500" style={{ width: `${Math.min(100, weeklyPercent)}%` }} />
@@ -98,7 +98,7 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
                 <div className="mt-2">
                     <div className="flex justify-between text-xs text-gray-400">
                         <span>{t('settings.llm.usage.monthly')}</span>
-                        <span>{monthlyPercent}%{monthlyResetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: monthlyResetsAt })}` : ''}</span>
+                        <span>{formatPercent(monthlyPercent, { fromRatio: false, digits: 0 }, undefined, locale)}{monthlyResetsAt ? ` · ${t('settings.llm.usage.resetsAt', { date: monthlyResetsAt })}` : ''}</span>
                     </div>
                     <div className="mt-1 h-2 rounded bg-gray-800">
                         <div className="h-2 rounded bg-indigo-500" style={{ width: `${Math.min(100, monthlyPercent)}%` }} />
@@ -107,12 +107,12 @@ export function LegCard({ leg, t = esT, locale = 'es' as const }: {
             ) : null}
             {leg.active && leg.today ? (
                 <p className="mt-2 text-xs text-gray-400">
-                    {t('settings.llm.usage.today', { calls: leg.today.calls, tokens: leg.today.tokens })}
+                    {t('settings.llm.usage.today', { calls: formatNumber(leg.today.calls, { maximumFractionDigits: 0 }, undefined, locale), tokens: formatNumber(leg.today.tokens, { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
             ) : null}
             {leg.active && limits.length > 0 ? (
                 <p className="mt-1 text-xs text-gray-500">
-                    {t('settings.llm.usage.publishedLimits', { rpd: Math.max(...limits) })}
+                    {t('settings.llm.usage.publishedLimits', { rpd: formatNumber(Math.max(...limits), { maximumFractionDigits: 0 }, undefined, locale) })}
                 </p>
             ) : null}
         </div>

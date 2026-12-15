@@ -6,7 +6,7 @@ import { InfoTip } from '@/components/ui/info-tip';
  * Viñeta (i) de calendario/macro: el texto explicativo y los avisos de
  * cobertura viven dentro, íntegros, y la vista por defecto solo muestra
  * fechas y eventos. Cuando hay un aviso (fuente caída, copia guardada,
- * serie sin cifra) un punto ámbar junto a la viñeta lo señala sin pintar
+ * serie sin cifra) un punto gris junto a la viñeta lo señala sin pintar
  * el bloque amarillo entero; la etiqueta accesible también lo dice.
  */
 export function CalendarInfoTip({ label, alert = false, alertLabel, children }: {
@@ -23,7 +23,7 @@ export function CalendarInfoTip({ label, alert = false, alertLabel, children }: 
                 <span
                     aria-hidden="true"
                     data-testid="calendar-alert-dot"
-                    className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-amber-400"
+                    className="pointer-events-none absolute right-0.5 top-0.5 size-2 rounded-full bg-gray-400"
                 />
             ) : null}
         </span>

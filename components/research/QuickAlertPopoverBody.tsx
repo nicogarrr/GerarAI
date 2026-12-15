@@ -110,7 +110,7 @@ export default function QuickAlertPopoverBody({ ticker, currency }: { ticker: st
       const message = !meta.needsValue
         ? t('alerts.quick.createdSimple', { ticker, label: metaLabel })
         : type === 'price_change'
-          ? t('alerts.quick.createdChange', { ticker, value: `${value}%` })
+          ? t('alerts.quick.createdChange', { ticker, value: `${formatNumber(Number(value), { maximumFractionDigits: 20 })}${locale === 'en' ? '%' : ' %'}` })
           : t('alerts.quick.createdValue', { ticker, label: metaLabel.toLowerCase(), value: thresholdUnit ? formatMoney(Number(value), thresholdUnit, { maximumFractionDigits: 20 }) : formatNumber(Number(value), { maximumFractionDigits: 20 }) });
       setConfirmation(message);
       toast.success(message);

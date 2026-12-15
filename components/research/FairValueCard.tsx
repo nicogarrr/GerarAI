@@ -190,7 +190,7 @@ export function FairValueCard({
         </p>
       ) : null}
       {coherence.discrepancy ? (
-        <p className="mt-1 min-w-0 text-sm leading-6 text-amber-200 [overflow-wrap:anywhere]" data-testid="fair-value-discrepancy">{ct.discrepancy}</p>
+        <p className="mt-1 min-w-0 text-sm leading-6 text-gray-400 [overflow-wrap:anywhere]" data-testid="fair-value-discrepancy">{ct.discrepancy}</p>
       ) : null}
 
       {estimated.length ? (
