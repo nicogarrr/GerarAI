@@ -322,9 +322,11 @@ def track_record(db: Session = Depends(get_db)) -> dict:
     Incluye todas las selecciones del embudo, no solo las ganadoras. Cada
     cifra lleva su fecha; sin agregados anuales ni compuestos mientras
     el historial sea corto."""
-    from app.services.propicks_track_record_service import build_track_record
+    from app.services.propicks_track_record_service import build_track_record_cached
 
-    return build_track_record(db)
+    # Caché fechada de 15 min (generated_at en el payload): la carga fría
+    # no reconstruye las 855 selecciones en cada visita.
+    return build_track_record_cached(db)
 
 
 @router.get("/snapshots")
