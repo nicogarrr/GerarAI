@@ -175,3 +175,25 @@ def test_implausible_adjusted_price_gate():
     # Sin métricas no se inventa la exclusión: manda el filtro de calidad.
     assert not implausible_adjusted_price({"drawdown": None, "sma_gap": None})
     assert not implausible_adjusted_price({})
+
+
+def test_implausible_gate_rejects_corrupt_metrics_and_zero_price():
+    """Auditoría 4f486e06: bool/texto/negativo no encabeza ni se pinta 0,00."""
+    from app.services.propicks_dca_radar import implausible_adjusted_price, page_candidates
+
+    # True se leía como profundidad 1,0 en _depth: caída del 100 % fantasma.
+    assert implausible_adjusted_price({"drawdown": True})
+    assert implausible_adjusted_price({"sma_gap": "0.99"})
+    assert implausible_adjusted_price({"drawdown": -0.2})
+    assert implausible_adjusted_price({"drawdown": 0.5, "close": 0})
+    assert implausible_adjusted_price({"drawdown": 0.5, "close": -1.5})
+    assert not implausible_adjusted_price({"drawdown": 0.5, "sma_gap": -0.3, "close": 12.4})
+    rows = [
+        {'ticker': 'DEAD', 'level': 4, 'drawdown': 0.999, 'close': 0.01},
+        {'ticker': 'ZERO', 'level': 4, 'drawdown': 0.9, 'close': 0},
+        {'ticker': 'BOOL', 'level': 4, 'drawdown': True, 'close': 10},
+        {'ticker': 'OKAY', 'level': 4, 'drawdown': 0.62, 'close': 25.0},
+    ]
+    page = page_candidates(rows)
+    assert [row['ticker'] for row in page['items']] == ['OKAY']
+    assert page['total'] == 1
