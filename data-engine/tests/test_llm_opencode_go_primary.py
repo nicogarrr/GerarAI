@@ -127,9 +127,48 @@ def test_debate_primary_is_go_with_low_effort() -> None:
 
 def test_thesis_uses_global_go_by_default() -> None:
     # THESIS_GO_ENABLED=false: la tesis usa el Go global (mismo modelo),
-    # sin exigir una segunda clave ni gastar cuota extra de separacion.
+    # sin exigir una segunda clave ni gastar cuota extra de separacion, con
+    # la misma cadena de respaldo secuencial que fondo/chat (free y luego
+    # Gemini gratuito confirmado) y presupuesto de salida de tesis.
     settings = _settings()
     assert not settings.thesis_go_enabled
     provider = create_thesis_narrative_provider(settings)
-    assert provider.name == "opencode-go"
-    assert provider.model_router.resolve(REQUEST) == "deepseek-v4.1-flash"
+    assert isinstance(provider, SequentialFallbackProvider)
+    assert provider.primary.name == "opencode-go"
+    assert provider.primary.model_router.resolve(REQUEST) == "deepseek-v4.1-flash"
+    assert provider.backup is not None
+    assert provider.backup.name == OPENCODE_FREE_PROVIDER
+    assert provider.backup_models == ("deepseek-v4.1-flash-free",)
+    assert provider.backup2 is not None
+    assert provider.backup2.name == "gemini"
+    assert provider.backup2_models == GEMINI_MODELS
+    # La narrativa extensa pide 16.000 tokens: los respaldos no la truncan
+    # con los topes cortos del chat.
+    assert provider.backup._max_output_tokens == 16_000  # noqa: SLF001
+    assert provider.backup2._max_output_tokens == 16_000  # noqa: SLF001
+
+
+def test_thesis_chain_passes_cost_guard_member_by_member() -> None:
+    # La guardia de coste verifica cada miembro de la cadena secuencial:
+    # Go aprobado + free verificado + Gemini con plan gratuito confirmado
+    # pasa; sin confirmar el plan gratuito de Gemini, bloquea.
+    from app.services.llm_proposal_runner import paid_model_risk
+
+    settings = _settings()
+    provider = create_thesis_narrative_provider(settings)
+    assert paid_model_risk(provider, request=REQUEST, settings=settings) is None
+
+    unconfirmed = _settings(
+        gemini_free_plan_confirmed=False, gemini_chat_fallback_enabled=False
+    )
+    provider = create_thesis_narrative_provider(unconfirmed)
+    # Sin confirmacion Gemini ni siquiera se arma en la cadena.
+    assert isinstance(provider, SequentialFallbackProvider)
+    assert provider.backup2 is None
+    assert paid_model_risk(provider, request=REQUEST, settings=unconfirmed) is None
+    # Y si una cadena ya construida se evalua sin la confirmacion, bloquea.
+    confirmed_chain = create_thesis_narrative_provider(settings)
+    assert (
+        paid_model_risk(confirmed_chain, request=REQUEST, settings=unconfirmed)
+        == "modelo_no_gratuito"
+    )
