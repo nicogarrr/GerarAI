@@ -78,3 +78,21 @@ describe('PortfolioWealth: porcentajes en tanto por ciento, sin ×100', () => {
         expect(line.textContent).toMatch(/no es un corte único/);
     });
 });
+
+it('respeta decimales según el idioma y no envía importes inválidos como cero', async () => {
+    const { fireEvent, waitFor } = await import('@testing-library/react');
+    const { getPortfolioWealth } = await import('@/lib/actions/portfolio.actions');
+    vi.mocked(getPortfolioWealth).mockResolvedValue(data);
+    vi.mocked(getPortfolioWealth).mockClear();
+    render(<PortfolioWealth initial={data} />);
+    const fixed = screen.getByLabelText('Comisión fija');
+    fireEvent.change(fixed, { target: { value: 'abc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Recalcular' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Comisión fija/);
+    expect(getPortfolioWealth).not.toHaveBeenCalled();
+    fireEvent.change(fixed, { target: { value: '1,5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Recalcular' }));
+    await waitFor(() => expect(getPortfolioWealth).toHaveBeenCalledWith({
+        feeFixedBase: 1.5, feeBps: 0, minTradeBase: 0, cashReservePct: 0,
+    }));
+});

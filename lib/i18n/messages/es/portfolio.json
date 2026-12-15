@@ -1472,6 +1472,7 @@
     "sources": "Fuentes",
     "excluded": "Excluidas sin valorar",
     "rebalance": "Rebalanceo contra objetivos del plan",
+    "invalidRebalanceNumber": "Revisa {field}: introduce un número válido en el formato de tu idioma y dentro de los límites.",
     "feeFixed": "Comisión fija",
     "feeBps": "Comisión (pb)",
     "minTrade": "Operación mínima",

@@ -43,15 +43,27 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
             : f.formatPercent(value, { digits: 1, fromRatio: false });
 
     const recalculate = () => {
+        const rawParameters = { feeFixedBase: feeFixed, feeBps, minTradeBase: minTrade, cashReservePct: reserve };
+        const labels = {
+            feeFixedBase: ti('portfolio.wealth.feeFixed'),
+            feeBps: ti('portfolio.wealth.feeBps'),
+            minTradeBase: ti('portfolio.wealth.minTrade'),
+            cashReservePct: ti('portfolio.wealth.reserve'),
+        };
+        const rebalance: Partial<Record<keyof typeof rawParameters, number>> = {};
+        for (const key of Object.keys(rawParameters) as (keyof typeof rawParameters)[]) {
+            const value = f.parseLocalizedNumber(rawParameters[key]);
+            const cap = { feeFixedBase: 10000, feeBps: 1000, minTradeBase: 1000000, cashReservePct: 100 }[key];
+            if (value === null || !Number.isFinite(value) || value < 0 || value > cap) {
+                setError(ti('portfolio.wealth.invalidRebalanceNumber', { field: labels[key] }));
+                return;
+            }
+            rebalance[key] = value;
+        }
         startTransition(async () => {
             try {
                 setError(null);
-                setData(await getPortfolioWealth({
-                    feeFixedBase: Number(feeFixed) || 0,
-                    feeBps: Number(feeBps) || 0,
-                    minTradeBase: Number(minTrade) || 0,
-                    cashReservePct: Number(reserve) || 0,
-                }));
+                setData(await getPortfolioWealth(rebalance));
             } catch {
                 setError(ti('portfolio.wealth.loadError'));
             }
@@ -119,9 +131,8 @@ export default function PortfolioWealth({ initial }: { initial: PortfolioWealthD
             <input
                 className="min-h-[44px] w-28 rounded border border-gray-700 bg-gray-900 px-2 text-base text-gray-100 sm:text-sm"
                 inputMode="decimal"
-                min="0"
                 onChange={(event) => set(event.target.value)}
-                type="number"
+                type="text"
                 value={value}
             />
         </label>

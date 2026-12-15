@@ -1472,6 +1472,7 @@
     "sources": "Sources",
     "excluded": "Excluded, not valued",
     "rebalance": "Rebalance against plan targets",
+    "invalidRebalanceNumber": "Check {field}: enter a valid number in your language format and within the limits.",
     "feeFixed": "Fixed fee",
     "feeBps": "Fee (bp)",
     "minTrade": "Minimum trade",
