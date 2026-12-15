@@ -54,13 +54,15 @@ def _fake_pg_db(responses):
     return SimpleNamespace(bind=bind, execute=execute)
 
 
-def test_pool_stats_degrada_a_error_cuando_el_pool_falla(monkeypatch):
+def test_pool_stats_degrada_a_error_cuando_el_pool_falla(monkeypatch, caplog):
     class BrokenPool:
         def size(self):
             raise RuntimeError("pool roto")
 
     monkeypatch.setattr(mod, "engine", SimpleNamespace(pool=BrokenPool()))
     assert mod._get_pool_stats() == {"error": "RuntimeError"}
+    assert "Failed to collect pool stats: RuntimeError" in caplog.text
+    assert "pool roto" not in caplog.text
 
 
 def test_disk_usage_sqlite_devuelve_paginas(db):
@@ -91,15 +93,16 @@ def test_disk_usage_dialecto_desconocido():
     assert "Unsupported dialect" in out["error"]
 
 
-def test_disk_usage_error_de_consulta_degrada_a_dict():
+def test_disk_usage_error_de_consulta_degrada_a_dict(caplog):
     def execute(clause):
         raise RuntimeError("sin permisos")
 
     bind = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
     db = SimpleNamespace(bind=bind, execute=execute)
     out = mod._get_disk_usage(db)
-    assert out["error"] == "RuntimeError"
-    assert "sin permisos" in out["message"]
+    assert out == {"error": "RuntimeError"}
+    assert "Failed to collect disk usage: RuntimeError" in caplog.text
+    assert "sin permisos" not in caplog.text
 
 
 def test_table_bloat_solo_postgres(db):
@@ -120,14 +123,16 @@ def test_table_bloat_postgres_lista_tablas():
     assert row["dead_tuple_percent"] == 33.33
 
 
-def test_table_bloat_error_degrada_a_dict():
+def test_table_bloat_error_degrada_a_dict(caplog):
     def execute(clause):
         raise RuntimeError("stats no disponibles")
 
     bind = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
     db = SimpleNamespace(bind=bind, execute=execute)
     out = mod._get_table_bloat(db)
-    assert out["error"] == "RuntimeError"
+    assert out == {"error": "RuntimeError"}
+    assert "Failed to detect table bloat: RuntimeError" in caplog.text
+    assert "stats no disponibles" not in caplog.text
 
 
 def test_collect_metrics_mapea_excepciones_a_errores(db, monkeypatch):

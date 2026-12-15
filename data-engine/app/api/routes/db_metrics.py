@@ -17,6 +17,14 @@ router = APIRouter(tags=["admin"])
 logger = logging.getLogger(__name__)
 
 
+def _collection_error(section: str, exc: Exception) -> dict[str, str]:
+    # Driver messages may contain connection details, SQL or parameters.
+    # Keep the section and exception class for operators, not the raw text.
+    error = type(exc).__name__
+    logger.warning("%s: %s", section, error)
+    return {"error": error}
+
+
 def _get_pool_stats() -> dict[str, Any]:
     """Get connection pool statistics.
     
@@ -35,8 +43,7 @@ def _get_pool_stats() -> dict[str, Any]:
             "timeout": getattr(pool, "_timeout", None),
         }
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to collect pool stats: %s", exc)
-        return {"error": type(exc).__name__}
+        return _collection_error("Failed to collect pool stats", exc)
 
 
 def _get_disk_usage(db: Session) -> dict[str, Any]:
@@ -104,8 +111,7 @@ def _get_disk_usage(db: Session) -> dict[str, Any]:
                 "error": "Unsupported dialect for disk usage metrics",
             }
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to collect disk usage: %s", exc)
-        return {"error": type(exc).__name__, "message": str(exc)}
+        return _collection_error("Failed to collect disk usage", exc)
 
 
 def _get_table_bloat(db: Session) -> dict[str, Any]:
@@ -154,8 +160,7 @@ def _get_table_bloat(db: Session) -> dict[str, Any]:
             ],
         }
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Failed to detect table bloat: %s", exc)
-        return {"error": type(exc).__name__, "message": str(exc)}
+        return _collection_error("Failed to detect table bloat", exc)
 
 
 async def _collect_metrics(db: Session) -> dict[str, Any]:
