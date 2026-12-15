@@ -278,7 +278,6 @@
     "scanned": "{count} scanned paper PTRs not read",
     "coverage": "{filings} PTRs from {years}; {scanned} scanned on paper (linked; their amounts cannot be read reliably).",
     "count": "{total} politicians",
-    "more": "See more",
     "empty": "No disclosures stored yet. They are downloaded from the House Clerk every 6 hours.",
     "offline": "The politicians list is unavailable right now; the rest of Insiders still works.",
     "legal": "Source: Clerk of the House. The law (5 U.S.C. §13107) forbids using these reports for commercial purposes, except dissemination to the general public."
