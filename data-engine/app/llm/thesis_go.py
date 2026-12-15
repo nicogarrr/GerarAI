@@ -63,7 +63,7 @@ def create_thesis_narrative_provider(
     """
     settings = settings or get_settings()
     if settings.gemini_only:
-        # Gemini unico: la narrativa de tesis tampoco usa el Go dedicado.
+        # Modo explicito Gemini unico: la tesis tampoco usa el Go dedicado.
         return create_llm_provider(settings, client=client)
     # Explicit Hy4 selection uses the shared zero-cost transport, including
     # worker scope. Never feed this ID to the legacy Go/cascade path.

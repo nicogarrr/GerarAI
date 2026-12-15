@@ -55,7 +55,7 @@ en [docs/AI_PROVIDER_STRATEGY.md](AI_PROVIDER_STRATEGY.md):
   OpenRouter (`:free`) y el Go aprobado, solo miembros con clave.
 - `LLM_PROVIDER=disabled` (o `LLM_ENABLED=false`) no construye proveedor; el
   chat queda deshabilitado y `/health/ready` devuelve 503.
-- Groq/Gemini/OpenRouter son respaldos gratuitos en modo `auto` (por
+- OpenCode free y Gemini son los respaldos gratuitos en modo `auto` (por
   defecto): cada uno entra solo si tiene clave y las confirmaciones de plan
   gratuito (`GROQ_FREE_PLAN_CONFIRMED`+`GROQ_ZDR_CONFIRMED`,
   `GEMINI_FREE_PLAN_CONFIRMED`); sin clave se salta. `*_CHAT_FALLBACK_ENABLED=false`
@@ -183,7 +183,7 @@ Next.js (App Router, server actions firmadas HMAC) habla con FastAPI
 (`/api/*`, firma X-CavaAI-*): Postgres como canónico, Qdrant como índice
 semántico reconstruible, Garage para originales en producción (MinIO solo en
 el compose local) y Redis/Dramatiq para jobs.
-OpenCode Go es el LLM por defecto, con respaldos gratuitos (Groq/Gemini)
+OpenCode Go (DeepSeek V4.1 Flash) es el LLM por defecto, con respaldos gratuitos (OpenCode free/Gemini)
 que entran solos cuando hay clave y plan gratuito confirmado, y Jev hace las
 micro-decisiones.
 

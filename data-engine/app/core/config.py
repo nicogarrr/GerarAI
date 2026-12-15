@@ -118,13 +118,16 @@ def _assert_not_placeholder(value: str, *, label: str) -> None:
 #: Default/Low/High/Max: la calidad (juez ciego + comprobaciones
 #: deterministas) no mejora por encima de low en ninguna seccion salvo un
 #: margen pequeno en el analisis de cartera, y high/max tardan 1,5-2,7x mas.
-#: Override por env (solo las secciones que quieras cambiar):
-#: LLM_REASONING_EFFORT_BY_SECTION='{"tesis_profunda":"high"}'.
+#: Por eso chat/fondo/debate van en low (cartera en high) y solo la tesis
+#: profunda paga high: es asincrona, larga (16.000 tokens de salida) y el
+#: dueno pidio maxima calidad ahi (2026-12-16). Override por env (solo las
+#: secciones que quieras cambiar):
+#: LLM_REASONING_EFFORT_BY_SECTION='{"tesis_profunda":"low"}'.
 LLM_REASONING_EFFORT_DEFAULTS: dict[str, str] = {
     "chat_consulta": "low",  # dato concreto de un valor (precio, ratio, cifra)
     "chat_cartera": "high",  # analisis de la cartera completa
     "chat_general": "low",  # preguntas generales sin datos privados
-    "tesis_profunda": "low",  # narrativa extensa de la tesis
+    "tesis_profunda": "high",  # narrativa extensa de la tesis (asincrona, maxima calidad)
     "tesis_noticias": "low",  # narrativa de noticias de la tesis
     "debate": "low",  # debate alcista/bajista y juez
     "traduccion_titular": "low",  # titulares de noticias al espanol
@@ -998,11 +1001,14 @@ class Settings(BaseSettings):
     # (sin ella: MissingSessionID). ID estable por despliegue, mejora el
     # enrutado/cacheo del proveedor. Env: OPENCODE_GO_SESSION.
     opencode_go_session: str = "cavaai-prod"
-    # Nivel de razonamiento para los modelos de OpenCode Go que lo soportan.
-    # DeepSeek v4.1 Flash acepta high; se envia como `reasoning_effort` en el
-    # sobre OpenAI-compatible. Cadena vacia = no enviar el parametro.
+    # Nivel de razonamiento GENERAL/fondo para los modelos de OpenCode Go
+    # que lo soportan. Defecto low (2026-12-16): medido el 2026-10-27, low
+    # iguala la calidad de high en extraccion/fondo y tarda 1,5-2,7x menos,
+    # asi que gasta menos cuota Go por lote. Las secciones con esfuerzo
+    # propio (tesis_profunda/chat_cartera en high) lo pisan por peticion
+    # (LLM_REASONING_EFFORT_DEFAULTS). Cadena vacia = no enviar el parametro.
     # Env: OPENCODE_GO_REASONING_EFFORT.
-    opencode_go_reasoning_effort: str | None = "high"
+    opencode_go_reasoning_effort: str | None = "low"
     # Modelos a los que se aplica reasoning_effort (lista separada por comas).
     # Incluye los free de legacy para que el bridge opcional siga funcionando.
     # Env: OPENCODE_GO_REASONING_EFFORT_MODELS.
@@ -1010,10 +1016,12 @@ class Settings(BaseSettings):
         "deepseek-v4.1-flash,deepseek-v4.1-flash-free,space-bunny-free"
     )
     # Nivel de razonamiento SOLO para el chat interactivo (cadena
-    # create_chat_llm_provider). Decision 2026-10-25: high para DeepSeek v4.1
-    # Flash, alineado con compose y docs. Env:
-    # OPENCODE_GO_CHAT_REASONING_EFFORT.
-    opencode_go_chat_reasoning_effort: str | None = "high"
+    # create_chat_llm_provider). Defecto low (2026-12-16, equilibrado):
+    # medido el 2026-10-27, low iguala la calidad de high en consulta
+    # general y responde 1,5-2,7x antes dentro del presupuesto de 45 s; el
+    # analisis de cartera sigue en high por peticion (seccion chat_cartera).
+    # Env: OPENCODE_GO_CHAT_REASONING_EFFORT.
+    opencode_go_chat_reasoning_effort: str | None = "low"
 
     # Effort de las narrativas de tesis. None (por defecto) = la tabla por
     # seccion (tesis_profunda / tesis_noticias). Antes era "none" porque con
@@ -1085,10 +1093,14 @@ class Settings(BaseSettings):
     # descifrar lo ya guardado. Sin esto, cambiar la clave dejaba la IA de
     # cada tenant desactivada («configuracion invalida») sin aviso.
     llm_settings_encryption_key_previous: str | None = Field(default=None, repr=False)
-    # GerarAI intentionally uses one provider for every task.
-    # ``gemini`` = Gemini unico (Flash-Lite -> Flash): ni OpenCode Go/free,
-    # ni Groq/OpenRouter, ni BYOK/Hy4/free-only/tesis-Go lo sustituyen.
-    # Orden del dueno 2026-12-15: no gastar cuota OpenCode Go hasta nuevo aviso.
+    # Primario de plataforma (orden del dueno 2026-12-16, revoca la del
+    # 2026-12-15): OpenCode Go con deepseek-v4.1-flash en chat/Cerebro,
+    # fondo, expertos/debate y tesis; Gemini solo como respaldo gratuito
+    # confirmado tras fallar Go (ver gemini_chat_fallback_active).
+    # ``gemini`` sigue existiendo como modo EXPLICITO Gemini unico
+    # (Flash-Lite -> Flash, fail-closed sin clave/plan gratuito): ni
+    # OpenCode Go/free, ni Groq/OpenRouter, ni BYOK/Hy4/free-only/tesis-Go
+    # lo sustituyen. No es el defecto ni el modo de produccion.
     llm_provider: str = "opencode-go"
     # Llamadas largas (extraccion de documentos/principios, tesis, KPIs): el
     # bridge OpenCode con reasoning=max tarda ~26 s o mas por lote; con 30 s

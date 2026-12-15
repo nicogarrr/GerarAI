@@ -1,18 +1,21 @@
 # AI Provider Strategy
 
-Date: 2026-08-16 (decision updated 2026-12-15)
+Date: 2026-08-16 (decision updated 2026-12-16)
 
 ## Decision
 
-**2026-12-15, owner order: do not spend OpenCode Go quota until further
-notice; use Gemini.** Production therefore runs `LLM_PROVIDER=gemini`:
-Gemini only (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`) for chat,
-background jobs, debate and thesis narratives. In this mode OpenCode
-Go/free, Groq, OpenRouter, tenant BYOK, Hy4, free-only and the dedicated
-thesis Go provider never run, and Settings does not query Go usage.
-It requires `GEMINI_API_KEY` plus `GEMINI_FREE_PLAN_CONFIRMED=true` and
-fails closed (no fallback to Go) when either is missing. The Go chain
-below remains the documented behaviour for `LLM_PROVIDER=opencode-go`.
+**2026-12-16, owner order (revokes the 2026-12-15 Gemini-only order):
+OpenCode Go with `deepseek-v4.1-flash` is the primary again** for chat
+(Cerebro), background jobs, experts/debate and thesis narratives.
+Production runs `LLM_PROVIDER=opencode-go` (also the code and compose
+default, so an env swap that loses the variable stays on the approved
+primary). Gemini is only a free-tier backup after Go fails: it joins
+the chain solely with `GEMINI_API_KEY` plus
+`GEMINI_FREE_PLAN_CONFIRMED=true` (a key on a billed project never
+runs). `LLM_PROVIDER=gemini` remains available as an explicit
+Gemini-only mode (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`,
+fail-closed without key/free-plan confirmation, no Go/free/BYOK); it
+is not the default and not the production mode.
 
 GerarAI's brain is **OpenCode Go with `deepseek-v4.1-flash`**, covered by the
 owner's already-contracted OpenCode Go subscription. It is not a new provider
@@ -38,11 +41,13 @@ the per-call `llm.call` lines record provider, model and reasoning effort. The
 debate chain does not append the free OpenCode models behind the Go model, and
 with a tenant key it uses the tenant provider.
 
-- Groq (`openai/gpt-oss-120b`): chat and background backup.
-- Gemini AI Studio: optional backup after Groq; requires confirming the key's
-  project has no billing.
-- OpenRouter `:free`: optional last-resort chat backup; requires a key and a
-  `:free` model.
+- OpenCode free (`deepseek-v4.1-flash-free` on `/zen/v1`, same platform
+  key, zero spend): first backup after Go in chat, background and debate.
+- Gemini AI Studio (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`):
+  backup after OpenCode free; requires confirming the key's project has
+  no billing. Never runs before Go fails, never in a race.
+- Groq (`openai/gpt-oss-120b`) and OpenRouter `:free`: builders kept in
+  code but not wired into the platform chain.
 - Free OpenCode models (`deepseek-v4.1-flash-free`, `space-bunny-free`) remain
   available as verified-free legacy/reserve, normally through the optional
   local bridge.
@@ -83,8 +88,8 @@ OPENCODE_GO_API_KEY=replace_with_the_owner_subscription_key
 OPENCODE_GO_BASE_URL=https://opencode.ai/inference/go/openai/v1
 OPENCODE_GO_MODEL=deepseek-v4.1-flash
 OPENCODE_GO_FALLBACK_MODEL=
-OPENCODE_GO_REASONING_EFFORT=high
-OPENCODE_GO_CHAT_REASONING_EFFORT=high
+OPENCODE_GO_REASONING_EFFORT=low
+OPENCODE_GO_CHAT_REASONING_EFFORT=low
 CHAT_TOTAL_TIMEOUT_SECONDS=45
 CHAT_GO_SUBSCRIPTION_ENABLED=true
 CHAT_GO_SUBSCRIPTION_BASE_URL=https://opencode.ai/inference/go/openai/v1
@@ -93,9 +98,33 @@ LLM_MODEL_OVERRIDES=
 ```
 
 Single source of truth: `app/core/config.py` defines the defaults (Go endpoint,
-`deepseek-v4.1-flash`, no implicit fallback, `high` reasoning, 45 s chat budget).
-`docker-compose.prod.yml` and the env examples pass or document the same values
-to backend and workers.
+`deepseek-v4.1-flash`, no implicit fallback, `low` general/chat reasoning,
+45 s chat budget). `docker-compose.prod.yml` and the env examples pass or
+document the same values to backend and workers.
+
+## Reasoning effort per task
+
+Measured 2026-10-27 with 140 real `deepseek-v4.1-flash` calls:
+`low` matches `high`/`max` quality in every section except a small
+portfolio-analysis margin, and `high`/`max` take 1.5-2.7x longer (more
+Go quota per call). The per-section table
+(`LLM_REASONING_EFFORT_DEFAULTS`, overridable with
+`LLM_REASONING_EFFORT_BY_SECTION` JSON) therefore spends reasoning only
+where it pays:
+
+| Section | Effort | Why |
+| --- | --- | --- |
+| `chat_consulta`, `chat_general` | `low` | Interactive, balanced: same quality, answers inside the 45 s budget |
+| `chat_cartera` | `high` | Full-portfolio analysis, the one measured margin |
+| `tesis_profunda` | `high` | Deep thesis narrative: asynchronous, 16,000 output tokens, owner asked for maximum quality (2026-12-16) |
+| `tesis_noticias`, `debate` | `low` | News narrative and interactive debate (12 s/member cap) |
+| `extraccion`, `traduccion_titular`, `segundo_orden`, `asts` | `low` | Background/structured work: efficient, quota-sparing |
+
+Provider-level defaults (`OPENCODE_GO_REASONING_EFFORT`,
+`OPENCODE_GO_CHAT_REASONING_EFFORT`) are `low`; a per-request section
+effort always wins over the provider default. Thesis narratives use
+the global Go provider by default; `THESIS_GO_ENABLED=true` only
+separates key/quota accounting and fails closed without its own key.
 
 `OPENCODE_GO_REASONING_EFFORT` is sent as `reasoning_effort` only to the models
 listed in `OPENCODE_GO_REASONING_EFFORT_MODELS` (default includes the Go model
@@ -104,8 +133,8 @@ and the free legacy models). An empty value disables the parameter.
 Long calls (document/principle extraction, theses, KPIs) keep a 120 s
 per-attempt timeout, one retry and a 250 s total cap (`LLM_TIMEOUT_SECONDS`,
 `LLM_MAX_RETRIES`, `LLM_TOTAL_TIMEOUT_SECONDS`). The interactive chat has its
-own 45 s budget (`CHAT_TOTAL_TIMEOUT_SECONDS`) and races the Go primary against
-the optional backups. The background chain retries once in
+own 45 s budget (`CHAT_TOTAL_TIMEOUT_SECONDS`); Go gets 2/3 of it and
+backups start only after Go fails or exhausts its share. The background chain retries once in
 `SequentialFallbackProvider`, not inside the primary.
 
 ## Optional local bridge (free/legacy only)
