@@ -46,15 +46,33 @@ it.each([
 it('la lectura lenta de Inicio no pisa la bandeja al navegar', async () => {
     let finish!: (value: Response) => void;
     const slow = new Promise<Response>((resolve) => { finish = resolve; });
-    const read = vi.fn().mockReturnValue(slow);
+    const read = vi.fn((_url: string, _init?: RequestInit) => slow);
     vi.stubGlobal('fetch', read);
     const { rerender } = render(<HeaderAlertsLink label="Alertas" />);
     await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
     route.path = '/alerts';
     rerender(<HeaderAlertsLink label="Alertas" />);
+    expect(read.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
     act(() => publishInboxCount({ ...count, open: 302, high: 1 }));
     await act(async () => { finish(response()); await slow; });
     expect(screen.getByTestId('alerts-badge')).toHaveTextContent(/^2$/);
     expect(screen.getByRole('link')).toHaveAccessibleName('Alertas: 2 eventos por revisar (crítica o alta) de 302 eventos abiertos en la bandeja. No son reglas activas.');
     expect(read).toHaveBeenCalledTimes(1);
+});
+
+
+it('cancela la lectura pendiente al desmontar la campana', async () => {
+    let signal: AbortSignal | null | undefined;
+    const read = vi.fn((_url: string, init?: RequestInit) => {
+        signal = init?.signal;
+        const requestSignal = signal;
+        return new Promise<Response>((_resolve, reject) => {
+            requestSignal?.addEventListener('abort', () => reject(requestSignal.reason), { once: true });
+        });
+    });
+    vi.stubGlobal('fetch', read);
+    const { unmount } = render(<HeaderAlertsLink label="Alertas" />);
+    await waitFor(() => expect(signal?.aborted).toBe(false));
+    unmount();
+    expect(signal?.aborted).toBe(true);
 });
