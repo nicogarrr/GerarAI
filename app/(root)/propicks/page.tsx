@@ -33,7 +33,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 function dcaRetryQuery(params: Query) {
     if (params.tab !== 'oportunidades') return undefined;
     const query = new URLSearchParams({ tab: params.tab });
-    for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaOutside', 'dcaQuality']) {
+    for (const key of ['dcaPage', 'dcaLevel', 'dcaSector', 'dcaQ', 'dcaOutside', 'dcaQuality']) {
         const value = params[key];
         if (typeof value === 'string') query.set(key, value);
     }
