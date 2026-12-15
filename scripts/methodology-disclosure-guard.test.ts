@@ -23,13 +23,19 @@ test('el desplegable es nativo, sin estado de apertura JS y cerrado por defecto'
     for (const [locale, expected] of [['es', 'Metodología y límites'], ['en', 'Methodology and limits']]) {
         assert.equal(JSON.parse(readFileSync(`lib/i18n/messages/${locale}/ui.json`, 'utf8')).methodologyDisclosure, expected);
     }
-    assert.match(disclosure, /<details className="group /);
+    // Contrato vigente (confirmado deliberado, #9212/#9213): el pliegue es
+    // por NIVEL, no por viewport — cerrado en principiante e intermedio,
+    // abierto en experto; el fallback sin nivel es Simple.
+    assert.match(disclosure, /<details open=\{mode === 'avanzado'\} className="group /);
     assert.match(disclosure, /<summary /);
-    assert.ok(!/<details[^>]*\bopen\b/.test(disclosure), 'no debe abrirse por defecto en ningún viewport');
+    const experienceMode = readFileSync('lib/ui/experience-mode.ts', 'utf8');
+    assert.match(experienceMode, /DEFAULT_EXPERIENCE_MODE: ExperienceMode = 'principiante'/, 'el fallback sin nivel es Simple (cerrado), nunca Experto');
     // Chevron rota solo cuando el details está abierto (group-open).
     assert.match(disclosure, /group-open:rotate-180/);
     // El icono de ayuda marca el patrón «?».
-    assert.match(disclosure, /CircleHelp/);
+    // Icono vigente: Info (antes CircleHelp).
+    assert.match(disclosure, /\bInfo\b/);
+    assert.ok(!disclosure.includes('CircleHelp'), 'CircleHelp fue sustituido por Info');
 });
 
 test('propicks: explicación y metodología tras la (i) del título, copy íntegro', () => {
@@ -38,7 +44,7 @@ test('propicks: explicación y metodología tras la (i) del título, copy ínteg
     assert.match(propicks, /<InfoTip label=\{t\('propicks\.page\.title'\)\}>/);
     assert.match(propicks, /import \{ InfoTip \} from '@\/components\/ui\/info-tip';/);
     // El copy explicativo no se borra: se mueve dentro de la (i).
-    assert.match(propicks, /El embudo v1 puntúa cada categoría cuando hay datos/);
+    assert.match(propicks, /El embudo v1 ordena por calidad y crecimiento/);
     assert.match(propicks, /baseline\s+walk-forward aparte/);
     // Y ya no es un párrafo suelto en la cabecera.
     assert.ok(!/<p className="mb-3 max-w-2xl/.test(propicks), 'queda el subtítulo suelto en la cabecera de propicks');

@@ -20,9 +20,11 @@ void test('las rutas de canales y vídeos ya no existen', () => {
 });
 
 void test('los enlaces viejos redirigen a destinos vivos', () => {
-    const config = read('next.config.ts');
-    assert.match(config, /source: '\/inversores\/canales', destination: '\/inversores\/aprender', permanent: true/);
-    assert.match(config, /source: '\/inversores\/videos', destination: '\/inversores', permanent: true/);
+    // Las redirecciones viven en el mapa de lib/routing/legacy-redirects.ts
+    // (next.config las consume desde allí; formato vigente).
+    const legacy = read('lib/routing/legacy-redirects.ts');
+    assert.match(legacy, /'\/inversores\/canales': '\/inversores\/aprender'/);
+    assert.match(legacy, /'\/inversores\/videos': '\/inversores'/);
 });
 
 void test('ningún menú ni tarjeta enlaza a las rutas retiradas', () => {
@@ -48,5 +50,6 @@ void test('la ficha ya no ofrece la vista Vídeos (vista=videos cae a posiciones
 });
 
 void test('Aprender sigue enlazando Conceptos', () => {
-    assert.match(read('app/(root)/inversores/aprender/page.tsx'), /href: '\/inversores\/conceptos'/);
+    // Enlace vigente: JSX directo en la página de Aprender.
+    assert.match(read('app/(root)/inversores/aprender/page.tsx'), /href=["{]`?\/inversores\/conceptos/);
 });

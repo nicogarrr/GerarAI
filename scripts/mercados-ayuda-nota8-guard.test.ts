@@ -8,12 +8,14 @@ const helpPage = readFileSync('app/(public)/help/page.tsx', 'utf8');
 const publicLayout = readFileSync('app/(public)/layout.tsx', 'utf8');
 
 test('Mercados: subpestañas legibles en móvil, sin encoger ni partir etiqueta', () => {
+    // Forma vigente (#9383, sin scroll horizontal): las subpestañas envuelven
+    // en flex-wrap con objetivos de 48px y etiqueta que puede ocupar dos líneas.
     assert.match(
         markets,
-        /min-h-11 min-w-fit shrink-0 flex-none snap-start whitespace-nowrap/,
-        'cada etiqueta conserva su ancho y la tira desplaza en vez de apelotonar',
+        /TabsList aria-label=\{t\('markets\.metaTitle'\)\} className="flex flex-wrap"/,
+        'la tira envuelve en vez de apelotonar',
     );
-    assert.match(markets, /touch-pan-x overscroll-x-contain/, 'scroll táctil horizontal contenido');
+    assert.match(markets, /TabsTrigger className="min-h-12 flex-1 whitespace-normal px-3 text-base"/, 'subpestañas de 48px legibles');
     assert.match(markets, /window\.location\.hash/, 'deep-link /mercados#futuro abre la subpestaña');
     assert.match(markets, /replaceState\(null, '', `#\$\{tab\.key\}`\)/, 'la subpestaña elegida queda en el hash');
 });
@@ -30,7 +32,8 @@ test('Ayuda: reconoce la sesión con solo un booleano, sin datos de cuenta', () 
 test('Ayuda: deep-links abren la pestaña del ancla', () => {
     assert.match(help, /hash\.startsWith\('docs-'\) \? 'api'/);
     assert.match(help, /hash === 'contacto' \? 'community'/);
-    assert.match(help, /<Tabs value=\{tab\} onValueChange=\{setTab\}/);
+    // Forma vigente: callback que también resetea la búsqueda al cambiar de pestaña.
+    assert.match(help, /<Tabs[\s\S]{0,120}?onValueChange=\{\(nextTab\) => \{/);
 });
 
 test('Ayuda: la versión visible del shell público no regresa', () => {
