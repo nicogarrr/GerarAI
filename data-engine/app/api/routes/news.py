@@ -24,6 +24,7 @@ from app.services.news_related_tickers import related_for_events
 from app.services.news_relevance import (
     company_is_relevant,
     effective_materiality,
+    headline_place_only,
     is_promotional_noise,
     news_display_rank_key,
     nonfinancial_noise_reason,
@@ -182,6 +183,12 @@ def _is_off_topic(event: NewsEvent, company: Company | None) -> bool:
     if fails_strict_name(company, f"{event.title or ''} {event.summary or ''}"):
         return True
     if _only_ticker_prefix_mention(company, event.title or "", event.summary or ""):
+        return True
+    # Topónimo homónimo (BN/Brookfield, Wisconsin): el vínculo «sobre» de
+    # ingesta no convierte la noticia local en noticia de la empresa.
+    if headline_place_only(
+        company.ticker, company.name, headline, aliases=_verified_aliases(company),
+    ):
         return True
     vinculo = metadata.get("vinculo") or {}
     if isinstance(vinculo, dict) and vinculo.get("tipo") == "sobre":
@@ -460,19 +467,22 @@ def news_events(
                 # se declara archivo, nunca frescura.
                 archive_fallback = True
 
-    # «Para ti» (tickers) y ficha (ticker): hora en cubos de una hora y,
-    # dentro de la hora, materialidad efectiva (capeada por ruido y
-    # calidad de fuente). Lo de ayer nunca supera a lo de hoy por score.
-    if ticker or tickers:
-        def _rank(item):
-            if isinstance(item[0], str) and item[0] == "cluster":
-                ev = clusters[item[1]]["event"]
-            elif isinstance(item[0], str) and item[0] == "story":
-                ev = story_groups[item[1]].event
-            else:
-                ev = item[0]
-            return news_display_rank_key(_effective_materiality(ev), ev.date, ev.id)
-        rows = sorted(rows, key=_rank, reverse=True)
+    # Todos los carriles («Todas», empresa, macro, gobierno, «Para ti» y
+    # ficha): hora en cubos de una hora y, dentro de la hora, materialidad
+    # efectiva (capeada por ruido y calidad de fuente). Antes solo
+    # ticker/tickers reordenaban y en «Todas» un ruido de materialidad 1
+    # de las 09:55 encabezaba sobre un crítico de las 09:05 por recencia
+    # pura (auditoría 2026-12-15, a05b9d3f). Lo de ayer nunca supera a
+    # lo de hoy por score.
+    def _rank(item):
+        if isinstance(item[0], str) and item[0] == "cluster":
+            ev = clusters[item[1]]["event"]
+        elif isinstance(item[0], str) and item[0] == "story":
+            ev = story_groups[item[1]].event
+        else:
+            ev = item[0]
+        return news_display_rank_key(_effective_materiality(ev), ev.date, ev.id)
+    rows = sorted(rows, key=_rank, reverse=True)
 
     events = []
     related_by_event = _related_tickers_for_rows(db, rows, clusters, story_groups)

@@ -17,6 +17,7 @@ from app.services.news_relevance import (
     company_is_central,
     company_is_relevant,
     headline_cites_company,
+    headline_place_only,
     is_generic_market_headline,
     effective_materiality,
     is_promotional_noise,
@@ -367,3 +368,53 @@ def test_orden_hora_y_materialidad_coherentes():
     assert menor_despues > news_display_rank_key(
         2, datetime(2026, 12, 15, 9, 10, tzinfo=UTC), 5,
     )
+
+
+def test_toponimo_bn_formas_que_escapaban_a05b9d3f():
+    bn = ("BN", "Brookfield Corporation")
+    for headline in (
+        "Brookfield Zoo welcomes baby giraffe",
+        "Brookfield man charged with theft",
+        "Brookfield woman wins lottery",
+        "Brookfield, Conn. approves new school budget",
+        "Brookfield, Mass. officials announce road work",
+        "Brookfield, Nova Scotia residents protest wind farm",
+        "Brookfield's mayor announces road repairs",
+        "New restaurant opens in Brookfield",
+    ):
+        assert not headline_cites_company(*bn, headline), headline
+        assert headline_place_only(*bn, headline), headline
+        assert not company_is_relevant(*bn, headline=headline, summary=""), headline
+    # La empresa sigue citando, también con «in» financiero y junto al lugar.
+    for headline in (
+        "Brookfield Corporation raises dividend",
+        "Brookfield Asset Management closes $5B fund",
+        "Shares in Brookfield rose after earnings",
+        "Brookfield, Wisconsin plant sold by Brookfield Corporation",
+    ):
+        assert headline_cites_company(*bn, headline), headline
+        assert not headline_place_only(*bn, headline), headline
+
+
+def test_clickbait_y_generico_que_escapaban_a05b9d3f():
+    for headline in (
+        "5 stocks analysts love right now",
+        "This under-the-radar stock could be the next Nvidia",
+        "Why this stock is a screaming buy",
+        "Brookfield stock price prediction for 2027",
+        "Should investors buy Brookfield before earnings?",
+    ):
+        assert is_promotional_noise(headline=headline, text=""), headline
+        assert effective_materiality(9, headline=headline) == PROMOTIONAL_NOISE_MAX_MATERIALITY, headline
+    for headline in (
+        "S&P 500 futures edge higher in premarket trading",
+        "Dow futures fall ahead of the open",
+        "European stocks open higher as earnings season begins",
+        "Ibex 35 abre con subidas",
+        "La bolsa española cierra en verde",
+    ):
+        assert is_generic_market_headline(headline), headline
+        assert effective_materiality(9, headline=headline) == GENERIC_MARKET_MAX_MATERIALITY, headline
+    # Hecho material de empresa/macro no se capa como genérico.
+    assert not is_generic_market_headline("Brookfield earnings beat, guidance raised")
+    assert effective_materiality(9, headline="Brookfield earnings beat") == 9.0
