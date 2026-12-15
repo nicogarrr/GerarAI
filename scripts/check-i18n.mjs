@@ -502,6 +502,10 @@ const HC_SKIP = [
   // lib/help/journeys.ts: keywords son sinonimos de busqueda es/en, no copy
   // pintado; traducirlos a diccionario romperia el buscador bilingue.
   "lib/help/journeys.ts",
+  // lib/support/feedback.ts: el cuerpo del correo interno al buzon de
+  // soporte va en ingles a proposito (lo lee el equipo, no el usuario);
+  // la heuristica lo marca por la palabra inglesa "no" de "(no session)".
+  "lib/support/feedback.ts",
   "lib/i18n/messages/",
   "lib/actions/",
   // Los route handlers y la infraestructura de auth también tienen techo.
@@ -546,7 +550,14 @@ const hcVisible = (src) => {
   const out = [];
   const s = src
     .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-    .replace(/(^|[^:])\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, " "));
+    .replace(/(^|[^:])\/\/[^\n]*/g, (m) => m.replace(/[^\n]/g, " "))
+    // Los argumentos de console.* son logs de diagnostico, no copy que se
+    // pinte: `console.error('RankingStream error:', e)` no es texto de
+    // interfaz en ningun idioma y no debe contar contra el techo.
+    .replace(
+      /\bconsole\.(?:log|error|warn|info|debug)\(\s*('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`(?:[^`\\]|\\.)*`)/g,
+      (m, lit) => m.replace(lit, (x) => x.replace(/[^\n]/g, " ")),
+    );
   const lit = /(^|[=({\[,;:?&|!+\-*/%<>]\s*)('([^'\\\n]{2,})'|"([^"\\\n]{2,})"|`([^`\\]{2,})`)/g;
   for (const m of s.matchAll(lit)) {
     const v = m[3] ?? m[4] ?? m[5] ?? "";
@@ -571,11 +582,17 @@ const hcIsSpanish = (v) => {
  * (main 7c2cffea): las fuentes GLSL empiezan por `#version 300 es` y la `es`
  * del perfil GLSL ES dispara HC_WORDS; y un literal de plantilla con codigo
  * JS (`hl?.parentElement`) dispara la palabra `el`. El encadenamiento
- * opcional `?.` no aparece en copy de interfaz.
+ * opcional `?.` no aparece en copy de interfaz. Tampoco aparecen `&&`,
+ * `=>` ni anotaciones de tipo (`error: string`): son el rastro de un trozo
+ * de codigo que la heuristica de literales ha capturado entre dos backticks
+ * o comillas que no formaban pareja (lib/diferenciadores/cartera.ts,
+ * lib/research/community-thesis-input.ts en main 7585c067).
  */
 const hcIsCode = (v) => {
   if (v.trimStart().startsWith("#version ")) return true;
   if (v.includes("?.")) return true;
+  if (v.includes("&&") || v.includes("=>")) return true;
+  if (/:\s*(?:string|number|boolean)\b/.test(v)) return true;
   return false;
 };
 const hcCounts = {};
