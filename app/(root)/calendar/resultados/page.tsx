@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { CalendarInfoTip } from '@/components/calendar/CalendarSectionHeading';
 import { Suspense } from 'react';
 import BackendOffline from '@/components/system/BackendOffline';
@@ -99,13 +100,29 @@ export default async function FollowedEarningsPage() {
             </header>
 
             {calendar.followed_count === 0 ? (
-                <p className="rounded-2xl border border-gray-800 p-4 text-sm text-gray-400">
-                    {ti('calendar.earnings.emptyNoFollow')}
-                </p>
+                <div className="rounded-2xl border border-gray-800 p-4 text-sm text-gray-400">
+                    <p>{ti('calendar.earnings.emptyNoFollow')}</p>
+                    {/* Siguiente paso, como en el calendario principal: el
+                        vacío sin acción dejaba la pantalla muerta. */}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                        <Link href="/watchlist?anadir=1" className="inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                            {ti('calendar.catalysts.addWatchlist')}
+                        </Link>
+                        <Link href="/portfolio?anadir=1" className="inline-flex min-h-11 items-center rounded-lg px-3 font-medium text-gray-300 hover:bg-gray-800 hover:text-gray-100">
+                            {ti('calendar.catalysts.addInvestment')}
+                        </Link>
+                    </div>
+                </div>
             ) : calendar.days.length === 0 ? (
-                <p className="rounded-2xl border border-gray-800 p-4 text-sm text-gray-400">
-                    {ti('calendar.earnings.emptyRange')}
-                </p>
+                <div className="rounded-2xl border border-gray-800 p-4 text-sm text-gray-400" role="status">
+                    <p>{ti('calendar.earnings.emptyRange')}</p>
+                    {/* Sin días fechados, las seguidas sin fecha o con fecha
+                        caducada solo se declaraban en la viñeta (i) cuando
+                        había días: en el vacío quedaban ocultas y el
+                        «sin fechas» parecía un callejón sin explicación. */}
+                    {withoutDate.length > 0 ? <p className="mt-1">{ti('calendar.earnings.withoutDate', { tickers: withoutDate.join(', ') })}</p> : null}
+                    {staleDates.length > 0 ? <p className="mt-1">{ti('calendar.earnings.staleDates', { tickers: staleDates.join(', ') })}</p> : null}
+                </div>
             ) : (
                 <div className="flex flex-col gap-6">
                     {upcoming.map((day) => renderDay(day))}
