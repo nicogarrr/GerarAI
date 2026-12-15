@@ -1,6 +1,6 @@
 """Puerta de completitud del informe de tesis (memo/PDF profesional).
 
-Tras flag apagado por defecto (``THESIS_COMPLETENESS_GATE_ENABLED``): con el
+Tras flag encendido por defecto (``THESIS_COMPLETENESS_GATE_ENABLED``, 2026-12-15): con el
 flag apagado ningún consumidor cambia. Encendido, el memo descargable y el
 PDF comprueban los bloques núcleo de un informe profesional sobre lo
 persistido en ESTA versión (nada se recalcula ni se inventa):
