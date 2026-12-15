@@ -1,5 +1,7 @@
 // @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
 import { createTranslator } from '../i18n/translate.ts';
+// @ts-expect-error TS5097: node --experimental-strip-types requires the extension.
+import { createFormatters } from '../format.ts';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 /**
@@ -148,7 +150,7 @@ export function insiderLines(block: InsiderOwnershipBlock, locale: OwnershipLoca
   };
   const planned = block.sells.planned_10b5_1 ?? 0;
   const plannedSuffix = planned ? t('ownership.signals.plannedSuffix', { planned }) : '';
-  const lastTrade = block.last_date ? t('ownership.signals.lastTradeSuffix', { date: block.last_date }) : '';
+  const lastTrade = block.last_date ? t('ownership.signals.lastTradeSuffix', { date: createFormatters(locale).formatMarketDate(block.last_date) }) : '';
   const buysNoun = t(block.buys.insiders === 1 ? 'ownership.signals.insiderNounOne' : 'ownership.signals.insiderNounMany');
   const sellsNoun = t(block.sells.insiders === 1 ? 'ownership.signals.insiderNounOne' : 'ownership.signals.insiderNounMany');
   return [
@@ -163,7 +165,7 @@ export function holdersLines(block: HoldersOwnershipBlock, locale: OwnershipLoca
   const t = createTranslator(locale);
   if (block.status !== 'ok') return [block.detail ? ownershipText(block.detail, locale) : t('ownership.signals.noHoldersData')];
   const { changes } = block;
-  const report = block.report_date ? t('ownership.signals.holdersReportSuffix', { date: block.report_date }) : '';
+  const report = block.report_date ? t('ownership.signals.holdersReportSuffix', { date: createFormatters(locale).formatMarketDate(block.report_date) }) : '';
   const worth = block.total_value_usd ? t('ownership.signals.holdersWorthSuffix', { amount: ownershipMoney(block.total_value_usd, locale) }) : '';
   const lines = [
     t('ownership.signals.holdersSummary', { count: block.holders_count, total: block.managers_with_data, report, worth }),
