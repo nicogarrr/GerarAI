@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 let pathname = '/screener';
@@ -7,6 +7,7 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({
     usePathname: () => pathname,
     useRouter: () => ({ refresh }),
+    useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock('@/lib/i18n/client', () => ({
     useT: () => (key: string, params?: Record<string, unknown>) =>
@@ -35,13 +36,14 @@ function tree(children: ReactNode) {
 
 beforeEach(() => {
     pathname = '/screener';
+    window.history.replaceState(null, '', '/');
     refresh.mockClear();
     window.localStorage.clear();
 });
 
 describe('LastGoodScreen', () => {
     it('pantalla buena se guarda y al caer se sirve la copia fechada con reintento con estado', async () => {
-        const { rerender } = render(tree(<main><h1>Screener</h1><p>{GOOD_TEXT}</p></main>));
+        const { rerender } = render(tree(<main data-last-good-route="/screener"><h1>Screener</h1><p>{GOOD_TEXT}</p></main>));
         expect(screen.getByText(GOOD_TEXT.trim())).toBeVisible();
         // Captura tras asentar el streaming (evaluación + respiro).
         await new Promise((resolve) => setTimeout(resolve, 1600));
@@ -70,17 +72,17 @@ describe('LastGoodScreen', () => {
     });
 
     it('al volver el dato bueno la copia se retira sola', async () => {
-        const { rerender } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        const { rerender } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
         await new Promise((resolve) => setTimeout(resolve, 1600));
         rerender(tree(<main data-backend-offline><p>Motor de análisis desconectado</p></main>));
         await screen.findByTestId('last-good-snapshot');
-        rerender(tree(<main><p>{GOOD_TEXT} Dato vivo otra vez.</p></main>));
+        rerender(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT} Dato vivo otra vez.</p></main>));
         await waitFor(() => expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument());
         expect(screen.getByText(/Dato vivo otra vez/)).toBeVisible();
     });
 
     it('detecta una caída señalada únicamente por el atributo del motor', async () => {
-        const { container } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        const { container } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
         await new Promise((resolve) => setTimeout(resolve, 1600));
 
         container.querySelector('main')!.setAttribute('data-backend-offline', '');
@@ -89,7 +91,7 @@ describe('LastGoodScreen', () => {
     });
 
     it('retira la copia cuando el motor recupera sin volver a montar contenido', async () => {
-        const { container, rerender } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        const { container, rerender } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
         await new Promise((resolve) => setTimeout(resolve, 1600));
         rerender(tree(<main data-backend-offline><p>{GOOD_TEXT} Dato vivo de nuevo.</p></main>));
         await screen.findByTestId('last-good-snapshot');
@@ -100,9 +102,105 @@ describe('LastGoodScreen', () => {
         expect(screen.getByText(/Dato vivo de nuevo/)).toBeVisible();
     });
 
+    it('deja de mostrar la copia del filtro anterior al cambiar solo la query', async () => {
+        window.history.replaceState(null, '', '/screener?sector=energia');
+        const { rerender } = render(tree(<main data-last-good-route="/screener?sector=energia"><p>{GOOD_TEXT}</p></main>));
+        await new Promise((resolve) => setTimeout(resolve, 1600));
+        const offline = <main data-backend-offline><p>Motor no disponible</p></main>;
+        rerender(tree(offline));
+        await screen.findByTestId('last-good-snapshot');
+
+        window.history.replaceState(null, '', '/screener?sector=salud');
+        rerender(tree(offline));
+        expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+        expect(screen.getByText('Motor no disponible')).toBeVisible();
+
+        window.history.replaceState(null, '', '/screener?sector=energia');
+        rerender(tree(offline));
+        expect(await screen.findByTestId('last-good-snapshot')).toHaveTextContent(GOOD_TEXT.trim());
+    });
+
+    it('solo guarda filas acreditadas para el filtro, incluso si la navegación tarda más que la captura', async () => {
+        vi.useFakeTimers();
+        try {
+            const routeA = '/screener?sector=energia';
+            const routeB = '/screener?sector=salud';
+            const rowsA = <main data-last-good-route={routeA}><p>{GOOD_TEXT} Energía solamente.</p></main>;
+            const rowsB = <main data-last-good-route={routeB}><p>{GOOD_TEXT} Salud solamente.</p></main>;
+            const offline = <main data-backend-offline><p>Motor no disponible</p></main>;
+            const advance = async () => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            };
+
+            window.history.replaceState(null, '', routeA);
+            const { rerender } = render(tree(rowsA));
+            await advance();
+            window.history.replaceState(null, '', routeB);
+            rerender(tree(rowsA)); // La URL entra antes que el árbol de datos.
+            await advance(); // Supera tanto el plazo de evaluación como el de captura.
+            rerender(tree(offline));
+            await advance();
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+            expect(screen.getByText('Motor no disponible')).toBeVisible();
+
+            rerender(tree(rowsB));
+            await advance();
+            rerender(tree(offline));
+            await advance();
+            expect(screen.getByTestId('last-good-snapshot')).toHaveTextContent('Salud solamente.');
+            expect(screen.getByTestId('last-good-snapshot')).not.toHaveTextContent('Energía solamente.');
+
+            window.history.replaceState(null, '', routeA);
+            rerender(tree(offline));
+            await advance();
+            expect(screen.getByTestId('last-good-snapshot')).toHaveTextContent('Energía solamente.');
+            expect(screen.getByTestId('last-good-snapshot')).not.toHaveTextContent('Salud solamente.');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('al quitar la query de Screener guarda solo los datos nuevos de la vista sin filtro', async () => {
+        vi.useFakeTimers();
+        try {
+            const filtered = '/screener?sector=energia';
+            const filteredRows = <main data-last-good-route={filtered}><p>{GOOD_TEXT} Energía solamente.</p></main>;
+            const defaultRows = <main data-last-good-route="/screener"><p>{GOOD_TEXT} Vista por defecto.</p></main>;
+            const offline = <main data-backend-offline><p>Motor no disponible</p></main>;
+            const advance = async () => {
+                await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+            };
+            window.history.replaceState(null, '', filtered);
+            const { rerender } = render(tree(filteredRows));
+            await advance();
+            window.history.replaceState(null, '', '/screener');
+            rerender(tree(filteredRows));
+            await advance();
+            rerender(tree(offline));
+            await advance();
+            expect(screen.queryByTestId('last-good-snapshot')).not.toBeInTheDocument();
+
+            rerender(tree(defaultRows));
+            await advance();
+            rerender(tree(offline));
+            await advance();
+            expect(screen.getByTestId('last-good-snapshot')).toHaveTextContent('Vista por defecto.');
+            expect(screen.getByTestId('last-good-snapshot')).not.toHaveTextContent('Energía solamente.');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('deja una entrada directa a DCA fuera de la envoltura, como antes', () => {
+        pathname = '/propicks';
+        window.history.replaceState(null, '', '/propicks?tab=dca');
+        const { container } = render(tree(<main><p>Filas DCA</p></main>));
+        expect(container.querySelector('[data-last-good-screen]')).toBeNull();
+    });
+
     it('ruta excluida se pinta tal cual, sin envoltorio ni captura', () => {
         pathname = '/portfolio';
-        const { container } = render(tree(<main><p>{GOOD_TEXT}</p></main>));
+        const { container } = render(tree(<main data-last-good-route="/screener"><p>{GOOD_TEXT}</p></main>));
         expect(container.querySelector('[data-last-good-screen]')).toBeNull();
         expect(screen.getByText(GOOD_TEXT.trim())).toBeVisible();
     });

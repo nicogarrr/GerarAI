@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
 import { usePrivateViewCache, usePrivateViewUserId } from '@/components/PrivateViewCacheScope';
 import { DegradedState } from '@/components/ui/degraded-state';
@@ -11,6 +11,7 @@ import {
     classifyScreenState,
     isLastGoodSnapshot,
     lastGoodKey,
+    lastGoodRouteEvidence,
     sanitizeSnapshotHtml,
     screenForPathname,
     shouldSaveSnapshot,
@@ -62,13 +63,22 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const f = useFormat();
     const cache = usePrivateViewCache();
     const userId = usePrivateViewUserId();
-    const [search, setSearch] = useState(() =>
+    const params = useSearchParams();
+    const isScreener = pathname === '/screener';
+    const [legacySearch, setLegacySearch] = useState(() =>
         typeof window === 'undefined' ? '' : window.location.search,
     );
+    const query = isScreener ? params?.toString() : '';
+    const screenerSearch = query ? `?${query}` : '';
+    const search = isScreener ? screenerSearch : legacySearch;
     const screen = screenForPathname(pathname, search);
     const route = pathname ? `${pathname}${search}` : '';
+    const routeEvidence = isScreener ? lastGoodRouteEvidence(pathname, params?.entries() ?? []) : '';
 
-    const [serving, setServing] = useState<LastGoodSnapshot | null>(null);
+    const [fallback, setServing] = useState<LastGoodSnapshot | null>(null);
+    // No muestres la copia de la URL anterior ni siquiera antes de que
+    // el efecto de navegación limpie el estado.
+    const serving = !isScreener || fallback?.route === route ? fallback : null;
     const [screenState, setScreenState] = useState<ScreenState>('loading');
     const [retryState, setRetryState] = useState<RetryState>('idle');
     const [loadTimedOut, setLoadTimedOut] = useState(false);
@@ -79,6 +89,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const lastCapturedHtml = useRef('');
     const captureTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const screenerWasFiltered = useRef(false);
 
     const readSnapshot = useCallback((): LastGoodSnapshot | null => {
         if (!screen || !cache || !userId) return null;
@@ -91,6 +102,16 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
     const capture = useCallback(() => {
         const node = liveRef.current;
         if (!node || !screen || !cache || !userId) return;
+        // Una query nueva no prueba que ya llegaron sus filas. Sin sello
+        // del resultado, no guardes vistas filtradas ni el regreso sin query.
+        if (isScreener) {
+            const evidence = node.querySelector('[data-last-good-route]');
+            if (evidence) {
+                if (evidence.getAttribute('data-last-good-route') !== routeEvidence) return;
+            } else if (search || screenerWasFiltered.current) {
+                return;
+            }
+        }
         const text = readLiveText(node);
         const state = classifyScreenState({
             text,
@@ -128,16 +149,13 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
                 cache.remove(oldest[0] as `last-good:${string}`, userId);
             }
         }
-    }, [cache, route, screen, userId]);
+    }, [cache, isScreener, route, routeEvidence, screen, search, userId]);
 
     const evaluate = useCallback(() => {
         const node = liveRef.current;
         if (!node || !screen) return;
-        // Navegación solo-query (filtros del screener, pestañas): la ruta
-        // exacta manda para la clave, así que se resincroniza antes de
-        // capturar o servir nada de la vista anterior.
-        if (typeof window !== 'undefined' && window.location.search !== search) {
-            setSearch(window.location.search);
+        if (!isScreener && typeof window !== 'undefined' && window.location.search !== search) {
+            setLegacySearch(window.location.search);
             return;
         }
         const state = classifyScreenState({
@@ -156,7 +174,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
         }
         if (shouldServeSnapshot(state, timedOutRef.current)) {
             const snapshot = readSnapshot();
-            if (snapshot) setServing((previous) => (previous?.savedAt === snapshot.savedAt ? previous : snapshot));
+            if (snapshot) setServing((previous) => (previous?.route === snapshot.route && previous.savedAt === snapshot.savedAt ? previous : snapshot));
         } else if (state === 'good' || state === 'partial') {
             setServing(null);
             setRetryState('idle');
@@ -164,7 +182,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             setLoadTimedOut(false);
             if (retryTimer.current) clearTimeout(retryTimer.current);
         }
-    }, [capture, readSnapshot, screen, search]);
+    }, [capture, isScreener, readSnapshot, screen, search]);
 
     const evaluateRef = useRef(evaluate);
     useEffect(() => {
@@ -173,8 +191,11 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
 
     // Nueva ruta: estado limpio, primera evaluación y plazo corto de carga.
     useEffect(() => {
-        const currentSearch = typeof window === 'undefined' ? '' : window.location.search;
-        if (currentSearch !== search) setSearch(currentSearch);
+        if (isScreener) {
+            if (search) screenerWasFiltered.current = true;
+        } else if (typeof window !== 'undefined' && window.location.search !== search) {
+            setLegacySearch(window.location.search);
+        }
         setServing(null);
         setRetryState('idle');
         timedOutRef.current = false;
@@ -193,9 +214,7 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             clearTimeout(first);
             clearTimeout(deadline);
         };
-        // `search` entra para reiniciar al navegar solo-query; el propio
-        // efecto lo resincroniza y React descarta el setState idéntico.
-    }, [pathname, screen, search]);
+    }, [isScreener, pathname, screen, search]);
 
     // La pantalla viva manda: cada cambio (streaming, refresh, caída) se
     // reclasifica con un pequeño respiro para no medir DOM a medias.
@@ -213,14 +232,14 @@ export function LastGoodScreen({ children }: { children: ReactNode }) {
             characterData: true,
             attributes: true,
             // Un panel puede cambiar de estado sin reemplazar contenido. Observa
-            // solo los atributos que lee el clasificador, no estilos ni animaciones.
-            attributeFilter: ['data-backend-offline', 'role', 'aria-busy', 'data-loading'],
+            // solo estado y procedencia de las filas, no estilos ni animaciones.
+            attributeFilter: ['data-backend-offline', 'role', 'aria-busy', 'data-loading', 'data-last-good-route'],
         });
         return () => {
             observer.disconnect();
             if (timer) clearTimeout(timer);
         };
-    }, [pathname, screen]);
+    }, [pathname, screen, screenerSearch]);
 
     useEffect(
         () => () => {

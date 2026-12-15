@@ -108,6 +108,17 @@ export function lastGoodKey(screen: LastGoodScreenId, route: string): `last-good
     return `last-good:${screen}:${route}`;
 }
 
+/** Identidad que acredita el resultado renderizado, no el estado del router. */
+export function lastGoodRouteEvidence(pathname: string, entries: Iterable<readonly [string, string]>): string {
+    const params = new URLSearchParams();
+    for (const [key, value] of entries) params.append(key, value);
+    // Next entrega las claves al servidor agrupadas; conserva el orden de
+    // valores repetidos, pero no exijas el mismo orden entre claves distintas.
+    params.sort();
+    const query = params.toString();
+    return query ? `${pathname}?${query}` : pathname;
+}
+
 export type LastGoodSnapshot = {
     v: 1;
     screen: LastGoodScreenId;
