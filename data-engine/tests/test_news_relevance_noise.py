@@ -418,3 +418,40 @@ def test_clickbait_y_generico_que_escapaban_a05b9d3f():
     # Hecho material de empresa/macro no se capa como genérico.
     assert not is_generic_market_headline("Brookfield earnings beat, guidance raised")
     assert effective_materiality(9, headline="Brookfield earnings beat") == 9.0
+
+
+def test_ruido_consumo_deporte_tiempo_y_clickbait_ronda_1215b():
+    for headline in (
+        "How to get rich quick with AI stocks",
+        "Stocks to watch: Apple, Nvidia and Tesla this week",
+        "Dividend stocks to buy now for retirees",
+        "Will Nvidia stock reach $300 by 2027?",
+        "Analysts' top picks for December",
+        "Ingresos pasivos: acciones para cobrar cada mes",
+    ):
+        assert is_promotional_noise(headline=headline, text=""), headline
+        assert effective_materiality(9, headline=headline) == PROMOTIONAL_NOISE_MAX_MATERIALITY, headline
+    for headline in (
+        "Disney wins the championship game in overtime",
+        "Nike athlete scores a hat-trick in the final",
+        "El Real Madrid gana el partido con dos goles",
+        "Weather forecast: rain expected this weekend in Madrid",
+        "Pronóstico del tiempo para el fin de semana",
+        "Powerball jackpot: winning lottery numbers announced",
+        "Números ganadores de la lotería de Navidad",
+        "Best Black Friday deals on Apple Watch and AirPods",
+        "Cheap flights to Europe: flight deals under $300",
+        "Vuelos baratos a Londres este verano",
+        "Inside the $5 million house for sale near Apple HQ",
+        "Piso en venta junto a la sede de Inditex",
+    ):
+        assert nonfinancial_noise_reason(headline=headline) == "consumer_sports_weather_noise", headline
+        assert effective_materiality(9, headline=headline) == PROMOTIONAL_NOISE_MAX_MATERIALITY, headline
+    for headline in (
+        "Amazon Prime Day revenue jumps as guidance raised",
+        "Brookfield wins $2B infrastructure contract",
+        "Apple wins patent lawsuit against rival",
+        "Nike shares rise after earnings beat",
+    ):
+        assert not is_promotional_noise(headline=headline, text=""), headline
+        assert nonfinancial_noise_reason(headline=headline) is None, headline
