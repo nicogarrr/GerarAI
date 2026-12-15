@@ -240,12 +240,12 @@
     "requestBody": "Leave your email and the plan you are interested in. We will write when there is room.",
     "beta": {
       "metaTitle": "Pricing: free beta",
-      "metaDescription": "GerarAI is in a free beta with manually approved access. No card and no charge: any future price will be announced before anything is charged.",
+      "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta, and the final app will not be open source.",
       "eyebrow": "Free beta",
       "h1": "Free today: we are in beta",
-      "lead": "GerarAI is free to use while the beta lasts. Access is approved manually, in batches, and we do not ask for a card.",
-      "noChargeTitle": "No charge and no card",
-      "noChargeBody": "There are no active paid plans and nothing is charged for using the beta. If there are prices in the future, they will be published on this page and announced in advance, before anyone is charged.",
+      "lead": "We are in beta: GerarAI is free to use and we will not charge during this stage. Access is approved manually, in batches, and we do not ask for a card.",
+      "noChargeTitle": "We will not charge during the beta",
+      "noChargeBody": "There are no active paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches it will not be open source either: a free beta does not mean the final product will be published as open-source code.",
       "accessTitle": "How to get in",
       "accessBody": "Request access with your email: we approve accounts manually, in batches and with no guaranteed timeframe, and we email you when yours is ready. In the meantime you can open the public demo without an account."
     }

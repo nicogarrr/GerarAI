@@ -240,12 +240,12 @@
     "requestBody": "Déjanos tu email y el plan que te interesa. Te escribiremos cuando haya plaza.",
     "beta": {
       "metaTitle": "Precios: beta gratuita",
-      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. Sin tarjeta y sin cobro: cualquier precio futuro se anunciará antes de cobrar nada.",
+      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta y la app final no será open source.",
       "eyebrow": "Beta gratuita",
       "h1": "Hoy, gratis: estamos en beta",
-      "lead": "GerarAI se puede usar sin pagar mientras dure la beta. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
-      "noChargeTitle": "Sin cobro y sin tarjeta",
-      "noChargeBody": "No hay planes de pago activos ni se cobra nada por usar la beta. Si en el futuro hay precios, se publicarán en esta página y se avisará con antelación, antes de cobrar a nadie.",
+      "lead": "Estamos en beta: se puede usar sin pagar y no cobraremos durante esta etapa. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
+      "noChargeTitle": "No cobraremos durante la beta",
+      "noChargeBody": "No hay planes de pago activos, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco será open source: que la beta sea gratuita no significa que el producto final vaya a publicarse como código abierto.",
       "accessTitle": "Cómo entrar",
       "accessBody": "Pide acceso con tu email: aprobamos las cuentas manualmente, por tandas y sin plazo garantizado, y te avisamos cuando la tuya esté lista. Mientras tanto puedes ver la demo pública sin cuenta."
     }

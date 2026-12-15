@@ -107,7 +107,7 @@
     },
     "item9": {
       "question": "How much does it cost? What plans are there?",
-      "answer": "Today GerarAI is a free invite-only beta and nothing is charged. The planned tiers (Free, Core and Pro) are on the pricing page, prepared but not active: when billing starts, it will be announced in advance."
+      "answer": "GerarAI is currently in a free beta with manually approved access: we will not charge during the beta and we do not ask for a card. When the final app launches, it will not be open source either."
     }
   },
   "login": {
