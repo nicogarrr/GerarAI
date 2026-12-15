@@ -32,6 +32,15 @@ export function hasMarketSummary(market: Opportunity): boolean {
 export function hasMarketDetail(market: Opportunity): boolean {
   if (!hasMarketSummary(market)) return false;
   const { tam, sam, som } = market.top_down;
+  // Coherencia TAM ≥ SAM ≥ SOM: un mercado atendible mayor que el total
+  // (o negativo) es un dato roto, no una oportunidad; pintarlo como tres
+  // tarjetas lo presentaba como hecho. Solo se ordena dentro de la misma
+  // unidad: con unidades distintas no se compara ni se inventa conversión.
+  const ordered = [tam, sam, som].every((metric) => metric?.value === null || (typeof metric?.value === 'number' && metric.value >= 0))
+    && (!tam?.value || !sam?.value || tam.unit !== sam.unit || sam.value <= tam.value)
+    && (!sam?.value || !som?.value || sam.unit !== som.unit || som.value <= sam.value)
+    && (!tam?.value || !som?.value || tam.unit !== som.unit || som.value <= tam.value);
+  if (!ordered) return false;
   return [tam, sam, som].every((metric) => amount(metric?.value) && (metric.value === null || typeof metric.unit === 'string'))
     && typeof market.verdict.confidence === 'string'
     && Array.isArray(market.bottom_up.formulas)
