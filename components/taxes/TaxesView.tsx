@@ -20,6 +20,7 @@ import {
 import { getTaxAdvisorPack, getTaxHoldings, getTaxReport, regenerateTaxReport } from '@/lib/actions/taxes.actions';
 import { FilingSection, Modelo720Section } from '@/components/taxes/FilingSections';
 import { InfoTip } from '@/components/ui/info-tip';
+import { PlainSummary } from '@/components/ui/experience-mode';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import TaxHarvestTab from '@/components/taxes/TaxHarvestTab';
 import { recordDetailKey } from '@/components/taxes/record-detail-key';
@@ -157,7 +158,9 @@ function formatInconsistentCashRows(value: unknown, i18n: TaxI18n): string {
     if (!Array.isArray(value) || value.length === 0) return i18n.t('taxes.values.noneF');
     return (value as DataRecord[]).map((row) => {
         const ticker = typeof row.ticker === 'string' && row.ticker ? row.ticker : i18n.t('common.na');
-        const date = typeof row.date === 'string' && row.date ? row.date : i18n.t('common.na');
+        const date = typeof row.date === 'string' && row.date
+            ? i18n.f.formatUserDate(row.date, undefined, i18n.t('common.na'))
+            : i18n.t('common.na');
         const action = typeof row.action === 'string' && row.action ? row.action : i18n.t('common.na');
         // Una divisa ausente o rara NUNCA se sustituye (regla de lib/format):
         // sin divisa válida el importe se omite, no se etiqueta como EUR.
@@ -224,7 +227,9 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
         if (key === 'fiscal_year') {
             // Un ejercicio no es una cantidad: como número, el detalle lo
             // agrupaba con separador de miles («2.026»).
-            display[label] = value === null || value === undefined ? i18n.t('common.na') : String(value);
+            display[label] = i18n.f.formatYear
+                ? i18n.f.formatYear(value as number | string, i18n.t('common.na'))
+                : value === null || value === undefined ? i18n.t('common.na') : String(value);
         } else if (key === 'manual_review') {
             // Mismo conteo que la tarjeta de preparación y la cola del
             // asistente (manualReviewCount): el booleano del resumen excluye
@@ -252,14 +257,19 @@ function humanizeTaxReport(summary: DataRecord, i18n: TaxI18n, filing: DataRecor
             // su revisión; la copia duplicada no entró en el cálculo.
             const rows = Array.isArray(value) ? (value as DataRecord[]) : [];
             display[label] = rows.length > 0
-                ? rows.map((row) => [row.ticker, row.date, row.action]
-                    .filter((part) => typeof part === 'string' && part).join(' · ')).join(' | ')
+                ? rows.map((row) => [
+                    typeof row.ticker === 'string' ? row.ticker : null,
+                    typeof row.date === 'string' && row.date
+                        ? i18n.f.formatUserDate(row.date, undefined, i18n.t('common.na'))
+                        : null,
+                    typeof row.action === 'string' ? row.action : null,
+                ].filter((part) => typeof part === 'string' && part).join(' · ')).join(' | ')
                 : tFn('taxes.values.noneM');
         } else if (key === 'zero_cost_buys') {
             // Compras a precio 0 (regalo / spin-off): aceptadas, pero a revisar.
             const rows = Array.isArray(value) ? (value as DataRecord[]) : [];
             display[label] = rows.length > 0
-                ? rows.map((row) => `${String(row.ticker)} ${String(row.date)} · ${typeof row.label === 'string' && row.label ? summaryText(row.label, i18n) : tFn('taxes.values.zeroCostDefault')}`).join(' · ')
+                ? rows.map((row) => `${String(row.ticker)} ${typeof row.date === 'string' && row.date ? i18n.f.formatUserDate(row.date, undefined, i18n.t('common.na')) : i18n.t('common.na')} · ${typeof row.label === 'string' && row.label ? summaryText(row.label, i18n) : tFn('taxes.values.zeroCostDefault')}`).join(' · ')
                 : tFn('taxes.values.noneF');
         } else if (key === 'wash_sale_rule') {
             display[label] = ({ 'es-irpf-2m': tFn('taxes.values.washRuleEsIrpf2m') } as Record<string, string>)[String(value)] ?? String(value);
@@ -585,7 +595,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                         id="tax-year"
                         value={year}
                         onChange={(event) => handleYearChange(event.target.value)}
-                        className="h-11 rounded-md border border-gray-700 bg-surface-2 px-3 text-base tabular-nums text-gray-200 sm:text-sm"
+                        className="min-h-12 rounded-md border border-gray-700 bg-surface-2 px-3 text-base tabular-nums text-gray-200"
                     >
                         {yearOptions.map((option) => (
                             <option key={option} value={option}>
@@ -714,6 +724,9 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                             </div>
                         </CardHeader>
                         <CardContent className="space-y-5 pt-4">
+                            <PlainSummary nextStep={ti('taxes.report.plainNext')}>
+                                {ti('taxes.report.plain')}
+                            </PlainSummary>
                             {!displayReport ? (
                                 <EmptyState icon={Inbox} title={ti('taxes.noReport')} description={ti('taxes.noReportNext')} action={<><EmptyLink href="/portfolio">{ti('taxes.noReportAction')}</EmptyLink><JourneyHelpLink journey="fiscalidad" label={ti('taxes.helpJourney')} /></>} />
                             ) : (
@@ -738,9 +751,11 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     value: displayReport[ti('taxes.labels.netTaxableBase')] ?? ti('common.na'),
                                                 },
                                             ].map((kpi) => {
-                                                // N/D con motivo: la tarjeta muestra solo
-                                                // «N/D» y el motivo va tras la (i), no
-                                                // como bloque de texto en la tarjeta.
+                                                // N/D con motivo VISIBLE bajo la cifra:
+                                                // tras la (i) no se veía en táctil y el
+                                                // plusvalías N/D parecía un dato roto
+                                                // sin causa. La (i) se conserva como
+                                                // detalle, no como único sitio.
                                                 const rawValue = formatRecordValue(kpi.value, ti);
                                                 const naPrefix = `${ti('common.na')} (`;
                                                 const naReason = rawValue.startsWith(naPrefix) && rawValue.endsWith(')')
@@ -762,6 +777,9 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                     <p className="mt-1.5 text-lg font-semibold tabular-nums text-gray-100">
                                                         {naReason ? ti('common.na') : rawValue}
                                                     </p>
+                                                    {naReason ? (
+                                                        <p className="mt-1 text-xs leading-5 text-gray-400">{naReason}</p>
+                                                    ) : null}
                                                 </div>
                                                 );
                                             })}
