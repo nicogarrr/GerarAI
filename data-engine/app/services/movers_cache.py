@@ -181,12 +181,19 @@ def _background_refresh(
             # invalido desde entonces (antes o durante el calculo), el valor podria
             # ser anterior a esa escritura y no se guarda.
             if generation == _generation:
+                # Misma cota que get_or_compute_keyed: sin esto el refresco
+                # SWR insertaba claves nuevas sin limite (fuga lenta por
+                # conjuntos de tickers distintos entre tenants).
+                if key not in _entry_by_key and len(_entry_by_key) >= _KEYED_MAX:
+                    _entry_by_key.clear()
                 _entry_by_key[key] = {
                     "at": started, "version": version, "value": value, "generation": generation,
                 }
             _refresh_failed_at.pop(key, None)
     except Exception:  # noqa: BLE001 - segundo plano: el valor viejo sigue sirviendose
         with _lock:
+            if key not in _refresh_failed_at and len(_refresh_failed_at) >= _KEYED_MAX:
+                _refresh_failed_at.clear()
             _refresh_failed_at[key] = time.monotonic()
         logger.warning("movers_cache: refresco en segundo plano fallido (%s)", key, exc_info=True)
     finally:

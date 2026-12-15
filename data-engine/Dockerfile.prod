@@ -113,6 +113,10 @@ USER cavaai
 # agrupa a TODOS los clientes del mismo tenant en un solo bucket
 # (tenant:user@<ip-de-caddy>) y unas pocas pestanas abiertas agotan los
 # 300 req/min: tormenta de 429 con el backend sano (F53/F54/F55/F203).
+# --timeout-graceful-shutdown 8: al parar (swap), uvicorn drena las
+# peticiones en vuelo como mucho 8 s y sale con 0 antes del SIGKILL de
+# docker stop a los 10 s; sin esto una peticion larga cortaba el teardown
+# del lifespan a mitad.
 # Se confia solo en proxies del rango de redes docker (172.16.0.0/12);
 # configurable con FORWARDED_ALLOW_IPS.
 #
@@ -122,4 +126,4 @@ USER cavaai
 # socket que uvicorn ya cerro (ECONNRESET). Con 75 s el servidor nunca cierra
 # antes que el cliente. Mitigacion de una carrera conocida, NO probada como
 # causa de ningun incidente concreto.
-CMD ["sh", "-c", "python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 75 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-172.16.0.0/12}\""]
+CMD ["sh", "-c", "python -m alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port 8000 --timeout-keep-alive 75 --timeout-graceful-shutdown 8 --proxy-headers --forwarded-allow-ips \"${FORWARDED_ALLOW_IPS:-172.16.0.0/12}\""]

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import random
+import signal
 from datetime import UTC, datetime, timedelta
 from functools import partial
 
@@ -1181,12 +1182,43 @@ def build_scheduler(*, background: bool = False) -> BlockingScheduler | Backgrou
     return scheduler
 
 
+def _install_termination_handlers(scheduler) -> None:
+    """SIGTERM/SIGINT -> apagado limpio e inmediato (exit 0).
+
+    El contenedor del scheduler corre ``python -m app.workers.scheduler``
+    como PID 1 y sin handler el kernel ignora las senales con accion por
+    defecto para PID 1: ``docker stop`` (swap de despliegue) esperaba los
+    10 s de gracia y acababa en SIGKILL (exit 137 en cada swap medido el
+    2026-12-15, OOMKilled=false). Con handler, el swap drena en <1 s y el
+    proceso sale con 0; los jobs en curso son encolados (Dramatiq), no se
+    pierde trabajo por no esperarlos aqui.
+    """
+
+    def _terminate(signum, _frame) -> None:
+        logging.getLogger(__name__).info("Senal %s recibida: apagando scheduler", signum)
+        try:
+            scheduler.shutdown(wait=False)
+        except Exception:  # noqa: BLE001 - salir limpio aunque ya este parado
+            pass
+        raise SystemExit(0)
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, _terminate)
+        except (ValueError, OSError):  # hilo no principal / plataforma sin senal
+            pass
+
+
 def main() -> None:
     scheduler = build_scheduler(background=False)
+    _install_termination_handlers(scheduler)
     try:
         scheduler.start()
     except (KeyboardInterrupt, SystemExit):
-        scheduler.shutdown(wait=False)
+        try:
+            scheduler.shutdown(wait=False)
+        except Exception:  # noqa: BLE001 - el handler ya lo apago
+            pass
 
 
 if __name__ == "__main__":
