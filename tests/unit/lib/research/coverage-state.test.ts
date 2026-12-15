@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NOT_VALUABLE, modelConditionState, researchValuability, researchValuabilityReason, valuationIsPublishable, visiblePublishedThesisRating, visibleThesisRating } from '@/lib/research/coverage-state';
+import { modelIsPublishable, NOT_VALUABLE, modelConditionState, researchValuability, researchValuabilityReason, valuationIsPublishable, visiblePublishedThesisRating, visibleThesisRating } from '@/lib/research/coverage-state';
 
 const good = { latest_thesis: { status: 'published' }, model_summary: { status: 'ok', publishable: true }, valuation_summary: { status: 'ok' } };
 
@@ -27,7 +27,21 @@ describe('valuationIsPublishable (regla única MSFT)', () => {
         expect(valuationIsPublishable('partial', false)).toBe(false);
         expect(valuationIsPublishable('blocked', true)).toBe(false);
         expect(valuationIsPublishable('insufficient_data', true)).toBe(false);
-        expect(valuationIsPublishable(null, true)).toBe(false);
+        expect(valuationIsPublishable('preview_only', true)).toBe(false);
+        expect(valuationIsPublishable('not_generated', true)).toBe(false);
+    });
+    it('flag true publica con estado no duro: cabecera y valoración no se contradicen (5ab72dc7)', () => {
+        // Antes: cabecera «Modelo publicable» (solo flag) y valoración
+        // «no publicable» (flag + ok/partial) para la misma empresa.
+        expect(valuationIsPublishable(null, true)).toBe(true);
+        expect(valuationIsPublishable('stale', true)).toBe(true);
+        expect(valuationIsPublishable('degraded', true)).toBe(true);
+        expect(valuationIsPublishable('stale', undefined)).toBe(false);
+        expect(valuationIsPublishable(null, undefined)).toBe(false);
+        expect(modelIsPublishable({ status: 'partial', publishable: true })).toBe(true);
+        expect(modelIsPublishable({ status: 'blocked', publishable: true })).toBe(false);
+        expect(modelIsPublishable(null)).toBe(false);
+        expect(researchValuabilityReason({ ...good, model_summary: { status: 'stale', publishable: true } })).toBe('valuable');
     });
     it('cobertura y vista de valoración leen la misma regla para partial', () => {
         expect(researchValuabilityReason({ ...good, valuation_summary: { status: 'partial' } })).toBe('valuable');
