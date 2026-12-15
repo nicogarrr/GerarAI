@@ -221,7 +221,7 @@ it('separa integridad del cálculo y alertas, prioriza alertas y usa la base rea
     const alertHeading = screen.getByText('Alertas de concentración y liquidez');
     const dataHeading = screen.getByText('Exposiciones de cartera');
     expect(alertHeading.compareDocumentPosition(dataHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.getByText('2 alertas altas')).toBeInTheDocument();
+    expect(screen.getByText(/2 alertas altas/)).toBeInTheDocument();
     expect(screen.getByText('Datos del cálculo')).toBeInTheDocument();
     expect(screen.queryByText('Correcto')).not.toBeInTheDocument();
     expect(screen.getAllByText('Peso (valor bruto)')).toHaveLength(3);
@@ -250,4 +250,43 @@ it('al refrescar cambia la acción y explica ambas exclusiones sin perder el foc
     fireEvent.click(refresh);
     expect(await screen.findByRole('link', { name: 'Añadir inversión' })).toHaveAttribute('href', '/portfolio?anadir=1');
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+});
+
+describe('Riesgo sobre el patrimonio neto', () => {
+    it('escenarios −20/−40, exposición sobre neto y un solo N/D de margen', () => {
+        render(<RiskDashboardView initialDashboard={{
+            ...base,
+            total_value: 1000,
+            equity_value: 1730,
+            gross_exposure_pct_net: 1.73,
+            debt_pct_net: 0.73,
+            top_1_weight_net: 1.06,
+            wipeout_shock_pct: -1000 / 1730,
+            scenarios: [
+                { shock_pct: -0.2, delta_value: -346, net_after: 654, net_change_pct: -0.346 },
+                { shock_pct: -0.4, delta_value: -692, net_after: 308, net_change_pct: -0.692 },
+            ],
+            margin: {
+                debt: 730,
+                debt_pct_net: 0.73,
+                maintenance_requirement: null,
+                distance_to_margin_call_pct: null,
+                interest_rate_annual: null,
+                annual_cost_estimate: null,
+                unavailable_reason: 'no_broker_maintenance_or_rate_data',
+            },
+            positions: [
+                { ticker: 'ASTS', name: 'AST SpaceMobile', sector: 'Technology', market_value: 1060, weight: 0.612, weight_net: 1.06 },
+            ],
+        }} />);
+        expect(screen.getByText('Riesgo sobre tu patrimonio neto')).toBeInTheDocument();
+        expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/654/);
+        expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/308/);
+        expect(screen.getByText(/Distancia a la llamada de margen.*N\/D/)).toBeInTheDocument();
+        // El peso bruto va con su peso sobre el neto al lado.
+        expect(screen.getAllByText(/106,0 % del patrimonio neto/).length).toBeGreaterThan(0);
+        // Nada de JSON crudo de escenarios/margen en el resumen.
+        expect(screen.queryByText(/no_broker_maintenance_or_rate_data/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Scenarios|Margin/)).not.toBeInTheDocument();
+    });
 });
