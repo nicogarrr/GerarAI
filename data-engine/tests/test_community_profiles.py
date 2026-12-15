@@ -354,3 +354,65 @@ def test_followed_investor_thesis_notifies_only_while_profile_open(api, sessions
     # Solo empresa y versión: el resumen de la tesis no viaja en el aviso.
     assert "secreto" not in inbox["notifications"][0]["title"]
     assert inbox["notifications"][0]["body"] == ""
+
+
+def test_freed_username_stops_resolving_to_previous_owner(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    # luz_3 cambia su nombre en Ajustes a luz_nueva sin guardar ajustes de
+    # perfil: la fila quedaba congelada y el nombre liberado lo registra
+    # otra cuenta. Su perfil no puede seguir resolviendo bajo luz_3.
+    opened = api("/api/community/profile/me",
+                 {"bio": "Soy la nueva luz_3", "profile_public": True,
+                  "portfolio_public": False},
+                 actor="account-b", alias="luz_3", method="PUT")
+    assert opened.status_code == 200, opened.text
+    profile = api("/api/community/profiles/luz_3", actor="account-c",
+                  alias="mar").json()
+    assert profile["bio"] == "Soy la nueva luz_3"
+    assert profile["portfolio"] is None  # no es la cartera del anterior
+    # Al volver firmando su nombre vigente, el perfil anterior se restaura
+    # bajo luz_nueva con sus interruptores, sin tocar el de la nueva cuenta.
+    mine = api("/api/community/profile/me", alias="luz_nueva").json()
+    assert mine["username"] == "luz_nueva" and mine["profile_public"] is True
+    assert mine["portfolio_public"] is True
+    restored = api("/api/community/profiles/luz_nueva", actor="account-c",
+                   alias="mar")
+    assert restored.status_code == 200
+    assert restored.json()["bio"] == "Calidad a largo plazo"
+
+
+def test_username_change_syncs_profile_without_saving_settings(api, sessions):
+    _seed(api, sessions)
+    _opt_in(api)
+    mine = api("/api/community/profile/me", alias="luz_nueva").json()
+    assert mine["username"] == "luz_nueva"
+    assert api("/api/community/profiles/luz_3", actor="account-b",
+               alias="norte").status_code == 404
+    assert api("/api/community/profiles/luz_nueva", actor="account-b",
+               alias="norte").status_code == 200
+    discover = api("/api/community/profiles", actor="account-b",
+                   alias="norte").json()
+    assert [p["username"] for p in discover["profiles"]] == ["luz_nueva"]
+
+
+def test_reserved_username_cannot_open_profile(api, sessions):
+    _seed(api, sessions)
+    for alias in ("following", "admin", "gerarai"):
+        assert api("/api/community/profile/me",
+                   {"profile_public": True, "portfolio_public": True},
+                   actor="account-b", alias=alias,
+                   method="PUT").status_code == 422
+
+
+def test_bio_rejects_bare_domains(api, sessions):
+    _seed(api, sessions)
+    for bio in ("Mi canal en ejemplo.com", "Escríbeme en t.me/canal",
+                "Señales en mi-grupo.gg"):
+        assert api("/api/community/profile/me",
+                   {"bio": bio, "profile_public": True},
+                   method="PUT").status_code == 422, bio
+    ok = api("/api/community/profile/me",
+             {"bio": "Calidad a largo plazo. Paciencia y PER bajo.",
+              "profile_public": True}, method="PUT")
+    assert ok.status_code == 200, ok.text
