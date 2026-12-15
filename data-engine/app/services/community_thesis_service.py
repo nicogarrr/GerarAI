@@ -48,6 +48,7 @@ from app.services.community_thesis_rules import (
     validate_community_ticker,
     validate_visibility_price,
 )
+from app.services import thesis_comments as _thesis_comments
 from app.services.knowledge_library_service import (
     KnowledgeLibraryService,
     normalize_knowledge_ticker,
@@ -888,6 +889,19 @@ def create_comment(db: Session, publication_id: int, body: str) -> dict[str, Any
     if not clean or len(clean) > MAX_COMMENT_CHARS:
         raise CommunityThesisError(
             422, f"El comentario debe tener entre 1 y {MAX_COMMENT_CHARS} caracteres.")
+    # Misma moderacion que comentarios de tesis y foro: aqui solo se
+    # comprobaba la longitud y entraban correos, telefonos, IBAN, enlaces
+    # de captacion y promesas de rentabilidad a la vista de la comunidad.
+    if _thesis_comments._EMAIL_RE.search(clean) or _thesis_comments._IBAN_RE.search(clean) \
+            or _thesis_comments._PHONE_RE.search(clean):
+        raise CommunityThesisError(
+            422, "Sin datos personales (correo, telefono o IBAN) en los comentarios.")
+    if _thesis_comments._PROMISE_RE.search(clean):
+        raise CommunityThesisError(
+            422, "Sin promesas de rentabilidad: comparte tu razonamiento, no una garantia.")
+    if _thesis_comments._LINK_RE.search(clean) or _thesis_comments._MENTION_RE.search(clean):
+        raise CommunityThesisError(
+            422, "Sin enlaces ni menciones: solo texto.")
     if not username:
         raise CommunityThesisError(
             422, "Elige un nombre público en Comunidad antes de comentar.")
