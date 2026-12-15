@@ -364,6 +364,7 @@
   "experience": {
     "failed": "No se pudo guardar el nivel. Comprueba tu conexión y los permisos de cookies e inténtalo de nuevo.",
     "title": "Nivel de detalle",
+    "technicalDetail": "Detalle técnico",
     "description": "Simple: resumen llano y siguiente paso. Intermedio: densidad media, resumen breve y detalle a un toque. Experto: todo el detalle de entrada. Misma pantalla en los tres; puedes cambiarlo cuando quieras.",
     "options": {
       "principiante": "Simple",

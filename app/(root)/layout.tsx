@@ -75,9 +75,8 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
         (jar) => ({
             collapsed: jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
             // Manda la elección de la cuenta; la cookie es el respaldo
-            // de este navegador. Sin elección en ninguno, avanzado
-            // (Experto, comportamiento histórico): nadie pierde detalle
-            // por no haber elegido en el onboarding o en Ajustes > Perfil.
+            // de este navegador. Sin elección en ninguno, Simple: es
+            // el nivel efectivo y el que Perfil muestra marcado.
             experienceMode: resolveExperienceMode(user.experienceMode, jar.get(EXPERIENCE_MODE_COOKIE)?.value),
         }),
     ));
@@ -99,7 +98,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 DOM en vez de medido por JS. */}
             <div className="shell-sticky sticky top-0 z-50">
                 <OnlineBanner />
-                <Header user={user} />
+                <Header user={user} experienceMode={experienceMode} />
             </div>
             {/* El aviso de servicio no tapa el menú al hacer scroll. Traducir
                 aquí evita cargar toda Ayuda en el navegador de cada ruta. */}

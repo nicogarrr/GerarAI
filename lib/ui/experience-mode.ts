@@ -10,10 +10,11 @@
  * `experienceMode` del documento de usuario, como el horizonte) y se
  * refleja en la cookie `gerarai_experience_mode` de este navegador. Al
  * pintar manda la cuenta; la cookie es el respaldo de este navegador.
- * Sin elección en ninguno de los dos sitios el modo es «avanzado»
- * (Experto), el comportamiento histórico: nadie pierde detalle por no
- * haber elegido, y a quien está en su alta «Primeros pasos» le ofrece
- * elegir antes de seguir.
+ * Sin elección en ninguno de los dos sitios el modo efectivo es
+ * «principiante» (Simple): es el nivel que se ve marcado en Perfil y
+ * el que pinta Inicio y la ficha, sin jerga de entrada. «Primeros
+ * pasos» sigue ofreciendo elegir antes de seguir (hasExperienceModeChoice
+ * distingue «sin elección» del nivel efectivo).
  *
  * Qué cambia el nivel — y qué no:
  * - Simple (principiante): resumen en lenguaje llano y siguiente paso
@@ -34,7 +35,7 @@ export type ExperienceMode = 'principiante' | 'intermedio' | 'avanzado';
 
 export const EXPERIENCE_MODES: readonly ExperienceMode[] = ['principiante', 'intermedio', 'avanzado'];
 
-export const DEFAULT_EXPERIENCE_MODE: ExperienceMode = 'avanzado';
+export const DEFAULT_EXPERIENCE_MODE: ExperienceMode = 'principiante';
 
 export function isExperienceMode(value: unknown): value is ExperienceMode {
   return value === 'principiante' || value === 'intermedio' || value === 'avanzado';
@@ -65,7 +66,7 @@ export function parseExperienceMode(value: string | null | undefined): Experienc
 /**
  * Modo efectivo al pintar: manda la elección de la cuenta (sigue al
  * usuario entre dispositivos); si la cuenta no tiene elección, la de la
- * cookie de este navegador; si ninguna, el modo histórico.
+ * cookie de este navegador; si ninguna, Simple (el defecto marcado).
  */
 export function resolveExperienceMode(
   account: unknown,
