@@ -618,7 +618,12 @@ def sec_ifrs_metric_map_for(ifrs_facts: dict[str, Any]) -> list[tuple[str, list[
 # 8 (11-nov-2026): deuda corriente desde ShorttermBorrowings + CurrentPortionOfLongtermBorrowings.
 # 9 (11-nov-2026): remuneración en acciones (stock_based_compensation) con los mismos conceptos que el mapa IFRS
 #    de los 20-F (AdjustmentsForSharebasedPayments, ExpenseFromSharebasedPaymentTransactionsWithEmployees).
-ESEF_INGESTION_RULES_VERSION = 9  # v9 (11-nov-2026): remuneración en acciones (stock_based_compensation)
+# 10 (15-dic-2026): deuda ESEF completa: Borrowings (total y corriente/no corriente) y LeaseLiabilities (total)
+#    entran en el mapa; total_debt suma borrowings + arrendamientos IFRS 16 cuando la base es borrowings,
+#    net_debt se deriva (total_debt - caja, paridad SEC/FMP) y la cobertura por ejercicio queda en
+#    document.metadata_["esef_debt_coverage"]. Sin esto ND/EBITDA no aplicaba a Europa pese a haber
+#    deuda, caja y EBITDA en el mismo filing.
+ESEF_INGESTION_RULES_VERSION = 10  # v10 (15-dic-2026): deuda ESEF borrowings+lease, net_debt y cobertura
 
 ESEF_METRIC_MAP: list[tuple[str, list[str], str]] = [
     # RevenueFromContractsWithCustomers: emisores que solo etiquetan la cifra
@@ -674,6 +679,20 @@ ESEF_METRIC_MAP: list[tuple[str, list[str], str]] = [
                                           "ifrs-full:LongtermBorrowings"],                              "iso4217:EUR"),
     ("lease_liabilities_current", ["ifrs-full:CurrentLeaseLiabilities"],                                  "iso4217:EUR"),
     ("lease_liabilities_noncurrent", ["ifrs-full:NoncurrentLeaseLiabilities"],                            "iso4217:EUR"),
+    # Totales etiquetados por el emisor (paridad con SEC_IFRS_METRIC_MAP): quien solo etiqueta
+    # Borrowings / LeaseLiabilities sin desglose corriente/no corriente quedaba sin deuda total.
+    # borrowings_current/noncurrent se guardan aparte de financial_liabilities_* porque la
+    # composición de total_debt depende de la base: sobre borrowings los arrendamientos IFRS 16
+    # se SUMAN (son deuda con coste y el EBITDA post-IFRS 16 ya excluye el alquiler); sobre
+    # Current/NoncurrentFinancialLiabilities NO, porque esa línea puede ya llevarlos dentro
+    # según la presentación del emisor y sumarlos duplicaría. Ver _derive_esef_metrics.
+    ("borrowings_total", ["ifrs-full:Borrowings"],                                                        "iso4217:EUR"),
+    ("borrowings_current", ["ifrs-full:CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings",
+                            "ifrs-full:ShorttermBorrowings",
+                            "ifrs-full:CurrentPortionOfLongtermBorrowings"],                              "iso4217:EUR"),
+    ("borrowings_noncurrent", ["ifrs-full:NoncurrentPortionOfNoncurrentBorrowings",
+                               "ifrs-full:LongtermBorrowings"],                                           "iso4217:EUR"),
+    ("lease_liabilities", ["ifrs-full:LeaseLiabilities"],                                                 "iso4217:EUR"),
     ("operating_cash_flow", ["ifrs-full:CashFlowsFromUsedInOperatingActivities"],                        "iso4217:EUR"),
     ("capital_expenditure", ["ifrs-full:PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities",
                              "ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities",
@@ -749,6 +768,11 @@ ESEF_PART_CONCEPTS: dict[str, list[str]] = {
     # disjuntas. El total etiquetado (o CurrentFinancialLiabilities) siempre manda; si falta una parte que el
     # emisor SÍ etiqueta en otro ejercicio, el periodo queda incompleto (N/D), nunca se toma la otra como total.
     "financial_liabilities_current": [
+        "ifrs-full:ShorttermBorrowings",
+        "ifrs-full:CurrentPortionOfLongtermBorrowings",
+    ],
+    # Las mismas dos partes disjuntas para la base borrowings de total_debt.
+    "borrowings_current": [
         "ifrs-full:ShorttermBorrowings",
         "ifrs-full:CurrentPortionOfLongtermBorrowings",
     ],
@@ -4111,10 +4135,25 @@ class FinancialIngestionService:
         """Metricas derivadas de los hechos ESEF, mismo contrato que
         _derive_sec_metrics: FCF = OCF + capex (capex ya negativo), margenes
         (bruto, operativo, neto, FCF), crecimiento de revenue, tipo impositivo
-        efectivo y EBITDA = EBIT + D&A. total_debt = financial_liabilities_current
-        + financial_liabilities_noncurrent, SOLO cuando ambos componentes
-        existen ese ejercicio (son partes disjuntas del pasivo financiero, no
-        alias: la suma es contablemente correcta y queda declarada aqui).
+        efectivo y EBITDA = EBIT + D&A.
+
+        Deuda (v10): total_debt se compone SOLO con componentes completos del
+        mismo cierre y divisa, en este orden de base:
+        1. borrowings (corriente + no corriente, o el total Borrowings)
+           + arrendamientos IFRS 16 (LeaseLiabilities o corriente + no
+           corriente): deuda con coste, coherente con un EBITDA que ya
+           excluye el alquiler. Si el emisor etiqueta arrendamientos en
+           otros ejercicios pero no en este, el ejercicio queda incompleto
+           (no se supone 0 ni se publica la base sola como total); si nunca
+           los etiqueta, la base se publica y la cobertura lo declara.
+        2. financial_liabilities corriente + no corriente, SIN sumar
+           arrendamientos: esa línea puede ya llevarlos dentro según la
+           presentación del emisor y sumarlos duplicaría.
+        Sin base completa no hay total_debt (nunca un parcial como total).
+        net_debt = total_debt - caja del mismo cierre (paridad SEC/FMP;
+        sin ella ND/EBITDA no aplicaba a Europa pese a haber EBITDA).
+        La composición y lo que falta por ejercicio quedan en
+        document.metadata_["esef_debt_coverage"].
         is_reported=False: derivadas, nunca presentadas como reportadas."""
         by_metric: dict[str, dict[int, FinancialFact]] = {}
         for fact in db.scalars(
@@ -4149,7 +4188,45 @@ class FinancialIngestionService:
             )
             return 1
 
+        def coherent(facts: list[FinancialFact | None]) -> bool:
+            """Mismo cierre y misma divisa: sin eso la suma no es un dato."""
+            present = [f for f in facts if f is not None]
+            return (
+                len(present) == len(facts)
+                and len({f.period for f in present}) == 1
+                and len({f.unit for f in present}) == 1
+            )
+
+        def queue_derived(
+            metric: str, value: Decimal, anchor: FinancialFact, year: int
+        ) -> None:
+            _queue_fact(
+                db,
+                company_id=company.id,
+                metric=metric,
+                value=value,
+                unit=anchor.unit or "EUR",
+                period=anchor.period,
+                fiscal_year=year,
+                fiscal_quarter="FY",
+                source_id=document.id,
+                source_type="ESEF",
+                is_reported=False,
+                confidence=Decimal("0.85"),
+            )
+
         derived = 0
+        debt_coverage: dict[str, Any] = {}
+        # ¿Etiqueta el emisor arrendamientos en ALGÚN ejercicio? Si sí, su
+        # ausencia en un ejercicio concreto es un hueco, no un cero.
+        leases_ever_reported = any(
+            by_metric.get(metric)
+            for metric in (
+                "lease_liabilities",
+                "lease_liabilities_current",
+                "lease_liabilities_noncurrent",
+            )
+        )
         years = sorted({y for metric_facts in by_metric.values() for y in metric_facts})
         for year in years:
             ocf = year_fact("operating_cash_flow", year)
@@ -4163,23 +4240,150 @@ class FinancialIngestionService:
             depreciation = year_fact("depreciation_amortization", year)
             fl_current = year_fact("financial_liabilities_current", year)
             fl_noncurrent = year_fact("financial_liabilities_noncurrent", year)
+            cash = year_fact("cash_and_equivalents", year)
 
-            if fl_current is not None and fl_noncurrent is not None:
-                _queue_fact(
-                    db,
-                    company_id=company.id,
-                    metric="total_debt",
-                    value=fl_current.value + fl_noncurrent.value,
-                    unit=fl_current.unit or "EUR",
-                    period=fl_current.period,
-                    fiscal_year=year,
-                    fiscal_quarter="FY",
-                    source_id=document.id,
-                    source_type="ESEF",
-                    is_reported=False,
-                    confidence=Decimal("0.85"),
-                )
+            # Arrendamientos del ejercicio: total etiquetado o suma de sus
+            # dos partes; una sola parte es cobertura parcial, nunca el total.
+            lease_total = year_fact("lease_liabilities", year)
+            lease_current = year_fact("lease_liabilities_current", year)
+            lease_noncurrent = year_fact("lease_liabilities_noncurrent", year)
+            lease_value: Decimal | None = None
+            lease_components: list[str] = []
+            if lease_total is not None:
+                lease_value = lease_total.value
+                lease_components = ["lease_liabilities"]
+            elif coherent([lease_current, lease_noncurrent]):
+                assert lease_current is not None and lease_noncurrent is not None
+                lease_value = lease_current.value + lease_noncurrent.value
+                lease_components = [
+                    "lease_liabilities_current",
+                    "lease_liabilities_noncurrent",
+                ]
+                queue_derived("lease_liabilities", lease_value, lease_current, year)
                 derived += 1
+            lease_partial = lease_value is None and (
+                lease_current is not None or lease_noncurrent is not None
+            )
+
+            # Base borrowings: desglose corriente/no corriente o total.
+            bor_current = year_fact("borrowings_current", year)
+            bor_noncurrent = year_fact("borrowings_noncurrent", year)
+            bor_total = year_fact("borrowings_total", year)
+            borrowings_value: Decimal | None = None
+            borrowings_components: list[str] = []
+            borrowings_anchor: FinancialFact | None = None
+            if coherent([bor_current, bor_noncurrent]):
+                assert bor_current is not None and bor_noncurrent is not None
+                borrowings_value = bor_current.value + bor_noncurrent.value
+                borrowings_components = ["borrowings_current", "borrowings_noncurrent"]
+                borrowings_anchor = bor_current
+            elif bor_total is not None:
+                borrowings_value = bor_total.value
+                borrowings_components = ["borrowings_total"]
+                borrowings_anchor = bor_total
+
+            fl_value: Decimal | None = None
+            if coherent([fl_current, fl_noncurrent]):
+                assert fl_current is not None and fl_noncurrent is not None
+                fl_value = fl_current.value + fl_noncurrent.value
+
+            total_debt_value: Decimal | None = None
+            total_debt_anchor: FinancialFact | None = None
+            coverage: dict[str, Any] = {"components": [], "missing": []}
+            if (
+                borrowings_value is not None
+                and borrowings_anchor is not None
+                and lease_value is not None
+                and coherent(
+                    [borrowings_anchor, lease_total or lease_current]
+                )
+            ):
+                total_debt_value = borrowings_value + lease_value
+                total_debt_anchor = borrowings_anchor
+                coverage = {
+                    "basis": "borrowings+lease_liabilities",
+                    "components": borrowings_components + lease_components,
+                    "missing": [],
+                    "leases_included": True,
+                }
+            elif fl_value is not None and fl_current is not None:
+                total_debt_value = fl_value
+                total_debt_anchor = fl_current
+                coverage = {
+                    "basis": "financial_liabilities",
+                    "components": [
+                        "financial_liabilities_current",
+                        "financial_liabilities_noncurrent",
+                    ],
+                    "missing": [],
+                    # No se suman: la línea de pasivos financieros puede ya
+                    # llevarlos dentro; quedan como hecho separado.
+                    "leases_included": "unknown_may_be_inside_financial_liabilities",
+                    "lease_liabilities": (
+                        str(lease_value) if lease_value is not None else None
+                    ),
+                }
+            elif (
+                borrowings_value is not None
+                and borrowings_anchor is not None
+                and not leases_ever_reported
+            ):
+                total_debt_value = borrowings_value
+                total_debt_anchor = borrowings_anchor
+                coverage = {
+                    "basis": "borrowings",
+                    "components": borrowings_components,
+                    "missing": [],
+                    "leases_included": False,
+                    "leases": "not_reported_by_issuer",
+                }
+            else:
+                missing: list[str] = []
+                if borrowings_value is None and fl_value is None:
+                    if bor_current is None and fl_current is None:
+                        missing.append("borrowings_current/financial_liabilities_current")
+                    if bor_noncurrent is None and fl_noncurrent is None:
+                        missing.append(
+                            "borrowings_noncurrent/financial_liabilities_noncurrent"
+                        )
+                    if not missing:
+                        missing.append("coherent_current_and_noncurrent_components")
+                if borrowings_value is not None and lease_value is not None:
+                    missing.append("borrowings_and_lease_same_close_and_currency")
+                if borrowings_value is not None and lease_value is None:
+                    missing.append(
+                        "lease_liabilities_partial_component"
+                        if lease_partial
+                        else "lease_liabilities"
+                    )
+                coverage = {
+                    "basis": None,
+                    "components": borrowings_components,
+                    "missing": missing,
+                    "leases_included": False,
+                }
+
+            if total_debt_value is not None and total_debt_anchor is not None:
+                queue_derived("total_debt", total_debt_value, total_debt_anchor, year)
+                derived += 1
+                coverage["total_debt"] = str(total_debt_value)
+                if cash is not None and coherent([total_debt_anchor, cash]):
+                    queue_derived(
+                        "net_debt",
+                        total_debt_value - cash.value,
+                        total_debt_anchor,
+                        year,
+                    )
+                    derived += 1
+                    coverage["net_debt"] = str(total_debt_value - cash.value)
+                    coverage["net_debt_basis"] = "total_debt-cash_and_equivalents"
+                else:
+                    coverage["net_debt"] = None
+                    coverage["missing"] = [
+                        *coverage["missing"],
+                        "cash_and_equivalents_same_close",
+                    ]
+            debt_coverage[str(year)] = coverage
 
             fcf: FinancialFact | None = None
             if ocf is not None and capex is not None:
@@ -4250,6 +4454,11 @@ class FinancialIngestionService:
                     confidence=Decimal("0.85"),
                 )
                 derived += 1
+        if debt_coverage:
+            document.metadata_ = {
+                **(document.metadata_ or {}),
+                "esef_debt_coverage": debt_coverage,
+            }
         _flush_fact_buffer(db)
         db.flush()
         return derived
