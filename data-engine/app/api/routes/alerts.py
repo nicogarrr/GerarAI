@@ -29,7 +29,12 @@ from app.schemas import (
     ResearchAlertChannels,
     ResearchAlertOut,
 )
-from app.services.alert_backlog import ARCHIVE_MIN_AGE, ARCHIVE_STATUSES, backlog_summary, is_archive_candidate
+from app.services.alert_backlog import (
+    ARCHIVE_MIN_AGE,
+    ARCHIVE_STATUSES,
+    backlog_summary,
+    is_archive_candidate,
+)
 from app.services.alert_rule_service import AlertRuleService
 from app.services.alert_triage import (
     OPPORTUNITY_PREFIXES,
