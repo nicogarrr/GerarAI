@@ -7,10 +7,10 @@ import { AuthFormResult } from '@/components/auth/form-bits';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { changePassword } from '@/lib/actions/password.actions';
+import { changePassword, setPassword } from '@/lib/actions/password.actions';
 import { useT } from '@/lib/i18n/client';
 
-export default function ChangePassword() {
+export default function ChangePassword({ hasPassword = true }: { hasPassword?: boolean }) {
     const t = useT();
     const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
@@ -29,11 +29,10 @@ export default function ChangePassword() {
         setBusy(true);
         setErrorMessage(null);
         try {
-            const result = await changePassword({
-                currentPassword,
-                newPassword,
-                confirmPassword,
-            });
+            // OAuth-only (PAS-01): crear la primera contraseña, sin actual.
+            const result = hasPassword
+                ? await changePassword({ currentPassword, newPassword, confirmPassword })
+                : await setPassword({ newPassword, confirmPassword });
             if (!result.success) {
                 setErrorMessage(result.message);
                 return;
@@ -50,7 +49,11 @@ export default function ChangePassword() {
     };
 
     return (
-        <form className="space-y-4" method="post" onSubmit={onSubmit} aria-label={t('security.password.formAria')}>
+        <form className="space-y-4" method="post" onSubmit={onSubmit} aria-label={t(hasPassword ? 'security.password.formAria' : 'security.password.formAriaSet')}>
+            {!hasPassword ? (
+                <p className="text-sm leading-6 text-gray-300">{t('security.password.oauthOnlyNote')}</p>
+            ) : null}
+            {hasPassword ? (
             <div>
                 <Label htmlFor="current-password">{t('security.password.currentLabel')}</Label>
                 <Input
@@ -63,6 +66,7 @@ export default function ChangePassword() {
                     value={currentPassword}
                 />
             </div>
+            ) : null}
             <div>
                 <Label htmlFor="new-password">{t('security.password.newLabel')}</Label>
                 <Input
@@ -92,7 +96,7 @@ export default function ChangePassword() {
                 />
             </div>
             <Button disabled={!hydrated || busy} type="submit">
-                {busy ? t('security.password.submitting') : t('security.password.submit')}
+                {busy ? t(hasPassword ? 'security.password.submitting' : 'security.password.setSubmitting') : t(hasPassword ? 'security.password.submit' : 'security.password.setSubmit')}
             </Button>
             <AuthFormResult message={errorMessage} isError />
         </form>
