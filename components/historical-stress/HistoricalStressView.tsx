@@ -55,6 +55,9 @@ function WindowCard({ window, ti, f }: { window: StressWindow; ti: TFunction; f:
                     ? ti('portfolio.stress.contributionsSum', { sum: f.formatPercent(window.attribution.sum_contributions) })
                     : ti('portfolio.stress.contributionsIncomplete', { tickers: window.attribution.sin_datos.join(', ') })}</p>
             </div> : null}
+            {((window.return ?? 0) < -1) || (window.attribution?.contributions.some((c) => c.contribution !== null && c.contribution < -1) ?? false) ? (
+                <p className="mt-3 text-xs text-gray-400">{ti('portfolio.intelligence.rmStressBelowMinus100')}</p>
+            ) : null}
             <p className="mt-4 border-t border-gray-800 pt-3 text-xs text-gray-500">{ti('portfolio.stress.rangeSessions', {
                 start: day(window.start_date),
                 end: day(window.end_date),
