@@ -7,6 +7,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, riskHistoryProgress, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import TwrRebuildSection from '@/components/portfolio/TwrRebuildSection';
 import { InfoTip } from '@/components/ui/info-tip';
+import type { TranslateFn } from '@/lib/i18n/translate';
 
 type Props = {
     tearsheet: PortfolioTearsheet | null;
@@ -34,33 +35,69 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         f.formatPercent(value, { fromRatio: true, digits, ...(signDisplay ? { signDisplay } : {}) });
     const metrics = tearsheet?.metrics ?? null;
     const performance = tearsheet?.performance ?? null;
-    // Solo celdas con dato: MWRR y efecto timing sin flujos fechados eran
-    // dos cajas «N/D» ocupando la fila junto al único número real.
-    const performanceCells = performance && performance.twrr_cumulative !== null ? [
-        { label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') },
+    // Solo celdas con dato, cada métrica por su cuenta: antes la fila
+    // entera dependía del TWRR, así que un XIRR calculable se escondía si
+    // el TWRR era nulo y, si faltaban los dos, no se decía nada (coste/FX
+    // en revisión se leía como «no hay rentabilidad»). Sin dato no hay
+    // caja N/D: hay una línea con el motivo que declara el backend.
+    const performanceCells = performance ? [
+        ...(performance.twrr_cumulative === null ? [] : [{ label: ti('portfolio.tearsheetExtra.twrrLabel'), value: formatRatioPercent(performance.twrr_annualized ?? performance.twrr_cumulative, 2, 'always') }]),
         ...(performance.mwrr_xirr === null ? [] : [{ label: ti('portfolio.tearsheetExtra.mwrrLabel'), value: formatRatioPercent(performance.mwrr_xirr, 2, 'always') }]),
         ...(performance.timing_effect === null ? [] : [{ label: ti('portfolio.tearsheetExtra.timingLabel'), value: formatRatioPercent(performance.timing_effect, 2, 'always') }]),
     ] : [];
-    const performanceRow = performance && performance.twrr_cumulative !== null ? (
+    const performanceReasonKeys: Record<string, Parameters<TranslateFn>[0]> = {
+        sin_tramo_continuo: 'portfolio.tearsheetExtra.performanceReasons.noContinuousStretch',
+        sin_foto_base: 'portfolio.tearsheetExtra.performanceReasons.noBaseSnapshot',
+        tramo_sin_duracion: 'portfolio.tearsheetExtra.performanceReasons.noDuration',
+        divisa_base_cambiante: 'portfolio.tearsheetExtra.performanceReasons.currencyChanged',
+        flujos_ambiguos: 'portfolio.tearsheetExtra.performanceReasons.ambiguousFlows',
+        nav_inicial_no_positivo: 'portfolio.tearsheetExtra.performanceReasons.nonPositiveStart',
+        xirr_sin_raiz: 'portfolio.tearsheetExtra.performanceReasons.noRoot',
+    };
+    const missingLabels = performance ? [
+        ...(performance.twrr_cumulative === null ? [ti('portfolio.tearsheetExtra.twrrLabel')] : []),
+        ...(performance.mwrr_xirr === null ? [ti('portfolio.tearsheetExtra.mwrrLabel')] : []),
+    ] : [];
+    const missingReason = performance?.reason === 'tramo_corto_sin_anualizar' && performance.days !== null
+        ? ti('portfolio.tearsheetExtra.performanceShort', { days: performance.days })
+        : ti((performance?.reason && performanceReasonKeys[performance.reason]) || 'portfolio.tearsheetExtra.performanceReasons.unavailable');
+    const performanceRow = (
         <div className="mt-3" data-testid="tearsheet-performance">
-            <div className={`grid gap-2 sm:gap-4 ${performanceCells.length === 1 ? 'grid-cols-1 sm:max-w-xs' : performanceCells.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
-                {performanceCells.map((item) => (
-                    <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
-                        <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
-                        <div className="text-xs text-gray-400">{item.label}</div>
-                    </div>
-                ))}
-            </div>
+            {performanceCells.length ? (
+                <div className={`grid gap-2 sm:gap-4 ${performanceCells.length === 1 ? 'grid-cols-1 sm:max-w-xs' : performanceCells.length === 2 ? 'grid-cols-2' : 'grid-cols-3'}`}>
+                    {performanceCells.map((item) => (
+                        <div key={item.label} className="text-center p-2 sm:p-3 bg-gray-900/50 rounded-lg">
+                            <div className="text-base min-[420px]:text-lg sm:text-2xl font-bold tracking-tight break-words text-gray-100">{item.value}</div>
+                            <div className="text-xs text-gray-400">{item.label}</div>
+                        </div>
+                    ))}
+                </div>
+            ) : null}
+            {performance?.start_date && performance.end_date && performance.days !== null ? (
+                <p className="mt-2 text-sm text-gray-400" data-testid="tearsheet-performance-period">
+                    {ti('portfolio.tearsheetExtra.performancePeriod', { start: f.formatDate(performance.start_date), end: f.formatDate(performance.end_date), days: performance.days })}
+                </p>
+            ) : null}
+            {missingLabels.length ? (
+                <p className="mt-2 text-sm text-gray-300" data-testid="tearsheet-performance-missing">
+                    {ti('portfolio.tearsheetExtra.performanceMissing', { labels: missingLabels.join(' · '), reason: missingReason })}
+                </p>
+            ) : null}
+            {!performance ? (
+                <p className="mt-2 text-sm text-gray-300" data-testid="tearsheet-performance-missing">
+                    {ti('portfolio.tearsheetExtra.performanceMissing', {
+                        labels: `${ti('portfolio.tearsheetExtra.twrrLabel')} · ${ti('portfolio.tearsheetExtra.mwrrLabel')}`,
+                        reason: ti('portfolio.tearsheetExtra.performanceReasons.unavailable'),
+                    })}
+                </p>
+            ) : null}
             <p className="mt-2 flex items-start gap-1 text-xs text-gray-500">
-                <span>{performance.reason === 'tramo_corto_sin_anualizar' && performance.days !== null
-                    ? ti('portfolio.tearsheetExtra.performanceShort', { days: performance.days })
-                    : null}</span>
                 <InfoTip label={ti('portfolio.tearsheetExtra.twrrLabel')}>
                     <span className="block max-w-xs text-sm">{ti('portfolio.tearsheetExtra.performanceMethod')}</span>
                 </InfoTip>
             </p>
         </div>
-    ) : null;
+    );
 
     if (loadError) {
         return (
@@ -122,7 +159,7 @@ export default function PortfolioTearsheet({ tearsheet, loadError, userId }: Pro
         <p className={enoughHistory ? 'mt-3 break-words text-xs text-gray-500' : 'mb-3 break-words text-sm text-gray-300'}>
             {/* Con la fila TWRR/MWRR presente, el acumulado ya va ahí:
                 repetirlo en el resumen era el mismo número dos veces. */}
-            {performanceRow ? ti('portfolio.tearsheetExtra.summaryLineShort', {
+            {performanceCells.length ? ti('portfolio.tearsheetExtra.summaryLineShort', {
                 observations: metrics.n_observations === 1 ? ti('portfolio.tearsheetExtra.returnOne') : ti('portfolio.tearsheetExtra.returnMany', { n: metrics.n_observations }),
                 best: formatRatioPercent(metrics.best_day, 2, 'always'),
                 worst: formatRatioPercent(metrics.worst_day, 2, 'always'),
