@@ -717,7 +717,7 @@ def _copy_into_my_library(db: Session, pub: CommunityThesisPublication,
 
 def adopt(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
-    pub = _publication(db, publication_id)
+    pub = _publication(db, publication_id, for_update=True)
     if _is_owner(pub, tenant_id, user_id):
         raise CommunityThesisError(422, "Ya es tu tesis: tu Cerebro ya la tiene en tu biblioteca.")
     if not can_read_full(pub.visibility, is_owner=False,
@@ -728,13 +728,19 @@ def adopt(db: Session, publication_id: int) -> dict[str, Any]:
                      "así que todavía no se puede adoptar.")
         raise CommunityThesisError(404, "Tesis no encontrada.")
     adoption = _my_adoption(db, pub.id, tenant_id, user_id)
+    if (adoption is not None and adoption.adopted_version == pub.version
+            and adoption.copied_document_id is not None
+            and db.get(KnowledgeDocument, adoption.copied_document_id) is not None):
+        data = _serialize(db, pub, tenant_id, user_id, full=True)
+        db.rollback()  # suelta el bloqueo sin reescribir ni reindexar
+        return data
     _copy_into_my_library(db, pub, adoption)
     return _serialize(db, pub, tenant_id, user_id, full=True)
 
 
 def sync_adoption(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
-    pub = _publication(db, publication_id)
+    pub = _publication(db, publication_id, for_update=True)
     adoption = _my_adoption(db, pub.id, tenant_id, user_id)
     if adoption is None:
         raise CommunityThesisError(404, "No has adoptado esta tesis.")
@@ -748,8 +754,15 @@ def sync_adoption(db: Session, publication_id: int) -> dict[str, Any]:
 
 def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
+    try:
+        _publication(db, publication_id, for_update=True)
+    except CommunityThesisError as exc:
+        if exc.status != 404:
+            raise
+        return {"adopted": False}
     adoption = _my_adoption(db, publication_id, tenant_id, user_id)
     if adoption is None:
+        db.rollback()
         return {"adopted": False}
     from app.services.knowledge_rag.withdrawal import detach_document, purge_vectors
 
