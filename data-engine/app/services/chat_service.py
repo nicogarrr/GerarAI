@@ -50,7 +50,7 @@ from app.services.company_catalog import all_companies
 from app.services.company_resolver import KNOWN_MARKET_SUFFIXES, resolve_company
 from app.services.library_context import company_library_context, retrieve_library_context
 from app.services.memory_service import MemoryService, remember_note
-from app.services.portfolio_fx_service import PortfolioFXService
+from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.position_value import position_base_value
 from app.services.source_hierarchy_service import source_tier_key
 from app.services.thesis_publication_gate import archived_thesis_notice, thesis_withheld_reason
@@ -4125,7 +4125,7 @@ class ChatService:
             db,
             currencies=set(native),
             base_currency=base,
-            as_of_max=max((row.as_of for row in cash_rows), default=date.today()),
+            as_of_max=max((row.as_of for row in cash_rows), default=local_today()),
         )
         assets = 0.0
         debt = 0.0
@@ -4133,10 +4133,11 @@ class ChatService:
         for currency, amount in sorted(native.items()):
             as_of = max(
                 (row.as_of for row in cash_rows if row.currency == currency),
-                default=date.today(),
+                default=local_today(),
             )
             rate = PortfolioFXService.rate_from_table(
                 table, quote_currency=currency, base_currency=base, as_of=as_of,
+                max_age_days=MAX_FX_AGE_DAYS,
             )
             if rate is None:
                 missing.append(currency)
