@@ -25,7 +25,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import case, delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
@@ -45,6 +45,7 @@ from app.services.community_thesis_rules import (
     excerpt,
     extract_per_claim_excerpts,
     per_correction_needed,
+    validate_community_ticker,
     validate_visibility_price,
 )
 from app.services import thesis_comments as _thesis_comments
@@ -124,30 +125,49 @@ def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
 
 
 def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, user_id: str,
-               *, full: bool = False) -> dict[str, Any]:
+               *, full: bool = False,
+               stats: dict[str, Any] | None = None) -> dict[str, Any]:
+    # ``stats`` viene precargado en lote desde el feed: sin él, cada tesis
+    # del feed costaba ~7 consultas (50 tesis = ~350 por carga de página).
     owner = _is_owner(pub, tenant_id, user_id)
-    entitled = owner or _has_entitlement(db, pub.id, tenant_id, user_id)
+    if stats is not None:
+        entitled = owner or pub.id in stats["entitlements"]
+        adoption = None if owner else stats["adoptions"].get(pub.id)
+        like_count = stats["like_counts"].get(pub.id, 0)
+        my_like = pub.id in stats["my_likes"]
+        comment_count = stats["comment_counts"].get(pub.id, 0)
+        fork_count = stats["fork_counts"].get(pub.id, 0)
+    else:
+        entitled = owner or _has_entitlement(db, pub.id, tenant_id, user_id)
+        adoption = None if owner else _my_adoption(db, pub.id, tenant_id, user_id)
+        like_count = db.scalar(
+            select(func.count()).select_from(CommunityThesisLike).where(
+                CommunityThesisLike.publication_id == pub.id,
+            ).execution_options(include_all_tenants=True)) or 0
+        my_like = db.scalar(
+            select(CommunityThesisLike.id).where(
+                CommunityThesisLike.publication_id == pub.id,
+                CommunityThesisLike.tenant_id == tenant_id,
+                CommunityThesisLike.user_id == user_id,
+            ).execution_options(include_all_tenants=True)) is not None
+        comment_count = db.scalar(
+            select(func.count()).select_from(CommunityThesisComment).where(
+                CommunityThesisComment.publication_id == pub.id,
+            ).execution_options(include_all_tenants=True)) or 0
+        fork_count = db.scalar(
+            select(func.count()).select_from(CommunityThesisPublication).where(
+                CommunityThesisPublication.forked_from_publication_id == pub.id,
+            ).execution_options(include_all_tenants=True)) or 0
     readable = can_read_full(pub.visibility, is_owner=owner, has_entitlement=entitled)
-    adoption = None if owner else _my_adoption(db, pub.id, tenant_id, user_id)
-    like_count = db.scalar(
-        select(func.count()).select_from(CommunityThesisLike).where(
-            CommunityThesisLike.publication_id == pub.id,
-        ).execution_options(include_all_tenants=True)) or 0
-    my_like = db.scalar(
-        select(CommunityThesisLike.id).where(
-            CommunityThesisLike.publication_id == pub.id,
-            CommunityThesisLike.tenant_id == tenant_id,
-            CommunityThesisLike.user_id == user_id,
-        ).execution_options(include_all_tenants=True)) is not None
-    comment_count = db.scalar(
-        select(func.count()).select_from(CommunityThesisComment).where(
-            CommunityThesisComment.publication_id == pub.id,
-        ).execution_options(include_all_tenants=True)) or 0
-    fork_count = db.scalar(
-        select(func.count()).select_from(CommunityThesisPublication).where(
-            CommunityThesisPublication.forked_from_publication_id == pub.id,
-        ).execution_options(include_all_tenants=True)) or 0
-    corrections = _corrections(db, pub.id) if readable else []
+    if full:
+        corrections = _corrections(db, pub.id) if readable else []
+        corrections_count = len(corrections)
+    else:
+        corrections = []
+        corrections_count = (
+            stats["correction_counts"].get(pub.id, 0) if stats is not None
+            else len(_corrections(db, pub.id)) if readable else 0
+        ) if readable else 0
     data: dict[str, Any] = {
         "id": pub.id,
         "title": pub.title,
@@ -166,7 +186,7 @@ def _serialize(db: Session, pub: CommunityThesisPublication, tenant_id: int, use
         "update_available": bool(
             adoption and adoption.updates_enabled and pub.version > adoption.adopted_version
         ),
-        "corrections_count": len(corrections),
+        "corrections_count": corrections_count,
         "like_count": int(like_count),
         "my_like": bool(my_like),
         "comment_count": int(comment_count),
@@ -265,23 +285,104 @@ def feed(db: Session, *, limit: int = 50,
         # Sin comodines del usuario: % y _ se buscan literales.
         pattern = "%" + needle.replace("\\", "\\\\").replace(
             "%", "\\%").replace("_", "\\_") + "%"
+        # También el texto completo, pero solo donde ya puedes leerlo
+        # (pública o tuya): buscar en el texto de pago ajeno convertiría
+        # el buscador en un oráculo de contenido tras el paywall.
+        content_match = (
+            select(KnowledgeChunk.id)
+            .where(KnowledgeChunk.knowledge_document_id
+                   == CommunityThesisPublication.document_id,
+                   KnowledgeChunk.content.ilike(pattern, escape="\\"))
+            .correlate(CommunityThesisPublication)
+            .exists()
+        )
         stmt = stmt.where(or_(
             CommunityThesisPublication.title.ilike(pattern, escape="\\"),
             CommunityThesisPublication.summary.ilike(pattern, escape="\\"),
             CommunityThesisPublication.ticker.ilike(pattern, escape="\\"),
             CommunityThesisPublication.author_username.ilike(
                 pattern, escape="\\"),
+            content_match & or_(
+                CommunityThesisPublication.visibility == "public",
+                (CommunityThesisPublication.tenant_id == tenant_id)
+                & (CommunityThesisPublication.user_id == user_id),
+            ),
         ))
+    # Búsqueda ambigua: «SAN» casa por subcadena con «santander» o
+    # «saneamiento» en cualquier título; la tesis cuyo ticker ES el
+    # término buscado va primero, no enterrada por fecha.
+    exact_ticker = (
+        case((func.upper(CommunityThesisPublication.ticker)
+              == needle.upper(), 0), else_=1)
+        if needle else CommunityThesisPublication.id.desc()
+    )
     rows = list(db.scalars(
         stmt
-        .order_by(CommunityThesisPublication.updated_at.desc(),
+        .order_by(exact_ticker,
+                  CommunityThesisPublication.updated_at.desc(),
                   CommunityThesisPublication.id.desc())
         .limit(max(1, min(limit, 100)))
         .execution_options(include_all_tenants=True)
     ).all())
-    items = [_serialize(db, pub, tenant_id, user_id) for pub in rows
-             if can_see_in_feed(pub.visibility, is_owner=_is_owner(pub, tenant_id, user_id))]
+    rows = [pub for pub in rows
+            if can_see_in_feed(pub.visibility,
+                               is_owner=_is_owner(pub, tenant_id, user_id))]
+    stats = _feed_stats(db, [pub.id for pub in rows], tenant_id, user_id)
+    items = [_serialize(db, pub, tenant_id, user_id, stats=stats)
+             for pub in rows]
     return {"items": items, "paywall_status": PAYWALL_PREPARED}
+
+
+def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
+                user_id: str) -> dict[str, Any]:
+    """Conteos y estados del feed en lote (6 consultas, no 7 por tesis)."""
+    empty: dict[str, Any] = {
+        "like_counts": {}, "my_likes": set(), "comment_counts": {},
+        "fork_counts": {}, "correction_counts": {}, "adoptions": {},
+        "entitlements": set(),
+    }
+    if not pub_ids:
+        return empty
+
+    def counts(model, column) -> dict[int, int]:
+        return {
+            pub_id: int(total) for pub_id, total in db.execute(
+                select(column, func.count()).where(column.in_(pub_ids))
+                .group_by(column)
+                .execution_options(include_all_tenants=True)).all()
+        }
+
+    empty["like_counts"] = counts(
+        CommunityThesisLike, CommunityThesisLike.publication_id)
+    empty["comment_counts"] = counts(
+        CommunityThesisComment, CommunityThesisComment.publication_id)
+    empty["fork_counts"] = counts(
+        CommunityThesisPublication,
+        CommunityThesisPublication.forked_from_publication_id)
+    empty["correction_counts"] = counts(
+        CommunityThesisCorrection, CommunityThesisCorrection.publication_id)
+    empty["my_likes"] = set(db.scalars(
+        select(CommunityThesisLike.publication_id).where(
+            CommunityThesisLike.publication_id.in_(pub_ids),
+            CommunityThesisLike.tenant_id == tenant_id,
+            CommunityThesisLike.user_id == user_id,
+        ).execution_options(include_all_tenants=True)).all())
+    empty["adoptions"] = {
+        row.publication_id: row for row in db.scalars(
+            select(CommunityThesisAdoption).where(
+                CommunityThesisAdoption.publication_id.in_(pub_ids),
+                CommunityThesisAdoption.tenant_id == tenant_id,
+                CommunityThesisAdoption.user_id == user_id,
+            ).execution_options(include_all_tenants=True)).all()
+    }
+    empty["entitlements"] = set(db.scalars(
+        select(CommunityThesisEntitlement.publication_id).where(
+            CommunityThesisEntitlement.publication_id.in_(pub_ids),
+            CommunityThesisEntitlement.tenant_id == tenant_id,
+            CommunityThesisEntitlement.user_id == user_id,
+            CommunityThesisEntitlement.revoked_at.is_(None),
+        ).execution_options(include_all_tenants=True)).all())
+    return empty
 
 
 def detail(db: Session, publication_id: int) -> dict[str, Any]:
@@ -303,9 +404,18 @@ def publish_upload(db: Session, *, title: str, summary: str, ticker: str | None,
                    content: bytes, filename: str, content_type: str | None) -> dict[str, Any]:
     """Sube la tesis propia (cualquier formato de la biblioteca) y la publica."""
     tenant_id, user_id, username = _identity(db)
+    # Título de espacios y archivo vacío: antes el título quedaba en
+    # blanco en el feed y el archivo vacío reventaba dentro de la
+    # ingesta sin decir qué faltaba.
+    if len((title or "").strip()) < 2:
+        raise CommunityThesisError(
+            422, "Escribe un título para tu tesis (al menos 2 caracteres).")
+    if not content:
+        raise CommunityThesisError(422, "Elige el archivo de tu tesis.")
     try:
         vis, price = validate_visibility_price(visibility, price_cents)
-        normalized_ticker = normalize_knowledge_ticker(ticker)
+        normalized_ticker = validate_community_ticker(
+            normalize_knowledge_ticker(ticker))
     except ValueError as exc:
         raise CommunityThesisError(422, str(exc)) from exc
     _require_username(username, vis)
@@ -399,6 +509,8 @@ def publish_new_version(db: Session, publication_id: int, *, content: bytes,
     pub = _publication(db, publication_id)
     if not _is_owner(pub, tenant_id, user_id):
         raise CommunityThesisError(403, "Solo el autor puede publicar una nueva versión.")
+    if not content:
+        raise CommunityThesisError(422, "Elige el archivo de la nueva versión.")
     result = KnowledgeLibraryService().ingest_bytes(
         db, title=pub.title, document_type="own_thesis", author=username,
         language=language, ticker=pub.ticker, content=content,
