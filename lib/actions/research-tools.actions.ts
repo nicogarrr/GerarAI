@@ -740,6 +740,10 @@ export async function createCustomMetric(formData: FormData) {
   revalidatePath('/screener');
 }
 
+function universeFromForm(formData: FormData): 'all' | 'watchlist' {
+  return formData.get('universe') === 'watchlist' ? 'watchlist' : 'all';
+}
+
 export async function createSavedScreen(formData: FormData) {
   await researchRequest('/api/screeners/screens', {
     method: 'POST',
@@ -750,6 +754,7 @@ export async function createSavedScreen(formData: FormData) {
       ranking_formula: String(formData.get('ranking_formula') ?? '').trim() || null,
       ranking_direction: String(formData.get('ranking_direction') ?? 'desc'),
       alerts_enabled: formData.get('alerts_enabled') === 'on',
+      universe: universeFromForm(formData),
     }),
   });
   revalidatePath('/screener');
@@ -771,6 +776,7 @@ export async function updateSavedScreen(formData: FormData) {
       ranking_formula: String(formData.get('ranking_formula') ?? '').trim() || null,
       ranking_direction: String(formData.get('ranking_direction') ?? 'desc'),
       alerts_enabled: formData.get('alerts_enabled') === 'on',
+      universe: universeFromForm(formData),
     }),
   });
   revalidatePath('/screener');
@@ -801,6 +807,7 @@ export async function runAdHocScreen(input: {
   right: string;
   rankingFormula?: string;
   rankingDirection?: 'asc' | 'desc';
+  universe?: 'all' | 'watchlist';
 }): Promise<ScreenResult | null> {
   if (!input.left || !input.right) return null;
   return researchRequest('/api/screeners/run', {
@@ -809,6 +816,7 @@ export async function runAdHocScreen(input: {
       criteria: [{ left: input.left, operator: input.operator, right: input.right }],
       ranking_formula: input.rankingFormula || null,
       ranking_direction: input.rankingDirection ?? 'desc',
+      universe: input.universe === 'watchlist' ? 'watchlist' : 'all',
     }),
   });
 }
