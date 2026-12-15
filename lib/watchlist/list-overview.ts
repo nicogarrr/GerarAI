@@ -113,6 +113,34 @@ export type FairValueReading = {
     reason: string | null;
 };
 
+/**
+ * Motivo visible del valor justo: la prosa del backend pasa tal cual, pero
+ * un código interno suelto (`not_publishable`, `insufficient_data`…) nunca
+ * se pinta como si fuera la explicación (retest 15-dic: códigos crudos en
+ * pantalla). Código conocido -> frase llana; desconocido -> motivo
+ * genérico honesto, sin inventar la causa.
+ */
+const FAIR_VALUE_REASON_CODES: Record<string, string> = {
+    not_publishable: 'la valoración no es publicable todavía',
+    valuation_not_publishable: 'la valoración no es publicable todavía',
+    thesis_not_publishable: 'la tesis no es publicable todavía',
+    model_not_publishable: 'el modelo no es publicable todavía',
+    insufficient_data: 'faltan datos para valorar',
+    no_thesis: 'no hay tesis publicada',
+    thesis_not_published: 'la tesis no está publicada',
+    stale: 'la valoración está caducada',
+    stale_fair_value: 'la valoración está caducada',
+    no_fair_value: 'no hay valor justo calculado',
+    currency_mismatch: 'la divisa del valor justo no coincide con la de la fila',
+};
+
+export function humanFairValueReason(reason: string | null | undefined): string | null {
+    const text = reason?.trim();
+    if (!text) return null;
+    if (!/^[a-z][a-z0-9_]*$/.test(text)) return text;
+    return FAIR_VALUE_REASON_CODES[text] ?? 'sin valoración disponible';
+}
+
 export function fairValueReading(
     monitor: ValuationMonitorLike,
     price: number | null | undefined,
@@ -125,7 +153,7 @@ export function fairValueReading(
         return {
             kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false, quarantined: false, stale: monitor?.fair_value_stale === true,
             source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
-            asOf: monitor?.fair_value_as_of ?? null, reason: monitor?.fair_value_reason ?? null,
+            asOf: monitor?.fair_value_as_of ?? null, reason: humanFairValueReason(monitor?.fair_value_reason),
         };
     }
     const currency = monitor.fair_value_currency ?? monitor.currency ?? priceCurrency ?? null;
@@ -170,7 +198,7 @@ export function fairValueReading(
         source: monitor.fair_value_source,
         label: monitor.fair_value_label,
         asOf: monitor.fair_value_as_of ?? null,
-        reason: monitor.fair_value_reason ?? null,
+        reason: humanFairValueReason(monitor.fair_value_reason),
     };
 }
 
@@ -245,7 +273,7 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         if (extreme) breakdown.extreme += 1;
         if (reading.kind === 'none' || !monitor) {
             breakdown.unrated += 1;
-            const reason = reading.reason?.trim() || monitor?.fair_value_reason?.trim() || null;
+            const reason = reading.reason?.trim() || humanFairValueReason(monitor?.fair_value_reason) || null;
             reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
             continue;
         }
