@@ -59,6 +59,7 @@
     "capWideRange": "el rango de escenarios es muy ancho",
     "capModelWarnings": "el modelo de valoración declara avisos",
     "capEstimatedInputs": "parte de los inputs son estimados",
+    "capUnknown": "la confianza tiene un tope por un motivo no detallado",
     "coverage": "{present} de {total} bloques de datos",
     "coverageUnavailable": "Cobertura de datos no disponible en esta respuesta",
     "fairValueAsOf": "Valor justo a {date}",
@@ -90,6 +91,8 @@
     "blockerConfidence": "Por qué no llega a «estudiar»: la cobertura de datos no llega al 50 %, faltan bloques para fiarse del veredicto.",
     "blockerModelDiscrepancy": "Por qué no llega a «estudiar»: los modelos discrepan, la cifra canónica cae fuera de su propio rango de escenarios. Siguiente paso: abrir la ficha y contrastar qué modelo manda antes de priorizarla.",
     "blockerIncoherent": "Los datos de esta fila no cuadran entre sí, así que no se presenta como oportunidad. Siguiente paso: abrir la ficha y contrastarla.",
+    "blockerNoFairValue": "Por qué no llega a «estudiar»: todavía no hay un valor justo calculado para esta empresa. Siguiente paso: abrir la ficha y generar o revisar la tesis.",
+    "blockerCurrencyMismatch": "Por qué no llega a «estudiar»: el valor justo y el precio están en divisas no comparables, así que el potencial no es fiable. Siguiente paso: abrir la ficha y contrastar la divisa de la valoración.",
     "qualityCompleteness": "Calidad de señal {quality}/100 · Completitud {completeness}/100 (datos presentes, no probabilidad de acierto)"
   },
   "scoreBlocks": {
