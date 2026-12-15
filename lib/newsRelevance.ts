@@ -29,26 +29,35 @@ const FINANCE_PATTERN = new RegExp(
  * traen una señal de mercado fuerte; así «Parenting coach explains inflation»
  * entra y «No te hagas imprescindible en el trabajo» no.
  */
-const LIFESTYLE_HEADLINE = /\b(career (?:advice|expert|coach|change|pivot|tips)|indispensable at work|work-life balance|job interview|r[eé]sum[eé]|salary negotiation)\b/i;
-const STRONG_MARKET_SIGNAL = /\b(stocks?|shares?|share price|markets?|earnings|revenue|profits?|guidance|ipo|dividends?|buybacks?|mergers?|acquisitions?|fed|federal reserve|interest rates?|inflation|cpi|payrolls|gdp|treasury|yields?|bonds?|oil|crude|gold|bitcoin|crypto|tariffs?|recession|economy|economic|banks?|etf|funds?|antitrust|semiconductors?|nasdaq|dow|s&p|ibex|bolsa|acciones|mercado|resultados|beneficio)\b/i;
+const LIFESTYLE_HEADLINE = /\b(career (?:advice|expert|coach|change|pivot|tips)|indispensable at work|work-life balance|job interview|r[eé]sum[eé]|salary negotiation|red carpet|alfombra roja|dating|relationship advice|wellness tips)\b/i;
+// «shares tips» (comparte consejos) no es señal de mercado: shares solo
+// con movimiento/precio, como en el espejo backend.
+const STRONG_MARKET_SIGNAL = /\b(stocks?|share price|shares (?:rise|rose|fall|fell|drop\w*|jump\w*|slide|gain\w*)|earnings|revenue|profits?|guidance|ipo|dividends?|buybacks?|mergers?|acquisitions?|fed|federal reserve|interest rates?|inflation|cpi|payrolls|gdp|treasury|yields?|bonds?|oil|crude|gold|bitcoin|crypto|tariffs?|recession|economy|economic|antitrust|semiconductors?|nasdaq|dow|s&p|ibex|bolsa|acciones|resultados|beneficio)\b/i;
 
 // Ruido no financiero aunque el proveedor lo asocie a una empresa en cartera
 // (auditoría 2026-12-15: lifestyle/suceso encabezando «Para ti», reseña de
 // videojuego en la ficha de MSFT). La asociación NO salta este gate: solo
 // entra si hay señal financiera fuerte en titular o resumen.
-const NONFINANCIAL_NOISE = /\b(review|rese[ñn]a|gameplay|walkthrough)\b[^.]{0,80}\b(game|videojuego|videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|episode|episodio|movie|pel[ií]cula|series|serie)\b|\b(game|videojuego|xbox|playstation|nintendo)\b[^.]{0,80}\b(review|rese[ñn]a|gameplay|trailer|tr[aá]iler|dlc)\b|\b(parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos)\b|\b(dies|died|killed|shooting|murder\w*|tragedy|victims?|muere|fallece|asesin\w*|tiroteo|tragedia|v[ií]ctimas?)\b/i;
+const NONFINANCIAL_NOISE = /\b(review|rese[ñn]a|gameplay|walkthrough)\b[^.]{0,80}\b(game|videojuego|videogame|xbox|playstation|nintendo|dlc|trailer|tr[aá]iler|episode|episodio|movie|pel[ií]cula|series|serie|restaurant|restaurante|hotel|book|libro|album|[aá]lbum|concert|concierto)\b|\b(game|videojuego|xbox|playstation|nintendo)\b[^.]{0,80}\b(review|rese[ñn]a|gameplay|trailer|tr[aá]iler|dlc)\b|\b(parenting|crianza|horoscope|hor[oó]scopo|recipe|receta|celebrity|famos[oa]s?|wedding|boda|divorce|divorcio|gift guide|gu[ií]a de regalos|red carpet|alfombra roja|dating|relationship advice|wellness tips)\b|\b(dies|died|killed|dead|death|shooting|shot|murder\w*|crash\w*|accident|fire|flood|earthquake|hurricane|tragedy|victims?|injured|stabbing|robbery|burglary|kidnapping|overdose|suicide|drowning|missing person|muere|muri[oó]|fallece|falleci[oó]|asesin\w*|tiroteo|accidente|incendio|inundaci[oó]n|terremoto|hurac[aá]n|tragedia|v[ií]ctimas?|heridos?|atraco|robo|secuestro|sobredosis|suicidio|ahogamiento|desaparecid[oa])\b/i;
+// En el resumen solo rescata un hecho material específico; el boilerplate
+// genérico del agregador («shares», «analyst», «quarter») no rescata ruido.
+const MATERIAL_SUMMARY_SIGNAL = /\b(earnings|revenue|sales|profit|loss|guidance|dividend|buyback|units sold|subscribers?|market share|acquisition|merger|takeover|layoffs?|job cuts|lawsuit|antitrust|regulat\w*|investigat\w*|fine|recall|production|plant|factory|supply|shutdown|halt\w*|outage|breach|hack\w*|fed|federal reserve|inflation|interest rates?|resultados|ingresos|ventas|beneficio|dividendo|suscriptores|adquisici[oó]n|fusi[oó]n|despidos|demanda|multa|investigaci[oó]n|producci[oó]n|f[aá]brica|suministro|parada|brecha|regulaci[oó]n|inflaci[oó]n)\b/i;
 const EXECUTIVE_SUBJECT = /\b(ceo|chief executive|founder|chair(?:man|woman)?|director general|fundador|consejero delegado)\b/i;
 
 export function isFinanciallyRelevant(article: { headline?: string; summary?: string; related?: string | null }): boolean {
     const headline = article.headline ?? '';
     const summary = article.summary ?? '';
+    const rescued = STRONG_MARKET_SIGNAL.test(headline) || MATERIAL_SUMMARY_SIGNAL.test(summary);
     if (NONFINANCIAL_NOISE.test(`${headline} ${summary}`)
-        && !STRONG_MARKET_SIGNAL.test(`${headline} ${summary}`)
+        && !rescued
         && !EXECUTIVE_SUBJECT.test(headline)) return false;
+    // Lifestyle/carrera tampoco entra por asociación: antes `related`
+    // retornaba antes de este gate y «career advice» de una empresa en
+    // cartera encabezaba «Para ti».
+    if (LIFESTYLE_HEADLINE.test(headline) && !rescued) return false;
     if (article.related?.trim()) return true;
     // Lifestyle advice can mention money or a CEO without being market news.
     if (/\b(parenting|parenting coach|raise (?:kids|children)|raising (?:kids|children)|toddler|crianza)\b/i.test(headline)
         && !/\b(earnings|stocks?|share price|inflation|revenue|bolsa|acciones|resultados)\b/i.test(headline)) return false;
-    if (LIFESTYLE_HEADLINE.test(headline) && !STRONG_MARKET_SIGNAL.test(`${headline} ${summary}`)) return false;
     return FINANCE_PATTERN.test(`${headline} ${summary}`);
 }
