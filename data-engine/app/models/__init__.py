@@ -422,3 +422,6 @@ from app.models.strategy_lab_holdout_entry import StrategyLabHoldoutEntry as Str
 
 __all__.append("StrategyLabHoldoutEntry")
 from app.models.strategy_lab_preregistration import StrategyLabPreregistration as StrategyLabPreregistration  # noqa: E402
+from app.models.api_key import ApiKey as ApiKey  # noqa: E402
+
+__all__.append("ApiKey")
