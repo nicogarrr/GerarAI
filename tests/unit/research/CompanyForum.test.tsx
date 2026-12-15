@@ -47,7 +47,8 @@ describe('Foro por empresa', () => {
     const url = 'https://example.org/informe';
     renderForum({ ...feed, posts: [{ ...post, thesis_version: 3, evidence_url: url }] }, 'sur', locale);
     const article = within(screen.getByRole('article'));
-    expect(article.getByRole('link', { name: '@norte' })).toHaveAttribute('href', '/comunidad/inversor/norte');
+    expect(article.getByText('@norte')).toBeVisible();
+    expect(article.queryByRole('link', { name: '@norte' })).not.toBeInTheDocument();
     expect(article.getByText(version).closest('a')).toBeNull();
     expect(article.queryByRole('link', { name: version })).toBeNull();
     expect(article.getByRole('link', { name: evidence })).toHaveAttribute('href', url);
@@ -110,7 +111,7 @@ describe('Foro por empresa', () => {
     forum.reportCompanyPost.mockResolvedValue(ok({ duplicate: true, hidden: false }));
     renderForum({ ...feed, posts: [reply], next_before: 9 });
     fireEvent.click(button('Ver comentarios anteriores'));
-    await screen.findByRole('link', { name: '@norte' });
+    await screen.findByText('@norte');
     expect(forum.getCompanyForum).toHaveBeenCalledWith('NVDA', 9, null);
     expect(screen.getAllByRole('article')).toHaveLength(2);
     fireEvent.click(button('Reportar'));
