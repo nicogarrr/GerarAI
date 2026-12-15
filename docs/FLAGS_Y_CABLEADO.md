@@ -81,7 +81,7 @@ siendo una variable en la VM (`=false`).
 | `RETENTION_JOB_ENABLED`, `ERROR_EVENTS_RETENTION_ENABLED` | Solo dry-run/simulacro: cuentan, no borran |
 
 Siguen apagadas a propósito: credenciales, licencias/derechos, cuota LLM,
-RAG sin ingesta, Lean sin toolchain, jobs SEC y analítica (tabla siguiente).
+RAG sin ingesta, puerta Lean, jobs SEC y analítica (tabla siguiente).
 
 ## Cableadas pero apagadas a propósito
 
@@ -95,7 +95,7 @@ Ahora llegan a los contenedores; encenderlas es solo variable en la VM.
 | `RAG_HYBRID_ENABLED` | Sparse BM25 exige reindexar la colección antes; sin reindex, ingesta/búsqueda quedan a medias. |
 | `KNOWLEDGE_RAG_ENABLED` | El piloto no pasó precisión de citas ni abstención (ver `config.py`); además exige margen de memoria que el backend no tiene. |
 | `RESEARCH_PRECOMPUTE_ENABLED`, `SECOND_ORDER_LLM_ENABLED`, `THESIS_NARRATIVE_LLM_ENABLED`, `CAVA_THESIS_DEBATE_ENABLED` | Gasto LLM: cuota agotada; encender quema cuota sin respuesta. |
-| `THESIS_LEAN_SEAL_ENABLED`, `THESIS_LEAN_GATE_ENABLED` | Exigen toolchain Lean 4 instalado en la VM; la puerta además bloquea publicar si no compila. |
+| `THESIS_LEAN_GATE_ENABLED` | La puerta bloquea publicar si no compila; el sello opcional (`THESIS_LEAN_SEAL_ENABLED`) va encendido con Lean 4.36 en la imagen y no bloquea. |
 | `PUBLIC_DEALS_ENABLED` | API+UI+tool existen, pero no hay job de ingesta ni entrada en navegación: encender sirve una sección vacía. Falta ingesta+nav. |
 | `PUBLIC_MARKET_DATA_ENABLED` | Repositorio sin consumidor: falta el resolver que lo lea. |
 | `GERARAI_ESMA_FIRDS_ENABLED` | Falta job y superficie (testigo ISIN/MIC); no debe ir al RAG. |

@@ -26,8 +26,11 @@ haya una observación que las cumpla.
 
 ## Cableado y despliegue
 
-Ambos indicadores están **apagados por defecto**. El contenedor estándar
-no instala Lean. La comprobación ocurre en `apply_approval_decision` antes
+En producción el sello está **encendido** y la puerta **apagada**
+(2026-12-16): la imagen backend lleva Lean 4.36.0 oficial podado
+(binario, librerías compartidas y oleans de Init; ~604 MB medidos en
+la VM ARM64, compilación de la plantilla v2 en ~0,4 s). Si no compila,
+la tesis se publica sin sello. La comprobación ocurre en `apply_approval_decision` antes
 de escribir `published`, no al consultar el Cerebro ni al crear un borrador.
 
 1. `THESIS_LEAN_SEAL_ENABLED`: si el fichero compila, añade el sello a
@@ -43,8 +46,8 @@ de escribir `published`, no al consultar el Cerebro ni al crear un borrador.
 La llamada de aprobación es **síncrona** (hasta 10 s para identificar el
 binario y 120 s para compilar). Antes de activar nada, ejecutar los controles
 en un entorno aislado con la misma arquitectura que la VM. Medir tiempos,
-memoria, errores, cobertura y disponibilidad. Para no bloquear publicaciones,
-empezar fuera del camino de aprobación y sin puerta. Si se introduce una
+memoria, errores, cobertura y disponibilidad. Para no bloquear publicaciones se mantiene sin puerta; el sello es
+best-effort dentro de la aprobación. Si se introduce una
 cola, fijar empresa, versión y hash de entrada y no adjuntar un resultado
 a otra versión o a datos que hayan cambiado. Desactivar los dos indicadores
 restaura el camino habitual sin borrar los sellos existentes.

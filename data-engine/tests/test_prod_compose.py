@@ -427,12 +427,13 @@ def test_feature_flags_reach_every_app_process_with_safe_defaults():
         "I18N_GENERATION_ENABLED",
         "ERROR_EVENTS_RETENTION_ENABLED",
         "CRIPTO_ESCANER_ACTIVO",
+        # Sello Lean opcional encendido; la puerta sigue apagada.
+        "THESIS_LEAN_SEAL_ENABLED",
     )
     apagadas = (
         "NEWS_RAG_ENABLED",
         "RAG_HYBRID_ENABLED",
         "RESEARCH_PRECOMPUTE_ENABLED",
-        "THESIS_LEAN_SEAL_ENABLED",
         "THESIS_LEAN_GATE_ENABLED",
         "PUBLIC_DEALS_ENABLED",
         "PUBLIC_MARKET_DATA_ENABLED",
@@ -490,6 +491,10 @@ def test_backend_runs_two_uvicorn_workers_within_cpu_cap():
     # Un solo elemento: el clonador del swap solo copia Entrypoint[0].
     assert 'ENTRYPOINT ["/app/docker-entrypoint.sh"]' in dockerfile
     assert 'CMD ["backend"]' in dockerfile
+    # Lean 4.36 oficial en la imagen (sello opcional, sin puerta): checksum
+    # del asset aarch64 de la VM y binario fijado por entorno.
+    assert "35471998152191ef809418ce5bf61f8fc5f209e5e3be05b48bdc4949fdb3e726" in dockerfile
+    assert "THESIS_LEAN_BIN=/opt/lean/bin/lean" in dockerfile
 
 
 def test_every_app_process_receives_llm_env():
