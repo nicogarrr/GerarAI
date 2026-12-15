@@ -294,6 +294,7 @@
     "off": "AI is disabled for this function. Saved data is still available.",
     "paused": "AI is paused.",
     "degraded": "AI is limited: a backup will be used and the answer may be incomplete.",
+    "degradedWithProvider": "AI is limited: {provider} will answer as backup and the answer may be incomplete.",
     "unverified": "AI is configured. If the provider fails, you will see sourced data or N/D sections, not a complete analysis.",
     "wait": "Back in {seconds} s.",
     "waitMinute": "Back in 1 minute.",
