@@ -255,11 +255,19 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
     (latest, row) => (row.priceDate && (!latest || row.priceDate > latest) ? row.priceDate : latest),
     null,
   );
-  // Fuente de la tabla: solo se declara si TODAS las filas leen la misma.
-  // Antes se pintaba Yahoo Finance fijo aunque alguna fila viniera de otro
-  // proveedor: la cabecera contradecia a la propia fila.
+  // Procedencia común = la MODA, no la unanimidad: con unanimidad, una sola
+  // fila de otra sesión/fuente hacía que la cabecera no declarara nada y
+  // TODAS las filas repitieran fecha+fuente+capitalización (~4 empresas por
+  // pantalla). La cabecera declara sesión/fuente/capitalización mayoritarias
+  // (con aviso si hay mezcla) y solo la fila minoritaria declara lo suyo.
+  const modeOf = (values: Array<string | null | undefined>): string | null => {
+    const counts = new Map<string, number>();
+    for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
   const rowSources = new Set(rows.map((row) => priceSourceLabel(row.priceSource)).filter(Boolean));
-  const tablePriceSource = rowSources.size === 1 ? [...rowSources][0] : null;
+  const tablePriceSource = modeOf(rows.map((row) => priceSourceLabel(row.priceSource)));
+  const tablePriceDate = modeOf(rows.map((row) => row.priceDate));
   // Procedencia una vez, no por fila (auditoría: ~4 empresas/pantalla porque
   // cada fila repetía fecha+fuente+capitalización). La cabecera declara
   // sesión/fuente comunes y la fila solo declara lo que DIFIERE de eso:
@@ -267,9 +275,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
   // ausente cuando las demás la traen. Si todo es uniforme, nada se repite.
   const priceDates = [...new Set(rows.map((row) => row.priceDate).filter(Boolean) as string[])].sort();
   const oldestPriceDate = priceDates[0] ?? null;
-  const capNotes = new Set(rows.filter((row) => row.marketCap != null && row.marketCap > 0 && row.marketCapSource)
-    .map((row) => `${row.marketCapSource}|${row.marketCapAsOf ?? ''}`));
-  const uniformCapNote = capNotes.size === 1 ? [...capNotes][0].split('|') : null;
+  const capNoteOf = (row: (typeof rows)[number]) => (row.marketCap != null && row.marketCap > 0 && row.marketCapSource
+    ? `${row.marketCapSource}|${row.marketCapAsOf ?? ''}` : null);
+  const modalCapNote = modeOf(rows.map(capNoteOf));
+  const uniformCapNote = modalCapNote ? modalCapNote.split('|') : null;
   const allCurrencyMissing = rows.length > 0 && rows.every((row) => !isValidCurrencyCode(row.currency));
   // Solo se trasladan el sector y el orden validados. Un reintento no
   // debe devolver la lista en otro orden sin que el usuario lo pida.
@@ -435,8 +444,8 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                   antiguo» cada lunes con el cierre del viernes). Si falta
                   una sesión, el aviso sale igual: umbral mínimo. */}
               <ProvenanceLine
-                asOf={latestPriceDate}
-                source={latestPriceDate ? tablePriceSource : null}
+                asOf={tablePriceDate ?? latestPriceDate}
+                source={tablePriceDate ? tablePriceSource : null}
                 staleAfterMs={isLatestSessionClose(latestPriceDate) ? Number.POSITIVE_INFINITY : 1}
                 className="mb-2"
                 explain
@@ -487,10 +496,10 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                       <th data-col="follow" className="pb-3 text-right" scope="col">{t('screener.colFollow')}</th>
                     </tr>
                   </thead>
-                  <tbody className="block space-y-3 md:table-row-group md:space-y-0">
+                  <tbody className="block space-y-2 md:table-row-group md:space-y-0">
                     {sortedRows.map((r) => (
-                      <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-4 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
-                        <td data-col="ticker" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
+                      <tr key={r.symbol} className="surface-card block rounded-xl border border-gray-700/60 bg-surface-2/50 p-3 transition-colors hover:bg-surface-2/70 md:table-row md:rounded-none md:border-0 md:border-b md:border-gray-800/60 md:bg-transparent md:p-0 md:shadow-none md:hover:bg-surface-2/40 md:last:border-0">
+                        <td data-col="ticker" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4">
                           <span className="text-sm text-gray-400 md:hidden">Ticker</span>
                           <Link
                             href={`/research/${r.symbol}`}
@@ -499,18 +508,18 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             {r.symbol}
                           </Link>
                         </td>
-                        <td data-col="name" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4">
+                        <td data-col="name" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4">
                           <span className="shrink-0 text-sm text-gray-400 md:hidden">{t('screener.colName')}</span>
                           {/* Mismo destino que el ticker (ya 44 px): el nombre amplía su zona
                               táctil con el pseudo-elemento (48 px efectivos dentro de la tarjeta). */}
                           <Link href={`/research/${r.symbol}`} className="relative max-w-[180px] truncate text-right text-gray-300 before:absolute before:-inset-3.5 before:content-[''] hover:text-teal-200 md:max-w-[220px] md:text-left" title={r.name}>{r.name}</Link>
                         </td>
-                        <td data-col="price" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="price" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colPrice')}</span>
                           <div className="text-right">
                             <span className="text-lg font-bold tabular-nums text-gray-100">{screenerPrice(r.price, r.currency, locale)}</span>
                             {!isValidCurrencyCode(r.currency) && !allCurrencyMissing ? <div className="text-sm text-gray-400">{t('screener.currencyMissing')}</div> : null}
-                            {r.priceDate && r.priceDate !== latestPriceDate ? (
+                            {r.priceDate && r.priceDate !== tablePriceDate ? (
                               <div className="text-sm font-medium text-amber-300">{t('screener.dailyData', { date: formatMarketDate(r.priceDate, undefined, undefined, locale) })}</div>
                             ) : !r.priceDate ? (
                               <div className="text-sm text-gray-400">{quoteObserved(r.priceAsOf, r.priceTimestampKind, locale)}</div>
@@ -520,20 +529,20 @@ export default async function ScreenerPage({ searchParams }: { searchParams?: Pr
                             ) : null}
                           </div>
                         </td>
-                        <td data-col="change" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="change" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colChange')}</span>
                           <span className={`text-base font-semibold tabular-nums ${changeToneClass(r.changePercent ?? null)}`}>
                             {r.changePercent == null ? naFor(locale) : formatPercent(r.changePercent, { fromRatio: false, digits: 2, signDisplay: 'always' }, undefined, locale)}
                           </span>
                         </td>
-                        <td data-col="mktcap" className="flex items-center justify-between gap-3 py-1 md:table-cell md:py-3 md:pr-4 md:text-right">
+                        <td data-col="mktcap" className="flex items-center justify-between gap-3 py-0.5 md:table-cell md:py-3 md:pr-4 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colMarketCap')}</span>
                           <span className="text-base tabular-nums text-gray-200">
                             {r.marketCap != null && r.marketCap > 0 ? screenerMarketCap(r.marketCap, r.marketCapCurrency, locale) : naFor(locale)}
-                            {!uniformCapNote && r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
+                            {capNoteOf(r) !== modalCapNote && r.marketCap != null && r.marketCap > 0 && r.marketCapSource ? <span className="block font-sans text-sm text-gray-400">{r.marketCapAsOf ? t('screener.capNote', { source: r.marketCapSource, date: formatMarketDate(r.marketCapAsOf, undefined, undefined, locale) }) : r.marketCapSource}</span> : null}
                           </span>
                         </td>
-                        <td data-col="follow" className="mt-2 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-3 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
+                        <td data-col="follow" className="mt-1 flex items-center justify-between gap-3 border-t border-gray-800/60 pt-2 md:table-cell md:mt-0 md:border-0 md:py-3 md:pt-3 md:text-right">
                           <span className="text-sm text-gray-400 md:hidden">{t('screener.colFollow')}</span>
                           <div className="min-w-0 [&_button]:h-auto [&_button]:whitespace-normal">
                             <FollowButton symbol={r.symbol} company={r.name} isFollowed={followed.has(r.symbol.trim().toUpperCase())} stateUnknown={watchlist.unavailable} />

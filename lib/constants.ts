@@ -328,7 +328,7 @@ export const ROUTE_CATALOG: NavSection[] = [
   {
     titleKey: 'nav.sections.senales',
     items: [
-      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star, hub: '/discover' },
+      { href: '/watchlist', labelKey: 'nav.items.watchlist', icon: Star, hub: '/discover', descriptionKey: 'nav.descriptions.watchlist' },
       { href: '/insider', labelKey: 'nav.items.insider', icon: Users, hub: '/discover', descriptionKey: 'nav.descriptions.insider' },
       { href: '/ownership', labelKey: 'nav.items.ownership', icon: Landmark, hub: '/discover', descriptionKey: 'nav.descriptions.ownership' },
       {

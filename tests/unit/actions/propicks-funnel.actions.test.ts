@@ -71,11 +71,11 @@ describe('getLatestFunnelPicks: selección del run', () => {
 describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
     const fullMetrics = {
         quality_moat_score_v2: 6,          // 6/8 -> 75
-        cfroi_approx: 0.15, wacc: 0.09,    // spread +6pp -> 50+50*tanh(0,6) = 76,9
-        revenue_cagr: 0.12,                // -> 50+30 = 80
+        cfroi_approx: 0.15, wacc: 0.09,    // spread +6pp -> 50+50*tanh(0,5) = 73,1
+        revenue_cagr: 0.12,                // -> 50+50*tanh(0,5) = 73,1 (sin saturar)
         fcf_margin_5y: 0.125,              // -> 50
-        momentum_12m: 0.2,                 // -> 50+20 = 70
-        net_debt_to_ebitda: 2,             // -> 100-50 = 50
+        momentum_12m: 0.2,                 // -> 50+50*tanh(1/3) = 66,1
+        net_debt_to_ebitda: 2,             // centro de la escala -> 50
         roic: 0.18, roe_5y: 0.22,
     };
 
@@ -90,11 +90,11 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
     it('mapea métricas reales a categorías con las fórmulas documentadas y score con pesos canónicos', async () => {
         const p = await getPick(fullMetrics);
         expect(p.categoryScores).toEqual({
-            value: 76.9, growth: 80, profitability: 75, cashFlow: 50, momentum: 70, debtLiquidity: 50,
+            value: 73.1, growth: 73.1, profitability: 75, cashFlow: 50, momentum: 66.1, debtLiquidity: 50,
         });
         const w = PROPICKS_SCORING_WEIGHTS;
         const expected = Math.round(
-            76.9 * w.value + 80 * w.growth + 75 * w.profitability + 50 * w.cashFlow + 70 * w.momentum + 50 * w.debtLiquidity,
+            73.1 * w.value + 73.1 * w.growth + 75 * w.profitability + 50 * w.cashFlow + 66.1 * w.momentum + 50 * w.debtLiquidity,
         );
         expect(p.score).toBe(expected);
         expect(p.facts['cfroi_approx']).toBe(15);
@@ -126,11 +126,17 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         expect(cagr?.text).toBe('Crecimiento anualizado de ingresos: 10 %');
     });
 
-    it('valor desaturado: spread enorme no llega a 100 y sigue discriminando', async () => {
-        const p = await getPick({ cfroi_approx: 0.3, wacc: 0.05, net_debt_to_ebitda: 9 });
-        expect(p.categoryScores.value).toBe(99.3);
-        expect(p.categoryScores.value).toBeLessThan(100);
-        expect(p.categoryScores.debtLiquidity).toBe(0);
+    it('categorías desaturadas: extremos no llegan a 0/100 y siguen discriminando', async () => {
+        const p = await getPick({ cfroi_approx: 0.3, wacc: 0.05, net_debt_to_ebitda: 9, revenue_cagr: 0.4, fcf_margin_5y: 0.5, momentum_12m: 1 });
+        expect(p.categoryScores.value).toBe(98.5);
+        for (const v of Object.values(p.categoryScores)) {
+            expect(v).toBeGreaterThan(0);
+            expect(v).toBeLessThan(100);
+        }
+        expect(p.categoryScores.debtLiquidity).toBe(0.4);
+        const stronger = await getPick({ cfroi_approx: 0.45, wacc: 0.05, revenue_cagr: 0.8 });
+        expect(stronger.categoryScores.value).toBeGreaterThan(p.categoryScores.value);
+        expect(stronger.categoryScores.growth).toBeGreaterThan(p.categoryScores.growth);
     });
 
     it('precio ausente -> precio_pendiente declarado, sin currentPrice en facts', async () => {
