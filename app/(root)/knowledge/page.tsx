@@ -175,7 +175,7 @@ function libraryListHref(offset: number, q = ''): string {
 function statusTone(status: string) {
   if (status === 'approved' || status === 'ready') return 'border-teal-800 text-teal-300';
   if (status === 'rejected' || status === 'no_text' || status === 'not_searchable') return 'border-red-900 text-red-300';
-  if (status === 'partially_searchable' || status === 'index_unknown') return 'border-amber-800 text-amber-300';
+  if (status === 'partially_searchable' || status === 'index_unknown') return 'border-gray-600 text-gray-300';
   return 'border-gray-700 text-gray-400';
 }
 
@@ -479,7 +479,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
       </section>
 
       {library.indexTotals && (library.indexTotals.pending_chunks > 0 || library.indexTotals.documents_without_text > 0 || library.indexTotals.documents_not_fully_searchable > 0) ? (
-        <section role="status" className="rounded-xl border border-amber-900/60 bg-amber-950/20 p-4 text-sm text-amber-200">
+        <section role="status" data-testid="knowledge-index-pending" className="rounded-xl border border-gray-800 bg-surface-1 px-4 py-3 text-sm text-gray-200">
           <div className="font-semibold">{t('knowledge.indexPendingTitle')}</div>
           {/* Denominador y afectados sin doble conteo (auditoría
               9fb0e4cc): miles de fragmentos pendientes sin total no
@@ -487,7 +487,7 @@ export default async function KnowledgeLibraryPage({ searchParams }: PageProps) 
               fragmentos pendientes y documents_without_text no tiene
               ninguno: son conjuntos disjuntos y se suman. Estado
               honesto, sin prometer fecha de indexado. */}
-          <p className="mt-1 text-amber-200/80">{t('knowledge.indexPendingBody', {
+          <p className="mt-1 text-gray-400">{t('knowledge.indexPendingBody', {
             indexed: formatNumber(library.indexTotals.indexed_chunks, { maximumFractionDigits: 0 }, undefined, locale),
             chunks: formatNumber(library.indexTotals.chunks, { maximumFractionDigits: 0 }, undefined, locale),
             pending: formatNumber(library.indexTotals.pending_chunks, { maximumFractionDigits: 0 }, undefined, locale),
