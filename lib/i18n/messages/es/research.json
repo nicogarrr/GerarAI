@@ -54,6 +54,7 @@
     "hubForumUnavailable": "Este foro no está disponible ahora mismo.",
     "hubRulesTitle": "Cómo participar",
     "hubRules": "Publicas con tu nombre de usuario, solo para miembros. Cita la fuente en texto; sin enlaces, datos personales ni promesas de rentabilidad. Si algo incumple, repórtalo y moderación lo revisa.",
+    "hubRulesPublicLink": "Normas y moderación, en la página pública",
     "hubPosts30d": "Comentarios en 30 días: {count}",
     "hubHasAlert": "Con alerta activa",
     "hubNoAlert": "Sin alerta: crear una",
