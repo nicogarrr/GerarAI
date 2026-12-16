@@ -32,8 +32,8 @@
   "recommendations": {
     "open": "Ver ProPicks",
     "scoreLabel": "Puntuación 0-100",
-    "dataAsOf": "Dato de la empresa: {date}",
-    "scoreExplain": "La cifra de la derecha es la puntuación ProPicks de 0 a 100 (más alta, mejor encaja en el embudo; mínimo 70 para entrar en esta lista); la letra es su grado. Es una lista para investigar, no una recomendación de compra: abre la ficha de cada empresa antes de decidir. La fecha de cada fila es el dato de esa empresa; el corte del embudo va al pie de la lista.",
+    "previousAsOf": "Corte anterior: {date}",
+    "scoreExplain": "La puntuación de 0 a 100 mide cuánto encaja cada empresa en el embudo de ProPicks. Aquí solo aparecen las que alcanzan 70. La letra resume la puntuación. La fecha es la del corte común, no la de las cuentas de cada empresa.",
     "confidence": {
       "high": "Alta",
       "medium": "Media",

@@ -72,7 +72,7 @@ describe('EnhancedProPicksContent: lista', () => {
         expect(first.getByText(/82,5/)).toBeInTheDocument();
         expect(first.queryByText(/82\.5/)).not.toBeInTheDocument();
         expect(first.getByText('78/100')).toBeInTheDocument();
-        expect(first.getByText(/Fuerza de la señal \(heurística\)/)).toBeInTheDocument();
+        expect(first.getByText(/Fuerza de la señal \(0-100, no es una probabilidad\)/)).toBeInTheDocument();
         // Ruido fuera (2026-12-13): la nota de confianza/heurística ya no
         // se pinta sobre el Top; vive tras la (i), una sola vez.
         expect(screen.queryByText(/No es una probabilidad/)).not.toBeInTheDocument();
@@ -83,8 +83,8 @@ describe('EnhancedProPicksContent: lista', () => {
             'Dato verificado: return12M = 12',
         );
         expect(first.getByText(/Precio registrado/)).toBeInTheDocument();
-        expect(screen.getByText(/Datos: /)).toBeInTheDocument();
-        expect(screen.getByText(/puntuación mínima de 70 ordenadas por puntuación general/)).toBeInTheDocument();
+        expect(screen.getByText(/Corte del embudo: /)).toBeInTheDocument();
+        expect(screen.getByText(/puntuación mínima de 70, ordenadas por puntuación general/)).toBeInTheDocument();
     });
 
     it('el nombre de empresa en mayúsculas SEC se pinta legible', () => {
@@ -131,7 +131,7 @@ describe('EnhancedProPicksContent: lista', () => {
             />,
         );
         expect(screen.getByText(/\+20[,.]4/)).toBeInTheDocument();
-        expect(screen.getByText('Potencial (12m)')).toBeInTheDocument();
+        expect(screen.getByText('Potencial estimado a 12 meses')).toBeInTheDocument();
         expect(screen.queryByText(/Precio registrado/)).not.toBeInTheDocument();
     });
 
@@ -283,28 +283,37 @@ describe('EnhancedProPicksContent: estados vacíos', () => {
 });
 
 describe('EnhancedProPicksContent: actualizar y filtros', () => {
+    it('no inventa un universo si la consulta omite el total', async () => {
+        generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick()]));
+        render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27" initialPassedCount={1} initialUniverseSize={180} />);
+        fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
+        expect(await screen.findByText('Selección consultada: 1 empresa.')).toBeInTheDocument();
+        expect(screen.getByText('Top 1 para investigar')).toBeInTheDocument();
+        expect(screen.queryByText(/Universo de esta ejecución|El embudo dejó|undefined/)).not.toBeInTheDocument();
+    });
+
     it('keeps the universe and date paired on initial render and refresh', async () => {
         generateEnhancedProPicksWithRun.mockResolvedValueOnce(result([pick()], { runAsOf: '2026-11-01T10:00:00Z', universeSize: 250 }))
             .mockResolvedValueOnce(result([], { runAsOf: null, universeSize: null }));
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2026-10-27T10:00:00Z" initialUniverseSize={180} />);
         const original = screen.getByText('Universo de esta ejecución: 180 empresas');
-        expect(original.parentElement).toHaveTextContent(/Datos:/);
-        const originalDate = screen.getByText(/Datos:/).textContent;
+        expect(original.parentElement).toHaveTextContent(/Corte del embudo:/);
+        const originalDate = screen.getByText(/Corte del embudo:/).textContent;
         // «Actualizar selección» ya no existe (#7973): la relectura es «Aplicar filtros».
         fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         const refreshed = await screen.findByText('Universo de esta ejecución: 250 empresas');
-        expect(refreshed.parentElement).toHaveTextContent(/Datos:/);
-        expect(screen.getByText(/Datos:/).textContent).not.toBe(originalDate);
+        expect(refreshed.parentElement).toHaveTextContent(/Corte del embudo:/);
+        expect(screen.getByText(/Corte del embudo:/).textContent).not.toBe(originalDate);
         expect(screen.queryByText('Universo de esta ejecución: 180 empresas')).not.toBeInTheDocument();
         fireEvent.click(screen.getByRole('button', { name: /Aplicar filtros/ }));
         await waitFor(() => expect(screen.queryByText(/Universo de esta ejecución:/)).not.toBeInTheDocument());
-        expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Corte del embudo:/)).not.toBeInTheDocument();
     });
 
     it.each(['not-a-date', '2026-02-30', '2026-02-29T10:00:00Z', '2026-01-19T24:00:00Z'])('hides the universe for an invalid run date: %s', (generatedAt) => {
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt={generatedAt} initialUniverseSize={180} />);
         expect(screen.queryByText(/Universo de esta ejecución/)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Datos:/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Corte del embudo:/)).not.toBeInTheDocument();
     });
 
     it('does not print a normalized date in the empty result explanation', () => {
@@ -315,7 +324,7 @@ describe('EnhancedProPicksContent: actualizar y filtros', () => {
 
     it('accepts a leap day and an explicit offset', () => {
         render(<EnhancedProPicksContent initialPicks={[pick()]} generatedAt="2024-02-29T10:00:00.123456+01:00" initialUniverseSize={180} />);
-        expect(screen.getByText('Universo de esta ejecución: 180 empresas').parentElement).toHaveTextContent(/Datos:/);
+        expect(screen.getByText('Universo de esta ejecución: 180 empresas').parentElement).toHaveTextContent(/Corte del embudo:/);
     });
 
     it('Aplicar filtros consulta con los filtros por defecto y no avisa si el run no cambia', async () => {

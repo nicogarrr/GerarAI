@@ -41,11 +41,11 @@ describe('getLatestFunnelPicks: selección del run', () => {
         expect(await getLatestFunnelPicks()).toBeNull();
     });
 
-    it('elige el run completado más reciente por id y pide solo passed', async () => {
+    it('desempata por id si el corte coincide y pide solo passed', async () => {
         researchRequest
             .mockResolvedValueOnce([
-                { id: 7, status: 'completed' },
-                { id: 9, status: 'completed' },
+                { id: 7, status: 'completed', as_of: '2026-10-27' },
+                { id: 9, status: 'completed', as_of: '2026-10-27' },
                 { id: 10, status: 'failed' },
             ])
             .mockResolvedValueOnce(detail([candidate()]));
@@ -54,9 +54,40 @@ describe('getLatestFunnelPicks: selección del run', () => {
         expect(result).toMatchObject({ runId: 9, runAsOf: '2026-10-27', universeSize: 500, passedCount: 1 });
     });
 
+    it('no sustituye la selección actual por un reproceso antiguo con id mayor', async () => {
+        researchRequest
+            .mockResolvedValueOnce([
+                { id: 8, status: 'running', as_of: '2026-10-29' },
+                { id: 9, status: 'completed', as_of: '2026-10-27T23:15:00Z' },
+                { id: 12, status: 'completed', as_of: '2026-10-28T00:00:00+02:00' },
+            ])
+            .mockResolvedValueOnce(detail([candidate()], { as_of: '2026-10-28T00:15:00+01:00' }));
+        const result = await getLatestFunnelPicks();
+        expect(researchRequest).toHaveBeenNthCalledWith(2, '/api/propicks/runs/9?only_passed=true', { fast: true });
+        expect(result?.runId).toBe(9);
+        expect(result?.picks[0].asOf).toBe('2026-10-28T00:15:00+01:00');
+    });
+
+    it.each(['2026-02-29', '2026-10-27T09:00:00', 'sin fecha', null])(
+        'no presenta un corte completado sin fecha verificable (%s)', async (as_of) => {
+            researchRequest.mockResolvedValueOnce([{ id: 9, status: 'completed', as_of }]);
+            await expect(getLatestFunnelPicks()).rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 502 });
+            expect(researchRequest).toHaveBeenCalledTimes(1);
+        },
+    );
+
+    it.each([{ id: 7 }, { as_of: '2026-10-25' }, { status: 'running' }, { candidates: null }])(
+        'no mezcla resumen y detalle incompatibles: %j', async (over) => {
+            researchRequest.mockResolvedValueOnce([{ id: 9, status: 'completed', as_of: '2026-10-27' }])
+                .mockResolvedValueOnce(detail([candidate()], over));
+            await expect(getLatestFunnelPicks()).rejects.toMatchObject({ code: 'RESEARCH_API_ERROR', statusCode: 502 });
+            expect(researchRequest).toHaveBeenCalledTimes(2);
+        },
+    );
+
     it('descarta no-passed y sin rank, ordena por rank', async () => {
         researchRequest
-            .mockResolvedValueOnce([{ id: 9, status: 'completed' }])
+            .mockResolvedValueOnce([{ id: 9, status: 'completed', as_of: '2026-10-27' }])
             .mockResolvedValueOnce(detail([
                 candidate({ ticker: 'SEGUNDO', rank: 2 }),
                 candidate({ ticker: 'NO_PASS', passed: false, rank: 0 }),
@@ -81,7 +112,7 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
 
     const getPick = async (metrics: object, over: object = {}) => {
         researchRequest
-            .mockResolvedValueOnce([{ id: 9, status: 'completed' }])
+            .mockResolvedValueOnce([{ id: 9, status: 'completed', as_of: '2026-10-27' }])
             .mockResolvedValueOnce(detail([candidate({ metrics, ...over })]));
         const result = await getLatestFunnelPicks();
         return result!.picks[0];
@@ -141,8 +172,8 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
     it('los motivos llevan el número en formato es-ES (coma decimal)', async () => {
         const p = await getPick({ cfroi_approx: 0.125, wacc: 0.085, revenue_cagr: 0.1 });
         const spread = p.confidenceReasons.find((r) => r.metric === 'spread_cfroi_wacc');
-        expect(spread?.text).toContain('12,5 % vs WACC 8,5 %');
-        expect(spread?.text).toContain('spread de 4 puntos');
+        expect(spread?.text).toContain('12,5 % frente a coste del capital 8,5 %');
+        expect(spread?.text).toContain('diferencia de 4 puntos');
         const cagr = p.confidenceReasons.find((r) => r.metric === 'revenue_cagr');
         expect(cagr?.text).toBe('Crecimiento anualizado de ingresos: 10 %');
     });
@@ -152,8 +183,8 @@ describe('funnelCandidateToProPick: escalas deterministas documentadas', () => {
         // los valores sin redondear salía 4,2 y la cifra parecía errónea.
         const p = await getPick({ cfroi_approx: 0.1234, wacc: 0.0816 });
         const spread = p.confidenceReasons.find((r) => r.metric === 'spread_cfroi_wacc');
-        expect(spread?.text).toContain('12,3 % vs WACC 8,2 %');
-        expect(spread?.text).toContain('spread de 4,1 puntos');
+        expect(spread?.text).toContain('12,3 % frente a coste del capital 8,2 %');
+        expect(spread?.text).toContain('diferencia de 4,1 puntos');
         expect(p.facts['spread_cfroi_wacc']).toBe(4.1);
     });
 
