@@ -149,8 +149,11 @@ export type PortfolioSummary = {
      *  (sin precio, sin FX o en suspensión). Opcional: 0 si falta. */
     totalsExcluded?: number;
     holdings: PortfolioHolding[];
-    /** Valor en renta variable (suma de posiciones), sin caja. */
+    /** Valor en renta variable (suma FIRMADA de posiciones), sin caja. */
     equityValue: number;
+    /** Exposición bruta Σ|posición| del motor (misma cifra que Riesgo);
+     *  null si el backend no la sirve: no se deriva del equity firmado. */
+    grossExposureValue?: number | null;
     /** Caja total en divisa base. totalValue = equityValue + cash.
      *  Derivada del diccionario `cash` por moneda del backend. */
     cash: number;
@@ -482,6 +485,7 @@ export async function getPortfolioSummary(userId: string): Promise<PortfolioSumm
         holdings: holdings.sort((a, b) =>
             a.value === null ? (b.value === null ? 0 : 1) : b.value === null ? -1 : b.value - a.value),
         equityValue: backendSummary.equity_value,
+        grossExposureValue: backendSummary.gross_exposure_value ?? null,
         cashAssets: backendSummary.cash_assets_base,
         marginDebt: backendSummary.margin_debt_base,
         cash: sumCashByCurrency(backendSummary.cash),
