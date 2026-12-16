@@ -26,6 +26,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -389,12 +390,20 @@ def _position_block(
     )
 
 
-def _bank_sector_block(db: Session, company: Company) -> CompletenessBlock:
+def _bank_sector_block(
+    db: Session, company: Company, *, created_at: datetime | None = None,
+) -> CompletenessBlock:
     """Bloque sectorial bancario: sin CET1/NPL/ROTE/NIM/eficiencia/TBV
     la tesis de un banco NO está completa (auditoría 2026-12-14: SAN
     decía que no faltaban capas faltando el CET1). No aplicable al
     resto de sectores."""
-    from app.services.bank_sector import BANK_CORE_METRICS, is_bank_company
+    from app.services.bank_sector import (
+        BANK_CORE_LABELS_EN,
+        BANK_CORE_METRICS,
+        bank_evidence_date,
+        is_bank_company,
+        reported_bank_annual,
+    )
 
     if not is_bank_company(company):
         return CompletenessBlock(
@@ -408,28 +417,29 @@ def _bank_sector_block(db: Session, company: Company) -> CompletenessBlock:
             searched_es="marco de empresa resuelto",
             searched_en="resolved company framework",
         )
-    present_metrics = set(
-        db.scalars(
-            select(FinancialFact.metric)
-            .where(
-                *tenant_filters(db, FinancialFact),
-                FinancialFact.company_id == company.id,
-                FinancialFact.metric.in_([metric for metric, _ in BANK_CORE_METRICS]),
-            )
-            .distinct()
-        ).all()
+    today = datetime.now(UTC).date()
+    cutoff = min(today, bank_evidence_date(created_at)) if created_at is not None else today
+    facts = db.scalars(
+        select(FinancialFact).where(
+            *tenant_filters(db, FinancialFact),
+            FinancialFact.company_id == company.id,
+            FinancialFact.metric.in_([metric for metric, _ in BANK_CORE_METRICS]),
+            FinancialFact.is_reported.is_(True),
+        )
     )
-    missing = [label for metric, label in BANK_CORE_METRICS if metric not in present_metrics]
+    present_metrics = {fact.metric for fact in facts if reported_bank_annual(fact, as_of=cutoff)}
+    missing = [metric for metric, _ in BANK_CORE_METRICS if metric not in present_metrics]
+    labels = dict(BANK_CORE_METRICS)
     return CompletenessBlock(
         key="bank_sector_metrics",
         label_es="Métricas sectoriales bancarias",
         label_en="Bank sector metrics",
         present=not missing,
         applicable=True,
-        detail_es="completo" if not missing else "falta: " + ", ".join(missing),
-        detail_en="complete" if not missing else "missing: " + ", ".join(missing),
-        searched_es="facts financieros de CET1, morosidad, ROTE, margen de intereses, eficiencia y valor tangible",
-        searched_en="financial facts for CET1, NPL, ROTE, net interest margin, efficiency and tangible book",
+        detail_es="completo" if not missing else "falta: " + ", ".join(labels[key] for key in missing),
+        detail_en="complete" if not missing else "missing: " + ", ".join(BANK_CORE_LABELS_EN[key] for key in missing),
+        searched_es=f"datos anuales reportados hasta {cutoff.isoformat()} de CET1, NPL, ROTE, NIM, eficiencia y valor tangible",
+        searched_en=f"annual reported facts through {cutoff.isoformat()} for CET1, NPL, ROTE, NIM, efficiency and tangible book",
     )
 
 
@@ -469,7 +479,7 @@ def evaluate_thesis_completeness(
         _milestones_block(db, thesis, headings),
         _risks_block(thesis, headings),
         _position_block(db, company, include_position=include_position),
-        _bank_sector_block(db, company),
+        _bank_sector_block(db, company, created_at=getattr(thesis, "created_at", None)),
     )
     if quality:
         # Import perezoso: el estándar importa CompletenessBlock de aquí.

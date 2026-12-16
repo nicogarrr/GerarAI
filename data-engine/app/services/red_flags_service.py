@@ -25,6 +25,7 @@ este implementado.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -38,7 +39,9 @@ from app.services.bank_sector import (
     BANK_INAPPLICABLE_DETAIL,
     BANK_INAPPLICABLE_FLAGS,
     is_bank_company,
+    reported_bank_annual,
 )
+from app.services.claim_drift import NOT_SOURCE_TYPES
 
 # Umbrales (documentados en cada flag):
 TATA_ALERT = 0.10  # Beneish TATA tipico de manipuladores > ~0.10
@@ -48,9 +51,6 @@ LEVERAGE_INDEX_ALERT = 1.10  # LVGI > 1.10: el apalancamiento crece
 GROSS_MARGIN_INDEX_ALERT = 1.05  # GMI > 1.05: deterioro del margen bruto
 TAX_RATE_CAP = 0.35  # tipo efectivo razonable maximo para NOPAT
 BENEISH_ALERT = -1.78  # M-Score > -1.78: posible manipulacion (Beneish)
-
-# Fuentes que no son dato real (mismo criterio que claim_drift).
-NOT_SOURCE_TYPES = ("seed", "manual", "test", "dummy", "placeholder")
 
 # Metricas duration (flujo anual) e instante (balance) usadas por los flags.
 _DURATION_METRICS = (
@@ -189,21 +189,23 @@ def _ratio(num: Decimal, den: Decimal) -> float | None:
 def _bank_ratio_fact(per, metric: str):
     """(fact anual más reciente, valor en decimal) de un ratio bancario.
 
-    Los ratios se guardan en decimal (0,13) o en porcentaje (13) según la
-    fuente: >1,5 solo puede ser porcentaje y se pasa a decimal. Sin fact
-    anual, (None, None): N/D declarado por el llamador.
+    Se respeta la unidad explícita: 0,8 % es 0,008, no 0,8. Solo
+    en datos legados sin escala se conserva la heurística de magnitud.
     """
     years = per(metric)
     if not years:
         return None, None
     fact = years[max(years)]
     value = float(fact.value)
-    if abs(value) > 1.5:
+    unit = (fact.unit or "").strip().lower()
+    if unit in {"%", "pct", "percent", "percentage", "porcentaje"} or (
+        unit != "decimal" and abs(value) > 1.5
+    ):
         value = value / 100.0
     return fact, value
 
 
-def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
+def _bank_flags(per) -> list[dict[str, Any]]:
     """Flags bancarios: CET1, morosidad, ROTE/ROE, eficiencia y NIM."""
     out: list[dict[str, Any]] = []
 
@@ -240,7 +242,7 @@ def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
     # ROTE si está; si no, ROE calculado de facts del mismo ejercicio y
     # etiquetado como tal (nunca ROTE disfrazado).
     rote_fact, rote = _bank_ratio_fact(per, "return_on_tangible_equity")
-    if rote is not None:
+    if rote is not None and rote_fact is not None:
         out.append(
             _flag(
                 "return_on_tangible_equity",
@@ -289,6 +291,7 @@ def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
             )
 
     eff_fact, efficiency = _bank_ratio_fact(per, "efficiency_ratio")
+    eff_years = None
     if efficiency is None:
         eff_years = _aligned(
             {"sga_expense": per("sga_expense"), "revenue": per("revenue")},
@@ -309,7 +312,10 @@ def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
                     threshold=0.65,
                     inputs={"sga_expense": _input(sga), "revenue": _input(revenue)},
                     missing=["efficiency_ratio"],
-                    detail="Ratio reportado no ingerido: calculado de gastos/ingresos reportados.",
+                    detail=(
+                        "Ratio reportado no ingerido: calculado de gastos/ingresos reportados."
+                        if efficiency is not None else "Ingresos nulos: eficiencia N/D."
+                    ),
                 )
             )
     if efficiency is not None and eff_fact is not None:
@@ -324,7 +330,7 @@ def _bank_flags(per, by_metric) -> list[dict[str, Any]]:
                 inputs={"efficiency_ratio": _input(eff_fact)},
             )
         )
-    elif efficiency is None:
+    elif eff_years is None:
         out.append(
             _flag(
                 "efficiency_ratio",
@@ -377,13 +383,15 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
         FinancialFact.filed.desc(),
         FinancialFact.id.desc(),
     )
+    bank = is_bank_company(company)
+    today = datetime.now(UTC).date()
     facts = db.scalars(stmt).all()
     by_metric: dict[str, list[FinancialFact]] = {}
     for fact in facts:
         # Un valor no finito persistido (Infinity/NaN de una fuente corrupta)
         # no es dato: cualquier ratio con el daria inf/NaN. Se trata como
         # ausente (sin_datos), nunca como valor computable.
-        if not fact.value.is_finite():
+        if not fact.value.is_finite() or (bank and not reported_bank_annual(fact, as_of=today)):
             continue
         by_metric.setdefault(fact.metric, []).append(fact)
 
@@ -796,7 +804,6 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
     # se mueven con depósitos y crédito; no hay margen bruto): salen
     # no_aplica con el motivo y entran los bancarios. Sin CET1/NPL/etc.
     # el bloque declara sin_datos y el resumen NO dice completo.
-    bank = is_bank_company(company)
     bank_missing: list[str] = []
     if bank:
         for flag in flags:
@@ -805,14 +812,10 @@ def compute_red_flags(db: Session, company: Company) -> dict[str, Any]:
                 flag["value"] = None
                 flag["missing_inputs"] = []
                 flag["detail"] = BANK_INAPPLICABLE_DETAIL
-        flags.extend(_bank_flags(per, by_metric))
-        bank_missing = [
-            label
-            for metric, label in BANK_CORE_METRICS
-            if not by_metric.get(metric)
-            and not (metric == "return_on_tangible_equity" and by_metric.get("net_income") and by_metric.get("total_equity"))
-            and not (metric == "efficiency_ratio" and by_metric.get("sga_expense") and by_metric.get("revenue"))
-        ]
+        flags.extend(_bank_flags(per))
+        # ROE y gastos/ingresos siguen visibles como aproximaciones, pero
+        # no rellenan el hueco del ROTE o la eficiencia reportados.
+        bank_missing = [label for metric, label in BANK_CORE_METRICS if not per(metric)]
 
     alerts = sum(1 for flag in flags if flag["status"] == "alerta")
     return {
