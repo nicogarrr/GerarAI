@@ -1,6 +1,7 @@
 {
   "nav": {
     "methodology": "Metodología",
+    "community": "Comunidad",
     "pricing": "Precios",
     "help": "Ayuda",
     "privacy": "Privacidad",
@@ -105,7 +106,8 @@
     "features": {
       "community": {
         "title": "Comunidad de tesis",
-        "body": "Sube tu tesis y elige si es privada o pública; tú decides quién la ve. Adopta tesis de otros autores en tu Cerebro, crea tu copia propia, comenta, marca «me gusta» y sigue a los autores que te interesen."
+        "body": "Sube tu tesis y elige si es privada o pública; tú decides quién la ve. Adopta tesis de otros autores en tu Cerebro, crea tu copia propia, comenta, marca «me gusta» y sigue a los autores que te interesen.",
+        "cta": "Cómo funciona la comunidad"
       },
       "publicPortfolio": {
         "title": "Cartera pública, solo si quieres",
@@ -130,6 +132,38 @@
         "cta": "Abrir la demo"
       }
     }
+  },
+  "communityPage": {
+    "metaTitle": "Comunidad de tesis",
+    "metaDescription": "Tesis de inversión compartidas entre miembros de GerarAI: visibilidad elegida por cada autor, debate con fuentes, normas y moderación públicas.",
+    "badge": "Comunidad",
+    "title": "Comunidad de tesis",
+    "subtitle": "Los miembros comparten sus tesis de inversión y debaten sobre ellas con las fuentes a la vista. Cada autor decide quién ve su tesis; nada se publica en nombre de nadie.",
+    "countsTitle": "La comunidad hoy",
+    "countsTheses": "tesis para miembros",
+    "countsAuthors": "autores",
+    "countsComments": "comentarios",
+    "countsProfiles": "perfiles abiertos",
+    "countsEmpty": "La comunidad está empezando: todavía no hay tesis compartidas con los miembros. La primera puede ser la tuya, con la visibilidad que tú elijas.",
+    "howTitle": "Cómo funciona",
+    "howPublishTitle": "Publicas con tu visibilidad",
+    "howPublishBody": "Subes tu tesis y eliges: privada, pública para los miembros o de pago. «Pública» significa visible para quien tiene cuenta, no para todo internet. Puedes cambiar la visibilidad o retirarla cuando quieras.",
+    "howPaidTitle": "De pago, preparado y sin cobro",
+    "howPaidBody": "El precio de una tesis de pago queda registrado, pero hoy no se cobra ni se puede comprar acceso: falta activar los pagos y su revisión legal. Hasta entonces, una tesis de pago solo muestra su resumen a los demás miembros.",
+    "howAdoptTitle": "Adoptas o creas tu copia",
+    "howAdoptBody": "Una tesis ajena puede entrar en tu biblioteca y en tu Cerebro personal, con su autor y su versión siempre visibles, y sincronizar sus actualizaciones. O creas tu propia copia y la sigues por tu camino, con la procedencia a la vista.",
+    "howDebateTitle": "Debate anclado a la tesis",
+    "howDebateBody": "Cada tesis tiene su conversación y cada empresa su foro. Puedes seguir a un autor y recibir aviso cuando publique o cuando comenten tu tesis.",
+    "privacyTitle": "Privacidad por defecto",
+    "privacyBody": "Tu perfil de inversor nace cerrado y solo se abre si lo activas. La cartera pública, si la activas, muestra solo el peso de cada posición, nunca importes. Fuera de sesión, esta página solo enseña conteos agregados: ni títulos, ni autores, ni texto de ninguna tesis.",
+    "rulesTitle": "Normas y moderación",
+    "ruleIdentity": "Publicas con tu nombre de usuario, solo para miembros.",
+    "ruleSources": "Cita la fuente de cada dato en el propio texto; sin enlaces de captación.",
+    "ruleNoPersonal": "Nada de datos personales, tuyos ni de terceros.",
+    "ruleNoPromises": "Nada de promesas de rentabilidad: una tesis es investigación, no asesoramiento financiero.",
+    "ruleReport": "Si algo incumple las normas, cualquier miembro puede reportarlo y moderación lo revisa; el contenido retirado deja de verse y las cuentas reincidentes pueden quedar en pausa para publicar.",
+    "ctaBody": "El acceso a GerarAI es con cuenta aprobada. Dentro encontrarás la comunidad, tu cartera y el research con fuentes.",
+    "ctaCommunity": "Ir a la comunidad"
   },
   "journey": {
     "kicker": "El recorrido",
