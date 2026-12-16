@@ -77,6 +77,9 @@ Para observar una idea sin abrir una posición puedes usar **Seguimiento**, cons
 
 ## Arranque rápido
 
+Para ver solo gastos, ingresos y aportaciones sin arrancar la app, usa el [panel local de finanzas con CSV](docs/finanzas-local.md).
+
+
 Desarrollo local: clona el repo y arranca el data-engine (FastAPI) y el frontend Next.js en tu máquina. La guía mantenida es [docs/development-setup.md](docs/development-setup.md). Producción es la VM Oracle de Nicolás; los usuarios entran por [gerarai.es](https://gerarai.es). Alta de esa VM: [docs/oracle-setup.md](docs/oracle-setup.md). Despliegue, migraciones y copias: [docs/deployment.md](docs/deployment.md).
 
 Elige **una** de estas formas de arrancar en local. La primera permite probar la interfaz y la API sin contratar un proveedor de IA. La segunda ejecuta los servicios en contenedores y exige que el modelo esté configurado.

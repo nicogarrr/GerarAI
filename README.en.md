@@ -53,6 +53,10 @@ python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 
 In another terminal, from the repo root: `npm ci` then `npm run dev`. Open <http://localhost:3000>. The API defaults to SQLite (`DATABASE_URL` in `docker.env.example`) unless you point `data-engine/.env` at the Postgres container. `npm run dev` calls the API at `http://localhost:8000` unless `FMP_BACKEND_URL` is set.
 
+## Local personal finance dashboard
+
+For monthly income, expenses and contributions from your own CSVs, use the [standalone local dashboard](docs/finanzas-local.md) (Spanish UI and guide). It does not need a GerarAI account or change the investment portfolio.
+
 ## Declared limits
 
 LLM answers depend on provider quota; several features ship behind flags that are off by default; Yahoo data is unofficial and personal-use only, and showing live quotes or option chains to third parties needs a verified display licence; tax outputs are drafts over imported data only. No billing is enabled.
