@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 
+from app.services.knowledge_number_evidence import quoted_figures_supported
 from app.services.prompt_registry import get_prompt
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
@@ -97,7 +98,7 @@ def _cited(item, sources: dict) -> dict | None:
     quote = clean_quote(item.get("quote"), source["text"]) if source else None
     if not source or text is None or quote is None:
         return None
-    if not _numbers(text) <= _numbers(quote):
+    if not quoted_figures_supported(text, quote):
         return None
     out = {"text": text, "citation": {**source["citation"], "quote": quote}}
     name = item.get("nombre")
