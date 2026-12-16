@@ -708,3 +708,70 @@ def test_legacy_proposal_notice_requires_the_original_recipient_and_version(engi
     assert old["body"] == ""
     reader.expire_all()
     assert row.body == ""
+
+
+def test_collections_load_all_authorized_items_together_preserving_order_and_empty_lists(engine):
+    from sqlalchemy import event
+
+    _publish(engine)
+    _publish(engine, company=2)
+    owner = _s(engine, 1)
+    reader = _s(engine, 2)
+    for author, name, visibility in (
+        (reader, "Vacía", "private"),
+        (reader, "Mi lista", "private"),
+        (owner, "No compartida", "private"),
+        (owner, "Compartida", "public"),
+    ):
+        group = ts.create_collection(author, name, "", visibility)
+        if name != "Vacía":
+            for ticker in ("MSFT", "PLTR"):
+                ts.add_to_collection(author, ticker, group["id"])
+    calls = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            calls.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        shown = ts.list_collections(reader)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert [group["name"] for group in shown["collections"]] == ["Vacía", "Mi lista"]
+    assert [group["name"] for group in shown["public_collections"]] == ["Compartida"]
+    assert shown["collections"][0]["items"] == []
+    for group in (shown["collections"][1], shown["public_collections"][0]):
+        assert [(item["ticker"], item["saved_version"]) for item in group["items"]] == [
+            ("MSFT", 1), ("PLTR", 1),
+        ]
+        assert all("user_id" not in item and "tenant_id" not in item for item in group["items"])
+    assert sum("FROM thesis_collection_items" in stmt for stmt in calls) == 1
+    assert not any("FROM companies" in stmt for stmt in calls)
+
+
+def test_overview_subscriptions_do_not_reload_each_row_after_inbox_commit(engine):
+    from sqlalchemy import event
+
+    from app.models.entities import ThesisSubscription
+
+    reader = _s(engine, 2)
+    for company in (1, 2):
+        reader.add(ThesisSubscription(user_id="u", company_id=company, baseline_version=company))
+    reader.commit()
+    calls = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        calls.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        subs = ts.social_overview(reader)["subscriptions"]
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert {(s["ticker"], s["company_id"], s["baseline_version"]) for s in subs} == {
+        ("PLTR", 1, 1), ("MSFT", 2, 2),
+    }
+    assert all(s["created_at"] for s in subs)
+    assert sum("FROM thesis_subscriptions" in sql for sql in calls) == 2  # vista y avisos
+    assert not any("FROM companies" in sql for sql in calls)
