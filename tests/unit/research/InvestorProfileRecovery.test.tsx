@@ -82,19 +82,21 @@ it('un fallo en Seguidos no oculta Descubrir; se recupera sin publicar ni seguir
   expect(api.followInvestor).not.toHaveBeenCalled();
 });
 
-it('bloquea un inversor en ambas listas, no al resto, y muestra el motivo sin cambiar el seguimiento', async () => {
+it('un inversor seguido aparece una sola vez y su bloqueo no toca al resto', async () => {
   const follow = { ...ana, following: true };
   api.getDiscoverProfiles.mockResolvedValue({ ok: true, data: [follow, { ...ana, username: 'otra' }] });
   api.getFollowingProfiles.mockResolvedValue({ ok: true, data: [follow] });
   let settle!: (result: unknown) => void;
   api.unfollowInvestor.mockReturnValueOnce(new Promise(resolve => { settle = resolve; }));
   render(<InvestorDiscoverPanel />);
+  // Descubrir no repite a quien ya sigues: una sola fila y un solo botón.
   const buttons = await screen.findAllByRole('button', { name: label('unfollow') });
+  expect(buttons).toHaveLength(1);
+  expect(screen.getAllByText('@ana')).toHaveLength(1);
   fireEvent.click(buttons[0]);
   expect(buttons[0]).toBeDisabled();
-  expect(buttons[1]).toBeDisabled();
   expect(screen.getByRole('button', { name: label('follow') })).toBeEnabled();
-  fireEvent.click(buttons[1]);
+  fireEvent.click(buttons[0]);
   await act(async () => settle({ ok: false, status: 422, message: 'El perfil ha cambiado.' }));
   expect(screen.getByRole('alert')).toHaveTextContent('El perfil ha cambiado.');
   expect(buttons[0]).toBeEnabled();
