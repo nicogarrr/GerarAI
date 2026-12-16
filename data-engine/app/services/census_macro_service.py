@@ -141,6 +141,7 @@ async def get_census_indicators(
         if not api_key:
             return {
                 "status": "unavailable",
+                "reason_code": "source_not_configured",
                 "disclaimer": DISCLAIMER_EN,
                 "indicators": [
                     _unavailable(

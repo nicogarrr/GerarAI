@@ -53,6 +53,11 @@ export function CensusSection({ data, ti = esT, formatNumber, formatMoneyUsd, fo
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
+    // Solo códigos conocidos: no mostrar avisos del conector ni deducir el motivo.
+    const notConfigured = data?.status === 'unavailable' && data.reason_code === 'source_not_configured';
+    const unavailableMessage = notConfigured
+        ? ti('calendar.macro.sourceNotConfigured')
+        : ti('calendar.macro.censusUnavailable');
     return (
         <section aria-labelledby="census-title">
             <CalendarSectionHeading
@@ -66,7 +71,7 @@ export function CensusSection({ data, ti = esT, formatNumber, formatMoneyUsd, fo
                     <>
                         <p role="status">{ti('calendar.notices.missingSeries', { names: missing.map((item) => ti(NAME[item.id].name)).join(', ') })}</p>
                         {missing.some((item) => item.estado === 'sin_datos') ? <p>{ti('calendar.macro.censusNoValue')}</p> : null}
-                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{ti('calendar.macro.censusUnavailable')}</p> : null}
+                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{unavailableMessage}</p> : null}
                     </>
                 ) : null}
                 {stale.length > 0 ? (
@@ -74,7 +79,7 @@ export function CensusSection({ data, ti = esT, formatNumber, formatMoneyUsd, fo
                 ) : null}
             </CalendarSectionHeading>
             {visible.length === 0 ? (
-                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.censusNoValue') : ti('calendar.macro.censusUnavailable')}</p>
+                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.censusNoValue') : unavailableMessage}</p>
             ) : (
                 <ul className="mt-3 divide-y divide-gray-800 rounded-xl border border-gray-800">
                     {visible.map((item) => (

@@ -283,6 +283,7 @@
     "beaNote": "BEA data (NIPA tables). The change is real GDP at an annual rate; the level is in millions of current dollars. The BEA revises its figures: the latest revision date is shown. Missing or stale figures are flagged, never filled in.",
     "beaSource": "Source: BEA (NIPA)",
     "beaPeriod": "Data for {period}",
+    "sourceNotConfigured": "GerarAI has not set up the connection to this source yet. No figure is shown.",
     "beaUnavailable": "No BEA data right now. No figures shown.",
     "beaNoValue": "The BEA does not publish a value for this series. No figure shown.",
     "beaRevised": "Table last revised: {date}",

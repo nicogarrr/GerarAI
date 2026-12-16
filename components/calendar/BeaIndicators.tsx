@@ -55,6 +55,11 @@ export function BeaSection({ data, ti = esT, formatValue, formatLevel, formatDat
     const visible = indicators.filter(indicatorHasValue);
     const missing = indicators.filter((item) => !indicatorHasValue(item));
     const stale = visible.filter((item) => item.estado === 'desfasado');
+    // Solo códigos conocidos: no mostrar avisos del conector ni deducir el motivo.
+    const notConfigured = data?.status === 'unavailable' && data.reason_code === 'source_not_configured';
+    const unavailableMessage = notConfigured
+        ? ti('calendar.macro.sourceNotConfigured')
+        : ti('calendar.macro.beaUnavailable');
     return (
         <section aria-labelledby="bea-title">
             <CalendarSectionHeading
@@ -68,7 +73,7 @@ export function BeaSection({ data, ti = esT, formatValue, formatLevel, formatDat
                     <>
                         <p role="status">{ti('calendar.notices.missingSeries', { names: missing.map((item) => ti(NAME[item.id].name)).join(', ') })}</p>
                         {missing.some((item) => item.estado === 'sin_datos') ? <p>{ti('calendar.macro.beaNoValue')}</p> : null}
-                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{ti('calendar.macro.beaUnavailable')}</p> : null}
+                        {missing.some((item) => item.estado !== 'sin_datos') ? <p>{unavailableMessage}</p> : null}
                     </>
                 ) : null}
                 {stale.length > 0 ? (
@@ -76,7 +81,7 @@ export function BeaSection({ data, ti = esT, formatValue, formatLevel, formatDat
                 ) : null}
             </CalendarSectionHeading>
             {visible.length === 0 ? (
-                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.beaNoValue') : ti('calendar.macro.beaUnavailable')}</p>
+                <p role="status" className="mt-3 text-sm text-gray-400">{missing.length > 0 && missing.every((item) => item.estado === 'sin_datos') ? ti('calendar.macro.beaNoValue') : unavailableMessage}</p>
             ) : (
                 <ul className="mt-3 divide-y divide-gray-800 rounded-xl border border-gray-800">
                     {visible.map((item) => (

@@ -217,12 +217,15 @@ def test_servicio_api_caida_es_unavailable_con_aviso_y_sin_cifra():
     out = asyncio.run(svc.get_census_indicators(_client(lambda r: httpx.Response(302)), TODAY))
     assert out["status"] == "unavailable"
     assert all(i["valor"] is None and i["estado"] == "no_disponible" for i in out["indicators"])
+    assert "reason_code" not in out
 
 
 def test_servicio_sin_cliente_y_sin_clave_no_disponible(monkeypatch):
     monkeypatch.delenv("CENSUS_API_KEY", raising=False)
     out = asyncio.run(svc.get_census_indicators(None, TODAY))
     assert out["status"] == "unavailable"
+    assert out["reason_code"] == "source_not_configured"
+    assert all(i["valor"] is None and i["estado"] == "no_disponible" for i in out["indicators"])
     assert all("Sin clave del Census" in i["aviso"] for i in out["indicators"])
     assert out["disclaimer"] == svc.DISCLAIMER_EN
 

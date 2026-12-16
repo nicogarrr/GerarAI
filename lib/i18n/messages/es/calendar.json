@@ -283,6 +283,7 @@
     "beaNote": "Datos de la BEA (tablas NIPA). La variación es del PIB real a tasa anual; el nivel está en millones de dólares corrientes. La BEA revisa sus cifras: se muestra la fecha de la última revisión. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
     "beaSource": "Fuente: BEA (NIPA)",
     "beaPeriod": "Dato del {period}",
+    "sourceNotConfigured": "GerarAI aún no ha configurado la conexión con esta fuente. No se muestra ninguna cifra.",
     "beaUnavailable": "Sin datos de la BEA ahora mismo. No se muestra ninguna cifra.",
     "beaNoValue": "La BEA no publica valor para esta serie. No se muestra ninguna cifra.",
     "beaRevised": "Última revisión de la tabla: {date}",
