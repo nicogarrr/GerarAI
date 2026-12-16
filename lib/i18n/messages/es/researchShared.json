@@ -87,6 +87,7 @@
     "marginReview": "El precio supera el doble del valor justo: el margen sería ≤-100 % y no se lee como señal; se enseña el múltiplo valor justo/precio para revisarlo.",
     "marginNotComparable": "Sin cotización comparable en la misma divisa y unidad que el valor justo no hay margen: se enseña la cifra, sin porcentaje derivado.",
     "fairValueReasons": {
+      "timeout": "no se pudo completar la consulta a tiempo",
       "notPublishable": "la valoración no es publicable todavía",
       "thesisNotPublishable": "la tesis no es publicable todavía",
       "modelNotPublishable": "el modelo no es publicable todavía",

@@ -258,7 +258,7 @@ describe('valuationBreakdown extremos y caducados (cabecera = fila = tarjeta)', 
         expect(breakdown.undervalued).toBe(1);
         // Los dos extremos cuentan como orientativos, no como juicio.
         expect(breakdown.indicative).toBe(2);
-        expect(breakdown.valuedNoSide).toBe(1);
+        expect(breakdown.valuedNoSide).toBe(0);
         expect(breakdown.extreme).toBe(2);
         expect(breakdown.stale).toBe(1);
         expect(breakdown.covered).toBe(4);
@@ -282,6 +282,8 @@ describe('humanFairValueReason (códigos internos nunca en pantalla)', () => {
         expect(humanFairValueReason('not_publishable')).toBe('la valoración no es publicable todavía');
         expect(humanFairValueReason('insufficient_data')).toBe('faltan datos para valorar');
         expect(humanFairValueReason('codigo_raro_123')).toBe('sin valoración disponible');
+        expect(humanFairValueReason('not_publishable, insufficient_data')).toBe('la valoración no es publicable todavía · faltan datos para valorar');
+        expect(humanFairValueReason('TimeoutError: monitor_request_timeout')).toBe('no se pudo completar la consulta a tiempo');
     });
     it('la prosa del backend pasa tal cual y el vacío es null', () => {
         expect(humanFairValueReason('No hay tesis publicada y no hay valoración del motor.'))

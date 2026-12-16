@@ -87,6 +87,7 @@
     "marginReview": "The price is more than twice fair value: the margin would be ≤-100% and does not read as a signal; the fair-value/price multiple is shown for review instead.",
     "marginNotComparable": "With no comparable quote in the same currency and unit as fair value there is no margin: the figure is shown, with no derived percentage.",
     "fairValueReasons": {
+      "timeout": "the request did not complete in time",
       "notPublishable": "the valuation is not ready for publication",
       "thesisNotPublishable": "the thesis is not ready for publication",
       "modelNotPublishable": "the model is not ready for publication",
