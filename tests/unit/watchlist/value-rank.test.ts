@@ -29,7 +29,8 @@ describe('puesto relativo por valor justo (sustituye a infravalorada/sobrevalora
         // Reconciliación puesto/cobertura: valor justo en 28 de 55 y puesto
         // en 23 de 55 solo cuadran si se declaran las 5 sin puesto y por qué.
         for (const messages of [es, en]) {
-            expect(messages.page.fairValue.summaryUnranked).toContain('{ranked}');
+            expect(messages.page.fairValue.rankScope).toContain('{ranked}');
+            expect(messages.page.fairValue.rankScope).toContain('{total}');
             expect(messages.page.fairValue.summaryUnranked).toContain('{covered}');
             expect(messages.page.fairValue.summaryUnranked).toContain('{unranked}');
             expect(messages.page.fairValue.summaryUnranked).toContain('{total}');

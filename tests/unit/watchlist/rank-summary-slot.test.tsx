@@ -17,7 +17,7 @@ vi.mock('@/lib/actions/watchlist-new-13f.actions',()=>({getWatchlistNew13f:async
 vi.mock('@/lib/market/dated-change', () => ({ fetchDatedChanges: m.dated }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'u1' }) }));
 vi.mock('@/lib/i18n/server', () => ({
-  getT: async () => (key: string, p?: { date?: string }) => (p?.date ? `${key}:${p.date}` : key),
+  getT: async () => (key: string, p?: Record<string, unknown>) => (p ? `${key}:${JSON.stringify(p)}` : key),
   getLocale: async () => 'es',
   getFormat: async () => ({
     formatMarketCap: String, formatMarketDate: (d: string) => d, formatNumber: String, formatPercent: String,
@@ -107,6 +107,24 @@ describe('rank summary slot (sin CLS en ningun desenlace)', () => {
     const page = await renderPage();
     const resolved = await resolveSummaryStream(page);
     expect(JSON.stringify(resolved)).toContain('watchlist.page.fairValue.summary');
+  });
+
+  it('distingue un puesto calculado con valor orientativo de una cifra publicable y vigente', async () => {
+    const symbols = Array.from({ length: 16 }, (_, i) => `TEST${i}`);
+    m.state.mockResolvedValue({ items: symbols.map((symbol) => ({ ...ONE_STOCK.items[0], symbol })), unavailable: false });
+    m.basics.mockResolvedValue({});
+    m.dated.mockResolvedValue({}); m.dca.mockResolvedValue({ data: null, unavailable: false });
+    const rank = { quintile: 1, cheaper_than_pct: 90, peers: 40 };
+    m.monitor.mockResolvedValue({ items: Object.fromEntries(symbols.map((symbol, i) => [symbol, i < 9 ? {
+      fair_value: 130, fair_value_publishable: i < 7, fair_value_source: i < 7 ? 'motor' : 'motor_orientativo',
+      ...(i < 7 ? { valuation_side: 'infravalorada' } : {}), valuation_rank: rank,
+    } : {}])), earningsStatus: 'ok' });
+    const page = await renderPage();
+    const resolved = await resolveSummaryStream(page);
+    expect(JSON.stringify(resolved)).toContain(JSON.stringify('watchlist.page.fairValue.rankScope:{"ranked":9,"total":16}'));
+    expect(JSON.stringify(resolved)).toContain(JSON.stringify('watchlist.page.fairValue.rankIndicativeMany:{"count":2}'));
+    const overview = await Promise.all(find(page, 'MonitorStockStream').map((stream) => (stream.type as (props: unknown) => Promise<unknown>)(stream.props)));
+    expect(JSON.stringify(overview)).toContain(JSON.stringify('watchlist.page.overview.coverage:{"covered":7,"total":16,"pct":"0.4375"}'));
   });
 
   it('la cabecera usa container queries (ancho disponible, no de ventana)', async () => {

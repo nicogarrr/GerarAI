@@ -591,22 +591,24 @@ export default async function WatchlistPage({
     const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-[344px]:min-h-15 @min-[640px]:min-h-10 @min-[1216px]:min-h-5";
     const rankSummarySlot = <p aria-hidden="true" className={rankSummarySlotClass}>&nbsp;</p>;
     const rankSummaryEl = (data: MonitorData) => {
-        // Lista entera, como la barra de abajo: antes contaba solo la
-        // página visible (12) sin declararlo y sus extremos no cuadraban
-        // con los sobre/infravalorados de la cabecera.
-        const rankSummary = valueRankSummary(watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()]?.valuation_rank));
-        // La procedencia (tesis/motor) se dice UNA vez, en la nota de la
-        // barra de abajo: aquí salía con otra base (los que tienen puesto,
-        // no los de valor justo publicable) y los mismos rótulos llevaban
-        // conteos distintos en la misma pantalla (duplicados 13-dic-2026).
-        // Reconciliación con la cobertura de abajo: tener cifra de valor
-        // justo (28 de 55) no es tener puesto comparable (23 de 55). La
-        // diferencia se declara aquí, con su motivo, para que las dos
-        // cifras de la misma pantalla cuadren sin hacer la resta a mano.
-        const covered = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike)).covered;
-        const unranked = covered - rankSummary.ranked;
-        const summaryParams = { peers: rankSummary.peers, cheap: rankSummary.cheap, dear: rankSummary.dear, ranked: rankSummary.ranked, total: watchlistItems.length, covered, unranked };
-        return rankSummary.ranked > 0 ? <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>{unranked > 0 ? t('watchlist.page.fairValue.summaryUnranked', summaryParams) : t('watchlist.page.fairValue.summary', summaryParams)}</p> : rankSummarySlot;
+        // Ambos resúmenes cubren toda la lista, pero miden cosas distintas.
+        // El motor puede dar puesto a una cifra orientativa comparable.
+        const monitors = watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()] ?? null);
+        const rankSummary = valueRankSummary(monitors.map((monitor) => monitor?.valuation_rank));
+        if (rankSummary.ranked === 0) return rankSummarySlot;
+        // Sin puesto se cuenta por fila, no restando dos conjuntos que no son idénticos.
+        const covered = monitors.map((monitor) => ({ kind: fairValueReading(monitor, null, null, locale).kind, ranked: Boolean(valueRankKey(monitor?.valuation_rank)) }))
+            .filter((row) => row.kind !== 'none');
+        const unranked = covered.filter((row) => !row.ranked).length;
+        const rankedIndicative = covered.filter((row) => row.ranked && row.kind === 'indicative').length;
+        const summaryParams = { ...rankSummary, total: watchlistItems.length, covered: covered.length, unranked };
+        return (
+            <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>
+                {t('watchlist.page.fairValue.rankScope', { ranked: rankSummary.ranked, total: watchlistItems.length })}{' '}
+                {rankedIndicative > 0 ? <>{t(rankedIndicative === 1 ? 'watchlist.page.fairValue.rankIndicativeOne' : 'watchlist.page.fairValue.rankIndicativeMany', { count: rankedIndicative })}{' '}</> : null}
+                {unranked > 0 ? t('watchlist.page.fairValue.summaryUnranked', summaryParams) : t('watchlist.page.fairValue.summary', summaryParams)}
+            </p>
+        );
     };
     const monitorEl = (render: (data: MonitorData) => ReactNode, fallback: ReactNode = null) => monitorSort ? render(monitorData) : <Suspense fallback={fallback}><MonitorStockStream promise={monitorPromise} render={render} /></Suspense>;
 
