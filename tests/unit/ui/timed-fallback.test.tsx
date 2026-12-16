@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { TimedFallback } from '@/components/ui/degraded-state';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -52,5 +53,36 @@ describe('TimedFallback: esqueleto con plazo', () => {
     expect(screen.getByText('La lectura tardó demasiado. Reintenta en unos segundos.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
     expect(screen.getByText(/Fallo detectado a las/)).toBeInTheDocument();
+  });
+
+  it('la hora del fallo usa el locale de la app, no el del navegador (UI-01)', () => {
+    // jsdom/Node formatea por defecto en en-US (12 h con AM/PM): con la app
+    // en español la hora debe salir en 24 h, sin AM/PM del navegador.
+    renderFallback();
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    const texto = screen.getByText(/Fallo detectado a las/).textContent ?? '';
+    expect(texto).toMatch(/\d{1,2}:\d{2}:\d{2}/);
+    expect(texto).not.toMatch(/AM|PM/);
+  });
+
+  it('con locale en la hora sigue el formato en-US (12 h)', () => {
+    render(
+      <LocaleProvider locale="en">
+        <TimedFallback
+          description="The read took too long. Retry in a few seconds."
+          retryLabel="Retry"
+          skeleton={<div>Loading…</div>}
+          timeoutMs={1000}
+          title="Could not load in time"
+        />
+      </LocaleProvider>,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    const texto = screen.getByText(/Failure detected at/).textContent ?? '';
+    expect(texto).toMatch(/\d{1,2}:\d{2}:\d{2}\s?[AP]M/);
   });
 });
