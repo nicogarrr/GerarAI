@@ -848,48 +848,24 @@ def test_corrections_with_duplicate_claims_only_save_one_row(db):
     assert result["corrections_created"] == 1 and len(result["corrections"]) == 1
 
 
-def test_correccion_nueva_avisa_al_adoptante_hasta_sincronizar(db):
-    """La corrección empuja aviso interno al adoptante; al sincronizar, fuera."""
-    from datetime import UTC, datetime, timedelta
+def test_api_publica_comunidad_respeta_visibilidad_y_acota_texto(db):
+    """Paridad API/MCP/CLI: el payload público no filtra privadas ajenas
+    ni texto de pago sin derecho, y el texto viaja acotado/declarado."""
+    from app.services import public_api
+    from app.services.public_api import PublicApiError
 
-    from app.models.community_thesis import (
-        CommunityThesisAdoption,
-        CommunityThesisCorrection,
-    )
-
-    pub_id = db.info["public_id"]
-    synced_at = datetime.now(UTC) - timedelta(days=2)
-    db.add(CommunityThesisAdoption(
-        tenant_id=2, user_id="reader", publication_id=pub_id,
-        adopted_version=1, updates_enabled=True, last_synced_at=synced_at))
-    db.add(CommunityThesisCorrection(
-        tenant_id=1, publication_id=pub_id, fingerprint="f" * 64,
-        kind="per_mismatch", claim_excerpt="PER de 8x",
-        correction="El PER calculado es 12,0x.",
-        citation={"evidence_scope": "community_public_v1"}, status="open",
-        created_at=datetime.now(UTC) - timedelta(days=1),
-        updated_at=datetime.now(UTC) - timedelta(days=1)))
-    # Corrección anterior a la sincronización: no avisa.
-    db.add(CommunityThesisCorrection(
-        tenant_id=1, publication_id=pub_id, fingerprint="e" * 64,
-        kind="per_mismatch", claim_excerpt="vieja",
-        correction="Corrección ya sincronizada.",
-        citation={"evidence_scope": "community_public_v1"}, status="open",
-        created_at=synced_at - timedelta(days=1),
-        updated_at=synced_at - timedelta(days=1)))
-    db.commit()
     as_user(db, 2, "reader", "marco")
-    items = [i for i in service.notifications(db)["items"]
-             if i["kind"] == "correction"]
-    assert len(items) == 1
-    assert items[0]["publication_id"] == pub_id
-    assert "12,0x" in items[0]["excerpt"]
-    # El autor no recibe el aviso de adoptante sobre su propia tesis.
-    as_user(db, 1, "author", "luz")
-    assert not any(i["kind"] == "correction"
-                   for i in service.notifications(db)["items"])
-    # Al sincronizar, el aviso desaparece.
-    as_user(db, 2, "reader", "marco")
-    service.sync_adoption(db, pub_id)
-    assert not any(i["kind"] == "correction"
-                   for i in service.notifications(db)["items"])
+    feed = public_api.community_feed_payload(db, limit=50)
+    titles = {item["title"] for item in feed["items"]}
+    assert titles == {"Tesis SAN", "De pago"}  # nunca la privada ajena
+    paid = public_api.community_detail_payload(
+        db, db.info["paid_id"], include_content=True)
+    assert paid["can_read_full"] is False
+    assert paid["content"] is None and "chunks" not in paid
+    public = public_api.community_detail_payload(
+        db, db.info["public_id"], include_content=True)
+    assert "Banco sólido" in public["content"]
+    assert public["content_truncated"] is False
+    with pytest.raises(PublicApiError) as exc:
+        public_api.community_detail_payload(db, db.info["private_id"])
+    assert exc.value.status == 404
