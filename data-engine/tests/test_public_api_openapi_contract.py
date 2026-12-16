@@ -10,7 +10,7 @@ alternativas y las extensiones de CORS/auth/MCP/sandbox declaradas.
 from app.schemas.public_v1 import PUBLIC_V1_RESPONSES
 from app.services.public_api import openapi_document
 
-ERROR_STATUSES = ("401", "403", "404", "422", "429", "500", "502", "503")
+ERROR_STATUSES = ("401", "403", "404", "405", "422", "429", "500", "502", "503")
 
 
 def _operations(doc):
@@ -48,7 +48,12 @@ def test_errores_con_ejemplo_codigo_y_cabeceras():
             example = media["example"]["error"]
             assert example["code"] and example["message"]
             assert example["request_id"]
-            assert "X-RateLimit-Limit" in resp["headers"], (path, status)
+            if status == "405":
+                # Lo genera el relay sin contador: Allow sí, límite no.
+                assert "Allow" in resp["headers"], path
+                assert "X-RateLimit-Limit" not in resp["headers"], path
+            else:
+                assert "X-RateLimit-Limit" in resp["headers"], (path, status)
         assert "Retry-After" in op["responses"]["429"]["headers"], path
         assert "WWW-Authenticate" in op["responses"]["401"]["headers"], path
 

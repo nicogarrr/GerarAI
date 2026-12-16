@@ -1,4 +1,4 @@
-"""POST /api/mcp: servidor MCP de solo lectura, encendido por defecto.
+"""POST /api/mcp: servidor MCP de solo lectura, apagado por defecto.
 
 Autoservicio: cualquier usuario crea su clave API en Ajustes (la misma de
 la API pública v1, ``gerar_live_...``) y la usa aquí como Bearer o
@@ -12,7 +12,7 @@ mantenimiento al maestro de empresas: ya NO concede cuenta ni cartera de
 un tenant fijo declarado en servidor (las variables *_TENANT_ID dejan de
 usarse en esta ruta).
 
-Fail-closed: con MCP_SOLO_LECTURA_ENABLED=false responde 404; clave ausente o
+Fail-closed: sin MCP_SOLO_LECTURA_ENABLED responde 404; clave ausente o
 inválida 401; origen de navegador no declarado 403 (rebinding DNS);
 límite de ritmo por IP y clave (el de la fila de la clave de usuario);
 cuerpo máximo 64 KB; solo POST.
@@ -84,8 +84,12 @@ _rate_lock = threading.Lock()
 _rate_hits: dict[str, deque[float]] = {}
 
 
-def _enforce_rate_limit(key: str, limit: int) -> None:
-    """Ventana local acotada para desarrollo y pruebas sin Redis."""
+def _enforce_rate_limit(key: str, limit: int) -> tuple[int, int]:
+    """Ventana local acotada para desarrollo y pruebas sin Redis.
+
+    Devuelve (cuenta en ventana, segundos hasta que sale el hit más viejo)
+    para las cabeceras X-RateLimit-*.
+    """
     now = time.monotonic()
     with _rate_lock:
         # Techo duro del mapa ANTES de insertar: con IPs/claves rotando,
@@ -106,9 +110,12 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
         while hits and hits[0] <= now - _WINDOW_SECONDS:
             hits.popleft()
         if len(hits) >= limit:
+            retry_after = max(1, int(hits[0] + _WINDOW_SECONDS - now) + 1)
             raise McpTransportError(429, "Limite de peticiones alcanzado; reintenta en un minuto",
-                                headers={"Retry-After": "60"})
+                                headers={"Retry-After": str(retry_after)})
         hits.append(now)
+        retry_after = max(1, int(hits[0] + _WINDOW_SECONDS - now) + 1)
+        return len(hits), retry_after
 
 
 async def _read_body_capped(request: Request) -> bytes:
@@ -137,10 +144,29 @@ async def _read_body_capped(request: Request) -> bytes:
     return b"".join(chunks)
 
 
-async def _check_budget(settings: Settings, key: str, limit: int) -> None:
+def _rate_headers(limit: int, count: int, retry_after: int) -> dict:
+    """Cabeceras del último cubo medido, como en la API pública v1."""
+    return {
+        "X-RateLimit-Limit": str(limit),
+        "X-RateLimit-Remaining": str(max(0, limit - count)),
+        "X-RateLimit-Reset": str(int(time.time()) + retry_after),
+    }
+
+
+async def _check_budget(settings: Settings, key: str, limit: int) -> dict:
+    """Cuenta un hit y devuelve las cabeceras X-RateLimit-* del cubo.
+
+    El endpoint MCP es el costoso (39 herramientas sobre la cuenta): el
+    cliente debe ver cuánto presupuesto le queda sin tener que chocar
+    con el 429, igual que en la v1.
+    """
     if not settings.is_production:
-        _enforce_rate_limit(key, limit)
-        return
+        try:
+            count, retry_after = _enforce_rate_limit(key, limit)
+        except McpTransportError as exc:
+            exc.headers = {**_rate_headers(limit, limit, 60), **exc.headers}
+            raise
+        return _rate_headers(limit, count, retry_after)
     try:
         count, retry_after = await record_mcp_hit(key, redis_url=settings.redis_url, limit=limit)
     except RateLimitBackendUnavailable:
@@ -148,11 +174,13 @@ async def _check_budget(settings: Settings, key: str, limit: int) -> None:
             503, "Servicio de límites temporalmente no disponible",
             headers={"Retry-After": "60"},
         ) from None
+    headers = _rate_headers(limit, count, retry_after)
     if count > limit:
         raise McpTransportError(
             429, "Límite de peticiones alcanzado",
-            headers={"Retry-After": str(retry_after)},
+            headers={**headers, "Retry-After": str(retry_after)},
         )
+    return headers
 
 
 @router.post("/api/mcp", include_in_schema=False)
@@ -160,7 +188,10 @@ async def mcp_endpoint(request: Request) -> Response:
     try:
         return await _mcp_endpoint(request)
     except McpTransportError as exc:
-        return exc.response()
+        # Si el cuerpo ya se parseó, el error lleva el id de la petición
+        # (JSON-RPC lo exige; null solo cuando no se pudo detectar).
+        exc.headers = {**getattr(request.state, "mcp_rate_headers", {}), **exc.headers}
+        return exc.response(getattr(request.state, "mcp_request_id", None))
 
 
 async def _mcp_endpoint(request: Request) -> Response:
@@ -174,7 +205,7 @@ async def _mcp_endpoint(request: Request) -> Response:
     # Presupuesto por IP antes de autenticar: los intentos con clave mala
     # también cuentan (antes solo contaban las claves válidas).
     client_ip = public_client_ip(request, settings)
-    await _check_budget(settings, f"ip:{client_ip}", 300)
+    request.state.mcp_rate_headers = await _check_budget(settings, f"ip:{client_ip}", 300)
 
     authorization = request.headers.get("authorization", "")
     presented = authorization[7:].strip() if authorization.lower().startswith("bearer ") else ""
@@ -196,12 +227,16 @@ async def _mcp_endpoint(request: Request) -> Response:
         return JSONResponse(
             {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "JSON no valido"}},
             status_code=400,
+            headers=getattr(request.state, "mcp_rate_headers", {}),
         )
+    if isinstance(message, dict):
+        request.state.mcp_request_id = message.get("id")
     if isinstance(message, list):
         return JSONResponse(
             {"jsonrpc": "2.0", "id": None,
              "error": {"code": -32600, "message": "Peticiones por lote no admitidas"}},
             status_code=400,
+            headers=getattr(request.state, "mcp_rate_headers", {}),
         )
 
     operator_token = (getattr(settings, "mcp_solo_lectura_token", "") or "").strip()
@@ -218,7 +253,7 @@ async def _mcp_endpoint(request: Request) -> Response:
                     401, "Clave API no válida, revocada o caducada. "
                          "Crea una nueva en Ajustes.") from None
             scopes = set(key.scopes or [])
-            await _check_budget(
+            request.state.mcp_rate_headers = await _check_budget(
                 settings, f"{client_ip}:key:{key.id}",
                 int(key.rate_limit_per_minute or 60))
             registro = service.build_registry(
@@ -232,7 +267,8 @@ async def _mcp_endpoint(request: Request) -> Response:
             # Mantenimiento del operador: solo maestro, sin tenant fijo.
             fingerprint = hashlib.sha256(operator_token.encode()).hexdigest()[:16]
             limit = getattr(settings, "mcp_solo_lectura_rate_limit_per_minute", 60)
-            await _check_budget(settings, f"{client_ip}:{fingerprint}", int(limit))
+            request.state.mcp_rate_headers = await _check_budget(
+                settings, f"{client_ip}:{fingerprint}", int(limit))
             registro = service.build_registry(
                 db, portfolio_tenant_id=None, account_tenant_id=None)
         else:
@@ -240,6 +276,8 @@ async def _mcp_endpoint(request: Request) -> Response:
                 401, "Clave API no válida: crea la tuya en Ajustes y mándala "
                      "como Authorization: Bearer <clave> o X-API-Key: <clave>")
         response = despachar(registro, message, activado=True)
+    headers = {"Cache-Control": "no-store",
+               **getattr(request.state, "mcp_rate_headers", {})}
     if response is None:
-        return Response(status_code=202)
-    return JSONResponse(response)
+        return Response(status_code=202, headers=headers)
+    return JSONResponse(response, headers=headers)

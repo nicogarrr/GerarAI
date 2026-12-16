@@ -357,7 +357,11 @@ def companies_payload(db: Session, query: str, sector: str, limit: int, offset: 
     if sector:
         stmt = stmt.where(Company.sector.ilike(sector))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    rows = db.scalars(stmt.order_by(Company.ticker).limit(limit).offset(offset)).all()
+    # Mismo guarda que watchlist/propicks/comunidad: un offset mayor que
+    # el bigint de Postgres era un 500, no una página vacía.
+    rows = db.scalars(
+        stmt.order_by(Company.ticker).limit(limit).offset(offset)
+    ).all() if offset <= 2**63 - 1 else []
     # Misma señal de paginación que watchlist y screener matches:
     # has_more/next_offset para continuar sin adivinar desde total.
     has_more = offset + len(rows) < total
@@ -774,6 +778,7 @@ _ERROR_EXAMPLES = {
     "401": ("unauthorized", "Clave de API ausente o no válida."),
     "403": ("forbidden_scope", "Esta clave no tiene el scope necesario."),
     "404": ("not_found", "No existe (o no es de tu cuenta)."),
+    "405": ("method_not_allowed", "La API pública v1 es de solo lectura: usa GET."),
     "422": ("validation_error", "Parámetros no válidos."),
     "429": ("rate_limited", "Límite de peticiones por minuto superado."),
     "500": ("internal_error", "Error interno."),
@@ -804,6 +809,12 @@ _RESPONSE_HEADERS = {
 def _error_response(status: str, description: str) -> dict:
     code, message = _ERROR_EXAMPLES[status]
     headers = dict(_RESPONSE_HEADERS)
+    if status == "405":
+        # Lo genera el relay Next sin pasar por el contador: no se
+        # anuncian cabeceras de límite que esa respuesta no lleva.
+        headers = {"X-Request-Id": _RESPONSE_HEADERS["X-Request-Id"],
+                   "Allow": {"description": "Métodos admitidos: GET, HEAD.",
+                             "schema": {"type": "string", "example": "GET, HEAD"}}}
     if status in ("429", "503"):
         headers["Retry-After"] = {
             "description": "Segundos a esperar antes de reintentar.",
@@ -840,6 +851,7 @@ def _op(summary: str, scope: str | None, params: list | None = None, *,
             "401": _error_response("401", "Clave ausente, revocada o caducada"),
             "403": _error_response("403", "La clave no tiene el scope necesario"),
             "404": _error_response("404", "No existe (o no es de tu cuenta)"),
+            "405": _error_response("405", "Método no admitido: la v1 es solo GET"),
             "422": _error_response("422", "Parámetros no válidos"),
             "429": _error_response("429", "Límite por clave/IP superado; mira Retry-After"),
             "500": _error_response("500", "Error interno; conserva X-Request-Id"),
@@ -925,8 +937,8 @@ def openapi_document() -> dict:
             "/api/v1/companies": {"get": _op(
                 "Buscar empresas del universo GerarAI", "research:read",
                 [
-                    {"name": "query", "in": "query", "schema": {"type": "string"}},
-                    {"name": "sector", "in": "query", "schema": {"type": "string"}},
+                    {"name": "query", "in": "query", "schema": {"type": "string", "maxLength": 120}},
+                    {"name": "sector", "in": "query", "schema": {"type": "string", "maxLength": 120}},
                     {"name": "limit", "in": "query",
                      "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
                     {"name": "offset", "in": "query",
@@ -970,7 +982,7 @@ def openapi_document() -> dict:
                         "type": "integer", "minimum": 1, "maximum": WATCHLIST_PAGE_LIMIT,
                         "default": WATCHLIST_PAGE_LIMIT}},
                     {"name": "offset", "in": "query", "schema": {
-                        "type": "integer", "minimum": 0, "default": 0}},
+                        "type": "integer", "minimum": 0, "maximum": 100000, "default": 0}},
                 ], success_schema="PublicWatchlistResponse",
                 operation_id="listWatchlist")},
             "/api/v1/screener/screens": {"get": _op(
@@ -989,7 +1001,7 @@ def openapi_document() -> dict:
             "/api/v1/community/theses": {"get": _op(
                 "Feed de tesis de la comunidad visible para tu cuenta (públicas y tuyas)",
                 "community:read",
-                [{"name": "query", "in": "query", "schema": {"type": "string"}},
+                [{"name": "query", "in": "query", "schema": {"type": "string", "maxLength": 120}},
                  {"name": "limit", "in": "query",
                   "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
                  {"name": "offset", "in": "query",
