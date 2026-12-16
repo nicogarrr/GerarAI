@@ -4,6 +4,8 @@
  * LLM (Markdown/JSON) siempre con su fuente, fecha y ruta de API.
  * Funciones puras: el componente solo pone los botones y el portapapeles.
  */
+import { t as defaultT } from '@/lib/i18n/t';
+import type { TranslateFn } from '@/lib/i18n/translate';
 import { toCsvTable } from '@/lib/export/download-csv';
 
 export type BlockCell = string | number | null | undefined;
@@ -54,18 +56,18 @@ function markdownCell(value: BlockCell): string {
 }
 
 /** Markdown para pegar en un LLM: tabla + fuente + fecha + API. */
-export function blockToMarkdown(block: DataBlock): string {
+export function blockToMarkdown(block: DataBlock, t: TranslateFn = defaultT): string {
     const head = `| ${block.headers.map(markdownCell).join(' | ')} |`;
     const sep = `| ${block.headers.map(() => '---').join(' | ')} |`;
     const body = block.rows.map(
         (row) => `| ${row.map(markdownCell).join(' | ')} |`,
     );
-    const foot = [
-        `Fuente: ${block.source}${block.asOf ? ` · Datos a ${block.asOf}` : ''}`,
-        block.apiPath
-            ? `API: GET https://gerarai.es${block.apiPath} (clave en Ajustes → Conexiones → API pública)`
-            : null,
-    ].filter(Boolean);
+    const provenance = [t('researchShared.blockActions.source', { source: block.source })];
+    if (block.asOf) provenance.push(t('researchShared.blockActions.asOf', { date: block.asOf }));
+    const foot = [provenance.join(' · ')];
+    if (block.apiPath) {
+        foot.push(`API: GET https://gerarai.es${block.apiPath} (${t('researchShared.blockActions.apiKeyHint')})`);
+    }
     return [`## ${block.title}`, '', head, sep, ...body, '', ...foot].join('\n');
 }
 

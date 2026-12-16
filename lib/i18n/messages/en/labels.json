@@ -396,5 +396,11 @@
     "alertOpenOne": "{n} open alert",
     "alertOpenMany": "{n} open alerts",
     "adrRatio": "ADR (ratio {ratio})"
+  },
+  "portfolioScope": {
+    "allPositions": "All your positions",
+    "defaultPortfolio": "Default portfolio",
+    "cashIncluded": "cash included",
+    "cashExcluded": "cash excluded"
   }
 }

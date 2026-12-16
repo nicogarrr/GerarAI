@@ -79,7 +79,7 @@ export default function BlockDataActions({
             </button>
             <button type="button" className={buttonClass}
                 title={t('researchShared.blockActions.llmHint')}
-                onClick={() => copy('llm', blockToMarkdown(block))}>
+                onClick={() => copy('llm', blockToMarkdown(block, t))}>
                 <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                 {label('llm', t('researchShared.blockActions.llm'))}
             </button>

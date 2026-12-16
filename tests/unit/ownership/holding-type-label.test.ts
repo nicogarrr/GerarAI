@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { holdingTypeLabel } from '@/lib/ownership-display';
+import { holdingClassLabel, holdingTypeLabel } from '@/lib/ownership-display';
 import es from '@/lib/i18n/messages/es/ownership.json';
 import en from '@/lib/i18n/messages/en/ownership.json';
 
@@ -52,5 +52,18 @@ describe('las claves nuevas existen en los dos idiomas', () => {
         expect(en.page.col.filing).toBe('Filing');
         expect(Object.keys(es.page.type).sort()).toEqual(Object.keys(en.page.type).sort());
         expect(Object.keys(es.page.type).sort()).toEqual(['call', 'principal', 'put', 'shares']);
+    });
+});
+
+describe('13F: clases del informe en el idioma activo', () => {
+    it.each([
+        ['es', 'Acciones ordinarias', 'Preferentes', 'Clase declarada en el informe'],
+        ['en', 'Common shares', 'Preferred', 'Class as filed'],
+    ] as const)('traduce y agrupa cada clase una vez (%s)', (locale, common, preferred, filed) => {
+        expect(holdingClassLabel('Com  Stk', locale)).toBe(common);
+        expect(holdingClassLabel('FP;P/COM', locale)).toBe(preferred + ' · ' + common);
+        expect(holdingClassLabel('XY;ZZ', locale)).toBe(filed);
+        expect(holdingClassLabel('Class A depositary shares', locale)).toBe('Class A depositary shares');
+        expect(holdingClassLabel('  ', locale)).toBeNull();
     });
 });

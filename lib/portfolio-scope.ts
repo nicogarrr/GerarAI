@@ -14,26 +14,14 @@
  * declare junto al total en vez de publicarlo como si fuera una sola
  * posición por empresa.
  */
+// @ts-expect-error TS5097: strip-types guards require an explicit extension.
+import { createTranslator } from './i18n/translate.ts';
+
 export type PortfolioScopeDeclaration = {
     positions?: unknown;
     cash?: unknown;
     portfolio_id?: unknown;
     canonical_scope_decided?: unknown;
-};
-
-const SCOPE_LABELS: Record<'es' | 'en', Record<string, string>> = {
-    es: {
-        all_tenant: 'Todas tus posiciones',
-        default_portfolio: 'Cartera predeterminada',
-        account_included: 'caja incluida',
-        excluded: 'sin caja',
-    },
-    en: {
-        all_tenant: 'All your positions',
-        default_portfolio: 'Default portfolio',
-        account_included: 'cash included',
-        excluded: 'cash excluded',
-    },
 };
 
 /**
@@ -48,10 +36,14 @@ export function portfolioScopeLabel(
     locale: 'es' | 'en' = 'es',
 ): string | null {
     if (!scope || typeof scope !== 'object') return null;
-    const table = SCOPE_LABELS[locale];
-    const parts = [scope.positions, scope.cash]
-        .map((value) => (typeof value === 'string' ? table[value.trim()] : undefined))
-        .filter((part): part is string => Boolean(part));
+    const t = createTranslator(locale);
+    const positions = typeof scope.positions === 'string' ? scope.positions.trim() : null;
+    const cash = typeof scope.cash === 'string' ? scope.cash.trim() : null;
+    const parts: string[] = [];
+    if (positions === 'all_tenant') parts.push(t('labels.portfolioScope.allPositions'));
+    if (positions === 'default_portfolio') parts.push(t('labels.portfolioScope.defaultPortfolio'));
+    if (cash === 'account_included') parts.push(t('labels.portfolioScope.cashIncluded'));
+    if (cash === 'excluded') parts.push(t('labels.portfolioScope.cashExcluded'));
     return parts.length ? parts.join(' · ') : null;
 }
 

@@ -23,3 +23,10 @@ test('ámbito desconocido: se omite, nunca se pinta el enum crudo', () => {
   assert.equal(portfolioScopeLabel(null), null);
   assert.equal(portfolioScopeLabel(undefined), null);
 });
+
+test('cada campo solo declara su propio ámbito, nunca una clave ajena', () => {
+  assert.equal(portfolioScopeLabel({ positions: 'excluded', cash: 'all_tenant' }), null);
+  assert.equal(portfolioScopeLabel({ positions: 'constructor', cash: 'toString' }), null);
+  assert.equal(portfolioScopeLabel({ positions: 'unknown', cash: ' excluded ' }, 'en'), 'cash excluded');
+  assert.equal(portfolioScopeLabel({ positions: ' default_portfolio ', cash: true }), 'Cartera predeterminada');
+});

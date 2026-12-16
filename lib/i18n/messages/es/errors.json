@@ -103,6 +103,9 @@
     "bodyTooLarge": "Cuerpo demasiado grande.",
     "engineUnavailable": "Motor no disponible.",
     "backendUnavailable": "Backend no disponible",
-    "researchEngineUnavailable": "Motor de research no disponible"
+    "researchEngineUnavailable": "Motor de research no disponible",
+    "publicReadOnly": "La API pública v1 es de solo lectura: usa GET.",
+    "invalidPublicPath": "La ruta de la API no es válida.",
+    "publicEngineUnavailable": "El motor de datos no responde. Reinténtalo en unos segundos."
   }
 }

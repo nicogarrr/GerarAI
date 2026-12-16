@@ -1,6 +1,8 @@
 /** Nombres de presentación; el CIK y el nombre oficial de SEC no se alteran. */
 // Import relativo con atributo: este módulo también se ejecuta en tests con
 // node --experimental-strip-types, que no resuelve el alias `@/`.
+// @ts-expect-error TS5097: strip-types guards require an explicit extension.
+import { createTranslator, type TranslateFn } from './i18n/translate.ts';
 import esOwnership from './i18n/messages/es/ownership.json' with { type: 'json' };
 import enOwnership from './i18n/messages/en/ownership.json' with { type: 'json' };
 
@@ -59,7 +61,7 @@ const VERIFICATION_NOTE_ES: Record<string, string> = esOwnership.verification;
 
 export function holdingsVerificationNote(status: string, locale: 'es' | 'en' = 'es'): string | null {
   const table = locale === 'en' ? VERIFICATION_NOTE_EN : VERIFICATION_NOTE_ES;
-  return table[status] ?? null;
+  return VERIFICATION_KEYS.some((key) => key === status) ? table[status] : null;
 }
 
 // Uso por literal para el guard de i18n (claves consumidas por iteración).
@@ -87,40 +89,33 @@ export function holdingTypeLabel(putCall: string | null | undefined, shareType: 
 
 /** Códigos SEC de clase (title_of_class) legibles; lo desconocido se
  *  separa y traduce («FP;P» -> «Preferentes») en vez de pintarse como código. */
-const CLASS_LABELS: Record<'es' | 'en', Record<string, string>> = {
-  es: {
-    COM: 'Acciones ordinarias', COMMON: 'Acciones ordinarias', 'COM STK': 'Acciones ordinarias',
-    'CL A': 'Clase A', 'CL B': 'Clase B', 'CL C': 'Clase C', CLASSA: 'Clase A', CLASSB: 'Clase B',
-    PFD: 'Preferentes', PRF: 'Preferentes', PREF: 'Preferentes', PREFERRED: 'Preferentes',
-    FP: 'Preferentes', P: 'Preferentes', RP: 'Preferentes rescatables',
-    ADR: 'ADR', ADS: 'ADS', NOTE: 'Nota', NOTES: 'Notas', BOND: 'Bono', BONDS: 'Bonos',
-    UNIT: 'Unidades', UNITS: 'Unidades', WTS: 'Warrants', WARRANT: 'Warrants', WARRANTS: 'Warrants',
-    RIGHT: 'Derechos', RIGHTS: 'Derechos', RTS: 'Derechos', ETF: 'ETF', SHS: 'Acciones', SHARES: 'Acciones',
-  },
-  en: {
-    COM: 'Common shares', COMMON: 'Common shares', 'COM STK': 'Common shares',
-    'CL A': 'Class A', 'CL B': 'Class B', 'CL C': 'Class C', CLASSA: 'Class A', CLASSB: 'Class B',
-    PFD: 'Preferred', PRF: 'Preferred', PREF: 'Preferred', PREFERRED: 'Preferred',
-    FP: 'Preferred', P: 'Preferred', RP: 'Redeemable preferred',
-    ADR: 'ADR', ADS: 'ADS', NOTE: 'Note', NOTES: 'Notes', BOND: 'Bond', BONDS: 'Bonds',
-    UNIT: 'Units', UNITS: 'Units', WTS: 'Warrants', WARRANT: 'Warrants', WARRANTS: 'Warrants',
-    RIGHT: 'Rights', RIGHTS: 'Rights', RTS: 'Rights', ETF: 'ETF', SHS: 'Shares', SHARES: 'Shares',
-  },
-};
+function classTokenLabel(token: string, t: TranslateFn): string {
+  const code = token.toUpperCase().replace(/\s+/g, ' ');
+  switch (code) {
+    case 'COM': case 'COMMON': case 'COM STK': return t('ownership.classNames.common');
+    case 'CL A': case 'CLASSA': return t('ownership.classNames.classA');
+    case 'CL B': case 'CLASSB': return t('ownership.classNames.classB');
+    case 'CL C': case 'CLASSC': return t('ownership.classNames.classC');
+    case 'PFD': case 'PRF': case 'PREF': case 'PREFERRED': case 'FP': case 'P': return t('ownership.classNames.preferred');
+    case 'RP': return t('ownership.classNames.redeemablePreferred');
+    case 'NOTE': return t('ownership.classNames.note');
+    case 'NOTES': return t('ownership.classNames.notes');
+    case 'BOND': return t('ownership.classNames.bond');
+    case 'BONDS': return t('ownership.classNames.bonds');
+    case 'UNIT': case 'UNITS': return t('ownership.classNames.units');
+    case 'WTS': case 'WARRANT': case 'WARRANTS': return t('ownership.classNames.warrants');
+    case 'RIGHT': case 'RIGHTS': case 'RTS': return t('ownership.classNames.rights');
+    case 'SHS': case 'SHARES': return t('ownership.classNames.shares');
+    case 'ADR': case 'ADS': case 'ETF': return code;
+    default: return /^[A-Za-z]{1,4}$/.test(token) ? t('ownership.classNames.asFiled') : token;
+  }
+}
 
 export function holdingClassLabel(raw: string | null | undefined, locale: 'es' | 'en' = 'es'): string | null {
   const text = raw?.trim();
   if (!text) return null;
-  const table = CLASS_LABELS[locale];
-  const whole = table[text.toUpperCase().replace(/\s+/g, ' ')];
-  if (whole) return whole;
-  const generic = locale === 'en' ? 'Class as filed' : 'Clase declarada en el filing';
-  // Código corto desconocido («FP», «P», «XYZ»): genérico, nunca el código
-  // crudo. Un título descriptivo largo sí es texto legible y se conserva.
-  const tokenLabel = (token: string): string =>
-    table[token.toUpperCase()] ?? (/^[A-Za-z]{1,4}$/.test(token) ? generic : token);
-  if (/[;\/]/.test(text)) {
-    return [...new Set(text.split(/[;\/]+/).map((part) => tokenLabel(part.trim())).filter(Boolean))].join(' · ');
-  }
-  return tokenLabel(text);
+  const t = createTranslator(locale);
+  const parts = text.split(/[;\/]+/).map((part) => part.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  return [...new Set(parts.map((part) => classTokenLabel(part, t)))].join(' · ');
 }

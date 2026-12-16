@@ -41,3 +41,9 @@ test('índice y ficha componen la línea con sectorIndustryLine', () => {
     assert.match(ticker, /sectorIndustryLine\(company\.sector, company\.industry[,)]/);
     assert.ok(!/\{company\.sector\} · \{company\.industry\}/.test(ticker), 'la cabecera de la ficha aún concatena en crudo');
 });
+
+test('los marcadores de origen con espacios internos no se presentan como clasificaciones', () => {
+    assert.equal(sectorIndustryLine(' SIN  SECTOR ', 'Sin\u00a0industria'), 'Sector sin dato');
+    assert.equal(sectorIndustryLine('Health Care', 'sin  datos', 'en'), 'Health Care');
+    assert.equal(sectorIndustryLine('Sin Sector Especial', null), 'Sin Sector Especial');
+});

@@ -103,6 +103,9 @@
     "bodyTooLarge": "Request body too large.",
     "engineUnavailable": "Engine unavailable.",
     "backendUnavailable": "Backend unavailable",
-    "researchEngineUnavailable": "Research engine unavailable"
+    "researchEngineUnavailable": "Research engine unavailable",
+    "publicReadOnly": "Public API v1 is read-only. Use GET.",
+    "invalidPublicPath": "The API path is invalid.",
+    "publicEngineUnavailable": "The data engine is not responding. Try again in a few seconds."
   }
 }
