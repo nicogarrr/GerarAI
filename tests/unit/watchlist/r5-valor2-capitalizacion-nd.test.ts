@@ -63,11 +63,17 @@ describe('sin línea de cotización validada: las cifras propias del backend sig
         expect(marketCapGapReason({ ...entry, timedOut: false })).toBeNull();
     });
 
-    it('sin master (empresa desconocida) no se pide nada al backend', async () => {
+    it('sin master (empresa desconocida) no se MUESTRA nada del backend', async () => {
+        // Contrato 16-dic-2026: la lectura de métricas arranca en paralelo
+        // con el master por latencia (comentario de getWatchlistEntryData) y
+        // sin master su resultado se DESCARTA: una lectura de más solo para
+        // símbolos fuera de la base, nunca una cifra de otro emisor.
         getResearchCompanyBasics.mockResolvedValue(null);
         const entry = await getWatchlistEntryData('ZZZZ');
-        expect(researchRequest).not.toHaveBeenCalled();
+        expect(researchRequest).toHaveBeenCalled();
         expect(entry.marketCap).toBeNull();
+        expect(entry.peRatio).toBeNull();
+        expect(entry.price).toBeNull();
     });
 });
 
