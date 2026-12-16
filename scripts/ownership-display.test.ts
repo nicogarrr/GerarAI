@@ -57,7 +57,7 @@ test('clase SEC: FP/P se traducen y un código corto desconocido no se pinta cru
   assert.equal(holdingClassLabel('FP;P'), 'Preferentes');
   assert.equal(holdingClassLabel('FP;P', 'en'), 'Preferred');
   assert.equal(holdingClassLabel('P'), 'Preferentes');
-  assert.equal(holdingClassLabel('XYZ'), 'Clase declarada en el filing');
+  assert.equal(holdingClassLabel('XYZ'), 'Clase declarada en el informe');
   assert.equal(holdingClassLabel('CL A'), 'Clase A');
   assert.equal(holdingClassLabel(''), null);
 });

@@ -31,6 +31,9 @@ describe('Biblioteca en pausa: prediccion alineada con la cadena de chat', () =>
     });
 
     it('el envio en modo conocimiento sigue sin bloquearse por disponibilidad', () => {
-        assert.match(panel, /availabilityBlocksSend = !isKnowledgeMode/);
+        // La disponibilidad solo bloquea fuera del modo conocimiento: el
+        // bloqueo de proveedor lleva !isKnowledgeMode y el total lo hereda.
+        assert.match(panel, /providerBlocked = !isKnowledgeMode && /);
+        assert.match(panel, /availabilityBlocksSend = providerBlocked \|\| retiredSelection/);
     });
 });

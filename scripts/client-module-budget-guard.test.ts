@@ -152,7 +152,11 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // de la noche del 15-16 dic (p. ej. #9614 retiro duplicados de
     // ayuda/panel). El resto de pines no se toca: su conteo sigue bajo su
     // techo pin+15%.
-    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 136 },
+    // Shell 136->135 (2026-12-16, medido con el caminante sobre main
+    // 753d1239): -1 modulo cliente — LocaleBoundaryLink (#9877) concentro el
+    // cruce de idiomas y una isla dejo de colgar del shell. Direccion
+    // favorable; el techo sigue siendo techo.
+    { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 135 },
     { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 206 },
     { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 273 },
     { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 149 }, // redirect a /screener: cuenta solo el shell

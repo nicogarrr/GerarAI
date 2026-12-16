@@ -55,7 +55,14 @@ test('fechas con dueno: corte del embudo, dato de la empresa y estimacion fechad
     const esDiscover = JSON.parse(readFileSync('lib/i18n/messages/es/discover.json', 'utf8'));
     assert.match(esPropicks.content.dataAsOf, /Corte del embudo/);
     assert.match(esPropicks.content.upsideCue, /estimación del embudo del/);
-    assert.match(esDiscover.recommendations.dataAsOf, /Dato de la empresa/);
+    // #9823: Explorar prioriza el corte real y no mezcla fechas — la fecha
+    // visible es SIEMPRE la del embudo (propicks.content.dataAsOf) y, si se
+    // muestra la anterior, va declarada como «Corte anterior». La antigua
+    // clave discover.dataAsOf («Dato de la empresa») desaparece con el rework.
+    assert.match(esDiscover.recommendations.previousAsOf, /Corte anterior/);
+    assert.ok(!('dataAsOf' in esDiscover.recommendations));
+    const discover = readFileSync('components/discover/DiscoverRecommendations.tsx', 'utf8');
+    assert.ok(discover.includes("t(previous ? 'discover.recommendations.previousAsOf' : 'propicks.content.dataAsOf'"));
     assert.doesNotMatch(esDiscover.recommendations.scoreExplain, /Ideas de abajo/);
 });
 
