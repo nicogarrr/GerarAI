@@ -1,10 +1,11 @@
-/**
- * Recarga completa del documento. En la frontera de idioma fijo (/en,
- * /demo ↔ resto) la navegación de cliente no remonta los layouts raíz y
- * público, así que `<html lang>` y la cabecera conservarían el idioma de
- * origen (mismo motivo que LocaleBoundaryLink). Aislada para espiarla en
- * tests: `window.location.assign` no se puede redefinir en jsdom.
- */
+/** Recarga también los layouts que una navegación del App Router reutiliza. */
 export function hardNavigate(href: string): void {
-    window.location.assign(href);
+    const { pathname, search, hash } = window.location;
+    if (href === `${pathname}${search}${hash}`) {
+        // Con un fragmento, navegar a la misma URL puede ser solo un salto
+        // dentro del documento. El cambio de cookie exige una nueva petición.
+        window.location.reload();
+    } else {
+        window.location.replace(href);
+    }
 }

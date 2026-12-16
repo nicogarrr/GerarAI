@@ -113,7 +113,7 @@ describe('fichas públicas de empresa (/empresa/[ticker])', () => {
     it('la demo se enlaza en el idioma de quien lee', () => {
         expect(publicDemoPath('es')).toBe('/ejemplo');
         expect(publicDemoPath('es-ES')).toBe('/ejemplo');
-        expect(publicDemoPath('en')).toBe('/demo');
+        expect(publicDemoPath('en')).toBe('/demo?lang=en');
     });
 
     it('el aviso legal va en la ficha y no se repite en el pie', () => {

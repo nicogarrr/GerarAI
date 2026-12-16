@@ -7,6 +7,7 @@ import { MW_START_HEADER } from '@/lib/home/ssr-timing';
 import { legacyResearchRedirect } from '@/lib/research/research-views';
 import { legacyRedirect } from '@/lib/routing/legacy-redirects';
 import { publicCompanyCanonicalRedirect } from '@/lib/public/public-companies';
+import { isLocale, LOCALE_COOKIE } from '@/lib/i18n/locale';
 import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 
 /**
@@ -84,6 +85,22 @@ export function middleware(request: NextRequest) {
         const redirect = NextResponse.redirect(new URL(legacyTarget, request.url), 308);
         redirect.headers.set('Content-Security-Policy', csp);
         return stampBuild(redirect);
+    }
+
+    // /demo es el ejemplo inglés canónico sin preferencia previa. Si el
+    // lector eligió ES, servimos /ejemplo sin cambiar la cookie. Los enlaces
+    // ingleses solicitan ?lang=en explícitamente, incluso con cookie ES.
+    if (request.nextUrl.pathname === '/demo' && (request.method === 'GET' || request.method === 'HEAD')) {
+        const queryLocale = request.nextUrl.searchParams.get('lang');
+        const locale = isLocale(queryLocale) ? queryLocale : request.cookies.get(LOCALE_COOKIE)?.value;
+        if (locale === 'es') {
+            const target = request.nextUrl.clone();
+            target.pathname = '/ejemplo';
+            const redirect = NextResponse.redirect(target, 307);
+            redirect.headers.set('Cache-Control', 'private, no-store');
+            redirect.headers.set('Content-Security-Policy', csp);
+            return stampBuild(redirect);
+        }
     }
 
     // Ficha pública con ticker no canónico (/empresa/msft): 308 a

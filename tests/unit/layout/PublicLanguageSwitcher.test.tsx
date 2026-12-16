@@ -10,20 +10,12 @@ import { hardNavigate } from '@/lib/ui/hard-navigate';
  * fijo inglés cruza a la contraparte española con recarga completa.
  */
 
-const nav = vi.hoisted(() => ({ refresh: vi.fn(), replace: vi.fn(), pathname: '/precios' }));
-vi.mock('next/navigation', () => ({
-    useRouter: () => ({ refresh: nav.refresh, replace: nav.replace }),
-    usePathname: () => nav.pathname,
-}));
 vi.mock('@/lib/ui/hard-navigate', () => ({ hardNavigate: vi.fn() }));
 
 const assign = vi.mocked(hardNavigate);
 
 beforeEach(() => {
-    nav.refresh.mockReset();
-    nav.replace.mockReset();
     assign.mockReset();
-    nav.pathname = '/precios';
     window.history.replaceState(null, '', '/precios');
     document.cookie = 'gerarai_locale=;path=/;max-age=0';
 });
@@ -39,23 +31,21 @@ describe('PublicLanguageSwitcher', () => {
         );
         fireEvent.click(getByRole('button', { name: 'English Cambiar el idioma a inglés' }));
         expect(cookieLocale()).toBe('en');
-        expect(nav.replace).toHaveBeenCalledWith('/precios');
-        expect(assign).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledWith('/precios');
     });
 
     it('en /demo (idioma fijo inglés) «Español» escribe la cookie ES y cruza a /ejemplo con recarga', () => {
-        nav.pathname = '/demo';
+        window.history.replaceState(null, '', '/demo?lang=en&vista=faq#datos');
         const { getByRole } = render(
             <PublicLanguageSwitcher locale="en" label="Español" ariaLabel="Ver la versión en español" />,
         );
         fireEvent.click(getByRole('button', { name: 'Español Ver la versión en español' }));
         expect(cookieLocale()).toBe('es');
-        expect(assign).toHaveBeenCalledWith('/ejemplo');
-        expect(nav.refresh).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledWith('/ejemplo?vista=faq#datos');
     });
 
     it('en /en cruza a la portada española', () => {
-        nav.pathname = '/en';
+        window.history.replaceState(null, '', '/en');
         const { getByRole } = render(
             <PublicLanguageSwitcher locale="en" label="Español" ariaLabel="Ver la versión en español" />,
         );
@@ -63,15 +53,13 @@ describe('PublicLanguageSwitcher', () => {
         expect(assign).toHaveBeenCalledWith('/');
     });
 
-    it('en una página EN por cookie (no fija) «Español» solo refresca', () => {
-        nav.pathname = '/precios';
-        const { getByRole } = render(
+    it('en una página EN por cookie (no fija) «Español» recarga el documento sin cambiar de ruta', () => {
+            const { getByRole } = render(
             <PublicLanguageSwitcher locale="en" label="Español" ariaLabel="Ver la versión en español" />,
         );
         fireEvent.click(getByRole('button', { name: 'Español Ver la versión en español' }));
         expect(cookieLocale()).toBe('es');
-        expect(nav.replace).toHaveBeenCalledWith('/precios');
-        expect(assign).not.toHaveBeenCalled();
+        expect(assign).toHaveBeenCalledWith('/precios');
     });
 
     it('al cambiar limpia el ?lang= de la URL (si no, el parámetro ganaría a la cookie nueva)', () => {
@@ -81,7 +69,7 @@ describe('PublicLanguageSwitcher', () => {
         );
         fireEvent.click(getByRole('button', { name: 'Español Ver la versión en español' }));
         expect(cookieLocale()).toBe('es');
-        expect(nav.replace).toHaveBeenCalledWith('/precios');
+        expect(assign).toHaveBeenCalledWith('/precios');
     });
 
     it('al cambiar conserva los filtros y el fragmento; solo se borra ?lang=', () => {
@@ -90,7 +78,7 @@ describe('PublicLanguageSwitcher', () => {
             <PublicLanguageSwitcher locale="en" label="Español" ariaLabel="Ver la versión en español" />,
         );
         fireEvent.click(getByRole('button', { name: 'Español Ver la versión en español' }));
-        expect(nav.replace).toHaveBeenCalledWith('/metodologia?vista=faq#seccion-3');
+        expect(assign).toHaveBeenCalledWith('/metodologia?vista=faq#seccion-3');
     });
 
     it('conserva el objetivo táctil mínimo de 44px en la variante por defecto', () => {

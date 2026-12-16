@@ -1,7 +1,5 @@
 'use client';
 
-import { usePathname, useRouter } from 'next/navigation';
-
 import { LOCALE_COOKIE, type Locale } from '@/lib/i18n/locale';
 import { hardNavigate } from '@/lib/ui/hard-navigate';
 
@@ -38,23 +36,17 @@ export default function PublicLanguageSwitcher({
     // Name: un aria-label que REEMPLAZA el texto visible deja fuera el
     // comando de voz que lee la etiqueta). El endónimo lleva su `lang` para
     // que la voz lo pronuncie en su idioma.
-    const router = useRouter();
-    const pathname = usePathname() ?? '';
     const target: Locale = locale === 'es' ? 'en' : 'es';
 
     function switchLanguage() {
         document.cookie = `${LOCALE_COOKIE}=${target}; path=/; max-age=31536000; samesite=lax`;
-        const counterpart = target === 'es' ? SPANISH_COUNTERPART[pathname] : undefined;
-        if (counterpart) {
-            hardNavigate(counterpart);
-            return;
-        }
-        // `?lang=` manda sobre la cookie en la petición: sin limpiarlo, el
-        // cambio explícito del selector no se vería en esta página. El resto
-        // de la query (filtros) y el fragmento se conservan.
         const url = new URL(window.location.href);
-        url.searchParams.delete('lang');
-        router.replace(`${url.pathname}${url.search}${url.hash}`);
+        if (target === 'es') url.pathname = SPANISH_COUNTERPART[url.pathname] ?? url.pathname;
+        // El parámetro manda sobre la cookie. Los demás filtros y el ancla
+        // siguen en la URL. Una petición de documento repinta también los
+        // layouts raíz/público (html lang, cabecera, selector y pie).
+        if (url.searchParams.has('lang')) url.searchParams.delete('lang');
+        hardNavigate(`${url.pathname}${url.search}${url.hash}`);
     }
 
     return (
