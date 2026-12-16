@@ -138,7 +138,7 @@ const TableHead = React.forwardRef<
     role={scope === 'row' || scope === 'rowgroup' ? 'rowheader' : 'columnheader'}
     scope={scope}
     className={cn(
-      "h-12 px-4 text-left align-middle text-sm font-semibold text-gray-400 [&:has([role=checkbox])]:pr-0",
+      "h-12 px-3 text-left align-middle text-sm font-semibold text-gray-400 sm:px-4 [&:has([role=checkbox])]:pr-0",
       // La densidad se hereda del contenedor por CSS (ver docblock del modulo).
       "group-data-[dense]/table:h-auto group-data-[dense]/table:px-3 group-data-[dense]/table:py-2",
       className
@@ -156,7 +156,7 @@ const TableCell = React.forwardRef<
     ref={ref}
     role="cell"
     className={cn(
-      "p-4 align-middle [&:has([role=checkbox])]:pr-0",
+      "px-3 py-3 align-middle sm:p-4 [&:has([role=checkbox])]:pr-0",
       "group-data-[dense]/table:p-2",
       className
     )}
