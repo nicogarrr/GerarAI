@@ -1,3 +1,4 @@
+import { FALLBACK as FALLBACK_BASE } from '@/lib/charts/chart-colors';
 import { describe, expect, it } from 'vitest';
 import {
     FALLBACK_NODE_COLOR, INNER_RADIUS, MAX_NODE_RADIUS, MIN_NODE_RADIUS, RING_GAP, SCENE_MARGIN, boundsFor, buildAdjacency, buildScene,
@@ -19,7 +20,7 @@ const graph = (nodes: GraphNodePayload[], edges: GraphEdgePayload[], over: Parti
 
 describe('helpers básicos', () => {
     it('color por tipo con respaldo', () => {
-        expect(nodeColor('company')).toBe('#14b8a6');
+        expect(nodeColor('company')).toBe('graphNodeCompany');
         expect(nodeColor('tipo_nuevo')).toBe(FALLBACK_NODE_COLOR);
     });
     it('radio crece con el grado y se acota; grados inválidos dan el mínimo', () => {
@@ -270,6 +271,13 @@ describe('exportación', () => {
         const focused = serializeSvg(scene, { keep: new Set([1, 3]) });
         expect(focused).not.toContain('<line');
         expect((focused.match(/<circle/g) ?? []).length).toBe(2);
+    });
+    it('el SVG exportado incrusta un fondo opaco (base o paleta resuelta)', () => {
+        const svg = serializeSvg(scene);
+        expect(svg).toContain(`fill="${FALLBACK_BASE.exportBg}"`);
+        const themed = serializeSvg(scene, { colors: { edge: '#111', label: '#222', focus: '#333', background: '#fff', node: () => '#444' } });
+        expect(themed).toContain('<rect ');
+        expect(themed).toContain('fill="#fff"');
     });
     it('SVG de grafo vacío es válido (1x1)', () => {
         const svg = serializeSvg(buildScene(graph([], [])));

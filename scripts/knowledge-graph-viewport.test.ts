@@ -40,6 +40,8 @@ import {
     // @ts-expect-error TS5097: la extension .ts explicita la exige node --experimental-strip-types en runtime.
 } from '../lib/knowledge-graph/viewport.ts';
 
+// @ts-expect-error TS5097: node --experimental-strip-types exige la extension .ts explicita.
+import { FALLBACK as TOKEN_BASE } from '../lib/charts/chart-tokens.ts';
 import {
     boundsFor,
     buildScene,
@@ -705,7 +707,8 @@ describe('volcado', () => {
         assert.match(svg, /aria-label="Grafo de prueba"/);
         assert.match(svg, /<circle/);
         assert.match(svg, /<title>/);
-        assert.match(svg, new RegExp(`stroke="${EDGE_COLOR}"`));
+        // El SVG emite el color EFECTIVO de la base del token, no la clave de rol.
+        assert.match(svg, new RegExp(`stroke="${TOKEN_BASE[EDGE_COLOR]}"`));
     });
 
     it('el SVG escapa el texto de las etiquetas', () => {

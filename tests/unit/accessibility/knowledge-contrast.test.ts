@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { FALLBACK as CHART_TOKEN_BASE } from '@/lib/charts/chart-colors';
 import { NODE_TYPE_COLORS } from '@/lib/knowledge-graph/graph-model';
 
 import { contrastRatio } from './contrast-helpers';
@@ -55,13 +56,16 @@ describe('base de conocimiento: contraste AA', () => {
     });
 
     it('todos los colores de tipo del grafo (incl. el morado) superan 4,5:1 como texto', () => {
+        // Los tipos son claves de token (chart-colors): se mide la base
+        // documentada del token, que es lo que cae si el CSS no resuelve.
         const css = themeTokens();
-        for (const [type, hex] of Object.entries(NODE_TYPE_COLORS)) {
+        for (const [type, key] of Object.entries(NODE_TYPE_COLORS)) {
+            const hex = CHART_TOKEN_BASE[key];
             for (const bg of ['surface-1', 'surface-2']) {
                 expect(contrastRatio(hex, css[bg]), `${type} ${hex} sobre ${bg}`).toBeGreaterThanOrEqual(4.5);
             }
         }
-        expect(NODE_TYPE_COLORS.principle).toBe('#c4b5fd');
+        expect(CHART_TOKEN_BASE[NODE_TYPE_COLORS.principle]).toBe('#c4b5fd');
     });
 
     it('las insignias moradas usan tinta 200 sin opacidad y superan 4,5:1', () => {

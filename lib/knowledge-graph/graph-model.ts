@@ -1,3 +1,5 @@
+// @ts-expect-error TS5097: node --experimental-strip-types (guard CLI) exige la extension .ts explicita y no resuelve el alias @/.
+import { FALLBACK as TOKEN_BASE, type ChartColorKey } from '../charts/chart-tokens.ts';
 import type { TranslationKey } from '../i18n/t';
 import esGraph from '../i18n/messages/es/knowledgeGraph.json' with { type: 'json' };
 /**
@@ -57,23 +59,26 @@ export type GraphPayload = {
  * cambio (no es una paleta nueva): son colores semanticos que ya aparecian en
  * la leyenda y en las cifras por tipo.
  */
-export const NODE_TYPE_COLORS: Record<string, string> = {
-  company: '#14b8a6',
-  principle: '#c4b5fd', // violet-300: el 500 (#8b5cf6) daba 4,49:1 sobre surface-1 y 4,18:1 sobre surface-2 como texto (cifra por tipo); el 300 da >9:1
-  author: '#a78bfa',
-  decision: '#3b82f6',
-  decision_lesson: '#22c55e',
-  kpi: '#e879f9',
-  risk: '#ef4444',
-  concept: '#ec4899',
-  case_study: '#06b6d4',
-  sector: '#94a3b8', // slate-400: amarillo fuera (G6)
-  industry: '#84cc16',
+export const NODE_TYPE_COLORS: Record<string, ChartColorKey> = {
+  company: 'graphNodeCompany',
+  principle: 'graphNodePrinciple',
+  author: 'graphNodeAuthor',
+  decision: 'graphNodeDecision',
+  decision_lesson: 'graphNodeDecisionLesson',
+  kpi: 'graphNodeKpi',
+  risk: 'graphNodeRisk',
+  concept: 'graphNodeConcept',
+  case_study: 'graphNodeCaseStudy',
+  sector: 'graphNodeSector',
+  industry: 'graphNodeIndustry',
 };
 
-/** Los tokens del tema para lo que no es tipo de nodo. */
-export const FALLBACK_NODE_COLOR = '#9ca3af';
-export const EDGE_COLOR = '#374151';
+/** Claves de rol (UI-14 fase 3): se resuelven en chart-colors en pantalla y
+ * en el export; graphNodePrinciple conserva violet-300 (>9:1 sobre surface). */
+export const FALLBACK_NODE_COLOR: ChartColorKey = 'graphFallback';
+export const EDGE_COLOR: ChartColorKey = 'graphEdge';
+export const GRAPH_LABEL_COLOR: ChartColorKey = 'graphLabel';
+export const GRAPH_FOCUS_COLOR: ChartColorKey = 'graphFocus';
 
 /**
  * Tope de nodos dibujados. La pagina ya recortaba a 80; ahora el recorte se
@@ -138,7 +143,7 @@ function toNumber(value: string | number | null | undefined): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function nodeColor(type: string): string {
+export function nodeColor(type: string): ChartColorKey {
   return Object.hasOwn(NODE_TYPE_COLORS, type) ? NODE_TYPE_COLORS[type] : FALLBACK_NODE_COLOR;
 }
 
@@ -467,7 +472,8 @@ function escapeXml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-export type ExportOptions = { keep?: Set<number> | null; selectedId?: number | null; title?: string };
+export type ExportPalette = { edge: string; label: string; focus: string; background?: string; node: (key: ChartColorKey) => string };
+export type ExportOptions = { keep?: Set<number> | null; selectedId?: number | null; title?: string; colors?: ExportPalette };
 
 /** Subgrafo exportable: los nodos del conjunto de foco (o todos) y las aristas con ambos extremos dentro. */
 export function subgraphFor(scene: Scene, keep: Set<number> | null) {
@@ -484,6 +490,12 @@ export function subgraphFor(scene: Scene, keep: Set<number> | null) {
  * con lector de pantalla.
  */
 export function serializeSvg(scene: Scene, options: ExportOptions = {}): string {
+  // El export es standalone: si el caller no pasa la paleta resuelta, se
+  // incrusta la base del token (misma tabla FALLBACK de chart-colors).
+  const ink = (key: ChartColorKey): string => options.colors?.node(key) ?? TOKEN_BASE[key];
+  const edgeColor = options.colors?.edge ?? TOKEN_BASE.graphEdge;
+  const labelColor = options.colors?.label ?? TOKEN_BASE.graphLabel;
+  const focusColor = options.colors?.focus ?? TOKEN_BASE.graphFocus;
   const { nodes, edges } = subgraphFor(scene, options.keep ?? null);
   const bounds = boundsOf(
     nodes.flatMap((node) => [
@@ -520,7 +532,10 @@ export function serializeSvg(scene: Scene, options: ExportOptions = {}): string 
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${width} ${height}" width="${Math.round(width)}" height="${Math.round(height)}" role="img" aria-label="${title}">`,
   );
   parts.push(`<title>${title}</title>`);
-  parts.push(`<g stroke="${EDGE_COLOR}" fill="none">`);
+  // Fondo opaco: sin el, las etiquetas CanvasText/base clara se perdian al
+  // abrir el fichero sobre un fondo claro fuera de la app.
+  parts.push(`<rect x="${round(minX)}" y="${round(minY)}" width="${round(width)}" height="${round(height)}" fill="${options.colors?.background ?? TOKEN_BASE.exportBg}" />`);
+  parts.push(`<g stroke="${edgeColor}" fill="none">`);
   for (const edge of edges) {
     const from = nodes.find((node) => node.id === edge.from);
     const to = nodes.find((node) => node.id === edge.to);
@@ -529,11 +544,11 @@ export function serializeSvg(scene: Scene, options: ExportOptions = {}): string 
   }
   parts.push(`</g>`);
   for (const node of nodes) {
-    parts.push(`<g><circle cx="${round(node.x)}" cy="${round(node.y)}" r="${round(node.radius)}" fill="${node.color}"><title>${escapeXml(node.label)}</title></circle><text x="${round(anchorOf(node) === 'end' ? node.x - node.radius - 4 : node.x + (anchorOf(node) === 'middle' ? 0 : node.radius + 4))}" y="${round(anchorOf(node) === 'middle' ? node.y + node.radius + 15 : node.y + 4)}" font-size="12" font-family="sans-serif" fill="#d4d4d8" text-anchor="${anchorOf(node)}">${escapeXml(node.label)}</text></g>`);
+    parts.push(`<g><circle cx="${round(node.x)}" cy="${round(node.y)}" r="${round(node.radius)}" fill="${ink(node.color)}"><title>${escapeXml(node.label)}</title></circle><text x="${round(anchorOf(node) === 'end' ? node.x - node.radius - 4 : node.x + (anchorOf(node) === 'middle' ? 0 : node.radius + 4))}" y="${round(anchorOf(node) === 'middle' ? node.y + node.radius + 15 : node.y + 4)}" font-size="12" font-family="sans-serif" fill="${labelColor}" text-anchor="${anchorOf(node)}">${escapeXml(node.label)}</text></g>`);
   }
   if (options.selectedId !== null && options.selectedId !== undefined && nodes.some((node) => node.id === options.selectedId)) {
     const selected = nodes.find((node) => node.id === options.selectedId)!;
-    parts.push(`<circle cx="${round(selected.x)}" cy="${round(selected.y)}" r="${round(selected.radius + 5)}" fill="none" stroke="#5eead4" stroke-width="2" />`);
+    parts.push(`<circle cx="${round(selected.x)}" cy="${round(selected.y)}" r="${round(selected.radius + 5)}" fill="none" stroke="${focusColor}" stroke-width="2" />`);
   }
   parts.push(`</svg>`);
   return parts.join('\n');
@@ -549,10 +564,10 @@ function round(value: number): number {
  * antes el volcado serializaba la escena recortada a MAX_SCENE_NODES: los
  * nodos y aristas ocultos NUNCA llegaban al fichero que los prometia.
  */
-export function exportFullGraph(graph: GraphPayload, kind: 'svg' | 'json', options: Pick<ExportOptions, 'selectedId' | 'title'> = {}): string {
+export function exportFullGraph(graph: GraphPayload, kind: 'svg' | 'json', options: Pick<ExportOptions, 'selectedId' | 'title' | 'colors'> = {}): string {
   const scene = buildScene(graph, { maxNodes: Number.MAX_SAFE_INTEGER });
   return kind === 'svg'
-    ? serializeSvg(scene, { keep: null, selectedId: options.selectedId ?? null, title: options.title })
+    ? serializeSvg(scene, { keep: null, selectedId: options.selectedId ?? null, title: options.title, ...(options.colors ? { colors: options.colors } : {}) })
     : serializeJson(scene, { keep: null });
 }
 

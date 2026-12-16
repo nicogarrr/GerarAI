@@ -1,15 +1,11 @@
-// Paleta de las barras de distribución por posición.
-export const COLORS = [
-    '#14b8a6', // teal-500
-    '#8b5cf6', // violet-500
-    '#0ea5e9', // sky-500
-    '#ef4444', // red-500
-    '#3b82f6', // blue-500
-    '#ec4899', // pink-500
-    '#22c55e', // green-500
-    '#f97316', // orange-500
-    '#06b6d4', // cyan-500
-    '#a855f7', // purple-500
-    '#f43f5e', // rose-500
-    '#6366f1', // indigo-500
+import type { ChartColorKey } from '@/lib/charts/chart-colors';
+
+/**
+ * Paleta categorica de las barras de distribucion por posicion (UI-14 fase 3):
+ * claves de rol resueltas en chart-colors (misma fuente para barras y leyenda;
+ * el orden se conserva). Antes: 12 hex sueltos.
+ */
+export const COLOR_KEYS: ChartColorKey[] = [
+    'category01', 'category02', 'category03', 'category04', 'category05', 'category06',
+    'category07', 'category08', 'category09', 'category10', 'category11', 'category12',
 ];

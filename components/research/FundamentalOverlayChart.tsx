@@ -6,6 +6,8 @@
  * por año natural anterior, no un cierre fiscal inferido.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { useChartColors } from '@/lib/charts/chart-colors';
 import { Download } from 'lucide-react';
 import { getCompanyChartHistory } from '@/lib/actions/company-chart.actions';
 import { MAX_CHART_RANGE } from '@/lib/market/chart-ranges';
@@ -18,9 +20,8 @@ import {
     type OverlayMetricInput, type OverlaySeries, type OverlaySeriesId,
 } from '@/lib/research/fundamental-overlay';
 
-const COLORS: Record<OverlaySeriesId, string> = {
-    price: '#e5e7eb', revenue: '#2dd4bf', fcf: '#38bdf8', margin: '#c4b5fd',
-};
+// Los roles se resuelven en chart-colors (UI-14 fase 3): el PNG exportado
+// lleva el MISMO valor resuelto (tambien en forced-colors).
 
 const W = 720;
 const H = 260;
@@ -33,6 +34,13 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
 }) {
     const t = useT();
     const { formatMarketDate } = useFormat();
+    const chartColors = useChartColors();
+    const COLORS: Record<OverlaySeriesId, string> = { price: chartColors.fundPrice, revenue: chartColors.fundRevenue, fcf: chartColors.fundFcf, margin: chartColors.fundMargin };
+    // Trazo por serie, no solo tinta: en forced-colors las cuatro tintas se
+    // reducen a un ciclo de CanvasText/GrayText y Precio/Margen quedaban
+    // identicos en pantalla y en la descarga PNG.
+    const DASH: Record<OverlaySeriesId, string | undefined> = { price: undefined, revenue: '8 4', fcf: '2 4', margin: '10 4 2 4' };
+    const dashFor = (id: OverlaySeriesId): number[] => (DASH[id] ? DASH[id]!.split(' ').map(Number) : []);
     const [observations, setObservations] = useState<{ ticker: string; closes: ReturnType<typeof priorCalendarYearPrices> } | null>(null);
     const [hidden, setHidden] = useState<ReadonlySet<OverlaySeriesId>>(() => new Set());
     const svgRef = useRef<SVGSVGElement>(null);
@@ -84,13 +92,13 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         canvas.height = 810;
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
-        ctx.fillStyle = '#0b0f14';
+        ctx.fillStyle = chartColors.exportBg;
         ctx.fillRect(0, 0, canvas.width, canvas.height);
-        ctx.fillStyle = '#e5e7eb';
+        ctx.fillStyle = chartColors.fundPrice;
         ctx.font = '600 34px system-ui, sans-serif';
         ctx.fillText(`${ticker ?? ''} · ${t('research.terminalSection.overlay.title')}`, 48, 64);
         ctx.font = '24px system-ui, sans-serif';
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = chartColors.axis;
         ctx.fillText(t('research.terminalSection.overlay.baseNote'), 48, 102);
         const exportPriceDate = visible.some((row) => row.id === 'price') ? lastPriceDate : undefined;
         if (exportPriceDate) {
@@ -102,9 +110,9 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         const plot = { left: 90, right: 1392, top: reasonY + 30, bottom: 645 };
         const px = (year: number) => plot.left + ((year - minYear) / Math.max(1, maxYear - minYear)) * (plot.right - plot.left);
         const py = (value: number) => plot.top + (1 - (value - minValue) / (maxValue - minValue)) * (plot.bottom - plot.top);
-        ctx.strokeStyle = '#374151';
+        ctx.strokeStyle = chartColors.grid;
         ctx.lineWidth = 1;
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = chartColors.axis;
         ctx.textAlign = 'left';
         ctx.fillText(String(minYear), px(minYear), plot.bottom + 28);
         ctx.textAlign = 'right';
@@ -117,6 +125,7 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
         for (const row of visible) {
             ctx.strokeStyle = COLORS[row.id];
             ctx.lineWidth = 3;
+            ctx.setLineDash(dashFor(row.id));
             ctx.beginPath();
             row.points.forEach((point, index) => {
                 if (index === 0) ctx.moveTo(px(point.year), py(point.indexed));
@@ -124,12 +133,25 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
             });
             ctx.stroke();
         }
+        ctx.setLineDash([]);
         ctx.font = '26px system-ui, sans-serif';
         visible.forEach((row, index) => {
-            ctx.fillStyle = COLORS[row.id];
             const growth = growthFor(row);
-            // Leyenda en dos columnas para que no se salga del lienzo.
-            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, 48 + (index % 2) * 680, 728 + Math.floor(index / 2) * 36);
+            // Leyenda en dos columnas para que no se salga del lienzo. La
+            // muestra es un trazo con el mismo dash que la serie, no solo un
+            // punto de color (forced-colors iguala las tintas).
+            const lx = 48 + (index % 2) * 680;
+            const ly = 728 + Math.floor(index / 2) * 36;
+            ctx.strokeStyle = COLORS[row.id];
+            ctx.lineWidth = 3;
+            ctx.setLineDash(dashFor(row.id));
+            ctx.beginPath();
+            ctx.moveTo(lx, ly - 8);
+            ctx.lineTo(lx + 40, ly - 8);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = COLORS[row.id];
+            ctx.fillText(`${labelFor(row)}${growth ? ` · ${growth}` : ''}`, lx + 52, ly);
         });
         canvas.toBlob((blob) => {
             if (blob) downloadBlob(`${(ticker ?? 'empresa').toLowerCase()}-fundamentales.png`, blob);
@@ -167,23 +189,24 @@ export default function FundamentalOverlayChart({ ticker, metrics, locale }: {
                             })}
                             className={`inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm ${off ? 'border-gray-800 text-gray-500 line-through' : 'border-gray-700 text-gray-200'}`}
                         >
-                            <span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: COLORS[row.id] }} />
+                            <svg aria-hidden="true" width="18" height="4" className="shrink-0"><line x1="0" y1="2" x2="18" y2="2" stroke={COLORS[row.id]} strokeWidth="2.5" strokeDasharray={DASH[row.id]} /></svg>
                             {labelFor(row)}{growth ? <span className="text-gray-400">· {growth}</span> : null}
                         </button>
                     );
                 })}
             </div>
             <svg ref={svgRef} viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={t('research.terminalSection.overlay.chartAria', { ticker: ticker ?? '' })}>
-                <line x1={PAD.left} x2={W - PAD.right} y1={y(100)} y2={y(100)} stroke="#374151" strokeDasharray="4 4" />
-                <text x={4} y={y(100) + 4} fill="#9ca3af" fontSize="16">100</text>
-                <text x={PAD.left} y={H - 6} fill="#9ca3af" fontSize="16">{minYear}</text>
-                <text x={W - PAD.right} y={H - 6} fill="#9ca3af" fontSize="16" textAnchor="end">{maxYear}</text>
+                <line x1={PAD.left} x2={W - PAD.right} y1={y(100)} y2={y(100)} stroke={chartColors.grid} strokeDasharray="4 4" />
+                <text x={4} y={y(100) + 4} fill={chartColors.axis} fontSize="16">100</text>
+                <text x={PAD.left} y={H - 6} fill={chartColors.axis} fontSize="16">{minYear}</text>
+                <text x={W - PAD.right} y={H - 6} fill={chartColors.axis} fontSize="16" textAnchor="end">{maxYear}</text>
                 {visible.map((row) => (
                     <polyline
                         key={row.id}
                         fill="none"
                         stroke={COLORS[row.id]}
                         strokeWidth="2"
+                        strokeDasharray={DASH[row.id]}
                         points={row.points.map((point) => `${x(point.year)},${y(point.indexed)}`).join(' ')}
                     />
                 ))}
