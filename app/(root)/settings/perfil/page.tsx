@@ -76,7 +76,10 @@ export default async function SettingsProfilePage() {
       <Panel id="perfil-inversor" className="scroll-mt-24" title={t('research.investorProfile.title')} description={t('research.investorProfile.description')}>
         <InvestorProfileSettings />
       </Panel>
-      <Panel title={t('settings.privacyDefaults.title')} description={t('settings.privacyDefaults.description')}>
+      {/* Sin ningún control dentro: tres viñetas estáticas ocupaban
+          media pantalla móvil entre ajustes que sí se tocan. Plegable
+          cerrado; la descripción sigue en la (i) del título. */}
+      <Panel collapsible title={t('settings.privacyDefaults.title')} description={t('settings.privacyDefaults.description')}>
         <ul className="grid gap-2 text-sm leading-6 text-gray-300">
           <li>{t('settings.privacyDefaults.profile')}</li>
           <li>{t('settings.privacyDefaults.portfolio')}</li>
