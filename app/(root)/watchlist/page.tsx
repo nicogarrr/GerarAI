@@ -434,6 +434,10 @@ export default async function WatchlistPage({
         metricSort ? withinBudget(allBasics, 4000).then(result => result.value) : withinBudget(allBasics, BASICS_PAINT_BUDGET_MS).then(result => result.value),
     ]));
     const basicsList = initialBasics ?? [];
+    // Con orden por métrica del monitor y el monitor vencido no hay valores
+    // con los que ordenar: la lista va en su orden habitual, se declara junto
+    // a la tabla y ninguna cabecera/indicador afirma un orden ficticio (IAW-03).
+    const monitorSortUnavailable = monitorSort && monitorData.unavailable;
 
     // Construye la fila con la entrada ya resuelta. Precio y divisa del
     // LISTADO REAL (master), nunca del ticker desnudo: Finnhub free lo
@@ -556,9 +560,9 @@ export default async function WatchlistPage({
         return qs ? `/watchlist?${qs}` : '/watchlist';
     };
     const ariaSortFor = (key: SortKey): 'ascending' | 'descending' | undefined =>
-        sort === key ? (dir === 'asc' ? 'ascending' : 'descending') : undefined;
+        sort === key && !monitorSortUnavailable ? (dir === 'asc' ? 'ascending' : 'descending') : undefined;
     const sortIndicator = (key: SortKey) =>
-        sort === key ? <span aria-hidden="true" className="text-teal-400">{dir === 'asc' ? '▲' : '▼'}</span> : null;
+        sort === key && !monitorSortUnavailable ? <span aria-hidden="true" className="text-teal-400">{dir === 'asc' ? '▲' : '▼'}</span> : null;
     // Solo cuentan tickers con valor justo ÚNICO (tesis publicada de K o motor,
     // misma cifra que inicio y screener) y puesto frente al resto de empresas
     // valoradas: «infravalorada/sobrevalorada» (valor > precio) no anticipaba
@@ -997,7 +1001,7 @@ export default async function WatchlistPage({
                         <WatchlistColumnsPicker />
                         <details className="relative xl:hidden">
                             <summary className="flex min-h-[44px] cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
-                                {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
+                                {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' && !monitorSortUnavailable ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
                             </summary>
                             <div className="surface-elevated absolute z-10 mt-1 min-w-44 rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
                                 {SORT_KEYS.map((key) => (
@@ -1036,6 +1040,14 @@ export default async function WatchlistPage({
                         tabIndex={-1}
                         className="surface-card mx-1 scroll-mt-24 overflow-hidden rounded-xl border-gray-700/60 bg-surface-1 max-xl:border-0 xl:border"
                     >
+                        {monitorSortUnavailable ? (
+                            // Sin lectura del monitor no hay métrica con la que
+                            // ordenar: la lista va en su orden habitual y se
+                            // declara; ninguna cabecera afirma un orden ficticio.
+                            <p role="status" className="border-b border-gray-800 px-3 py-2 text-sm text-gray-400">
+                                {t('watchlist.page.sortMonitorUnavailable', { metric: SORT_LABELS[sort] })}
+                            </p>
+                        ) : null}
                         <Table className="block xl:table" regionLabel={t('watchlist.page.tableRegion')} regionClassName="xl:max-h-[80vh] xl:overflow-y-auto">
                             <TableCaption className="sr-only">{t('watchlist.page.tableCaption')}</TableCaption>
                             {/* Cabecera fija al hacer scroll dentro de la region en xl
@@ -1246,6 +1258,9 @@ export default async function WatchlistPage({
                                             celdas vacías mientras llega (aria-busy). */}
                                         {monitorEl(data => {
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
+                                            // Monitor vencido o fallido y sin datos de esta fila: N/D
+                                            // TEMPORAL declarado, nunca un «sin datos» de verdad (IAW-03).
+                                            const monitorDown = data.unavailable && !monitored.monitor;
                                             const ret1m = periodReturnPct(monitored.monitor?.change_1m_pct);
                                             const ret1y = periodReturnPct(monitored.monitor?.change_1y_pct);
                                             // Extremos en la unidad del precio de la fila (GBX -> GBP): sin esto, CGEO.L -99,1 %.
@@ -1267,10 +1282,10 @@ export default async function WatchlistPage({
                                                     data-col={which === '1m' ? 'ret1m' : 'ret1y'}
                                                     data-testid={`watchlist-ret-${which}`}
                                                     className="block font-mono text-base text-gray-200 xl:table-cell xl:text-right"
-                                                    title={value === null ? t('watchlist.page.retNoData') : metricTitle}
+                                                    title={value === null ? (monitorDown ? t('watchlist.page.monitorCellUnavailable') : t('watchlist.page.retNoData')) : metricTitle}
                                                 >
                                                     <span className="block font-sans text-sm text-gray-400 xl:hidden">{label}</span>
-                                                    {value === null ? emptyCell(t('watchlist.page.retNoData')) : (
+                                                    {value === null ? emptyCell(monitorDown ? t('watchlist.page.monitorCellUnavailable') : t('watchlist.page.retNoData')) : (
                                                         <span className={value >= 0 ? 'text-good' : 'text-bad'}>
                                                             {formatPercent(value, { fromRatio: false, digits: 1, signDisplay: 'always' })}
                                                         </span>
@@ -1280,9 +1295,9 @@ export default async function WatchlistPage({
                                             return <>
                                                 {periodCell('1m', t('watchlist.page.ret1mLabel'), t('watchlist.page.ret1mTitle'), ret1m)}
                                                 {periodCell('1y', t('watchlist.page.ret1yLabel'), t('watchlist.page.ret1yTitle'), ret1y)}
-                                                <TableCell data-col="range52w" data-testid="watchlist-range-52w" className="block font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : rangeTitle}>
+                                                <TableCell data-col="range52w" data-testid="watchlist-range-52w" className="block font-mono text-base text-gray-200 xl:table-cell xl:text-right" title={rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : monitorDown ? t('watchlist.page.monitorCellUnavailable') : rangeTitle}>
                                                     <span className="block font-sans text-sm text-gray-400 xl:hidden">{t('watchlist.page.range52wLabel')}</span>
-                                                    {rangeTooShort || (distance.fromHighPct === null && distance.fromLowPct === null) ? emptyCell(rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : t('watchlist.page.range52wNoData')) : (
+                                                    {rangeTooShort || (distance.fromHighPct === null && distance.fromLowPct === null) ? emptyCell(rangeTooShort && rangeSessions !== null ? t('watchlist.page.range52wShortSessions', { sessions: rangeSessions }) : monitorDown ? t('watchlist.page.monitorCellUnavailable') : t('watchlist.page.range52wNoData')) : (
                                                         <span className="block space-y-0.5">
                                                             {distance.fromHighPct !== null ? <span className="block"><span className="font-sans text-sm text-gray-400">{t('watchlist.page.range52wMaxShort')} </span>{formatPercent(distance.fromHighPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}
                                                             {distance.fromLowPct !== null ? <span className="block"><span className="font-sans text-sm text-gray-400">{t('watchlist.page.range52wMinShort')} </span>{formatPercent(distance.fromLowPct, { fromRatio: false, digits: 1, signDisplay: 'always' })}</span> : null}

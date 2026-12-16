@@ -55,6 +55,8 @@
     "ret1mTitle": "Rentabilidad a 1 mes por cierres propios: último cierre frente al de hace un mes.",
     "ret1yTitle": "Rentabilidad a 1 año por cierres propios: último cierre frente al de hace un año.",
     "retNoData": "Sin dos cierres propios comparables (o con un split entre medias): N/D.",
+    "monitorCellUnavailable": "Monitor no disponible ahora mismo: N/D temporal, no un dato ausente.",
+    "sortMonitorUnavailable": "No se pudo leer el monitor para ordenar por {metric}: la lista se muestra en tu orden habitual. Inténtalo de nuevo.",
     "range52wMax": "Máx.",
     "range52wMin": "Mín.",
     "range52wMaxShort": "Máx.",
