@@ -16,12 +16,12 @@ test('snapshots explicitamente incluidos en tracing de /temas', () => {
 
 test('los agregados no normalizan ni dibujan barras de paises', () => {
   const component = readFileSync('app/(root)/temas/_components/ThemeFundamentals.tsx', 'utf8');
-  // isAggregateRow concentra el filtro y cubre ES y EN (Otros países,
-  // Total mundial, Other countries, World total); se usa tanto en la barra
-  // como en la normalización del máximo.
-  assert.ok(component.includes("const AGGREGATE_ROW_PREFIXES = ['Otros países', 'Total mundial', 'Other countries', 'World total']"));
-  assert.ok(component.includes("!isAggregateRow(r.label)"));
-  assert.ok(component.includes("s.rows.filter((row) => !isAggregateRow(row.label))"));
+  // El criterio vive en isAggregateRow (prefijos ES y EN): ni las barras ni
+  // el máximo de la serie incluyen filas agregadas.
+  assert.ok(component.includes("const AGGREGATE_ROW_PREFIXES = ['Otros países', 'Total mundial', 'Other countries', 'World total'];"));
+  assert.ok(component.includes('const isAggregateRow = (label: string) => AGGREGATE_ROW_PREFIXES.some((prefix) => label.startsWith(prefix));'));
+  assert.ok(component.includes('!isAggregateRow(r.label)'), 'la fila agregada no dibuja barra');
+  assert.ok(component.includes('s.rows.filter((row) => !isAggregateRow(row.label))'), 'el máximo excluye agregados');
 });
 
 

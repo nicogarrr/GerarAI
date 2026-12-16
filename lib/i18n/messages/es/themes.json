@@ -50,7 +50,7 @@
     }
   },
   "flow": {
-    "unavailable": "Flujo de dinero: N/D.",
+    "unavailable": "Flujo de dinero N/D: el backend declara este flujo pero no lo ha devuelto. No se muestran importes.",
     "ariaLabel": "Flujo de dinero: {name}",
     "title": "Flujo de dinero · {name}",
     "spenders": "Quién gasta · reportado",

@@ -8,8 +8,15 @@ test('thesis long URLs wrap; markdown table/code retain bounded internal scroll'
   assert.match(src,/\[overflow-wrap:anywhere\]/);
   assert.match(src,/text-teal-400 underline/);
  }
- const markdown = readFileSync('components/research/ThesisMarkdown.tsx','utf8');
- assert.match(markdown,/min-w-0 max-w-full overflow-x-auto/);
+ // El scroll acotado de tabla/código vive en el mapa compartido: pre con
+ // overflow propio y tabla dentro de MarkdownTableRegion (región con tabIndex).
+ const components = readFileSync('components/research/MarkdownComponents.tsx','utf8');
+ assert.match(components,/min-w-0 max-w-full overflow-x-auto/);
+ assert.match(components,/<MarkdownTableRegion>/);
+ const region = readFileSync('components/research/MarkdownTableRegion.tsx','utf8');
+ assert.match(region,/min-w-0 max-w-full overflow-x-auto/);
+ assert.match(region,/role="region"/);
+ assert.match(region,/tabIndex=\{0\}/);
 });
 test('financial terminal scroll region is bounded and keyboard-accessible', () => {
  // El terminal es una sección de la pestaña Finanzas desde el 29-oct-2026.

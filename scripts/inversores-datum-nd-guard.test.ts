@@ -14,7 +14,9 @@ test('el fallback visible de un datum ausente es «N/D», no el código SIN_DATO
 });
 
 test('la lista vacía y las acciones sin dato tampoco pintan el código crudo', () => {
-    assert.match(portfolio, /sin_datos: "Sin datos"/);
+    // La etiqueta vive en el diccionario; el mapa solo lleva la clave.
+    assert.match(portfolio, /sin_datos: "investors\.portfolio\.actions\.sin_datos"/);
+    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/investors.json', 'utf8')).portfolio.actions.sin_datos, 'Sin datos');
     assert.doesNotMatch(portfolio, />SIN_DATOS\{/);
 });
 

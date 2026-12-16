@@ -12,7 +12,8 @@ test('estado de fallo declarado y visible con role=status', () => {
   // v5/v6: el estado es una máquina única {key, phase, ...}; el fallo es
   // phase 'error' con su reason, derivado solo del estado vigente (un error
   // tardío de otra petición no pisa la traducción correcta).
-  assert.match(SRC, /const failure = current\?\.phase === 'error' \? current\.reason : null/);
+  assert.match(SRC, /\| \{ key: string; phase: 'error'; reason: string \}/);
+  assert.match(SRC, /const failure = current\?\.phase === 'error' \? current\.reason : null;/);
   assert.match(SRC, /role="status"/);
   assert.match(SRC, /t\('researchShared\.translate\.genericFailure'\)/);
   assert.match(JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8')).translate.genericFailure, /^Traducción no disponible ahora mismo/);
@@ -38,5 +39,6 @@ test('cualquier respuesta sin traducción activa el feedback (nunca no-op)', () 
 
 test('el reintento limpia el feedback anterior', () => {
   // Un estado único: arrancar la petición sustituye el error anterior.
-  assert.match(SRC, /setState\(\{ key: requestKey, phase: 'busy', request \}\)/);
+  assert.match(SRC, /setState\(\{ key: requestKey, phase: 'busy', request \}\);/);
+  assert.match(SRC, /const busy = current\?\.phase === 'busy';/);
 });

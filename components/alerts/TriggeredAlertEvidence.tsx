@@ -118,7 +118,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             ) : null}
         </div>
         {showHeadlineNote ? (
-            <p className="mt-1 text-sm text-amber-300/80" data-testid="alert-headline-note">
+            <p className="mt-1 text-sm text-gray-400" data-testid="alert-headline-note">
                 {t('alerts.triggered.noVerifiableHeadline', {
                     declared: t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh'),
                     shown: t(displaySeverity(item) === 'high' ? 'alerts.triggered.groupSeverityHigh' : 'alerts.triggered.groupSeverityMedium'),
