@@ -82,7 +82,7 @@ async function renderForecast(payload: PortfolioForecast): Promise<string> {
         );
         writeFileSync(
             `${dir}/panel.mjs`,
-            compile('components/ui/panel.tsx').replaceAll('@/lib/utils', './utils.mjs').replaceAll('@/lib/i18n/client', './i18n/client.mjs'),
+            compile('components/ui/panel.tsx').replaceAll('@/lib/utils', './utils.mjs').replaceAll('@/lib/i18n/client', './i18n/client.mjs').replaceAll('@/components/ui/info-tip', './info-tip.mjs'),
         );
         // El componente usa next/link para navegación SPA; fuera de Next se
         // monta con un stub que renderiza un <a> plano (mismo destino).
@@ -94,12 +94,23 @@ export default function Link({ href, children, ...rest }) { return createElement
         );
         // Motivos de exclusión en el idioma de la interfaz (solo imports de tipos).
         writeFileSync(`${dir}/forecast-excluded-reason.mjs`, compile('lib/portfolio/forecast-excluded-reason.ts'));
+        // InfoTip (ayuda G/P) y su Popover: misma compilación que el panel.
+        writeFileSync(`${dir}/portal-container.mjs`, compile('hooks/useDialogPortalContainer.ts'));
+        writeFileSync(
+            `${dir}/popover.mjs`,
+            compile('components/ui/popover.tsx').replaceAll('@/hooks/useDialogPortalContainer', './portal-container.mjs').replaceAll('@/lib/utils', './utils.mjs'),
+        );
+        writeFileSync(
+            `${dir}/info-tip.mjs`,
+            compile('components/ui/info-tip.tsx').replaceAll('@/lib/i18n/client', './i18n/client.mjs').replaceAll('@/components/ui/popover', './popover.mjs'),
+        );
         writeFileSync(
             `${dir}/forecast.mjs`,
             compile('components/portfolio/PortfolioForecast.tsx').replaceAll(
                 '@/components/ui/panel',
                 './panel.mjs',
-            ).replaceAll("'next/link'", "'./next-link.mjs'").replaceAll('@/lib/format', './format.mjs')
+            ).replaceAll('@/components/ui/info-tip', './info-tip.mjs')
+            .replaceAll("'next/link'", "'./next-link.mjs'").replaceAll('@/lib/format', './format.mjs')
                 .replaceAll('@/lib/portfolio/forecast-excluded-reason', './forecast-excluded-reason.mjs')
                 .replaceAll('@/lib/i18n/t', './i18n/t.mjs')
                 .replaceAll('@/lib/i18n/locale', './i18n/locale.mjs'),

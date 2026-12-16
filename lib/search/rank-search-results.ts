@@ -1,4 +1,5 @@
-import { searchRelevanceRank } from './relevance';
+// @ts-expect-error TS5097: node --test (--experimental-strip-types) necesita la extensión.
+import { searchRelevanceRank } from './relevance.ts';
 
 /**
  * Orden por relevancia textual (lib/search/relevance), estable dentro de
