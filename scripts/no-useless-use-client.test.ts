@@ -171,6 +171,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'components/knowledge/LibraryIndexBackfillButton.tsx': 'useRouter · useState · jsx-onClick · importa cliente: lib/i18n/client.tsx.',
   'components/knowledge/ShareThesisForm.tsx': 'useState · jsx-onChange · importa cliente: components/forms/MutationForm.tsx · importa cliente: lib/i18n/client.tsx.',
   'components/landing/LandingGlass.tsx': 'useState · useEffect · browser:navigator · browser:window · jsx-spread · importa cliente: components/liquid-glass/glass-button.tsx · importa cliente: components/liquid-glass/glass-card.tsx · importa cliente: components/liquid-glass/glass-badge.tsx.',
+  'components/layout/PublicLanguageSwitcher.tsx': 'usePathname · useRouter · browser:document · jsx-onClick.',
   'components/landing/LandingMockup.tsx': 'useState · useEffect · browser:window · jsx-onClick · importa cliente: lib/i18n/client.tsx.',
   'components/landing/MetodologiaToc.tsx': 'useState · useRef · jsx-onKeyDown · jsx-onClick.',
   'components/layout/BottomNav.tsx': 'usePathname · importa cliente: components/layout/IntentLink.tsx · importa cliente: lib/i18n/client.tsx · importa cliente: components/ui/experience-mode.tsx.',

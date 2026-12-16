@@ -27,6 +27,16 @@ describe('landing /en a 320 px: el CTA de la demo envuelve y no fuerza scroll la
         expect(heroCta).not.toMatch(/'h-11'/);
     });
 
+    it('«Versión en español» es la acción explícita del selector (escribe cookie ES), no un enlace pasivo a /', () => {
+        // Con preferencia EN, un enlace pasivo a «/» aterriza en inglés
+        // (HOLD de C5 v3, 16-dic-2026): el enlace hace lo mismo que el
+        // selector de la cabecera.
+        expect(page).toContain('<PublicLanguageSwitcher');
+        expect(page).toContain('label="Versión en español"');
+        const block = page.match(/Versión en español[\s\S]{0,80}/)?.[0] ?? '';
+        expect(block).not.toContain('href="/"');
+    });
+
     it('conserva el tap target de 44 px y el icono', () => {
         expect(heroCta).toContain('min-h-11');
         expect(heroCta).toContain('<ArrowRight');

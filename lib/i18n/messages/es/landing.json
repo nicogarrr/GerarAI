@@ -7,7 +7,9 @@
     "privacy": "Privacidad",
     "terms": "Términos",
     "ariaLabel": "Páginas de GerarAI",
-    "cookies": "Cookies"
+    "cookies": "Cookies",
+    "languageSwitchLabel": "English",
+    "languageSwitchAria": "Cambiar el idioma a inglés"
   },
   "shell": {
     "skipLink": "Saltar al contenido",

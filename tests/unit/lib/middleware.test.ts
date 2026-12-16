@@ -121,6 +121,13 @@ describe('middleware de sesión', () => {
         expect(res.headers.get('x-middleware-next')).toBe('1');
     });
 
+    it('las rutas neutras NO fijan idioma: la cookie manda y el defecto sigue siendo español', () => {
+        for (const path of ['/', '/precios', '/metodologia', '/help', '/ejemplo']) {
+            const res = middleware(request(path));
+            expect(res.cookies.get('gerarai_locale')).toBeUndefined();
+        }
+    });
+
     it('enlace público de lista compartida /l/<token> pasa sin cookie, como /t/', () => {
         const res = middleware(request('/l/token-de-lista'));
         expect(res.headers.get('location')).toBeNull();

@@ -27,7 +27,7 @@ export interface PublicNavLinkItem {
  * sesion porque el header publico no tiene ninguno. El breakpoint `lg` coincide con `.public-nav` y deja sitio a la
  * cabecera aun con insets laterales de un telefono en horizontal.
  */
-export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkItem[]; cta?: PublicNavLinkItem }) {
+export default function PublicMobileNav({ links, cta, languageSwitch }: { links: PublicNavLinkItem[]; cta?: PublicNavLinkItem; languageSwitch?: React.ReactNode }) {
     const t = useT();
     const [open, setOpen] = useState(false);
     const pathname = usePathname();
@@ -124,6 +124,9 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
                                     </li>
                                 ))}
                             </ul>
+                            {languageSwitch ? (
+                                <div className="mt-3 border-t border-gray-700/50 px-3 pt-3">{languageSwitch}</div>
+                            ) : null}
                         </nav>
                     </dialog>,
                     document.body,

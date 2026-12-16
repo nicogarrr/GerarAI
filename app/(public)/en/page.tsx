@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
+import PublicLanguageSwitcher from '@/components/layout/PublicLanguageSwitcher';
 import { publicPageMetadata } from '@/lib/public/public-pages';
 import { cn } from '@/lib/utils';
 
@@ -181,22 +182,26 @@ export default function EnglishLandingPage() {
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                            href="/metodologia"
+                            href="/metodologia?lang=en"
                         >
                             Read the methodology
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                            href="/developers"
+                            href="/developers?lang=en"
                         >
                             API, MCP and CLI documentation
                         </LocaleBoundaryLink>
-                        <LocaleBoundaryLink
+                        {/* Acción explícita de idioma (misma que el selector
+                            de la cabecera): escribe la preferencia ES y cruza
+                            a la portada. Un enlace pasivo a «/» aterrizaba en
+                            inglés con preferencia EN (revisión QA 2026-12-16). */}
+                        <PublicLanguageSwitcher
+                            locale="en"
+                            label="Versión en español"
+                            ariaLabel="Cambiar el idioma a español e ir a la portada"
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                            href="/"
-                        >
-                            Versión en español
-                        </LocaleBoundaryLink>
+                        />
                     </div>
                     <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
                         GerarAI is a research tool, not a broker and not financial advice:

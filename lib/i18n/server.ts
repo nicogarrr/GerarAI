@@ -16,8 +16,9 @@ import { cookies, headers } from 'next/headers';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createFormatters, type Formatters } from '../format.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { LOCALE_COOKIE, negotiateLocale, type Locale } from './locale.ts';
+import { isLocale, LOCALE_COOKIE, negotiateLocale, type Locale } from './locale.ts';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
+import { requiresSession } from '@/lib/auth/session-gate';
 import { isFixedEnglishPath } from '@/lib/public/fixed-english';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createTranslator, type TranslateFn } from './translate.ts';
@@ -30,7 +31,19 @@ import { createTranslator, type TranslateFn } from './translate.ts';
 // cuerpo aunque el visitante traiga la cookie en español (PAS-13/UI-08).
 export const getLocale = cache(async (): Promise<Locale> => {
   const requestHeaders = await headers();
-  if (isFixedEnglishPath(requestHeaders.get(REQUESTED_PATH_HEADER))) return 'en';
+  const requested = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
+  const [pathname, search = ''] = requested.split('?');
+  if (isFixedEnglishPath(pathname)) return 'en';
+  // Continuidad de idioma por navegación pública (QA 2026-12-16): los
+  // enlaces del lado inglés (/en, /demo) llevan `?lang=en` y las páginas
+  // públicas neutras concuerdan SIN escribir ni pisar la cookie; la
+  // preferencia duradera solo la fija una acción explícita (selector ES/EN
+  // o Ajustes → Idioma). El parámetro manda sobre la cookie en esa
+  // petición y no aplica a rutas autenticadas.
+  if (!requiresSession(pathname)) {
+    const lang = new URLSearchParams(search).get('lang');
+    if (isLocale(lang)) return lang;
+  }
   const store = await cookies();
   const cookieValue = store.get(LOCALE_COOKIE)?.value;
   if (cookieValue) return negotiateLocale(cookieValue, null);
