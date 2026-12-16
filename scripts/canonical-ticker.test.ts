@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { register } from 'node:module';
+register('./ts-imports.loader.mjs', import.meta.url);
 import { test } from 'node:test';
+
 // @ts-expect-error TS5097
-import { canonicalRedirectTicker } from '../lib/research/canonical-ticker.ts';
+const { canonicalRedirectTicker } = await import('../lib/research/canonical-ticker.ts');
 
 test('redirige el sufijo de mercado al base resuelto', () => {
     assert.equal(canonicalRedirectTicker('SAN.MC', 'SAN'), 'SAN');
