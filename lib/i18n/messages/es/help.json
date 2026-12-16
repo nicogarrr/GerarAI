@@ -301,6 +301,8 @@
     "subscribeText": "No hay suscripción automática a avisos de estado. Si una caída te afecta, escríbenos desde el centro de ayuda y te respondemos ahí.",
     "subscribeLink": "Ir a Ayuda y contacto",
     "historyNoSplit": "Aún no hay porcentaje de los últimos {days} días: {checks} de {min} comprobaciones mínimas.",
+    "historyWhat": "¿Qué cuenta una comprobación? Una pasada de la sonda sobre los {total} componentes del servicio (página web, inicio de sesión, motor de datos, inteligencia artificial…): cada pasada anota el resultado agregado. El porcentaje cuenta pasadas, no tiempo.",
+    "historyLimited": "«Con limitaciones» significa que el servicio seguía funcionando, pero algún componente no estaba operativo o no se pudo comprobar en esa pasada (por ejemplo, cuota de IA agotada o un proveedor de datos con límites).",
     "degradedUnknown": "Funcionando con limitaciones: algún componente no está operativo o no se pudo comprobar.",
     "attentionTitle": "Necesita atención",
     "affectedSummary": "Con limitaciones: {list}.",
