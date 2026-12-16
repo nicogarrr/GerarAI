@@ -995,3 +995,74 @@ def test_peer_with_negative_shares_is_rejected_not_a_negative_multiple(db):
     assert all(
         r["value"] > 0 for r in pb["peer_stats"]["peers"]
     )
+
+
+def test_price_day_caps_the_peer_close_before_selection(db):
+    """El valorado cerró el 31; el cierre del par del 2 de enero aún no existía."""
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    _price(db, peer, 36, day=date(2026, 1, 2))
+
+    result = _value_at_price_day(db, company)
+
+    chosen = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert chosen["as_of"] == PRICE_DAY.isoformat()
+    assert chosen["value"] == pytest.approx(8.0)
+    assert result["base_value"] == pytest.approx(26.0)
+
+
+@pytest.mark.parametrize("source", ["yahoo_intraday", "SPOT", "Finnhub_Quote"])
+def test_intraday_never_replaces_the_prior_peer_close(db, source):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    last = db.query(MarketPrice).filter_by(company_id=peer.id).one()
+    last.source = source
+    last.close = Decimal("36")
+    _price(db, peer, 16, day=date(2025, 12, 30))
+
+    result = _value_at_price_day(db, company)
+
+    chosen = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert chosen["as_of"] == "2025-12-30"
+    assert chosen["value"] == pytest.approx(8.0)
+    assert result["base_value"] == pytest.approx(26.0)
+
+
+def test_later_peer_close_cannot_hide_a_stale_price_at_cutoff(db):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    db.query(MarketPrice).filter_by(company_id=peer.id).one().date = date(2025, 11, 15)
+    _price(db, peer, 36, day=date(2026, 1, 2))
+
+    result = _value_at_price_day(db, company)
+
+    block = _pe_block(result)
+    assert block["peer_set_size"] == 5
+    assert any(r["ticker"] == "RELP0" and "stale" in r["reason"] for r in block["rejected_peers"])
+    assert result["base_value"] == pytest.approx(28.0)
+
+
+@pytest.mark.parametrize("period", ["2025-02-29", "2025:FY"])
+def test_undated_provider_multiple_cannot_prove_same_date(db, period):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    _stored_pe(db, company, value=16.0, period=period)
+    result = _value_at_price_day(db, company)
+    chosen = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert chosen["method"] == "derived_from_facts"
+    assert chosen["value"] == pytest.approx(8.0)
+
+
+def test_provider_published_after_the_price_does_not_hide_the_valid_row(db):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    _stored_pe(db, company, value=11.0, period="2025-12-30", filed=PRICE_DAY)
+    _stored_pe(db, company, value=18.0, period=PRICE_DAY.isoformat(), filed=date(2026, 1, 2))
+    result = _value_at_price_day(db, company)
+    chosen = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert chosen["method"] == "provider_reported"
+    assert chosen["value"] == pytest.approx(11.0)
+    assert chosen["as_of"] == "2025-12-30"

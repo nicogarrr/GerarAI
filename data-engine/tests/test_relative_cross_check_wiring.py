@@ -309,3 +309,16 @@ def test_cross_check_adr_scales_once_and_publishes_listed_values(db):
     assert cross["base_value"] != pytest.approx(raw["base_value"] / (7.1**2), rel=1e-3)
     # La base comparable con el precio del ADR va por unidad listada:
     assert cross["listed_share_values"]["base"] == pytest.approx(cross["base_value"] * 8.0, rel=1e-6)
+
+
+def test_cross_check_respects_the_subject_close_when_peers_refresh_first(db):
+    subject = _subject(db)
+    for i, pe in enumerate((8, 10, 12, 14, 16, 18)):
+        peer = _peer(db, f"PEER{i}", price=pe * 2, eps=2.0)
+        if i == 0:
+            _price(db, peer, 36, day=date(2026, 1, 2))
+
+    cross = ValuationService().value_company(db, subject)["cross_checks"]["relative_multiples"]
+    # El precio del sujeto sigue a 31 de diciembre: mediana 13, no 15.
+    assert cross["peer_median"] == pytest.approx(13.0)
+    assert cross["base_value"] == pytest.approx(26.0)
