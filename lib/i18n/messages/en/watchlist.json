@@ -55,6 +55,8 @@
     "ret1mTitle": "1-month return from our own closes: latest close against the close one month ago.",
     "ret1yTitle": "1-year return from our own closes: latest close against the close one year ago.",
     "retNoData": "No two comparable own closes (or a split in between): N/A.",
+    "monitorCellUnavailable": "Monitor unavailable right now: temporary N/A, not missing data.",
+    "sortMonitorUnavailable": "The monitor could not be read to sort by {metric}; the list is shown in your usual order. Try again.",
     "range52wMax": "High",
     "range52wMin": "Low",
     "range52wMaxShort": "High",

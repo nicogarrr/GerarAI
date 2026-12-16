@@ -279,4 +279,24 @@ describe('el monitor lento no borra datos ni bloquea ordenaciones independientes
     expect(rendered).toContain('watchlist.page.overview.unavailable');
     expect(rendered).toContain('watchlist.page.earningsUnavailable');
   });
+
+  it('con ret1m y el monitor vencido: N/D temporal declarado, sin orden ficticio ni «sin datos» de verdad (IAW-03)', async () => {
+    m.monitor.mockReturnValue(new Promise(() => {}));
+    let returned = false;
+    const page = WatchlistPage({ searchParams: Promise.resolve({ sort: 'ret1m' }) }).then(result => {
+      returned = true;
+      return result;
+    });
+    await vi.advanceTimersByTimeAsync(7499);
+    expect(returned).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    const rendered = renderedText(await page);
+    // Las celdas de rendimiento declaran el N/D temporal del monitor...
+    expect(rendered).toContain('watchlist.page.monitorCellUnavailable');
+    // ...la tabla declara que no se pudo ordenar por la métrica...
+    expect(rendered).toContain('watchlist.page.sortMonitorUnavailable');
+    // ...y ningún motivo afirma una ausencia de datos que no se llegó a leer.
+    expect(rendered).not.toContain('watchlist.page.retNoData');
+    expect(rendered).not.toContain('watchlist.page.range52wNoData');
+  });
 });
