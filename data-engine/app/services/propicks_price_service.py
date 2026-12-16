@@ -30,6 +30,7 @@ from app.core.tenancy import tenant_filters
 from app.models import CalculatedMetric, Company, MarketPrice, ProPickCandidate, ProPickRun
 from app.services import movers_cache
 from app.services.connectors.yahoo import yahoo_chart_symbol
+from app.services.trading_sessions import is_us_exchange_label
 from app.services.us_market_session import (
     NY_TZ as _NY,
 )
@@ -57,7 +58,9 @@ METRIC_VERSION = "v1"
 
 # Sufijo Yahoo por bolsa del master: sin el, Yahoo resuelve el listado US por
 # defecto y devuelve el gemelo americano (ALM->Almonty) o el ADR (ASML).
-_US_EXCHANGE_TOKENS = ("NYSE", "NEW YORK", "NASDAQ", "AMEX", "OTC", "BATS", "ARCA")
+# La plaza US se reconoce con la lista cerrada de trading_sessions, nunca
+# por subcadenas: NASDAQ STOCKHOLM / NYSE EURONEXT / BATS EUROPE contienen
+# «NASDAQ»/«NYSE»/«BATS» y no son EE. UU.
 
 
 _EXCHANGE_YAHOO_SUFFIX = {
@@ -143,8 +146,8 @@ def yahoo_symbol(company: Company) -> str | None:
     suffix = _EXCHANGE_YAHOO_SUFFIX.get(exchange)
     if suffix:
         return f"{ticker}{suffix}"
-    us_exchange = not exchange or exchange == "UNKNOWN" or any(
-        token in exchange for token in _US_EXCHANGE_TOKENS
+    us_exchange = (
+        not exchange or exchange == "UNKNOWN" or is_us_exchange_label(exchange)
     )
     if currency == "USD" and us_exchange:
         # La USD es evidencia de linea americana (bulk import UNKNOWN, NYSE,
@@ -368,7 +371,7 @@ def _bar_is_final(company: Company, bar: PriceBar, now: datetime) -> bool:
         end = bar.session_end
         return bool(end and end.astimezone(zone).date() == bar.day and now >= end)
     exchange = (company.exchange or "").upper()
-    if any(token in exchange for token in _US_EXCHANGE_TOKENS):
+    if is_us_exchange_label(exchange):
         today = now.astimezone(_NY).date()
         return bar.day < today or (bar.day == today and not _us_session_open(now))
     # Un dia UTC completo de margen evita tratar un dia local desconocido
