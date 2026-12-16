@@ -510,7 +510,7 @@ describe('PersonalizedOverview', () => {
         // Inicio es resumen: el desglose de Cartera no se repite aquí.
         expect(screen.queryByText(/Posiciones \(bruto\)|Caja \(saldos positivos\)|Deuda de margen/)).not.toBeInTheDocument();
         // #8419 retiró la nota de pesos de Inicio; no reintroducir la microcopia.
-        expect(screen.queryByText(/Pesos sobre el valor bruto/)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Pesos sobre el valor bruto|Los % de cada posición|Peso sin caja:/)).not.toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: /Revisar ASTS \(mayor variación desde la compra\).*?-35,00\s%/ })).toHaveAttribute('href', '/research/ASTS?view=changes');
         const asts = screen.getByRole('link', { name: /^ASTS/ });
@@ -614,7 +614,9 @@ describe('PersonalizedOverview', () => {
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         // Peso con el denominador canónico de Cartera (#8189): valores
         // conocidos sin suspensión (1000 de 1000+500), no equityValue.
-        expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\s66,7\s?%/);
+        expect(aaa.textContent).toMatch(/1\.?000,00\s*€\s·\sPeso sin caja: 66,7\s?%/);
+        expect(screen.queryByText(/Los % de cada posición/)).not.toBeInTheDocument();
+        expect(within(screen.getByRole('link', { name: /^BBB/ })).queryByText(/Peso sin caja/)).not.toBeInTheDocument();
         const portfolioCard = cardWithHeading('Tu cartera hoy');
         expect(within(portfolioCard).getByRole('link', { name: 'Revisar tu cartera' })).toHaveAttribute('href', '/portfolio');
         expect(screen.queryByText('N/D')).not.toBeInTheDocument();
@@ -643,6 +645,7 @@ describe('PersonalizedOverview', () => {
         const grid = screen.getByText('Ver detalles').closest('div')!.parentElement!;
         expect(within(grid).queryByRole('link', { name: /^A\b/ })).not.toBeInTheDocument();
         expect(within(grid).getByRole('link', { name: /^E/ })).toBeInTheDocument();
+        expect(screen.getByText('Mostrando 4 de 5 posiciones.')).toBeInTheDocument();
     });
 
     it('error de cartera: mensaje y Reintentar vuelve a pedir solo cartera', async () => {
