@@ -35,7 +35,7 @@ export default async function PortfolioWeightBadge({ userId, symbol }: { userId:
     } catch {
         return null;
     }
-    if (!weight || !Number.isFinite(weight.weightPercent) || weight.weightPercent <= 0) return null;
+    if (!weight || !Number.isFinite(weight.weightPercent) || weight.weightPercent === 0) return null;
     const [t, { formatMarketDate, formatPercent }] = await Promise.all([getT(), getFormat()]);
     const asOf = weight.asOf
         ? t('watchlist.page.overview.portfolioWeightAsOf', { date: formatMarketDate(weight.asOf) })
