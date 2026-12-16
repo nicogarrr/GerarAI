@@ -9,6 +9,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import pytest
@@ -17,7 +18,7 @@ from fastapi.testclient import TestClient
 import main
 from app.core import auth as auth_module
 from app.core.database import SessionLocal, init_db
-from app.models import Company, Tenant
+from app.models import ClaimEvidence, Company, Document, DocumentChunk, Tenant
 from app.models.entities import ThesisVersion
 from tests.auth_helpers import auth_settings, signed_request
 
@@ -50,7 +51,10 @@ def env(monkeypatch):
         )
         db.add(thesis_b)
         db.commit()
-        ids = {"a": companies[0].id, "b": companies[1].id, "thesis_b": thesis_b.id}
+        ids = {
+            "a": companies[0].id, "b": companies[1].id,
+            "thesis_b": thesis_b.id, "tenant": tenant.id,
+        }
     client = TestClient(main.app)
 
     def call(method: str, path: str, body=None):
@@ -150,3 +154,94 @@ def test_published_thesis_and_system_sections_cannot_be_manually_edited(env) -> 
             {"section_key": sys_key, "title": "Sistema", "body": "Editado a mano"},
         )
         assert res_sys.status_code == 409, (sys_key, res_sys.text)
+
+
+@pytest.fixture
+def fragment(env):
+    call, ids = env
+    claim = call(
+        "POST", "/api/memory/claims",
+        {"company_id": ids["a"], "statement": "Las ventas subieron un 15 %."},
+    )
+    assert claim.status_code == 200
+    with SessionLocal() as db:
+        db.info["tenant_id"] = ids["tenant"]
+        document = Document(
+            tenant_id=ids["tenant"], company_id=ids["a"], title="Informe anual",
+            source_type="sec_filing", source_url="https://example.test/filing",
+            published_at=datetime(2026, 2, 1, tzinfo=UTC),
+        )
+        db.add(document)
+        db.flush()
+        first, second = [
+            DocumentChunk(tenant_id=ids["tenant"], document_id=document.id, chunk_index=i, text=text)
+            for i, text in enumerate((
+                "En 2025, las ventas\n  subieron un 15 %.",
+                "El margen fue del 30 %.",
+            ))
+        ]
+        db.add_all([first, second])
+        db.commit()
+        return call, claim.json()["id"], ids["tenant"], document.id, first.id, second.id
+
+
+@pytest.mark.parametrize("kind", ["supports", "contradicts", "supersedes"])
+def test_cita_de_otro_fragmento_no_cambia_la_afirmacion(fragment, kind):
+    call, claim_id, _, _, first, _ = fragment
+    path = f"/api/memory/claims/{claim_id}"
+    result = call("POST", f"{path}/evidence", {
+        "document_chunk_id": first, "summary": "Otra sección",
+        "quote": "El margen fue del 30 %.", "evidence_type": kind,
+    })
+    assert result.status_code == 422
+    current = call("GET", path).json()
+    assert current["status"] == "unverified"
+    assert current["evidence"] == []
+
+
+@pytest.mark.parametrize(("link", "expected"), [
+    ("https://example.test/other", "https://example.test/filing"),
+    ("https://example.test/filing#page=5", "https://example.test/filing#page=5"),
+])
+def test_cita_del_fragmento_con_saltos_abre_el_documento_real(fragment, link, expected):
+    call, claim_id, _, doc_id, first, _ = fragment
+    path = f"/api/memory/claims/{claim_id}"
+    result = call("POST", f"{path}/evidence", {
+        "document_chunk_id": first, "summary": "Ventas anuales",
+        "quote": "las ventas subieron un 15 %.", "source_url": link,
+    })
+    assert result.status_code == 200, result.text
+    current = call("GET", path).json()
+    assert current["status"] == "supported"
+    for row in (result.json(), current["evidence"][0]):
+        assert row["document_id"] == doc_id
+        assert row["document_chunk_id"] == first
+        assert row["document_title"] == "Informe anual"
+        assert datetime.fromisoformat(row["document_published_at"]) == datetime(2026, 2, 1, tzinfo=UTC)
+        assert row["source_url"] == expected
+        assert row["core"] and row["verification"] == "verificada"
+
+
+def test_cita_heredada_no_se_verifica_con_texto_de_otro_fragmento(fragment):
+    call, claim_id, tenant, doc_id, first, second = fragment
+    with SessionLocal() as db:
+        db.info["tenant_id"] = tenant
+        for chunk_id in (first, second):
+            db.add(ClaimEvidence(
+                tenant_id=tenant, claim_id=claim_id, document_id=doc_id,
+                document_chunk_id=chunk_id, source_url="https://example.test/other",
+                summary="Margen", quote="El margen fue del 30 %.",
+                metadata_={"core": True, "period": "FY2025", "currency": "USD"},
+            ))
+        db.commit()
+    detail = call("GET", f"/api/memory/claims/{claim_id}").json()
+    listed = next(c for c in call("GET", "/api/memory/claims").json() if c["id"] == claim_id)
+    for claim in (detail, listed):
+        by_id = {row["document_chunk_id"]: row for row in claim["evidence"]}
+        assert not by_id[first]["core"]
+        assert by_id[first]["verification"] == "sin_verificar"
+        assert by_id[first]["missing"] == ["cita_exacta"]
+        assert by_id[second]["core"]
+        assert by_id[second]["period"] == "FY2025"
+        assert by_id[second]["currency"] == "USD"
+        assert by_id[second]["source_url"] == "https://example.test/filing"
