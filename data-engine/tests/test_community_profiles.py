@@ -583,3 +583,36 @@ def test_failed_alias_claim_does_not_commit_parking_of_previous_profile(api, ses
     assert denied.status_code == 409
     existing = api("/api/community/profiles/luz_3", actor="account-c", alias="norte")
     assert existing.status_code == 200 and existing.json()["bio"] == "Calidad a largo plazo"
+
+
+def test_public_portfolio_over_100_positions_declares_truncation(api, sessions):
+    """Con >100 posiciones se muestran/copian las 100 mayores, declarado."""
+    tenant_id = _seed(api, sessions)
+    with sessions() as db:
+        portfolio = db.scalar(sa.select(Portfolio).where(
+            Portfolio.tenant_id == tenant_id))
+        companies = [Company(ticker=f"T{i:03d}", name=f"Empresa {i}",
+                             exchange="NASDAQ", company_type="operating",
+                             valuation_model="standard_dcf")
+                     for i in range(99)]
+        db.add_all(companies)
+        db.flush()
+        # 2 del seed + 99 = 101 posiciones; valores decrecientes.
+        db.add_all([
+            Position(tenant_id=tenant_id, portfolio_id=portfolio.id,
+                     company_id=company.id, quantity=Decimal("1"),
+                     market_value_base=Decimal(1000 - i))
+            for i, company in enumerate(companies)])
+        db.commit()
+    _opt_in(api)
+    payload = api("/api/community/profiles/luz_3", actor="account-b",
+                  alias="norte").json()
+    assert len(payload["portfolio"]["items"]) == 100
+    assert payload["portfolio"]["items_total"] == 101
+    assert payload["portfolio"]["truncated"] is True
+    copied = api("/api/community/profiles/luz_3/copy-portfolio", {},
+                 actor="account-b", alias="norte").json()
+    assert len(copied["items"]) == 100
+    assert copied["items_total"] == 101
+    assert copied["truncated"] is True and copied["omitted"] == 1
+    assert copied["added"] + copied["already"] == 100
