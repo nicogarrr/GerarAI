@@ -9,6 +9,7 @@ import {
   deleteThesisCollection,
   markThesisNotificationsRead,
   type ThesisCollection,
+  type ThesisSocialNotification,
   type ThesisSocialOverview,
 } from '@/lib/actions/thesis-social.actions';
 
@@ -39,6 +40,27 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
   }
 
   return <SocialInboxContent overview={overview} />;
+}
+
+function NotificationTitle({ item }: { item: ThesisSocialNotification }) {
+  if (!item.ticker) return item.title;
+  const forum = item.kind === 'forum_reply' || item.kind === 'author_forum_post';
+  // Sin el campo: motor anterior, aún se puede abrir el foro. Un null
+  // explícito indica que el mensaje se retiró o ya no está disponible.
+  const id = item.forum_post_id;
+  if (forum && id !== undefined && (id === null || !Number.isSafeInteger(id) || id < 1 || id > 2_147_483_647)) {
+    return item.title;
+  }
+  const route = forum ? (id ? `foro?comentario=${id}` : 'foro') : 'tesis';
+  return (
+    <Link
+      href={`/research/${encodeURIComponent(item.ticker)}/${route}`}
+      prefetch={false}
+      className="inline-flex min-h-11 items-center hover:text-teal-200 text-teal-300 underline underline-offset-4 [overflow-wrap:anywhere]"
+    >
+      {item.title}
+    </Link>
+  );
 }
 
 function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
@@ -144,16 +166,8 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
         <ul className="mt-3 flex flex-col gap-3">
           {notifications.map((notification) => (
             <li key={notification.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-notification-${notification.id}`}>
-              <p className={`text-sm ${notification.read ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
-                {notification.ticker ? (
-                  <Link
-                    href={`/research/${encodeURIComponent(notification.ticker)}/${notification.kind === 'forum_reply' || notification.kind === 'author_forum_post' ? 'foro' : 'tesis'}`}
-                    prefetch={false}
-                    className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200 [overflow-wrap:anywhere]"
-                  >
-                    {notification.title}
-                  </Link>
-                ) : notification.title}
+              <p className={`text-sm [overflow-wrap:anywhere] ${notification.read ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
+                <NotificationTitle item={notification} />
                 <span className="ml-2 text-sm text-gray-400">
                   {fmt.formatUserDateTime(notification.created_at)}
                 </span>

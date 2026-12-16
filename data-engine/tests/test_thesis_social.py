@@ -623,6 +623,7 @@ def test_forum_notice_uses_visible_source_not_a_persisted_copy(engine, as_reply)
     post = forum.publish(author, "PLTR", body, reply_to=parent_id)
     notice, = ts.list_notifications(reader)["notifications"]
     assert notice["kind"] == ("forum_reply" if as_reply else "author_forum_post")
+    assert notice["forum_post_id"] == post["id"]
     assert notice["body"] == body
     row = reader.query(ThesisSocialNotification).one()
     assert row.body == ""
@@ -639,6 +640,7 @@ def test_forum_notice_uses_visible_source_not_a_persisted_copy(engine, as_reply)
         author.commit()
         current, = ts.list_notifications(reader)["notifications"]
         assert current["id"] == notice["id"]
+        assert current["forum_post_id"] is None
         assert current["body"] == ""
         assert "marco" not in current["title"]
 
