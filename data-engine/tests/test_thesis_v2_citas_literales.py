@@ -145,3 +145,71 @@ def test_pregunta_retorica_entre_comillas_no_es_una_cita():
     text = "La pregunta es «¿qué tiene que ocurrir para que rentabilice el coste del capital?» y la respuesta…"
     assert Q.quotes(text) == []
     assert Q.non_literal(text, ["otra cosa"]) == []
+
+
+def _ev(text):
+    return Q.evidence_sources([{"document": "10-K 2025", "url": "https://sec.gov/x", "text": text}])
+
+
+# Bench de elipsis (16-dic-2026): cada trozo era literal y en orden, pero lo omitido cambiaba el sentido o
+# cosía frases lejanas; y una cita fabricada de más de 800 caracteres ni se detectaba. Todo eso pasaba como
+# cita literal de DeepSeek sin reintento.
+_OMISIONES_QUE_INVIERTEN = [
+    # Negación omitida (inglés y español) y condición omitida.
+    ("We do not expect wholesale agreements to generate recurring revenue in fiscal 2026.",
+     "Según el 10-K, «we do … expect wholesale agreements to generate recurring revenue in fiscal 2026»."),
+    ("La empresa no espera generar ingresos recurrentes durante el ejercicio 2026.",
+     "Según el 10-K, «la empresa … espera generar ingresos recurrentes durante el ejercicio 2026»."),
+    ("Revenue will grow only if the new plant receives its operating permit this year.",
+     "Según el 10-K, «revenue will grow … the new plant receives its operating permit this year»."),
+    ("Margins expanded without the one-off gain booked in the prior quarter.",
+     "Según el 10-K, «margins expanded … the one-off gain booked in the prior quarter»."),
+    # Salto a una frase lejana del mismo pasaje: dos ideas distintas cosidas como una sola cita.
+    ("Margins improved on lower freight costs. " + "Filler sentence about operations. " * 30
+     + "Demand remained resilient in Europe.",
+     "Según el 10-K, «margins improved on lower freight costs … demand remained resilient in Europe»."),
+    # Elipsis inicial que se lleva la negación de la misma frase.
+    ("We do not expect wholesale agreements to generate recurring revenue in fiscal 2026.",
+     "Según el 10-K, «… expect wholesale agreements to generate recurring revenue in fiscal 2026»."),
+]
+
+
+def test_la_elipsis_no_puede_omitir_negacion_condicion_ni_saltar_lejos():
+    for text, body in _OMISIONES_QUE_INVIERTEN:
+        problems = Q.literal_problems(body, _ev(text))
+        assert len(problems) == 1, (text, body)
+        assert "la elipsis omite" in problems[0][1]
+        out, touched = Q.unquote_non_literal(body, _ev(text))
+        assert "«" not in out and len(touched) == 1
+
+
+def test_cita_fabricada_larga_ya_no_escapa_por_pasar_de_800():
+    body = "Según el 10-K, «" + "invented statement about guaranteed growth and margins. " * 30 + "»."
+    assert len(Q.quotes(body)) == 1
+    assert Q.literal_problems(body, _ev(TEXT))[0][1] == "no está literal en el documento citado"
+    # Y una cita literal larga de verdad sigue pasando.
+    long_text = ("The company describes its wholesale agreements in detail for investors. " * 15).strip()
+    assert len(long_text) > 800
+    assert Q.non_literal(f"Según el 10-K, «{long_text}».", _ev(long_text)) == []
+
+
+def test_elipsis_legitimas_siguen_pasando():
+    # Omite una cláusula larga sin negación ni condición, dentro del salto permitido.
+    text = ("We expect our wholesale agreements, signed with regional distributors across Europe and "
+            "North America over the last three fiscal years, to generate recurring revenue beginning "
+            "in fiscal 2026.")
+    assert Q.non_literal("Según el 10-K, «we expect our wholesale agreements … to generate recurring "
+                         "revenue beginning in fiscal 2026».", _ev(text)) == []
+    # Elipsis editorial con corchetes.
+    assert Q.non_literal("La empresa dice: «we expect our wholesale agreements [...] beginning in "
+                         "fiscal 2026».", Q.evidence_sources([PASSAGE])) == []
+    # Elipsis inicial tras una frase nueva: la negación es de la frase anterior, no de la citada.
+    text = ("The company did not comment on pricing. Wholesale agreements generate recurring revenue "
+            "beginning in fiscal 2026.")
+    assert Q.non_literal("Según el 10-K, «… wholesale agreements generate recurring revenue beginning "
+                         "in fiscal 2026».", _ev(text)) == []
+    # El primer trozo aparece antes en otra frase; el encaje limpio es la aparición posterior.
+    text = ("Revenue will grow if demand returns. Later, revenue will grow as the new plant ramps "
+            "and wholesale agreements generate recurring revenue.")
+    assert Q.non_literal("Según el 10-K, «revenue will grow … wholesale agreements generate recurring "
+                         "revenue».", _ev(text)) == []
