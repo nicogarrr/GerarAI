@@ -113,6 +113,22 @@ FCF e inversión por ejercicio [2].
 ## 7. Balance
 Caja neta y deuda por ejercicio [3].
 
+## 8. Producto, clientes y competencia
+Producto y segmentos: moda por segmentos y canales; clientes finales y
+acuerdos con proveedores que sostienen los ingresos; competencia medida
+contra rivales nombrados por cuota y precio [2].
+
+## 9. Situación actual
+Situación actual: la noticia fechada 2026-12-10 confirma ventas del
+trimestre; las noticias recientes se integran en el relato, no como
+lista de titulares [1].
+
+## 10. Finanzas en profundidad
+Finanzas por segmentos con margen por segmento; liquidez y caja neta
+cuantificadas, runway no aplica con caja neta; deuda neta negativa y
+vencimientos por tramo declarados; guía de la empresa publicada y
+contrastada con lo entregado [2][3].
+
 ## 12. Competencia y foso
 Foso como mecanismos falsables: mecanismo de escasez gestionable, con
 condición de erosión observable si la reventa cae bajo el precio de
@@ -132,7 +148,9 @@ mediocre con margen comprimido. Regla de decisión: un amarillo obliga a
 revalorar, dos amarillos o un rojo obligan a recortar, el crítico sale.
 
 ## 18. Qué vigilar
-Hitos fechados y cuello de capacidad. Revisión obligatoria tras
+Cuello de botella marginal de capacidad y estructural de proveedores;
+hitos operativos con estado: en curso, ventana de dos trimestres y
+dependencia de la apertura de tiendas; catalizadores fechados. Revisión obligatoria tras
 resultados; esta versión caduca en la fecha del kill switch principal.
 Tamaño máximo de cartera con pérdida tolerable declarada e impacto por
 escenario sobre la posición.
@@ -154,7 +172,7 @@ VALUATION_BASIS = {
 }
 
 
-def _db(*, markdown=PRESENCE_ONLY_MARKDOWN, claims=3, rules=None, basis=None,
+def _db(*, markdown=PRESENCE_ONLY_MARKDOWN, claims=3, rules=None, basis=None, quote=True,
         expected=Decimal("50"), margin=Decimal("-0.1"), probs=None):
     engine = create_engine("sqlite://")
     Base.metadata.create_all(engine, tables=TABLES)
@@ -204,7 +222,7 @@ def _db(*, markdown=PRESENCE_ONLY_MARKDOWN, claims=3, rules=None, basis=None,
         db.add(ClaimEvidence(
             claim_id=claim.id, source_url=f"https://example.com/fuente-{i}",
             source_tier="primary", summary="Nota oficial",
-            quote="Cita exacta registrada.",
+            quote="Cita exacta registrada." if quote else None,
         ))
     portfolio = Portfolio(name="Principal", base_currency="EUR")
     db.add(portfolio)
@@ -286,6 +304,9 @@ def test_presencia_completa_pero_calidad_incompleta_es_borrador(monkeypatch):
         "quality_decision_card", "quality_two_questions",
         "quality_company_introduction", "quality_history",
         "quality_management_governance", "quality_narrative_style",
+        "quality_product_customers_competition",
+        "quality_current_situation_news", "quality_finances_depth",
+        "quality_bottlenecks_milestones",
         "quality_ev_equity_bridge", "quality_inline_citations",
         "quality_kill_switches", "quality_moat_falsifiable",
         "quality_premortem", "quality_price_bands", "quality_sensitivity",
@@ -384,3 +405,47 @@ def test_regla_cartera_no_aplica_sin_descarga_del_usuario():
     assert not block.applicable
     assert "no aplica" in block.detail_es
     assert report.complete, [(b.key, b.detail_es) for b in report.missing]
+
+
+def test_enlace_sin_cita_exacta_no_respalda_la_afirmacion():
+    # Antes bastaba el enlace: las citas exactas se contaban pero no se
+    # exigían. Sin cita literal, fuentes y citas inline quedan en falta.
+    db, company, thesis = _db(
+        markdown=PROFESSIONAL_MARKDOWN, rules=KILL_SWITCHES,
+        basis=dict(VALUATION_BASIS), quote=False)
+    report = evaluate_thesis_completeness(
+        db, company, thesis, include_position=True, quality=True)
+    assert not report.complete
+    sources = next(b for b in report.blocks if b.key == "sources")
+    assert not sources.present
+    assert "0/3 con cita exacta" in sources.detail_es
+    inline = next(b for b in report.blocks
+                  if b.key == "quality_inline_citations")
+    assert not inline.present
+    assert "cita exacta" in inline.detail_es
+
+
+def test_citas_inline_escalan_con_las_afirmaciones():
+    # 3 citas distintas ya no cierran una tesis de 30 afirmaciones.
+    db, company, thesis = _db(
+        markdown=PROFESSIONAL_MARKDOWN, rules=KILL_SWITCHES,
+        basis=dict(VALUATION_BASIS), claims=30)
+    report = evaluate_thesis_completeness(
+        db, company, thesis, include_position=True, quality=True)
+    inline = next(b for b in report.blocks
+                  if b.key == "quality_inline_citations")
+    assert not inline.present
+    assert "mínimo 15 para 30 afirmaciones" in inline.detail_es
+
+
+def test_sin_situacion_actual_ni_producto_es_borrador():
+    markdown = PROFESSIONAL_MARKDOWN.split("## 8. Producto")[0] + \
+        "## 12. Competencia y foso" + \
+        PROFESSIONAL_MARKDOWN.split("## 12. Competencia y foso", 1)[1]
+    db, company, thesis = _db(
+        markdown=markdown, rules=KILL_SWITCHES, basis=dict(VALUATION_BASIS))
+    report = evaluate_thesis_completeness(
+        db, company, thesis, include_position=True, quality=True)
+    missing = {b.key for b in report.missing}
+    assert "quality_current_situation_news" in missing
+    assert "quality_finances_depth" in missing
