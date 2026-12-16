@@ -1,9 +1,10 @@
 /**
  * Guard del preflight de run-guards: sin npm ci / sin git, python3 o bash /
- * con node viejo, el bundle dinamico muere guard a guard con
- * ERR_MODULE_NOT_FOUND y el parte parece decenas de fallos de producto.
- * El preflight debe decirlo una vez, con el arreglo, y callar si el
- * entorno esta completo (CI: node 22 + npm ci).
+ * con node viejo / con el compacto inglés desactualizado, el bundle
+ * dinamico muere guard a guard con ERR_MODULE_NOT_FOUND o «Invalid
+ * compact English dictionary» y el parte parece decenas de fallos de
+ * producto. El preflight debe decirlo una vez, con el arreglo, y callar
+ * si el entorno esta completo (CI: node 22 + npm ci).
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -15,6 +16,7 @@ const ready = {
   declaredDeps: ['typescript', 'react', 'better-auth', 'eslint'],
   depInstalled: () => true,
   toolAvailable: () => true,
+  compactError: null,
 };
 
 test('entorno completo: sin problemas', () => {
@@ -44,6 +46,15 @@ test('cada herramienta externa que un guard lanza se comprueba', () => {
     assert.equal(problems.length, 1, missing);
     assert.match(problems[0], new RegExp(`falta \`${missing}\``));
   }
+});
+
+test('compacto inglés desactualizado: un solo problema accionable, no 80 crashes', () => {
+  const stale = 'i18n: lib/i18n/messages/en.compact.json desactualizado (áreas: knowledge, research); regenera con `node scripts/i18n-compact-en.mjs` (nunca a mano).';
+  const problems = preflightProblems({ ...ready, compactError: stale });
+  assert.equal(problems.length, 1);
+  assert.match(problems[0], /en\.compact\.json desactualizado/);
+  assert.match(problems[0], /node scripts\/i18n-compact-en\.mjs/);
+  assert.match(problems[0], /Invalid compact English dictionary/);
 });
 
 test('varios problemas a la vez se listan todos (no se para en el primero)', () => {
