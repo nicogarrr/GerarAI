@@ -40,7 +40,6 @@ from app.services.valuation_level_provider import (
     DEFAULT_PARAMS,
     ValuationLevelParams,
     ValuationSnapshot,
-    fair_value_plausible,
     margin_of_safety,
 )
 
@@ -82,11 +81,13 @@ def _default_snapshots(
 ) -> dict[str, ValuationSnapshot | None]:
     """Valor justo canonico + ultimo cierre por ticker (por lotes)."""
     from app.services.cached_market_data import CachedMarketDataService
+    from app.services.decision_valuation_units import value_currency
     from app.services.fair_value_service import resolve_fair_values
+    from app.valuation.currency import monetary_amount_scale
 
     readings = resolve_fair_values(db, companies, today=today)
     prices = CachedMarketDataService().get_prices_batch(
-        db, tuple(int(company.id) for company in companies)
+        db, tuple(int(company.id) for company in companies), as_of=today
     )
     out: dict[str, ValuationSnapshot | None] = {}
     for company in companies:
@@ -94,40 +95,38 @@ def _default_snapshots(
         reading = readings.get(int(company.id)) or {}
         price_row = prices.get(int(company.id)) or {}
         value = reading.get("value")
-        price = price_row.get("price")
+        raw_price = price_row.get("price")
+        currency = value_currency(reading.get("currency"))
+        unit = monetary_amount_scale(price_row.get("currency"))
+        # Sólo subunidades de la misma moneda. No hay FX fechado aquí:
+        # nunca etiquetar USD como EUR ni comparar GBp crudos contra GBP.
+        price = (
+            float(raw_price) / unit[1]
+            if raw_price is not None and unit is not None and unit[0] == currency
+            else None
+        )
         out[ticker] = ValuationSnapshot(
             fair_value=float(value) if value is not None else None,
             fair_value_as_of=_parse_date(reading.get("as_of")),
             fair_value_source=str(reading.get("source") or ""),
             fair_value_stale=bool(reading.get("stale")),
-            price=float(price) if price is not None else None,
+            price=price,
+            price_comparable=raw_price is None or price is not None,
+            fair_value_publishable=reading.get("publishable") is True,
             price_as_of=_parse_date(price_row.get("as_of")),
             price_source=str(price_row.get("source") or "market_prices"),
-            currency=reading.get("currency") or price_row.get("currency"),
+            currency=currency,
             thesis_version=reading.get("thesis_version"),
         )
     return out
 
 
-def _skip_reason(snapshot: ValuationSnapshot | None) -> str:
-    if snapshot is None:
-        return "sin_datos"
-    if snapshot.fair_value is None:
-        return "sin_valor_justo"
-    if snapshot.fair_value_stale:
-        return "valor_desactualizado"
-    if snapshot.price is None:
-        return "sin_precio"
-    if not fair_value_plausible(snapshot.fair_value, snapshot.price):
-        return "valor_no_plausible"
-    return "sin_lectura"
-
-
-# Motivos que invalidan el nivel guardado: el estado viejo deja de ser
-# verdad (valor desactualizado o fuera de la banda de plausibilidad) y
-# mostrarlo seria un nivel con datos que ya no sostienen la lectura.
-# Los transitorios (sin_precio, sin_datos) conservan el estado.
-_STATE_INVALIDATING_REASONS = frozenset({"valor_desactualizado", "valor_no_plausible"})
+# Una lectura que ya no es publicable o comparable invalida el nivel
+# anterior. Las ausencias transitorias (sin_precio, sin_datos) lo conservan.
+_STATE_INVALIDATING_REASONS = frozenset({
+    "valor_desactualizado", "valor_no_plausible", "valor_no_publicable",
+    "divisa_no_comparable", "fecha_valor_no_valida", "fecha_precio_no_valida",
+})
 
 
 def _valuation_payload(
@@ -365,7 +364,7 @@ def evaluate_valuation_levels(
             if item is None or item.company is None:
                 continue  # ya registrado como sin_empresa
             snapshot = snapshots.get(symbol)
-            reason = _skip_reason(snapshot)
+            reason = (snapshot.skip_reason(today) or "sin_lectura") if snapshot else "sin_datos"
             summary["skipped"].append({"symbol": symbol, "reason": reason})
             if reason in _STATE_INVALIDATING_REASONS and symbol in states:
                 # A21: sin lectura por valor desactualizado/no plausible,

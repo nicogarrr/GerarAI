@@ -57,20 +57,24 @@ class CachedMarketDataService:
         return {"company_id": price.company_id, **quote} if quote is not None else None
 
     @cached(prefix=f"{MARKET_DATA_PREFIX}:verified-close-v2:prices_batch", ttl=MARKET_DATA_TTL, category="market_data")
-    def get_prices_batch(self, db: Session, company_ids: tuple[int, ...]) -> dict[int, dict[str, Any]]:
-        """Obtiene precios en lote para multiples companias con cache."""
+    def get_prices_batch(
+        self, db: Session, company_ids: tuple[int, ...], *, as_of: date | None = None
+    ) -> dict[int, dict[str, Any]]:
+        """Último cierre hasta el corte inclusive. El corte forma parte de la clave."""
         if not company_ids:
             return {}
         
         # Subconsulta para obtener el precio mas reciente por compania
         from sqlalchemy import func
         
+        today = date.today()
+        cutoff = min(as_of, today) if as_of is not None else today
         subq = (
             select(
                 MarketPrice.company_id,
                 func.max(MarketPrice.date).label("max_date")
             )
-            .where(MarketPrice.company_id.in_(company_ids), MarketPrice.date <= date.today())
+            .where(MarketPrice.company_id.in_(company_ids), MarketPrice.date <= cutoff)
             .group_by(MarketPrice.company_id)
             .subquery()
         )
