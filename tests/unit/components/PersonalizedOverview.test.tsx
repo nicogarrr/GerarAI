@@ -609,7 +609,7 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('—', { selector: 'span.font-mono' })).toHaveLength(2);
         // La explicación del guion va tras la (i): no ocupa un párrafo.
         expect(screen.queryByText(/Todavía no tenemos la base de coste/)).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Rentabilidad (MWRR/XIRR)' }));
         expect(await screen.findByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         const aaa = screen.getByRole('link', { name: /^AAA/ });
         // Peso con el denominador canónico de Cartera (#8189): valores
@@ -626,7 +626,7 @@ describe('PersonalizedOverview', () => {
         setup({ portfolio: summary([holding('AAA', { cost: 0, gain: 0, gainPercent: 0, value: 1000 })]) });
         await renderHome();
         expect(screen.queryByText(/Todavía no tenemos la base de coste/)).not.toBeInTheDocument();
-        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Rentabilidad (MWRR/XIRR)' }));
         expect(await screen.findByText(/Todavía no tenemos la base de coste/)).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Registrar el coste en tu cartera' })).toHaveAttribute('href', '/portfolio?anadir=1');
     });
@@ -634,7 +634,7 @@ describe('PersonalizedOverview', () => {
     it('rentabilidad parcial lo declara tras la (i)', async () => {
         setup({ portfolio: summary([holding('AAA'), holding('BBB', { cost: 0, value: 100 })]) });
         await renderHome();
-        fireEvent.click(screen.getByRole('button', { name: 'Más información: Ganancia/Pérdida desde la compra' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Más información: Rentabilidad (MWRR/XIRR)' }));
         expect(await screen.findByText(/la ganancia\/pérdida no incluye las demás/)).toBeInTheDocument();
     });
 
@@ -1056,34 +1056,33 @@ describe('PersonalizedOverview', () => {
         expect(screen.getAllByText('0,00 %')).toHaveLength(2);
     });
 
-    it('G/P total: sin insight de movimiento va hueco neutro aunque el resumen traiga cifra', async () => {
-        // kind 'no-cost-basis' (coste 0): la fila G/P no puede teñirse con el
-        // totalGainPercent del resumen: es N/D y gris, nunca verde.
+    it('titular XIRR: sin XIRR va hueco neutro aunque haya ganancia/coste', async () => {
         setup({
             portfolio: {
                 ...summary([holding('ASTS', { cost: 0, gain: 0, gainPercent: 0, value: 0, valueMissing: true, currentPrice: null })]),
                 totalGainPercent: 25,
+                headlineReturn: { xirr: null, startDate: null, endDate: null },
             },
         });
         await renderHome();
-        const fila = screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
-        const valor = within(fila).getByText('—');
+        const valor = screen.getByTestId('home-headline-return');
+        expect(valor).toHaveTextContent('—');
         expect(valor).toHaveClass('text-gray-500');
         expect(valor).not.toHaveClass('text-good');
     });
 
-    it('G/P total con movimiento: lo que se ve «0,00 %» va neutro; desde 0,01 % lleva tono', async () => {
-        const filaDe = () => screen.getByText('Ganancia/Pérdida desde la compra').parentElement as HTMLElement;
-        // El % lo recalcula insight de las filas (sum(gain)/sum(cost)),
-        // nunca del agregado del snapshot: los fixtures llevan coste y
-        // ganancia coherentes.
-        setup({ portfolio: summary([holding('ASTS', { gain: 0.04, gainPercent: 0.004 })]) });
-        const { unmount } = await renderHome();
-        expect(within(filaDe()).getByText('0,00 %')).toHaveClass('text-gray-500');
-        unmount();
-        setup({ portfolio: summary([holding('ASTS', { gain: 0.06, gainPercent: 0.006 })]) });
+    it('titular XIRR con periodo y ganancia sobre coste debajo, etiquetada', async () => {
+        setup({
+            portfolio: {
+                ...summary([holding('ASTS')]),
+                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01' },
+            },
+        });
         await renderHome();
-        expect(within(filaDe()).getByText('+0,01 %')).toHaveClass('text-good');
+        expect(screen.getByTestId('home-headline-return')).toHaveTextContent('+12,34 %');
+        expect(screen.getByTestId('home-headline-return')).toHaveClass('text-good');
+        expect(screen.getByTestId('home-headline-return-period')).toBeInTheDocument();
+        expect(screen.getByTestId('home-gain-on-cost')).toHaveTextContent(/Ganancia sobre coste/);
     });
 
     it('watchlist completa muestra "N en total"', async () => {
