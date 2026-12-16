@@ -35,17 +35,30 @@ function value(n: number | string | null, unit: string, locale: Locale) {
  */
 // Snapshot estático versionado: leer y parsear el JSON en cada render de
 // /temas era trabajo repetido; cache() lo deja en una lectura por proceso.
-const loadSnapshot = cache(async (themeId: string): Promise<Snapshot | null> => {
-  try {
-    return JSON.parse(await readFile(path.join(process.cwd(), 'data/theme-fundamentals', `${themeId}.json`), 'utf8')) as Snapshot;
-  } catch { return null; }
+// Hay edición inglesa por tema (`<id>.en.json`); si falta, manda la española.
+const loadSnapshot = cache(async (themeId: string, locale: Locale): Promise<Snapshot | null> => {
+  const read = async (file: string): Promise<Snapshot | null> => {
+    try {
+      return JSON.parse(await readFile(path.join(process.cwd(), 'data/theme-fundamentals', file), 'utf8')) as Snapshot;
+    } catch { return null; }
+  };
+  if (locale !== 'es') {
+    const localized = await read(`${themeId}.${locale}.json`);
+    if (localized) return localized;
+  }
+  return read(`${themeId}.json`);
 });
+
+// Filas agregadas de la fuente que no llevan barra proporcional, en las dos
+// ediciones del snapshot (la etiqueta visible cambia con el idioma).
+const AGGREGATE_ROW_PREFIXES = ['Otros países', 'Total mundial', 'Other countries', 'World total'];
+const isAggregateRow = (label: string) => AGGREGATE_ROW_PREFIXES.some((prefix) => label.startsWith(prefix));
 
 export async function ThemeFundamentals({ themeId }: { themeId: string }) {
   if (!['nuclear', 'materiales', 'utilities'].includes(themeId)) return null;
-  const data = await loadSnapshot(themeId);
-  if (!data) return null;
   const [t, locale] = await Promise.all([getT(), getLocale()]);
+  const data = await loadSnapshot(themeId, locale);
+  if (!data) return null;
   return <section aria-label={t('themes.fundamentals.ariaLabel', { title: data.title })} className="mt-4 min-w-0 border-t border-gray-800 pt-3">
     <h3 className="text-sm font-semibold text-gray-100">{t('themes.fundamentals.title', { title: data.title })}</h3>
     <p className="mt-1 text-xs text-gray-500">{t('themes.fundamentals.checked', { date: snapshotDate(data.checkedAt, locale) })}</p>
@@ -60,7 +73,7 @@ export async function ThemeFundamentals({ themeId }: { themeId: string }) {
       <ul className="mt-2 space-y-2">{s.rows.map((r) => <li key={r.label} className="border-t border-gray-800 py-2">
         <p className="text-xs font-semibold text-gray-200">{r.label}</p>
         <dl className="mt-1 space-y-1">{s.columns.map((c, i) => <div key={c} className="flex flex-wrap justify-between gap-x-2 text-xs"><dt className="text-gray-400">{c}</dt><dd className={`font-semibold tabular-nums ${s.kind !== 'reportado' ? 'text-gray-400' : 'text-teal-300'}`}>{value(r.values[i], s.unit, locale)}</dd></div>)}</dl>
-      {!s.monthly && s.columns.length === 1 && typeof r.values[0] === 'number' && !r.label.startsWith('Otros países') && !r.label.startsWith('Total mundial') ? <div aria-hidden="true" className="mt-1 h-1 rounded bg-gray-800"><div className="h-1 rounded bg-teal-400/60" style={{ width: `${Math.max(0, Math.min(100, r.values[0] / Math.max(...s.rows.filter((row) => !row.label.startsWith('Otros países') && !row.label.startsWith('Total mundial')).map((row) => typeof row.values[0] === 'number' ? row.values[0] : 0), 1) * 100))}%` }} /></div> : null}
+      {!s.monthly && s.columns.length === 1 && typeof r.values[0] === 'number' && !isAggregateRow(r.label) ? <div aria-hidden="true" className="mt-1 h-1 rounded bg-gray-800"><div className="h-1 rounded bg-teal-400/60" style={{ width: `${Math.max(0, Math.min(100, r.values[0] / Math.max(...s.rows.filter((row) => !isAggregateRow(row.label)).map((row) => typeof row.values[0] === 'number' ? row.values[0] : 0), 1) * 100))}%` }} /></div> : null}
       </li>)}</ul>
       {s.unavailableReason ? <p className="text-xs text-gray-400">{s.unavailableReason}</p> : null}
       {s.attribution ? <p className="mt-2 break-words text-xs text-gray-400">{s.attribution}</p> : null}

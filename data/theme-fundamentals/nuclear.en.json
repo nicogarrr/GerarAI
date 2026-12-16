@@ -1,0 +1,310 @@
+{
+  "id": "nuclear",
+  "title": "Uranium",
+  "checkedAt": "2026-10-20",
+  "series": [
+    {
+      "title": "Uncontracted requirements · U.S.",
+      "columns": [
+        "Uncontracted"
+      ],
+      "unit": "million lb U3O8e",
+      "rows": [
+        {
+          "label": "2026",
+          "values": [
+            0.952
+          ]
+        },
+        {
+          "label": "2027",
+          "values": [
+            2.358
+          ]
+        },
+        {
+          "label": "2028",
+          "values": [
+            6.036
+          ]
+        },
+        {
+          "label": "2029",
+          "values": [
+            8.244
+          ]
+        },
+        {
+          "label": "2030",
+          "values": [
+            12.021
+          ]
+        },
+        {
+          "label": "2031",
+          "values": [
+            23.061
+          ]
+        },
+        {
+          "label": "2032",
+          "values": [
+            26.35
+          ]
+        },
+        {
+          "label": "2033",
+          "values": [
+            33.591
+          ]
+        },
+        {
+          "label": "2034",
+          "values": [
+            37.236
+          ]
+        },
+        {
+          "label": "2035",
+          "values": [
+            36.429
+          ]
+        }
+      ],
+      "source": "https://www.eia.gov/uranium/marketing/xls/umartable11figure10.xlsx",
+      "sourceName": "EIA",
+      "vintage": "12/31/2025",
+      "published": "July 2026",
+      "kind": "reportado"
+    },
+    {
+      "title": "Maximum contract coverage · U.S.",
+      "columns": [
+        "Maximum contracted",
+        "Uncontracted",
+        "Maximum total"
+      ],
+      "unit": "million lb U3O8e",
+      "rows": [
+        {
+          "label": "2026",
+          "values": [
+            null,
+            null,
+            42.968
+          ]
+        },
+        {
+          "label": "2027",
+          "values": [
+            37.437,
+            2.358,
+            39.794
+          ]
+        },
+        {
+          "label": "2028",
+          "values": [
+            27.887,
+            6.036,
+            33.923
+          ]
+        },
+        {
+          "label": "2029",
+          "values": [
+            23.213,
+            8.244,
+            31.457
+          ]
+        },
+        {
+          "label": "2030",
+          "values": [
+            17.934,
+            12.021,
+            29.955
+          ]
+        },
+        {
+          "label": "2031",
+          "values": [
+            10.148,
+            23.061,
+            33.209
+          ]
+        },
+        {
+          "label": "2032",
+          "values": [
+            8.993,
+            26.35,
+            35.343
+          ]
+        },
+        {
+          "label": "2033",
+          "values": [
+            3.151,
+            33.591,
+            36.742
+          ]
+        },
+        {
+          "label": "2034",
+          "values": [
+            2.234,
+            37.236,
+            39.47
+          ]
+        },
+        {
+          "label": "2035",
+          "values": [
+            null,
+            null,
+            37.513
+          ]
+        }
+      ],
+      "source": "https://www.eia.gov/uranium/marketing/xls/umartable12figure11.xlsx",
+      "sourceName": "EIA",
+      "vintage": "12/31/2025",
+      "published": "July 2026",
+      "kind": "reportado"
+    },
+    {
+      "title": "Average price paid · 2025 deliveries",
+      "columns": [
+        "Spot contracts",
+        "Long-term",
+        "Total"
+      ],
+      "unit": "USD/lb U3O8e",
+      "rows": [
+        {
+          "label": "2025",
+          "values": [
+            75.8298230929553,
+            55.911904219905,
+            58.4616138010522
+          ]
+        }
+      ],
+      "source": "https://www.eia.gov/uranium/marketing/xls/umartable7.xlsx",
+      "sourceName": "EIA",
+      "vintage": "2025 deliveries",
+      "published": "July 2026",
+      "kind": "reportado"
+    },
+    {
+      "title": "Concentrate production · U.S.",
+      "columns": [
+        "Production"
+      ],
+      "unit": "million lb U3O8",
+      "rows": [
+        {
+          "label": "Q2 2025",
+          "values": [
+            0.477501
+          ]
+        },
+        {
+          "label": "Q3 2025",
+          "values": [
+            0.329623
+          ]
+        },
+        {
+          "label": "Q4 2025",
+          "values": [
+            1.043474
+          ]
+        },
+        {
+          "label": "Q1 2026",
+          "values": [
+            1.039075
+          ]
+        },
+        {
+          "label": "Q2 2026",
+          "values": [
+            1.087504
+          ]
+        }
+      ],
+      "source": "https://www.eia.gov/uranium/production/quarterly/xls/qupd_tbl1.xlsx",
+      "sourceName": "EIA",
+      "vintage": "US production, Q2 2026",
+      "published": "August 2026",
+      "kind": "reportado"
+    },
+    {
+      "title": "World · annual reactor requirements",
+      "columns": [
+        "Requirements"
+      ],
+      "unit": "tU/year",
+      "rows": [
+        {
+          "label": "Base as of 01/01/2023",
+          "values": [
+            59000
+          ]
+        }
+      ],
+      "source": "https://www.oecd-nea.org/upload/docs/application/pdf/2025-04/7683_uranium_2024_-_resources_production_and_demand_2025-04-22_14-29-2_928.pdf",
+      "sourceName": "NEA/IAEA · Uranium 2024 (2025)",
+      "vintage": "01/01/2023",
+      "published": "2025",
+      "kind": "reportado"
+    },
+    {
+      "title": "World · 2050 scenarios, not contracts",
+      "columns": [
+        "Low scenario",
+        "High scenario"
+      ],
+      "unit": "tU/year",
+      "rows": [
+        {
+          "label": "2050",
+          "values": [
+            90000,
+            142000
+          ]
+        }
+      ],
+      "source": "https://www.oecd-nea.org/upload/docs/application/pdf/2025-04/7683_uranium_2024_-_resources_production_and_demand_2025-04-22_14-29-2_928.pdf",
+      "sourceName": "NEA/IAEA · Uranium 2024 (2025)",
+      "vintage": "2024 edition, 2022/2023 base",
+      "published": "2025",
+      "kind": "escenario"
+    }
+  ],
+  "metrics": [
+    {
+      "label": "Uncontracted requirements · cumulative",
+      "value": 186.278,
+      "unit": "million lb U3O8e",
+      "period": "2026–2035",
+      "source": "https://www.eia.gov/uranium/marketing/xls/umartable12figure11.xlsx",
+      "vintage": "12/31/2025"
+    }
+  ],
+  "notes": [
+    "U.S. utilities only; uncontracted does not mean physical scarcity.",
+    "Prices of historical deliveries, not a current spot quote.",
+    "W and omissions are shown as N/A; they are not reconstructed by differences.",
+    "NEA/IAEA world context: approximate values; main statistics from 2021–2022. tU is not lb U3O8.",
+    "Source: OECD/NEA and IAEA, Uranium 2024 (2025), CC BY 4.0. Adaptation: the opinions and arguments employed do not represent the official views of the OECD or of its members."
+  ],
+  "links": [
+    {
+      "label": "External indicative price · Cameco (UxC/TradeTech)",
+      "url": "https://www.cameco.com/invest/markets/uranium-price"
+    }
+  ]
+}
