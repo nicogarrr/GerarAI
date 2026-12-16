@@ -102,6 +102,8 @@ type TimedFallbackProps = {
   title: string;
   description: string;
   retryLabel: string;
+  /** Las rutas con LoadingShell pueden mantener el destino del salto al agotar el plazo. */
+  timeoutMainClassName?: string;
   action?: ReactNode;
 };
 
@@ -117,6 +119,7 @@ export function TimedFallback({
   title,
   description,
   retryLabel,
+  timeoutMainClassName,
   action,
 }: TimedFallbackProps) {
   const t = useT();
@@ -132,7 +135,7 @@ export function TimedFallback({
   }, [timeoutMs]);
 
   if (!timedOut) return <>{skeleton}</>;
-  return (
+  const error = (
     <DegradedState
       action={action}
       description={description}
@@ -141,4 +144,6 @@ export function TimedFallback({
       title={title}
     />
   );
+  if (timeoutMainClassName === undefined) return error;
+  return <main id="content" tabIndex={-1} className={timeoutMainClassName}>{error}</main>;
 }
