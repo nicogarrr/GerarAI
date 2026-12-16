@@ -872,3 +872,126 @@ def test_two_disagreeing_debt_definitions_are_refused_not_mixed():
             kind="ev_to_ebitda", peer_multiple=8.0, fundamentals={"ebitda": 100.0},
             price=20.0, shares=100.0, total_debt=200.0, cash=50.0, net_debt=900.0,
         )
+
+
+# ---------------------------------------------------------------------------
+# 5. Same-date comparables: stale peer closes and stored multiples
+# ---------------------------------------------------------------------------
+
+def _value_at_price_day(db, company, price=20.0):
+    engine = RelativeMultiplesEngine()
+    return engine.value(
+        engine.build_context(db, company, price, price_as_of=PRICE_DAY)
+    )
+
+
+def _pe_block(result):
+    return next(
+        entry for entry in result["trace"]["peer_multiples"] if entry["multiple"] == "pe"
+    )
+
+
+def _stored_pe(db, company, *, value, period, filed=None):
+    db.add(
+        FinancialFact(
+            company_id=company.id,
+            metric=PROVIDER_MULTIPLE_TEMPLATE.format(kind="pe", ticker="RELP0"),
+            value=Decimal(str(value)),
+            unit="decimal",
+            period=period,
+            fiscal_year=int(period[:4]),
+            fiscal_quarter="FY",
+            filed=filed,
+            source_type="FMP",
+            is_reported=True,
+            confidence=Decimal("0.80"),
+        )
+    )
+    db.commit()
+
+
+def test_peer_close_months_before_the_valuation_price_is_not_a_comparable(db):
+    """Un par suspendido/sin refresco: su cierre de hace 90 días no es el
+    numerador de un múltiplo de hoy. Antes entraba en la mediana con la
+    fecha antigua solo en la traza."""
+    from datetime import timedelta
+
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    row = db.query(MarketPrice).filter_by(company_id=peer.id).one()
+    row.date = PRICE_DAY - timedelta(days=90)
+    row.close = Decimal("2000")  # P/E 1000 con el cierre viejo
+    db.commit()
+
+    result = _value_at_price_day(db, company)
+
+    block = _pe_block(result)
+    assert block["peer_set_size"] == 5
+    assert all(peer_row["ticker"] != "RELP0" for peer_row in block["peers"])
+    rejected = next(r for r in block["rejected_peers"] if r["ticker"] == "RELP0")
+    assert "stale" in rejected["reason"]
+    # Mediana de 10/12/14/16/18 = 14; base = 14 * EPS propio 2.
+    assert result["base_value"] == pytest.approx(28.0)
+
+
+def test_stored_multiple_published_in_the_future_does_not_enter(db):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    _stored_pe(
+        db, company, value=100.0, period=PRICE_DAY.isoformat(),
+        filed=date(2999, 1, 1),
+    )
+
+    result = _value_at_price_day(db, company)
+
+    stored = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert stored["method"] == "derived_from_facts"
+    assert stored["value"] == pytest.approx(8.0)
+
+
+def test_stored_multiple_from_another_date_falls_back_to_the_derived_one(db):
+    """El múltiplo guardado es una foto de su fecha: uno de hace 11 meses
+    no sustituye al derivado con el cierre del corte."""
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    _stored_pe(db, company, value=100.0, period="2025-01-31", filed=date(2025, 2, 1))
+
+    result = _value_at_price_day(db, company)
+
+    stored = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert stored["method"] == "derived_from_facts"
+    assert stored["value"] == pytest.approx(8.0)
+
+
+def test_non_positive_stored_multiple_falls_back_to_the_derived_one(db):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    _stored_pe(db, company, value=-5.0, period=PRICE_DAY.isoformat())
+
+    result = _value_at_price_day(db, company)
+
+    stored = next(r for r in _pe_block(result)["peers"] if r["ticker"] == "RELP0")
+    assert stored["method"] == "derived_from_facts"
+    assert stored["value"] == pytest.approx(8.0)
+
+
+def test_peer_with_negative_shares_is_rejected_not_a_negative_multiple(db):
+    company = _subject(db, free_cash_flow=125.0)
+    _peers(db)
+    peer = db.query(Company).filter_by(ticker="RELP0").one()
+    fact = (
+        db.query(FinancialFact)
+        .filter_by(company_id=peer.id, metric="shares_diluted")
+        .one()
+    )
+    fact.value = Decimal("-100")
+    db.commit()
+
+    result = _value_at_price_day(db, company)
+
+    pb = result["trace"]["screens"]["pb"]
+    assert any(r["ticker"] == "RELP0" for r in pb["rejected_peers"])
+    assert all(
+        r["value"] > 0 for r in pb["peer_stats"]["peers"]
+    )
