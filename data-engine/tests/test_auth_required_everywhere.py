@@ -39,6 +39,9 @@ PUBLIC = (
     # solo GET (public_router); token invalido = 404 anti-enumeracion.
     # La copia (POST .../by-token/{token}/copy) sigue privada.
     re.compile(r"^/api/community/lists/by-token/\{token\}$"),
+    # Puerta publica de comunidad (#10002): solo conteos agregados o nada,
+    # sin identidad ni contenido de tesis, con limite propio por IP.
+    re.compile(r"^/api/community-theses/public-summary$"),
     re.compile(r"^/api/telegram/"),
     # Errores del navegador: sin auth, 8KB, limite por IP y global, 204 sin cuerpo.
     re.compile(r"^/api/client-errors$"),
