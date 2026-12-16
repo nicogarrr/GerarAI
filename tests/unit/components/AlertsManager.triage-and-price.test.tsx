@@ -522,6 +522,27 @@ describe('AlertsManager: triaje de disparos, análisis y ayuda de precio', () =>
         return dialog;
     }
 
+    it.each([
+        ['es', 'Fijar umbral -10% respecto al precio actual', 'Precio (divisa de la cotización)', '1.110,60'],
+        ['en', 'Set threshold -10% from current price', 'Price (quote currency)', '1,110.60'],
+    ] as const)('IAW-15: el prefill del atajo de umbral sigue el idioma elegido (%s)', async (locale, chipAria, inputLabel, expected) => {
+        api.getAlertTickerQuote.mockResolvedValue({
+            ok: true, symbol: 'AAPL', price: 1234, currency: 'USD', priceCurrency: 'USD',
+            companyCurrency: 'USD', fx: 'none', asOf: '2026-12-16T00:00:00Z',
+        });
+        api.getTelegramStatus.mockResolvedValue({ configured: true });
+        api.createAlertResult.mockResolvedValue({ ok: true, alert: { id: 1 } });
+        render(<LocaleProvider locale={locale}><AlertsManager /></LocaleProvider>);
+        const trigger = await screen.findByRole('button', { name: locale === 'es' ? 'Nueva alerta' : 'New alert' });
+        await waitFor(() => expect(trigger).toBeEnabled());
+        fireEvent.click(trigger);
+        const dialog = await screen.findByRole('dialog');
+        fireEvent.click(within(dialog).getByRole('button', { name: 'Elegir AAPL' }));
+        await within(dialog).findByText(locale === 'es' ? 'Precio actual: 1.234 USD' : 'Current price: 1,234 USD');
+        fireEvent.click(within(dialog).getByRole('button', { name: chipAria }));
+        expect(within(dialog).getByLabelText(inputLabel)).toHaveValue(expected);
+    });
+
     it('el atajo -10% con el tipo por defecto crea una alerta «por debajo de» (no una que ya se cumple)', async () => {
         const dialog = await openWithQuote();
         fireEvent.click(within(dialog).getByRole('button', { name: 'Fijar umbral -10% respecto al precio actual' }));
