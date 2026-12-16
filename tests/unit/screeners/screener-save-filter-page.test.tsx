@@ -173,7 +173,15 @@ describe('/screeners: ejecución y desconexión', () => {
     expect(notices(doc)).toHaveLength(1);
     expect(retries(doc).map((a) => a.getAttribute('href'))).toEqual([retry]);
     expect(doc.querySelectorAll('main')).toHaveLength(1);
-    expect(doc.querySelector('section[aria-hidden="true"]')).toBeNull();
+    // El pre-render es streaming: el esqueleto del Suspense de resultados
+    // sale en el prelude y el contenido resuelto llega en su segmento (S:0 +
+    // script $RC que lo sustituye en el navegador). El invariante real: la
+    // caída del workspace VENCE a la ejecución pendiente y el aviso offline
+    // de la corrida (con el filtro original) esta en el documento.
+    const resolved = doc.querySelector('[data-backend-offline="true"]');
+    expect(resolved).not.toBeNull();
+    expect(resolved?.textContent).toContain('no está disponible');
+    expect(resolved?.querySelector('a')?.getAttribute('href')).toBe(retry);
     expect(mocks.getScreenerMetrics).toHaveBeenCalledTimes(1);
   });
 
@@ -253,7 +261,7 @@ it('prefills catalog metric without posting, then runs a complete single-click p
   expect(mocks.runAdHocScreen).not.toHaveBeenCalled();
   mocks.runAdHocScreen.mockResolvedValueOnce(resultOf());
   await renderPage({ left: 'roic', operator: '>=', right: '0.15' });
-  expect(mocks.runAdHocScreen).toHaveBeenCalledExactlyOnceWith({ left: 'roic', operator: '>=', right: '0.15', rankingFormula: undefined, rankingDirection: 'desc' });
+  expect(mocks.runAdHocScreen).toHaveBeenCalledExactlyOnceWith({ left: 'roic', operator: '>=', right: '0.15', rankingFormula: undefined, rankingDirection: 'desc', universe: 'all' });
 });
 
 it('legacy redirects preserve empty values and ambiguous repeats without running', async () => {
