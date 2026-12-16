@@ -31,7 +31,6 @@ import { Badge } from '@/components/ui/badge';
 import { Explained } from '@/components/ui/explained';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyLink, EmptyState } from '@/components/ui/empty-state';
-import { DEGRADED_TIMEOUT_MS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { HubChildren } from '@/components/layout/HubChildren';
@@ -275,6 +274,7 @@ function CompanyCard({
     locale,
     dated,
     priceTimedOut = false,
+    latestSessionDate = null,
 }: {
     row: CompanyRow;
     t: TranslateFn;
@@ -284,6 +284,8 @@ function CompanyCard({
     dated: DatedChange | null | undefined;
     /** true = el lote de precios agotó su presupuesto: el N/D es por lentitud, no por ausencia. */
     priceTimedOut?: boolean;
+    /** Sesión más reciente de la rejilla: un cierre anterior no es comparable con ella. */
+    latestSessionDate?: string | null;
 }) {
     const { company, snapshot, unreadable, reason, margin, marginWithheld, rating } = row;
     const health = snapshot?.research_health;
@@ -407,7 +409,17 @@ function CompanyCard({
                                         : fmt.formatNumber(price)}
                                 </p>
                                 {change === null ? (
-                                    <p className="text-xs text-gray-500">{t('research.changeMissingReason')}</p>
+                                    // Dos N/D distintos: cierre de una sesión
+                                    // anterior a la última de la rejilla (la
+                                    // variación sería de otro día) frente a
+                                    // sesión vigente sin cierre previo
+                                    // comparable. El motivo genérico los
+                                    // mezclaba y parecía dato perdido.
+                                    <p className="text-xs text-gray-500">{t(
+                                        dated?.date && latestSessionDate && dated.date < latestSessionDate
+                                            ? 'research.changeStaleReason'
+                                            : 'research.changeMissingReason',
+                                    )}</p>
                                 ) : (
                                     <p className={`font-mono text-sm font-semibold tabular-nums ${changeToneClass(change)}`}>
                                         {fmt.formatPercent(change, { fromRatio: false, digits: 2, signDisplay: 'always' })}
@@ -415,10 +427,18 @@ function CompanyCard({
                                 )}
                                 {/* La fecha de sesión siempre visible junto al
                                     precio: un cierre del 11-dic no puede leerse
-                                    como precio de hoy. */}
+                                    como precio de hoy. Si la comparación salta
+                                    más que un fin de semana largo, se declara
+                                    contra qué sesión va la variación. */}
                                 <p className="mt-1 text-xs text-gray-500">
                                     {dated?.date
-                                        ? t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
+                                        ? dated.previousDate && change !== null
+                                            && (Date.parse(dated.date) - Date.parse(dated.previousDate)) > 4 * 86_400_000
+                                            ? t('research.sessionDateVs', {
+                                                date: fmt.formatMarketDate(dated.date),
+                                                previous: fmt.formatMarketDate(dated.previousDate),
+                                            })
+                                            : t('research.sessionDate', { date: fmt.formatMarketDate(dated.date) })
                                         : t('research.dateMissing')}
                                 </p>
                             </>
@@ -447,12 +467,21 @@ function CompanyGrid({
     pricePending?: boolean;
     priceTimedOut?: boolean;
 }) {
-    // Sesiones mezcladas (p. ej. cierres del 11-dic junto a otros del
-    // 14-dic): cada tarjeta declara su sesión, pero sin aviso global la
-    // rejilla se lee como foto de un mismo día. Se declara el rango una vez.
-    const sessionDates = pricePending || !dated ? [] : [...new Set(
-        rows.map((row) => dated[normalizeTicker(row.company.ticker)]?.date).filter(Boolean) as string[],
-    )].sort();
+    // Sesiones mezcladas (p. ej. cierres del 14-dic junto a otros del
+    // 16-dic mientras la sincronización de cierres va por la mitad): cada
+    // tarjeta declara su sesión, pero sin aviso global la rejilla se lee
+    // como foto de un mismo día. Se declara una vez CON el conteo por
+    // sesión: el rango solo no dice si lo viejo es una tarjeta o media
+    // página, y esa es la diferencia entre un rezagado y una foto parcial.
+    const sessionCounts = new Map<string, number>();
+    if (!pricePending && dated) {
+        for (const row of rows) {
+            const date = dated[normalizeTicker(row.company.ticker)]?.date;
+            if (date) sessionCounts.set(date, (sessionCounts.get(date) ?? 0) + 1);
+        }
+    }
+    const sessionDates = [...sessionCounts.keys()].sort();
+    const latestSessionDate = sessionDates.length ? sessionDates[sessionDates.length - 1] : null;
     // Ancho de escritorio (W17): tercera columna real a partir de xl,
     // en línea con el esqueleto de loading.tsx, que ya usa xl:grid-cols-3.
     return (
@@ -460,8 +489,9 @@ function CompanyGrid({
         {sessionDates.length > 1 ? (
             <p className="mb-3 text-sm font-medium text-gray-400" role="status" data-testid="research-mixed-sessions">
                 {t('research.mixedSessions', {
-                    from: fmt.formatMarketDate(sessionDates[0]),
-                    to: fmt.formatMarketDate(sessionDates[sessionDates.length - 1]),
+                    detail: [...sessionDates].reverse()
+                        .map((date) => `${fmt.formatMarketDate(date)}: ${fmt.formatNumber(sessionCounts.get(date))}`)
+                        .join(' · '),
                 })}
             </p>
         ) : null}
@@ -471,6 +501,7 @@ function CompanyGrid({
                     key={row.company.ticker}
                     dated={pricePending ? undefined : dated?.[normalizeTicker(row.company.ticker)] ?? null}
                     priceTimedOut={priceTimedOut}
+                    latestSessionDate={latestSessionDate}
                     fmt={fmt}
                     locale={locale}
                     row={row}
@@ -502,39 +533,79 @@ function deriveValuable(thesisCompanies: Company[], classification: Classificati
 }
 
 /**
+ * Nota de recuento parcial con el conteo real de leídas/total y reintento:
+ * «no se pudieron leer todas» sin cifras no distingue 700/729 de 50/729, y
+ * sin reintento la única salida era recargar a mano sin saber si servía
+ * (la clasificación degradada no se cachea: reintentar re-lee de verdad).
+ */
+function ScopePartialNote({
+    read,
+    total,
+    retryHref,
+    fmt,
+    t,
+}: {
+    read: number;
+    total: number;
+    retryHref: string;
+    fmt: Formatters;
+    t: TranslateFn;
+}) {
+    return (
+        <p className="mb-3 text-xs text-gray-500" role="status">
+            {t('research.scopePartialCounts', {
+                read: fmt.formatNumber(read),
+                total: fmt.formatNumber(total),
+            })}{' '}
+            <Link className="font-medium text-teal-300 hover:text-teal-200" href={retryHref} prefetch={false}>
+                {t('research.scopePartialRetry')}
+            </Link>
+        </p>
+    );
+}
+
+/**
  * Contador de la pestaña «valuable» cuando la clasificación NO bloquea el
  * render: llega por streaming. El esqueleto es un marcador, nunca un 0 falso.
  */
 async function ValuableCount({
     classificationPromise,
     thesisCompanies,
+    retryHref,
     fmt,
     t,
     mode,
 }: {
     classificationPromise: Promise<Classification>;
     thesisCompanies: Company[];
+    retryHref: string;
     fmt: Formatters;
     t: TranslateFn;
     mode: 'count' | 'note';
 }) {
-    // Mismo plazo que el resto de esqueletos: si la clasificación de todas
-    // las tesis tarda más, el contador declara N/D en vez de dejar el
-    // marcador pulsante en la pestaña sin fin (registro >15 s en móvil).
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const classification = await Promise.race([
-        classificationPromise.catch((): null => null),
-        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), DEGRADED_TIMEOUT_MS); }),
-    ]);
-    if (timer) clearTimeout(timer);
-    // N/D nunca mudo: la nota de lectura parcial también se pinta cuando la
-    // clasificación agota su plazo (antes el N/D solo se explicaba en title).
+    // Sin abandono a los 15 s: la clasificación son ~15 lotes lean en
+    // oleadas de 3 tras los snapshots visibles, y en frío pasa de ese
+    // plazo de sobra; abandonar pintaba «Valorables N/D» + «Recuento
+    // parcial» aunque la lectura terminara bien segundos después y el
+    // resultado quedara cacheado para la siguiente visita (test con
+    // sesión 16-dic). La espera está acotada por el timeout de cada lote
+    // (8 s) y el esqueleto declara que el conteo viene; N/D queda solo
+    // para cuando la clasificación FALLA, no para cuando tarda.
+    const classification = await classificationPromise.catch((): null => null);
     if (!classification) return mode === 'count'
         ? <span title={t('research.scopePartial')}>{fmt.na}</span>
-        : <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>;
+        : <ScopePartialNote fmt={fmt} read={0} retryHref={retryHref} t={t} total={thesisCompanies.length} />;
     const { valuableTickers, unreadableClassified } = deriveValuable(thesisCompanies, classification);
     const partial = unreadableClassified > 0;
-    if (mode === 'note') return partial ? <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p> : null;
+    if (mode === 'note') return partial ? (
+        <ScopePartialNote
+            fmt={fmt}
+            read={thesisCompanies.length - unreadableClassified}
+            retryHref={retryHref}
+            t={t}
+            total={thesisCompanies.length}
+        />
+    ) : null;
     return (
         <span title={partial ? t('research.scopePartial') : undefined}>
             {fmt.formatNumber(valuableTickers.size)}
@@ -796,6 +867,9 @@ async function ResearchIndexSection({
     const mineCount = filterResearchIndexScope(ordered, 'mine', scopeContext).length;
     const valuableCount = valuableAvailable && blocking ? valuableTickers.size : null;
     const deferValuableCount = valuableAvailable && !blocking;
+    // Reintento de la nota parcial: misma vista; la clasificación degradada
+    // no se cachea, así que volver a pedirla re-lee los lotes que faltaron.
+    const scopeRetryHref = researchIndexHref(query, requestedPage, scope, sort);
     const scopeTabs: Array<{
         scope: ResearchIndexScope;
         label: string;
@@ -890,7 +964,7 @@ async function ResearchIndexSection({
                                     <span className={`text-xs ${active ? 'text-teal-200' : 'text-gray-500'}`}>
                                         {tab.scope === 'valuable' && deferValuableCount ? (
                                             <Suspense fallback={<span aria-label={t('research.scope.valuable')} className="inline-block h-3 w-6 animate-pulse rounded bg-gray-700/60 align-middle" />}>
-                                                <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="count" t={t} thesisCompanies={thesisCompanies} />
+                                                <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="count" retryHref={scopeRetryHref} t={t} thesisCompanies={thesisCompanies} />
                                             </Suspense>
                                         ) : (
                                             countText
@@ -900,11 +974,19 @@ async function ResearchIndexSection({
                             );
                         })}
                     </nav>
-                    {scopeTabs.some((tab) => tab.partial) ? (
+                    {blocking && valuableAvailable && unreadableClassified > 0 ? (
+                        <ScopePartialNote
+                            fmt={fmt}
+                            read={thesisCompanies.length - unreadableClassified}
+                            retryHref={scopeRetryHref}
+                            t={t}
+                            total={thesisCompanies.length}
+                        />
+                    ) : scopeTabs.some((tab) => tab.partial) ? (
                         <p className="mb-3 text-xs text-gray-500">{t('research.scopePartial')}</p>
                     ) : deferValuableCount ? (
                         <Suspense fallback={null}>
-                            <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="note" t={t} thesisCompanies={thesisCompanies} />
+                            <ValuableCount classificationPromise={classificationPromise} fmt={fmt} mode="note" retryHref={scopeRetryHref} t={t} thesisCompanies={thesisCompanies} />
                         </Suspense>
                     ) : null}
                     <form action="/research" className="mb-2 flex flex-wrap items-center gap-2" method="get" role="search" aria-label={t('research.filterLabel')}>
