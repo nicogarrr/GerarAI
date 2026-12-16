@@ -127,7 +127,9 @@ def test_two_leg_swap_into_catalog_company_not_yet_held(db):
         ],
     )
     assert "IBE" in out_sin_precio["hypothetical"]["valuation_sin_datos"]
-    assert out_sin_precio["hypothetical"]["total_value_base"] == pytest.approx(600.0)
+    assert out_sin_precio["hypothetical"]["positions_value_base"] == pytest.approx(600.0)
+    assert out_sin_precio["hypothetical"]["total_value_base"] is None
+    assert out_sin_precio["hypothetical"]["cash_value_base"] is None
 
 
 def test_rejects_more_than_two_modifications_and_single_leg_schema_compatible(db):

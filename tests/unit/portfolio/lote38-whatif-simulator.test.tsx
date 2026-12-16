@@ -1,4 +1,4 @@
-import { render, fireEvent, screen, waitFor, cleanup } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor, cleanup, within } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('@/lib/actions/portfolio.actions', () => ({ simulatePortfolioWhatIf: vi.fn() }));
@@ -138,7 +138,7 @@ describe('WhatIfSimulator (lote 38)', () => {
         fireEvent.click(button);
         await waitFor(() => expect(screen.getByRole('table')).toBeTruthy());
         expect(screen.getByText(/\(SAN\)/)).toBeTruthy();
-        expect(screen.getByText(/\(AAPL\)/)).toBeTruthy();
+        expect(screen.getByText(/Sin historial de dividendos.*\(AAPL\)/)).toBeTruthy();
     });
 
     it('cambiar un valor tras simular marca el resultado caducado', async () => {
@@ -195,7 +195,7 @@ it('delega al motor la venta si existen varios lotes del mismo ticker', async ()
     simulate.mockResolvedValue(resultFixture());
     render(<WhatIfSimulator holdings={[HOLDINGS[0], { ...HOLDINGS[0], quantity: 20 }]} />);
     fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '12' } });
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole('button', { name: 'Simular' }));
     expect(await screen.findByRole('table')).toBeVisible();
     expect(simulate).toHaveBeenCalledWith({ ticker: 'AAPL', action: 'sell', quantity: 12, price: null });
 
@@ -212,7 +212,7 @@ it('explica la diferencia frente al total canónico de Inicio con sus fechas', a
             />,
         );
         fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '1' } });
-        fireEvent.click(screen.getByRole('button'));
+        fireEvent.click(screen.getByRole('button', { name: 'Simular' }));
         const base = await screen.findByTestId('whatif-canonical-base');
         expect(base).toHaveTextContent(/Total canónico de Inicio\/Cartera/);
         expect(base).toHaveTextContent(/Fecha más antigua de cada foto: caja .* · posiciones /);
@@ -227,4 +227,35 @@ it('no propone vender toda la posición: cantidad vacía, nombre junto al ticker
     fireEvent.click(screen.getByRole('button', { name: 'Vender el 50 %' }));
     expect(qty).toHaveValue('5');
     expect(screen.getByText(/Serían unas 5 acciones/)).toBeTruthy();
+});
+
+it('oculta caja y total falsamente completos e identifica las divisas que faltan', async () => {
+    const data = (positions_value_base: number, cash_sin_datos: string[]) => ({
+        total_value_base: positions_value_base + 25,
+        positions_value_base,
+        cash_value_base: 25,
+        cash_sin_datos,
+        valuation_sin_datos: [],
+        missing_fx: [],
+        dividend: { annual_gross_base: 20, sin_datos: [] },
+        concentration: { top_1: 0.5, top_5: 1, herfindahl: 0.5 },
+    });
+    simulate.mockResolvedValue(resultFixture({
+        current: data(1000, ['USD']),
+        hypothetical: data(900, ['USD', 'modificacion_sin_precio']),
+    }));
+    render(<WhatIfSimulator holdings={HOLDINGS} canonicalBase={{ totalValue: 1025, baseCurrency: 'EUR', cash: 25 }} />);
+    fireEvent.change(screen.getAllByRole('textbox')[0], { target: { value: '1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simular' }));
+    const table = await screen.findByRole('table');
+    const total = within(table).getByRole('row', { name: /Valor total/ });
+    const efectivo = within(table).getByRole('row', { name: /Efectivo/ });
+    expect(within(total).getAllByText('Sin datos')).toHaveLength(2);
+    expect(within(efectivo).getAllByText('Sin datos')).toHaveLength(2);
+    expect(within(table).getByRole('row', { name: /Posiciones que sí se pudieron valorar/ })).toHaveTextContent(/900/);
+    const warning = screen.getByRole('status', { name: 'Sin datos' });
+    expect(warning).toHaveTextContent(/tipo de cambio para el saldo en USD/);
+    expect(warning).toHaveTextContent(/no se pudo calcular el efectivo de alguna operación/i);
+    expect(warning).not.toHaveTextContent('modificacion_sin_precio');
+    expect(screen.queryByTestId('whatif-canonical-base')).toBeNull();
 });
