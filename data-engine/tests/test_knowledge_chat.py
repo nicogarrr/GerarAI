@@ -489,3 +489,26 @@ def test_library_chat_does_not_broaden_a_pinned_document(monkeypatch):
     resp = asyncio.run(ask_library(db, "Repurchases", document_id=1, provider=Provider()))
     assert resp["status"] == "ok"
     assert [a["citation"]["document_id"] for a in resp["answers"]] == [1]
+    assert resp["degraded"] == []
+
+
+def test_library_chat_declares_partial_search_when_v2_yields_nothing(monkeypatch):
+    # CBR-04: con v2 encendido, caer al respaldo legacy sin decirlo
+    # presentaba una búsqueda parcial como completa.
+    from app.services import knowledge_chat
+
+    monkeypatch.setenv("CAVAAI_ENABLE_VECTOR_SEARCH", "0")
+    monkeypatch.setattr(knowledge_chat, "get_settings", lambda: SimpleNamespace(knowledge_rag_enabled=True))
+
+    def unavailable(*args, **kwargs):
+        raise ConnectionError("private-downstream-detail")
+
+    monkeypatch.setattr(knowledge_chat, "_verified_library_sources", unavailable)
+    resp = asyncio.run(ask_library(setup_library(), "repurchases", author="Buffett", provider=Provider()))
+    assert resp["status"] == "ok"
+    assert resp["degraded"] == ["knowledge_rag_v2"]
+    assert "private-downstream-detail" not in repr(resp)
+
+    monkeypatch.setattr(knowledge_chat, "_verified_library_sources", lambda *a, **k: {})
+    resp = asyncio.run(ask_library(setup_library(), "repurchases", author="Buffett", provider=Provider()))
+    assert resp["degraded"] == ["knowledge_rag_v2"]
