@@ -123,8 +123,7 @@ export default async function DiscoverMarketBlock() {
         <section aria-labelledby="discover-market-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <div className="min-w-0">
-                    <h2 id="discover-market-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}<InfoTip label={t('discover.market.title')}><p>{t('home.market.note')}</p></InfoTip></h2>
-                    <p className="mt-1 text-sm text-gray-400">{t('discover.market.subtitle')}</p>
+                    <h2 id="discover-market-title" className="flex items-center gap-1 text-xl font-semibold tracking-tight text-gray-100">{t('discover.market.title')}<InfoTip label={t('discover.market.title')}><p>{t('discover.market.subtitle')}</p><p>{t('home.market.note')}</p></InfoTip></h2>
                 </div>
                 <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href="/mercados">
                     {t('discover.market.open')}
