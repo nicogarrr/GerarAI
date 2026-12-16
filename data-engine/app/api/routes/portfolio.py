@@ -87,7 +87,16 @@ from app.services.holding_period import current_holding_starts
 from app.services.ibkr_import_service import IBKRImportError, IBKRImportService, IBKRPnlNotReadyError
 from app.services.market_refresh_service import MarketRefreshService
 from app.services.portfolio_fx_service import TAX_CURRENCY, PortfolioFXService
+from app.services.portfolio_history_service import (  # noqa: F401  (re-export para tests)
+    BROKER_IDENTITY_KEYS as _BROKER_IDENTITY_KEYS,
+)
+from app.services.portfolio_history_service import (  # noqa: F401
+    IBKR_NOTE_CODES as _IBKR_NOTE_CODES,
+)
 from app.services.portfolio_history_service import PortfolioHistoryService
+from app.services.portfolio_history_service import (
+    user_notes_and_broker_codes as _user_notes_and_broker_codes,
+)
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_ledger_service import (
     PortfolioLedgerService,
@@ -495,71 +504,6 @@ class FXRateInput(BaseModel):
     source: str = Field(default="manual", min_length=1, max_length=80)
 
     _rate_date_not_future = field_validator("rate_date")(_not_in_the_future)
-
-
-# Códigos de la leyenda del extracto IBKR publicada en su Reporting
-# Reference (Codes - Default Activity Statement, sitio de guias con marca
-# Interactive Brokers LLC: ibkrguides.com/reportingreference/reportguide/
-# codes_default.htm, actualizada 2025-03-20), unidos con las variantes que
-# recoge el análisis de tipos ib-flex (github.com/clifton/ib-flex,
-# TYPES_ANALYSIS.md). Ambos documentan el campo Flex Trade.notes como códigos
-# de máquina (O = Opening Trade, P = Partial Execution...), con ";".
-_IBKR_NOTE_CODES = frozenset({
-    # Leyenda oficial (ibkrguides)
-    "A", "AEx", "Adj", "Al", "Aw", "B", "Bo", "C", "CD", "CP", "Ca",
-    "Co", "Cx", "ETF", "Ep", "Ex", "G", "GEA", "HC", "HFI", "HFR",
-    "I", "IA", "INV", "L", "LD", "LI", "LT", "Lo", "M", "MEx", "ML",
-    "MLG", "MLL", "MSG", "MSL", "O", "P", "PI", "Po", "Pr", "R", "Rb",
-    "RED", "Re", "Ri", "RI", "SI", "SL", "SO", "SS", "ST", "SY", "T",
-    # Variantes ib-flex (distinta capitalización y códigos extra, p. ej. W)
-    "Ae", "Af", "Cd", "Cp", "Cr", "Cs", "D", "Et", "Hc", "Hi", "Hr",
-    "Ia", "Iv", "Li", "Ln", "Lt", "Ml", "Mn", "Ms", "Mi", "Mx", "Pt",
-    "Fr", "Fp", "Pi", "Pa", "Rd", "Rv", "Si", "Sp", "So", "Ss", "St",
-    "Sy", "W",
-})
-
-# Identidad de bróker en raw_payload: la fila vino de un extracto, no del alta
-# manual (mismos marcadores que usa la conciliación de costes IBKR).
-_BROKER_IDENTITY_KEYS = ("tradeID", "ibExecID", "transactionID")
-
-
-def _user_notes_and_broker_codes(raw: dict) -> tuple:
-    """Separa la nota del usuario de los códigos de máquina del bróker.
-
-    Las importaciones Flex nuevas guardan los códigos en ``ibkr_notes``; las
-    filas históricas los llevan volcados en ``notes``, el campo del usuario.
-    Una fila con identidad de bróker cuyo ``notes`` son solo códigos de la
-    leyenda oficial no tiene nota del usuario: la API sirve notes=None y
-    expone los códigos aparte (el front pintaba una «P» a pelo). Un texto
-    cualquiera, aunque la fila sea del bróker, es nota del usuario y se sirve.
-    Autoría explícita: el alta y la edición manual marcan
-    ``notes_author="user"`` y su nota no se suprime nunca, ni aunque sea un
-    código de la leyenda (caso límite: una nota histórica "P" sin marcar en
-    fila de bróker sigue ocultándose; basta editarla una vez para fijarla).
-    """
-    notes = raw.get("notes")
-    if raw.get("notes_author") == "user":
-        codes_raw = raw.get("ibkr_notes")
-        codes = (
-            [part.strip() for part in codes_raw.split(";") if part.strip()]
-            if isinstance(codes_raw, str) and codes_raw.strip()
-            else None
-        )
-        return notes, codes
-    codes_raw = raw.get("ibkr_notes")
-    codes = None
-    if isinstance(codes_raw, str) and codes_raw.strip():
-        codes = [part.strip() for part in codes_raw.split(";") if part.strip()]
-    elif (
-        isinstance(notes, str)
-        and notes.strip()
-        and any(raw.get(key) for key in _BROKER_IDENTITY_KEYS)
-    ):
-        parts = [part.strip() for part in notes.split(";") if part.strip()]
-        if parts and all(part in _IBKR_NOTE_CODES for part in parts):
-            codes = parts
-            notes = None
-    return notes, codes
 
 
 def _transaction_payload(transaction: Transaction, company: Company) -> dict:
