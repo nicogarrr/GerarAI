@@ -71,7 +71,8 @@
       "shortcut": "También puedes abrir la búsqueda con Ctrl+K desde cualquier pantalla.",
       "searchCta": "Ir a buscar acciones"
     },
-    "thesisCoverage": "Tesis: {covered} de {evaluated} valores con análisis activo cubiertos ({pct}%)",
+    "thesisCoverage": "Tesis: {covered} de {evaluated} valores con análisis activo cubiertos ({pct} %)",
+    "thesisCoveragePaused": "Análisis de tesis en pausa en toda la watchlist.",
     "thesisCoverageGenerating": " · {count} generándose ahora",
     "pagesNav": "Páginas de watchlist",
     "sortBy": "Ordenar",
@@ -79,7 +80,7 @@
     "next": "Siguiente",
     "noData": "sin datos",
     "noDataTimedOut": "sin datos: la lectura tardó más de 3 s, recarga",
-    "slotUnavailable": "Este dato no llegó a tiempo.",
+    "slotUnavailable": "No se pudo consultar la cobertura de tesis.",
     "slotRetry": "Reintentar",
     "noDataQuoteTimedOut": "sin precio: la cotización no llegó a tiempo, recarga",
     "closeOn": "Cierre {date}",

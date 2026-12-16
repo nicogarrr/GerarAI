@@ -72,6 +72,7 @@
       "searchCta": "Go to stock search"
     },
     "thesisCoverage": "Theses: {covered} of {evaluated} companies with active analysis covered ({pct}%)",
+    "thesisCoveragePaused": "Thesis analysis is paused for the entire watchlist.",
     "thesisCoverageGenerating": " · {count} generating now",
     "pagesNav": "Watchlist pages",
     "sortBy": "Sort",
@@ -79,7 +80,7 @@
     "next": "Next",
     "noData": "no data",
     "noDataTimedOut": "no data: the read took more than 3 s, reload",
-    "slotUnavailable": "This data did not arrive in time.",
+    "slotUnavailable": "Thesis coverage is unavailable.",
     "slotRetry": "Retry",
     "noDataQuoteTimedOut": "no price: the quote did not arrive in time, reload",
     "closeOn": "Close {date}",
