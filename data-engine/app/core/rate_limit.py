@@ -455,6 +455,15 @@ async def enforce_public_thesis_rate_limit(request: Request) -> None:
     await _enforce_ip_bucket(request, "public-thesis", PUBLIC_FEED_LIMIT_PER_MINUTE)
 
 
+async def enforce_public_community_rate_limit(request: Request) -> None:
+    """Limite por IP de los conteos publicos de comunidad, en cubo propio.
+
+    La pagina /comunidad-de-tesis los pide en cada visita sin sesion: no
+    debe agotar el presupuesto de los enlaces compartidos ni al reves.
+    """
+    await _enforce_ip_bucket(request, "public-community", PUBLIC_FEED_LIMIT_PER_MINUTE)
+
+
 DIAGNOSTICS_LIMIT_PER_MINUTE = 10
 
 
