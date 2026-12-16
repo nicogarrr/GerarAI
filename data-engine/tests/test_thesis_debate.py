@@ -199,3 +199,26 @@ def test_debate_with_exhausted_budget_makes_no_llm_calls():
     assert result["degraded"] is True
     assert result["llm_calls"] == 0
     assert result["model"] == "deterministic"
+
+
+def test_debate_sin_provider_usa_cadena_acotada_no_primario_solo(monkeypatch):
+    # Sin provider explicito, el debate usa la misma cadena acotada del
+    # endpoint (Go deepseek-v4.1-flash -> free -> Gemini gratuito), no el
+    # primario solo; y si la cadena no se puede construir, degrada a
+    # provider deshabilitado en vez de lanzar.
+    import app.llm.free_interactive as free_interactive
+    from app.services.thesis_debate_service import _resolve_provider
+
+    sentinel = ScriptedProvider(["x"])
+    monkeypatch.setattr(
+        free_interactive, "create_free_interactive_provider", lambda: sentinel
+    )
+    assert _resolve_provider(None) is sentinel
+
+    def _boom():
+        raise RuntimeError("sin cadena")
+
+    monkeypatch.setattr(
+        free_interactive, "create_free_interactive_provider", _boom
+    )
+    assert _resolve_provider(None).name == "disabled"
