@@ -78,6 +78,19 @@ describe('TaxesView informe', () => {
         expect(screen.getByText('criterio_futuro_v2')).toBeInTheDocument();
     });
 
+    it('informe sin generar (estado del GET) muestra el vacio con Regenerar, sin cifras', () => {
+        view({
+            initialReport: {
+                summary: null, dividends: null, realized: null, misc: null,
+                filing: { available: false, needs_regeneration: true },
+                generated_at: null, persisted: false, state: 'not_generated',
+            },
+        });
+        expect(screen.getByText(/Sin informe fiscal disponible/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /regenerar/i })).toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('not_generated');
+    });
+
     it('sin informe muestra el mensaje vacio', () => {
         view({ initialReport: null });
         expect(screen.queryByText('FIFO')).not.toBeInTheDocument();
