@@ -579,7 +579,17 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
     const all720Below = ['valores', 'cuentas'].every(
         (key) => (categories720[key] as DataRecord | undefined)?.status === 'por_debajo',
     );
-    const modelo720Ready = initialFile720?.available === true || (Boolean(initialThresholds720) && all720Below && initialFile720?.available !== false);
+    // Los resultados y el borrador tienen alcances distintos. El chequeo
+    // solo modela valores y cuentas; poder descargar valores no despeja lo demás.
+    const downloadable720Draft = initialFile720?.available === true
+        && typeof initialFile720.content === 'string' && initialFile720.content.length > 0;
+    const modelo720Detail = initialThresholds720Unavailable
+        ? ti('taxes.modelo720.unavailable')
+        : downloadable720Draft
+          ? ti('taxes.cockpit.checkModelo720Draft')
+          : all720Below
+            ? ti('taxes.cockpit.checkModelo720Below')
+            : ti('taxes.cockpit.checkModelo720Scope');
 
     // [&>*]:min-w-0: a 768 px (md) la tarjeta «Posiciones fiscales» (min-content
     // 513 px) inflaba la vía implícita de esta grid y la página hacía scroll
@@ -861,13 +871,10 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                 {
                                                     key: 'modelo720',
                                                     label: ti('taxes.cockpit.checkModelo720'),
-                                                    state: modelo720Ready ? 'ok' as const : 'pending' as const,
-                                                    detail: initialFile720?.available === true
-                                                        ? ti('taxes.cockpit.checkModelo720Ready')
-                                                        : modelo720Ready
-                                                            ? ti('taxes.cockpit.checkModelo720NotRequired')
-                                                            : null,
-                                                    href: modelo720Ready ? null : '/settings/fiscalidad',
+                                                    state: initialThresholds720 || initialFile720 || initialThresholds720Unavailable
+                                                        ? 'review' as const : 'pending' as const,
+                                                    detail: modelo720Detail,
+                                                    href: `/taxes?year=${year}&tab=modelo720`,
                                                 },
                                             ].map((item) => {
                                                 const badgeClass = item.state === 'ok'
@@ -895,7 +902,7 @@ export default function TaxesView({ initialHoldings, initialReport, initialThres
                                                                     href={item.href}
                                                                     className="mt-1 inline-flex min-h-[44px] items-center text-teal-300 underline underline-offset-2 sm:min-h-0"
                                                                 >
-                                                                    {ti('taxes.cockpit.checkModelo720CompleteLink')}
+                                                                    {ti('taxes.cockpit.checkModelo720DetailLink')}
                                                                 </Link>
                                                             ) : null}
                                                         </div>

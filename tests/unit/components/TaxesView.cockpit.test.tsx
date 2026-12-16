@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
 const { push, refresh, regen, getReport, getHoldings, getAdvisorPack } = vi.hoisted(() => ({
@@ -26,6 +27,7 @@ vi.mock('@/lib/actions/portfolio.actions', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: vi.fn() }));
 import TaxesView from '@/components/taxes/TaxesView';
+import { LocaleProvider } from '@/lib/i18n/client';
 
 /**
  * Informe con >30 claves en `summary` para verificar que los campos #25–#34
@@ -157,14 +159,14 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         const detailsHeading = screen.getByRole('heading', { name: 'Detalle completo del ejercicio' });
         const details = detailsHeading.parentElement!.parentElement!;
         expect(details).toHaveTextContent('Filas de caja inconsistentes');
-        expect(details).toHaveTextContent('NESN.SW · 2025-05-12 · dividend · 42,10 CHF (candidato)');
+        expect(details).toHaveTextContent('NESN.SW · 12 may 2025 · dividend · 42,10 CHF (candidato)');
         expect(details).toHaveTextContent('Tickers con caja ambigua');
         expect(details).toHaveTextContent('Revisión manual');
         expect(details).toHaveTextContent('Compras a coste 0');
-        expect(details).toHaveTextContent('SPIN 2025-04-02 · Coste 0 (regalo / spin-off): revisar');
+        expect(details).toHaveTextContent('SPIN 2 abr 2025 · Coste 0 (regalo / spin-off): revisar');
     });
 
-    it('muestra el checklist de preparación fiscal con badges y enlace a /settings/fiscalidad', () => {
+    it('muestra el checklist de preparación fiscal con badges y enlace al alcance del Modelo 720', () => {
         render(
             <TaxesView
                 initialHoldings={[]}
@@ -184,7 +186,7 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         expect(within(checklist).getByText('Caja inconsistente')).toBeInTheDocument();
         expect(within(checklist).getByText('Compras sin coste registrado')).toBeInTheDocument();
         expect(within(checklist).getByText('TME del ahorro')).toBeInTheDocument();
-        expect(within(checklist).getByRole('link', { name: 'Completar datos fiscales' })).toHaveAttribute('href', '/settings/fiscalidad');
+        expect(within(checklist).getByRole('link', { name: 'Ver alcance del chequeo' })).toHaveAttribute('href', '/taxes?year=2025&tab=modelo720');
     });
 
     it('expone ImportIBKRButton en /taxes cuando se recibe userId y usa bg-surface-2 en el selector', () => {
@@ -231,4 +233,89 @@ describe('TaxesView IRPF Filing Cockpit', () => {
         expect(within(realPanel).getByText(/3\.?000,00\s*(?:US\$|\$)/)).toBeInTheDocument();
         expect(within(realPanel).getByText(/920,00\s€/)).toBeInTheDocument();
     });
+});
+
+const belowAssessedCategories = {
+    categories: {
+        valores: { status: 'por_debajo' },
+        cuentas: { status: 'por_debajo' },
+        inmuebles: { status: 'no_evaluable' },
+    },
+};
+
+function modelo720Checklist(props: Partial<ComponentProps<typeof TaxesView>> = {}) {
+    render(
+        <TaxesView
+            initialHoldings={[]}
+            initialReport={fullSummaryReport}
+            initialThresholds720={belowAssessedCategories}
+            initialFile720={null}
+            year={2025}
+            {...props}
+        />,
+    );
+    const checklist = screen.getByRole('region', { name: 'Preparación fiscal' });
+    const label = within(checklist).getByText(/Modelo 720/);
+    const row = label.closest('li')!;
+    return { row, target: within(row) };
+}
+
+it.each([null, { available: false, reason: 'falta perfil de exportación' }])(
+    'no extiende valores y cuentas bajo el umbral a los inmuebles (fichero %j)',
+    (initialFile720) => {
+        const { row, target } = modelo720Checklist({ initialFile720 });
+        expect(row).not.toHaveTextContent('Sin avisos');
+        expect(row).not.toHaveTextContent('Sin categorías sobre');
+        expect(row).toHaveTextContent('Valores y cuentas bajo el umbral del chequeo. Inmuebles no evaluados.');
+        expect(target.getByRole('link', { name: 'Ver alcance del chequeo' })).toHaveAttribute('href', '/taxes?year=2025&tab=modelo720');
+    },
+);
+
+it('un borrador descargable no convierte el 720 en un chequeo completo', () => {
+    const { row } = modelo720Checklist({
+        initialFile720: { available: true, content: 'prueba de fichero, no datos reales' },
+    });
+    expect(row).toHaveTextContent('Borrador solo de valores. Inmuebles no evaluados.');
+    expect(row).toHaveTextContent('Revisar');
+    expect(row).not.toHaveTextContent('Sin avisos');
+});
+
+it('si falla la lectura del chequeo no muestra un OK aunque haya un borrador', () => {
+    const { row } = modelo720Checklist({
+        initialThresholds720: null,
+        initialThresholds720Unavailable: true,
+        initialFile720: { available: true, content: 'borrador sintético' },
+    });
+    expect(row).toHaveTextContent('El chequeo 720 no está disponible');
+    expect(row).not.toHaveTextContent('Sin avisos');
+});
+
+it('los metadatos de un fichero sin contenido no anuncian un borrador disponible', () => {
+    const { row } = modelo720Checklist({
+        initialThresholds720: { categories: { valores: { status: 'desconocido' } } },
+        initialFile720: { available: true, detail_records: 1 },
+    });
+    expect(row).toHaveTextContent('El chequeo se limita a valores y cuentas. Inmuebles no evaluados.');
+    expect(row).not.toHaveTextContent('Borrador');
+    expect(row).not.toHaveTextContent('Sin avisos');
+});
+
+
+it('discloses the same limited scope in English', async () => {
+    render(
+        <LocaleProvider locale="en">
+            <TaxesView
+                initialHoldings={[]}
+                initialReport={fullSummaryReport}
+                initialThresholds720={belowAssessedCategories}
+                initialFile720={null}
+                year={2025}
+            />
+        </LocaleProvider>,
+    );
+    const checklist = await screen.findByRole('region', { name: 'Filing readiness' });
+    const row = within(checklist).getByText('Modelo 720 coverage').closest('li')!;
+    expect(row).toHaveTextContent('Securities and accounts are below the check threshold. Property is not assessed.');
+    expect(row).not.toHaveTextContent('No warnings');
+    expect(within(row).getByRole('link', { name: 'View check coverage' })).toHaveAttribute('href', '/taxes?year=2025&tab=modelo720');
 });
