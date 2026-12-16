@@ -39,7 +39,18 @@ export function GlossaryTerm({ k, children, icon = true }: GlossaryTermProps) {
         <button
           type="button"
           data-glossary-term={k}
-          aria-label={simple ? `${entry.term}: ${entry.short}` : undefined}
+          aria-label={
+            simple
+              ? (() => {
+                  const visible = typeof children === 'string' ? children.trim() : '';
+                  const prefix =
+                    visible && !entry.term.toLowerCase().includes(visible.toLowerCase())
+                      ? `${visible} (${entry.term})`
+                      : entry.term;
+                  return `${prefix}: ${entry.short}`;
+                })()
+              : undefined
+          }
           className={simple
             ? 'inline-flex min-h-12 min-w-12 cursor-help items-center gap-1 text-left underline decoration-dotted decoration-teal-300/70 underline-offset-4'
             : 'cursor-help text-left underline decoration-dotted decoration-gray-500 underline-offset-4'}

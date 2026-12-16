@@ -68,6 +68,13 @@ describe('GlossaryTerm por nivel', () => {
         expect((button.getAttribute('aria-label') ?? '').length).toBeGreaterThan(30);
     });
 
+    it('Simple con texto visible distinto al termino: conserva el texto visible en aria-label (WCAG 2.5.3)', () => {
+        renderWithMode('principiante', <GlossaryTerm k="reverse_dcf" icon={false}>DCF inverso</GlossaryTerm>);
+        const button = screen.getByRole('button', { name: /DCF inverso/i });
+        expect(button.getAttribute('aria-label')).toContain('DCF inverso');
+        expect(button.getAttribute('aria-label')).toContain('Reverse DCF');
+    });
+
     it('Experto: sin objetivo grande ni definicion en el nombre', () => {
         renderWithMode('avanzado', <GlossaryTerm k="wacc" />);
         const button = screen.getByRole('button', { name: /WACC/ });

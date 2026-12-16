@@ -196,8 +196,9 @@ export function renderGenerated({ routes, notFound }) {
   const lists = Object.values(routes);
   const base = lists.length ? lists[0].filter((a) => !LAZY_AREAS.includes(a) && lists.every((l) => l.includes(a))) : [];
   const fmt = (list, route) => {
+    const eagerSettings = typeof route === 'string' && (route === '/' || route === '/ejemplo' || route === '/settings' || route.startsWith('/settings/'));
     const extra = list.filter((a) => !base.includes(a) && (
-      !LAZY_AREAS.includes(a) || (route === '/inicio' && a === 'home')
+      !LAZY_AREAS.includes(a) || (route === '/inicio' && a === 'home') || (eagerSettings && a === 'settings')
     ));
     return extra.length
       ? `[...BASE_AREAS, ${extra.map((a) => JSON.stringify(a)).join(', ')}]`
