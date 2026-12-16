@@ -114,10 +114,10 @@ export default function EnglishLandingPage() {
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
-                            className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'h-11')}
+                            className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'h-auto min-h-11 max-w-full whitespace-normal py-2 text-center')}
                             href="/sign-up"
                         >
-                            Request free beta access
+                            <span className="min-w-0">Request free beta access</span>
                         </LocaleBoundaryLink>
                     </div>
                     <p className="mt-3 text-sm text-gray-400">
