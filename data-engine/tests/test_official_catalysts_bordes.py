@@ -45,6 +45,7 @@ class _Rows:
 
 class _DB:
     def __init__(self, queue=()):
+        self.info = {"tenant_id": 1}
         self._queue = list(queue)
         self.added = []
         self.flushed = 0
@@ -52,6 +53,9 @@ class _DB:
 
     def scalars(self, _stmt):
         return _Rows(self._queue.pop(0))
+
+    def execute(self, _stmt):
+        return iter(self._queue.pop(0))
 
     def add(self, obj):
         self.added.append(obj)
@@ -339,7 +343,7 @@ def test_catalysts_for_flujo_completo():
             6, "https://www.sec.gov/Archives/edgar/data/1/2.htm", contrato, form="8-K", days_ago=5
         ),  # duplicado
     ]
-    queue = [docs] + [[d._text] for d in docs]
+    queue = [docs, [(d.id, d._text) for d in docs]]
     db = _DB(queue)
     out = oc.catalysts_for(db, ASTS, today=date(2026, 11, 9))
     urls = [c["url"] for c in out]
@@ -566,7 +570,7 @@ def test_dedup_hash_usedforsecurity_false(monkeypatch):
 
     contrato = "AST SpaceMobile signed a definitive agreement with the Agency yesterday afternoon."
     docs = [_doc(1, "https://www.sec.gov/Archives/edgar/data/1/2.htm", contrato, form="8-K")]
-    db = _DB([docs] + [[d._text] for d in docs])
+    db = _DB([docs, [(d.id, d._text) for d in docs]])
     real_sha1 = hashlib.sha1
 
     def fips_sha1(data=b"", *, usedforsecurity=True, **kwargs):
