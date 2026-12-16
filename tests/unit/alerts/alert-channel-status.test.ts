@@ -75,6 +75,53 @@ describe('summarizeAlertChannels', () => {
         expect(summary.typeOnlyApp).toBe(false);
     });
 
+    it('no exige el chat global para entregar al chat propio con permiso', () => {
+        const personal = { ...telegramConfigured, has_chat_id: false, configured: false };
+        const data = delivery({
+            telegramSubs: [telegramSub('price_alert', true)],
+            emailStatus: emailStatus({ smtp: false }),
+            pushStatus: pushStatus({ enabled: false, devices: 0 }),
+        });
+        const summary = summarizeAlertChannels(personal, data, 'price_above');
+        expect(summary.telegram).toEqual({ state: 'on', reason: 'on' });
+        expect(summary.hasActiveOutbound).toBe(true);
+        expect(summary.allServerOff).toBe(false);
+        expect(summarizeAlertChannels(personal, data, 'news').telegram.reason).toBe('typeOnlyApp');
+        expect(summarizeAlertChannels(personal, { ...data, telegramSubs: [] }, 'price_above').telegram.reason).toBe('unlinked');
+        expect(summarizeAlertChannels(personal, { ...data, telegramSubs: null }, 'price_above').telegram.state).toBe('unknown');
+        expect(summarizeAlertChannels(personal, delivery({
+            telegramSubs: [telegramSub('price_alert', false)],
+        }), 'price_above').telegram.reason).toBe('disabled');
+    });
+
+    it.each([
+        { overview: telegramConfigured, panel: false },
+        { overview: telegramConfigured, panel: null },
+        { overview: telegramOff, panel: true },
+        { overview: null, panel: true },
+    ])('no promete Telegram si las lecturas difieren o fallan: %o', ({ overview, panel }) => {
+        const summary = summarizeAlertChannels(overview, delivery({
+            telegramConfigured: panel,
+            telegramSubs: [telegramSub('price_alert', true)],
+            emailStatus: emailStatus({ smtp: false }),
+            pushStatus: pushStatus({ enabled: false, devices: 0 }),
+        }), 'price_change');
+        expect(summary.telegram.state).toBe('unknown');
+        expect(summary.hasActiveOutbound).toBe(false);
+        expect(summary.allServerOff).toBe(false);
+    });
+
+    it.each([['-123', '-123'], ['abc', 'abc'], ['123', '456']])(
+        'no mezcla el permiso de precio con un vínculo privado inválido o distinto: %s / %s',
+        (priceChat, digestChat) => {
+            const summary = summarizeAlertChannels(telegramConfigured, delivery({
+                telegramSubs: [telegramSub('price_alert', true, priceChat), telegramSub('daily_digest', false, digestChat)],
+            }), 'price_change');
+            expect(summary.telegram.state).not.toBe('on');
+            expect(summary.hasActiveOutbound).toBe(false);
+        },
+    );
+
     it('nada activo: cada canal dice su motivo real y no hay salida', () => {
         const summary = summarizeAlertChannels(
             telegramOff,

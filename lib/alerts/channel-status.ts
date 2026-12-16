@@ -13,10 +13,10 @@ import type { AlertType } from '@/lib/actions/alerts.actions';
  *
  * Modelo de entrega (backend, data-engine):
  * - «en la app» siempre entrega: el disparo queda registrado y visible en
- *   /alerts. Es el único canal de una regla.
- * - Telegram es canal de regla: el alta lo añade solo si el servidor está
- *   configurado, y el envío exige además el chat del usuario vinculado y el
- *   consentimiento (opt-in) para el tipo de evento.
+ *   /alerts. Es el canal obligatorio de una regla.
+ * - Telegram: aunque la regla solo incluya in_app, dispatch añade el canal
+ *   si el usuario tiene un vínculo vigente y dio permiso para ese evento
+ *   antes del aviso. El chat de la instancia no es un destino alternativo.
  * - Correo y push NO son canales de regla: el motor los añade al disparar
  *   solo si el usuario tiene el opt-in activo para el tipo de evento
  *   (price_alert) y el servidor puede enviar (SMTP o webhook para el correo;
@@ -27,6 +27,29 @@ import type { AlertType } from '@/lib/actions/alerts.actions';
  *   (outbound_alerts.event_type devuelve None): solo llegan en la app, por
  *   diseño, no por falta de configuración.
  */
+
+/** La configuración global incluye un chat de instancia. Las alertas
+ * personales solo necesitan el bot operativo; vínculo y permiso se leen
+ * por separado. Sin estado comprobable, no se anuncian como operativas. */
+export function personalTelegramBotAvailable(status: TelegramStatus | null): boolean | null {
+    if (!status) return null;
+    const { enabled, has_bot_token: token } = status;
+    if (enabled === false || token === false) return false;
+    if (enabled === true && token === true) return true;
+    // Compatibilidad con respuestas reducidas que solo incluían configured.
+    if (enabled === undefined && token === undefined && typeof status.configured === 'boolean') {
+        return status.configured;
+    }
+    return null;
+}
+
+/** El motor repite el único vínculo privado vigente en cada preferencia.
+ * Nunca combinar el permiso de una fila con el destino de otra. */
+export function privateTelegramChatId(subs: TelegramSubscription[] | null): string | null {
+    const id = subs?.[0]?.chat_id;
+    return typeof id === 'string' && /^[1-9][0-9]{0,19}$/.test(id)
+        && subs?.every(sub => sub?.chat_id === id) ? id : null;
+}
 
 export type AlertChannelState = 'on' | 'off' | 'unknown';
 
@@ -127,28 +150,30 @@ export function summarizeAlertChannels(
     // noticias y resultados solo existen en la app.
     const typeOnlyApp = alertType === 'news' || alertType === 'earnings';
 
+    const bot = personalTelegramBotAvailable(telegramStatus);
+    // Las lecturas de overview y canales pueden solaparse con un cambio de
+    // configuración. Si discrepan o una falló, no prometemos la entrega.
+    const fromPanel = delivery?.telegramConfigured;
+    const telegramAvailable = fromPanel === undefined || fromPanel === bot ? bot : null;
     let telegram: AlertChannelInfo;
-    if (!telegramStatus) {
+    if (telegramAvailable === null) {
         // Sin dato no se afirma nada: el alta no promete un Telegram que no
         // se ha comprobado.
         telegram = UNKNOWN('unknown');
-    } else if (!telegramStatus.configured) {
+    } else if (!telegramAvailable) {
         telegram = OFF('server');
     } else if (typeOnlyApp) {
         telegram = OFF('typeOnlyApp');
-    } else if (delivery?.telegramSubs == null) {
+    } else if (!Array.isArray(delivery?.telegramSubs)) {
         // La lectura de suscripciones falló en el servidor: sin dato no se
         // afirma ni vinculado ni sin vincular.
         telegram = UNKNOWN('unknown');
     } else {
         const subs: TelegramSubscription[] = delivery.telegramSubs;
-        const linked = subs.find(
-            (sub) => typeof sub.chat_id === 'string' && sub.chat_id.length > 0,
-        );
-        if (!linked) {
+        if (!privateTelegramChatId(subs)) {
             telegram = OFF('unlinked');
         } else if (
-            !subs.some((sub) => sub.event_type === 'price_alert' && sub.enabled)
+            !subs.some((sub) => sub.event_type === 'price_alert' && sub.enabled === true)
         ) {
             telegram = OFF('disabled');
         } else {
@@ -201,7 +226,7 @@ export function summarizeAlertChannels(
             push.state !== 'unknown',
         typeOnlyApp,
         allServerOff:
-            !typeOnlyApp && deliveryChannelsAllServerOff(telegramStatus?.configured, delivery),
+            !typeOnlyApp && deliveryChannelsAllServerOff(telegramAvailable, delivery),
     };
 }
 

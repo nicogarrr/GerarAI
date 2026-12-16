@@ -176,6 +176,17 @@ describe('GET /api/alerts/delivery-channels', () => {
         expect(res.headers.get('Cache-Control')).toBe('no-store');
     });
 
+    it('distingue capacidad del bot personal de la configuración global de la instancia', async () => {
+        const personal = { ...telegramStatus, has_chat_id: false, configured: false };
+        h.getTelegramStatus.mockResolvedValue(personal);
+        const channels = await (await channelsGET()).json();
+        expect(channels.data).toMatchObject({ telegramConfigured: true, telegramSubs: subs });
+        // No se reescribe el estado global, ni se afirma que se haya entregado nada.
+        const overview = await (await overviewGET()).json();
+        expect(overview.data.telegramStatus).toEqual(personal);
+        expect(overview.data.telegramStatus.configured).toBe(false);
+    });
+
     it('un canal caído degrada a null sin tumbar los demás', async () => {
         h.getEmailAlertStatus.mockRejectedValue(new Error('smtp down'));
         const res = await channelsGET();

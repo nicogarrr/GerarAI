@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({
+    sendDeliveryTest: vi.fn(),
     getPushStatus: vi.fn(),
     registerPushDevice: vi.fn(),
     removePushDevice: vi.fn(),
@@ -19,6 +20,7 @@ const toastApi = vi.hoisted(() => ({
     info: vi.fn(),
 }));
 
+vi.mock('@/lib/actions/delivery-test.actions', () => ({ sendDeliveryTest: api.sendDeliveryTest }));
 vi.mock('@/lib/actions/push.actions', () => ({
     getPushStatus: api.getPushStatus,
     registerPushDevice: api.registerPushDevice,
@@ -167,6 +169,75 @@ describe('DeliveryChannelsPanel', () => {
         // Push sin dispositivos registrados no se intenta activar.
         expect(api.setPushPreference).not.toHaveBeenCalled();
         await waitFor(() => expect(toastApi.success).toHaveBeenCalled());
+    });
+
+    it('con bot operativo y chat propio, sin chat global, permite optar y probar solo al pulsar', async () => {
+        api.getTelegramStatus.mockResolvedValue({
+            enabled: true, has_bot_token: true, has_chat_id: false, configured: false,
+        });
+        api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+        render(<DeliveryChannelsPanel />);
+        const boxes = await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+        expect(boxes[0]).toBeEnabled();
+        expect(screen.getByRole('button', { name: 'Probar Telegram' })).toBeEnabled();
+        expect(screen.queryByTestId('delivery-test-result')).toBeNull();
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
+
+        fireEvent.click(screen.getByRole('button', { name: /Activar esenciales/ }));
+        await waitFor(() => expect(toastApi.success).toHaveBeenCalledOnce());
+        expect(api.setTelegramSubscription).toHaveBeenCalledTimes(3);
+        expect(api.setTelegramSubscription).toHaveBeenCalledWith('price_alert', true, '123456');
+        expect(api.setEmailAlertPreference).not.toHaveBeenCalled();
+        expect(api.setPushPreference).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['telegram', 'Prueba entregada por Telegram.'],
+        ['email', 'La prueba por Telegram no se pudo entregar.'],
+    ])('la prueba manual solo confirma el canal solicitado (respuesta: %s)', async (channel, message) => {
+        api.getTelegramStatus.mockResolvedValue({
+            enabled: true, has_bot_token: true, has_chat_id: false, configured: false,
+        });
+        api.sendDeliveryTest.mockResolvedValueOnce({ channel, status: 'delivered', error: null });
+        render(<DeliveryChannelsPanel />);
+        await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+        expect(api.sendDeliveryTest).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Probar Telegram' }));
+        expect(await screen.findByTestId('delivery-test-result')).toHaveTextContent(message);
+        expect(api.sendDeliveryTest).toHaveBeenCalledExactlyOnceWith('telegram');
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        { enabled: false, has_bot_token: true },
+        { enabled: true, has_bot_token: false },
+    ])('sin bot operativo no habilita altas ni prueba: %o', async flags => {
+        api.getTelegramStatus.mockResolvedValue({ ...flags, has_chat_id: true, configured: false });
+        api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+        render(<DeliveryChannelsPanel />);
+        const boxes = await within(screen.getByTestId('telegram-notifications')).findAllByRole('checkbox');
+        expect(boxes[0]).toBeDisabled();
+        expect(screen.getByRole('button', { name: /Activar esenciales/ })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Probar Telegram' })).toBeNull();
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
+    });
+
+    it.each([null, '-123', '987654'])('sin un único chat privado no permite altas ni pruebas: %s', async chatId => {
+        api.getTelegramStatus.mockResolvedValue({
+            enabled: true, has_bot_token: true, has_chat_id: true, configured: true,
+        });
+        api.getTelegramSubscriptions.mockResolvedValue([
+            { chat_id: chatId, enabled: false, event_type: 'price_alert' },
+            { chat_id: chatId === '987654' ? '123456' : chatId, enabled: false, event_type: 'daily_digest' },
+        ]);
+        api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
+        render(<DeliveryChannelsPanel />);
+        const section = within(screen.getByTestId('telegram-notifications'));
+        await waitFor(() => expect(section.queryByTestId('telegram-loading-space')).toBeNull());
+        expect(section.queryAllByRole('checkbox')).toHaveLength(0);
+        expect(screen.getByRole('button', { name: /Activar esenciales/ })).toBeDisabled();
+        expect(screen.queryByRole('button', { name: 'Probar Telegram' })).toBeNull();
+        expect(api.setTelegramSubscription).not.toHaveBeenCalled();
     });
 
     it('chat guardado sin servidor: no promete entrega ni activa Telegram con esenciales', async () => {

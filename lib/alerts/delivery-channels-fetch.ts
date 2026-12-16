@@ -3,7 +3,7 @@ import type { EmailAlertStatus } from '@/lib/actions/email-alerts.actions';
 import type { PushStatus } from '@/lib/actions/push.actions';
 
 export type DeliveryChannelsData = {
-    /** Configuración del servidor; ausente en la ruta anterior, null si falló la consulta. */
+    /** Bot disponible para chats personales; no acredita vínculo ni entrega. null si no se pudo comprobar. */
     telegramConfigured?: boolean | null;
     telegramSubs: TelegramSubscription[] | null;
     emailStatus: EmailAlertStatus | null;
