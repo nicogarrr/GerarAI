@@ -248,7 +248,7 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
         # Canonico en la divisa principal de cada base (fuente unica):
         # suspendida desconocida y derivable GBp/eur con valor, no el
         # ledger crudo mezclando unidades.
-        from app.services.position_value import position_base_value
+        from app.services.position_value import gross_weight_pct, position_base_value
         from app.valuation.currency import normalize_currency
 
         valued = []
@@ -257,17 +257,22 @@ def build_tools(db: Session, *, today: date | None = None) -> dict[str, ToolSpec
             canonical = position_base_value(p, major) if major else None
             valued.append((p, _num(canonical)))
         excluded_ids = sorted(
-            {p.company_id for p, v in valued if v is None and (_num(p.quantity) or 0.0) > 0}
+            {p.company_id for p, v in valued if v is None and (_num(p.quantity) or 0.0) != 0}
         )
-        total = sum(v for _p, v in valued if v is not None)
-        if company is None or total <= 0:
+        # Denominador bruto canonico de Cartera sobre las posiciones
+        # valoradas (las excluidas se declaran en weight_basis): el total
+        # firmado rivalia con Cartera cuando habia un corto.
+        valued_values = [v for _p, v in valued if v is not None]
+        if company is None or sum(abs(v) for v in valued_values) <= 0:
             return None
-        own_open = [v for p, v in valued if p.company_id == company.id and (_num(p.quantity) or 0.0) > 0]
+        own_open = [v for p, v in valued if p.company_id == company.id and (_num(p.quantity) or 0.0) != 0]
         weight: float | None
         if not own_open:
             weight = 0.0
         elif all(v is not None for v in own_open):
-            weight = round(100 * sum(v for v in own_open if v is not None) / total, 2)
+            weight = gross_weight_pct(
+                sum(v for v in own_open if v is not None), valued_values
+            )
         else:
             # La propia posición no tiene valor en base: el peso es
             # desconocido, no 0 %.
