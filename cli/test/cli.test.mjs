@@ -373,3 +373,49 @@ test('run: propicks usa la API v1 con clave y explica la clave si falta', async 
     );
     assert.match(errs.join('\n'), /research:read/);
 });
+
+test('run: watchlist/screen/search paginan con --offset y avisan has_more', async () => {
+    const env = { ...tempEnv(), GERARAI_API_KEY: 'gerar_live_test' };
+    const seen = [];
+    const fetchImpl = async (url) => {
+        const parsed = new URL(url);
+        seen.push(parsed.pathname + parsed.search);
+        const payloads = {
+            '/api/v1/watchlist': {
+                data: { items: [{ ticker: 'SAN' }], total: 1, has_more: true, next_offset: 26 },
+                meta: {},
+            },
+            '/api/v1/screener/screens/7/matches': {
+                data: {
+                    screen: { id: 7, name: 'Megacaps', last_run_at: null },
+                    matches: [{ ticker: 'MSFT', name: 'Microsoft', result: { score: 9 } }],
+                    total: 30, has_more: true, next_offset: 110,
+                },
+                meta: {},
+            },
+            '/api/v1/companies': { data: { companies: [{ ticker: 'NVDA' }] }, meta: {} },
+        };
+        return Response.json(payloads[parsed.pathname] ?? { data: {}, meta: {} });
+    };
+    const lines = [];
+    const out = (line) => lines.push(String(line));
+    assert.equal(await run(['watchlist', '--limit', '25', '--offset', '1'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /--offset 26/);
+    lines.length = 0;
+    assert.equal(await run(['screen', '7', '--limit', '100', '--offset', '10'], { env, out, fetchImpl }), 0);
+    assert.match(lines.join('\n'), /--offset 110/);
+    assert.equal(await run(['search', 'nvidia', '--limit', '5', '--offset', '5'], { env, out, fetchImpl }), 0);
+    assert.deepEqual(seen, [
+        '/api/v1/watchlist?limit=25&offset=1',
+        '/api/v1/screener/screens/7/matches?limit=100&offset=10',
+        '/api/v1/companies?query=nvidia&limit=5&offset=5',
+    ]);
+    // Sin clave, la vista previa de sesión se capa a 24 (pedir 25 caía a 3).
+    const seenSession = [];
+    const sessionFetch = async (url) => {
+        seenSession.push(new URL(url).pathname + new URL(url).search);
+        return Response.json({ data: { items: [] }, error: null });
+    };
+    assert.equal(await run(['watchlist'], { env: tempEnv(), out, fetchImpl: sessionFetch }), 0);
+    assert.deepEqual(seenSession, ['/api/home/watchlist?limit=24']);
+});
