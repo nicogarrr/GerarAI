@@ -55,7 +55,7 @@ def test_scheduler_externo_observable_por_latido(monkeypatch):
 def test_providers_con_freno_es_degradado_y_sin_senal_unknown(monkeypatch):
     registry = SimpleNamespace(overall_status=lambda: "unknown")
     monkeypatch.setattr(health, "get_data_source_registry", lambda: registry)
-    monkeypatch.setattr(health, "_open_provider_brakes", lambda: [{"provider": "yahoo"}])
+    monkeypatch.setattr(health, "_open_provider_brakes", lambda: [{"provider": "sec"}])
     assert health._providers_status() == {"state": "degraded"}
     monkeypatch.setattr(health, "_open_provider_brakes", lambda: [])
     assert health._providers_status() == {"state": "unknown"}
@@ -64,18 +64,25 @@ def test_providers_con_freno_es_degradado_y_sin_senal_unknown(monkeypatch):
 
 
 def test_frenos_de_noticias_no_degradan_agregado(monkeypatch):
-    # GDELT y Google News son carriles de noticias con fallback RSS entre
-    # si y ``news`` vigila la frescura real: su freno 429 no debe marcar
-    # todo providers (precios/fundamentales) degradado. Medido en prod el
-    # 16-dic-2026: freno google-news abierto con registro healthy y
-    # noticias frescas dejaba providers degradado. Un carril de
-    # precios/fundamentales (yahoo/sec) si degrada.
+    # GDELT, Google News y Yahoo RSS son carriles de noticias con
+    # fallback entre si y ``news`` vigila la frescura real: su freno 429
+    # no debe marcar todo providers (precios/fundamentales) degradado.
+    # Medido en prod el 16-dic-2026: freno google-news abierto con
+    # registro healthy y noticias frescas dejaba providers degradado.
+    # El freno ``yahoo`` es el mismo carril de noticias por ticker
+    # (Yahoo Finance RSS), no la chart API de precios: esa degrada por
+    # el registro ``yahoo_finance`` (AGGREGATE_SOURCES). Solo el freno
+    # de fundamentales (sec) degrada por esta via.
     registry = SimpleNamespace(overall_status=lambda: "healthy")
     monkeypatch.setattr(health, "get_data_source_registry", lambda: registry)
     monkeypatch.setattr(
         health,
         "_open_provider_brakes",
-        lambda: [{"provider": "gdelt"}, {"provider": "google-news"}],
+        lambda: [
+            {"provider": "gdelt"},
+            {"provider": "google-news"},
+            {"provider": "yahoo"},
+        ],
     )
     assert health._providers_status() == {"state": "ok"}
     monkeypatch.setattr(
