@@ -107,3 +107,28 @@ it('el enlace de notificación siempre se distingue, incluso sin hover ni color'
   expect(link).toHaveAttribute('href', '/research/NVDA/foro');
   expect(link).toHaveClass('min-h-11', 'underline', 'text-teal-300');
 });
+
+it.each(['forum_reply', 'author_forum_post'])('el aviso %s lleva al mensaje del foro, no al id del aviso', (kind) => {
+  render(<ThesisSocialInbox overview={{ ...overview, notifications: [
+    { id: 21, kind, title: 'Mensaje del foro', body: 'Opinión', ticker: 'BRK.B', forum_post_id: 803,
+      thesis_version_id: null, read: false, created_at: '2026-12-15T10:30:00Z' },
+  ] }} />);
+  expect(screen.getByRole('link', { name: 'Mensaje del foro' })).toHaveAttribute('href', '/research/BRK.B/foro?comentario=803');
+});
+
+it.each([null, -1, 0, 3.2, 2_147_483_648])('un aviso sin mensaje vigente (%s) no abre otro destino', (id) => {
+  render(<ThesisSocialInbox overview={{ ...overview, notifications: [
+    { id: 21, kind: 'forum_reply', title: 'Mensaje no disponible', body: '', ticker: 'NVDA', forum_post_id: id,
+      thesis_version_id: null, read: false, created_at: '2026-12-15T10:30:00Z' },
+  ] }} />);
+  expect(screen.getByText('Mensaje no disponible')).toBeVisible();
+  expect(screen.queryByRole('link', { name: 'Mensaje no disponible' })).toBeNull();
+});
+
+it('nunca trata una referencia de tesis como comentario del foro de la cotizada', () => {
+  render(<ThesisSocialInbox overview={{ ...overview, notifications: [
+    { id: 21, kind: 'author_comment', title: 'Comentario en una tesis', body: 'Opinión', ticker: 'NVDA',
+      forum_post_id: 99, thesis_version_id: 100, read: true, created_at: '2026-12-15T10:30:00Z' },
+  ] }} />);
+  expect(screen.getByRole('link', { name: 'Comentario en una tesis' })).toHaveAttribute('href', '/research/NVDA/tesis');
+});

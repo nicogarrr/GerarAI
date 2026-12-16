@@ -40,6 +40,7 @@ export type ThesisSocialNotification = {
   title: string;
   body: string;
   ticker: string | null;
+  forum_post_id?: number | null;
   thesis_version_id: number | null;
   read: boolean;
   created_at: string;

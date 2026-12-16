@@ -683,6 +683,7 @@ def list_notifications(db: Session) -> dict:
         # Solo hechos comprobados abajo. Nunca extraer el alias de un texto
         # antiguo, ni traducir el comentario o la nota del usuario.
         display = None
+        forum_post_id = None
         if row.kind in ("thesis_update", "author_thesis"):
             # El resumen vive en el lector, no en una notificación persistida.
             # ON DELETE SET NULL también rompe el vínculo con el autor.
@@ -709,6 +710,7 @@ def list_notifications(db: Session) -> dict:
             else:
                 body = post.body[:500]
                 if ticker:
+                    forum_post_id = post.id
                     display = notice_title(row.kind, ticker, author=post.author_username, english=english)
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
@@ -758,7 +760,7 @@ def list_notifications(db: Session) -> dict:
             display = UNAVAILABLE[title] if english else title
         notifications.append({
             "id": row.id, "kind": row.kind, "title": display or title, "body": body,
-            "ticker": ticker,
+            "ticker": ticker, "forum_post_id": forum_post_id,
             "thesis_version_id": row.thesis_version_id,
             "read": row.read_at is not None, "created_at": row.created_at,
         })
