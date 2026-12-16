@@ -250,49 +250,34 @@
   "metodologia": {
     "chartsAttribution": "Gráficos construidos con TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. ·",
     "metaTitle": "Metodología",
-    "metaDescription": "Fuentes de datos, motores de valoración, límites y costes de GerarAI: de dónde sale cada dato y qué no debes esperar de la plataforma.",
+    "metaDescription": "Fuentes de datos, motores de valoración y límites de GerarAI: de dónde sale cada dato y qué no debes esperar de la plataforma.",
     "kicker": "Transparencia",
     "h1": "Metodología",
-    "intro": "Fuentes, motores de valoración, límites y costes de GerarAI: de dónde sale cada dato, cómo se calcula cada número y qué no debes esperar de la plataforma.",
+    "intro": "Fuentes, motores de valoración y límites de GerarAI: de dónde sale cada dato, cómo se calcula cada número y qué no debes esperar de la plataforma.",
     "tocAria": "Índice de la metodología",
     "tocMobile": "Ir a una sección",
-    "actions": {
-      "library": "Biblioteca",
-      "search": "Buscar evidencia",
-      "propicks": "Ver ProPicks"
-    },
-    "publicNotice": {
-      "body": "Esta página es pública. Los botones y las fichas que enlazan (research, índices, señales de insiders, Biblioteca, búsqueda de evidencia y ProPicks) forman parte del espacio de trabajo: requieren una cuenta, así que al pulsarlos se te pedirá iniciar sesión.",
-      "createAccount": "Crear cuenta",
-      "or": "o",
-      "signIn": "iniciar sesión"
-    },
     "sourcesTitle": "Fuentes de datos",
     "sources": {
       "finnhub": {
         "title": "Finnhub",
-        "text": "Precios (quotes), perfiles de compañía (profile2) y búsqueda de símbolos, incluidos tickers poco comunes. Capa gratuita con clave.",
-        "cta": "Ver research"
+        "text": "Precios, perfiles de compañía y búsqueda de símbolos, incluidos tickers poco comunes."
       },
       "yahoo": {
-        "title": "Yahoo Finance · chart API",
-        "text": "Índices: S&P 500 (^GSPC) y Nasdaq Composite (^IXIC). Futuros de materias primas: oro (GC=F) y plata (SI=F). Las cotizaciones de criptomonedas, como Bitcoin frente al dólar (BTC-USD), no son índices ni futuros. Sin clave de API y con caché de 60 s. Los ETF no se etiquetan como índices.",
-        "cta": "Ver índices en Mercados"
+        "title": "Yahoo Finance",
+        "text": "Índices (S&P 500 y Nasdaq Composite) y futuros de materias primas (oro y plata), con la hora de cada dato. Las criptomonedas y los ETF no se presentan como índices."
       },
       "sec": {
         "title": "SEC EDGAR",
-        "text": "Filings 10-K/10-Q y Form 4 (operaciones de insiders) directamente del regulador de EE. UU. Acceso público y gratuito: la fuente primaria de documentos.",
-        "cta": "Ver señales insider"
+        "text": "Informes 10-K/10-Q y Form 4 (operaciones de directivos) directamente del regulador de EE. UU.: la fuente primaria de documentos."
       },
       "others": {
         "title": "Otras fuentes públicas",
-        "text": "FRED (series macroeconómicas, cuando está configurada), GDELT (noticias), CNMV (posiciones cortas en España) y FINRA (interés corto en EE. UU.).",
-        "cta": "Ver research"
+        "text": "FRED (macroeconomía), GDELT (noticias), CNMV (posiciones cortas en España) y FINRA (interés corto en EE. UU.)."
       }
     },
     "fmpNotice": {
-      "lead": "FMP solo cubre mercado US:",
-      "body": "el plan gratuito de Financial Modeling Prep quedó limitado a compañías US (sus endpoints antiguos responden «Legacy Endpoint» o 402 fuera de ese mercado). La API acepta el refresco con FMP para cualquier emisor, pero fuera de US el proveedor lo rechaza y el refresco falla con aviso. No hay sustitución automática: si el emisor reporta a SEC EDGAR o ESEF, puedes lanzar tú el refresco desde esas fuentes (acción separada en la ficha); y si ninguna fuente cubre al emisor, los financieros se muestran como no disponibles en lugar de estimarse. En el refresco de precios del backend, los listados US se consultan primero en FMP si hay clave y la cotización trae fecha válida; Finnhub es el fallback. Yahoo Finance aporta el refresco intradía de cartera y las series históricas de ProPicks, también para listados no-US cuando el símbolo de su bolsa se conoce. Sin cotización o símbolo fiable, se muestra sin precio."
+      "lead": "Cobertura por mercado:",
+      "body": "un proveedor de financieros (FMP) solo cubre compañías de EE. UU. y no hay sustitución automática fuera de ese mercado: la cobertura depende de los documentos oficiales disponibles (SEC EDGAR o ESEF) y, si no los hay, los financieros figuran como no disponibles en lugar de estimarse. Sin cotización fiable no se muestra precio."
     },
     "engines": {
       "title": "Motores de valoración",
@@ -338,10 +323,10 @@
         "text": "Score 0-100 con nivel de confianza y motivos auditables: cada motivo muestra su métrica y su valor."
       },
       "step4": {
-        "title": "Backtesting walk-forward",
-        "text": "Existe un backtest walk-forward global, pero es un baseline de momentum solo-precio: no es un backtest de ProPicks. El backtest por estrategia se publicará cuando existan fundamentales point-in-time; hasta entonces ninguna estrategia muestra desempeño simulado."
+        "title": "Qué valida la simulación histórica",
+        "text": "La simulación histórica disponible solo comprueba una regla simple de momentum con precios pasados: no valida las selecciones de ProPicks. Por eso ninguna estrategia muestra rentabilidad simulada."
       },
-      "footnote": "De las cuatro estrategias (adaptativa, value, momentum y defensiva), cada ficha declara su estado real: si aún no tiene selección o backtest publicados, lo dice en lugar de mostrar estimaciones."
+      "footnote": "De las cuatro estrategias (adaptativa, value, momentum y defensiva), cada ficha muestra su selección real o dice que aún no la tiene, en lugar de mostrar estimaciones."
     },
     "funnel": {
       "title": "Embudo de ProPicks",
@@ -358,10 +343,10 @@
       "qualityRest": "el ROIC/CFROI no es significativo en bancos y aseguradoras (Greenblatt las excluye de la Magic Formula por la misma razón). Financieras: ROE 5y > coste de equity, con la aproximación declarada de usar el WACC almacenado como proxy del coste de equity. Resto: ROIC > WACC y CFROI > WACC.",
       "rankingStrong": "Ranking:",
       "rankingRest": "cada componente se convierte a percentil sobre el universo y se pondera: spread ROIC-WACC 25%, spread CFROI-WACC 15%, MOAT V2 20%, ROE 5y 10%, FCF margin 5y 10%, crecimiento de ingresos (CAGR) 10%, owner earnings 5y 5%, conversión FCF 5%. Si un componente no aplica o falta, los pesos se renormalizan sobre los presentes y la cobertura del score queda declarada por empresa; con menos del 60 % del peso aplicable cubierto, la empresa no rankea. Sesgo declarado: todos los pesos son de calidad/crecimiento, sin valoración ni momentum, así que el ranking puede liderarlo una empresa cara.",
-      "v1Strong": "Lo que v1 NO incluye todavía:",
-      "v1Rest": "la valoración (FCF yield / earnings yield) y el momentum aún no entran en el embudo v1 como componentes ponderados: las series de precios solo se guardan para el top-N de cada ejecución, no para todo el universo, y ponderarlos sin validación point-in-time cambiaría el ranking sin evidencia. La valoración solo desempata empates exactos de score cuando ambas empresas tienen el factor de valor; nunca imputa un dato ausente. Cada ejecución se guarda completa, con los candidatos descartados y sus motivos, así que el histórico y las entradas y salidas son auditables.",
-      "factorsStrong": "Factores observacionales (factors-v0):",
-      "factorsRest": " la métrica de momentum 12-1 y los percentiles de los factores de calidad (percentil empírico del universo de la puntuación de calidad del foso, versión 2), de momentum (percentil del momentum 12-1) y de valor (no financieras: percentil de earnings yield / FCF yield; financieras: 0,5·(1−percentil P/B) + 0,5·percentil ROE) se calculan y se devuelven en las estadísticas del embudo para observación: no entran en el score ni en los pesos y están pendientes de validación PIT/OOS antes de ponderarlos. Única excepción: el factor de valor desempata empates exactos de score cuando ambas empresas lo tienen. Aparte, la categoría «valor» del score se etiqueta «Spread CFROI-WACC» porque eso es lo que mide: rentabilidad del capital menos su coste, no valoración por múltiplos."
+      "v1Strong": "Lo que todavía no pesa:",
+      "v1Rest": "la valoración (beneficio o FCF sobre precio) y el momentum no entran en la ordenación como componentes ponderados. La valoración solo desempata puntuaciones iguales cuando ambas empresas tienen el dato, y ningún dato ausente se rellena con una estimación. Cada selección guarda qué empresas entraron y por qué quedaron fuera las demás.",
+      "factorsStrong": "Factores que solo se observan:",
+      "factorsRest": "el momentum 12-1, la calidad (percentil de la puntuación de calidad del foso, versión 2) y el valor (en no financieras, percentil de earnings yield / FCF yield; en financieras, 0,5·(1−percentil P/B) + 0,5·percentil ROE) se muestran para seguirlos, pero no entran en el score ni en los pesos: todavía no están validados para ordenar empresas. La única excepción es el desempate de puntuaciones iguales con el factor de valor. Y la categoría «valor» del score se llama «Spread CFROI-WACC» porque mide rentabilidad del capital menos su coste, no si la acción está barata."
     },
     "moat": {
       "title": "Marco de calidad (MOAT)",
@@ -389,7 +374,7 @@
       "title": "Límites que debes conocer",
       "delay": {
         "title": "Datos con retraso",
-        "text": "Los datos de mercado llegan con el retraso que declare cada fuente; la app muestra la hora de cada precio. Sirve para intradía, corto, medio y largo plazo, con la hora y el retraso de cada precio a la vista."
+        "text": "Los datos de mercado llegan con el retraso que declare cada fuente, y la app muestra la hora y el retraso de cada precio. Sirve para intradía, corto, medio y largo plazo."
       },
       "coverage": {
         "title": "Cobertura parcial",
@@ -404,21 +389,6 @@
       "advice": {
         "title": "No es asesoramiento",
         "text": "GerarAI es una herramienta educativa y de análisis. Las decisiones de inversión son siempre tuyas."
-      }
-    },
-    "costs": {
-      "title": "Costes explícitos",
-      "data": {
-        "title": "Datos: 0 EUR/mes",
-        "text": "Finnhub (capa gratuita con clave), Yahoo Finance (sin clave), SEC EDGAR (acceso público) y el resto de fuentes listadas arriba se usan sin cuota de pago."
-      },
-      "llm": {
-        "title": "Modelos LLM: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "El modelo de lenguaje principal es DeepSeek V4.1 Flash vía OpenCode Go, cubierto por la suscripción del dueño sin coste por token. Si OpenCode Go falla o agota su cuota, responden como respaldo OpenCode free y Gemini (gemini-3.5-flash-lite y gemini-3.8-flash) en su capa gratuita en el chat, los trabajos en segundo plano, los expertos y las narrativas; si toda la cadena falla, la narrativa se omite y queda el resumen determinista, nunca un cambio de modelo sin constancia. El consumo se registra por modelo en tu cuenta y el contador de Ajustes marca como estimadas las cifras sin API pública de cuota."
-      },
-      "infra": {
-        "title": "Infraestructura: autoalojada",
-        "text": "Frontend y backend autoalojados en una máquina propia (servidor de Oracle Cloud, servido detrás de Caddy). Sin cuota cloud: solo energía y hardware del host."
       }
     },
     "moatEvidence": {
@@ -453,9 +423,7 @@
     "annex": {
       "title": "Anexo técnico",
       "dcf": "DCF FCFF: valor = Σ FCF_t/(1+WACC)^t + valor terminal descontado, con valor terminal = FCF_{n+1}/(WACC − g).",
-      "reverse": "DCF inverso: despeja el crecimiento que el precio actual ya descuenta, con el mismo WACC y margen; sirve para preguntar qué tiene que salir bien para justificar el precio.",
-      "provenance": "Procedencia: cada cifra se etiqueta como oficial (fuente primaria o proveedor identificado, con fecha), estimada (cálculo o escenario declarado) o sin datos (no disponible, sin rellenar).",
-      "pit": "Point-in-time: los backtests solo usan información disponible en cada fecha simulada; el detalle y los límites están en la sección de límites de esta página."
+      "reverse": "DCF inverso: despeja el crecimiento que el precio actual ya descuenta, con el mismo WACC y margen; sirve para preguntar qué tiene que salir bien para justificar el precio."
     },
     "cta": {
       "title": "Verlo con tus compañías",
