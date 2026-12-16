@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocaleProvider } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
@@ -118,5 +118,61 @@ describe('ThesisHumanInputForm: validación y errores', () => {
         fireEvent.submit(form);
         await screen.findByRole('alert');
         expect(screen.queryByRole('status')).toBeNull();
+    });
+});
+
+describe('ThesisHumanInputForm: la confirmación pertenece al borrador enviado', () => {
+    it.each([
+        ['driver_key', 'margin'], ['fiscal_year', '2029'], ['scenario', 'bull'],
+        ['value', '20,25'], ['source', 'Q1'], ['rationale', 'Nueva estimación'],
+    ])('editar %s después de guardar retira la confirmación sin reenviar', async (name, value) => {
+        submit.mockResolvedValue(undefined);
+        const form = fill('10,5');
+        fireEvent.submit(form);
+        await screen.findByRole('status');
+        fireEvent.change(form.querySelector(`[name="${name}"]`)!, { target: { value } });
+        expect(screen.queryByRole('status')).toBeNull();
+        expect(submit).toHaveBeenCalledOnce();
+    });
+
+    it.each(['es', 'en'] as const)('no confirma una edición durante la espera y permite guardarla explícitamente (%s)', async (locale) => {
+        let finish!: () => void;
+        submit.mockReturnValueOnce(new Promise<void>((resolve) => { finish = resolve; })).mockResolvedValueOnce(undefined);
+        const form = fill('12', locale);
+        fireEvent.submit(form);
+        const input = form.querySelector('[name="value"]')!;
+        const edited = locale === 'es' ? '42,5' : '42.5';
+        fireEvent.change(input, { target: { value: edited } });
+        fireEvent.submit(form);
+        expect(submit).toHaveBeenCalledOnce();
+        expect(submit.mock.calls[0][1].get('value')).toBe('12');
+        await act(async () => { finish(); });
+        expect(input).toHaveValue(edited);
+        expect(screen.queryByRole('status')).toBeNull();
+        fireEvent.submit(form);
+        await screen.findByRole('status');
+        expect(submit).toHaveBeenCalledTimes(2);
+        expect(submit.mock.calls[1][1].get('value')).toBe('42.5');
+    });
+
+    it.each(['ok', 'error'])('no traslada campos ni respuestas tardías de otra empresa (%s)', async (result) => {
+        let finish!: () => void;
+        submit.mockReturnValueOnce(new Promise<void>((resolve, reject) => {
+            finish = () => result === 'ok' ? resolve() : reject(new Error('AAPL'));
+        }));
+        const view = render(<ThesisHumanInputForm ticker="AAPL" />);
+        const form = view.container.querySelector('form')!;
+        for (const [name, value] of Object.entries({
+            driver_key: 'revenue', fiscal_year: '2027', value: '12', source: 'AAPL Q2', rationale: 'Q2',
+        })) fireEvent.change(form.querySelector(`[name="${name}"]`)!, { target: { value } });
+        fireEvent.submit(form);
+        expect(submit).toHaveBeenCalledOnce();
+        view.rerender(<ThesisHumanInputForm ticker="NVDA" />);
+        const current = view.container.querySelector('form')!;
+        expect(current.querySelector('[name="value"]')).toHaveValue('');
+        expect(current.querySelector('[name="source"]')).toHaveValue('');
+        expect(current.querySelector('button')).not.toBeDisabled();
+        await act(async () => { finish(); });
+        expect(current.querySelector('[role="status"], [role="alert"]')).toBeNull();
     });
 });
