@@ -383,11 +383,11 @@
       "avanzado": "Expert"
     },
     "hints": {
-      "principiante": "You will see a plain-language summary and the next step next to each figure, with large buttons; technical detail stays folded behind a large tap target.",
-      "intermedio": "Medium density: a plain summary of each figure, without the basic explanation on every screen, and technical detail one large tap away.",
-      "avanzado": "All technical detail up front, without basic explanations."
+      "principiante": "Plain-language summary and next step next to each figure; technical detail one tap away.",
+      "intermedio": "Brief summary of each figure, without the basic explanation; technical detail one tap away.",
+      "avanzado": "All technical detail from the start, without basic explanations."
     },
-    "note": "No level hides or changes modules, data or figures: they are the same in all three, on the same screen. Only how much context accompanies them changes, and whether detail starts open or folded. Your choice is saved to your account.",
+    "note": "Same data and figures at all three levels: only how much each thing is explained changes. Your choice is saved to your account.",
     "applying": "Applying…",
     "saved": "Level saved to your account.",
     "savedBrowserOnly": "Saved only in this browser: it could not be saved to your account. On another device you will need to choose again.",
@@ -472,7 +472,7 @@
       "grande": "Large",
       "muy-grande": "Extra large"
     },
-    "note": "Changes text and buttons across the app, without changing data or figures. You can change it any time.",
+    "note": "Changes text and buttons across the app, without changing data or figures.",
     "applying": "Applying…",
     "saved": "Text size saved to your account.",
     "savedBrowserOnly": "Saved only in this browser: it could not be saved to your account.",

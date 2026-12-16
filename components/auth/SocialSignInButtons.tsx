@@ -88,7 +88,7 @@ export default function SocialSignInButtons({ providers, callbackURL = '/inicio'
     };
 
     return (
-        <div className="mb-7">
+        <div className="mb-5">
             <div className="space-y-3">
                 {providers.map((provider) => (
                     <button
@@ -96,7 +96,7 @@ export default function SocialSignInButtons({ providers, callbackURL = '/inicio'
                         type="button"
                         disabled={starting !== null}
                         onClick={() => void start(provider)}
-                        className="flex min-h-11 w-full items-center justify-center gap-3 rounded-lg border border-gray-700 bg-gray-900/40 px-4 py-2.5 text-sm font-medium text-gray-100 transition-colors hover:border-gray-500 hover:bg-gray-800/60 disabled:cursor-wait disabled:opacity-60"
+                        className="flex min-h-12 w-full items-center justify-center gap-3 rounded-lg border border-gray-700 bg-gray-900/40 px-4 py-2.5 text-base font-medium text-gray-100 transition-colors hover:border-gray-500 hover:bg-gray-800/60 disabled:cursor-wait disabled:opacity-60"
                     >
                         <ProviderIcon provider={provider} />
                         {starting === provider
@@ -106,24 +106,24 @@ export default function SocialSignInButtons({ providers, callbackURL = '/inicio'
                 ))}
             </div>
             {failed ? (
-                <p role="alert" className="mt-3 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                <p role="alert" className="mt-3 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200">
                     {t('auth.social.failed')}
                 </p>
             ) : null}
-            <p className="mt-3 text-center text-xs leading-5 text-gray-500">
-                {t('auth.social.legalPrefix')}{' '}
-                <Link href="/terminos" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-gray-300">
+            <p className="mt-2 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-base leading-6 text-gray-400">
+                <span>{t('auth.social.legalPrefix')}</span>
+                <Link href="/terminos" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
                     {t('auth.signUp.termsLink')}
-                </Link>{' '}
-                {t('auth.social.legalMiddle')}{' '}
-                <Link href="/privacidad" target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-gray-300">
+                </Link>
+                <span>{t('auth.social.legalMiddle')}</span>
+                <Link href="/privacidad" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-gray-200">
                     {t('auth.signUp.privacyLink')}
                 </Link>
-                {t('auth.social.legalSuffix')}
+                <span>{t('auth.social.legalSuffix')}</span>
             </p>
-            <div className="mt-6 flex items-center gap-3" aria-hidden="true">
+            <div className="mt-3 flex items-center gap-3" aria-hidden="true">
                 <span className="h-px flex-1 bg-gray-800" />
-                <span className="text-xs uppercase tracking-wide text-gray-500">{t('auth.social.or')}</span>
+                <span className="text-base text-gray-400">{t('auth.social.or')}</span>
                 <span className="h-px flex-1 bg-gray-800" />
             </div>
         </div>

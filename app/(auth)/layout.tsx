@@ -37,23 +37,23 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
         <>
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
             <main id="content" tabIndex={-1} className={`auth-layout ${publicSans.className}`}>
-            <section className="auth-left-section !px-6 sm:!px-8 lg:!px-12 xl:!px-20 scrollbar-hide-default">
+            <section className="auth-left-section !px-5 sm:!px-8 lg:!px-12 xl:!px-20 scrollbar-hide-default">
                 {/* Tope de ancho: sin el, en pantallas ultrawide (2560px) el
                     formulario se estiraba a ~1150px y las lineas de texto
                     ilegibles. */}
                 <div className="mx-auto flex w-full max-w-md flex-col">
-                    <Link href="/" className="auth-logo !mb-8 flex items-center gap-2 lg:!mb-12">
+                    <Link href="/" className="auth-logo !mb-4 flex min-h-11 items-center gap-2 sm:!mb-8 lg:!mb-12">
                         <GerarAIWordmark />
                     </Link>
 
-                    <div className="flex-1 pb-6 lg:pb-8">
+                    <div className="flex-1 pb-4 lg:pb-8">
                         {children}
                     </div>
 
                     {/* Registro y acceso: la aceptación de las condiciones debe
                         estar a la vista sin depender del pie público, porque
                         este layout es independiente de `(public)`. */}
-                    <nav aria-label={t('auth.legalNav')} className="flex flex-wrap gap-x-4 gap-y-2 pb-8 text-xs text-gray-500">
+                    <nav aria-label={t('auth.legalNav')} className="flex flex-wrap gap-x-5 gap-y-1 pb-[max(1rem,env(safe-area-inset-bottom))] text-base text-gray-500 lg:pb-8">
                         <Link className="inline-flex min-h-11 items-center hover:text-teal-300 hover:underline" href="/privacidad">
                             {t('auth.layout.navPrivacy')}
                         </Link>

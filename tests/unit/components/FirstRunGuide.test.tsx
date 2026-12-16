@@ -13,6 +13,9 @@ vi.mock('@/lib/actions/username.actions', () => ({
     updateUsername: vi.fn(),
     checkUsernameAvailability: vi.fn(async () => 'free'),
 }));
+vi.mock('@/lib/actions/text-size.actions', () => ({
+    updateTextSize: vi.fn(async () => ({ ok: true })),
+}));
 
 describe('FirstRunGuide (primera entrada del principiante)', () => {
     it('abre con «Empieza aquí» y el resumen en lenguaje llano', () => {
@@ -58,12 +61,24 @@ describe('FirstRunGuide (primera entrada del principiante)', () => {
         expect(screen.queryByTestId('onboarding-username')).toBeNull();
     });
 
-    it.each([null, 'ya_tiene'])('ofrece saltar al panel al inicio, antes de los formularios (%s)', (username) => {
+    it.each([null, 'ya_tiene'])('nivel primero y salida al panel al final, sin competir arriba (%s)', (username) => {
         render(<FirstRunGuide username={username} />);
         const skip = screen.getByRole('link', { name: home.firstRun.skipCta });
         expect(skip).toHaveAttribute('href', '/inicio?panel=1');
-        expect(skip.compareDocumentPosition(screen.getByText(home.firstRun.riskTitle)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(skip.compareDocumentPosition(screen.getByTestId('experience-mode-form')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        // La accion principal (elegir nivel) va antes que riesgo y ruta;
+        // saltar al panel queda despues de todo.
+        const level = screen.getByTestId('experience-mode-form');
+        expect(level.compareDocumentPosition(screen.getByText(home.firstRun.riskTitle)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(level.compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByText(home.firstRun.routeTitle).compareDocumentPosition(skip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('ofrece ajustar el tamaño de letra en la primera entrada', () => {
+        const { container } = render(<FirstRunGuide username="ya_tiene" />);
+        expect(screen.getByTestId('onboarding-text-size')).toBeInTheDocument();
+        const options = container.querySelectorAll('[data-testid="text-size-form"] button[aria-pressed]');
+        expect(options).toHaveLength(4);
+        for (const option of options) expect(option.className).toContain('min-h-12');
     });
 
     it('la ruta corta enlaza los tres pasos y la salida al panel', () => {

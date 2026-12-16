@@ -28,7 +28,7 @@ const InputField = ({name, label, placeholder, type ="text", register, error, va
     const hintId = `${name}-hint`;
 
     return (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
             <Label htmlFor={name} className="form-label">
                 {label}
             </Label>
@@ -63,8 +63,8 @@ const InputField = ({name, label, placeholder, type ="text", register, error, va
                 </button>
             )}
             </div>
-            {hint && <p id={hintId} className="text-sm leading-6 text-gray-400">{hint}</p>}
-            {error && <p id={errorId} role="alert" className="text-sm text-red-500">{error.message}</p>}
+            {hint && <p id={hintId} className="text-base leading-6 text-gray-400">{hint}</p>}
+            {error && <p id={errorId} role="alert" className="text-base leading-6 text-red-400">{error.message}</p>}
         </div>
     )
 }

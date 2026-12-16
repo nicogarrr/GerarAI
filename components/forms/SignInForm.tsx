@@ -143,7 +143,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
         return (
             <>
                 <h1 className="form-title">{t('auth.signIn.welcomeTitle')}</h1>
-                <p id="sign-in-error" role="alert" className="mb-5 text-sm text-gray-300">{t('errors.friendly.stale')}</p>
+                <p id="sign-in-error" role="alert" className="mb-5 text-base leading-6 text-gray-300">{t('errors.friendly.stale')}</p>
                 <Button ref={reloadButton} type="button" className="brand-btn w-full" aria-describedby="sign-in-error" onClick={reloadPage}>
                     {t('errors.friendly.reload')}
                 </Button>
@@ -164,11 +164,11 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
         return (
             <React.Fragment key="two-factor">
                 <h1 className="form-title">{t('auth.twoFactor.title')}</h1>
-                <p className="text-sm text-gray-500 mb-6">
+                <p className="text-base leading-6 text-gray-400 mb-5">
                     {t('auth.twoFactor.subtitle')}
                 </p>
 
-                <form method="post" onSubmit={handleSubmit((_data) => onVerifyTotp(getValues('totpCode') ?? ''))} className="space-y-5">
+                <form method="post" onSubmit={handleSubmit((_data) => onVerifyTotp(getValues('totpCode') ?? ''))} className="space-y-4">
                                     <InputField
                                         name="totpCode"
                                         label={t('auth.twoFactor.codeLabel')}
@@ -187,19 +187,19 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
 
 
                     {formError ? (
-                        <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                        <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200">
                             <p className="font-medium">{formError.title}</p>
                             <p className="mt-1">{formError.description}</p>
                         </div>
                     ) : null}
 
-                    <Button type="submit" disabled={!hydrated || isVerifying} className="brand-btn w-full mt-5">
+                    <Button type="submit" disabled={!hydrated || isVerifying} className="brand-btn w-full">
                         {isVerifying ? t('auth.twoFactor.verifying') : t('auth.twoFactor.submit')}
                     </Button>
 
                     <button
                         type="button"
-                        className="min-h-11 w-full text-center text-sm text-gray-500 hover:text-gray-300"
+                        className="min-h-11 w-full text-center text-base text-gray-400 hover:text-gray-300"
                         onClick={() => {
                             setTwoFactorRequired(false);
                             setPendingCredentials(null);
@@ -215,15 +215,14 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
 
     return (
         <React.Fragment key="credentials">
-            <h1 className="form-title !mb-3">{t('auth.signIn.welcomeTitle')}</h1>
-            <p className="mb-2 text-sm leading-6 text-gray-400">{t('auth.signIn.welcomeSubtitle')}</p>
-            {/* Estado de acceso explícito: el alta es abierta o bajo solicitud
-                según `isPublicSignUpOpen()` (servidor); el pie ya cambiaba el
-                enlace («Crear cuenta» / «Pedir acceso») pero nada lo decía. */}
-            <p className="mb-7 text-sm leading-6 text-gray-500">{t(publicSignUpOpen ? 'auth.signIn.accessOpen' : 'auth.signIn.accessClosed')}</p>
+            <h1 className="form-title !mb-2">{t('auth.signIn.welcomeTitle')}</h1>
+            {/* Una sola nota de estado: el subtitulo anterior repetia lo
+                mismo que esta linea (aprobacion manual / bajo solicitud) y
+                empujaba el boton fuera del primer pantallazo en 360x700. */}
+            <p className="mb-5 text-base leading-6 text-gray-400">{t(publicSignUpOpen ? 'auth.signIn.accessOpen' : 'auth.signIn.accessClosed')}</p>
 
             {oauthError ? (
-                <div role="alert" className="mb-6 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                <div role="alert" className="mb-5 rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200">
                     <p className="font-medium">{t('auth.social.errorTitle')}</p>
                     <p className="mt-1">{t(oauthError === 'account_not_linked' ? 'auth.social.errorNotLinked' : oauthError === 'email_not_verified' ? 'auth.social.errorEmailNotVerified' : 'auth.social.errorGeneric')}</p>
                 </div>
@@ -235,7 +234,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 errorCallbackURL={redirectTo === '/inicio' ? '/sign-in' : `/sign-in?next=${encodeURIComponent(redirectTo)}`}
             />
 
-            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+            <form method="post" onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                 <InputField
                     name="email"
                     label={t('auth.signIn.emailLabel')}
@@ -258,7 +257,7 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
                 {passwordResetAvailable ? (
                     <div className="text-right">
                         <Link
-                            className="inline-flex min-h-11 items-center text-sm text-gray-400 underline-offset-4 transition-colors hover:text-teal-300 hover:underline"
+                            className="inline-flex min-h-11 items-center text-base text-gray-400 underline-offset-4 transition-colors hover:text-teal-300 hover:underline"
                             href="/forgot-password"
                         >
                             {t('auth.signIn.forgotLink')}
@@ -268,13 +267,13 @@ const SignInForm = ({ passwordResetAvailable, publicSignUpOpen = false, redirect
 
 
                 {formError ? (
-                    <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-sm text-red-200">
+                    <div id="sign-in-error" role="alert" className="rounded-lg border border-red-900/60 bg-red-950/20 p-3 text-base leading-6 text-red-200">
                         <p className="font-medium">{formError.title}</p>
                         <p className="mt-1">{formError.description}</p>
                     </div>
                 ) : null}
 
-                <Button type="submit" disabled={!hydrated || isSubmitting} className="brand-btn w-full mt-5">
+                <Button type="submit" disabled={!hydrated || isSubmitting} className="brand-btn w-full">
                     {isSubmitting ? t('auth.signIn.submitting') : t('auth.signIn.submit')}
                 </Button>
 

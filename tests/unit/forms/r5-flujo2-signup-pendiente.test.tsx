@@ -39,7 +39,7 @@ describe('Alta pendiente de aprobación: estado visible y estable', () => {
         // La revisión por tandas describe la solicitud con el registro cerrado.
         // En alta abierta, la aprobación sigue siendo manual y sin plazo.
         const approval = signUpOpen
-            ? /manual.*no hay un plazo garantizado/i
+            ? /manual.*sin plazo garantizado/i
             : /manual.*por tandas.*sin plazo garantizado/i;
         expect(screen.getAllByText(approval)).toHaveLength(1);
         expect(screen.getAllByText(/avisaremos por email|avisamos por email/i)).toHaveLength(1);

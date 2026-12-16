@@ -27,26 +27,26 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
             <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-gray-500/10">
                 <Icon className="h-5 w-5 text-gray-400" aria-hidden="true" />
             </div>
-            <h1 className="form-title !mb-3">
+            <h1 className="form-title !mb-2">
                 {t(pending ? 'auth.pendingAccount.pendingTitle' : 'auth.pendingAccount.rejectedTitle')}
             </h1>
-            <p className="text-sm text-gray-400">
+            <p className="text-base leading-6 text-gray-300">
                 {t(pending ? 'auth.pendingAccount.pendingBody' : 'auth.pendingAccount.rejectedBody')}
             </p>
             {pending && (
                 <>
-                    <p className="mt-3 text-sm text-gray-500">{t('auth.pendingAccount.pendingHint')}</p>
-                    <p className="mt-4 text-sm text-gray-400">{t('auth.pendingAccount.pendingLearn')}</p>
+                    <p className="mt-3 text-base leading-6 text-gray-400">{t('auth.pendingAccount.pendingHint')}</p>
+                    <p className="mt-5 text-base leading-6 text-gray-300">{t('auth.pendingAccount.pendingLearn')}</p>
                     <div className="mt-1 flex flex-wrap gap-x-5">
                         <Link
                             href="/metodologia"
-                            className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
+                            className="inline-flex min-h-11 items-center text-base font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
                         >
                             {t('auth.pendingAccount.pendingMethodologyLink')}
                         </Link>
                         <Link
                             href="/help"
-                            className="inline-flex min-h-11 items-center text-sm font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
+                            className="inline-flex min-h-11 items-center text-base font-semibold text-teal-300 underline-offset-4 hover:text-teal-200 hover:underline"
                         >
                             {t('auth.pendingAccount.pendingHelpLink')}
                         </Link>
@@ -55,7 +55,7 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
             )}
             <Link
                 href="/sign-in"
-                className="brand-btn mt-6 flex w-full items-center justify-center text-center"
+                className="brand-btn mt-5 flex min-h-12 w-full items-center justify-center text-center"
             >
                 {t('auth.pendingAccount.signInLink')}
             </Link>
@@ -63,7 +63,7 @@ const AccountStatusNotice = ({ state, onBack }: Props) => {
                 <button
                     type="button"
                     onClick={onBack}
-                    className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-gray-400 underline-offset-4 hover:underline"
+                    className="mt-2 inline-flex min-h-11 w-full items-center justify-center text-base font-semibold text-gray-400 underline-offset-4 hover:underline"
                 >
                     {t('auth.pendingAccount.backLink')}
                 </button>

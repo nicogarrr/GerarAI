@@ -3,6 +3,7 @@
 import Link from 'next/link';
 
 import ExperienceModeForm from '@/components/settings/ExperienceModeForm';
+import TextSizeForm from '@/components/settings/TextSizeForm';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { FIRST_RUN_ROUTE } from '@/lib/home/first-run';
 import { useT } from '@/lib/i18n/client';
@@ -38,36 +39,35 @@ export default function FirstRunGuide({
     const t = useT();
     return (
         <section aria-labelledby="first-run-title" className="mx-auto w-full max-w-3xl min-w-0">
-            <p className="text-sm font-semibold uppercase tracking-wide text-teal-300">
+            <p className="text-base font-semibold uppercase tracking-wide text-teal-300">
                 {t('home.firstRun.eyebrow')}
             </p>
-            <h1 id="first-run-title" className="mt-2 text-3xl font-semibold leading-tight text-gray-50">
+            <h1 id="first-run-title" className="mt-1 text-2xl font-semibold leading-8 text-gray-50 sm:text-3xl sm:leading-9">
                 {t('home.firstRun.title')}
             </h1>
-            <p className="mt-3 text-base leading-7 text-gray-300">{t('home.firstRun.summary')}</p>
+            <p className="mt-2 text-base leading-6 text-gray-300">{t('home.firstRun.summary')}</p>
 
-            <p className="mt-2 text-base leading-7 text-gray-400">
-                {t('home.firstRun.skipBody')}{' '}
-                <Link
-                    href="/inicio?panel=1"
-                    className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                >
-                    {t('home.firstRun.skipCta')}
-                </Link>
-            </p>
-
-            <p className="mt-6 text-sm font-semibold uppercase tracking-wide text-teal-300">
+            {/* Sin salto al panel aqui arriba: competia con la accion
+                principal y ya esta, una sola vez, al final de la guia. */}
+            <p className="mt-5 text-base font-semibold uppercase tracking-wide text-teal-300">
                 {t('home.firstRun.progressLevel')}
             </p>
-            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
+            <div className="mt-3 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
                 <ExperienceModeForm initial={experienceMode} variant="onboarding" />
             </div>
 
-            <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
-                <h2 className="text-base font-semibold leading-7 text-gray-100">
+            <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2 p-4" data-testid="onboarding-text-size">
+                <h2 className="mb-3 text-base font-semibold leading-6 text-gray-100">
+                    {t('settings.textSize.title')}
+                </h2>
+                <TextSizeForm initial={null} />
+            </div>
+
+            <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
+                <h2 className="text-base font-semibold leading-6 text-gray-100">
                     {t('home.firstRun.riskTitle')}
                 </h2>
-                <ul className="mt-2 list-disc space-y-2 pl-5 text-base leading-7 text-gray-300">
+                <ul className="mt-2 list-disc space-y-2 pl-5 text-base leading-6 text-gray-300">
                     <li>{t('home.firstRun.riskLoss')}</li>
                     <li>{t('home.firstRun.riskDiversify')}</li>
                     <li>{t('home.firstRun.riskResearch')}</li>
@@ -79,15 +79,15 @@ export default function FirstRunGuide({
                 chocar con el bloqueo en foro/comunidad/tesis. No bloquea
                 el resto del onboarding: se puede seguir sin él. */}
             {!username && (
-                <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4" data-testid="onboarding-username">
+                <div className="mt-4 rounded-lg border border-gray-700/60 bg-surface-2 p-4" data-testid="onboarding-username">
                     <UsernameForm initial={null} />
                 </div>
             )}
 
-            <p className="mt-8 text-sm font-semibold uppercase tracking-wide text-teal-300">
+            <p className="mt-6 text-base font-semibold uppercase tracking-wide text-teal-300">
                 {t('home.firstRun.progressRoute')}
             </p>
-            <h2 className="mt-2 text-base font-semibold leading-7 text-gray-100">
+            <h2 className="mt-2 text-base font-semibold leading-6 text-gray-100">
                 {t('home.firstRun.routeTitle')}
             </h2>
             <ol className="mt-3 space-y-2">
@@ -98,15 +98,15 @@ export default function FirstRunGuide({
                     >
                         <span
                             aria-hidden="true"
-                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-teal-400/50 text-sm font-semibold text-teal-200"
+                            className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-teal-400/50 text-base font-semibold text-teal-200"
                         >
                             {index + 1}
                         </span>
                         <div className="min-w-0">
-                            <p className="text-base font-medium leading-7 text-gray-100">
+                            <p className="text-base font-medium leading-6 text-gray-100">
                                 {t(step.titleKey)}
                             </p>
-                            <p className="text-base leading-7 text-gray-400">
+                            <p className="text-base leading-6 text-gray-400">
                                 {t(step.bodyKey)}
                             </p>
                         </div>
@@ -120,11 +120,11 @@ export default function FirstRunGuide({
                 ))}
             </ol>
 
-            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
-                <p className="text-base leading-7 text-gray-300">{t('home.firstRun.panelBody')}</p>
+            <div className="mt-5 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
+                <p className="text-base leading-6 text-gray-300">{t('home.firstRun.panelBody')}</p>
                 <Link
                     href="/inicio?panel=1"
-                    className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-teal-400/60 px-4 py-2 text-base font-medium text-teal-200 hover:border-teal-300"
+                    className="mt-3 inline-flex min-h-12 w-full items-center justify-center rounded-lg border border-teal-400/60 px-4 py-2 text-base font-medium text-teal-200 hover:border-teal-300 sm:w-auto"
                 >
                     {t('home.firstRun.skipCta')}
                 </Link>

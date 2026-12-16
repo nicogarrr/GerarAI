@@ -129,3 +129,19 @@ describe('Formularios con contraseña o secreto en Ajustes/Seguridad: mismo aguj
         expect(html).toMatch(/<button(?=[^>]*type="submit")(?=[^>]*disabled)[^>]*>/);
     });
 });
+
+describe('onboarding móvil compacto a 16px (360x700)', () => {
+    it('sign-in: una sola nota de estado, sin subtítulo duplicado', () => {
+        render(<SignInForm passwordResetAvailable publicSignUpOpen />);
+        expect(screen.queryByText('Entra para seguir con tus empresas y tu cartera.')).not.toBeInTheDocument();
+        const note = screen.getByText(/aprobación es manual, sin plazo garantizado/);
+        expect(note).toHaveClass('text-base');
+        expect(screen.getByRole('button', { name: 'Iniciar sesión' })).toHaveClass('brand-btn', 'w-full');
+    });
+    it('sign-up abierto: aprobación manual corta y username a 16px', () => {
+        render(<SignUpForm signUpOpen />);
+        expect(screen.getAllByText(/Aprobación manual, sin plazo garantizado/)).toHaveLength(1);
+        expect(screen.getByText(/Así te verán los demás/)).toHaveClass('text-base');
+        expect(screen.getByLabelText('Nombre de usuario')).toBeInTheDocument();
+    });
+});

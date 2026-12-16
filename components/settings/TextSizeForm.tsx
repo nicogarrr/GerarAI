@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
@@ -47,6 +47,18 @@ export default function TextSizeForm({
     setPrevInitialChoice(initialChoice);
     setCurrent(initialChoice);
   }
+  // En onboarding se monta sin `initial`: el tamano ya aplicado a <html>
+  // (cuenta o cookie, resuelto en servidor) es la eleccion real; marcar
+  // «normal» por defecto seria una preseleccion falsa.
+  useEffect(() => {
+    if (initial !== null) return;
+    const applied = document.documentElement.dataset.textSize;
+    if (applied === 'pequena' || applied === 'normal' || applied === 'grande' || applied === 'muy-grande') {
+      setCurrent(applied);
+    }
+    // Solo al montar: despues manda lo que elija aqui.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const choose = async (next: TextSize) => {
     if (saving || pending || next === current) return;
@@ -87,7 +99,7 @@ export default function TextSizeForm({
   return (
     <div data-testid="text-size-form" className="min-w-0">
       <div
-        className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap"
+        className="grid min-w-0 grid-cols-2 gap-2 sm:flex sm:flex-row sm:flex-wrap"
         role="group"
         aria-label={t('settings.textSize.title')}
       >
@@ -99,8 +111,8 @@ export default function TextSizeForm({
             aria-pressed={current === size}
             onClick={() => void choose(size)}
             className={current === size
-              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-teal-400 bg-teal-400/10 px-4 py-3 text-left font-medium text-teal-200 sm:w-auto sm:flex-1'
-              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-4 py-3 text-left text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1'}
+              ? 'min-h-12 w-full min-w-0 break-words rounded-lg border border-teal-400 bg-teal-400/10 px-3 py-3 text-left font-medium text-teal-200 sm:w-auto sm:flex-1 sm:px-4'
+              : 'min-h-12 w-full min-w-0 break-words rounded-lg border border-gray-700 px-3 py-3 text-left text-gray-200 hover:border-gray-500 sm:w-auto sm:flex-1 sm:px-4'}
           >
             <span className={`block font-medium ${samples[size].className}`}>
               {samples[size].label}
@@ -108,7 +120,7 @@ export default function TextSizeForm({
           </button>
         ))}
       </div>
-      <p className="mt-3 text-base leading-7 text-gray-400">{t('settings.textSize.note')}</p>
+      <p className="mt-3 text-base leading-6 text-gray-400">{t('settings.textSize.note')}</p>
       {saveState === 'failed' ? (
         <p role="alert" className="mt-2 text-base leading-7 text-gray-300">{t('settings.textSize.failed')}</p>
       ) : null}
