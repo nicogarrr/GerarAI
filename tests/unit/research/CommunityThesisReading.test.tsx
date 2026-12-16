@@ -10,6 +10,7 @@ const { feed, detail, comments, report, notifications } = vi.hoisted(() => ({
 }));
 
 vi.mock('@/lib/actions/community-comment-review.actions', () => ({ reportUploadedComment: report }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/components/forms/FileUploadInputLazy', () => ({ FileUploadInputLazy: () => null }));
 vi.mock('@/components/forms/MutationForm', () => ({
   MutationForm: ({ children }: { children: ReactNode }) => <form>{children}</form>,

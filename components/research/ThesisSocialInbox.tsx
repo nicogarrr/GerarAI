@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useThesisMutation } from './useThesisMutation';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import Link from 'next/link';
 import { Bell, Bookmark, Trash2 } from 'lucide-react';
 import { useFormat, useT } from '@/lib/i18n/client';
@@ -32,9 +33,15 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
         <h2 id="thesis-social-inbox-title" className="text-base font-semibold text-gray-100">
           {t('ui.thesisSocial.notifications')}
         </h2>
-        <p className="mt-2 text-sm text-gray-400" role="status">
-          {t('research.communityTheses.unavailable')}
-        </p>
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <p className="min-w-0 text-sm text-gray-400" role="status">
+            {t('research.communityTheses.unavailable')}
+          </p>
+          <ResearchRetryButton
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-gray-700 px-3 text-sm text-gray-300 hover:text-gray-100"
+            label={t('common.actions.retry')}
+          />
+        </div>
       </section>
     );
   }

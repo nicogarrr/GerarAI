@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   deleteThesisCollection: vi.fn(),
 }));
 vi.mock('@/lib/actions/thesis-social.actions', () => api);
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock('@/lib/i18n/client', () => ({
   useT: () => (key: string) => key,
   useFormat: () => ({ formatUserDateTime: String }),

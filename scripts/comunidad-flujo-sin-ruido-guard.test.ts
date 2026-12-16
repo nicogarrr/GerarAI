@@ -53,3 +53,26 @@ test('comentar y descripción con área de texto; adoptar/copia en la (i)', () =
     assert.match(research.communityTheses.fileLabel, /4 MB/);
   }
 });
+
+test('vacíos con siguiente paso y sin buscador sobre la nada', () => {
+  const theses = source('components/research/CommunityTheses.tsx');
+  // Sin tesis ni búsqueda activa no se pinta el buscador; el fallo de
+  // lectura y el enlace a una tesis que ya no existe tienen salida.
+  assert.match(theses, /query\.trim\(\) \|\| \(theses !== null && theses\.length > 0\)/);
+  assert.match(theses, /ResearchRetryButton className=\{QUIET\} label=\{t\('common\.actions\.retry'\)\}/);
+  assert.match(theses, /selectedId && !selected[\s\S]*?href="\/comunidad#community-theses-title"/);
+  const inbox = source('components/research/ThesisSocialInbox.tsx');
+  assert.match(inbox, /thesis-social-inbox-unavailable[\s\S]*?ResearchRetryButton/);
+  const hub = source('app/(root)/comunidad/page.tsx');
+  // Una sola instrucción en la sección tranquila, no hint + pasos.
+  assert.doesNotMatch(hub, /hubQuietHint/);
+  assert.match(hub, /community-quiet-steps/);
+  // La lista de Biblioteca con error ofrece reintentar, no solo subir.
+  assert.match(hub, /communityTheses === null \? \(\s*<ResearchRetryButton/);
+  const profile = source('app/(root)/comunidad/inversor/[username]/page.tsx');
+  // Cartera y tesis vacías: una fila colapsada con siguiente paso.
+  assert.match(profile, /data-testid="investor-profile-both-empty"/);
+  assert.match(profile, /bothEmpty = portfolioEmpty && thesesEmpty/);
+  assert.match(profile, /href="\/settings\/perfil#perfil-inversor"/);
+  assert.match(profile, /href="\/comunidad#community-theses-upload"/);
+});
