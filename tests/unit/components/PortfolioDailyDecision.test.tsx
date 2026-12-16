@@ -54,12 +54,14 @@ describe('PortfolioDailyDecision (decisión diaria sin ruido)', () => {
         s.holdings[0] = holding({ costReviewMessage: 'Divisa del coste de IBKR sin verificar.' });
         render(<PortfolioDailyDecision summary={s} />);
         const section = screen.getByTestId('portfolio-daily-decision');
-        expect(section.textContent).toMatch(/ASTS concentra el 58,6\s?%/);
+        // La concentración no se repite en «Hoy»: la alerta de
+        // PortfolioAtAGlance (justo encima en Resumen) ya la declara.
+        expect(section.textContent).not.toMatch(/concentra el/);
         expect(section.textContent).toMatch(/Coste por verificar/);
         // La caja desfasada no se repite en «Hoy»: sus fechas van junto al
         // total y tras la (i) de frescura (tercera copia = ruido).
         expect(section.textContent).not.toMatch(/Caja a 27 nov 2026/);
-        expect(section.querySelectorAll('li')).toHaveLength(2);
+        expect(section.querySelectorAll('li')).toHaveLength(1);
         expect(section.innerHTML).not.toContain('amber');
         expect(section.textContent).not.toContain('N/D');
         expect(section.textContent).not.toContain('Divisa del coste de IBKR sin verificar');

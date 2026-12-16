@@ -19,7 +19,7 @@ import LazyMount from '@/components/ui/lazy-mount';
 import { DEGRADED_TIMEOUT_SECONDS } from '@/lib/ui/degraded-timeout';
 import { TimedFallback } from '@/components/ui/degraded-state';
 import PortfolioAllocation from '@/components/portfolio/PortfolioAllocation';
-import { ExperienceLevelLink, PlainSummary } from '@/components/ui/experience-mode';
+import { ExperienceLevelLink } from '@/components/ui/experience-mode';
 /**
  * Esqueleto de un panel de cartera con plazo: pasado el plazo sin datos, el
  * panel declara el error con reintento en vez de quedarse en «Cargando…»
@@ -505,17 +505,13 @@ export default function PortfolioTabs({ summary, history, scores, tearsheet, for
 
                 {/* Tab: Resumen */}
                 <TabsContent value="resumen" className="mt-0">
-                    {/* Densidad por nivel: Simple e Intermedio leen el
-                        resumen en llano (Simple, además, el siguiente
-                        paso); en Experto no ocupa sitio. Las cifras de
-                        abajo son las mismas en los tres niveles. */}
-                    {summary.holdings.length > 0 ? (
-                    <div className="mb-4">
-                        <PlainSummary nextStep={ti('portfolio.tabs.plainNext')}>
-                            {ti('portfolio.tabs.plainSummary')}
-                        </PlainSummary>
-                    </div>
-                    ) : null}
+                    {/* Densidad por nivel: el resumen en llano («En
+                        llano» + siguiente paso + guía por nivel) vive
+                        una sola vez, en PortfolioBeginnerRamp dentro de
+                        PortfolioAtAGlance. Aquí había un segundo bloque
+                        «En llano»/«Siguiente paso» (PlainSummary) a dos
+                        tarjetas de distancia: mismo texto para Simple e
+                        Intermedio, ruido en la primera pantalla. */}
                     <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth />
                     {dailyDecision}
                     {xrayPanel}

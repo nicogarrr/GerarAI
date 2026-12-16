@@ -94,7 +94,10 @@ export default async function Home({
             */}
             {/* El calendario (logos grandes, lectura rápida) va entre Alertas y
                 Watchlist: PersonalizedOverview lo pinta en su sitio. */}
-            <SavedViewsBar scope="dashboard" />
+            {/* Las vistas guardadas son utilidad secundaria: iban antes
+                del h1 y empujaban título y «Qué ha cambiado» fuera de
+                la primera pantalla móvil. Van tras el panel; las
+                vistas preset siguen en «Personalizar» de la cabecera. */}
             <PersonalizedOverview
                 userId={userId}
                 initialLayout={user.homeLayout}
@@ -130,6 +133,7 @@ export default async function Home({
                     </Suspense>
                 )}
             />
+            <SavedViewsBar scope="dashboard" />
         </main>
     );
 }
