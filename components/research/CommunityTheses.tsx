@@ -12,6 +12,7 @@ import {
   forkCommunityThesis,
   getCommunityNotifications,
   getCommunityThesisComments,
+  toggleCommunityAuthorFollow,
   toggleCommunityThesisLike,
   getCommunityTheses,
   getCommunityThesisDetail,
@@ -293,16 +294,18 @@ export async function CommunityTheses(
                   {thesis.mine
                     ? t('research.communityTheses.mine')
                     : thesis.author
-                      ? (
-                        <Link
-                          aria-label={t('research.communityTheses.viewAuthorProfile', { author: thesis.author })}
-                          className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200"
-                          href={investorProfileHref(thesis.author)}
-                          prefetch={false}
-                        >
-                          @{thesis.author}
-                        </Link>
-                      )
+                      ? thesis.author_profile_public
+                        ? (
+                          <Link
+                            aria-label={t('research.communityTheses.viewAuthorProfile', { author: thesis.author })}
+                            className="inline-flex min-h-11 items-center font-medium text-teal-300 hover:text-teal-200"
+                            href={investorProfileHref(thesis.author)}
+                            prefetch={false}
+                          >
+                            @{thesis.author}
+                          </Link>
+                        )
+                        : <span className="font-medium text-gray-300">@{thesis.author}</span>
                       : ''}
                   {' · '}
                   {thesis.visibility === 'paid'
@@ -341,6 +344,29 @@ export async function CommunityTheses(
               ) : null}
 
               <div className="mt-3 flex flex-wrap gap-2">
+                {!thesis.mine && thesis.author
+                  && (thesis.author_profile_public || thesis.author_following) ? (
+                  <MutationForm
+                    action={toggleCommunityAuthorFollow.bind(
+                      null, thesis.author, Boolean(thesis.author_following))}
+                  >
+                    <button
+                      aria-label={t(
+                        thesis.author_following
+                          ? 'research.communityTheses.unfollowAuthor'
+                          : 'research.communityTheses.followAuthor',
+                        { author: thesis.author })}
+                      aria-pressed={Boolean(thesis.author_following)}
+                      className={thesis.author_following ? BUTTON : QUIET}
+                      data-testid="community-author-follow"
+                      type="submit"
+                    >
+                      {thesis.author_following
+                        ? t('research.investorProfile.unfollow')
+                        : t('research.investorProfile.follow')}
+                    </button>
+                  </MutationForm>
+                ) : null}
                 {!thesis.mine ? (
                   <MutationForm action={toggleCommunityThesisLike.bind(null, thesis.id)}>
                     <button aria-pressed={thesis.my_like} className={thesis.my_like ? BUTTON : QUIET} type="submit">
@@ -421,7 +447,7 @@ export async function CommunityTheses(
                   <ul className="mt-2 grid gap-2">
                     {comments.map((comment) => (
                       <li className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm" key={comment.id}>
-                        {comment.author && (
+                        {comment.author && (comment.author_profile_public ? (
                           <Link
                           aria-label={t('research.communityTheses.viewAuthorProfile', { author: comment.author })}
                           className="inline-flex min-h-11 min-w-0 items-center font-medium text-teal-300 hover:text-teal-200 [overflow-wrap:anywhere]"
@@ -430,7 +456,34 @@ export async function CommunityTheses(
                         >
                           @{comment.author}
                         </Link>
-                        )}
+                        ) : (
+                          <span className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-300 [overflow-wrap:anywhere]">
+                            @{comment.author}
+                          </span>
+                        ))}
+                        {!comment.mine && comment.author
+                          && (comment.author_profile_public || comment.author_following) ? (
+                          <MutationForm
+                            action={toggleCommunityAuthorFollow.bind(
+                              null, comment.author, Boolean(comment.author_following))}
+                          >
+                            <button
+                              aria-label={t(
+                                comment.author_following
+                                  ? 'research.communityTheses.unfollowAuthor'
+                                  : 'research.communityTheses.followAuthor',
+                                { author: comment.author })}
+                              aria-pressed={Boolean(comment.author_following)}
+                              className={comment.author_following ? BUTTON : QUIET}
+                              data-testid="community-comment-author-follow"
+                              type="submit"
+                            >
+                              {comment.author_following
+                                ? t('research.investorProfile.unfollow')
+                                : t('research.investorProfile.follow')}
+                            </button>
+                          </MutationForm>
+                        ) : null}
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
                         {comment.mine === false && (
                           <CommunityCommentReport publicationId={thesis.id} commentId={comment.id} author={comment.author} />
