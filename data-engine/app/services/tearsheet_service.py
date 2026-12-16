@@ -34,6 +34,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.models import PortfolioDailySnapshot, PositionDailySnapshot
+from app.services.portfolio_performance import sharpe_ratio
 from app.services.position_value import position_base_value
 
 TRADING_DAYS = 252
@@ -89,11 +90,13 @@ def compute_metrics(
     values = series.to_numpy(dtype=float)
     excess = values - risk_free
     mean = float(np.mean(excess))
-    volatility = float(np.std(excess, ddof=1))
 
-    # Umbral absoluto: con retornos identicos, el redondeo deja una
-    # desviacion ~1e-19 en lugar de 0 y el Sharpe divergeria.
-    sharpe = mean / volatility * np.sqrt(periods) if volatility > 1e-12 else None
+    # Sharpe canónico compartido con inteligencia de cartera
+    # (portfolio_performance.sharpe_ratio, desviación muestral ddof=1;
+    # incluye el umbral absoluto para series planas).
+    sharpe = sharpe_ratio(
+        [float(value) for value in values], periods=periods, risk_free=risk_free
+    )
 
     # Sortino & Price (1994): desviacion a la baja respecto al objetivo
     # (aqui risk_free) sobre TODAS las observaciones:
