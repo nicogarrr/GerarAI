@@ -6151,6 +6151,21 @@
             "title": "Items",
             "type": "array"
           },
+          "items_total": {
+            "default": 0,
+            "title": "Items Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
+          },
+          "omitted": {
+            "default": 0,
+            "title": "Omitted",
+            "type": "integer"
+          },
           "orders_placed": {
             "title": "Orders Placed",
             "type": "boolean"
@@ -25618,6 +25633,16 @@
             },
             "title": "Items",
             "type": "array"
+          },
+          "items_total": {
+            "default": 0,
+            "title": "Items Total",
+            "type": "integer"
+          },
+          "truncated": {
+            "default": false,
+            "title": "Truncated",
+            "type": "boolean"
           },
           "note": {
             "title": "Note",
