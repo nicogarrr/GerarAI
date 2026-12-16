@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 const FILES = [
     'components/PersonalizedOverview.tsx',
-    'components/portfolio/PortfolioTransactions.tsx',
+    'components/portfolio/PortfolioHistory.tsx',
     'components/portfolio/PortfolioSummary.tsx',
     'components/portfolio/HoldingSignals.tsx',
     'components/calendar/MacroEventRow.tsx',
