@@ -25,6 +25,7 @@ export default function ApiKeysForm() {
     const [name, setName] = useState('');
     const [scopes, setScopes] = useState<ApiKeyScope[]>(DEFAULT_API_KEY_SCOPES);
     const [expiresInDays, setExpiresInDays] = useState<string>('');
+    const [rateLimit, setRateLimit] = useState<string>('60');
     const [secret, setSecret] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -58,6 +59,7 @@ export default function ApiKeysForm() {
                     name: name.trim(),
                     scopes,
                     expires_in_days: expiresInDays ? Number(expiresInDays) : null,
+                    rate_limit_per_minute: rateLimit ? Number(rateLimit) : null,
                 }),
             });
             const data = (await response.json().catch(() => null)) as
@@ -186,6 +188,22 @@ export default function ApiKeysForm() {
                         ))}
                     </div>
                 </fieldset>
+                <div>
+                    <label htmlFor="api-key-rate-limit" className="text-base font-medium text-gray-100">
+                        {t('settings.apiKeys.rateLimitLabel')}
+                    </label>
+                    <input
+                        id="api-key-rate-limit"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={120}
+                        value={rateLimit}
+                        onChange={(event) => setRateLimit(event.target.value)}
+                        className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-surface-1 px-3 text-base text-gray-100 focus-visible:outline-2 focus-visible:outline-teal-300"
+                    />
+                    <p className="mt-1 text-sm text-gray-400">{t('settings.apiKeys.rateLimitHint')}</p>
+                </div>
                 <div>
                     <label htmlFor="api-key-expiry" className="text-base font-medium text-gray-100">
                         {t('settings.apiKeys.expiry')}
