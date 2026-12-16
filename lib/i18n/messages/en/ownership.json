@@ -4,6 +4,7 @@
     "quarterDiff": "Difference between two quarterly 13Fs (date = quarter end, not the trade date).",
     "codeG": "Code G (gift/transfer): not an open-market purchase or sale.",
     "codeJ": "Code J (other acquisition or disposition; see the Form 4 notes): not open market.",
+    "codeF": "Code F (tax withholding): not an open-market sale.",
     "trumpHolder": "Holder: Donald J. Trump Revocable Trust (indirect ownership). 41.5% of 276,497,911 shares outstanding per 13D/A No. 3 (event 2025-12-18, filed 2025-12-22). No later 13D/A has been verified.",
     "no13f": "No 13F: only positions documented in 13D/Forms 3/4. Value and weight are not available until there is a sourced valuation; this is not the full portfolio.",
     "comparisonIncompleteRow": "Incomplete comparison: valid share counts are missing in one or both periods; no purchase, sale or unchanged position is inferred.",

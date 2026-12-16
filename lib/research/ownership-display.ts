@@ -20,6 +20,7 @@ const TEXT_KEYS = [
     'quarterDiff',
     'codeG',
     'codeJ',
+    'codeF',
     'trumpHolder',
     'no13f',
     'comparisonIncompleteRow',
@@ -38,6 +39,7 @@ export const OWNERSHIP_BACKEND_TEXT_KEY_LITERALS = [
     'ownership.backendText.quarterDiff',
     'ownership.backendText.codeG',
     'ownership.backendText.codeJ',
+    'ownership.backendText.codeF',
     'ownership.backendText.trumpHolder',
     'ownership.backendText.no13f',
     'ownership.backendText.comparisonIncompleteRow',
@@ -59,6 +61,22 @@ export const OWNERSHIP_TEXT_EN: Record<string, string> = Object.fromEntries(
     TEXT_KEYS.map((key) => [backendText(esOwnership, key), backendText(enOwnership, key)]),
 );
 
+// Una lectura guardada o un backend anterior puede traer la nota sin
+// tildes. Solo damos este alias a las tres notas Form 4 conocidas: el resto
+// de los textos nuevos sigue saliendo sin cambios para no ocultar avisos.
+const LEGACY_FORM4_TEXT_EN: Record<string, string> = Object.fromEntries(
+    ['codeG', 'codeJ', 'codeF'].map((key) => [
+        backendText(esOwnership, key).normalize('NFD').replace(/\p{M}/gu, ''),
+        backendText(enOwnership, key),
+    ]),
+);
+
+const englishBackendText = (note: string): string => {
+    if (Object.hasOwn(OWNERSHIP_TEXT_EN, note)) return OWNERSHIP_TEXT_EN[note];
+    if (Object.hasOwn(LEGACY_FORM4_TEXT_EN, note)) return LEGACY_FORM4_TEXT_EN[note];
+    return note;
+};
+
 /** Constante de limitación del backend (inglés) -> castellano. */
 const LIMITATION_LABELS: Record<string, string> = Object.fromEntries(
     LIMITATION_KEYS.map((key) => [backendText(enOwnership, key), backendText(esOwnership, key)]),
@@ -66,7 +84,7 @@ const LIMITATION_LABELS: Record<string, string> = Object.fromEntries(
 
 /** Nota de una fila de la cartera de un inversor, en el idioma activo. */
 export function ownershipNote(note: string, locale: Locale): string {
-  return locale === 'en' ? OWNERSHIP_TEXT_EN[note] ?? note : note;
+  return locale === 'en' ? englishBackendText(note) : note;
 }
 
 /** Traduce cada límite sin ocultar advertencias nuevas del proveedor. */
@@ -75,7 +93,7 @@ export function ownershipLimitations(value: string | string[] | null | undefined
   const joined = Array.isArray(value) ? value.join('. ') : value;
   // En inglés el texto del backend ya es inglés (salvo el aviso de los
   // gestores sin 13F, que llega en castellano): solo se cambia el marcador.
-  if (locale === 'en') return (OWNERSHIP_TEXT_EN[joined] ?? joined).replace(/\bSIN_DATOS\b/g, na);
+  if (locale === 'en') return englishBackendText(joined).replace(/\bSIN_DATOS\b/g, na);
   let text = joined.replace(/\bSIN_DATOS\b/g, na);
   for (const [original, translated] of Object.entries(LIMITATION_LABELS)) {
     text = text.replaceAll(original, translated);
