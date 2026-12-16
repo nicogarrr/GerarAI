@@ -53,7 +53,6 @@ vi.mock('@/lib/actions/macro-calendar.actions', () => ({
     getTreasuryAuctionsIndicators: (...a: unknown[]) => getTreasuryAuctionsIndicators(...a),
 }));
 vi.mock('@/lib/backend-offline', () => ({ isBackendUnavailableError: (error: unknown) => error instanceof Error && ['offline', 'ECONNREFUSED'].includes(error.message) }));
-vi.mock('@/components/system/BackendOffline', () => ({ default: () => <p>backend caído</p> }));
 
 import MacroCalendarPage from '@/app/(root)/macro-calendar/page';
 
@@ -337,7 +336,6 @@ describe('página de calendario macro y 8-K', () => {
         await renderPage();
         expect(screen.getByRole('region', { name: 'Próximos eventos macro' })).toBeInTheDocument();
         expect(screen.getByRole('button', { name: /Reintentar en 140 s/ })).toBeDisabled();
-        expect(screen.queryByText('backend caído')).not.toBeInTheDocument();
         expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
     });
 
@@ -506,11 +504,43 @@ describe('página de calendario macro y 8-K', () => {
         expect(section).not.toHaveTextContent('JOLTS pasado');
     });
 
-    it('backend caído: pantalla de reintento, no un error en crudo', async () => {
+    it('si fallan ambos feeds principales conserva un indicador sano con su dato y fuente', async () => {
         getMacroEvents.mockRejectedValue(new Error('ECONNREFUSED'));
         getEightKDigest.mockRejectedValue(new Error('ECONNREFUSED'));
+        getEurostatIndicators.mockResolvedValue({
+            status: 'ok',
+            indicators: [{
+                id: 'paro_area_euro', nombre: 'x', unidad: '%', fuente: 'Eurostat',
+                fuente_url: 'https://ec.europa.eu/eurostat/x', territorio: 'EA21',
+                actualizado: '2026-12-02', valor: 6.6, periodo: '2026-10', periodo_texto: 'x',
+                estado: 'ok', aviso: null,
+            }],
+        });
+        await renderPage({ macro: '2', k8: '3' });
+        const indicator = screen.getByRole('region', { name: 'Área euro: paro y PIB' });
+        expect(indicator).toHaveTextContent('6,6');
+        expect(indicator).toHaveTextContent('Dato de octubre de 2026');
+        expect(within(indicator).getByRole('link', { name: /Eurostat/ })).toHaveAttribute('href', 'https://ec.europa.eu/eurostat/x');
+        const agenda = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        const filings = screen.getByRole('region', { name: '8-K de tus compañías' });
+        expect(within(agenda).getByRole('status')).toBeVisible();
+        expect(within(filings).getByRole('status')).toBeVisible();
+        expect(screen.queryByText(/Sin eventos oficiales|Sin 8-K relevantes/)).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=3');
+    });
+
+    it('ambos feeds y un indicador caídos: avisa por bloque sin duplicar el reintento', async () => {
+        getMacroEvents.mockRejectedValue(new Error('ECONNREFUSED'));
+        getEightKDigest.mockRejectedValue(new Error('ECONNREFUSED'));
+        getEurostatIndicators.mockRejectedValue(new Error('ECONNREFUSED'));
         await renderPage();
-        expect(screen.getByText('backend caído')).toBeInTheDocument();
+        expect(screen.getByText('Sin datos de Eurostat ahora mismo. No se muestra ninguna cifra.')).toBeInTheDocument();
+        const agenda = screen.getByRole('region', { name: 'Próximos eventos macro' });
+        const filings = screen.getByRole('region', { name: '8-K de tus compañías' });
+        expect(within(agenda).getByRole('status')).toBeVisible();
+        expect(within(filings).getByRole('status')).toBeVisible();
+        expect(screen.getByRole('link', { name: 'Reintentar' })).toHaveAttribute('href', '/macro-calendar');
+        expect(screen.queryByText('ECONNREFUSED')).not.toBeInTheDocument();
     });
 
     it('Eurostat y SOFR-IORB caídos avisan en sus bloques y el resto sigue', async () => {
