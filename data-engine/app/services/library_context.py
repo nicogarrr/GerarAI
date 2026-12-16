@@ -105,6 +105,32 @@ def _is_superseded(document) -> bool:
     return isinstance(upload, dict) and upload.get("is_latest") is False
 
 
+def evidence_role_label(item: dict) -> str:
+    """Etiqueta en castellano del rol de un fragmento de Biblioteca.
+
+    Una tesis adoptada/forkeada de la comunidad o una nota propia sobre la
+    empresa NO son doctrina generica de inversion: son opinion atribuible
+    (autor y version del linaje) o documento propio no oficial. Etiquetarlas
+    como doctrina ocultaba quien afirma que y con que autoridad.
+    """
+    def _clean(value) -> str:
+        return " ".join(str(value or "").split())[:80]
+
+    for key, kind in (("adopted_from", "adoptada"), ("forked_from", "bifurcada")):
+        lineage = item.get(key)
+        if isinstance(lineage, dict) and lineage:
+            author = _clean(lineage.get("author") or item.get("author")) or "autor no declarado"
+            version = lineage.get("version")
+            version_txt = f", versión {version}" if isinstance(version, int) else ""
+            return (
+                f"Tesis {kind} de la comunidad (opinión de {author}{version_txt}; "
+                "no es un dato verificado de esta empresa)"
+            )
+    if item.get("evidence_role") == "user_document_about_company_not_official":
+        return "Documento propio sobre esta empresa (no es una fuente oficial)"
+    return "Doctrina de inversión (no es un dato financiero de esta empresa)"
+
+
 def _context_row(chunk, document) -> dict:
     # Cita completa de la fuente: titulo, autor, ticker, version subida y
     # pagina; si es adoptada/fork de la comunidad, el linaje viaja con la
