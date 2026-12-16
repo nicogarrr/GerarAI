@@ -64,7 +64,7 @@ export default async function PublicLanding() {
         { icon: Library, title: t('landing.product.features.library.title'), body: t('landing.product.features.library.body') },
     ];
     const newFeatures: Array<{ icon: LucideIcon; title: string; body: string; href?: string; cta?: string }> = [
-        { icon: Users, title: t('landing.whatsNew.features.community.title'), body: t('landing.whatsNew.features.community.body') },
+        { icon: Users, title: t('landing.whatsNew.features.community.title'), body: t('landing.whatsNew.features.community.body'), href: '/comunidad-de-tesis', cta: t('landing.whatsNew.features.community.cta') },
         { icon: Wallet, title: t('landing.whatsNew.features.publicPortfolio.title'), body: t('landing.whatsNew.features.publicPortfolio.body') },
         { icon: SlidersHorizontal, title: t('landing.whatsNew.features.levels.title'), body: t('landing.whatsNew.features.levels.body') },
         { icon: Brain, title: t('landing.whatsNew.features.brain.title'), body: t('landing.whatsNew.features.brain.body') },
