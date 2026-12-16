@@ -250,11 +250,20 @@ _ROUTINE_OVERRIDE = re.compile(
 _FAVORABLE_RESOLUTION = re.compile(
     r"\b(?:dismiss(?:es|ed|al)?|desestim\w*|charges? (?:dropped|dismissed)|"
     r"drops? (?:the )?(?:charges?|case|lawsuit)|cleared of|acquitted|absuelt\w*|"
-    r"wins? (?:the )?(?:lawsuit|case|appeal)|gana (?:la )?(?:demanda|el juicio)|"
+    r"wins? (?:the )?(?:lawsuit|case|appeal|court relief)|gana (?:la )?(?:demanda|el juicio)|"
     r"favorable (?:ruling|decision)|fallo favorable|sentencia favorable|"
     r"investigation (?:closed|ends?) (?:with )?no (?:charges?|action)|"
     r"no charges? (?:filed|brought)|sin cargos|"
     r"archiva(?:da)? (?:la )?(?:causa|investigaci[oó]n|demanda))\b",
+    re.IGNORECASE,
+)
+
+
+# Dos procedimientos en el mismo titular no acreditan por sí solos que
+# la clasificación crítica del primer hecho corresponda también al segundo.
+_LAWSUIT_ROUNDUP = re.compile(
+    r"\b(?:sued|lawsuit|faces? (?:a )?suit)\b[^.]{0,120}\b(?:as|while)\b"
+    r"[^.]{0,90}\b(?:sued|lawsuit|faces? (?:a )?suit)\b",
     re.IGNORECASE,
 )
 
@@ -361,8 +370,11 @@ def _direction_cap(row: TriageRow) -> str | None:
     if (row.alert_type or "").lower() in _PRICE_TYPES and row.user_rule:
         return None
     direction = normalize_direction(row.impact_direction)
-    if _FAVORABLE_RESOLUTION.search(_evidence_headline(row)):
+    headline = _evidence_headline(row)
+    if _FAVORABLE_RESOLUTION.search(headline):
         return "medium"
+    if row.alert_type in TRIAGED_NEWS_TYPES and _LAWSUIT_ROUNDUP.search(headline):
+        return "high"
     if row.alert_type == "news_material_positive" or direction == "positive":
         return "high"
     if direction == "neutral":

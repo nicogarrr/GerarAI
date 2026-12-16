@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 
 from app.services.alert_backlog import backlog_summary, is_archive_candidate
-from app.services.alert_triage import TriageRow, triage
+from app.services.alert_triage import TriageRow, effective_severity, triage
 
 NOW = datetime(2026, 12, 15, 12, 0, tzinfo=UTC)
 
@@ -64,6 +64,15 @@ def test_direccion_declarada_manda_sobre_el_titular():
     by_id = {row.id: row.effective_severity for row in rows}
     assert by_id[1] == "critical"
     assert by_id[2] == "high"
+
+
+def test_court_relief_and_roundup_are_not_urgent_critical_risks():
+    rows = [
+        _row(1, "Walmart's Myntra wins court relief", impact_direction="negative"),
+        _row(2, "Meta sued over privacy as Coca-Cola faces a suit", impact_direction="negative"),
+        _row(3, "Company X is sued by the regulator for accounting fraud", impact_direction="negative"),
+    ]
+    assert [effective_severity(row, NOW) for row in rows] == ["medium", "high", "critical"]
 
 
 def _old(row_id: int, days: int, **kw) -> TriageRow:
