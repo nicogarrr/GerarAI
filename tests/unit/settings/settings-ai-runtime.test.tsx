@@ -28,8 +28,8 @@ const gemini: LlmUsageLeg = {
 };
 const go = { ...gemini, id: 'opencode-go', label: 'Go', provider: 'opencode-go', model: 'deepseek-chat' };
 const usage = (legs: LlmUsageLeg[]): LlmUsage => ({ source: 'platform', generated_at: '2026-12-15T21:00:00Z', legs });
-async function show() {
-    render(<LocaleProvider locale={api.locale}>{await SettingsAiPage()}</LocaleProvider>);
+async function show(openrouter?: string) {
+    render(<LocaleProvider locale={api.locale}>{await SettingsAiPage({ searchParams: Promise.resolve({ openrouter }) })}</LocaleProvider>);
 }
 
 beforeEach(() => {
@@ -46,6 +46,23 @@ describe('Ajustes IA: ruta efectiva frente a configuración guardada', () => {
         expect(screen.queryByText(/deepseek|hy4/i)).toBeNull();
         expect(screen.queryByTestId('advanced')).toBeNull();
         expect(document.querySelector('a[href="#llm"]')).toBeNull();
+    });
+
+    it.each(['es', 'en'] as const)('confirma OpenRouter activo cuando coincide con la ruta efectiva (%s)', async (locale) => {
+        api.locale = locale;
+        api.settings.mockResolvedValue({ ...settings, source: 'tenant', status: 'tenant', provider: 'openrouter' });
+        api.usage.mockResolvedValue({ ...usage([]), source: 'tenant' });
+        await show('ok');
+        expect(screen.getByText(locale === 'es'
+            ? /OpenRouter es el proveedor activo de tu cuenta/
+            : /OpenRouter is your account's active provider/)).toHaveAttribute('role', 'status');
+    });
+
+    it('no confirma proveedor activo solo por el parámetro de retorno', async () => {
+        api.settings.mockResolvedValue({ ...settings, source: 'tenant', status: 'tenant', provider: 'openrouter' });
+        await show('ok');
+        expect(screen.getByText(/No se ha podido confirmar que OpenRouter sea el proveedor activo/)).toHaveAttribute('role', 'status');
+        expect(screen.queryByText(/OpenRouter es el proveedor activo de tu cuenta/)).not.toBeInTheDocument();
     });
 
     it('conserva una configuración propia guardada, sin tratarla como activa', async () => {
