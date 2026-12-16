@@ -8,12 +8,13 @@
 - _xirr survives cash rows with FX (Decimal x float used to raise TypeError).
 """
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import StaticPool
 
 from app.models.entities import (
     Base,
@@ -29,7 +30,7 @@ from app.services.portfolio_intelligence_service import PortfolioIntelligenceSer
 
 @pytest.fixture
 def db():
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     with Session(engine) as session:
         session.info["tenant_id"] = "tenant-test"
@@ -170,8 +171,9 @@ def test_xirr_with_cash_dividend_row_and_fx_does_not_raise(db):
         quantity=Decimal("0"), price=Decimal("25.00"), fees=Decimal("0"),
         currency="USD", raw_payload={},
     ))
-    _fx(db, date(2026, 1, 1), "0.90")
-    db.commit()
+    # Use a fresh rate for the buy; otherwise the fixture stops at missing FX.
+    _fx(db, date(2026, 1, 15), "0.90")
+    _fx(db, date(2026, 3, 15), "0.90")
 
     value, meta = PortfolioIntelligenceService()._xirr(db, [(position, c)])
     assert value is not None
@@ -255,8 +257,9 @@ def test_xirr_excludes_ambiguous_cash_rows_and_declares_coverage(db):
         quantity=Decimal("100"), price=Decimal("0.25"), fees=Decimal("0"),
         currency="USD", raw_payload={},
     ))
-    _fx(db, date(2026, 1, 1), "0.90")
-    db.commit()
+    # Use a fresh rate for the buy; otherwise the fixture stops at missing FX.
+    _fx(db, date(2026, 1, 15), "0.90")
+    _fx(db, date(2026, 3, 15), "0.90")
 
     value, meta = PortfolioIntelligenceService()._xirr(db, [(position, c)])
     # XIRR sin un flujo de importe desconocido NO es la rentabilidad completa:
@@ -347,3 +350,80 @@ def test_attribution_partial_window_is_flagged_and_excluded_from_totals(db):
     assert out["portfolio_components"]["sizing"] == pytest.approx(0.10)
     assert out["period_start"] == "2026-01-02"
     assert out["period_end"] == "2026-06-01"
+
+
+@pytest.mark.parametrize(
+    ("currency", "stored_base", "lag", "spot", "expected"),
+    [
+        ("GBp", "EUR", 0, "0.0118", 1.18 / 1.16 - 1),
+        ("GBP", "EUR", 0, "1.18", 1.18 / 1.16 - 1),
+        ("GBp", "EUR", 7, "0.0118", 1.18 / 1.16 - 1),
+        ("GBP", "EUR", 8, "1.18", None),
+        ("GBP", "EUR", -1, "1.30", None),
+        ("GBP", "USD", 0, "1.30", None),
+        ("GBP", None, 0, "1.30", None),
+        ("GBP", "EUR", 0, "-1.18", None),
+    ],
+)
+def test_fx_spot_fallback_requires_the_same_units_base_and_period(currency, stored_base, lag, spot, expected):
+    window_start, window_end = date(2026, 1, 2), date(2026, 6, 1)
+    position = Position(
+        currency=currency, base_currency=stored_base, as_of=window_end - timedelta(days=lag),
+        fx_rate=Decimal(spot),
+    )
+    table = {("EUR", "GBP"): [(window_start, Decimal("1.16"))]}
+    result = PortfolioIntelligenceService._period_fx_return(table, position, "EUR", window_start, window_end)
+    if expected is None:
+        assert result is None
+    else:
+        assert result == pytest.approx(expected)
+
+
+def test_one_fx_observation_is_not_a_measured_zero_even_on_a_short_window():
+    window_start, window_end = date(2026, 1, 2), date(2026, 1, 6)
+    table = {("EUR", "GBP"): [(window_start, Decimal("1.16"))]}
+    position = Position(currency="GBP", base_currency="EUR")
+    svc = PortfolioIntelligenceService()
+    assert svc._period_fx_return(table, position, "EUR", window_start, window_end) is None
+    # A same-currency identity is a known zero FX effect even with subunits.
+    position.currency = "GBp"
+    assert svc._period_fx_return({}, position, "GBP", window_start, window_end) == 0
+
+
+def test_http_attribution_does_not_mix_pence_or_use_future_spot(db, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.routes.portfolio import router
+    from app.core.database import get_db
+    from app.services import portfolio_intelligence_service
+
+    _eur_portfolio(db)
+    window_start, window_end = date(2025, 8, 1), date(2026, 6, 1)
+    day_after = window_end + timedelta(days=1)
+    monkeypatch.setattr(portfolio_intelligence_service, "local_today", lambda: day_after)
+    db.add(FXRate(
+        base_currency="EUR", quote_currency="GBP", rate_date=window_start,
+        rate=Decimal("1.16"), source="synthetic",
+    ))
+    for ticker, spot_day in [("GBPXD", window_end), ("GBPXF", day_after)]:
+        company = _company(db, ticker, currency="GBp")
+        position = _position(db, company, as_of=spot_day, fx_rate="0.0118", currency="GBp")
+        position.market_value_base = Decimal("2.36")
+        _prices(db, company, [(window_start, 100), (window_end, 110)])
+    app = FastAPI()
+    app.include_router(router, prefix="/api/portfolio")
+    app.dependency_overrides[get_db] = lambda: db
+
+    with TestClient(app) as client:
+        response = client.get("/api/portfolio/intelligence", params={"years": 1})
+    assert response.status_code == 200, response.text
+    attribution = response.json()["attribution"]
+    positions = {row["ticker"]: row for row in attribution["positions"]}
+    assert positions["GBPXD"]["period_end"] == positions["GBPXF"]["period_end"] == window_end.isoformat()
+    assert positions["GBPXD"]["fx_known"] is True
+    assert positions["GBPXD"]["components"]["fx"] == pytest.approx(1.18 / 1.16 - 1)
+    assert positions["GBPXF"]["fx_known"] is False
+    assert positions["GBPXF"]["components"]["fx"] is None
+    assert attribution["portfolio_components"]["fx"] is None
+    assert "fx" in attribution["incomplete_components"]
