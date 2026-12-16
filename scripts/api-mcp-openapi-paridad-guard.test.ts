@@ -1,0 +1,307 @@
+/**
+ * Guard de paridad API / MCP / CLI / OpenAPI.
+ *
+ * Incidente que lo motiva (2026-12-16): el OpenAPI interno checked-in
+ * (`data-engine/openapi.json`) se quedó atrás respecto a las rutas reales
+ * —faltaba `GET /api/knowledge-rag/completeness`— y nadie lo vio porque el
+ * escáner de contrato solo comprueba las llamadas del frontend, no que
+ * toda ruta del backend esté en el esquema. La cifra de herramientas MCP
+ * (37) se anuncia en README, docs, landing y ajustes sin que nada la
+ * ate al registro real.
+ *
+ * Este guard ata, sin red y sin ejecutar el backend:
+ *  1. Rutas FastAPI (decoradores + prefijos de montaje) == operaciones de
+ *     `data-engine/openapi.json`, salvo las excluidas a propósito con
+ *     `include_in_schema=False` (API pública v1, gestión de claves, MCP y
+ *     honeypot). Si una ruta nueva no se regenera, esto se pone rojo con
+ *     la lista exacta: regenera con `npm run generate:openapi`.
+ *  2. `lib/research/openapi.generated.ts` anuncia los mismos paths que el
+ *     JSON (si se regenera uno y no el otro, rojo).
+ *  3. Herramientas MCP del registro == cifra anunciada en README (es/en),
+ *     docs/MCP_SOLO_LECTURA.md (título y suma de niveles), landing (es/en),
+ *     ajustes/developers (es/en) y agent-tools.md; y la doc lista cada
+ *     herramienta por nombre.
+ *  4. API pública v1: rutas == documento OpenAPI público == lista de
+ *     /developers == tabla de docs/api-publica.md.
+ *  5. llms.txt y agent-tools enlazan /developers y el OpenAPI importable.
+ *
+ * Ejecución: node --experimental-strip-types --test scripts/api-mcp-openapi-paridad-guard.test.ts
+ * (run-guards.mjs lo descubre por glob, como el resto de guards.)
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+
+const read = (p: string) => readFileSync(p, 'utf8');
+const ROUTES_DIR = 'data-engine/app/api/routes';
+
+// --- 1. Rutas backend -> operaciones esperadas en el OpenAPI interno -------
+
+type Mount = { module: string; variable: string; prefix: string };
+
+function mountsFromRouter(): Mount[] {
+    const src = read('data-engine/app/api/router.py');
+    const mounts: Mount[] = [];
+    // api_router se monta bajo /api en main.py.
+    for (const m of src.matchAll(/api_router\.include_router\(\s*([a-z0-9_]+)\.([a-z0-9_]+)([^)]*)\)/gs)) {
+        const prefix = /prefix="([^"]*)"/.exec(m[3])?.[1] ?? '';
+        mounts.push({ module: m[1], variable: m[2], prefix: `/api${prefix}` });
+    }
+    return mounts;
+}
+
+function mountsFromMain(): Mount[] {
+    const src = read('data-engine/main.py');
+    const aliases = new Map<string, { module: string; variable: string }>();
+    for (const m of src.matchAll(
+        /from app\.api\.routes\.([a-z0-9_]+) import ([a-z0-9_]+)(?: as ([a-z0-9_]+))?/g,
+    )) {
+        aliases.set(m[3] ?? m[2], { module: m[1], variable: m[2] });
+    }
+    const mounts: Mount[] = [];
+    for (const m of src.matchAll(/app\.include_router\(\s*([a-z0-9_]+)([^)]*)\)/gs)) {
+        const target = aliases.get(m[1]);
+        if (!target) continue; // research_api_router: va por mountsFromRouter
+        const prefix = /prefix="([^"]*)"/.exec(m[2])?.[1] ?? '';
+        mounts.push({ ...target, prefix });
+    }
+    return mounts;
+}
+
+function nestedMounts(mounts: Mount[]): Mount[] {
+    // Un router puede montar otro (settings monta dca_settings en /dca):
+    // el prefijo final es el del padre + el del include anidado.
+    const extra: Mount[] = [];
+    for (const file of readdirSync(ROUTES_DIR).filter((f) => f.endsWith('.py'))) {
+        const src = read(`${ROUTES_DIR}/${file}`);
+        const aliases = new Map<string, { module: string; variable: string }>();
+        for (const m of src.matchAll(
+            /from app\.api\.routes\.([a-z0-9_]+) import ([a-z0-9_]+)(?: as ([a-z0-9_]+))?/g,
+        )) {
+            aliases.set(m[3] ?? m[2], { module: m[1], variable: m[2] });
+        }
+        for (const m of src.matchAll(/^([a-z0-9_]+)\.include_router\(\s*([a-z0-9_]+)([^)]*)\)/gms)) {
+            const target = aliases.get(m[2]);
+            if (!target) continue;
+            const parentModule = file.replace(/\.py$/, '');
+            const parent = mounts.find((x) => x.module === parentModule && x.variable === m[1]);
+            assert.ok(parent, `${file}: montaje anidado sin padre conocido (${m[1]})`);
+            const prefix = /prefix="([^"]*)"/.exec(m[3])?.[1] ?? '';
+            extra.push({ ...target, prefix: parent.prefix + prefix });
+        }
+    }
+    return extra;
+}
+
+function expectedOperations(): { expected: Set<string>; excluded: Set<string> } {
+    const mounts = [...mountsFromRouter(), ...mountsFromMain()];
+    mounts.push(...nestedMounts(mounts));
+    const expected = new Set<string>();
+    const excluded = new Set<string>();
+
+    for (const file of readdirSync(ROUTES_DIR).filter((f) => f.endsWith('.py') && f !== '__init__.py')) {
+        const module = file.replace(/\.py$/, '');
+        const src = read(`${ROUTES_DIR}/${file}`);
+        const varInSchema = new Map<string, boolean>();
+        const varPrefix = new Map<string, string>();
+        for (const m of src.matchAll(/^([a-z0-9_]+) = APIRouter\(([^)]*)\)/gm)) {
+            varInSchema.set(m[1], !m[2].includes('include_in_schema=False'));
+            varPrefix.set(m[1], /prefix="([^"]*)"/.exec(m[2])?.[1] ?? '');
+        }
+        const record = (variable: string, method: string, path: string, rest: string) => {
+            let inSchema = varInSchema.get(variable) ?? true;
+            if (rest.includes('include_in_schema=False')) inSchema = false;
+            if (rest.includes('include_in_schema=True')) inSchema = true;
+            const targets = mounts.filter((x) => x.module === module && x.variable === variable);
+            assert.ok(
+                targets.length > 0,
+                `${file}: @${variable}.${method}("${path}") sin montaje conocido; ` +
+                'si es una ruta nueva, móntala en router.py/main.py y regenera el OpenAPI',
+            );
+            for (const target of targets) {
+                const full = target.prefix + (varPrefix.get(variable) ?? '') + path;
+                (inSchema ? expected : excluded).add(`${method.toUpperCase()} ${full}`);
+            }
+        };
+        for (const m of src.matchAll(
+            /^@([a-z0-9_]+)\.(get|post|put|patch|delete|head|options)\(\s*"([^"]*)"([^)]*)\)/gms,
+        )) {
+            record(m[1], m[2], m[3], m[4]);
+        }
+        for (const m of src.matchAll(/^@([a-z0-9_]+)\.api_route\(\s*"([^"]*)"([^)]*)\)/gms)) {
+            const methods = /methods=\[([^\]]*)\]/.exec(m[3])?.[1] ?? '"GET"';
+            for (const method of methods.matchAll(/"([A-Z]+)"/g)) {
+                record(m[1], method[1].toLowerCase(), m[2], m[3]);
+            }
+        }
+    }
+
+    // Rutas de aplicación en main.py (/, /api/csrf-token, ...).
+    const main = read('data-engine/main.py');
+    for (const m of main.matchAll(/^@app\.(get|post|put|patch|delete)\(\s*"([^"]*)"([^)]*)\)/gms)) {
+        const target = m[3].includes('include_in_schema=False') ? excluded : expected;
+        target.add(`${m[1].toUpperCase()} ${m[2]}`);
+    }
+    return { expected, excluded };
+}
+
+function specOperations(): Set<string> {
+    const spec = JSON.parse(read('data-engine/openapi.json'));
+    const ops = new Set<string>();
+    for (const [path, operations] of Object.entries(spec.paths)) {
+        for (const method of Object.keys(operations as object)) {
+            ops.add(`${method.toUpperCase()} ${path}`);
+        }
+    }
+    return ops;
+}
+
+describe('paridad OpenAPI interno', () => {
+    it('toda ruta del backend está en openapi.json (y nada sobra)', () => {
+        const { expected, excluded } = expectedOperations();
+        const spec = specOperations();
+        // El escáner tiene que seguir viendo el código: si deja de
+        // encontrar rutas, el guard pasaría en falso.
+        assert.ok(expected.size > 500, `solo ${expected.size} operaciones esperadas`);
+        const missing = [...expected].filter((op) => !spec.has(op)).sort();
+        const extra = [...spec].filter((op) => !expected.has(op)).sort();
+        assert.deepEqual(
+            missing, [],
+            'rutas sin regenerar en data-engine/openapi.json (npm run generate:openapi)',
+        );
+        assert.deepEqual(
+            extra, [],
+            'operaciones en openapi.json sin ruta en el código (¿borrada sin regenerar?)',
+        );
+        // Las excluidas a propósito no deben colarse en el esquema interno:
+        // la v1 pública tiene su propio documento y el MCP no es REST.
+        const leaked = [...excluded].filter((op) => spec.has(op)).sort();
+        assert.deepEqual(leaked, [], 'rutas include_in_schema=False dentro del OpenAPI interno');
+    });
+
+    it('openapi.generated.ts anuncia los mismos paths que openapi.json', () => {
+        const spec = JSON.parse(read('data-engine/openapi.json'));
+        const generated = read('lib/research/openapi.generated.ts');
+        const generatedPaths = new Set(
+            [...generated.matchAll(/^\s+"(\/[^"]*)": \{/gm)].map((m) => m[1]),
+        );
+        assert.ok(generatedPaths.size > 500, `solo ${generatedPaths.size} paths generados`);
+        assert.deepEqual(
+            [...generatedPaths].sort(),
+            Object.keys(spec.paths).sort(),
+            'regenera ambos con npm run generate:openapi',
+        );
+    });
+});
+
+// --- 2. Conteo MCP: registro == superficies --------------------------------
+
+function mcpToolNames(): string[] {
+    const src = read('data-engine/app/services/mcp_readonly.py');
+    const names = [...src.matchAll(/^\s+add\("([a-z0-9_]+)"/gm)].map((m) => m[1]);
+    assert.equal(new Set(names).size, names.length, 'herramientas MCP duplicadas en el registro');
+    // TOOL_SCOPES no puede nombrar herramientas que no existen.
+    const scopesBlock = /TOOL_SCOPES = \{([^}]*)\}/s.exec(src)?.[1] ?? '';
+    for (const m of scopesBlock.matchAll(/"([a-z0-9_]+)":/g)) {
+        assert.ok(names.includes(m[1]), `TOOL_SCOPES nombra una herramienta inexistente: ${m[1]}`);
+    }
+    return names;
+}
+
+function announcedCount(surface: string, pattern: RegExp): number {
+    const match = pattern.exec(read(surface));
+    assert.ok(match, `${surface}: no anuncia la cifra de herramientas MCP (${pattern})`);
+    return Number(match[1]);
+}
+
+describe('paridad MCP', () => {
+    it('la cifra anunciada es la del registro en todas las superficies', () => {
+        const count = mcpToolNames().length;
+        const surfaces: Array<[string, RegExp]> = [
+            ['README.md', /\*\*(\d+) herramientas\*\*/],
+            ['README.en.md', /\*\*(\d+) tools\*\*/],
+            ['docs/MCP_SOLO_LECTURA.md', /solo lectura \((\d+) herramientas\)/],
+            ['lib/i18n/messages/es/landing.json', /MCP de solo lectura con (\d+) herramientas/],
+            ['lib/i18n/messages/en/landing.json', /MCP server with (\d+) tools/],
+            ['lib/i18n/messages/es/settings.json', /\((\d+) con todos los bloques/],
+            ['lib/i18n/messages/en/settings.json', /\((\d+) with every block/],
+            ['public/agent-tools.md', /MCP server \((\d+) read-only tools/],
+        ];
+        for (const [surface, pattern] of surfaces) {
+            assert.equal(
+                announcedCount(surface, pattern), count,
+                `${surface} anuncia otra cifra que el registro MCP (${count})`,
+            );
+        }
+    });
+
+    it('docs/MCP_SOLO_LECTURA.md lista cada herramienta y los niveles suman', () => {
+        const names = mcpToolNames();
+        const doc = read('docs/MCP_SOLO_LECTURA.md');
+        const section = doc.split('## Herramientas')[1]?.split('\n## ')[0] ?? '';
+        for (const name of names) {
+            assert.ok(section.includes(`\`${name}\``), `la doc MCP no lista ${name}`);
+        }
+        const levels = [...doc.matchAll(/^\| (?:Maestro|Cuenta|Cartera) \| (\d+) \|/gm)]
+            .map((m) => Number(m[1]));
+        assert.equal(levels.length, 3, 'tabla de niveles MCP incompleta');
+        assert.equal(
+            levels.reduce((a, b) => a + b, 0), names.length,
+            'los niveles MCP (maestro+cuenta+cartera) no suman el registro',
+        );
+    });
+});
+
+// --- 3. API pública v1: rutas == OpenAPI público == developers == docs -----
+
+const normalizePath = (path: string) =>
+    path.split('?')[0].replace(/\{[^}]+\}/g, '{}');
+
+describe('paridad API pública v1', () => {
+    it('rutas, documento OpenAPI, /developers y docs anuncian lo mismo', () => {
+        const routes = new Set(
+            [...read(`${ROUTES_DIR}/public_api.py`).matchAll(/@public_router\.get\("([^"]*)"\)/g)]
+                .map((m) => normalizePath(m[1])),
+        );
+        assert.ok(routes.size >= 10, `solo ${routes.size} rutas públicas encontradas`);
+
+        const service = read('data-engine/app/services/public_api.py');
+        const documentSection = service.split('def openapi_document')[1] ?? '';
+        const documented = new Set(
+            [...documentSection.matchAll(/"(\/api\/v1\/[^"]*)": \{/g)]
+                .map((m) => normalizePath(m[1])),
+        );
+        assert.deepEqual([...documented].sort(), [...routes].sort(),
+            'openapi_document() no cubre exactamente las rutas v1');
+
+        const developers = new Set(
+            [...read('app/(public)/developers/page.tsx').matchAll(/\['GET (\/api\/v1\/[^']*)'/g)]
+                .map((m) => normalizePath(m[1])),
+        );
+        assert.deepEqual([...developers].sort(), [...routes].sort(),
+            '/developers no lista exactamente las rutas v1');
+
+        const docs = new Set(
+            [...read('docs/api-publica.md').matchAll(/`GET (\/api\/v1\/[^`]*)`/g)]
+                .map((m) => normalizePath(m[1])),
+        );
+        assert.deepEqual([...docs].sort(), [...routes].sort(),
+            'docs/api-publica.md no lista exactamente las rutas v1');
+    });
+
+    it('llms.txt y agent-tools enlazan developers y el OpenAPI importable', () => {
+        for (const surface of ['public/llms.txt', 'public/agent-tools.md']) {
+            const content = read(surface);
+            assert.ok(content.includes('https://gerarai.es/developers'),
+                `${surface} no enlaza /developers`);
+            assert.ok(content.includes('/api/v1/openapi.json?format=raw'),
+                `${surface} no enlaza el OpenAPI importable`);
+        }
+        const agentTools = JSON.parse(read('public/agent-tools.json'));
+        assert.equal(agentTools.links?.developers, 'https://gerarai.es/developers');
+        assert.equal(
+            agentTools.links?.openapi,
+            'https://gerarai.es/api/v1/openapi.json?format=raw',
+        );
+    });
+});
