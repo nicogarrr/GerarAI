@@ -141,15 +141,18 @@ describe('texto de lectura en temas/cuellos/macro/mercados/auth/paper-trading', 
         expectLegible(classNamesWith(src, /valuation\.(stale|unavailable)/, 2), 'surface-1', 'la valoración obsoleta o no disponible');
     });
 
-    it('ShareCapitalChart: los ticks miden >= 4.5:1 con tokens reales', () => {
+    it('ShareCapitalChart: los ticks usan el token chart-axis y mide >= 4.5:1', () => {
         const src = readFileSync('components/research/ShareCapitalChart.tsx', 'utf8');
-        const fills = [...src.matchAll(/tick=\{\{[^}]*fill: '(#[0-9a-f]{6})'/g)].map((m) => m[1]);
-        expect(fills.length, 'no se encuentran los ticks del gráfico').toBeGreaterThan(0);
+        const uses = [...src.matchAll(/tick=\{\{[^}]*fill: chartColors\.axis/g)];
+        expect(uses.length, 'los ticks deben salir del token chart-axis (UI-14)').toBeGreaterThan(0);
+        expect(src, 'sin hex suelto en los ticks').not.toMatch(/tick=\{\{[^}]*fill: '#/);
+        // Valor base del token en globals.css contra surface-1 real; el
+        // levantamiento a #d4d4d8 en mas contraste solo lo mejora.
+        const globals = readFileSync('app/globals.css', 'utf8');
+        const axis = globals.match(/--color-chart-axis: (#[0-9a-f]{6});/);
+        expect(axis, 'token --color-chart-axis definido en globals.css').not.toBeNull();
         const css = themeTokens();
-        for (const fill of fills) {
-            // fill es un hex duro del chart: se mide tal cual contra surface-1 real.
-            expect(contrastRatio(fill, css['surface-1']), `tick ${fill} bajo AA sobre surface-1`).toBeGreaterThanOrEqual(4.5);
-        }
+        expect(contrastRatio(axis![1], css['surface-1']), 'chart-axis bajo AA sobre surface-1').toBeGreaterThanOrEqual(4.5);
     });
 
     it('mutantes: el guard real rechaza gray-600, gray-500/80, sin color base y <12px', () => {

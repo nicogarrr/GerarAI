@@ -101,7 +101,7 @@ describe('PortfolioNavChart (ejes)', () => {
         // Antes #6b7280 a 10px: 3,9:1 sobre el fondo real del grafico
         // (#111111, medido en prod), bajo el AA 4,5:1. #a1a1aa es el
         // gray-500 de la paleta del repo (globals.css): 7,4:1.
-        expect(captured.xTick?.fill).toBe('#a1a1aa');
+        expect(captured.xTick?.fill).toBe('rgb(161, 161, 170)'); // chart-axis resuelto
         expect(captured.xTick?.fontSize).toBeGreaterThanOrEqual(11);
     });
 });

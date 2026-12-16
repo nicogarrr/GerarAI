@@ -4,6 +4,7 @@ import { useId, useState } from 'react';
 import { Area, AreaChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { useT, useFormat } from '@/lib/i18n/client';
+import { useChartColors } from '@/lib/charts/chart-colors';
 import { navYDomain } from '@/lib/portfolio/nav-domain';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 
@@ -30,9 +31,9 @@ function visibleTrend(data: NavPoint[], ti: ReturnType<typeof useT>) {
     if (real.length < 2 || first == null || last == null || !Number.isFinite(first) || !Number.isFinite(last)) {
         return null;
     }
-    if (last > first) return { color: '#14b8a6', arrow: '↑', label: ti('portfolio.navChart.higher') };
-    if (last < first) return { color: '#ef4444', arrow: '↓', label: ti('portfolio.navChart.lower') };
-    return { color: '#a1a1aa', arrow: '→', label: ti('portfolio.navChart.unchanged') };
+    if (last > first) return { tone: 'up' as const, arrow: '↑', label: ti('portfolio.navChart.higher') };
+    if (last < first) return { tone: 'down' as const, arrow: '↓', label: ti('portfolio.navChart.lower') };
+    return { tone: 'flat' as const, arrow: '→', label: ti('portfolio.navChart.unchanged') };
 }
 
 /** Gráfico de área del NAV (carga diferida: recharts no va al bundle inicial). */
@@ -43,7 +44,10 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
     const reducedMotion = useReducedMotion();
     const f = useFormat();
     const trend = visibleTrend(data, ti);
-    const color = trend?.color ?? '#a1a1aa';
+    const chartColors = useChartColors();
+    const color = trend
+        ? { up: chartColors.balanceUp, down: chartColors.balanceDown, flat: chartColors.balanceFlat }[trend.tone]
+        : chartColors.balanceFlat;
     const real = data.filter((point): point is NavPoint & { value: number } => point.value != null && Number.isFinite(point.value));
     const values = real.map((point) => point.value);
     const minimum = values.length ? Math.min(...values) : 0;
@@ -125,9 +129,10 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                     tickFormatter={tickDate}
                     axisLine={false}
                     tickLine={false}
-                    // #a1a1aa = gray-500 de la paleta del repo (globals.css):
-                    // 7,4:1 sobre el fondo real del grafico (#111111, medido en prod).
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                    // chart-axis = gray-500 (globals.css): 7,4:1 sobre el
+                    // fondo real del grafico (#111111, medido en prod) y
+                    // sube con prefers-contrast / data-contrast="more".
+                    tick={{ fill: chartColors.axis, fontSize: 11 }}
                     interval="preserveStartEnd"
                     minTickGap={28}
                     tickMargin={6}
@@ -135,7 +140,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                 <YAxis
                     domain={navYDomain(values)}
                     width="auto"
-                    tick={{ fill: '#a1a1aa', fontSize: 11 }}
+                    tick={{ fill: chartColors.axis, fontSize: 11 }}
                     tickFormatter={money}
                     ticks={money(minimum) === money(maximum) ? [minimum] : [minimum, maximum]}
                     axisLine={false}
@@ -144,16 +149,16 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                 />
                 <Tooltip
                     contentStyle={{
-                        backgroundColor: '#1f2937',
-                        border: '1px solid #374151',
+                        backgroundColor: chartColors.tooltipBg,
+                        border: `1px solid ${chartColors.grid}`,
                         borderRadius: '8px',
                     }}
-                    labelStyle={{ color: '#9ca3af' }}
+                    labelStyle={{ color: chartColors.axis }}
                     labelFormatter={(ts) => tickDate(Number(ts))}
                     formatter={(value) => [f.formatMoney(Number(value), currency), ti('portfolio.navChart.valueLabel')]}
                 />
                 {gapSegments.map((segment) => (
-                    <ReferenceArea key={`${segment.x1}-${segment.x2}`} x1={segment.x1} x2={segment.x2} fill="#9ca3af" fillOpacity={0.12} strokeOpacity={0} ifOverflow="hidden" />
+                    <ReferenceArea key={`${segment.x1}-${segment.x2}`} x1={segment.x1} x2={segment.x2} fill={chartColors.gap} fillOpacity={0.12} strokeOpacity={0} ifOverflow="hidden" />
                 ))}
                 <Area
                     type="monotone"
@@ -170,7 +175,7 @@ export default function PortfolioNavChart({ data, currency = 'USD' }: Props) {
                         const isolated = chartData[index]?.value != null &&
                             (chartData[index - 1]?.value == null || chartData[index + 1]?.value == null);
                         return isolated && props.cx != null && props.cy != null
-                            ? <circle key={index} cx={props.cx} cy={props.cy} r={3.5} fill={color} stroke="#111111" strokeWidth={1.5} />
+                            ? <circle key={index} cx={props.cx} cy={props.cy} r={3.5} fill={color} stroke={chartColors.pointOutline} strokeWidth={1.5} />
                             : <g key={index} />;
                     }}
                     isAnimationActive={!reducedMotion}
