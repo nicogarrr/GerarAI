@@ -92,6 +92,9 @@ describe('DcaBacktestPanel: resultado', () => {
         expect(table.textContent).toMatch(/1\.200,00/); // invertido
         expect(screen.queryByText('Sin datos suficientes para ese rango.')).not.toBeInTheDocument();
         expect(screen.getByTestId('hit-rates')).toBeInTheDocument();
+        // El descargo va tras la (i) del título, no en letra pequeña al pie.
+        expect(screen.queryByText('Histórico e hipotético.')).toBeNull();
+        fireEvent.click(screen.getByRole('button', { name: /Más información/ }));
         expect(screen.getByText('Histórico e hipotético.')).toBeInTheDocument();
         expect(screen.getAllByRole('listitem')).toHaveLength(2); // notas niveles + presupuesto fijo
         expect(document.querySelector('span[style*="background-color"]')).not.toBeNull(); // chip de nivel
