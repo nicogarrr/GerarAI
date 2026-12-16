@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from app.core.local_date import calendar_anniversary
+
 BENCH_VERSION = "expert-bench-1"
 
 # ------------------------------------------------------------------------------------------- tipos y método
@@ -569,7 +571,7 @@ def forecast_record(
         "thesis_fingerprint": thesis_fingerprint,
         "commit": commit,
         "score_at": {
-            f"{h}y": date(as_of.year + h, as_of.month, min(as_of.day, 28)).isoformat() for h in HORIZONS
+            f"{h}y": calendar_anniversary(as_of, h).isoformat() for h in HORIZONS
         },
     }
     if valuation_price is not None:

@@ -9,6 +9,7 @@ usan esta fecha local.
 
 from __future__ import annotations
 
+from calendar import monthrange
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -34,3 +35,9 @@ def as_date(value: object) -> date | None:
     if isinstance(value, date):
         return value
     return None
+
+
+def calendar_anniversary(day: date, years: int) -> date:
+    """Mismo día del año de destino; solo 29 de febrero puede no existir."""
+    year = day.year + years
+    return date(year, day.month, min(day.day, monthrange(year, day.month)[1]))
