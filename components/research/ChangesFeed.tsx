@@ -17,6 +17,7 @@ import { openBrain } from '@/lib/brain/open-brain';
 import { actOnTriggeredAlert } from '@/lib/actions/alerts.actions';
 import { markEarlyOpenHydrated } from '@/lib/early-open';
 import { Pager } from './Pager';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 export const CHANGES_PAGE_SIZE = 10;
 type Filter = 'all' | 'reviews' | 'alerts';
@@ -147,7 +148,7 @@ function EventCard({ event, ticker, open, onToggle, holding }: { event: ChangeEv
           <figcaption className="text-gray-500">{t('research.changesFeed.affectedClaim', { statement: e.claim_statement })}</figcaption>
           {e.quote ? <blockquote className="mt-1 break-words text-gray-300">«{e.quote}»</blockquote> : null}
           {e.source_url && /^https?:\/\//i.test(e.source_url) ? (
-            <a className="mt-1 inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={e.source_url} rel="noreferrer" target="_blank">{t('research.changesFeed.openExactSource')}</a>
+            <a className="mt-1 inline-flex min-h-11 items-center text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200 sm:min-h-0" href={safeHttpUrl(e.source_url) ?? undefined} rel="noreferrer" target="_blank">{t('research.changesFeed.openExactSource')}</a>
           ) : <span className="mt-1 block text-gray-400">{t('research.changesFeed.noSourceLink')}</span>}
         </figure>
       ))}
