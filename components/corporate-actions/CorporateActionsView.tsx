@@ -10,7 +10,7 @@ import { useT, useFormat } from '@/lib/i18n/client';
 import type { TranslateFn as TFunction } from '@/lib/i18n/translate';
 import type { Formatters } from '@/lib/format';
 import { lazyToast as toast } from '@/lib/lazy-toast';
-import { countPendingCorporateActions, dedupeCorporateActions, isHistoricalCorporateAction, sortCorporateActions } from '@/lib/research/corporate-actions-list';
+import { countPendingCorporateActions, dedupeCorporateActions, isFutureSplit, isHistoricalCorporateAction, sortCorporateActions } from '@/lib/research/corporate-actions-list';
 
 interface CorporateActionsViewProps {
     initialActions: DataRecord[];
@@ -113,12 +113,13 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
         && (showHistorical || !isHistoricalCorporateAction(record));
     // Orden por fecha también en cliente: los dividendos declarados
     // llegaban al final de la lista sin importar su fecha ex.
-    const visibleActions = sortCorporateActions(actions.filter(matchesScope), today());
+    const asOf = today();
+    const visibleActions = sortCorporateActions(actions.filter(matchesScope), asOf);
     // Universo del desglose: con ?ticker= solo esa empresa. Antes el
     // total era toda la lista y «ocultos por filtro» contaba empresas
     // ajenas que ni se habían pedido (anunciaba más de lo que enseñaba).
     const universe = actions.filter(matchesTicker);
-    const pendingCount = countPendingCorporateActions(universe);
+    const pendingCount = countPendingCorporateActions(universe, asOf);
     // Conteos que cuadran sobre el universo deduplicado:
     // visibles + ocultos fuera de cartera + históricos ocultos = total.
     // Un histórico de una empresa ajena cuenta como ajeno (es el primer
@@ -247,6 +248,9 @@ export default function CorporateActionsView({ initialActions, emptyMessage, tic
                     return (
                         <span className="text-xs text-gray-500">{ti('corporateActions.row.noPosition')}</span>
                     );
+                }
+                if (isFutureSplit(record, asOf)) {
+                    return <span className="text-xs text-gray-400">{ti('corporateActions.row.upcoming')}</span>;
                 }
                 return (
                     <Button

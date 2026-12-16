@@ -51,6 +51,7 @@
     "fromProvider": "From the provider",
     "applied": "Applied",
     "historical": "Historical, already reflected",
+    "upcoming": "Scheduled",
     "noPosition": "No position: nothing to adjust"
   },
   "emptyState": {
