@@ -31,7 +31,7 @@ describe('knowledge empty collections guard', () => {
   it('las vacías conservan su botón de borrado dentro del desplegable', () => {
     const details = page.match(/<details className="mt-3">[\s\S]*?<\/details>/);
     // La cifra principal de colecciones solo cuenta las que tienen
-    // documentos; las vacías van como nota, no compiten con lo útil.
+    // documentos; las vacías no compiten con lo útil.
     assert.match(page, /value: collectionsWithCount\.nonEmpty\.length/);
     assert.match(page, /min-h-12 cursor-pointer items-center break-words/);
     assert.ok(details, 'desplegable localizado');
@@ -40,6 +40,16 @@ describe('knowledge empty collections guard', () => {
 
   it('la lista principal ya no repite "en esta vista" ni muestra vacías', () => {
     assert.ok(!page.includes('documentos en esta vista'), 'copy "en esta vista" eliminado');
+  });
+
+  it('el conteo de vacías se dice una sola vez, en el desplegable', () => {
+    // Antes salía también como pie de la cifra Colecciones y, sin ninguna
+    // con documentos, «Ninguna colección tiene documentos todavía» encima
+    // del desplegable: tres veces el mismo vacío en una pantalla.
+    assert.equal(page.match(/knowledge\.emptyCollections\.(one|other)/g)?.length, 2);
+    assert.ok(!page.includes('knowledge.noCollectionsWithDocs'), 'sin frase vacía redundante');
+    const cached = readFileSync('components/knowledge/KnowledgeCachedView.tsx', 'utf8');
+    assert.ok(!cached.includes('knowledge.noCollectionsWithDocs'), 'vista guardada sin frase redundante');
   });
 });
 
