@@ -69,14 +69,14 @@ describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
         // Solo cierre previo: sin precio actual ni cambio ni OHLC que pintar.
         const finnhub = sanitizeFinnhubQuote({ pc: 9, t: sec(utc(28, 15, 0)) }, now);
         expect(finnhub).toMatchObject({ c: null, d: null, dp: null, h: null, l: null, o: null, pc: 9 });
-        const yahoo = mapBackendYahooQuote({ pc: 4, cd: '2026-10-27' });
+        const yahoo = mapBackendYahooQuote({ pc: 4, cd: '2026-10-27' }, now);
         expect(yahoo).toMatchObject({ c: null, d: null, dp: null, h: null, l: null, o: null, pc: 4 });
         // Un 0 real del proveedor se conserva como 0 (no se confunde con ausencia).
         expect(sanitizeFinnhubQuote({ c: 10, d: 0, dp: 0, pc: 10, t: sec(utc(28, 15, 0)) }, now))
             .toMatchObject({ d: 0, dp: 0 });
     });
     it('Yahoo del backend: sin hora, solo con la fecha exacta de la vela; fecha imposible => null', () => {
-        const q = mapBackendYahooQuote({ c: 5, d: 'x' as unknown as number, dp: Number.NaN, pc: 4, cd: '2026-10-27' });
+        const q = mapBackendYahooQuote({ c: 5, d: 'x' as unknown as number, dp: Number.NaN, pc: 4, cd: '2026-10-27' }, now);
         expect(q).toMatchObject({ source: 'Yahoo Finance', t: null, kind: 'close', closeDate: '2026-10-27', d: null, dp: null }); // sin cambio valido: null, no 0,00 %
         expect(mapBackendYahooQuote({ c: 5, d: 1, dp: 25, pc: 4 })).toMatchObject({ d: 1, dp: 25 });
 
@@ -99,6 +99,20 @@ describe('sanitizeFinnhubQuote / mapBackendYahooQuote', () => {
         expect(sanitizeFinnhubQuote({ pc: 9, d: 1, dp: 11, t }, now)).toMatchObject({ c: null, d: null, dp: null });
         // Máximo < mínimo: extremos N/D.
         expect(sanitizeFinnhubQuote({ c: 10, h: 8, l: 12, pc: 9, t }, now)).toMatchObject({ h: null, l: null });
+    });
+    it('Yahoo caducado: cierre anterior a la sesión previa a la última exigible se rechaza', () => {
+        // Miércoles 28 12:00 ET: última sesión exigible = martes 27; se
+        // tolera una sesión de hueco (festivo de su plaza): lunes 26 vale,
+        // viernes 23 ya es un cierre caducado, no «el último cierre».
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-10-27' }, now)).not.toBeNull();
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-10-26' }, now)).not.toBeNull();
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-10-23' }, now)).toBeNull();
+        // Sábado 31: exigible viernes 30, tolerado jueves 29, caducado miércoles 28.
+        const saturday = utc(31, 15, 0);
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-10-29' }, saturday)).not.toBeNull();
+        expect(mapBackendYahooQuote({ c: 5, pc: 4, cd: '2026-10-28' }, saturday)).toBeNull();
+        // Sin cd no hay fecha que juzgar: contrato «fecha desconocida» intacto.
+        expect(mapBackendYahooQuote({ c: 5, pc: 4 }, now)?.closeDate).toBeNull();
     });
     it('un cierre fechado en el futuro no gana a uno bueno ni se atribuye', () => {
         const close = { price: 10, currency: 'USD', change: null, changePercent: null, previousClose: null, date: '2026-11-05', source: null, registeredAt: null };
