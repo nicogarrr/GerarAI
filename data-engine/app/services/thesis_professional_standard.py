@@ -179,9 +179,18 @@ def professional_standard_prompt_block() -> str:
         "integrada en prosa narrativa y tablas solo como apoyo; el foso como mecanismos falsables con su condición de "
         "erosión, no como adjetivo; la contratesis mediocre sin catástrofe; "
         "el pre-mortem (cadenas de fracaso plausibles); y qué tendría que "
-        "pasar, en orden, para que la tesis gane. Cada afirmación material "
-        "se apoya en los fact_ids de su sección (cita por afirmación, nunca "
-        "bibliografía huérfana). Puente EV a equity, dilución futura, bandas "
+        "pasar, en orden, para que la tesis gane. Bloques núcleo que no "
+        "pueden quedar sin evidencia: producto y segmentos, clientes y "
+        "acuerdos, competencia medida contra rivales nombrados, situación "
+        "actual con las noticias fechadas integradas en el relato, finanzas "
+        "con segmentos, runway o liquidez, vencimientos de deuda y guía, y "
+        "cuellos de botella e hitos con estado, ventana, dependencia y "
+        "fuente. Cada afirmación material "
+        "se apoya en los fact_ids de su sección (cita exacta por afirmación, "
+        "nunca bibliografía huérfana ni enlace sin cita literal). Si un dato "
+        "núcleo no consta pero puede inferirse de datos reales del paquete, "
+        "infierelo etiquetando los supuestos a la vista y su base; nunca "
+        "inventes una cifra ni la presentes como oficial. Puente EV a equity, dilución futura, bandas "
         "de precio, kill switches con métrica, umbral, fuente y acción, "
         "regla de cartera y fecha de revisión/caducidad solo se afirman si "
         "los hechos del paquete los sostienen; si no constan, nómbralos como "
@@ -360,14 +369,37 @@ def _inline_citations_block(db: Session, thesis: ThesisVersion, corpus: str) -> 
             *tenant_filters(db, Claim, ClaimEvidence),
         )
     ) or 0
+    quoted = db.scalar(
+        select(func.count(func.distinct(Claim.id)))
+        .select_from(Claim)
+        .join(ClaimEvidence, ClaimEvidence.claim_id == Claim.id)
+        .where(
+            Claim.thesis_version_id == thesis.id,
+            (ClaimEvidence.source_url.is_not(None)) | (ClaimEvidence.document_id.is_not(None)),
+            ClaimEvidence.quote.is_not(None),
+            func.length(func.trim(ClaimEvidence.quote)) > 0,
+            *tenant_filters(db, Claim, ClaimEvidence),
+        )
+    ) or 0
     refs = {int(n) for n in re.findall(r"\[(\d{1,3})\]", corpus)}
+    # Cita por afirmación: la cobertura inline escala con las afirmaciones
+    # (antes 3 citas bastaban para 100 afirmaciones) y cada afirmación
+    # necesita cita literal, no solo un enlace a la fuente.
+    required_refs = min(total, max(3, (total + 1) // 2)) if total else 3
     missing_es, missing_en = [], []
     if total == 0 or sourced < total:
         missing_es.append(f"afirmaciones con fuente enlazable ({sourced}/{total})")
         missing_en.append(f"claims with a linkable source ({sourced}/{total})")
-    if len(refs) < 3:
-        missing_es.append(f"citas inline numeradas por afirmación ({len(refs)} distintas, mínimo 3)")
-        missing_en.append(f"numbered inline citations per claim ({len(refs)} distinct, minimum 3)")
+    if total == 0 or quoted < total:
+        missing_es.append(f"afirmaciones con cita exacta de su fuente ({quoted}/{total})")
+        missing_en.append(f"claims with an exact quote from their source ({quoted}/{total})")
+    if len(refs) < required_refs:
+        missing_es.append(
+            f"citas inline numeradas por afirmación ({len(refs)} distintas, "
+            f"mínimo {required_refs} para {total} afirmaciones)")
+        missing_en.append(
+            f"numbered inline citations per claim ({len(refs)} distinct, "
+            f"minimum {required_refs} for {total} claims)")
     if refs and evidence and max(refs) > evidence:
         missing_es.append(
             f"citas inline huérfanas (máxima [{max(refs)}] con {evidence} evidencias)")
@@ -379,8 +411,8 @@ def _inline_citations_block(db: Session, thesis: ThesisVersion, corpus: str) -> 
         missing_es, missing_en,
         "afirmaciones/evidencias de la versión y marcadores [n] del texto persistido",
         "the version's claims/evidence and [n] markers in the stored text",
-        ok_es=f"{sourced}/{total} afirmaciones con fuente y {len(refs)} citas inline distintas",
-        ok_en=f"{sourced}/{total} claims sourced and {len(refs)} distinct inline citations",
+        ok_es=f"{quoted}/{total} afirmaciones con cita exacta y {len(refs)} citas inline distintas",
+        ok_en=f"{quoted}/{total} claims with exact quotes and {len(refs)} distinct inline citations",
     )
 
 
@@ -525,6 +557,110 @@ def _narrative_style_block(corpus: str) -> CompletenessBlock:
         "texto narrativo persistido de la tesis", "stored narrative thesis text",
     )
 
+
+
+def _product_customers_competition_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "producto", "product", "segmentos", "segments"):
+        missing_es.append("producto y segmentos descritos")
+        missing_en.append("product and segments described")
+    if not _has(corpus, "clientes", "customers", "acuerdos con", "agreements with"):
+        missing_es.append("clientes y acuerdos que sostienen los ingresos")
+        missing_en.append("customers and agreements behind the revenue")
+    if not _has(corpus, "competencia", "competition", "rivales", "rivals",
+                "competidores", "competitors"):
+        missing_es.append("competencia medida contra rivales nombrados")
+        missing_en.append("competition measured against named rivals")
+    return _block(
+        "quality_product_customers_competition",
+        "Calidad: producto, clientes y competencia",
+        "Quality: product, customers and competition",
+        missing_es, missing_en,
+        "apartado de producto/competencia persistido",
+        "stored product/competition section",
+    )
+
+
+def _current_situation_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "situacion actual", "current situation",
+                "ultimas noticias", "latest news", "noticias recientes",
+                "recent news"):
+        missing_es.append("situación actual integrada en el relato")
+        missing_en.append("current situation integrated into the narrative")
+    if not _has(corpus, "noticia", "news", "titular", "headline"):
+        missing_es.append("noticias relevantes citadas, no solo cifras históricas")
+        missing_en.append("relevant news cited, not only historical figures")
+    dated = re.search(
+        r"20\d{2}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/20\d{2}|"
+        r"\d{1,2} de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|"
+        r"septiembre|octubre|noviembre|diciembre) de 20\d{2}",
+        corpus,
+    )
+    if not dated:
+        missing_es.append("noticias/hechos actuales con fecha")
+        missing_en.append("dated current news/facts")
+    return _block(
+        "quality_current_situation_news",
+        "Calidad: situación actual y noticias fechadas",
+        "Quality: current situation and dated news",
+        missing_es, missing_en,
+        "situación actual y noticias con fecha en el texto persistido",
+        "current situation and dated news in the stored text",
+    )
+
+
+def _finances_depth_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "segmentos", "segments", "por segmento", "by segment"):
+        missing_es.append("finanzas por segmentos")
+        missing_en.append("finances by segment")
+    if not _has(corpus, "runway", "meses de caja", "liquidez", "liquidity",
+                "caja neta", "net cash"):
+        missing_es.append("runway o liquidez cuantificados")
+        missing_en.append("quantified runway or liquidity")
+    if not _has(corpus, "vencimientos", "maturities", "deuda neta", "net debt",
+                "sin deuda", "no debt", "debt-free"):
+        missing_es.append("deuda y vencimientos por tramo (o sin deuda declarado)")
+        missing_en.append("debt and maturities by tranche (or declared debt-free)")
+    if not _has(corpus, "guia", "guidance", "previsiones de la empresa",
+                "company outlook", "sin guia", "no guidance"):
+        missing_es.append("guía de la empresa o declaración de que no la publica")
+        missing_en.append("company guidance or a declaration that it publishes none")
+    return _block(
+        "quality_finances_depth",
+        "Calidad: finanzas, caja, deuda y guía",
+        "Quality: finances, cash, debt and guidance",
+        missing_es, missing_en,
+        "apartado de finanzas persistido (segmentos, runway, vencimientos, guía)",
+        "stored finances section (segments, runway, maturities, guidance)",
+    )
+
+
+def _bottlenecks_milestones_block(corpus: str) -> CompletenessBlock:
+    missing_es, missing_en = [], []
+    if not _has(corpus, "cuello de botella", "cuellos de botella", "bottleneck"):
+        missing_es.append("cuello de botella marginal y estructural")
+        missing_en.append("marginal and structural bottleneck")
+    if not _has(corpus, "hitos", "milestones", "catalizadores", "catalysts"):
+        missing_es.append("hitos operativos que seguir")
+        missing_en.append("operating milestones to track")
+    if not _has(corpus, "estado:", "estado del hito", "status:", "milestone status",
+                "en curso", "in progress", "completado", "completed"):
+        missing_es.append("estado de cada hito")
+        missing_en.append("status of each milestone")
+    if not _has(corpus, "ventana", "window", "dependencia", "dependency",
+                "depende de", "depends on"):
+        missing_es.append("ventana y dependencia de cada hito")
+        missing_en.append("window and dependency of each milestone")
+    return _block(
+        "quality_bottlenecks_milestones",
+        "Calidad: cuellos de botella e hitos con estado",
+        "Quality: bottlenecks and milestones with status",
+        missing_es, missing_en,
+        "apartado de cuellos/hitos persistido (estado, ventana, dependencia)",
+        "stored bottlenecks/milestones section (status, window, dependency)",
+    )
 
 
 def _moat_block(corpus: str, headings: list[str]) -> CompletenessBlock:
@@ -806,6 +942,10 @@ def evaluate_professional_standard(
         _history_block(corpus),
         _management_block(corpus),
         _narrative_style_block(corpus),
+        _product_customers_competition_block(corpus),
+        _current_situation_block(corpus),
+        _finances_depth_block(corpus),
+        _bottlenecks_milestones_block(corpus),
         _bridge_block(corpus),
         _inline_citations_block(db, thesis, corpus),
         _kill_switches_block(thesis, corpus),
