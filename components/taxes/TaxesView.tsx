@@ -57,16 +57,19 @@ type TaxI18n = { t: TFunction; f: Formatters };
 function toDisplayReport(raw: DataRecord | null, i18n: TaxI18n): DataRecord | null {
     if (!raw || typeof raw !== 'object') return null;
     const summary = raw.summary;
-    if (summary === null || typeof summary !== 'object' || Array.isArray(summary)) return raw;
+    // Sin summary no hay informe generado (estado `not_generated` del GET,
+    // BCF-10): la vista muestra su estado vacío con «Regenerar», nunca una
+    // rejilla de claves del envoltorio como si fueran cifras.
+    if (summary === null || typeof summary !== 'object' || Array.isArray(summary)) return null;
     const display: DataRecord = { ...(summary as DataRecord) };
     if (raw.generated_at) display.generated_at = raw.generated_at;
     const filing = raw.filing && typeof raw.filing === 'object' && !Array.isArray(raw.filing)
         ? raw.filing as DataRecord
         : null;
     const humanized = humanizeTaxReport(display, i18n, filing);
-    // F183: sin `generated_at` y con `persisted=false` el informe se
-    // calculó al vuelo y no está guardado: la fila «Generado» lo declara
-    // en lugar de simplemente no existir.
+    // F183/BCF-10: sin `generated_at` y con `persisted=false` el informe
+    // aún no se ha generado: la fila «Generado» lo declara en lugar de
+    // simplemente no existir.
     const onTheFly = onTheFlyReportNote(raw) ? i18n.t('taxes.values.onTheFlyNote') : null;
     if (onTheFly) humanized[i18n.t('taxes.labels.generatedAt')] = onTheFly;
     return humanized;
