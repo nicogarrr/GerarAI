@@ -53,11 +53,11 @@ describe('asistente «Conectar APIs»', () => {
             message: 'Conexion correcta.',
         });
         render(<LlmSettingsForm initial={base} />);
-        const keyInput = screen.getByLabelText('Clave API');
+        const keyInput = screen.getByLabelText(/^Clave API/);
         fireEvent.paste(keyInput, { clipboardData: { getData: () => 'gsk_clave-de-prueba' } });
         fireEvent.change(keyInput, { target: { value: 'gsk_clave-de-prueba' } });
         expect(screen.getByText('Clave de Groq detectada.')).toBeVisible();
-        expect(screen.getByLabelText('Modelo')).toHaveValue('openai/gpt-oss-120b');
+        expect(screen.getByLabelText(/^Modelo/)).toHaveValue('openai/gpt-oss-120b');
         expect(screen.getByRole('link', { name: /Crear clave en Groq/ }))
             .toHaveAttribute('href', 'https://console.groq.com/keys');
         await waitFor(() => expect(mocks.testLlmConnection).toHaveBeenCalledWith({
@@ -68,21 +68,21 @@ describe('asistente «Conectar APIs»', () => {
 
     it('no pisa un modelo elegido a mano al detectar otro proveedor', () => {
         render(<LlmSettingsForm initial={{ ...base, model: 'mi-modelo' }} />);
-        fireEvent.change(screen.getByLabelText('Clave API'), { target: { value: 'sk-proj-abc' } });
+        fireEvent.change(screen.getByLabelText(/^Clave API/), { target: { value: 'sk-proj-abc' } });
         expect(screen.getByText('Clave de OpenAI detectada.')).toBeVisible();
-        expect(screen.getByLabelText('Modelo')).toHaveValue('mi-modelo');
+        expect(screen.getByLabelText(/^Modelo/)).toHaveValue('mi-modelo');
     });
 
     it('sk- genérico no cambia el proveedor y avisa de la ambigüedad', () => {
         render(<LlmSettingsForm initial={base} />);
-        fireEvent.change(screen.getByLabelText('Clave API'), { target: { value: 'sk-abc123' } });
+        fireEvent.change(screen.getByLabelText(/^Clave API/), { target: { value: 'sk-abc123' } });
         expect(screen.getByText(/puede ser de varios proveedores/)).toBeVisible();
-        expect(screen.getByLabelText('Modelo')).toHaveValue('deepseek-v4.1-flash');
+        expect(screen.getByLabelText(/^Modelo/)).toHaveValue('deepseek-v4.1-flash');
     });
 
     it('clave admin de Anthropic: aviso y guardar/probar deshabilitados', () => {
         render(<LlmSettingsForm initial={base} />);
-        fireEvent.change(screen.getByLabelText('Clave API'), { target: { value: 'sk-ant-admin01-abc' } });
+        fireEvent.change(screen.getByLabelText(/^Clave API/), { target: { value: 'sk-ant-admin01-abc' } });
         expect(screen.getByRole('alert')).toHaveTextContent(/administración de Anthropic/);
         expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
         expect(screen.getByRole('button', { name: 'Probar conexión' })).toBeDisabled();
