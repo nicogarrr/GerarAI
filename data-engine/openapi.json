@@ -23790,6 +23790,17 @@
             "title": "Fx Rates",
             "type": "array"
           },
+          "gross_exposure_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gross Exposure Value"
+          },
           "margin_debt_base": {
             "title": "Margin Debt Base",
             "type": "number"
