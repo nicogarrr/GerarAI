@@ -4,6 +4,7 @@ import { createTranslator } from '@/lib/i18n/translate';
 import { formatMarketDate } from '@/lib/format';
 import { alignmentNumber, alignmentUrl, type AlignmentEvidence, type AlignmentRatio, type AlignmentTrade, type ManagementAlignment } from '@/lib/research/management-alignment';
 import { compactUsd } from '@/lib/research/insiders-politicians';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 function Evidence({ fact, sharesLabel }: { fact: AlignmentEvidence; sharesLabel: string }) {
   const href = alignmentUrl(fact.url);
@@ -14,12 +15,12 @@ function Evidence({ fact, sharesLabel }: { fact: AlignmentEvidence; sharesLabel:
 function Ratio({ data }: { data: AlignmentRatio }) {
   const sources = data.sources ?? [];
   if (data.value === null || !sources.length || sources.some(s => !alignmentUrl(s.url))) return null;
-  return <a className="underline underline-offset-2" href={sources[0].url} rel="noopener noreferrer" target="_blank">{alignmentNumber(data.value, '%')}</a>;
+  return <a className="underline underline-offset-2" href={safeHttpUrl(sources[0].url) ?? undefined} rel="noopener noreferrer" target="_blank">{alignmentNumber(data.value, '%')}</a>;
 }
 
 function TradeSources({ trades, children }: { trades: AlignmentTrade[]; children: ReactNode }) {
   const first = trades.find(t => alignmentUrl(t.url));
-  return first ? <a className="underline" href={first.url!} rel="noopener noreferrer" target="_blank">{children}</a> : <span>{children}</span>;
+  return first ? <a className="underline" href={safeHttpUrl(first.url) ?? undefined} rel="noopener noreferrer" target="_blank">{children}</a> : <span>{children}</span>;
 }
 
 export function ManagementAlignmentSection({ data, locale = DEFAULT_LOCALE }: { data: ManagementAlignment; locale?: Locale }) {

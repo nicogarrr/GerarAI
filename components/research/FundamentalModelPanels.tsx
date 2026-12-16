@@ -34,6 +34,7 @@ import {
   type ResearchExpectationReview,
   type ResearchLongTermModel,
 } from '@/lib/actions/research.actions';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 /** Fallback español sin RequestScope (tests y render directo). */
@@ -750,7 +751,7 @@ function AssumptionSources({ fuentes, ti = esT }: { fuentes?: Array<{ fact_id: n
         <span key={fuente.fact_id}>
           {index > 0 ? ', ' : ''}
           {fuente.url && /^https:\/\//.test(fuente.url) ? (
-            <a href={fuente.url} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">
+            <a href={safeHttpUrl(fuente.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">
               {fuente.titulo ?? ti('research.modelSources.official')}
             </a>
           ) : (

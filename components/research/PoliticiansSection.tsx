@@ -5,6 +5,7 @@ import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
 import { amountRange, partyTone, type PoliticianTickerTrades, type PoliticianTrade } from '@/lib/research/insiders-politicians';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const MAX_ROWS = 12;
 
@@ -71,7 +72,7 @@ export function PoliticiansSection({ ticker, data, locale = DEFAULT_LOCALE }: { 
             <p className={`mt-1 text-xs ${trade.days_late ? 'text-gray-400' : 'text-gray-500'}`}>
               {t('research.politicos.tradeDates', { tx: fmtIsoDate(trade.tx_date, locale), filed: fmtIsoDate(trade.filing_date, locale) })}
               {' · '}{trade.days_late ? t('research.politicos.late', { days: trade.days_late }) : t('research.politicos.onTime')}
-              {trade.source_url ? <>{' · '}<a className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={trade.source_url} rel="noreferrer" target="_blank">{t('research.politicos.ptr')}</a></> : null}
+              {trade.source_url ? <>{' · '}<a className="relative whitespace-nowrap text-teal-300 underline underline-offset-2 before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']" href={safeHttpUrl(trade.source_url) ?? undefined} rel="noreferrer" target="_blank">{t('research.politicos.ptr')}</a></> : null}
             </p>
           </li>
         ))}

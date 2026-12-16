@@ -403,3 +403,34 @@ def test_engine_band_does_not_compare_ordinary_value_with_adr_price():
         "listed_share_values": {"expected": 8.0},
     }
     assert fvs._engine_plausibility_warning(payload, fvs._engine_value(payload)) is None
+
+
+def test_choose_computes_band_without_engine_warning_brm04():
+    # BRM-04: la banda se calcula en el punto único choose() desde el
+    # precio comparable de la corrida, aunque el motor (relative_multiples,
+    # ddm, sotp, sector, pre_revenue, commodity) no emita el aviso.
+    for value in (1000.0, 0.5):  # 100x y 0,05x frente a precio 10
+        engine = Candidate(value=value, as_of=TODAY, publishable=False,
+                           comparable_price=10.0)
+        out = choose(None, engine, today=TODAY)
+        assert out["value"] is None and out["quarantined"] is True
+        assert out["rule"] == "motor_orientativo_cuarentena_extremo"
+    # Dentro de banda el orientativo se sirve; sin precio comparable no se
+    # inventa la banda ni se cuarentena por sospecha.
+    inside = Candidate(value=40.0, as_of=TODAY, publishable=False,
+                       comparable_price=10.0)
+    assert choose(None, inside, today=TODAY)["value"] == 40.0
+    no_price = Candidate(value=1000.0, as_of=TODAY, publishable=False)
+    assert choose(None, no_price, today=TODAY)["value"] == 1000.0
+    # Publicable extremo sin aviso del motor: se sirve CON el aviso calculado.
+    publishable = Candidate(value=1000.0, as_of=TODAY, publishable=True,
+                            comparable_price=10.0)
+    out = choose(None, publishable, today=TODAY)
+    assert out["value"] == 1000.0
+    assert out["plausibility_warning"]["ratio_to_price"] == 100.0
+    assert out["label"].endswith("fuera de banda de plausibilidad")
+    # Tesis publicada extrema sin aviso en su basis: aviso calculado igual.
+    thesis = Candidate(value=1000.0, as_of=TODAY, publishable=True,
+                       thesis_version=1, comparable_price=10.0)
+    out = choose(thesis, None, today=TODAY)
+    assert out["plausibility_warning"]["ratio_to_price"] == 100.0

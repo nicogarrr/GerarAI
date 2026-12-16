@@ -1,6 +1,6 @@
-import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { PublicProfile } from '@/lib/actions/investors.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const LINK = 'text-gray-300 underline-offset-2 hover:underline';
 
@@ -68,7 +68,7 @@ export async function PublicProfileSection({ profile }: { profile: PublicProfile
                     <ul className="flex flex-col divide-y divide-gray-900">
                         {profile.meetings.map((meeting) => (
                             <li className="py-2 text-sm" key={meeting.url}>
-                                <a className={LINK} href={meeting.url} rel="noreferrer" target="_blank">
+                                <a className={LINK} href={safeHttpUrl(meeting.url) ?? undefined} rel="noreferrer" target="_blank">
                                     {meeting.title}
                                 </a>
                             </li>
@@ -82,7 +82,7 @@ export async function PublicProfileSection({ profile }: { profile: PublicProfile
                 {profile.links.map((link, index) => (
                     <span key={link.url}>
                         {index > 0 ? ' · ' : ''}
-                        <a className={LINK} href={link.url} rel="noreferrer" target="_blank">
+                        <a className={LINK} href={safeHttpUrl(link.url) ?? undefined} rel="noreferrer" target="_blank">
                             {link.label}
                         </a>
                     </span>

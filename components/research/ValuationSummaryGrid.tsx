@@ -16,6 +16,7 @@ import { ABSENCE_TOKEN } from '@/lib/absence';
 import { extremeRatioSide, fairValueReading } from '@/lib/watchlist/list-overview';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import BlockDataActions from '@/components/research/BlockDataActions';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 /** Valor justo ya resuelto por la superficie que pinta la fila (monitor de
  *  watchlist): la tarjeta lo usa tal cual en vez de re-pedir otra lectura
@@ -77,7 +78,7 @@ function Evidence({ evidence }: { evidence: HealthEvidence[] }) {
   // solaparían y un toque podría abrir la fuente de la fila vecina.
   return <ul className="mt-1 space-y-1 text-sm leading-relaxed text-gray-300">{evidence.map(f => <li key={f.fact_id} title={t('researchShared.valuationSummary.fact', { id: f.fact_id })}>
     {f.source_url.startsWith('https://') ? (
-      <a className="-mx-1 flex min-h-11 w-full items-center rounded px-1 underline" href={f.source_url} target="_blank" rel="noopener noreferrer">
+      <a className="-mx-1 flex min-h-11 w-full items-center rounded px-1 underline" href={safeHttpUrl(f.source_url) ?? undefined} target="_blank" rel="noopener noreferrer">
         <span>{factLabel(f.metric)}: {evidenceValue(f.value, f.unit, format)}{' · '}{formatMarketDate(f.period_end)}{isUnofficialSource(f.source_type) ? <span> · {t('research.facts.unofficial')}</span> : null}</span>
       </a>
     ) : (
@@ -232,7 +233,7 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
       </details>
       {z.reason ? <p>{t('researchShared.valuationSummary.pending', { item: healthMissingLabel(z.reason, locale) })}</p> : null}<Evidence evidence={z.evidence ?? []} />
       <p className="mt-2">{valuationSummaryText(health.notice, locale)} {t('researchShared.valuationSummary.profitNote')}</p>
-      <p className="mt-2 flex flex-wrap gap-x-4"><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={p.methodology_url}>{t('researchShared.valuationSummary.piotroskiMethod')}</a><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={z.methodology_url}>{t('researchShared.valuationSummary.altmanMethod')}</a></p>
+      <p className="mt-2 flex flex-wrap gap-x-4"><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={safeHttpUrl(p.methodology_url) ?? undefined}>{t('researchShared.valuationSummary.piotroskiMethod')}</a><a className="inline-flex min-h-[44px] items-center underline" target="_blank" rel="noopener noreferrer" href={safeHttpUrl(z.methodology_url) ?? undefined}>{t('researchShared.valuationSummary.altmanMethod')}</a></p>
     </details>
     <div className="mt-2 border-t border-gray-800/70 pt-2">
       <BlockDataActions

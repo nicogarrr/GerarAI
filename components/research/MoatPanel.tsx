@@ -7,6 +7,7 @@ import { createFormatters, type Formatters } from '@/lib/format';
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { InfoTip } from '@/components/ui/info-tip';
 import { formatResearchMetric } from '@/lib/research/metric-value';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 /** Fallback español sin RequestScope (tests y render directo): el acceso es de main (lib/i18n/t). */
@@ -303,7 +304,7 @@ export function MoatChecklistPanel({ moat, ti = esT }: { moat: import('@/lib/act
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-xs text-gray-400">{ti('research.moat.checklist.relatedCount', { count: item.excerpts.length })}</summary>
         {item.excerpts.map((excerpt, index) => <blockquote className="mt-3 border-l border-gray-700 pl-3 text-sm text-gray-300" key={index}>
           <p className="break-words">{excerpt.quote}</p>
-          <a className="mt-1 block break-words text-xs text-teal-300 underline" href={excerpt.source_url} target="_blank" rel="noopener noreferrer">{excerpt.source_title}</a>
+          <a className="mt-1 block break-words text-xs text-teal-300 underline" href={safeHttpUrl(excerpt.source_url) ?? undefined} target="_blank" rel="noopener noreferrer">{excerpt.source_title}</a>
           <span className="text-xs text-gray-500">{ti(excerpt.relation === 'contradicts' ? 'research.moat.checklist.against' : excerpt.relation === 'supports' ? 'research.moat.checklist.for' : 'research.moat.checklist.unclassified')}</span>
         </blockquote>)}
       </details>}

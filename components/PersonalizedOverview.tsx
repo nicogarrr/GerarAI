@@ -29,6 +29,7 @@ import { ExternalNewsHeadline } from '@/components/research/ExternalNewsHeadline
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
 import { buildPortfolioInsight } from '@/lib/portfolio-insight';
 import { clearOnboardingComplete, isOnboardingComplete, markOnboardingComplete, ONBOARDING_RESHOW_PARAM, serverOnboardingComplete } from '@/lib/home/onboarding-completion';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 // Selector de nivel del onboarding: chunk propio, solo se descarga si
 // «Primeros pasos» tiene que ofrecer la elección (primer uso).
 const ExperienceModeForm = dynamic(() => import('@/components/settings/ExperienceModeForm'), { ssr: false });
@@ -1578,10 +1579,11 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                         const sourceFirst = pending || !item.ticker;
                         const primary = "after:absolute after:inset-0 after:rounded-lg after:content-['']";
                         const secondary = 'relative z-10';
-                        const sourceLink = item.sourceUrl && (
+                        const sourceHref = safeHttpUrl(item.sourceUrl);
+                        const sourceLink = sourceHref && (
                             <a
                                 className={`inline-flex min-h-[44px] min-w-0 items-center gap-1 text-sm wrap-anywhere text-teal-400 hover:text-teal-300 hover:underline ${sourceFirst ? primary : secondary}`}
-                                href={item.sourceUrl}
+                                href={sourceHref}
                                 rel="noopener noreferrer"
                                 target="_blank"
                             >

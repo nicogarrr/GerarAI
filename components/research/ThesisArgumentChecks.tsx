@@ -18,6 +18,7 @@ import {
   type ArgumentStatus,
   type ThesisArgument,
 } from '@/lib/research/thesis-arguments';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const EMPTY = {
   side: 'bull' as ArgumentSide,
@@ -180,7 +181,7 @@ export default function ThesisArgumentChecks({ ticker }: { ticker: string }) {
                 ) : null}
                 {item.source_url ? (
                   <p className="mt-1 text-xs">
-                    <a href={item.source_url} target="_blank" rel="noopener noreferrer" className="text-teal-300 underline">
+                    <a href={safeHttpUrl(item.source_url) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-teal-300 underline">
                       {t('research.thesisArguments.source')}
                     </a>
                     {item.source_date ? <span className="text-gray-500"> · {item.source_date}</span> : null}

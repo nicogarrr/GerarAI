@@ -13,6 +13,7 @@ import { useFormat, useT } from '@/lib/i18n/client';
 import type { Locale } from '@/lib/i18n/locale';
 import { frameworkTerm } from '@/lib/research/framework-terms';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 /**
  * Botón «Inferencia cerebro» del bloque DATOS PENDIENTES: el cerebro estima
@@ -107,7 +108,7 @@ export default function InferInputsButton({
                 {item.sourceUrls.length > 0 ? (
                   <a
                     className="mt-0.5 inline-block text-teal-300 underline decoration-gray-700 underline-offset-4 hover:text-teal-200"
-                    href={item.sourceUrls[0]}
+                    href={safeHttpUrl(item.sourceUrls[0]) ?? undefined}
                     target="_blank"
                     rel="noreferrer"
                   >

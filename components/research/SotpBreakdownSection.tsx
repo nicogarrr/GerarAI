@@ -14,6 +14,7 @@ import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { sourceDisplay } from '@/lib/research/source-display';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { SOTP_EXTRA_DILUTION, SOTP_EXTRA_PARTS, SOTP_EXTRA_SCENARIOS, getSotp, type SotpCompaniesHouse, type SotpModel, type SotpResponse, type SotpSource, type SotpVariantKey, type SotpWhy } from '@/lib/research/sotp';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 type T = Awaited<ReturnType<typeof getT>>;
 type F = Awaited<ReturnType<typeof getFormat>>;
@@ -346,7 +347,7 @@ function SotpCompaniesHouseAccounts({ rows, t, fmt, locale }: { rows: SotpCompan
       {rows.map((row) => (
         <div key={`${row.company_number}-${row.made_up_to}`} className="space-y-1">
           <p className="text-xs text-gray-300">
-            {row.document_url ? <a className="underline" href={row.document_url} rel="noopener noreferrer" target="_blank">{row.company_name}</a> : row.company_name}
+            {row.document_url ? <a className="underline" href={safeHttpUrl(row.document_url) ?? undefined} rel="noopener noreferrer" target="_blank">{row.company_name}</a> : row.company_name}
             {` (${row.company_number ?? '—'}) · ${row.made_up_to ?? '—'}`}
           </p>
           {row.figures.length ? (
@@ -355,7 +356,7 @@ function SotpCompaniesHouseAccounts({ rows, t, fmt, locale }: { rows: SotpCompan
                 <li key={f.metric} title={f.line ?? undefined}>
                   <span className="text-gray-400">{t(CH_METRIC_KEYS[f.metric as keyof typeof CH_METRIC_KEYS])}: </span>
                   {fmt.formatNumber(f.value, { maximumFractionDigits: 1 })} {f.unit ?? f.currency ?? ''}
-                  {f.page ? <>{' · '}{f.page_url ? <a className="underline" href={f.page_url} rel="noopener noreferrer" target="_blank">{t('research.sotp.chPage', { page: f.page })}</a> : t('research.sotp.chPage', { page: f.page })}</> : null}
+                  {f.page ? <>{' · '}{f.page_url ? <a className="underline" href={safeHttpUrl(f.page_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.sotp.chPage', { page: f.page })}</a> : t('research.sotp.chPage', { page: f.page })}</> : null}
                   {f.line ? <span className="text-gray-500">{` «${f.line}»`}</span> : null}
                   {f.basis ? <span className="text-gray-500">{` — ${f.basis}`}</span> : null}
                 </li>
@@ -390,7 +391,7 @@ function SotpWhyDetails({ why, sources, assumption, t }: { why?: SotpWhy; source
             {sources.map((src, i) => (
               <span key={`${src.label}-${i}`}>
                 {i ? ' · ' : ''}
-                {src.url ? (src.url.startsWith('/') ? <Link className="underline" href={src.url}>{src.label}</Link> : <a className="underline" href={src.url} rel="noreferrer" target="_blank">{src.label}</a>) : src.label}
+                {src.url ? (/^\/(?!\/)/.test(src.url) ? <Link className="underline" href={src.url}>{src.label}</Link> : safeHttpUrl(src.url) ? <a className="underline" href={safeHttpUrl(src.url) ?? undefined} rel="noreferrer" target="_blank">{src.label}</a> : src.label) : src.label}
                 {src.date ? ` (${src.date})` : ''}
               </span>
             ))}

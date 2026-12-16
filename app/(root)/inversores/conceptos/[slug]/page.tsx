@@ -8,6 +8,7 @@ import { conceptsFor } from "../concepts-i18n";
 import { OptionPayoff } from "../OptionPayoff";
 import { StrategiesGuide } from "@/components/options/StrategiesGuide";
 import { PortfolioOptionsPanel } from "@/components/options/PortfolioOptionsPanel";
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 type Props = {
   params: Promise<{ slug: string }>;
@@ -67,7 +68,7 @@ export default async function ConceptPage({ params, searchParams }: Props) {
         {t('investors.concepts.editorial')} ·{" "}
         <a
           className="text-teal-300 hover:underline"
-          href={concept.source.url}
+          href={safeHttpUrl(concept.source.url) ?? undefined}
           rel="noreferrer"
           target="_blank"
         >
