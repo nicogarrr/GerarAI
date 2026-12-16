@@ -107,7 +107,7 @@ export default async function PublicCommunityPage() {
                     <p className="text-2xl font-semibold tabular-nums text-gray-100">
                       {fmt.formatNumber(count.value)}
                     </p>
-                    <p className="mt-1 text-sm text-gray-400">{count.label}</p>
+                    <p className="mt-1 text-base text-gray-400">{count.label}</p>
                   </li>
                 ))}
               </ul>
@@ -123,7 +123,7 @@ export default async function PublicCommunityPage() {
             {how.map((item) => (
               <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" key={item.title}>
                 <h3 className="text-base font-semibold text-gray-100">{item.title}</h3>
-                <p className="mt-1 text-sm leading-6 text-gray-300">{item.body}</p>
+                <p className="mt-1 text-base leading-7 text-gray-300">{item.body}</p>
               </li>
             ))}
           </ul>
