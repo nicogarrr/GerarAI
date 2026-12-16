@@ -109,10 +109,22 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
         }
     };
 
+    // Plegado por defecto: tres párrafos y hasta tres botones empujaban
+    // las disparadas fuera de la primera pantalla en móvil y repetían el
+    // conteo que la bandeja ya muestra justo debajo. La línea resumen
+    // dice si hay algo por revisar; desglose y poda quedan a un toque,
+    // sin desaparecer del DOM ni cambiar de sitio al cargar.
     return (
-        <section aria-label={ti('alerts.backlog.title')} className="mb-4 rounded-lg border border-gray-700/50 bg-surface-2 p-3">
+        <section aria-label={ti('alerts.backlog.title')} className="mb-3 rounded-lg border border-gray-700/50 bg-surface-2 px-3 sm:mb-4">
+          <details>
+            <summary className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-2 py-1 text-sm text-gray-200">
+                <span className="font-semibold">{ti('alerts.backlog.title')}:</span>
+                <span>{summary.requiresAction
+                    ? ti(summary.actionRequired === 1 ? 'alerts.triggered.actionableOne' : 'alerts.triggered.actionableCount', { count: summary.actionRequired })
+                    : ti('alerts.backlog.noAction')}</span>
+            </summary>
+            <div className="pb-3">
             <p className="text-sm text-gray-200">
-                <span className="font-semibold">{ti('alerts.backlog.title')}: </span>
                 {summary.requiresAction
                     ? ti('alerts.backlog.requiresAction', {
                         count: summary.actionRequired,
@@ -187,6 +199,8 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
                     {ti('alerts.backlog.archiveHint', { days: summary.archiveMinAgeDays })}
                 </p>
             ) : null}
+            </div>
+          </details>
             <ConfirmDialog
                 open={confirm === 'archive'}
                 onOpenChange={(next) => { if (!next) setConfirm(null); }}
