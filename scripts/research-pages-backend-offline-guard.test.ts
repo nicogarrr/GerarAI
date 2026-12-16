@@ -46,14 +46,14 @@ test('news: la promesa de contexto no queda sin consumir en la salida temprana',
     assert.ok(catchBlock.indexOf('tickerContextPromise.catch(() => undefined)') < catchBlock.indexOf('throw error;'));
 });
 
-test('clasificacion: 4xx no cuentan como backend caido', () => {
+test('clasificacion: 429 (presión) sí degrada; el resto de 4xx no', () => {
     const lib = read('lib/backend-offline.ts');
     assert.match(lib, /error\.code === 'EXTERNAL_API_ERROR'/);
-    assert.match(lib, /RESEARCH_API_ERROR' && error\.statusCode >= 500/);
+    assert.match(lib, /RESEARCH_API_ERROR' && \(error\.statusCode >= 500 \|\| error\.statusCode === 429\)/);
     assert.doesNotMatch(lib, /statusCode >= 400/);
 });
 
-test('clasificacion real: red/5xx sí, 4xx/auth/programación no', async () => {
+test('clasificacion real: red/5xx/429 sí, resto 4xx/auth/programación no', async () => {
     const { mkdtempSync, writeFileSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { pathToFileURL } = await import('node:url');
@@ -65,6 +65,9 @@ test('clasificacion real: red/5xx sí, 4xx/auth/programación no', async () => {
     const { AppError, ExternalAPIError } = await import(errorsUrl);
     assert.equal(isBackendUnavailableError(new ExternalAPIError('x', 'research-api')), true);
     assert.equal(isBackendUnavailableError(new AppError('x', 'RESEARCH_API_ERROR', 503)), true);
+    // Presión del limitador al reintentar en frío: degradar con reintento
+    // accionable, no error boundary («Error inesperado» persistente).
+    assert.equal(isBackendUnavailableError(new AppError('x', 'RESEARCH_API_ERROR', 429)), true);
     assert.equal(isBackendUnavailableError(new AppError('x', 'RESEARCH_API_ERROR', 401)), false);
     assert.equal(isBackendUnavailableError(new AppError('x', 'RESEARCH_API_ERROR', 422)), false);
     assert.equal(isBackendUnavailableError(new TypeError('bug')), false);
