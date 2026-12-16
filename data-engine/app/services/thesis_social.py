@@ -389,6 +389,19 @@ def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
     ))
 
 
+def _known_notification_keys(db: Session, tenant_id: int, user_id: str, keys: list[str]) -> set[str]:
+    known: set[str] = set()
+    for start in range(0, len(keys), 500):
+        known.update(db.scalars(
+            select(ThesisSocialNotification.dedup_key).where(
+                ThesisSocialNotification.tenant_id == tenant_id,
+                ThesisSocialNotification.user_id == user_id,
+                ThesisSocialNotification.dedup_key.in_(keys[start:start + 500]),
+            ).execution_options(include_all_tenants=True)
+        ))
+    return known
+
+
 def _notify_subscription_updates(db: Session, tenant_id: int, user_id: str, since: datetime) -> None:
     """Última novedad publicada de cada suscripción, sin cargar informes ni resúmenes."""
     sub, current = ThesisSubscription, ThesisVersion
@@ -432,13 +445,7 @@ def _notify_subscription_updates(db: Session, tenant_id: int, user_id: str, sinc
     if not updates:
         return
     keys = [f"thesis_update:{row.version_id}" for row in updates]
-    known = set(db.scalars(
-        select(ThesisSocialNotification.dedup_key).where(
-            ThesisSocialNotification.tenant_id == tenant_id,
-            ThesisSocialNotification.user_id == user_id,
-            ThesisSocialNotification.dedup_key.in_(keys),
-        ).execution_options(include_all_tenants=True)
-    ))
+    known = _known_notification_keys(db, tenant_id, user_id, keys)
     for subscription, version_id, version, ticker in updates:
         _notify(
             db, user_id, kind="thesis_update", dedup_key=f"thesis_update:{version_id}",
@@ -550,6 +557,86 @@ def _notified_posts_and_proposals(
     return posts, proposals
 
 
+def _follow_activity(
+    db: Session, tenant_id: int, user_id: str, since: datetime,
+    source: type[ThesisVersion] | type[ThesisComment] | type[CompanyPost],
+):
+    """Hasta diez novedades de cada autor, sin cargar los textos en la bandeja."""
+    follow = ThesisInvestorFollow
+    statement = (
+        select(
+            follow.id.label("follow_id"), source.id.label("source_id"), source.company_id,
+            Company.ticker, func.row_number().over(
+                partition_by=follow.id, order_by=(source.created_at.desc(), source.id.desc()),
+            ).label("position"),
+        )
+        .select_from(follow)
+        .where(
+            follow.tenant_id == tenant_id, follow.user_id == user_id,
+            source.created_at >= since, source.created_at >= follow.created_at,
+        )
+    )
+    if source is ThesisVersion:
+        # El perfil ha de estar abierto y corresponder a la cuenta seguida.
+        statement = (
+            statement.join(CommunityProfile,
+                           (CommunityProfile.tenant_id == follow.followed_tenant_id)
+                           & (CommunityProfile.user_id == follow.followed_user_id))
+            .join(ThesisVersion, ThesisVersion.tenant_id == follow.followed_tenant_id)
+            .where(CommunityProfile.profile_public.is_(True),
+                   CommunityProfile.username.not_like("~%"), ThesisVersion.status == "published")
+            .add_columns(CommunityProfile.username.label("author"), ThesisVersion.version,
+                         ThesisVersion.id.label("thesis_version_id"))
+        )
+    else:
+        # El perfil es opcional para los comentarios y mensajes públicos.
+        statement = (
+            statement.join(source, (source.tenant_id == follow.followed_tenant_id)
+                           & (source.user_id == follow.followed_user_id))
+            .where(source.status == "visible")
+            .add_columns(source.author_username.label("author"))
+        )
+        if source is ThesisComment:
+            statement = (
+                statement.join(ThesisVersion, ThesisVersion.id == ThesisComment.thesis_version_id)
+                .where(ThesisVersion.status == "published",
+                       ThesisVersion.company_id == ThesisComment.company_id)
+                .add_columns(ThesisComment.thesis_version_id)
+            )
+    ranked = statement.join(Company, Company.id == source.company_id).subquery()
+    return db.execute(
+        select(ranked).where(ranked.c.position <= 10)
+        .order_by(ranked.c.follow_id, ranked.c.position)
+        .execution_options(include_all_tenants=True)
+    )
+
+
+def _notify_follow_activity(db: Session, tenant_id: int, user_id: str, since: datetime) -> None:
+    if db.scalar(
+        select(ThesisInvestorFollow.id).where(
+            ThesisInvestorFollow.tenant_id == tenant_id, ThesisInvestorFollow.user_id == user_id,
+        ).limit(1).execution_options(include_all_tenants=True)
+    ) is None:
+        return
+
+    # Conservar el orden por seguimiento y tipo y la misma clave de deduplicación.
+    by_follow: dict[int, list[dict]] = {}
+    for kind, source in (
+        ("author_thesis", ThesisVersion), ("author_comment", ThesisComment), ("author_forum_post", CompanyPost),
+    ):
+        for row in _follow_activity(db, tenant_id, user_id, since, source):
+            by_follow.setdefault(row.follow_id, []).append({
+                "kind": kind, "dedup_key": f"{kind}:{row.source_id}",
+                "title": notice_title(kind, row.ticker, author=row.author, version=getattr(row, "version", None)),
+                "company_id": row.company_id, "thesis_version_id": getattr(row, "thesis_version_id", None),
+            })
+    keys = [item["dedup_key"] for group in by_follow.values() for item in group]
+    known = _known_notification_keys(db, tenant_id, user_id, keys)
+    for follow_id in sorted(by_follow):
+        for item in by_follow[follow_id]:
+            _notify(db, user_id, known_keys=known, **item)
+
+
 def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> None:
     """Genera los avisos pendientes del destinatario al leer su bandeja.
 
@@ -562,77 +649,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
     since = _now() - timedelta(days=NOTIFICATION_WINDOW_DAYS)
     _notify_subscription_updates(db, tenant_id, user_id, since)
 
-    follows = db.scalars(
-        select(ThesisInvestorFollow).where(
-            ThesisInvestorFollow.tenant_id == tenant_id,
-            ThesisInvestorFollow.user_id == user_id,
-        ).execution_options(include_all_tenants=True)
-    ).all()
-    for follow in follows:
-        profile = db.scalar(
-            select(CommunityProfile).where(
-                CommunityProfile.tenant_id == follow.followed_tenant_id,
-                CommunityProfile.user_id == follow.followed_user_id,
-                CommunityProfile.profile_public.is_(True),
-            ).execution_options(include_all_tenants=True))
-        if profile is not None:
-            theses = db.scalars(
-                select(ThesisVersion)
-                .where(ThesisVersion.tenant_id == follow.followed_tenant_id,
-                       ThesisVersion.status == "published",
-                       ThesisVersion.created_at
-                       >= max(since, _aware(follow.created_at)))
-                .order_by(ThesisVersion.created_at.desc(),
-                          ThesisVersion.id.desc())
-                .limit(10)
-                .execution_options(include_all_tenants=True)
-            ).all()
-            for thesis in theses:
-                ticker = _ticker_of(db, thesis.company_id)
-                _notify(
-                    db, user_id, kind="author_thesis",
-                    dedup_key=f"author_thesis:{thesis.id}",
-                    title=notice_title("author_thesis", ticker, author=profile.username,
-                                       version=thesis.version),
-                    company_id=thesis.company_id,
-                    thesis_version_id=thesis.id,
-                )
-        comments = db.scalars(
-            _published_comments()
-            .where(ThesisComment.tenant_id == follow.followed_tenant_id,
-                   ThesisComment.user_id == follow.followed_user_id,
-                   ThesisComment.created_at >= max(since, _aware(follow.created_at)))
-            .order_by(ThesisComment.created_at.desc())
-            .limit(10)
-            .execution_options(include_all_tenants=True)
-        ).all()
-        for comment in comments:
-            ticker = _ticker_of(db, comment.company_id)
-            _notify(
-                db, user_id, kind="author_comment",
-                dedup_key=f"author_comment:{comment.id}",
-                title=notice_title("author_comment", ticker, author=comment.author_username),
-                company_id=comment.company_id,
-                thesis_version_id=comment.thesis_version_id,
-            )
-        forum_posts = db.scalars(
-            select(CompanyPost)
-            .where(CompanyPost.tenant_id == follow.followed_tenant_id,
-                   CompanyPost.user_id == follow.followed_user_id,
-                   CompanyPost.status == "visible",
-                   CompanyPost.created_at >= max(since, _aware(follow.created_at)))
-            .order_by(CompanyPost.created_at.desc())
-            .limit(10)
-            .execution_options(include_all_tenants=True)
-        ).all()
-        for post in forum_posts:
-            ticker = _ticker_of(db, post.company_id)
-            _notify(
-                db, user_id, kind="author_forum_post",
-                dedup_key=f"author_forum_post:{post.id}",
-                title=notice_title("author_forum_post", ticker, author=post.author_username),
-                company_id=post.company_id,
-            )
+    _notify_follow_activity(db, tenant_id, user_id, since)
 
     # Respuestas a mis mensajes del foro: sin esto, responder a alguien
     # era hablarle a una pared (nadie se enteraba).
