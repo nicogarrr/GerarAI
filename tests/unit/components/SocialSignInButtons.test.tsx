@@ -19,6 +19,10 @@ describe('SocialSignInButtons', () => {
         expect(screen.queryByRole('button', { name: 'Continuar con GitHub' })).not.toBeInTheDocument();
         expect(screen.getByText(/Al continuar aceptas/)).toBeInTheDocument();
         expect(screen.getByText(/tu cuenta se crea automáticamente/)).toBeInTheDocument();
+        // Móvil: botones de 48px y enlaces legales de 44px a 16px.
+        expect(screen.getByRole('button', { name: 'Continuar con Google' })).toHaveClass('min-h-12', 'text-base');
+        expect(screen.getByRole('link', { name: 'Términos de uso' })).toHaveClass('min-h-11');
+        expect(screen.getByRole('link', { name: 'Política de privacidad' })).toHaveClass('min-h-11');
     });
 
     it('arranca el flujo en /api/auth/sign-in/social y redirige al proveedor', async () => {
