@@ -357,8 +357,11 @@ class AlertRuleService:
             rn = func.row_number().over(
                 partition_by=MarketPrice.company_id, order_by=desc(MarketPrice.date)
             ).label("rn")
+            # Filtrar antes del ranking: una fila de mañana no debe ocupar
+            # uno de los dos huecos necesarios para calcular la variación.
             sub = select(MarketPrice.id.label("pid"), rn).where(
-                MarketPrice.company_id.in_(batch)
+                MarketPrice.company_id.in_(batch),
+                MarketPrice.date <= date.today(),
             ).subquery()
             for price in db.scalars(
                 select(MarketPrice)
@@ -551,7 +554,10 @@ class AlertRuleService:
                         float(row.close)
                         for row in db.scalars(
                             select(MarketPrice)
-                            .where(MarketPrice.company_id == rule.company_id)
+                            .where(
+                                MarketPrice.company_id == rule.company_id,
+                                MarketPrice.date <= date.today(),
+                            )
                             .order_by(desc(MarketPrice.date))
                             .limit(62)
                         ).all()
@@ -729,7 +735,10 @@ class AlertRuleService:
             return list(
                 db.scalars(
                     select(MarketPrice)
-                    .where(MarketPrice.company_id == rule.company_id)
+                    .where(
+                        MarketPrice.company_id == rule.company_id,
+                        MarketPrice.date <= date.today(),
+                    )
                     .order_by(desc(MarketPrice.date))
                     .limit(2)
                 ).all()
@@ -770,6 +779,7 @@ class AlertRuleService:
                 select(Position)
                 .where(
                     Position.company_id == rule.company_id,
+                    Position.as_of <= date.today(),
                     Position.valuation_hold_reason.is_(None),
                 )
                 .order_by(desc(Position.as_of))
@@ -978,7 +988,10 @@ class AlertRuleService:
         rows = list(
             db.scalars(
                 select(MarketPrice)
-                .where(MarketPrice.company_id == rule.company_id)
+                .where(
+                    MarketPrice.company_id == rule.company_id,
+                    MarketPrice.date <= date.today(),
+                )
                 .order_by(desc(MarketPrice.date))
                 .limit(needed + 5)
             ).all()

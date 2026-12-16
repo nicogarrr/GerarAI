@@ -699,3 +699,81 @@ def test_nonpositive_position_price_does_not_trigger_a_price_alert(db, value):
     assert result["matched"] is False
     assert result["observation"]["status"] == "missing"
     assert db.query(ResearchAlert).count() == 0
+
+
+@pytest.fixture
+def offline_rules(monkeypatch):
+    monkeypatch.setattr("app.services.jev_triage_service.classify_urgency_sync", lambda _: None)
+    monkeypatch.setattr("app.services.notification_service.NotificationService.dispatch", lambda *_: {})
+    return AlertRuleService()
+
+
+@pytest.mark.parametrize("batch", [False, True])
+def test_future_close_cannot_replace_the_last_two_sessions(db, offline_rules, batch):
+    company = _company(db)
+    today = date.today()
+    _price(db, company, day=today - timedelta(days=1), close="100")
+    _price(db, company, day=today, close="101")
+    _price(db, company, day=today + timedelta(days=1), close="50")
+    absolute = offline_rules.create(db, company, rule_type="price_below", operator="<", value=90)
+    change = offline_rules.create(db, company, rule_type="price_change", operator="<", value=-20)
+    if batch:
+        results = offline_rules.evaluate_all(db)
+    else:
+        results = [offline_rules.evaluate(db, rule) for rule in (absolute, change)]
+    by_id = {result["rule_id"]: result for result in results}
+    assert all(result["status"] == "evaluated" and not result["matched"] for result in results)
+    assert Decimal(by_id[absolute.id]["observed"]) == 101
+    assert Decimal(by_id[change.id]["observed"]) == 1
+    assert by_id[change.id]["observation"]["latest_date"] == today.isoformat()
+    assert db.query(ResearchAlert).count() == 0
+
+
+def test_future_position_does_not_supply_a_price(db, offline_rules):
+    from app.models.entities import Position
+
+    company = _company(db)
+    db.add(Position(
+        company_id=company.id, quantity=Decimal("2"), market_price=Decimal("5"),
+        as_of=date.today() + timedelta(days=1), currency="USD", source="ibkr_flex",
+    ))
+    db.commit()
+    rule = offline_rules.create(db, company, rule_type="price_below", operator="<", value=10)
+    result = offline_rules.evaluate(db, rule)
+    assert result["observed"] is None and not result["matched"]
+    assert result["observation"]["status"] == "missing"
+    assert db.query(ResearchAlert).count() == 0
+
+
+def test_future_close_cannot_anticipate_a_moving_average_cross(db, offline_rules, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "alertas_combinadas_enabled", True)
+    company = _company(db)
+    today = date.today()
+    for age in range(4):
+        _price(db, company, day=today - timedelta(days=age), close="10")
+    _price(db, company, day=today + timedelta(days=1), close="20")
+    rule = offline_rules.create(
+        db, company, rule_type="ma_cross", operator="==", value=1,
+        spec={"kind": "ma_cross", "fast": 2, "slow": 3, "direction": "up"},
+    )
+    result = offline_rules.evaluate(db, rule)
+    assert result["status"] == "evaluated" and not result["matched"]
+    assert result["observation"]["latest_date"] == today.isoformat()
+    assert db.query(ResearchAlert).count() == 0
+
+
+def test_future_close_does_not_bias_the_anomaly_score(db, offline_rules, monkeypatch):
+    company = _company(db)
+    today = date.today()
+    _price(db, company, day=today - timedelta(days=1), close="100")
+    _price(db, company, day=today, close="101")
+    _price(db, company, day=today + timedelta(days=1), close="200")
+    observed = []
+    monkeypatch.setattr(
+        "app.services.alert_rule_service.daily_changes_pct", lambda prices: observed.extend(prices) or []
+    )
+    rule = offline_rules.create(db, company, rule_type="price_above", operator=">", value=90)
+    assert offline_rules.evaluate(db, rule)["status"] == "triggered"
+    assert observed == [100, 101]
