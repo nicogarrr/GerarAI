@@ -337,7 +337,7 @@ export default function WhatIfSimulator({ holdings, canonicalBase }: { holdings:
                         );
                     })() : null}
                     {showKnownPositions && (
-                        <div role="status" aria-label={ti('portfolio.whatIf.noData')} className="mb-3 rounded-lg border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100">
+                        <div role="status" aria-label={ti('portfolio.whatIf.noData')} className="mb-3 rounded-lg border border-gray-700/70 bg-gray-800/30 p-3 text-sm text-gray-300">
                             <ul className="space-y-1">
                                 {cashFxGaps.length > 0 && (
                                     <li>{ti('portfolio.whatIf.cashFxUnavailable', { currencies: cashFxGaps.join(', ') })}</li>
