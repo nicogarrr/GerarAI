@@ -101,7 +101,7 @@ def _company(db, ticker, currency):
 def test_cierre_en_la_divisa_del_listado_aunque_la_fila_diga_usd(db, row_currency):
     """La divisa sale del listado (.TO -> CAD) y de la cotización, no de la fila ni de un USD por defecto."""
     company = _company(db, "XYZ.TO", row_currency)
-    day = date(2027, 11, 8)
+    day = date(2025, 11, 8)  # sábado; la sesión del viernes ya cerró
     db.add(MarketPrice(company_id=company.id, date=day - timedelta(days=1), open=0, high=0, low=0,
                        close=Decimal("2700"), quote_currency="CAD", source="yfinance"))
     db.flush()
@@ -111,7 +111,7 @@ def test_cierre_en_la_divisa_del_listado_aunque_la_fila_diga_usd(db, row_currenc
 
 def test_cierre_viejo_de_mas_de_una_semana_no_vale(db):
     company = _company(db, "XYZ.TO", "CAD")
-    day = date(2027, 11, 8)
+    day = date(2025, 11, 8)  # sábado; la sesión del viernes ya cerró
     db.add(MarketPrice(company_id=company.id, date=day - timedelta(days=30), open=0, high=0, low=0,
                        close=Decimal("2700"), quote_currency="CAD", source="yfinance"))
     db.flush()

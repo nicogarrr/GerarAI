@@ -11,7 +11,9 @@ Uso (desde data-engine, con la base y el proveedor de la app configurados):
 Reglas: solo el proveedor y la configuración de la app (``create_llm_provider``); temperatura 0; sin
 reintentos propios; un 429 para la corrida entera y se anota. NO hay backtest de la prosa contra
 rentabilidades pasadas: el modelo sabe lo que pasó después (look-ahead). La prueba de valor predictivo
-es el registro de previsiones puntuado a 1 y 3 años.
+es el registro de previsiones puntuado a 1 y 3 años. Con --as-of anterior a hoy, forecast-log solo
+registra el cierre observado: no reconstruye una previsión pasada con el contexto vivo de hoy.
+forecast-score excluye esas observaciones y las previsiones nuevas sin TIR base a cinco años.
 """
 
 from __future__ import annotations
@@ -549,45 +551,87 @@ def _latest_sotp_values(db, company) -> dict[str, float]:
     return out
 
 
-def cmd_forecast_log(args) -> None:
-    from sqlalchemy import select
+def _starting_close(db, company, day: date):
+    """Último cierre de la semana hasta el corte, sin mark de cartera ni divisa inferida."""
+    import math
+    from datetime import timedelta
 
+    from app.services.valuation_service import resolve_model_price
+
+    cursor = day
+    floor = day - timedelta(days=7)
+    while cursor >= floor:
+        listed = resolve_model_price(db, company.id, as_of=cursor)
+        if listed is None or listed.as_of is None or not floor <= listed.as_of <= cursor:
+            return None
+        if listed.source == "market_close":
+            if listed.currency_origin != "declared" or not listed.currency:
+                return None
+            return listed if math.isfinite(listed.value) and listed.value > 0 else None
+        cursor = listed.as_of - timedelta(days=1)
+    return None
+
+
+def cmd_forecast_log(args) -> None:
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import or_, select
+
+    from app.core.local_date import USER_TIMEZONE, local_today
     from app.models.declared_input_value import DeclaredInputValue
     from app.models.entities import Company
     from app.services.expert_team.thesis_v2 import build_context, render, thesis_markers
-    from app.services.user_sotp_service import _price
 
+    now = local_today()
+    today = date.fromisoformat(args.as_of) if args.as_of else now
+    if today > now:
+        raise SystemExit("--as-of no admite una fecha futura")
+    historical = today < now
     db = _session()
     tickers = [t for t in (args.tickers or "").split(",") if t]
-    rows = dict(
-        db.execute(
-            select(Company.ticker, DeclaredInputValue)
-            .join(Company, Company.id == DeclaredInputValue.company_id)
-            .where(DeclaredInputValue.input_key == "thesis_v2", DeclaredInputValue.superseded_at.is_(None))
-        ).all()
+    # No seleccionar la muestra histórica por las empresas que tienen tesis HOY.
+    query = select(Company.ticker, DeclaredInputValue).join(
+        Company, Company.id == DeclaredInputValue.company_id
+    ).where(
+        DeclaredInputValue.input_key == "thesis_v2",
+        DeclaredInputValue.tenant_id == 1,
+        or_(DeclaredInputValue.as_of.is_(None), DeclaredInputValue.as_of <= today),
     )
-    today = date.fromisoformat(args.as_of) if args.as_of else date.today()
+    rows = {}
+    if historical and not tickers:
+        until = datetime.combine(today + timedelta(days=1), datetime.min.time(), USER_TIMEZONE).astimezone(UTC)
+        sample = query.with_only_columns(Company.ticker).where(
+            DeclaredInputValue.created_at < until,
+            or_(DeclaredInputValue.superseded_at.is_(None), DeclaredInputValue.superseded_at >= until),
+        )
+        tickers = sorted(set(db.scalars(sample)))
+    elif not historical:
+        rows = dict(db.execute(query.where(DeclaredInputValue.superseded_at.is_(None))).all())
     commit = _commit()
     lines = []
     for ticker in tickers or sorted(rows):
         company = _company(db, ticker)
         if company is None:
             continue
+        listed = _starting_close(db, company, today)
+        if listed is None:
+            db.rollback()
+            continue
+        # build_context consume datos vivos (precio, fundamentales, comparables). Sin snapshot
+        # íntegro de entonces no se pueden atribuir al pasado la TIR, la prosa ni sus invalidaciones.
         row = rows.get(ticker)
         meta = (row.metadata_ or {}) if row is not None else {}
         doc = meta.get("thesis") or {}
-        ctx = build_context(db, company, today=today, tenant_id=1)
-        val = ctx.valuation
+        ctx = None if historical else build_context(db, company, today=today, tenant_id=1)
+        val = ctx.valuation if ctx is not None else {"status": "historical_price_only"}
         sp = val.get("starting_point") or {}
-        # Precio y divisa del LISTADO (la misma cotización con la que puntúa forecast-score), no los de
-        # la valuación: esa ya va pasada a la divisa de los informes (FFH.TO cotiza en CAD y presenta en
-        # USD). Sin precio de listado no hay registro.
-        price, ccy, _ = _price(db, company)
-        if price is None or not ccy:
+        citation = (val.get("citations") or {}).get("price") or {}
+        if val.get("scenarios") and citation.get("as_of") != listed.as_of.isoformat():
+            # La valoración viva puede partir de un mark o una observación intradía más nueva.
             db.rollback()
             continue
         claims: list[str] = []
-        if doc:
+        if doc and ctx is not None:
             same = meta.get("valuation_fingerprint") == val.get("fingerprint")
             markers = (
                 thesis_markers(ctx)
@@ -599,22 +643,24 @@ def cmd_forecast_log(args) -> None:
         rec = eb.forecast_record(
             ticker=ticker,
             as_of=today,
-            price=float(price),
-            currency=str(ccy),
+            price=listed.value,
+            currency=listed.currency,
             scenarios=val.get("scenarios") or {},
             weighted=val.get("weighted"),
             method=(val.get("method") or {}).get("chosen"),
             probability_choice=doc.get("probability_choice"),
-            kill_switches=ctx.switches,
+            kill_switches=ctx.switches if ctx is not None else [],
             claims=claims,
             thesis_fingerprint=doc.get("fingerprint"),
             commit=commit,
             valuation_price=sp.get("price"),
             valuation_currency=sp.get("currency"),
         )
+        rec["price_as_of"] = listed.as_of.isoformat()
+        rec["forecast_eligible"] = val.get("status") == "ok" and rec["irr"]["5"]["base"] is not None
         rec["valuation_status"] = val.get("status")
         rec["has_thesis_v2"] = bool(doc)
-        rec["sotp_value_per_share"] = _latest_sotp_values(db, company) or None
+        rec["sotp_value_per_share"] = None if historical else (_latest_sotp_values(db, company) or None)
         lines.append(rec)
         db.rollback()
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
@@ -654,12 +700,18 @@ def _dividends_between(db, company, start: date, end: date) -> float:
 
 def cmd_forecast_score(args) -> None:
     """Puntúa el registro con el cierre guardado en la app a la fecha de cada horizonte (sin modelo)."""
+    from app.core.local_date import local_today
+
     db = _session()
-    scores, pending = [], 0
+    today = local_today()
+    scores, pending, excluded = [], 0, 0
     for line in Path(args.log).read_text().splitlines():
         rec = json.loads(line)
+        if rec.get("forecast_eligible") is False:
+            excluded += 1
+            continue
         due = date.fromisoformat(rec["score_at"][f"{args.horizon}y"])
-        if due > date.today():
+        if due > today:
             pending += 1
             continue
         company = _company(db, rec["ticker"])
@@ -687,6 +739,7 @@ def cmd_forecast_score(args) -> None:
             {
                 "horizon": args.horizon,
                 "pending": pending,
+                "excluded": excluded,
                 "scores": scores,
                 "summary": eb.summarize_scores(scores),
             },
@@ -718,7 +771,7 @@ def main(argv: list[str] | None = None) -> None:
     j.add_argument("--cap-eur", type=float, default=0.6)
     fl = sub.add_parser("forecast-log")
     fl.add_argument("--out", required=True)
-    fl.add_argument("--as-of", default=None)
+    fl.add_argument("--as-of", default=None, help="Fecha local; en el pasado solo registra precios no puntuables")
     fl.add_argument("--tickers", default="")
     fs = sub.add_parser("forecast-score")
     fs.add_argument("--log", required=True)
