@@ -42,6 +42,15 @@ beforeEach(() => vi.resetAllMocks());
 
 describe('Foro por empresa', () => {
   it.each([
+    ['es', /Comentario sobre/, 'Sin enlaces en el texto; usa el campo Evidencia para adjuntar un enlace HTTPS.', /Evidencia .*opcional/],
+    ['en', /Comment on/, 'No links in the comment text; use the Evidence field to attach an HTTPS link.', /Evidence .*optional/],
+  ] as const)('la ayuda del comentario distingue el texto del enlace opcional (%s)', (locale, editor, instructions, evidence) => {
+    renderForum(feed, 'sur', locale);
+    expect(screen.getByRole('textbox', { name: editor })).toHaveAccessibleDescription(expect.stringContaining(instructions));
+    expect(screen.getByRole('textbox', { name: evidence })).toHaveAttribute('type', 'url');
+  });
+
+  it.each([
     ['es', 'Tesis v3', 'Evidencia'],
     ['en', 'Thesis v3', 'Evidence'],
   ] as const)('conserva la edición citada sin enlazarla a la última tesis (%s)', (locale, version, evidence) => {
