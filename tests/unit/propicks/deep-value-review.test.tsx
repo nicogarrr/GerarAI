@@ -52,6 +52,23 @@ describe('Deep value: questionable data never becomes an opportunity score', () 
         expect(screen.getByText(/Nov 13, 2026/)).toBeTruthy();
     });
 
+    it('RM-16: una fecha declarada inválida no manda en el as-of ni se pinta', async () => {
+        getDeepValue.mockResolvedValue({
+            resultados: [
+                { ...good, metric_as_of: '2026-11-10' },
+                { ...good, ticker: 'BAD1', metric_as_of: '2026-13-99' },
+                { ...good, ticker: 'BAD2', metric_as_of: 'zzz-no-date' },
+            ],
+            pendientes_revision: [],
+        });
+        render(<LocaleProvider locale="es"><DeepValueView /></LocaleProvider>);
+        await waitFor(() => expect(screen.getByText('BAD2')).toBeTruthy());
+        // El as-of es la fecha válida más reciente; las inválidas se descartan.
+        expect(screen.getByTestId('deep-value-asof').textContent).toContain('10 de noviembre de 2026');
+        expect(screen.getByTestId('deep-value-asof').textContent).not.toContain('2026-13-99');
+        expect(screen.getByTestId('deep-value-asof').textContent).not.toContain('zzz');
+    });
+
     it('fails closed against the old backend payload during a rolling deploy', async () => {
         getDeepValue.mockResolvedValue({ resultados: [{ ...para, score: 99.99 }, good] });
         render(<LocaleProvider locale="es"><DeepValueView /></LocaleProvider>);

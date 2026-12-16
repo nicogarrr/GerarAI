@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { InfoTip } from '@/components/ui/info-tip';
 import { Card } from '@/components/ui/card';
 import { useFormat, useLocale, useT } from '@/lib/i18n/client';
+import { isValidDateOnly } from '@/lib/format';
 import { getDeepValue, type DeepValueItem, type DeepValueResult, type PropicksLoadCause } from '@/lib/actions/propicks-deep-value.actions';
 
 /** Presupuesto de la lectura del cribado: la acción usa la lectura rápida
@@ -116,10 +117,12 @@ export default function DeepValueView() {
         queueMicrotask(() => void load());
     }, [load]);
 
-    // RM-16: la fecha de la tabla es la MÁS reciente, no la primera fila.
+    // RM-16: la fecha de la tabla es la MÁS reciente VÁLIDA, no la primera
+    // fila. Una fecha declarada inválida («2026-13-99», texto) no manda en el
+    // máximo ni se pinta: se descarta explícitamente.
     const asOf = [...(data?.resultados ?? []), ...(data?.pendientes_revision ?? [])]
         .map((row) => row.metric_as_of)
-        .filter((value): value is string => typeof value === 'string' && value.length > 0)
+        .filter(isValidDateOnly)
         .sort()
         .at(-1) ?? null;
 
