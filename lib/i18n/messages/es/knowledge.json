@@ -289,7 +289,7 @@
   "communityTheses": "Tesis públicas de la Biblioteca",
   "communityThesesHint": "Tesis propias públicas de otros inversores. Adopta una a tu Cerebro personal y suscríbete a sus actualizaciones, o crea una copia propia y edítala como tuya.",
   "communityThesesEmpty": "Aún no hay tesis públicas de la comunidad. Sube la tuya y compártela desde tu Biblioteca.",
-  "paidPrepared": "De pago (preparado, aún no se cobra): {price} €",
+  "paidPrepared": "De pago: {price} €",
   "uploadOwnThesis": "Subir mi tesis",
   "shareConfirm": "Confirmo que quiero compartirla: será visible en Comunidad con mi nombre público; si pongo precio, solo se verá el resumen y el precio (aún no se cobra nada) y no se podrá leer ni adoptar hasta que exista pago."
 }
