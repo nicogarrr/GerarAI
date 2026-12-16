@@ -1,5 +1,6 @@
 import { renderToReadableStream } from 'react-dom/server';
 import { t } from '@/lib/i18n/t';
+import { getT } from '@/lib/i18n/server';
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale y, si falta, negocia el idioma con Accept-Language.
 const request = vi.hoisted(() => ({ locale: '' }));
@@ -69,14 +70,20 @@ const macroOk = (over: object = {}) => ({
 const digestOk = (over: object = {}) => ({
     status: 'ready', reason: null, page: 1, page_size: 5, total: 0, scanned: 0, items: [], ...over,
 });
-const entry = (items: object[] = [], over: object = {}) => ({
-    document_id: `d${Math.random()}`, ticker: 'KO', company: 'Coca-Cola', filed_at: null,
-    matching: ['2.02'], source_url: 'https://sec.gov/x', status: 'ready', reason: null, items, ...over,
-});
+// Dos informes distintos también tienen URL distinta: la vista agrupa por id o por URL SEC.
+let documentId = 0;
+const entry = (items: object[] = [], over: object = {}) => {
+    const id = ++documentId;
+    return {
+        document_id: id, ticker: 'KO', company: 'Coca-Cola', filed_at: null,
+        matching: ['2.02'], source_url: `https://sec.gov/x/${id}`, status: 'ready', reason: null, items, ...over,
+    };
+};
 const excerptItem = { code: '2.02', title: 'Results', excerpts: [{ chunk_id: 'c1', text: 'Net income rose.' }] };
 
 beforeEach(() => {
     request.locale = '';
+    documentId = 0;
     getMacroEvents.mockReset();
     getEightKDigest.mockReset();
     getEurostatIndicators.mockReset();
@@ -315,6 +322,77 @@ describe('página de calendario macro y 8-K', () => {
         expect(getEightKDigest).toHaveBeenCalledWith(3);
     });
 
+    it.each(['es', 'en'])('la ayuda de BCE y BLS declara la precisión de pantalla (%s)', async (locale) => {
+        request.locale = locale;
+        const ti = await getT();
+        expect(ti('calendar.macro.ecbNote')).toContain(locale === 'es' ? 'hasta 2 decimales' : 'up to 2 decimals');
+        expect(ti('calendar.macro.blsNote')).toContain(locale === 'es' ? 'IPC redondeado a 2 decimales' : 'CPI rounded to 2 decimals');
+    });
+
+    it('mantiene una sola tarjeta para dos copias de la misma URL oficial', async () => {
+        const first = entry([excerptItem]);
+        getEightKDigest.mockResolvedValue(digestOk({ total: 2, items: [
+            first, entry([excerptItem], { source_url: first.source_url }),
+        ] }));
+        await renderPage();
+        expect(screen.getAllByText('Net income rose.')).toHaveLength(1);
+    });
+
+    it.each(['es', 'en'])('una página caducada no declara vacía la agenda ni los 8-K y conserva el otro tramo (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        getMacroEvents.mockResolvedValue(macroOk({ page: 17, total: 11 }));
+        getEightKDigest.mockResolvedValue(digestOk({ page: 8, total: 1 }));
+        await renderPage({ macro: '17', k8: '8' });
+
+        const macro = within(screen.getByRole('region', { name: es ? 'Próximos eventos macro' : 'Upcoming macro events' }));
+        const digest = within(screen.getByRole('region', { name: es ? '8-K de tus compañías' : '8-Ks of your companies' }));
+        for (const [section, href] of [
+            [macro, '/macro-calendar?macro=1&k8=8#macro-title'],
+            [digest, '/macro-calendar?macro=17&k8=1#k8-title'],
+        ] as const) {
+            expect(section.getByRole('status')).toHaveTextContent(es ? 'Esta página ya no está disponible.' : 'This page is no longer available.');
+            expect(section.getByRole('link', { name: es ? 'Ir a la primera página' : 'Go to the first page' })).toHaveAttribute('href', href);
+            expect(section.queryByRole('navigation')).toBeNull();
+        }
+        expect(screen.queryByText(/Sin eventos oficiales|Sin 8-K relevantes|No official events|No relevant 8-Ks/)).toBeNull();
+        expect(getMacroEvents).toHaveBeenCalledTimes(1);
+        expect(getEightKDigest).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['es', 'en'])('la segunda página no presenta su primer evento como el próximo y reintentar 8-K conserva la agenda (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const event = { kind: 'jolts', date: '2026-12-20', time_et: '10:00', title: 'JOLTS', source_url: 'https://example.test/jobs' };
+        getMacroEvents.mockResolvedValue(macroOk({ page: 2, total: 11, events: [event] }));
+        await renderPage({ macro: '2' });
+        const agenda = within(screen.getByRole('region', { name: es ? 'Próximos eventos macro' : 'Upcoming macro events' }));
+        expect(agenda.getByRole('status')).not.toHaveTextContent(/Próximo:|Next:/);
+        expect(agenda.getByRole('listitem')).toHaveTextContent('JOLTS');
+        const digest = within(screen.getByRole('region', { name: es ? '8-K de tus compañías' : '8-Ks of your companies' }));
+        expect(digest.getByRole('link', { name: es ? 'Reintentar' : 'Retry' })).toHaveAttribute('href', '/macro-calendar?macro=2&k8=1');
+    });
+
+    it.each(['es', 'en'])('ordena horas del mismo día por reloj, no por texto; el reintento conserva los 8-K (%s)', async (locale) => {
+        request.locale = locale;
+        const es = locale === 'es';
+        const event = { kind: 'jobs', date: '2026-12-20', source_url: 'https://example.test/jobs' };
+        getMacroEvents.mockResolvedValue(macroOk({ total: 3, events: [
+            { ...event, title: 'JOLTS', time_et: '10:00' },
+            { ...event, title: 'IPC', time_et: '8:30' },
+            { ...event, title: 'FOMC', time_et: null },
+        ] }));
+        const first = await renderPage({ k8: '2' });
+        const agenda = within(screen.getByRole('region', { name: es ? 'Próximos eventos macro' : 'Upcoming macro events' }));
+        expect(agenda.getByRole('status')).toHaveTextContent(es ? 'Próximo: IPC' : 'Next: IPC');
+        expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('IPC');
+        first.unmount();
+        getMacroEvents.mockResolvedValue(macroOk({ status: 'unavailable' }));
+        await renderPage({ k8: '2' });
+        const empty = within(screen.getByRole('region', { name: es ? 'Próximos eventos macro' : 'Upcoming macro events' }));
+        expect(empty.getByRole('link', { name: es ? 'Reintentar' : 'Retry' })).toHaveAttribute('href', '/macro-calendar?macro=1&k8=2');
+    });
+
     it('el paginador conserva la página de la otra sección', async () => {
         getMacroEvents.mockResolvedValue(macroOk({ total: 30, page_size: 10 }));
         await renderPage({ k8: '3' });
@@ -337,7 +415,7 @@ describe('página de calendario macro y 8-K', () => {
             expect(link).toHaveAttribute('href', events[index].source_url);
             expect(within(link).getByText(es ? 'Oficial' : 'Official')).toBeInTheDocument();
         });
-        expect(links[0]).toHaveAccessibleDescription(es ? '3 nov 2026 10:00 ET JOLTS: ofertas de empleo' : 'Nov 3, 2026 10:00 ET JOLTS: job openings');
+        expect(links[0]).toHaveAccessibleDescription(es ? '3 nov 2026 10:00 ET JOLTS: ofertas de empleo' : 'Nov 3, 2026 10:00 AM ET JOLTS: job openings');
         expect(links[1]).toHaveAccessibleDescription(es
             ? '9 dic 2026 Reunión del FOMC (decisión de tipos) Con proyecciones económicas'
             : 'Dec 9, 2026 FOMC meeting (rate decision) With economic projections');
@@ -430,7 +508,7 @@ describe('página de calendario macro y 8-K', () => {
         expect(screen.getByRole('link', { name: 'Fuente: Banco Central Europeo' })).toHaveAttribute('href', 'https://data.ecb.europa.eu/x');
     });
 
-    it('BCE: los decimales publicados no se redondean (3,265 sigue siendo 3,265)', async () => {
+    it('BCE: respeta el tope de pantalla de dos decimales y redondea (no trunca)', async () => {
         getEcbIndicators.mockResolvedValue({
             status: 'ok',
             indicators: [{
@@ -439,10 +517,11 @@ describe('página de calendario macro y 8-K', () => {
             }],
         });
         const { container } = await renderPage();
-        expect(container.textContent).toContain('3,265 %');
+        expect(container.textContent).toContain('3,27 %');
+        expect(container.textContent).not.toContain('3,265 %');
     });
 
-    it('BCE: tope de 4 decimales y nota que lo dice (no promete cifra literal)', async () => {
+    it('BCE: la nota que explica la precisión no se repite fuera de la ayuda', async () => {
         getEcbIndicators.mockResolvedValue({
             status: 'ok',
             indicators: [{
@@ -451,14 +530,14 @@ describe('página de calendario macro y 8-K', () => {
             }],
         });
         const { container } = await renderPage();
-        expect(container.textContent).toContain('2,6347 %');
+        expect(container.textContent).toContain('2,63 %');
         // La nota vive en la viñeta (i) de la sección BCE (cubierta en
         // ecb-indicators.test.tsx); en la vista por defecto no sale.
-        expect(container.textContent).not.toContain('mostrados con hasta 4 decimales');
+        expect(container.textContent).not.toContain('mostrados con hasta 2 decimales');
         expect(container.textContent).not.toContain('tal como los publica el BCE');
     });
 
-    it('BLS: decimales publicados por serie (paro 1, empleo 0, CPI 3) y fecha de consulta visible', async () => {
+    it('BLS: decimales en pantalla por serie (paro 1, empleo 0, CPI 2) y fecha de consulta visible', async () => {
         const mk = (id: string, valor: number) => ({
             id, nombre: id, unidad: 'u', fuente: 'BLS', fuente_url: 'https://data.bls.gov/x', territorio: 'Estados Unidos',
             actualizado: '2026-11', valor, periodo: '2026-11', periodo_texto: 'noviembre de 2026', estado: 'ok', aviso: null,
@@ -470,7 +549,8 @@ describe('página de calendario macro y 8-K', () => {
         const { container } = await renderPage();
         expect(container.textContent).toContain('4,0');
         expect(container.textContent).toContain('159.209');
-        expect(container.textContent).toContain('337,511');
+        expect(screen.getByText('337,51')).toBeInTheDocument();
+        expect(container.textContent).not.toContain('337,511');
         expect(container.textContent).toContain('consultados el 8 de diciembre de 2026');
     });
 

@@ -29,7 +29,7 @@ export function BlsRow({ item, ti = esT, valueLabel }: { item: BlsIndicator; ti?
 
 export function BlsSection({ data, ti = esT, formatValue }: {
     data: BlsIndicatorsResult | null; ti?: TiFn;
-    /** Cada serie con los decimales que publica el BLS (paro 1, empleo 0, CPI 3). */
+    /** Precisión de pantalla: paro 1, empleo 0, CPI 2. El dato de origen no cambia. */
     formatValue: (id: string, value: number) => string;
 }) {
     const indicators = data?.indicators ?? [];

@@ -251,7 +251,7 @@
     "eurostatPibEs": "PIB, España (variación trimestral)",
     "eurostatQuarter": "{quarter}.º trimestre de {year}",
     "ecbTitle": "Tipos y curva del euro",
-    "ecbNote": "Valores del Banco Central Europeo, mostrados con hasta 4 decimales. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "ecbNote": "Valores del Banco Central Europeo, mostrados con hasta 2 decimales. Si el BCE no publica una cifra o el dato está desfasado, se avisa y no se rellena.",
     "ecbSource": "Fuente: Banco Central Europeo",
     "ecbPeriodDay": "Dato del {date}",
     "ecbPeriodMonth": "Media de {period}",
@@ -354,7 +354,7 @@
     "oecdUnavailable": "Sin datos de la OCDE ahora mismo. No se muestra ninguna cifra.",
     "oecdNoValue": "La OCDE no publica este dato ahora mismo. No se muestra ninguna cifra.",
     "blsTitle": "EE. UU.: paro, empleo y precios (BLS)",
-    "blsNote": "Tasa de paro, empleo no agrícola e índice de precios al consumo publicados por el Bureau of Labor Statistics de EE. UU., con los decimales que publica. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
+    "blsNote": "Tasa de paro, empleo no agrícola e índice de precios al consumo publicados por el Bureau of Labor Statistics de EE. UU., con el IPC redondeado a 2 decimales. Si falta una cifra o el dato está desfasado, se avisa y no se rellena.",
     "blsSource": "Fuente: U.S. Bureau of Labor Statistics (BLS)",
     "blsPeriod": "Dato de {period}",
     "blsUnavailable": "Sin datos del BLS ahora mismo. No se muestra ninguna cifra.",
@@ -413,6 +413,8 @@
     "showingPage": "Mostrando {n} en esta página.",
     "groupedDuplicates": "{n} duplicados agrupados.",
     "nextEvent": "Próximo: {title}, {date}.",
+    "pageExpired": "Esta página ya no está disponible.",
+    "firstPage": "Ir a la primera página",
     "countsLine": "{shown} eventos en esta página de {total} en total · {ok} de {sources} fuentes con datos"
   }
 }
