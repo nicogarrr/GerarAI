@@ -94,6 +94,46 @@ def test_base_currency_fallback_uses_native_value(db):
     assert result["exposures"]["currencies"] == {"EUR": 1.0}
 
 
+@pytest.mark.parametrize(
+    ("values", "weights", "top_1", "top_5", "herfindahl"),
+    [
+        # Largo 150 + corto -50: sobre el total firmado (100) salian
+        # top_1 150 % y HHI 2,5; en la base canonica Patrimonio/Riesgo
+        # (bruto de largas) la unica larga pesa el 100 %.
+        ([150, -50], {"AAA": 1.0}, 1.0, 1.0, 1.0),
+        ([150, 50, -50], {"AAA": 0.75, "BBB": 0.25}, 0.75, 1.0, 0.625),
+    ],
+)
+def test_concentration_with_shorts_uses_gross_long_base(db, values, weights, top_1, top_5, herfindahl):
+    _eur_portfolio(db)
+    for ticker, sector, value in zip(
+        ("AAA", "BBB", "CCC"), ("Tech", "Salud", "Energia"), values, strict=False
+    ):
+        company = _company(db, ticker, currency="EUR")
+        company.sector = sector
+        db.commit()
+        _position(db, company, currency="EUR", market_value_base=str(value))
+
+    result = PortfolioIntelligenceService().build(db)
+
+    concentration = result["concentration"]
+    assert concentration["weights"] == pytest.approx(weights)
+    assert concentration["top_1"] == pytest.approx(top_1)
+    assert concentration["top_5"] == pytest.approx(top_5)
+    assert concentration["herfindahl"] == pytest.approx(herfindahl)
+    # weights reconcilia con top_1 y suma 1; el corto no entra.
+    assert max(concentration["weights"].values()) == pytest.approx(concentration["top_1"])
+    assert sum(concentration["weights"].values()) == pytest.approx(1.0)
+    # Las exposiciones siguen firmadas sobre el total neto: el corto
+    # resta en su sector (no se ha tocado esa base).
+    signed_total = sum(values)
+    expected_sectors = {
+        sector: value / signed_total
+        for sector, value in zip(("Tech", "Salud", "Energia"), values, strict=False)
+    }
+    assert result["exposures"]["sectors"] == pytest.approx(expected_sectors)
+
+
 def test_attribution_with_spot_null_adj_close_at_end_uses_close_and_declares_it(db):
     """Historica ajustada al inicio + fila spot (adj_close NULL) al final.
 
