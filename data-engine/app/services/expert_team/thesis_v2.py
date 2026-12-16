@@ -62,6 +62,11 @@ TOTAL_DEADLINE_SECONDS = 1500.0
 TIMEOUT_REASON = "tiempo agotado"
 PASSAGES_PER_GROUP = 6
 MAX_CHUNKS_PER_DOC = 1500
+#: Fallback estatutario del ROIC cuando el ejercicio no trae tipo efectivo
+#: coherente: el MISMO del terminal (``statutory_fallback`` en
+#: metric_calculation_service._tax_rate_for_period), para que tesis y
+#: terminal no pinten dos ROIC distintos del mismo ejercicio.
+ROIC_TAX_FALLBACK = 0.21
 
 #: (clave, título, parte de la llamada, tablas que pinta el código debajo del texto)
 SECTIONS: tuple[tuple[str, str, str, tuple[str, ...]], ...] = (
@@ -610,7 +615,6 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         else:
             net_debt = ((debt + leases - (cash + sti)) if (debt is not None and leases is not None
                                                            and cash is not None and sti is not None) else None)
-        tax = 0.25
         # ROIC canónico (lib/research/canonical-metrics.ts: NOPAT / capital
         # invertido medio): la misma definición que el terminal
         # (ROIC_STANDARD_V2 en metric_calculation_service): media del capital
@@ -618,8 +622,20 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
         # coherente, el capital del ejercicio (mismo fallback del terminal).
         # Antes la tesis usaba solo el capital de cierre y daba un ROIC
         # distinto al del terminal para el mismo ejercicio.
+        # El impuesto también es el canónico: tipo efectivo del ejercicio
+        # (gasto por impuestos / resultado antes de impuestos, la pareja que
+        # ya viaja en las citas) y, sin pareja coherente, el mismo fallback
+        # estatutario declarado del terminal (21 %). Antes era un 25 % fijo
+        # silencioso: con OI 200 y capital 700 la tesis pintaba 21,4 % donde
+        # el terminal, con tipo efectivo del 10 %, pinta 25,7 %.
         # Si falta una pieza del ejercicio, el ROIC es N/D con el motivo
         # (nada de deuda o caja 0 inventadas).
+        pretax, tax_expense = v("income_before_tax", y), v("income_tax_expense", y)
+        tax, tax_source = ROIC_TAX_FALLBACK, "statutory_fallback"
+        if pretax is not None and pretax > 0 and tax_expense is not None:
+            effective = tax_expense / pretax
+            if 0.0 <= effective <= 1.0:
+                tax, tax_source = effective, "reported_income_statement"
         roic_missing = [label for label, x in (("patrimonio", eq), ("deuda", debt), ("caja", cash), ("resultado operativo", oi))
                         if x is None]
         invested_now = (eq + debt - cash) if (eq is not None and debt is not None and cash is not None) else None
@@ -647,6 +663,9 @@ def history_rows(cites: Mapping[str, Any], basis: str, points: Mapping[str, Mapp
             "buybacks": _abs_or_none(v("common_stock_repurchased", y)),
             "acquisitions": _abs_or_none(v("acquisitions", y)), "roic": roic,
             "roic_missing": roic_missing,
+            # Tipo aplicado al NOPAT y su procedencia, como la traza del
+            # terminal: efectivo del ejercicio o fallback declarado.
+            "roic_tax_rate": tax, "roic_tax_source": tax_source,
             # Sin alguna pieza no hay deuda neta: N/D (no deuda − 0).
             "net_debt_to_ebitda": (net_debt / ebitda) if (net_debt is not None and ebitda
                                                        and ebitda > 0) else None,
