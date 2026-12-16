@@ -51,19 +51,23 @@ export default function WatchlistColumnsPicker() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // v3: navegar a una vista guardada con <Link> del mismo segmento cambia la
+    // v4: navegar a una vista guardada con <Link> del mismo segmento cambia la
     // URL sin remontar: los cols NO NULOS se adoptan también aquí (antes solo
     // al montar, y la vista compartida no se aplicaba). Sin cols en la URL no
     // se resucita nada: ordenar/paginar ya no llevan cols a propósito. Sin
     // bucle: apply escribe la misma URL (replaceState sincronizado por Next) y
     // la guarda de igualdad corta.
+    // El disparador es SOLO colsParam (v4): con `visible` como dependencia, la
+    // escritura local (replaceState) llega antes que el colsParam sincronizado
+    // por Next y el efecto re-adoptaba la URL vieja, deshaciendo la elección
+    // del usuario (y Restablecer revivía la URL/cookie anteriores).
     useEffect(() => {
         const fromUrl = parseWatchlistColumns(colsParam);
         if (!fromUrl) return;
         if (serializeWatchlistColumns(fromUrl) === serializeWatchlistColumns(visible)) return;
         apply(fromUrl);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [colsParam, visible]);
+    }, [colsParam]);
 
     const apply = (next: WatchlistColumn[]) => {
         setVisible(next);

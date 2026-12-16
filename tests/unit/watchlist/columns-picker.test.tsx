@@ -3,7 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // useSearchParams lee la URL real del documento: una navegación cliente del
 // mismo segmento se simula con history.replaceState + rerender.
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(window.location.search) }));
+// `override` simula el desfase de Next real: tras un replaceState local,
+// useSearchParams sigue devolviendo el colsParam anterior durante un render.
+const params = vi.hoisted(() => ({ override: null as string | null }));
+vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(params.override ?? window.location.search) }));
 
 import { LocaleProvider } from '@/lib/i18n/client';
 import WatchlistColumnsPicker from '@/components/watchlist/WatchlistColumnsPicker';
@@ -17,6 +20,7 @@ function clearCookie() {
 }
 
 beforeEach(() => {
+    params.override = null;
     window.history.replaceState(null, '', '/watchlist');
     window.localStorage.clear();
     clearCookie();
@@ -97,5 +101,79 @@ describe('IAW-14 v3: vistas guardadas en navegación del mismo segmento', () => 
         expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
         expect(window.location.search).not.toContain('cols=');
         expect(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY)).toBe('price,pe');
+    });
+});
+
+
+describe('IAW-14 v4: la escritura local no se deshace antes del sync de Next', () => {
+    // Brazos del auditor sobre Next 16.5.1 real: el desfase entre replaceState
+    // y useSearchParams se reproduce con params.override (colsParam "viejo").
+    it('cambio local A→B CON localStorage: marcar PER sobrevive al render con colsParam viejo', () => {
+        window.history.replaceState(null, '', '/watchlist?cols=price');
+        params.override = 'cols=price'; // Next sirve el colsParam actual; el lag se simula manteniéndolo
+        const view = render(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).not.toBeChecked();
+        fireEvent.click(screen.getByRole('checkbox', { name: 'PER' }));
+        // La escritura local ya llevó cols=price,pe a la URL real, pero Next
+        // sigue devolviendo el colsParam ANTERIOR (aún no sincroniza).
+        expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+        expect(window.location.search).toContain('cols=price%2Cpe');
+        expect(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY)).toBe('price,pe');
+        view.rerender(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+        expect(window.location.search).toContain('cols=price%2Cpe');
+        expect(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY)).toBe('price,pe');
+        params.override = null; // sync: el eco de la escritura local se ignora
+        view.rerender(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+        expect(window.location.search).toContain('cols=price%2Cpe');
+    });
+
+    it('cambio local A→B SIN localStorage: la cookie conserva la elección y nada se revierte', () => {
+        const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('blocked'); });
+        const getItem = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('blocked'); });
+        try {
+            window.history.replaceState(null, '', '/watchlist?cols=price');
+            params.override = 'cols=price';
+            const view = render(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+            expect(screen.getByRole('checkbox', { name: 'PER' })).not.toBeChecked();
+            fireEvent.click(screen.getByRole('checkbox', { name: 'PER' }));
+            expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+            expect(window.location.search).toContain('cols=price%2Cpe');
+            expect(readWatchlistColumnsCookie()).toEqual(['price', 'pe']);
+            view.rerender(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+            expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+            expect(window.location.search).toContain('cols=price%2Cpe');
+            params.override = null;
+            view.rerender(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+            expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+            expect(window.location.search).toContain('cols=price%2Cpe');
+        } finally {
+            setItem.mockRestore();
+            getItem.mockRestore();
+        }
+    });
+
+    it('Restablecer con colsParam viejo NO revive la URL/cookie anteriores, y la recarga queda limpia', () => {
+        window.history.replaceState(null, '', '/watchlist?cols=price');
+        params.override = 'cols=price';
+        const view = render(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).not.toBeChecked();
+        fireEvent.click(screen.getByRole('button', { name: /Restablecer|Mostrar todas/ }));
+        expect(window.location.search).not.toContain('cols=');
+        expect(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY)).toBeNull();
+        expect(readWatchlistColumnsCookie()).toBeNull();
+        // Con deps [colsParam, visible], este render con colsParam viejo
+        // re-adoptaba A y revivía URL+cookie.
+        view.rerender(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+        expect(window.location.search).not.toContain('cols=');
+        expect(readWatchlistColumnsCookie()).toBeNull();
+        // Recarga en /watchlist sin cols: todo visible, nada que adoptar.
+        params.override = null;
+        cleanup();
+        render(<LocaleProvider locale="es"><WatchlistColumnsPicker /></LocaleProvider>);
+        expect(screen.getByRole('checkbox', { name: 'PER' })).toBeChecked();
+        expect(window.location.search).not.toContain('cols=');
     });
 });
