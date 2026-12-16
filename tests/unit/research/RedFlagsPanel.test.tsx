@@ -92,4 +92,43 @@ describe('Red flags contables', () => {
     expect(screen.getByText(data.sector_model.note!)).toBeVisible();
     expect(screen.getAllByText('A / B').every((el) => el.closest('details')?.open === false)).toBe(true);
   });
+
+  it.each([
+    ['cet1_ratio', 0.1049, 0.105, '10,49 %', '10,5 %', 'alerta'],
+    ['nonperforming_loan_ratio', 0.008, 0.05, '0,8 %', '5 %', 'ok'],
+    ['nonperforming_loan_ratio', 0.050001, 0.05, '5,0001 %', '5 %', 'alerta'],
+    ['return_on_tangible_equity', -0.003, 0, '-0,3 %', '0 %', 'alerta'],
+    ['net_interest_margin', 0, 0, '0 %', '0 %', 'alerta'],
+    ['net_interest_margin', null, 0, 'N/D', '0 %', 'sin_datos'],
+    ['efficiency_ratio', 1.6, 0.65, '160 %', '65 %', 'alerta'],
+    ['efficiency_ratio', 0.6500000001, 0.65, '> 65 %', '65 %', 'alerta'],
+    ['return_on_tangible_equity', -0.0000000001, 0, '< 0 %', '0 %', 'alerta'],
+  ] as const)('expresa %s en porcentaje sin ocultar el cruce del umbral (%s)', (key, value, threshold, shown, limit, status) => {
+    const data = fixture();
+    data.flags = [{ ...flag(key, 'Banco', status), value, threshold }];
+    render(<RedFlagsPanel data={data} />);
+    expect(screen.getByText(`Valor: ${shown} · Umbral: ${limit}`)).toBeVisible();
+  });
+
+  it('localiza las tasas en inglés y conserva la escala original de cada fuente, no solo el valor calculado', () => {
+    const data = fixture();
+    data.flags = [
+      {
+        ...flag('nonperforming_loan_ratio', 'NPL', 'ok'), value: 0.008, threshold: 0.05,
+        inputs: { nonperforming_loan_ratio: { value: 0.008, source: 'SEC', fiscal_year: 2025, filed: null } },
+      },
+      {
+        ...flag('return_on_tangible_equity', 'ROE', 'ok'), value: 0.125, threshold: 0,
+        inputs: { net_income: { value: 1234, source: 'SEC', fiscal_year: 2025, filed: null } },
+      },
+      { ...flag('net_interest_margin', 'NIM', 'sin_datos'), threshold: 0 },
+    ];
+    render(<RedFlagsPanel data={data} locale="en" />);
+    expect(screen.getByText('Value: 0.8% · Threshold: 5%')).toBeVisible();
+    expect(screen.getByText('Value: 12.5% · Threshold: 0%')).toBeVisible();
+    expect(screen.getByText('Value: N/A · Threshold: 0%')).toBeVisible();
+    for (const summary of screen.getAllByText(/Formula · Sources/)) fireEvent.click(summary);
+    expect(screen.getByText(/FY2025 · 0\.008 · SEC/)).toBeVisible();
+    expect(screen.getByText(/FY2025 · 1,234 · SEC/)).toBeVisible();
+  });
 });

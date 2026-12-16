@@ -3,7 +3,7 @@ import { TriangleAlert } from 'lucide-react';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
 import { formatUserDate } from '@/lib/format';
-import { formatPlain, redFlagStatusKey, type RedFlagsResponse, type RedFlagStatus } from '@/lib/research/red-flags';
+import { formatFlagComparison, formatFlagInput, redFlagStatusKey, type RedFlagsResponse, type RedFlagStatus } from '@/lib/research/red-flags';
 import { metricLabel } from '@/lib/research/metric-labels';
 import { sourceDisplay } from '@/lib/research/source-display';
 
@@ -42,6 +42,7 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
       <ul className="mt-3 space-y-3">
         {flags.map((flag) => {
           const inputs = Object.entries(flag.inputs);
+          const { value, threshold } = formatFlagComparison(flag, locale);
           const disclosure = inputs.length
             ? `${t('research.redFlags.formula')} · ${t('research.sources')}`
             : t('research.redFlags.formula');
@@ -63,8 +64,8 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
                 </span>
               </div>
               <div className="mt-2 text-sm tabular-nums text-gray-300">
-                {t('research.redFlags.value')}: {formatPlain(flag.value, locale)}
-                {flag.threshold !== null ? ` · ${t('research.redFlags.threshold')}: ${formatPlain(flag.threshold, locale)}` : ''}
+                {t('research.redFlags.value')}: {value}
+                {threshold !== null ? ` · ${t('research.redFlags.threshold')}: ${threshold}` : ''}
               </div>
               {flag.detail ? <p className="mt-1 text-xs leading-5 text-gray-400">{flag.detail}</p> : null}
               {flag.missing_inputs.length > 0 ? (
@@ -85,7 +86,7 @@ export function RedFlagsPanel({ data, locale = DEFAULT_LOCALE }: { data: RedFlag
                         <li key={metric}>
                           {metricLabel(metric, locale)}
                           {input.fiscal_year !== null ? ` · FY${input.fiscal_year}` : ''}
-                          {input.value !== null ? ` · ${formatPlain(input.value, locale)}` : ''}
+                          {input.value !== null ? ` · ${formatFlagInput(metric, input.value, locale)}` : ''}
                           {input.source ? ` · ${sourceDisplay(input.source, t)}` : ''}
                           {input.filed ? ` · ${formatUserDate(input.filed, undefined, undefined, locale)}` : ''}
                         </li>
