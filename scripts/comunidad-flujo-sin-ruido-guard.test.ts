@@ -50,7 +50,7 @@ test('comentar y descripción con área de texto; adoptar/copia en la (i)', () =
     );
     assert.ok(research.communityTheses.manageThesis);
     assert.ok(research.communityTheses.adoptForkHelp);
-    assert.match(research.communityTheses.fileLabel, /4 MB/);
+    assert.match(research.communityTheses.fileLabel, /15 MB/);
   }
 });
 

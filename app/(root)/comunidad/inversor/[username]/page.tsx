@@ -176,6 +176,14 @@ export default async function InvestorProfilePage({
                 </li>
               ))}
             </ul>
+            {profile.portfolio.truncated ? (
+              <p className="mt-3 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
+                {t('research.investorProfile.portfolioTruncated', {
+                  shown: fmt.formatNumber(profile.portfolio.items.length),
+                  total: fmt.formatNumber(profile.portfolio.items_total ?? profile.portfolio.items.length),
+                })}
+              </p>
+            ) : null}
           </>
         )}
       </section>

@@ -12,7 +12,11 @@ import { looksLikeTicker } from './ticker-shape';
  * reventaba sin decir qué cambiar.
  */
 
-export const MAX_THESIS_FILE_BYTES = 4 * 1024 * 1024;
+// Alineado con el backend (MAX_DOCUMENT_BYTES = 15 MB en
+// document_ingestion_service.py): la UI cortaba en 4 MB tesis que el
+// motor acepta. El body de la server action admite 16 MB (next.config.ts)
+// para que el multipart de un archivo de 15 MB no muera antes de llegar.
+export const MAX_THESIS_FILE_BYTES = 15 * 1024 * 1024;
 export const MAX_THESIS_PRICE_CENTS = 100_000;
 export const THESIS_FILE_EXTENSIONS = [
   '.pdf', '.docx', '.epub', '.txt', '.md', '.markdown', '.html', '.htm',

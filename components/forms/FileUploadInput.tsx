@@ -5,11 +5,13 @@ import { lazyToast as toast } from '@/lib/lazy-toast';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { cn } from '@/lib/utils';
 
-// Límite real de subida: next.config.ts → experimental.serverActions.bodySizeLimit = 4mb.
-// Vercel Hobby corta el body de las server actions en ~4.5 MB, así que un archivo
-// mayor falla siempre: se avisa al elegirlo y se bloquea el envío del formulario
-// (botones de submit deshabilitados + submit interceptado + validación nativa).
-export const MAX_UPLOAD_MB = 4;
+// Límite real de subida: el backend acepta documentos de hasta 15 MB
+// (MAX_DOCUMENT_BYTES) y next.config.ts admite bodies de server action de
+// 16 MB para el multipart. Antes la UI cortaba en 4 MB lo que el motor
+// acepta. Si el archivo supera el límite se avisa al elegirlo y se bloquea
+// el envío del formulario (botones de submit deshabilitados + submit
+// interceptado + validación nativa).
+export const MAX_UPLOAD_MB = 15;
 
 type FileUploadInputProps = Omit<ComponentPropsWithoutRef<'input'>, 'type' | 'onChange'> & {
   maxMB?: number;

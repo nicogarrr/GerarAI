@@ -318,8 +318,12 @@ def get_profile(db: Session, username: str) -> dict:
     portfolio = None
     if row.portfolio_public:
         try:
+            items, items_total = shared_lists._model_items_with_total(
+                db, row.tenant_id, raise_on_empty=False)
             portfolio = {
-                "items": shared_lists._model_items(db, row.tenant_id, raise_on_empty=False),
+                "items": items,
+                "items_total": items_total,
+                "truncated": items_total > len(items),
                 "note": "Pesos en vivo sobre la exposición bruta en posiciones "
                         "(largos en positivo, cortos en negativo; el efectivo y "
                         "la deuda de margen quedan fuera). Solo símbolos y "
@@ -327,7 +331,8 @@ def get_profile(db: Session, username: str) -> dict:
             }
         except shared_lists.MixedValuationBases as exc:
             portfolio = {
-                "items": [], "note": str(exc),
+                "items": [], "items_total": 0, "truncated": False,
+                "note": str(exc),
                 "weights_unavailable_reason": "mixed_valuation_bases",
             }
     return {
@@ -527,7 +532,8 @@ def copy_portfolio(db: Session, username: str) -> dict:
     row = _public_profile(db, username)
     if not row.portfolio_public:
         raise CommentError(404, "Ese inversor no comparte su cartera.")
-    items = shared_lists._model_items(db, row.tenant_id, raise_on_empty=False)
+    items, items_total = shared_lists._model_items_with_total(
+        db, row.tenant_id, raise_on_empty=False)
     if not items:
         raise CommentError(
             422, "Esa cartera pública no tiene posiciones con valor ahora.")
@@ -553,5 +559,11 @@ def copy_portfolio(db: Session, username: str) -> dict:
         "already": len(items) - added,
         "author": row.username,
         "items": items,
+        # Truncado declarado: con >100 posiciones se copian las 100 de
+        # mayor peso y se dice cuántas quedaron fuera, sin fingir la
+        # cartera completa.
+        "items_total": items_total,
+        "truncated": items_total > len(items),
+        "omitted": items_total - len(items),
         "orders_placed": False,
     }
