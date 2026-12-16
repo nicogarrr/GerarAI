@@ -170,6 +170,7 @@
     "sourcesLabel": "Sources: "
   },
   "tabs": {
+    "moreTools": "More tools",
     "loadingChart": "Loading chart",
     "loadingSection": "Loading the section",
     "partialNotice": "Portfolio partially available: {message}. Try again in a few seconds.",
@@ -532,6 +533,9 @@
     "noDataShort": "No cost basis recorded",
     "costReviewShort": "Cost under review (IBKR statement)",
     "reviewInSettings": "Review in Settings →",
+    "totalValueMixedDates": "Net worth from different dates",
+    "totalValueUnverifiedDate": "Net worth without a verified shared date",
+    "cashLagShort": "Cash data is {days} days older than position data.",
     "cashPositionsAsOf": "Oldest date of each snapshot: cash {cash} · positions {positions} — the total mixes both",
     "asOfSingle": "Oldest cash and positions date: {date}",
     "cashUndatedPositions": "Cash undated · positions (oldest date) {positions}: the total mixes undated cash",

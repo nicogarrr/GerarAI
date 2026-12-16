@@ -143,6 +143,17 @@ export function portfolioAsOfWithQuality(
     });
 }
 
+/** Desfase entre los cortes de caja y posiciones que realmente se muestran. */
+export function portfolioSnapshotLag(cash: string, positions: string): number | null {
+    const day = (value: string) => {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
+        const timestamp = Date.parse(value);
+        return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value ? timestamp : NaN;
+    };
+    const lag = (day(positions) - day(cash)) / 86_400_000;
+    return Number.isFinite(lag) ? lag : null;
+}
+
 export type UnverifiedCostBasis = 'trades_ledger' | 'stored_snapshot';
 
 /**
