@@ -28,11 +28,11 @@
     "metaDescription": "GerarAI, en gerarai.es, convierte el research de una empresa en tesis trazables y versionadas, con comunidad de tesis, API pública y demo sin cuenta.",
     "ogTitle": "GerarAI: research de empresas con fuentes trazables y tesis versionadas",
     "ogDescription": "Cada afirmación conserva su fuente, cada tesis tiene versión y cada resultado contrasta tu previsión. Metodología pública.",
-    "kicker": "Inversión con evidencia, sea cual sea tu plazo",
-    "titlePre": "Tesis ",
-    "titleHighlight": "trazables",
-    "titlePost": " que se revisan contra la realidad",
-    "subtitle": "Cada afirmación conserva su documento y su fecha, y cada tesis tiene versión. Comunidad de tesis, API pública y demo sin cuenta, en gerarai.es.",
+    "kicker": "Entiende una empresa antes de invertir en ella",
+    "titlePre": "Invierte solo en empresas que ",
+    "titleHighlight": "entiendes",
+    "titlePost": "",
+    "subtitle": "GerarAI reúne las cuentas oficiales de cada empresa y te ayuda a escribir tu tesis: tu idea de por qué una empresa puede ir bien o mal, con la fuente y la fecha de cada cifra. Puedes empezar sin cuenta, con un ejemplo guiado.",
     "ctaStart": "Crear mi cuenta",
     "ctaAccess": "Pedir acceso",
     "ctaMethodology": "Ver la metodología",
@@ -47,7 +47,22 @@
     "deviceTablet": "Ver en tablet",
     "deviceMobile": "Ver en móvil",
     "notBroker": "No es un bróker ni asesoramiento financiero: no ejecuta órdenes ni promete rentabilidad; organiza y contrasta tus decisiones con fuentes.",
-    "accessNote": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta."
+    "accessNote": "El alta se aprueba manualmente, por tandas y sin plazo garantizado: te avisamos por email cuando tu cuenta esté lista. Sin tarjeta.",
+    "paths": {
+      "beginner": {
+        "title": "Nunca he invertido",
+        "body": "Empieza con un ejemplo guiado y sin cuenta: qué mirar en una empresa y qué significa cada cifra, paso a paso.",
+        "cta": "Ver el ejemplo guiado"
+      },
+      "investor": {
+        "title": "Ya invierto",
+        "body": "Crea tu cuenta y sigue tus empresas y tu cartera con la fuente de cada dato, a tu nivel de detalle."
+      }
+    },
+    "prefs": {
+      "title": "Lee a tu manera, sin cuenta",
+      "body": "Elige cuánto detalle quieres ver y el tamaño de la letra. Se guarda en este navegador y, si creas una cuenta, tu cuenta lo hereda."
+    }
   },
   "product": {
     "kicker": "Todo el ciclo de inversión",
@@ -64,7 +79,7 @@
       },
       "plan": {
         "title": "Plan de aportación mensual",
-        "body": "Cuánto aportar cada mes (eso es el DCA), en qué repartirlo y cuánto te desvías de tu objetivo. Sin compras automáticas."
+        "body": "Aportar la misma cantidad cada mes (eso es el DCA): cuánto aportar, en qué repartirlo y cuánto te desvías de tu objetivo. Sin compras automáticas."
       },
       "alerts": {
         "title": "Alertas que entiendes",
@@ -113,7 +128,7 @@
       },
       "levels": {
         "title": "A tu nivel y con tu letra",
-        "body": "Elige Simple, Intermedio o Experto en tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta y queda guardado."
+        "body": "Elige Simple, Intermedio o Experto en la portada, sin cuenta, o en tu perfil: los mismos datos con distinta densidad. El tamaño de letra también se ajusta ahí y queda guardado."
       },
       "brain": {
         "title": "Cerebro con fuentes",
@@ -711,7 +726,7 @@
       },
       "thesis": {
         "title": "Tesis de inversión",
-        "body": "Esta muestra no incluye una tesis de inversión."
+        "body": "Una tesis es tu idea escrita de por qué una empresa puede ir bien o mal, con sus fuentes. Esta muestra no incluye ninguna."
       }
     },
     "sourcesTitle": "Fuentes",
