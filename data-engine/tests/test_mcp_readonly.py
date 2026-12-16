@@ -4,7 +4,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.api.routes import mcp_readonly as routes
@@ -385,7 +385,9 @@ def test_clave_por_x_api_key_y_errores_claros(db, monkeypatch):
         headers={"X-API-Key": "clave-mala"},
     )
     assert mal.status_code == 401
-    assert "X-API-Key" in mal.json()["detail"]
+    assert "X-API-Key" in mal.json()["error"]["message"]
+    assert mal.json()["error"]["code"] == -32001
+    assert mal.headers["www-authenticate"] == "Bearer"
     desconocida = tool(c, "consultar_empresa", {"ticker": "ZZZZ"}).json()
     assert "no encontrada" in desconocida["error"]["message"]
     assert "consultar_empresas" in desconocida["error"]["message"]
@@ -453,9 +455,10 @@ def test_limite_separa_por_ip_real_tras_proxy_de_confianza(db, monkeypatch):
     second = asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.10")))
     assert second.status_code == 200
     # La primera IP ya gastó su cubo de 1 petición por minuto.
-    with pytest.raises(HTTPException) as blocked:
-        asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.9")))
-    assert blocked.value.status_code == 429
+    blocked = asyncio.run(routes.mcp_endpoint(_raw_request("172.18.0.2", "203.0.113.9")))
+    assert blocked.status_code == 429
+    import json as _json
+    assert _json.loads(blocked.body)["error"]["code"] == -32029
 
 
 def test_limite_ignora_xff_falsificada_de_peer_fuera_de_allowlist(db, monkeypatch):
@@ -467,9 +470,8 @@ def test_limite_ignora_xff_falsificada_de_peer_fuera_de_allowlist(db, monkeypatc
     first = asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.9")))
     assert first.status_code == 200
     # Misma IP de peer, XFF distinta: NO abre un cubo nuevo.
-    with pytest.raises(HTTPException) as blocked:
-        asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.77")))
-    assert blocked.value.status_code == 429
+    blocked = asyncio.run(routes.mcp_endpoint(_raw_request("10.0.0.9", "203.0.113.77")))
+    assert blocked.status_code == 429
 
 
 def test_rate_limit_rejects_new_key_when_all_slots_are_live(monkeypatch):
@@ -478,7 +480,7 @@ def test_rate_limit_rejects_new_key_when_all_slots_are_live(monkeypatch):
     hits = {f"bucket-{i}": deque([now]) for i in range(capacity)}
     monkeypatch.setattr(routes, "_rate_hits", hits)
     monkeypatch.setattr(routes.time, "monotonic", lambda: now)
-    with pytest.raises(HTTPException) as rejected:
+    with pytest.raises(routes.McpTransportError) as rejected:
         routes._enforce_rate_limit("new-key", 3)
     assert rejected.value.status_code == 429
     assert rejected.value.headers == {"Retry-After": "60"}
@@ -513,3 +515,25 @@ def test_oversized_presented_key_is_401(db, monkeypatch):  # noqa: F811
     c = client(db, monkeypatch)
     response = call(c, "ping", token="k" * (routes._MAX_TOKEN_LENGTH + 1))
     assert response.status_code == 401
+
+
+def test_errores_de_transporte_son_jsonrpc_no_detail(db, monkeypatch):
+    """401/403/404/413 del transporte: mismo {jsonrpc,error} que el despacho."""
+    c = client(db, monkeypatch)
+    sin_clave = c.post("/api/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
+    assert sin_clave.status_code == 401
+    body = sin_clave.json()
+    assert body["jsonrpc"] == "2.0" and "detail" not in body
+    assert body["error"]["code"] == -32001
+    origen = call(c, "ping", headers={"Origin": "https://evil.example"})
+    assert origen.status_code == 403
+    assert origen.json()["error"]["code"] == -32003
+    grande = c.post(
+        "/api/mcp", content=b"x" * (routes.MAX_BODY_BYTES + 1),
+        headers={"Authorization": f"Bearer {TOKEN}",
+                 "Content-Type": "application/json"})
+    assert grande.status_code == 413
+    assert grande.json()["error"]["code"] == -32600
+    apagado = call(client(db, monkeypatch, mcp_solo_lectura_enabled=False), "ping")
+    assert apagado.status_code == 404
+    assert apagado.json()["error"]["code"] == -32004
