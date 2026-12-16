@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { readingSections } from '@/lib/research/thesis-reading-sections';
+import { demoteEvidenceGaps, isEvidenceGapParagraph, readingSections } from '@/lib/research/thesis-reading-sections';
 
 const OLD_MEMO = `# Tesis ACME
 
@@ -54,4 +54,24 @@ describe('readingSections (A10: tesis antigua solo con markdown)', () => {
         ]);
     });
 
+});
+
+describe('demoteEvidenceGaps (huecos «sin evidencia» en el núcleo)', () => {
+    it('degrada el párrafo-hueco y la sección que queda vacía, contando el hueco', () => {
+        const { sections, gapCount } = demoteEvidenceGaps([
+            { titulo: 'Negocio', parrafos: ['Vende suscripciones a hospitales.', 'Sin evidencia de contratos plurianuales.'] },
+            { titulo: 'Foso', parrafos: ['No hay evidencia disponible sobre costes de cambio.'] },
+        ]);
+        expect(gapCount).toBe(2);
+        expect(sections).toEqual([{ titulo: 'Negocio', parrafos: ['Vende suscripciones a hospitales.'] }]);
+    });
+
+    it('conserva el análisis sustantivo largo que menciona un límite y el que cita fuente', () => {
+        const largo = 'La compañía retiene al 94 % de sus clientes y sube precios cada año sin perder volumen, '
+            + 'aunque sin evidencia de que pueda repetirlo en el segmento nuevo, donde dos rivales ya '
+            + 'descuentan un 20 % y el coste de captación se ha duplicado en tres trimestres seguidos.';
+        expect(isEvidenceGapParagraph(largo)).toBe(false);
+        expect(isEvidenceGapParagraph('Sin evidencia en el 10-K. Fuente: https://www.sec.gov/Archives/x.htm')).toBe(false);
+        expect(isEvidenceGapParagraph('Insufficient evidence on churn.')).toBe(true);
+    });
 });
