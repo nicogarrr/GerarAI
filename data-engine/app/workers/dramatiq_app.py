@@ -2308,7 +2308,11 @@ def refresh_market_pipeline(
     user_id: str | None = None,
     scope: str = "tracked",
 ) -> dict[str, Any]:
-    from app.services.market_refresh_service import MarketRefreshService
+    from app.services.market_refresh_service import (
+        MarketRefreshService,
+        PublicPriceProvider,
+        YahooIntradayPriceProvider,
+    )
 
     if scope not in ("tracked", "universe"):
         raise ValueError(f"scope de refresh_market_pipeline desconocido: {scope!r}")
@@ -2342,7 +2346,19 @@ def refresh_market_pipeline(
         # por su propia via de vendors, asi que su frescura no depende del
         # barrido de universo.
         companies = None if scope == "universe" else _price_tracked_companies(db)
-        result = _run(MarketRefreshService().refresh(db, companies=companies))
+        # Sin claves FMP/Finnhub en el worker, PublicPriceProvider no
+        # escribe nada y el carril horario era un no-op silencioso: todo
+        # quedaba al cierre oficial de la sesion anterior. Yahoo intradia
+        # (sin clave, por lotes) es el respaldo real en ese caso.
+        public = PublicPriceProvider()
+        provider = (
+            public
+            if public.fmp.configured() or public.finnhub.configured()
+            else YahooIntradayPriceProvider()
+        )
+        result = _run(
+            MarketRefreshService(price_provider=provider).refresh(db, companies=companies)
+        )
         return {"actor": "refresh_market_pipeline", "scope": scope, **result}
     except Exception as exc:
         _rollback(db)
@@ -2943,16 +2959,13 @@ def refresh_portfolio_prices_intraday(
     tenant_id: int | None = None,
     user_id: str | None = None,
 ) -> dict[str, Any]:
-    """F17: refresco intradia (15 min, Yahoo) solo de tickers con posiciones.
+    """Refresco intradia (15 min, Yahoo): cartera + watchlist del tenant.
 
-    A diferencia del refresh horario (universo completo del tenant), aqui
-    solo se piden precios de las empresas con posiciones abiertas: el coste
-    por ciclo es minimo y aguanta la cadencia de 15 minutos.
+    Antes solo posiciones: la watchlist de Inicio quedaba al cierre
+    oficial de la sesion anterior (datos del dia anterior en sesion).
+    Una sola descarga por lote; las reglas de alerta (cientos) siguen
+    en el carril horario tracked, no en este de 15 minutos.
     """
-    from sqlalchemy import select as _select
-
-    from app.core.tenancy import tenant_filters
-    from app.models import Company, Position
     from app.services.market_refresh_service import (
         MarketRefreshService,
         YahooIntradayPriceProvider,
@@ -2982,26 +2995,12 @@ def refresh_portfolio_prices_intraday(
             "reason": "lease_held",
         }
     try:
-        # DISTINCT sobre la entidad completa rompe en Postgres: las columnas
-        # json (special_sources, special_risks, factor_tags) no tienen
-        # operador de igualdad. Dedup por id en subconsulta escalar.
-        company_ids = (
-            _select(Position.company_id)
-            .where(
-                Position.company_id.is_not(None),
-                *tenant_filters(db, Position),
-            )
-            .distinct()
-            .scalar_subquery()
-        )
-        companies = list(
-            db.scalars(_select(Company).where(Company.id.in_(company_ids)).order_by(Company.ticker)).all()
-        )
+        companies = _tracked_companies(db)
         if not companies:
             return {
                 "actor": "refresh_portfolio_prices_intraday",
                 "status": "skipped",
-                "reason": "no_positions",
+                "reason": "no_tracked_companies",
             }
         result = _run(
             MarketRefreshService(price_provider=YahooIntradayPriceProvider()).refresh(db, companies=companies)
