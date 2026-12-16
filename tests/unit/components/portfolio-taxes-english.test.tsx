@@ -26,7 +26,7 @@ vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: () => nu
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioHoldings', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => null }));
-vi.mock('@/components/portfolio/PortfolioTransactions', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/PortfolioHistory', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioScores', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => null }));
@@ -61,7 +61,7 @@ describe('cartera en inglés', () => {
     it.each([['dividendos', 'dividends'], ['prevision', 'forecast']])('?tab=%s recibe el idioma activo', async (tab, label) => {
         nav.params = new URLSearchParams({ tab });
         await act(async () => {
-            render(<LocaleProvider locale="en"><PortfolioTabs summary={summary} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as never)}
+            render(<LocaleProvider locale="en"><PortfolioTabs summary={summary} history={stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as never)} scores={stream({} as never)}
                 tearsheet={stream(null)} forecast={stream({} as never)} moves={stream(null)} dividends={stream({} as never)} userId="u" /></LocaleProvider>);
         });
         await act(async () => {});
