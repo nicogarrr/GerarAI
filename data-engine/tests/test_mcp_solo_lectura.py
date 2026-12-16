@@ -30,8 +30,12 @@ def test_registro_rechaza_escritura():
         registro.registrar(Herramienta("consultar_precio", "x", lambda a: 2))
 
 
-def test_flag_apagado_solo_ping(monkeypatch):
+def test_flag_encendido_por_defecto_y_apagable(monkeypatch):
+    # Sin variable nace encendido (la ruta exige clave API + scopes);
+    # apagarlo a mano deja solo ping.
     monkeypatch.delenv("MCP_SOLO_LECTURA_ENABLED", raising=False)
+    assert "tools" in despachar(_registro(), _mensaje("tools/list"))["result"]
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "false")
     assert despachar(_registro(), _mensaje("ping"))["result"] == {}
     respuesta = despachar(_registro(), _mensaje("tools/list"))
     assert respuesta["error"]["code"] == -32000
