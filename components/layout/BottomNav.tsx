@@ -62,7 +62,7 @@ export default function BottomNav() {
                                 {/* Sin recorte: la etiqueta corta («Investigar»,
                                     shortLabelKey) cabe entera en la celda; el
                                     nombre completo va en el aria-label. */}
-                                <span className={`max-w-full whitespace-nowrap text-xs ${simple ? 'font-semibold' : 'font-medium'}`}>{t(item.shortLabelKey ?? (simple && item.href === '/watchlist' ? 'nav.itemsPlain.watchlistShort' : plainLabelKey(item.labelKey, mode)))}</span>
+                                <span className={`max-w-full whitespace-nowrap text-[0.8125rem] leading-tight ${simple ? 'font-semibold' : 'font-medium'}`}>{t(item.shortLabelKey ?? (simple && item.href === '/watchlist' ? 'nav.itemsPlain.watchlistShort' : plainLabelKey(item.labelKey, mode)))}</span>
                             </IntentLink>
                         </li>
                     );

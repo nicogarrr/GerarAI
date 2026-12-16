@@ -132,7 +132,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                 <React.Suspense fallback={<aside aria-hidden="true" className="sticky top-[var(--shell-top)] hidden h-[calc(100dvh-var(--shell-top))] w-[var(--sidebar-w)] shrink-0 border-r border-gray-700/50 md:block" />}>
                     <Sidebar collapsed={collapsed} />
                 </React.Suspense>
-                <div className="app-content min-w-0 flex-1 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] pb-[var(--bottom-nav-clearance)] pt-5 md:pl-[calc(1.5rem+env(safe-area-inset-left))] md:pr-[calc(1.5rem+env(safe-area-inset-right))] md:pb-24 md:py-6 lg:pl-[calc(2rem+env(safe-area-inset-left))] lg:pr-[calc(2rem+env(safe-area-inset-right))]">
+                <div className="app-content min-w-0 flex-1 pl-[calc(var(--shell-gutter)+env(safe-area-inset-left))] pr-[calc(var(--shell-gutter)+env(safe-area-inset-right))] pb-[var(--bottom-nav-clearance)] pt-3 md:pb-24 md:py-6">
                     {/* Pestañas de acciones abiertas y listas con nombre:
                         solo con NEXT_PUBLIC_PESTANAS_ACCIONES_LISTAS=1
                         (apagado por defecto, sin barra). */}

@@ -114,6 +114,11 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * el final de la página y el control enfocado.
      */
     --bottom-nav-h: 3.5rem;
+    /* Margen lateral del shell: UNA escala para contenedor, cabecera,
+       contenido autenticado y banner PWA. En movil baja a 0.75rem (bloque
+       final): a 360 px, 1rem por lado dejaba 328 px utiles y cada tarjeta
+       sumaba su propio padding encima. */
+    --shell-gutter: 1rem;
     --bottom-nav-clearance: calc(var(--bottom-nav-h) + 1rem + env(safe-area-inset-bottom, 0px) + var(--compare-tray-clearance, 0px));
 }
 
@@ -525,7 +530,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * queda para el shell publico/header, que si lleva su propio px-*.
      */
     .container {
-        @apply mx-auto w-full max-w-[1600px] px-4 md:px-6 lg:px-8;
+        @apply mx-auto w-full max-w-[1600px];
+        padding-inline: var(--shell-gutter);
     }
 
     .surface-card {
@@ -565,25 +571,16 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
      * veces (.container px-4/6/8 + .header-wrapper px-6 + px-4 sm:px-6 inline)
      * y ganaba la cascada de forma impredecible. */
     .header-wrapper {
-        @apply flex w-full items-center gap-3 text-gray-400;
+        /* gap-2 y no gap-3: en movil la fila lleva hamburguesa, logo y
+           cuatro accesos tactiles de 48 px; el hueco extra empujaba la
+           cuenta fuera a 360 px. */
+        @apply flex w-full items-center gap-2 text-gray-400;
         /* viewport-fit=cover: en horizontal el notch/isla tapa el lateral;
-           el padding de .container (1rem) no basta. Misma escala que
-           .container (1/1,5/2rem) sumando el inset de cada lado. Va después
-           de .container en la misma capa: gana a su px-*. */
-        padding-left: calc(1rem + env(safe-area-inset-left, 0px));
-        padding-right: calc(1rem + env(safe-area-inset-right, 0px));
-    }
-    @media (min-width: 768px) {
-        .header-wrapper {
-            padding-left: calc(1.5rem + env(safe-area-inset-left, 0px));
-            padding-right: calc(1.5rem + env(safe-area-inset-right, 0px));
-        }
-    }
-    @media (min-width: 1024px) {
-        .header-wrapper {
-            padding-left: calc(2rem + env(safe-area-inset-left, 0px));
-            padding-right: calc(2rem + env(safe-area-inset-right, 0px));
-        }
+           el padding de .container no basta. Misma escala --shell-gutter
+           sumando el inset de cada lado. Va despues de .container en la
+           misma capa: gana a su padding-inline. */
+        padding-left: calc(var(--shell-gutter) + env(safe-area-inset-left, 0px));
+        padding-right: calc(var(--shell-gutter) + env(safe-area-inset-right, 0px));
     }
 
     .skip-link {
@@ -812,6 +809,8 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
     [role="checkbox"],
     [role="switch"],
     [role="slider"],
+    [role="link"],
+    [role="treeitem"],
     summary {
         min-height: 48px;
         /* Solo el alto no basta: un boton de icono de 36x44 sigue siendo
@@ -1288,5 +1287,82 @@ html[data-touch="comfortable"] [data-slot="tabs-list"] {
 @media (min-width: 48rem) and (max-height: 34rem) {
     [data-pwa-install-banner] {
         display: none;
+    }
+}
+
+/*
+ * Shell movil 360-390 px (frente A, 2026-12-16): densidad y lectura.
+ *
+ * La escala de escritorio se aplicaba tal cual al telefono: margen de
+ * 16 px por lado + tarjetas con p-5 + texto de lectura a 14 px
+ * (text-sm) y secundario a 13 px (text-xs). Resultado: poco ancho util,
+ * mucho scroll y letra pequena para leer de verdad.
+ *
+ * Aqui, solo por debajo de 640 px:
+ * - Lectura a 16 px: text-sm (el cuerpo de casi toda la app) sube a
+ *   1rem/1.5 y text-xs (secundario) a 0.875rem/1.25. Son variables de
+ *   @theme: la utilidad text-sm lee var(--text-sm), asi que redefinir
+ *   la variable reescala sin tocar cientos de componentes. Las tablas
+ *   de datos quedan a 14 px: son escaneo de cifras en columnas, no
+ *   prosa, y a 16 px cada columna empuja la siguiente fuera de
+ *   pantalla (scroll horizontal). La etiqueta de la barra inferior
+ *   fija su propio 13 px en BottomNav: cinco destinos en 360 px no
+ *   admiten mas sin recortar «Investigar».
+ * - Densidad: --shell-gutter 0.75rem y tokens de tarjeta/panel/seccion
+ *   un paso abajo; Card/Panel/Dialog bajan su padding movil en su
+ *   propio modulo. Se gana ancho util y se acorta el scroll sin tocar
+ *   objetivos tactiles (48 px con puntero grueso, bloque anterior).
+ * - Sin scroll horizontal de pagina: medios y <pre> acotados al ancho
+ *   disponible y palabras largas (URLs, tickers con sufijo) parten
+ *   antes que empujar el shell. Las tablas anchas siguen con su region
+ *   de scroll controlado (components/ui/table + scroll-affordance-x).
+ */
+@media screen and (max-width: 39.99rem) {
+    :root {
+        --shell-gutter: 0.75rem;
+        --spacing-card: 0.875rem;
+        --spacing-panel: 1rem;
+        --spacing-section: 1.5rem;
+        --text-xs: 0.875rem;
+        --text-xs--line-height: 1.25rem;
+        --text-sm: 1rem;
+        --text-sm--line-height: 1.5rem;
+    }
+    body {
+        font-size: 1rem;
+        line-height: 1.5;
+    }
+    table {
+        font-size: 0.875rem;
+        line-height: 1.45;
+    }
+    pre {
+        max-width: 100%;
+        overflow-x: auto;
+    }
+    img,
+    video,
+    canvas {
+        max-width: 100%;
+    }
+    :where(p, li, dd, dt, figcaption, blockquote) {
+        overflow-wrap: break-word;
+    }
+    /* Un boton con etiqueta larga envuelve dentro de su hueco en vez de
+       ensanchar la fila y sacar la accion principal de pantalla. */
+    [data-slot="button"] {
+        max-width: 100%;
+    }
+}
+
+/* Escala del margen del shell por encima del movil (ver --shell-gutter). */
+@media (min-width: 48rem) {
+    :root {
+        --shell-gutter: 1.5rem;
+    }
+}
+@media (min-width: 64rem) {
+    :root {
+        --shell-gutter: 2rem;
     }
 }

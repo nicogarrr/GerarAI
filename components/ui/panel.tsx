@@ -14,8 +14,8 @@ const subscribeHydration = () => () => undefined;
 export type PanelDensity = 'default' | 'compact';
 
 const DENSITY_CLASSES: Record<PanelDensity, { container: string; body: string }> = {
-    default: { container: 'p-5 sm:p-6', body: 'mt-4' },
-    compact: { container: 'p-4', body: 'mt-3' },
+    default: { container: 'p-4 sm:p-5 lg:p-6', body: 'mt-3 sm:mt-4' },
+    compact: { container: 'p-3.5 sm:p-4', body: 'mt-2.5 sm:mt-3' },
 };
 
 export interface PanelProps extends Omit<React.HTMLAttributes<HTMLElement>, 'title'> {

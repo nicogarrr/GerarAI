@@ -110,8 +110,10 @@ describe('contenedor de pagina consistente', () => {
 
     it('el layout pone el margen y alinea migas/subnav con el contenedor', () => {
         const layout = readFileSync(join(ROOT, 'app/(root)/layout.tsx'), 'utf8');
-        expect(layout).toContain('pl-[calc(1rem+env(safe-area-inset-left))]');
-        expect(layout).toContain('lg:pl-[calc(2rem+env(safe-area-inset-left))]');
-        expect(layout).toContain('<div className="mx-auto w-full max-w-[1600px]">');
+        expect(layout).toContain('pl-[calc(var(--shell-gutter)+env(safe-area-inset-left))]');
+        expect(layout).not.toContain('lg:pl-[');
+        // Sin envoltorio mx-auto en el layout: cada <main> declara su ancho
+        // (regla de arriba) y el layout solo pone margen y hueco inferior.
+        expect(layout).toContain('pb-[var(--bottom-nav-clearance)]');
     });
 });
