@@ -30,7 +30,7 @@ vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: () => nu
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => <div>summary</div> }));
 vi.mock('@/components/portfolio/PortfolioHoldings', () => ({ default: () => <div>holdings-tab</div> }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <button>add-tx</button> }));
-vi.mock('@/components/portfolio/PortfolioTransactions', () => ({ default: () => <div>transactions-tab</div> }));
+vi.mock('@/components/portfolio/PortfolioHistory', () => ({ default: () => <div>transactions-tab</div> }));
 vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioScores', () => ({ default: ({ loadError }: { loadError?: string | null }) => <div>{loadError ?? 'scores-tab'}</div> }));
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => null }));
@@ -56,7 +56,7 @@ function summary(over: Record<string, unknown> = {}): TabsProps['summary'] {
 // microtareas tras el render para asertar los paneles ya desenvueltos.
 const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ value, error });
 type ScoresValue = Awaited<TabsProps['scores']>['value'];
-const STREAM_KEYS = ['transactions', 'scores', 'tearsheet', 'forecast', 'dividends', 'partialMessage'];
+const STREAM_KEYS = ['history', 'scores', 'tearsheet', 'forecast', 'dividends', 'partialMessage'];
 async function renderTabs(over: Record<string, unknown> = {}) {
     const wrapped = Object.fromEntries(Object.entries(over).map(([key, value]) => [
         key,
@@ -67,7 +67,7 @@ async function renderTabs(over: Record<string, unknown> = {}) {
     // queda con el fallback).
     let utils!: RenderResult;
     await act(async () => {
-        utils = render(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)}
+        utils = render(<PortfolioTabs summary={summary()} history={stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as never)} scores={stream({} as ScoresValue)}
             tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" {...(wrapped as Partial<TabsProps>)} />);
     });
     await act(async () => {});
@@ -137,7 +137,7 @@ describe('PortfolioTabs pestana desde la URL', () => {
         const { rerender } = await renderTabs();
         expect(selected()).toBe('Resumen');
         nav.params = new URLSearchParams({ tab: 'posiciones' });
-        rerender(<PortfolioTabs summary={summary()} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as ScoresValue)} tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" />);
+        rerender(<PortfolioTabs summary={summary()} history={stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as never)} scores={stream({} as ScoresValue)} tearsheet={stream(null)} forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" />);
         await flushDynamic();
         expect(selected()).toBe('Posiciones');
     });

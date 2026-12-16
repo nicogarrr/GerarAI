@@ -19,7 +19,7 @@ describe('portfolio: pestañas secundarias diferidas', () => {
     const tabs = source('components/portfolio/PortfolioTabs.tsx');
 
     it('las vistas no iniciales se importan con next/dynamic, no estático', () => {
-        for (const view of ['PortfolioHoldings', 'PortfolioTransactions', 'PortfolioScores', 'SavingsProjection', 'PortfolioForecast', 'PortfolioDividends']) {
+        for (const view of ['PortfolioHoldings', 'PortfolioHistory', 'PortfolioScores', 'SavingsProjection', 'PortfolioForecast', 'PortfolioDividends']) {
             assert.ok(
                 tabs.includes(`dynamic(() => import('@/components/portfolio/${view}')`),
                 `${view} debe cargar con dynamic()`,

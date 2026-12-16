@@ -217,7 +217,6 @@
   "portfolio": {
     "title": "Your portfolio today",
     "details": "View details",
-    "gainLoss": "Gain/Loss since purchase",
     "empty": "You have no positions yet. Add your first investment to see here what changed since the purchase.",
     "noCostBasis": "We don't have the cost basis of your positions yet. Once it's loaded, you'll see here how your portfolio is doing since the purchase.",
     "noCostBasisAction": "Add the cost basis in your portfolio",

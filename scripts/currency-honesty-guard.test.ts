@@ -254,28 +254,22 @@ describe('ThesisMemo: los importes de la tesis usan la divisa del listado', () =
     });
 });
 
-describe('PortfolioTransactions: la divisa la manda el ledger y el importe se declara', () => {
-    const src = readFileSync(join(root, 'components/portfolio/PortfolioTransactions.tsx'), 'utf8');
+describe('PortfolioHistory: la divisa la manda el servidor y el importe se declara', () => {
+    const src = readFileSync(join(root, 'components/portfolio/PortfolioHistory.tsx'), 'utf8');
 
     it('valida la divisa del movimiento en vez de coalescerla a USD', () => {
         assert.ok(!/(\?\?|\|\|)\s*'USD'/.test(src), 'sin divisa coalescida a USD');
         assert.match(src, /isValidCurrencyCode\(currency\)/, 'la divisa se valida con el helper de lib/format');
     });
 
-    it('el backend no manda importe: el nocional va rotulado como bruto', () => {
-        // /api/portfolio/transactions no expone total: el único número
-        // derivable es cantidad x precio, que NO descuenta comisiones.
-        const route = readFileSync(join(root, 'data-engine/app/api/routes/portfolio.py'), 'utf8');
-        const payload = route.slice(route.indexOf('def _transaction_payload'), route.indexOf('@router.get("/summary"'));
-        assert.ok(!/"(total|amount|notional)"/.test(payload), 'el backend sigue sin mandar importe por movimiento');
-        assert.ok(/fees/.test(payload), 'las comisiones sí están en el ledger: por eso el importe va como «bruto»');
-        assert.match(src, /const gross = tx\.quantity \* tx\.price;/, 'el nocional se deriva en un punto con nombre');
-        // i18n: la etiqueta y la leyenda viven en messages/<locale>/portfolio.json.
-        assert.match(src, /portfolio\.transactions\.grossTag/, 'el importe referencia la etiqueta «bruto» vía i18n');
-        assert.match(src, /portfolio\.transactions\.grossNote/, 'la tarjeta referencia la leyenda vía i18n');
+    it('bruto y neto son cifras del servidor rotuladas, nunca cantidad × precio en el cliente', () => {
+        assert.doesNotMatch(src, /quantity\s*\*\s*item\.price|item\.quantity\s*\*/, 'sin nocional derivado en el cliente');
+        assert.match(src, /portfolio\.history\.grossTag/, 'el bruto referencia su etiqueta vía i18n');
+        assert.match(src, /portfolio\.history\.netTag/, 'el neto referencia su etiqueta vía i18n');
         const txEs = JSON.parse(readFileSync(join(root, 'lib/i18n/messages/es/portfolio.json'), 'utf8'));
-        assert.equal(txEs.transactions.grossTag, 'bruto', 'la etiqueta declara que no descuenta comisiones');
-        assert.match(txEs.transactions.grossNote, /no descuenta las comisiones/, 'la leyenda de la tarjeta explica el alcance del importe');
+        assert.equal(txEs.history.grossTag, 'bruto', 'la etiqueta declara que no descuenta comisiones');
+        assert.equal(txEs.history.netTag, 'neto', 'la etiqueta declara lo que entró o salió de caja');
+        assert.match(txEs.history.help, /Bruto es cantidad × precio/, 'la (i) explica el alcance de bruto y neto');
     });
 });
 

@@ -8,7 +8,7 @@
  *   componente canónico (también ficha, screener y PD).
  * - PortfolioDividends: notas ámbar de bruto no verificado / solo bruto (x2).
  * - PortfolioScores: etiqueta «sin datos» bajo la puntuación.
- * - PortfolioTransactions: etiqueta «bruto» junto al importe.
+ * - PortfolioHistory: etiqueta «bruto»/«neto» junto al importe.
  *
  * Ninguno es marcador tipográfico (sup «*»): todos transmiten información.
  */
@@ -65,8 +65,8 @@ describe('texto legible en /portfolio: nada de lectura por debajo de 12 px', () 
         expect(s).toContain('text-xs uppercase tracking-wide text-gray-500');
     });
 
-    it('PortfolioTransactions: etiqueta bruto a text-xs', () => {
-        const s = src('components/portfolio/PortfolioTransactions.tsx');
+    it('PortfolioHistory: etiqueta bruto/neto a text-xs', () => {
+        const s = src('components/portfolio/PortfolioHistory.tsx');
         expect(s).not.toContain('text-[10px]');
         expect(s).toContain('ml-1.5 text-xs uppercase tracking-wide text-gray-500');
     });

@@ -78,7 +78,7 @@ const TabFallback = () => {
 
 
 const PortfolioHoldings = dynamic(() => import('@/components/portfolio/PortfolioHoldings'), { loading: TabFallback });
-const PortfolioTransactions = dynamic(() => import('@/components/portfolio/PortfolioTransactions'), { loading: TabFallback });
+const PortfolioHistory = dynamic(() => import('@/components/portfolio/PortfolioHistory'), { loading: TabFallback });
 const PortfolioScores = dynamic(() => import('@/components/portfolio/PortfolioScores'), { loading: TabFallback });
 const SavingsProjection = dynamic(() => import('@/components/portfolio/SavingsProjection'), { loading: TabFallback });
 const PortfolioForecast = dynamic(() => import('@/components/portfolio/PortfolioForecast'), { loading: TabFallback });
@@ -89,12 +89,11 @@ const ManualNetWorthPanel = dynamic(() => import('@/components/portfolio/ManualN
 
 import { Wallet, LayoutDashboard, Briefcase, TrendingUp, History, Brain, Coins, LineChart, Landmark } from 'lucide-react';
 import type { PortfolioForecast as PortfolioForecastType, PortfolioMovesDigest, PortfolioPerformanceHistory, PortfolioScores as PortfolioScoresData, PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType, PortfolioDividendProjection, PortfolioWealth as PortfolioWealthType } from '@/lib/actions/portfolio.actions';
-import type { PortfolioTransaction } from '@/lib/actions/portfolio.actions';
-import type { TransactionFilters } from '@/lib/portfolio/transaction-filters';
+import type { PortfolioHistoryPage } from '@/lib/actions/portfolio-history.actions';
 
 
 export type PortfolioScoresValue = PortfolioScoresData;
-export type PortfolioTransactionPageValue = { items: PortfolioTransaction[]; total: number; offset: number; filters?: TransactionFilters };
+export type PortfolioHistoryPageValue = PortfolioHistoryPage;
 
 // Lecturas tolerantes: llegan como promesas ya lanzadas en el servidor, cada
 // una con su error resuelto a mensaje (la página no rechaza nunca). El
@@ -106,7 +105,7 @@ export type PortfolioStream<T> = Promise<{ value: T; error: string | null }>;
 
 type Props = {
     summary: PortfolioSummaryType;
-    transactions: PortfolioStream<PortfolioTransactionPageValue>;
+    history: PortfolioStream<PortfolioHistoryPageValue>;
     scores: PortfolioStream<PortfolioScoresValue>;
     tearsheet: PortfolioStream<PortfolioTearsheetType | null>;
     forecast: PortfolioStream<PortfolioForecastType | null>;
@@ -323,7 +322,7 @@ function normalizeTab(value: string | null): PortfolioTab {
     return (VALID_TABS as readonly string[]).includes(value ?? '') ? (value as PortfolioTab) : 'resumen';
 }
 
-export default function PortfolioTabs({ summary, transactions, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), xrayPanel, userId, partialMessage, hubIndex }: Props) {
+export default function PortfolioTabs({ summary, history, scores, tearsheet, forecast, dividends, moves, wealth = Promise.resolve({ value: null, error: null }), xrayPanel, userId, partialMessage, hubIndex }: Props) {
     const ti = useT();
     const f = useFormat();
     const searchParams = useSearchParams();
@@ -615,10 +614,8 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                             Con teclado se puede saltar al resumen sin recorrer hasta 50 filas. */}
                         <a className="skip-link" href="#portfolio-market-moves">{ti('portfolio.moves.title')}</a>
                         <Suspense fallback={<TimedTabFallback skeleton={<TabFallback />} />}>
-                            <Stream promise={transactions} render={(result) => (
-                                <PortfolioTransactions transactions={result.value.items} userId={userId}
-                                    page={{ total: result.value.total, offset: result.value.offset, filters: result.value.filters }}
-                                    error={result.error} />
+                            <Stream promise={history} render={(result) => (
+                                <PortfolioHistory page={result.value} userId={userId} error={result.error} />
                             )} />
                         </Suspense>
                         <div id="portfolio-market-moves" tabIndex={-1} className="mt-6 scroll-mt-24">

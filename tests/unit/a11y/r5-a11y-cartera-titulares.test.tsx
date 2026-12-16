@@ -30,7 +30,7 @@ vi.mock('@/components/portfolio/EditTransactionButton', () => ({ default: () => 
 
 import PortfolioHoldings from '@/components/portfolio/PortfolioHoldings';
 import PortfolioScores from '@/components/portfolio/PortfolioScores';
-import PortfolioTransactions from '@/components/portfolio/PortfolioTransactions';
+import PortfolioHistory from '@/components/portfolio/PortfolioHistory';
 
 async function headingOrder(node: Element) {
     const result = await axe.run(node, { runOnly: { type: 'rule', values: ['heading-order'] } });
@@ -52,7 +52,7 @@ const holding = {
     gainPercent: 20, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, nativeGain: null, nativeCost: null,
     valueMissing: false, firstBuyDate: '2024-01-15', holdingDays: 400, fiscalBucket: 'largo_plazo',
 };
-const tx = { _id: '1', symbol: 'AAPL', type: 'buy', quantity: 3, price: 10.5, date: '2026-01-15', currency: 'EUR' };
+const tx = { id: '1', kind: 'buy', symbol: 'AAPL', name: 'Apple', isin: null, quantity: 3, price: 10.5, gross: 31.5, net: 31.5, fees: 0, date: '2026-01-15', currency: 'EUR', fxRate: null, amount: null };
 
 describe('a11y: pestañas de la cartera sin saltos de titular', () => {
     it('Posiciones: «Posiciones actuales» es h2 bajo el h1', async () => {
@@ -61,9 +61,9 @@ describe('a11y: pestañas de la cartera sin saltos de titular', () => {
         expect(await headingOrder(container)).toEqual([]);
     });
 
-    it('Movimientos: «Historial de movimientos» es h2 bajo el h1', async () => {
-        const { container } = render(inPage(<PortfolioTransactions transactions={[tx] as never} userId="u" />));
-        expect(firstBelowH1(container)).toBe('h2 Historial de movimientos');
+    it('Movimientos: «Historial único» es h2 bajo el h1', async () => {
+        const { container } = render(inPage(<PortfolioHistory page={{ items: [tx], total: 1, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as never} userId="u" />));
+        expect(firstBelowH1(container)).toBe('h2 Historial único');
         expect(await headingOrder(container)).toEqual([]);
     });
 

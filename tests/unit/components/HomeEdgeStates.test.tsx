@@ -361,6 +361,7 @@ async function renderHome(name: Name, locale: 'es' | 'en', overrides?: {
                 : page;
         }
         if (path === '/api/portfolio/summary') return { ...SCENARIOS[name].summary, ...overrides?.summary };
+        if (path === '/api/portfolio/tearsheet') return { performance: { mwrr_xirr: null, start_date: null, end_date: null } };
         throw new Error(`sin datos para ${path}`);
     });
     const view = render(<LocaleProvider locale={locale}><PersonalizedOverview userId="u1" initialLayout={initialLayout ?? null} /></LocaleProvider>);
@@ -384,12 +385,12 @@ describe('inicio en estados límite (datos reales del backend)', () => {
         // prueba esos bloques pasa un layout explícito que los muestra.
         const text = await renderHome(name, 'es', undefined, COMPLETE_LAYOUT);
         expect(text).toContain('Primeros pasos');
-        expect(text).not.toContain('Ganancia/Pérdida');
+        expect(text).not.toContain('Rentabilidad (MWRR/XIRR)');
     });
 
     it.each(['unquoted', 'partial_sold'] as const)('%s: sin cotización dice eso, no que falte la base de coste', async (name) => {
         const es = await renderHome(name, 'es');
-        expect(es).toContain('Ganancia/Pérdida desde la compra—'); // hueco discreto, sin N/D
+        expect(es).toContain('Rentabilidad (MWRR/XIRR)—'); // sin XIRR calculable: hueco, nunca ganancia/coste
         expect(es).toContain('Todavía no hay cotización de tus posiciones');
         expect(es).toContain(name === 'unquoted' ? '50,00 €' : '42,00 €');
         expect(screen.getByTestId('home-holding-grid')).toHaveTextContent('ZZQX');
@@ -460,7 +461,7 @@ describe('inicio en estados límite (datos reales del backend)', () => {
             unrealized_pnl: 12, unrealized_pnl_base: 12, unrealized_pnl_native: 12,
         };
         const es = await renderHome('partial_sold', 'es', { items: [sale] });
-        expect(es).toContain('Ganancia/Pérdida desde la compra—');
+        expect(es).toContain('Rentabilidad (MWRR/XIRR)—');
         expect(es).toContain('Última venta: 7,00 €');
         expect(es).toMatch(/G\/P estimada \+40,00\s?%/);
         expect(es.match(/\+40,00\s?%/g)).toHaveLength(1);

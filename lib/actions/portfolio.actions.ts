@@ -186,6 +186,14 @@ export type PortfolioSummary = {
         netExternalFlowBase: number;
         isToday: boolean;
     } | null;
+    /** Rentabilidad titular MWRR/XIRR del tearsheet (misma cifra que
+     *  Cartera); solo la rellena la sección de Inicio. null = sin tramo
+     *  continuo calculable, nunca se sustituye por la ganancia/coste. */
+    headlineReturn?: {
+        xirr: number | null;
+        startDate: string | null;
+        endDate: string | null;
+    } | null;
 };
 
 export type PortfolioFxRate = components['schemas']['PortfolioFxRateOut'];

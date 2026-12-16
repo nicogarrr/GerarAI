@@ -12,9 +12,10 @@ import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/por
 type Props = {
   summary: PortfolioSummaryType;
   /**
-   * En la pestaña Resumen el valor total y la rentabilidad ya van en el
-   * resumen fijo de encima de las pestañas (PortfolioAtAGlance), y la
-   * ganancia en euros va como sublínea de esa rentabilidad: repetir las
+   * En la pestaña Resumen el valor total y la rentabilidad titular
+   * (MWRR/XIRR) ya van en el resumen fijo de encima de las pestañas
+   * (PortfolioAtAGlance), con la ganancia sobre coste etiquetada debajo:
+   * repetir las
    * tarjetas era el mismo dato dos veces en la misma pantalla. Con
    * hideTotals queda solo el coste, que no sale arriba, y la línea de
    * valoración/ámbito que solo vivía en la tarjeta del total.
@@ -212,7 +213,7 @@ export default function PortfolioSummary({ summary, hideTotals = false }: Props)
       ) : null}
       {!hideTotals ? (
       <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-4 sm:p-5 relative overflow-hidden group hover:border-orange-500/40 transition-colors">
-        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>
+        <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.gainOnCostTitle')}</p>
         <div className="flex items-baseline gap-2">
           <p className={`text-xl sm:text-2xl font-bold tracking-tight tabular-nums break-words ${noData ? 'text-gray-500' : isPositive ? 'text-good' : 'text-bad'}`}>
             {noData ? '—' : f.formatPercent(summary.totalGainPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}

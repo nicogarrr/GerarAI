@@ -10,7 +10,6 @@ import { describe, it } from 'node:test';
 const FIXED = [
     // Dos desde el formulario de importar por URL (#9544): sigue la misma receta.
     ['app/(root)/research/[ticker]/page.tsx', 'px-3 text-base text-gray-200 sm:text-sm', 2],
-    ['components/portfolio/PortfolioTransactions.tsx', 'px-2 text-base text-gray-100 sm:text-sm', 2],
     ['components/research/FundamentalModelPanels.tsx', 'text-base text-gray-200 sm:h-10 sm:text-sm', 1],
     // La fórmula ya no es un input font-mono en ScreenersWorkspace: vive en
     // MetricPicker (FilterFields) sobre Input/CommandInput con text-base.

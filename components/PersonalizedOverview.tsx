@@ -1260,26 +1260,40 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                 <span className="block text-sm text-gray-400">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
                                 <span data-private-amount className="block wrap-anywhere text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
                             </span>
-                            {/* G/P comparte fila con el total: dos filas de
-                                cifra grande hacían la tarjeta enorme sin
-                                aportar un dato más (captura Nicolás). El
-                                porqué del guion va tras la (i). */}
+                            {/* Rentabilidad titular MWRR/XIRR, la misma cifra
+                                que Cartera; debajo, la ganancia sobre el
+                                coste etiquetada como tal. Sin XIRR calculable
+                                va «—»: nunca se sustituye por ganancia/coste. */}
                             <span className="min-w-0 text-right">
                                 <span className="flex items-center justify-end gap-1 text-sm text-gray-400">
-                                    {t('home.portfolio.gainLoss')}
-                                    {gainHelp ? (
-                                        <InfoTip label={t('home.portfolio.gainLoss')}>
-                                            <p>{gainHelp}</p>
-                                        </InfoTip>
-                                    ) : null}
+                                    {t('portfolio.summary.headlineReturnTitle')}
+                                    <InfoTip label={t('portfolio.summary.headlineReturnTitle')}>
+                                        <p>{t('portfolio.summary.headlineReturnHelp')}{gainHelp ? ` ${gainHelp}` : ''}</p>
+                                    </InfoTip>
                                 </span>
-                                {/* El % lo deriva insight de las filas (cifra canónica,
-                                    nunca el precalculado del snapshot: un resumen viejo en
-                                    localStorage traía el agregado con la estimación de
-                                    última venta ya sumada, IAW-06). */}
-                                <span className={`block wrap-anywhere text-lg font-bold tabular-nums ${changeToneClass(insight.kind === 'movement' ? insight.totalPercent : null)}`}>
-                                    {insight.kind !== 'movement' ? '—' : formatPercent(insight.totalPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
+                                <span data-testid="home-headline-return" className={`block wrap-anywhere text-lg font-bold tabular-nums ${changeToneClass(portfolioSummary.headlineReturn?.xirr ?? null)}`}>
+                                    {portfolioSummary.headlineReturn?.xirr == null
+                                        ? '—'
+                                        : formatPercent(portfolioSummary.headlineReturn.xirr, { fromRatio: true, digits: 2, signDisplay: 'always' })}
                                 </span>
+                                {portfolioSummary.headlineReturn?.xirr != null
+                                    && portfolioSummary.headlineReturn.startDate
+                                    && portfolioSummary.headlineReturn.endDate ? (
+                                    <span className="block text-sm text-gray-500" data-testid="home-headline-return-period">
+                                        {t('portfolio.summary.headlineReturnPeriod', {
+                                            start: formatDate(portfolioSummary.headlineReturn.startDate),
+                                            end: formatDate(portfolioSummary.headlineReturn.endDate),
+                                        })}
+                                    </span>
+                                ) : null}
+                                {insight.kind === 'movement' ? (
+                                    <span data-private-amount className="block break-words text-sm text-gray-500" data-testid="home-gain-on-cost">
+                                        {t('portfolio.summary.gainOnCostLine', {
+                                            amount: formatMoney(insight.totalGain, portfolioSummary.baseCurrency),
+                                            pct: formatPercent(insight.totalPercent, { fromRatio: false, digits: 2, signDisplay: 'always' }),
+                                        })}
+                                    </span>
+                                ) : null}
                             </span>
                         </div>
                         {unquotedCount > 0 ? (

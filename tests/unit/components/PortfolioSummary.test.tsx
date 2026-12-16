@@ -107,14 +107,14 @@ describe('PortfolioSummary', () => {
         render(<PortfolioSummary summary={summary()} />);
         expect(screen.queryByText(/Revisar en Ajustes/)).toBeNull();
     });
-    it('pinta valor neto, coste, G/P y rendimiento en la divisa base con formato es-ES', () => {
+    it('pinta valor neto, coste, G/P y ganancia sobre coste en la divisa base con formato es-ES', () => {
         render(<PortfolioSummary summary={summary()} />);
         expect(cardValue('Valor total (neto)')).toHaveTextContent(money(1700));
         expect(screen.getByText(/Posiciones/)).toHaveTextContent(`Posiciones ${money(1200)} + efectivo ${money(500)} = patrimonio ${money(1700)}`);
         expect(cardValue('Coste de las posiciones')).toHaveTextContent(money(1000));
         expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(money(200));
-        const rendimiento = screen.getByText('Rendimiento').nextElementSibling as HTMLElement;
-        expect(rendimiento).toHaveTextContent(norm(formatPercent(20, { fromRatio: false, digits: 2, signDisplay: 'always' })));
+        const ganancia = screen.getByText('Ganancia sobre coste').nextElementSibling as HTMLElement;
+        expect(ganancia).toHaveTextContent(norm(formatPercent(20, { fromRatio: false, digits: 2, signDisplay: 'always' })));
         // es-ES: coma decimal y símbolo de euro, nunca "1,700.00".
         expect(cardValue('Valor total (neto)').textContent).toMatch(/1\.?700,00\s€/);
     });
@@ -128,7 +128,7 @@ describe('PortfolioSummary', () => {
         expect(cardValue('Ganancia/Pérdida').textContent).toMatch(/^-/);
     });
 
-    it('sin base de coste (F2): coste, G/P y rendimiento son hueco discreto, nunca 0,00 ni N/D', () => {
+    it('sin base de coste (F2): coste, G/P y ganancia sobre coste son hueco discreto, nunca 0,00 ni N/D', () => {
         render(
             <PortfolioSummary
                 summary={summary({ totalCost: 0, totalGain: 0, totalGainPercent: 0, holdings: [holding({ cost: 0, gain: 0, gainPercent: 0 })] })}
@@ -136,14 +136,14 @@ describe('PortfolioSummary', () => {
         );
         expect(cardValue('Coste de las posiciones')).toHaveTextContent(/^—$/);
         expect(cardValue('Ganancia/Pérdida')).toHaveTextContent(/^—$/);
-        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^—$/);
+        expect(screen.getByText('Ganancia sobre coste').nextElementSibling).toHaveTextContent(/^—$/);
         expect(screen.queryByText(/0,00\s?%/)).not.toBeInTheDocument();
     });
 
     it('cartera vacía (F31): sin "+0,00 %" en verde', () => {
         render(<PortfolioSummary summary={summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 })} />);
-        expect(screen.getByText('Rendimiento').nextElementSibling).toHaveTextContent(/^—$/);
-        expect(screen.getByText('Rendimiento').nextElementSibling).not.toHaveClass('text-good');
+        expect(screen.getByText('Ganancia sobre coste').nextElementSibling).toHaveTextContent(/^—$/);
+        expect(screen.getByText('Ganancia sobre coste').nextElementSibling).not.toHaveClass('text-good');
     });
 
     it('cartera vacía sin caja: Valor total es hueco discreto, no 0,00 EUR ni N/D, y sin línea de patrimonio', () => {
@@ -214,7 +214,7 @@ describe('PortfolioSummary hideTotals (Resumen sin duplicados)', () => {
     it('oculta valor total, rendimiento y ganancia (ya van en el resumen fijo), conserva coste y ámbito', () => {
         render(<PortfolioSummary summary={summary({ valuedAt: '2026-12-03T17:30:00+00:00' })} hideTotals />);
         expect(screen.queryByText('Valor total (neto)')).not.toBeInTheDocument();
-        expect(screen.queryByText('Rendimiento')).not.toBeInTheDocument();
+        expect(screen.queryByText('Ganancia sobre coste')).not.toBeInTheDocument();
         // La ganancia en euros es la sublínea de la rentabilidad de
         // PortfolioAtAGlance: su tarjeta la repetía en la misma pantalla.
         expect(screen.queryByText('Ganancia/Pérdida')).not.toBeInTheDocument();

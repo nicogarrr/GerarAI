@@ -10,7 +10,7 @@ const FILES = [
     'components/portfolio/PortfolioHoldings.tsx',
     'components/portfolio/PortfolioDividends.tsx',
     'components/portfolio/PortfolioForecast.tsx',
-    'components/portfolio/PortfolioTransactions.tsx',
+    'components/portfolio/PortfolioHistory.tsx',
     'components/portfolio/PortfolioAllocation.tsx',
     'components/portfolio/PortfolioTabs.tsx',
     'components/portfolio/SavingsProjection.tsx',

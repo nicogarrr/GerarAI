@@ -19,7 +19,7 @@ const LAZY_TOAST_PINNED: readonly string[] = [
     'components/portfolio/ImportIBKRButton.tsx',
     'components/portfolio/ImportImageButton.tsx',
     'components/portfolio/PortfolioHoldings.tsx',
-    'components/portfolio/PortfolioTransactions.tsx',
+    'components/portfolio/PortfolioHistory.tsx',
     'components/portfolio/RefreshPortfolioButton.tsx',
     'components/portfolio/SyncDividendsButton.tsx',
     // research (#7437)
