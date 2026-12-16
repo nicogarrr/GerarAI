@@ -226,11 +226,26 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/' }), now)).toBe('high');
     expect(displaySeverity(news({ ...base, sourceUrl: 'http://localhost/noticia' }), now)).toBe('high');
     // Sin fecha afirmable o con fecha futura: ni crítica ni alta.
-    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', triggeredAt: null, createdAt: '' }), now)).toBe('medium');
-    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', eventDate: '2026-12-20' }), now)).toBe('medium');
-    expect(displaySeverity(news({ ...base, severity: 'high', sourceName: 'Reuters', eventDate: 'no-es-fecha' }), now)).toBe('medium');
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', triggeredAt: null, createdAt: '' }), now)).toBe('low');
+    expect(displaySeverity(news({ ...base, sourceUrl: 'https://reuters.com/nvda', eventDate: '2026-12-20' }), now)).toBe('low');
+    expect(displaySeverity(news({ ...base, severity: 'high', sourceName: 'Reuters', eventDate: 'no-es-fecha' }), now)).toBe('low');
     // Precio crítico con disparo futuro tampoco alimenta el badge.
-    expect(displaySeverity({ ...alert(7, 'critical', 'NVDA', 'price_above', '2026-12-20T10:00:00Z') }, now)).toBe('medium');
+    expect(displaySeverity({ ...alert(7, 'critical', 'NVDA', 'price_above', '2026-12-20T10:00:00Z') }, now)).toBe('low');
+  });
+
+  it('decae por edad como la campana: vieja no vuelve a encabezar ni cuenta accionable', () => {
+    const now = Date.parse('2026-12-16T12:00:00Z');
+    const base = {
+      eventHeadline: 'NVDA recorta su previsión de ingresos',
+      sourceUrl: 'https://reuters.com/nvda-guidance', status: 'open',
+    };
+    expect(displaySeverity(news({ ...base, eventDate: '2026-12-02T12:00:00Z' }), now)).toBe('critical');
+    expect(displaySeverity(news({ ...base, eventDate: '2026-12-01T11:59:59Z' }), now)).toBe('medium');
+    expect(displaySeverity(news({ ...base, eventDate: '2026-11-15T11:59:59Z' }), now)).toBe('low');
+    expect(displaySeverity(news({ ...base, eventDate: '2026-09-16T11:59:59Z' }), now)).toBe('info');
+    // También precio/oportunidad: la condición vieja es seguimiento, no urgencia de hoy.
+    expect(displaySeverity({ ...alert(8, 'critical', 'NVDA', 'price_above', '2026-11-01T10:00:00Z'), status: 'open' }, now)).toBe('low');
+    expect(displaySeverity({ ...alert(9, 'high', 'NVDA', 'dca_signal', '2026-11-01T10:00:00Z'), status: 'open' }, now)).toBe('low');
   });
 
   it('la noticia sin titular no sustituye al disparo acreditado de las mismas 24 h', () => {
