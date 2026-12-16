@@ -124,7 +124,8 @@ def test_forecast_score_pasa_el_cierre_a_la_divisa_de_un_registro_antiguo(monkey
 
     mod = _script()
     rec = _rec(1900.39, "USD")
-    rec["score_at"] = {"1y": "2000-01-01", "3y": "2000-01-01"}
+    rec["as_of"] = "1999-01-01"
+    rec["score_at"] = {"1y": "2000-01-01", "3y": "2002-01-01"}
     log = tmp_path / "log.jsonl"
     log.write_text(json.dumps(rec) + "\n")
     monkeypatch.setattr(mod, "_session", lambda: SimpleNamespace())

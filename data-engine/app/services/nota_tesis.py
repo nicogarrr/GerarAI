@@ -16,6 +16,8 @@ from collections.abc import Iterable, Mapping, Sequence
 from datetime import date
 from typing import Any
 
+from app.core.local_date import calendar_anniversary
+
 NOTA_VERSION = "nota-tesis-v1"
 PREVISION_VERSION = "prevision-analistas-v1"
 HORIZONTES = (1, 3)
@@ -378,7 +380,7 @@ def forecast_record(
         "thesis_fingerprint": thesis_fingerprint,
         "commit": commit,
         "score_at": {
-            f"{h}y": date(as_of.year + h, as_of.month, min(as_of.day, 28)).isoformat() for h in HORIZONTES
+            f"{h}y": calendar_anniversary(as_of, h).isoformat() for h in HORIZONTES
         },
     }
     rec["id"] = hashlib.sha256(

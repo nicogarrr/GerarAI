@@ -478,14 +478,19 @@ def cmd_forecast_score(args) -> None:
     import expert_bench as xb
 
     from app.core.database import SessionLocal
+    from app.core.local_date import calendar_anniversary, local_today
 
     db = SessionLocal()
+    today = local_today()
     scores = []
     for line in Path(args.log).read_text().splitlines():
         rec = json.loads(line)
         start = date.fromisoformat(rec["as_of"])
-        end = date(start.year + args.horizon, start.month, min(start.day, 28))
-        if end > date.today():
+        end = calendar_anniversary(start, args.horizon)
+        scheduled = (rec.get("score_at") or {}).get(f"{args.horizon}y")
+        if scheduled:
+            end = max(end, date.fromisoformat(scheduled))
+        if end > today:
             continue  # todavía no: nunca se puntúa antes de la fecha
         company = xb._company(db, rec["ticker"])
         price = xb._close_on_or_before(db, company, end) if company else None

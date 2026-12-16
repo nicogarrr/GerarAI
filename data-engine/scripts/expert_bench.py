@@ -700,7 +700,7 @@ def _dividends_between(db, company, start: date, end: date) -> float:
 
 def cmd_forecast_score(args) -> None:
     """Puntúa el registro con el cierre guardado en la app a la fecha de cada horizonte (sin modelo)."""
-    from app.core.local_date import local_today
+    from app.core.local_date import calendar_anniversary, local_today
 
     db = _session()
     today = local_today()
@@ -710,7 +710,11 @@ def cmd_forecast_score(args) -> None:
         if rec.get("forecast_eligible") is False:
             excluded += 1
             continue
-        due = date.fromisoformat(rec["score_at"][f"{args.horizon}y"])
+        # Los registros antiguos recortaban cualquier día 29–31 al 28.
+        due = max(
+            calendar_anniversary(date.fromisoformat(rec["as_of"]), args.horizon),
+            date.fromisoformat(rec["score_at"][f"{args.horizon}y"]),
+        )
         if due > today:
             pending += 1
             continue
