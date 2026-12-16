@@ -8,7 +8,7 @@ import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
 import { cashFreshness } from './PortfolioDataNotice';
-import { netWorthBreakdown, portfolioAsOf } from '@/lib/portfolio/cartera-canonical';
+import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
@@ -70,16 +70,15 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     }, [summary.holdings]);
     // Fechas caja/posiciones: las del resumen y, si el backend no las
     // trae, las de calidad de datos (misma fuente que la línea de
-    // frescura). Sin este respaldo el total mezclaba fechas sin decirlo
-    // cuando cash_as_of/data_as_of venían nulos pero quality sí fechaba.
+    // frescura). Derivación única compartida con Inicio
+    // (portfolioAsOfWithQuality, IAW-04): las dos superficies declaran
+    // la misma foto de la misma cartera.
     const freshness = summary.quality ? cashFreshness(summary.quality) : null;
-    const cashAsOf = summary.cashAsOf ?? freshness?.cashDate ?? null;
-    const positionsAsOf = summary.positionsAsOf ?? freshness?.positionsDate ?? null;
     const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
     // Desglose canónico compartido con Inicio: bruto + caja − deuda =
     // neto, también sin split del backend (caja neta negativa = deuda).
     const breakdown = netWorthBreakdown(summary);
-    const asOf = portfolioAsOf({ ...summary, cashAsOf, positionsAsOf });
+    const asOf = portfolioAsOfWithQuality(summary, freshness);
     // Concentración sobre DOS bases: % de posiciones (donut) y % del
     // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
     // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.

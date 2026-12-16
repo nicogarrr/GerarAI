@@ -126,6 +126,19 @@ describe('PortfolioAtAGlance', () => {
         expect(screen.getByRole('link', { name: 'home.portfolio.noCostBasisAction' })).toHaveAttribute('href', '/portfolio?anadir=1');
     });
 
+    it('la foto se fecha desde quality cuando el resumen no trae fechas (IAW-04, misma derivación que Inicio)', async () => {
+        const undated = summary({
+            cashAsOf: null, positionsAsOf: null,
+            quality: { position_dates: ['2026-12-14'], cash_dates: ['2026-11-30'], cash_native: { EUR: 1000 } },
+        });
+        await act(async () => {
+            render(<PortfolioAtAGlance summary={undated} tearsheet={stream(tearsheet(100))} />);
+        });
+        await act(async () => {});
+        expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-11-30)');
+        expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-12-14)');
+    });
+
     it('sin posiciones el valor es hueco discreto y no hay mayor peso', async () => {
         const empty = summary({ holdings: [], totalValue: 0, totalCost: 0, totalGain: 0, totalGainPercent: 0, equityValue: 0, cash: 0 });
         await act(async () => {
