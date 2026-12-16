@@ -250,49 +250,34 @@
   "metodologia": {
     "chartsAttribution": "Charts built with TradingView Lightweight Charts™ · Copyright (c) 2025 TradingView, Inc. ·",
     "metaTitle": "Methodology",
-    "metaDescription": "Data sources, valuation engines, limits and costs of GerarAI: where every figure comes from and what you should not expect from the platform.",
+    "metaDescription": "GerarAI data sources, valuation engines and limits: where every figure comes from and what not to expect from the platform.",
     "kicker": "Transparency",
     "h1": "Methodology",
-    "intro": "Sources, valuation engines, limits and costs of GerarAI: where every figure comes from, how every number is calculated and what you should not expect from the platform.",
+    "intro": "GerarAI sources, valuation engines and limits: where every figure comes from, how every number is calculated and what not to expect from the platform.",
     "tocAria": "Methodology contents",
     "tocMobile": "Go to a section",
-    "actions": {
-      "library": "Library",
-      "search": "Search evidence",
-      "propicks": "See ProPicks"
-    },
-    "publicNotice": {
-      "body": "This page is public. The buttons and cards it links to (research, indices, insider signals, Library, evidence search and ProPicks) are part of the workspace: they require an account, so clicking them will ask you to sign in.",
-      "createAccount": "Create account",
-      "or": "or",
-      "signIn": "sign in"
-    },
     "sourcesTitle": "Data sources",
     "sources": {
       "finnhub": {
         "title": "Finnhub",
-        "text": "Quotes, company profiles (profile2) and symbol search, including uncommon tickers. Free tier with an API key.",
-        "cta": "See research"
+        "text": "Prices, company profiles and symbol search, including uncommon tickers."
       },
       "yahoo": {
-        "title": "Yahoo Finance · chart API",
-        "text": "Indices: S&P 500 (^GSPC) and Nasdaq Composite (^IXIC). Commodity futures: gold (GC=F) and silver (SI=F). Cryptocurrency quotes, such as Bitcoin against the US dollar (BTC-USD), are neither indices nor futures. No API key and a 60 s cache. ETFs are not labelled as indices.",
-        "cta": "See indices in Markets"
+        "title": "Yahoo Finance",
+        "text": "Indices (S&P 500 and Nasdaq Composite) and commodity futures (gold and silver), with the timestamp of every figure. Crypto and ETFs are not presented as indices."
       },
       "sec": {
         "title": "SEC EDGAR",
-        "text": "10-K/10-Q filings and Form 4 (insider transactions) directly from the US regulator. Public, free access: the primary source of documents.",
-        "cta": "See insider signals"
+        "text": "10-K/10-Q filings and Form 4 (insider trades) straight from the US regulator: the primary document source."
       },
       "others": {
         "title": "Other public sources",
-        "text": "FRED (macroeconomic series, when configured), GDELT (news), CNMV (short positions in Spain) and FINRA (short interest in the US).",
-        "cta": "See research"
+        "text": "FRED (macro data), GDELT (news), CNMV (short positions in Spain) and FINRA (US short interest)."
       }
     },
     "fmpNotice": {
-      "lead": "FMP only covers the US market:",
-      "body": "Financial Modeling Prep's free plan is now limited to US companies (its legacy endpoints answer \"Legacy Endpoint\" or 402 outside that market). The API accepts an FMP refresh for any issuer, but outside the US the provider rejects it and the refresh fails with a notice. There is no automatic fallback: if the issuer reports to SEC EDGAR or ESEF, you can run the refresh yourself from those sources (a separate action on the company page); and if no source covers the issuer, financials are shown as unavailable instead of being estimated. In the backend price refresh, US listings are queried on FMP first when a key exists and the quote carries a valid date; Finnhub is the fallback. Yahoo Finance provides the intraday portfolio refresh and the ProPicks price history, also for non-US listings when their exchange symbol is known. Without a reliable quote or symbol, it is shown without a price."
+      "lead": "Coverage by market:",
+      "body": "one financials provider (FMP) only covers US companies and there is no automatic substitution outside that market: coverage depends on the official documents available (SEC EDGAR or ESEF) and, where there are none, financials show as unavailable instead of being estimated. With no reliable quote, no price is shown."
     },
     "engines": {
       "title": "Valuation engines",
@@ -338,10 +323,10 @@
         "text": "0-100 score with a confidence level and auditable reasons: each reason shows its metric and its value."
       },
       "step4": {
-        "title": "Walk-forward backtesting",
-        "text": "A global walk-forward backtest exists, but it is a price-only momentum baseline: it is not a ProPicks backtest. The per-strategy backtest will be published once point-in-time fundamentals exist; until then no strategy shows simulated performance."
+        "title": "What the historical simulation validates",
+        "text": "The available historical simulation only checks a simple momentum rule on past prices: it does not validate ProPicks selections. That is why no strategy shows simulated returns."
       },
-      "footnote": "Of the four strategies (adaptive, value, momentum and defensive), each card declares its real status: if it does not yet have a published selection or backtest, it says so instead of showing estimates."
+      "footnote": "Of the four strategies (adaptive, value, momentum and defensive), each card shows its real selection or says it does not have one yet, instead of showing estimates."
     },
     "funnel": {
       "title": "The ProPicks funnel",
@@ -358,10 +343,10 @@
       "qualityRest": "ROIC/CFROI is not meaningful for banks and insurers (Greenblatt excludes them from the Magic Formula for the same reason). Financials: 5y ROE > cost of equity, with the declared approximation of using the stored WACC as a proxy for the cost of equity. Everything else: ROIC > WACC and CFROI > WACC.",
       "rankingStrong": "Ranking:",
       "rankingRest": "each component is converted to a percentile over the universe and weighted: ROIC-WACC spread 25%, CFROI-WACC spread 15%, MOAT V2 20%, 5y ROE 10%, 5y FCF margin 10%, revenue growth (CAGR) 10%, 5y owner earnings 5%, FCF conversion 5%. If a component does not apply or is missing, the weights are renormalised over those present and each company's score coverage is declared; below 60% of the applicable weight covered, the company does not rank. Declared bias: every weight is quality/growth, with no valuation or momentum, so an expensive company can lead the ranking.",
-      "v1Strong": "What v1 does NOT include yet:",
-      "v1Rest": "valuation (FCF yield / earnings yield) and momentum do not enter the v1 funnel yet as weighted components: price series are only stored for the top-N of each run, not for the whole universe, and weighting them without point-in-time validation would change the ranking without evidence. Valuation only breaks exact score ties when both companies have the value factor; it never imputes a missing input. Every run is stored in full, with the discarded candidates and their reasons, so the history and the entries and exits are auditable.",
-      "factorsStrong": "Observational factors (factors-v0):",
-      "factorsRest": " the 12-1 momentum metric and the quality factor (empirical universe percentile of the quality moat score, version 2), momentum factor (12-1 momentum percentile) and value factor (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) percentiles are computed and returned in funnel statistics for observation: they do not enter the score or the weights and are pending PIT/OOS validation before being weighted. Sole exception: the value factor breaks exact score ties when both companies have it. Separately, the score's “value” category is labelled “CFROI-WACC spread” because that is what it measures: return on capital minus its cost, not multiple-based valuation."
+      "v1Strong": "What carries no weight yet:",
+      "v1Rest": "valuation (earnings or FCF over price) and momentum do not enter the ranking as weighted components. Valuation only breaks exact score ties when both companies have the figure, and no missing input is filled in with an estimate. Every selection stores which companies entered and why the rest were left out.",
+      "factorsStrong": "Factors shown for observation only:",
+      "factorsRest": "12-1 momentum, quality (percentile of the quality moat score, version 2) and value (non-financials: earnings yield / FCF yield percentile; financials: 0.5·(1−P/B percentile) + 0.5·ROE percentile) are shown so they can be followed, but they do not enter the score or the weights: they are not yet validated for ranking companies. The only exception is breaking exact score ties with the value factor. And the score's “value” category is called “CFROI-WACC spread” because it measures return on capital minus its cost, not whether the stock is cheap."
     },
     "moat": {
       "title": "Quality framework (MOAT)",
@@ -389,7 +374,7 @@
       "title": "Limits you should know",
       "delay": {
         "title": "Delayed data",
-        "text": "Market data arrives with whatever delay each source declares; the app shows the timestamp of every price. It serves intraday, short, medium and long term, with the timestamp and delay of every price in view."
+        "text": "Market data arrives with whatever delay each source declares, and the app shows the timestamp and delay of every price. It serves intraday, short, medium and long term."
       },
       "coverage": {
         "title": "Partial coverage",
@@ -404,21 +389,6 @@
       "advice": {
         "title": "Not investment advice",
         "text": "GerarAI is an educational and analysis tool. Investment decisions are always yours."
-      }
-    },
-    "costs": {
-      "title": "Explicit costs",
-      "data": {
-        "title": "Data: 0 EUR/month",
-        "text": "Finnhub (free tier with key), Yahoo Finance (no key), SEC EDGAR (public access) and the rest of the sources listed above are used with no paid plan."
-      },
-      "llm": {
-        "title": "LLM models: OpenCode Go (DeepSeek V4.1 Flash)",
-        "text": "The main language model is DeepSeek V4.1 Flash via OpenCode Go, covered by the owner's subscription with no per-token cost. If OpenCode Go fails or runs out of quota, OpenCode free and Gemini (gemini-3.5-flash-lite and gemini-3.8-flash) answer as free-tier backups for chat, background work, experts and narratives; if the whole chain fails the narrative is omitted and the deterministic summary remains, never a model switch without a record. Usage is recorded per model on your account, and the Settings counter marks figures without a public quota API as estimated."
-      },
-      "infra": {
-        "title": "Infrastructure: self-hosted",
-        "text": "Frontend and backend self-hosted on our own machine (Oracle Cloud server, served behind Caddy). No cloud bill: just the host's power and hardware."
       }
     },
     "moatEvidence": {
@@ -453,9 +423,7 @@
     "annex": {
       "title": "Technical annex",
       "dcf": "FCFF DCF: value = Σ FCF_t/(1+WACC)^t + discounted terminal value, with terminal value = FCF_{n+1}/(WACC − g).",
-      "reverse": "Reverse DCF: solves for the growth the current price already discounts, with the same WACC and margin; it asks what has to go right to justify the price.",
-      "provenance": "Provenance: every figure is labelled official (primary source or identified provider, dated), estimated (declared calculation or scenario) or no data (unavailable, never filled in).",
-      "pit": "Point-in-time: backtests only use information available at each simulated date; details and limits are in the limits section of this page."
+      "reverse": "Reverse DCF: solves for the growth the current price already discounts, with the same WACC and margin; it asks what has to go right to justify the price."
     },
     "cta": {
       "title": "See it with your companies",

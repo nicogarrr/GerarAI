@@ -26,15 +26,15 @@ describe('propicks methodology honesty guard (F178)', () => {
         assert.ok(!page.includes('están publicadas con sus métricas'), 'las estrategias no se declaran publicadas');
         assert.ok(!page.includes('se rebalancea el día 1 de cada'), 'sin rebalanceo mensual prometido');
         assert.ok(
-            page.includes('y el momentum aún no entran en el embudo v1 como componentes ponderados'),
-            'el resumen declara que valoración y momentum no pesan en v1',
+            page.includes('y el momentum no entran en la ordenación como componentes ponderados'),
+            'el resumen declara que valoración y momentum no pesan en la ordenación',
         );
         assert.ok(
             page.includes('Sesgo declarado: todos los pesos son de calidad/crecimiento, sin valoración ni momentum'),
             'el sesgo calidad-cara del embudo se declara en metodología',
         );
         assert.ok(
-            page.includes('la valoración solo desempata empates exactos de score'),
+            page.includes('La valoración solo desempata puntuaciones iguales'),
             'la valoración queda como desempate exacto, no como peso sin validar',
         );
         assert.ok(
@@ -46,20 +46,20 @@ describe('propicks methodology honesty guard (F178)', () => {
             'la metodología ya no afirma el 50 neutro que el código no aplica',
         );
         assert.ok(
-            page.includes('baseline de momentum solo-precio: no es un backtest de ProPicks'),
-            'el walk-forward global se etiqueta como baseline, no como backtest de ProPicks',
+            page.includes('no valida las selecciones de ProPicks'),
+            'la simulación histórica no se vende como validación de ProPicks',
         );
         assert.ok(
-            page.includes('El backtest por estrategia se publicará cuando existan fundamentales point-in-time'),
-            'el backtest por estrategia se declara pendiente, no publicado',
+            page.includes('ninguna estrategia muestra rentabilidad simulada'),
+            'ninguna estrategia muestra rentabilidad simulada sin validar',
         );
     });
 
     it('el embudo v1 sigue declarando explícitamente lo que NO incluye', () => {
         const page = readSource('app/(public)/metodologia/page.tsx') + readSource('lib/i18n/messages/es/landing.json');
         assert.ok(
-            page.includes('Lo que v1 NO incluye todavía:'),
-            'tripwire: la declaración de límites de v1 no debe desaparecer',
+            page.includes('Lo que todavía no pesa:'),
+            'tripwire: la declaración de lo que no pesa no debe desaparecer',
         );
     });
 
