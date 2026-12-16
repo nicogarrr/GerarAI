@@ -89,11 +89,34 @@ describe('buildAllocationSlices', () => {
         expect(slices[0].gainPercent).toBe(7);
     });
 
+    it('con un corto reparte sobre el bruto Σ|posición| y conserva el signo', () => {
+        // Largo 150 + corto −50: sobre el equity firmado salían
+        // 150 %/−50 %; Riesgo pesa 75 %/−25 % sobre el bruto (200).
+        const slices = buildAllocationSlices([
+            { symbol: 'LNG', value: 150, gain: 0, gainPercent: 0 },
+            { symbol: 'SHT', value: -50, gain: 0, gainPercent: 0 },
+        ]);
+        expect(slices.map((s) => s.symbol)).toEqual(['LNG', 'SHT']);
+        expect(slices[0].percentage).toBeCloseTo(75, 6);
+        expect(slices[1].percentage).toBeCloseTo(-25, 6);
+        expect(slices.reduce((sum, s) => sum + Math.abs(s.percentage), 0)).toBeCloseTo(100, 6);
+    });
+
+    it('ordena por magnitud: un corto dominante va primero y pesa en negativo', () => {
+        const slices = buildAllocationSlices([
+            { symbol: 'LNG', value: 50, gain: 0, gainPercent: 0 },
+            { symbol: 'SHT', value: -150, gain: 0, gainPercent: 0 },
+        ]);
+        expect(slices.map((s) => s.symbol)).toEqual(['SHT', 'LNG']);
+        expect(slices[0].percentage).toBeCloseTo(-75, 6);
+        expect(slices[1].percentage).toBeCloseTo(25, 6);
+    });
+
     it('sin posiciones devuelve lista vacía', () => {
         expect(buildAllocationSlices([])).toEqual([]);
     });
 
-    it('con valor total no positivo los porcentajes son 0, nunca negativos ni >100', () => {
+    it('con bruto cero los porcentajes son 0, nunca NaN', () => {
         const slices = buildAllocationSlices([
             { symbol: 'AAPL', value: 0, gain: 0, gainPercent: 0 },
         ]);
