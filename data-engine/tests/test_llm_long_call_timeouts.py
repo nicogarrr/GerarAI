@@ -78,9 +78,9 @@ def test_chat_primary_makes_a_single_attempt_per_model() -> None:
     assert chain.primary._max_retries == 0  # noqa: SLF001
 
 
-def test_chat_primary_uses_high_reasoning_by_default() -> None:
+def test_chat_primary_uses_low_reasoning_by_default() -> None:
     chain = _chat_chain()
-    assert chain.primary._reasoning_effort == "high"  # noqa: SLF001
+    assert chain.primary._reasoning_effort == "low"  # noqa: SLF001
 
 
 def test_chat_reasoning_override_is_configurable() -> None:
@@ -93,12 +93,12 @@ def test_chat_reasoning_effort_reaches_the_payload() -> None:
     request = LLMRequest(messages=[Message("user", "hola")], task="chat")
     model = chain.primary.model_router.resolve(request)
     payload = chain.primary._build_payload(request, model)  # noqa: SLF001
-    assert payload["reasoning_effort"] == "high"
+    assert payload["reasoning_effort"] == "low"
 
 
-def test_non_chat_primary_keeps_reasoning_high() -> None:
+def test_background_extraction_uses_low_reasoning() -> None:
     provider = create_llm_provider(_settings())
     request = LLMRequest(messages=[Message("user", "extrae")], task="claim_extraction")
     model = provider.model_router.resolve(request)
     payload = provider._build_payload(request, model)  # noqa: SLF001
-    assert payload["reasoning_effort"] == "high"
+    assert payload["reasoning_effort"] == "low"

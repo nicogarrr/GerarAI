@@ -517,6 +517,29 @@ def test_every_app_process_receives_llm_env():
     for service in app_services:
         env = _service_env(compose, service)
         assert env.get("LLM_PROVIDER") == "${LLM_PROVIDER:-opencode-go}", service
+        # La carga que hace un worker no debe poder saltarse los topes de la API.
+        limits = {
+            "LLM_DAILY_CAP_EUR": "1.50",
+            "LLM_MONTHLY_CAP_EUR": "40.00",
+            "LLM_FREE_ONLY": "false",
+            "LLM_RUN_GUARD_REQUIRED": "false",
+            "LLM_RUN_GUARD_MAX_POSTS": "0",
+            "LLM_RUN_GUARD_MAX_TOKENS_PER_REQUEST": "0",
+            "LLM_RUN_GUARD_MAX_TOTAL_OUTPUT_TOKENS": "0",
+            "LLM_RUN_GUARD_ALLOWED_HOSTS": "",
+            "LLM_RUN_GUARD_ALLOWED_MODELS": "",
+            "LLM_RUN_GUARD_WINDOW_SECONDS": "604800",
+            "OPENCODE_GO_API_KEY": "",
+            "OPENCODE_GO_MODEL": "deepseek-v4.1-flash",
+            "CHAT_GO_SUBSCRIPTION_ENABLED": "true",
+            "OPENCODE_GO_ALLOW_UNVERIFIED_MODEL": "false",
+            "OPENCODE_GO_FALLBACK_MODEL": "",
+            "OPENCODE_FREE_MODEL": "deepseek-v4.1-flash-free",
+            "OPENCODE_FREE_CHAT_FALLBACK_ENABLED": "auto",
+            "GEMINI_CHAT_FALLBACK_ENABLED": "auto",
+        }
+        for key, default in limits.items():
+            assert env.get(key) == "${" + key + ":-" + default + "}", (service, key)
         assert env.get("GEMINI_API_KEY") == "${GEMINI_API_KEY:-}", service
         assert env.get("GEMINI_FREE_PLAN_CONFIRMED") == (
             "${GEMINI_FREE_PLAN_CONFIRMED:-false}"
