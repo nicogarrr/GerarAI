@@ -32,7 +32,14 @@ from sqlalchemy.orm import Session, aliased
 
 from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.core.tenancy import session_tenant_id
-from app.models import CalculatedMetric, Company, KnowledgeChunk, KnowledgeDocument, NewsEvent
+from app.models import (
+    CalculatedMetric,
+    CommunityProfile,
+    Company,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    NewsEvent,
+)
 from app.models.community_thesis import (
     CommunityThesisAdoption,
     CommunityThesisComment,
@@ -329,6 +336,45 @@ def _delete_copy_points(db: Session, tenant_id: int, document_id: int) -> None:
         RAGIndex().delete_knowledge_document_points(tenant_id, document_id)
     except Exception:  # noqa: BLE001 - borrado best-effort
         logger.warning("community thesis copy %s points not deleted", document_id)
+
+
+def public_summary(db: Session) -> dict[str, int]:
+    """Conteos agregados para la página pública de la comunidad.
+
+    Solo cifras, nunca identidades ni contenido: «pública» en una tesis
+    significa visible para miembros, no para internet, así que fuera de
+    sesión no sale ni un título. Se cuenta lo que un miembro vería al
+    entrar (tesis públicas, sus autores, comentarios visibles sobre
+    ellas y perfiles abiertos por su titular); privadas y de pago no
+    cuentan, para no anunciar actividad que no se puede leer.
+    """
+    public = CommunityThesisPublication.visibility == "public"
+    theses = db.scalar(
+        select(func.count(CommunityThesisPublication.id)).where(public)
+        .execution_options(include_all_tenants=True)) or 0
+    authors = db.scalar(
+        select(func.count(func.distinct(
+            CommunityThesisPublication.author_username)))
+        .where(public,
+               CommunityThesisPublication.author_username.is_not(None))
+        .execution_options(include_all_tenants=True)) or 0
+    comments = db.scalar(
+        select(func.count(CommunityThesisComment.id))
+        .join(CommunityThesisPublication,
+              CommunityThesisComment.publication_id
+              == CommunityThesisPublication.id)
+        .where(public, CommunityThesisComment.status == "visible")
+        .execution_options(include_all_tenants=True)) or 0
+    profiles = db.scalar(
+        select(func.count(CommunityProfile.id))
+        .where(CommunityProfile.profile_public.is_(True))
+        .execution_options(include_all_tenants=True)) or 0
+    return {
+        "public_theses": int(theses),
+        "authors": int(authors),
+        "comments": int(comments),
+        "public_profiles": int(profiles),
+    }
 
 
 def feed(db: Session, *, limit: int = 50, offset: int = 0,
