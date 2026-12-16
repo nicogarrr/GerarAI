@@ -124,3 +124,51 @@ it('preserves successes from already-dispatched batches but does not start queue
     expect(await result).toEqual({ snapshots: { B: 2, C: 3 }, unreadable: new Set(['A', 'D', 'E', 'F']), pressure: { status: 503, retryAfter: null, retryAfterSeconds: 2 } });
     expect(load.mock.calls).toEqual([[['A']], [['B']], [['C']]]);
 });
+
+describe('reintento en mitades de un lote grande fallido', () => {
+    const many = Array.from({ length: 50 }, (_, i) => `T${i}`);
+    const okBatch = (batch: string[]) => ({
+        snapshots: Object.fromEntries(batch.map((ticker) => [ticker, 1])),
+    });
+
+    it('el lote de 50 que agota su presupuesto entra partido en 25+25', async () => {
+        const load = vi.fn(async (batch: string[]) => {
+            if (batch.length > 25) throw new Error('timeout');
+            return okBatch(batch);
+        });
+        const result = await readSnapshotBatches(many, 50, fetchInBatches, load, norm);
+        expect(result.unreadable.size).toBe(0);
+        expect(Object.keys(result.snapshots)).toHaveLength(50);
+        expect(load.mock.calls.map(([batch]) => batch.length)).toEqual([50, 25, 25]);
+    });
+
+    it('si una mitad también falla, solo sus tickers quedan no legibles', async () => {
+        const load = vi.fn(async (batch: string[]) => {
+            if (batch.length > 25 || batch[0] === 'T25') throw new Error('timeout');
+            return okBatch(batch);
+        });
+        const result = await readSnapshotBatches(many, 50, fetchInBatches, load, norm);
+        expect(Object.keys(result.snapshots)).toHaveLength(25);
+        expect(result.unreadable.size).toBe(25);
+        expect(result.unreadable.has('T49')).toBe(true);
+    });
+
+    it('ante presión (503 con Retry-After) no se reintenta partido', async () => {
+        const load = vi.fn(async (): Promise<{ snapshots: Record<string, number> }> => {
+            throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+        });
+        const result = await readSnapshotBatches(many, 50, fetchInBatches, load, norm);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(result.unreadable.size).toBe(50);
+        expect(result.pressure?.status).toBe(503);
+    });
+
+    it('un lote ya pequeño no se parte', async () => {
+        const load = vi.fn(async (): Promise<{ snapshots: Record<string, number> }> => {
+            throw new Error('timeout');
+        });
+        const result = await readSnapshotBatches(many.slice(0, 20), 50, fetchInBatches, load, norm);
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(result.unreadable.size).toBe(20);
+    });
+});
