@@ -1,5 +1,5 @@
 /**
- * Guard F183: un informe fiscal calculado al vuelo (`persisted=false`,
+ * Guard F183/BCF-10: un ejercicio sin informe generado (`persisted=false`,
  * `generated_at=null`) no puede dejar la fila «Generado» vacía sin
  * explicación: la UI declara «Informe calculado al vuelo, aún no guardado».
  * Ejecución: node --experimental-strip-types --test scripts/taxes-on-the-fly-note-guard.test.ts
