@@ -2,6 +2,7 @@ import Link from 'next/link';
 
 import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
 import { CommunityThesisCorrectionsForm } from '@/components/research/CommunityThesisCorrectionsForm';
+import { CommunityThesisVisibilityFields } from '@/components/research/CommunityThesisVisibilityFields';
 import { CommunityCommentReport } from '@/components/research/CommunityCommentReport';
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
@@ -210,26 +211,13 @@ export async function CommunityTheses(
           {t('research.communityTheses.tickerLabel')}
           <input autoCapitalize="characters" autoComplete="off" className={`${INPUT} uppercase`} maxLength={16} name="ticker" pattern="\^?[A-Za-z0-9]{1,6}([.\-][A-Za-z0-9]{1,4}){0,2}(=[A-Za-z])?" placeholder="AAPL" spellCheck={false} title="AAPL, SAN.MC" />
         </label>
-        <label className="grid gap-1 text-sm text-gray-300">
-          {t('research.communityTheses.visibilityLabel')}
-          <select className={INPUT} defaultValue="private" name="visibility">
-            <option value="private">{t('research.communityTheses.private')}</option>
-            <option value="public">{t('research.communityTheses.public')}</option>
-            <option value="paid">{t('research.communityTheses.paid')}</option>
-          </select>
-        </label>
-        <label className="grid gap-1 text-sm text-gray-300">
-          {t('research.communityTheses.priceLabel')}
-          <input autoComplete="off" className={INPUT} inputMode="decimal" name="price_eur" pattern="(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)" placeholder="9,00" />
-        </label>
         <label className="grid gap-1 text-sm text-gray-300 sm:col-span-2">
           {t('research.communityTheses.summaryLabel')}
           <textarea className="min-h-[72px] w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm" maxLength={2000} name="summary" />
         </label>
-        <label className="flex items-start gap-2 text-sm leading-5 text-gray-300 sm:col-span-2">
-          <input className="mt-1 size-4 shrink-0" name="share_confirm" type="checkbox" value="1" />
-          <span>{t('research.communityTheses.shareConfirm')}</span>
-        </label>
+        {/* Precio solo en «de pago» y confirmación solo al compartir:
+            en privada no se pide ninguno de los dos. */}
+        <CommunityThesisVisibilityFields />
         <button className={`${BUTTON} sm:col-span-2 sm:w-fit`} type="submit">
           {t('research.communityTheses.upload')}
         </button>
@@ -313,13 +301,18 @@ export async function CommunityTheses(
                   {t('research.communityTheses.forkedFrom', { author: thesis.forked_from_author })}
                 </p>
               ) : null}
-              <p className="mt-1 text-sm text-gray-400">
-                {t('research.communityTheses.likes', { count: thesis.like_count ?? 0 })}
-                {' · '}
-                {t('research.communityTheses.commentsCount', { count: thesis.comment_count ?? 0 })}
-                {' · '}
-                {t('research.communityTheses.forks', { count: thesis.fork_count ?? 0 })}
-              </p>
+              {/* Sin contadores a cero: «0 me gusta · 0 comentario(s) ·
+                  0 copia(s)» en cada tarjeta era ruido, sobre todo con
+                  la comunidad aún vacía. */}
+              {((thesis.like_count ?? 0) > 0 || (thesis.comment_count ?? 0) > 0 || (thesis.fork_count ?? 0) > 0) ? (
+                <p className="mt-1 text-sm text-gray-400">
+                  {[
+                    (thesis.like_count ?? 0) > 0 ? t('research.communityTheses.likes', { count: thesis.like_count ?? 0 }) : null,
+                    (thesis.comment_count ?? 0) > 0 ? t('research.communityTheses.commentsCount', { count: thesis.comment_count ?? 0 }) : null,
+                    (thesis.fork_count ?? 0) > 0 ? t('research.communityTheses.forks', { count: thesis.fork_count ?? 0 }) : null,
+                  ].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
               {thesis.visibility === 'paid' && !thesis.mine ? (
                 <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.paidPrepared')}</p>
               ) : null}
@@ -367,6 +360,11 @@ export async function CommunityTheses(
                 ) : null}
                 {thesis.can_read_full ? (
                   <CommunityThesisCorrectionsForm id={thesis.id} buttonClassName={QUIET} />
+                ) : null}
+                {!thesis.mine && thesis.can_read_full ? (
+                  <InfoTip label={t('research.communityTheses.adopt')}>
+                    <p>{t('research.communityTheses.adoptForkHelp')}</p>
+                  </InfoTip>
                 ) : null}
               </div>
 
@@ -431,63 +429,47 @@ export async function CommunityTheses(
                 ) : null}
                 <MutationForm
                   action={commentCommunityThesis.bind(null, thesis.id)}
-                  className="mt-2 flex flex-wrap gap-2"
+                  className="mt-2 flex flex-wrap items-start gap-2"
                   resetOnSuccess
                   successMessage={t('research.communityTheses.commented')}
                 >
                   <label className="sr-only" htmlFor={`community-comment-${thesis.id}`}>
                     {t('research.communityTheses.comments')}
                   </label>
-                  <input
-                    className="h-11 min-w-0 flex-1 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm"
+                  <textarea
+                    className="min-h-11 min-w-0 flex-1 basis-64 rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 py-2 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none md:text-sm"
                     id={`community-comment-${thesis.id}`}
                     maxLength={2000}
                     name="body"
-                    pattern=".*\S.*"
-                    title={t('research.communityTheses.commentPlaceholder')}
                     placeholder={t('research.communityTheses.commentPlaceholder')}
                     required
+                    rows={2}
                   />
                   <button className={QUIET} type="submit">{t('research.communityTheses.comment')}</button>
                 </MutationForm>
               </div>
               ) : null}
 
+              {/* Gestión plegada: desplegada, cada tesis propia ocupaba
+                  dos formularios enteros antes de la siguiente tarjeta. */}
               {thesis.mine ? (
+                <details className="mt-3" data-testid="community-thesis-manage">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-medium text-teal-300 hover:text-teal-200">
+                    {t('research.communityTheses.manageThesis')}
+                  </summary>
                 <MutationForm
                   action={updateCommunityThesisVisibility.bind(null, thesis.id)}
-                  className="mt-3 flex flex-wrap items-end gap-2"
+                  className="mt-1 flex flex-wrap items-end gap-2"
                   successMessage={t('research.communityTheses.visibilitySaved')}
                 >
-                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
-                    {t('research.communityTheses.visibilityLabel')}
-                    <select className={INPUT} defaultValue={thesis.visibility} name="visibility">
-                      <option value="private">{t('research.communityTheses.private')}</option>
-                      <option value="public">{t('research.communityTheses.public')}</option>
-                      <option value="paid">{t('research.communityTheses.paid')}</option>
-                    </select>
-                  </label>
-                  <label className="grid min-w-0 flex-1 basis-40 gap-1 text-sm text-gray-300">
-                    {t('research.communityTheses.priceLabel')}
-                    <input
-                      className={INPUT}
-                      autoComplete="off"
-                      defaultValue={thesis.price_cents != null ? String(thesis.price_cents / 100).replace('.', ',') : ''}
-                      inputMode="decimal"
-                      name="price_eur"
-                      pattern="(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{1,2})?)"
-                      placeholder="9,00"
-                    />
-                  </label>
-                  <label className="flex items-start gap-2 text-sm leading-5 text-gray-300">
-                    <input className="mt-1 size-4 shrink-0" name="share_confirm" type="checkbox" value="1" />
-                    <span>{t('research.communityTheses.shareConfirm')}</span>
-                  </label>
+                  <CommunityThesisVisibilityFields
+                    compact
+                    initialPrice={thesis.price_cents != null ? String(thesis.price_cents / 100).replace('.', ',') : ''}
+                    initialVisibility={thesis.visibility === 'public' || thesis.visibility === 'paid' ? thesis.visibility : 'private'}
+                  />
                   <button className={QUIET} type="submit">{t('research.communityTheses.save')}</button>
                 </MutationForm>
-              ) : null}
 
-              {thesis.mine ? (
                 <MutationForm
                   action={uploadCommunityThesisVersion.bind(null, thesis.id)}
                   className="mt-3 flex flex-wrap items-end gap-2"
@@ -504,6 +486,7 @@ export async function CommunityTheses(
                   </label>
                   <button className={QUIET} type="submit">{t('research.communityTheses.upload')}</button>
                 </MutationForm>
+                </details>
               ) : null}
             </li>
           ))}
