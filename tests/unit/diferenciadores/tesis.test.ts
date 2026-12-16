@@ -80,6 +80,12 @@ describe('detectorExpectativas', () => {
         expect(r.crecimientoImplicito as number).toBeGreaterThan(0.1);
     });
 
+    it('el porcentaje del detalle usa coma en ES y punto en EN', () => {
+        const entrada = { valorMercado: 5000, fcfActual: 100, tasaDescuento: 0.09 };
+        expect(detectorExpectativas(entrada, 'es').detalle).toMatch(/FCF del \d+,\d % anual/);
+        expect(detectorExpectativas(entrada, 'en').detalle).toMatch(/FCF growth of \d+\.\d% a year/);
+    });
+
     it('FCF negativo o ausente: sin_datos', () => {
         expect(detectorExpectativas({ valorMercado: 1000, fcfActual: -5, tasaDescuento: 0.09 }).estado).toBe('sin_datos');
         expect(detectorExpectativas({ valorMercado: 0, fcfActual: 100, tasaDescuento: 0.09 }).estado).toBe('sin_datos');

@@ -73,11 +73,11 @@ describe('research/client: presupuestos de timeout por tipo de llamada', () => {
 
 describe('research/provenance-groups: grupos y base de la cifra en ES y EN', () => {
     it('los cuatro grupos, en orden, con su titulo', () => {
-        expect(PROVENANCE_GROUPS.map((g) => [g.key, g.title])).toEqual([
-            ['reportado', 'Reportado'],
-            ['sin_verificar', 'Reportado, fuente sin verificar'],
-            ['calculado', 'Calculado de reportados'],
-            ['supuesto', 'Supuestos del modelo'],
+        expect(PROVENANCE_GROUPS.map((g) => [g.key, g.titleKey])).toEqual([
+            ['reportado', 'research.memo.provReported'],
+            ['sin_verificar', 'research.memo.provUnverified'],
+            ['calculado', 'research.memo.provCalculated'],
+            ['supuesto', 'research.memo.provAssumption'],
         ]);
     });
     it('dato=cifra reportada (verificada o no), derivado=calculado, el resto=supuesto', () => {

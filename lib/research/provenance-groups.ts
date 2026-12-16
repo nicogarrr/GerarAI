@@ -1,17 +1,15 @@
-// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { translateMessage } from '../i18n/translate.ts';
-import type { TranslationKey } from '../i18n/t.ts';
+import type { TranslationKey } from '@/lib/i18n/t';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS } from './metric-labels.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { METRIC_LABELS_EN } from './metric-labels-en.ts';
 export type ProvenanceGroup = 'reportado' | 'sin_verificar' | 'calculado' | 'supuesto';
 
-export const PROVENANCE_GROUPS: ReadonlyArray<{ key: ProvenanceGroup; title: string }> = [
-  { key: 'reportado', title: 'Reportado' },
-  { key: 'sin_verificar', title: 'Reportado, fuente sin verificar' },
-  { key: 'calculado', title: 'Calculado de reportados' },
-  { key: 'supuesto', title: 'Supuestos del modelo' },
+export const PROVENANCE_GROUPS: ReadonlyArray<{ key: ProvenanceGroup; titleKey: TranslationKey }> = [
+  { key: 'reportado', titleKey: 'research.memo.provReported' },
+  { key: 'sin_verificar', titleKey: 'research.memo.provUnverified' },
+  { key: 'calculado', titleKey: 'research.memo.provCalculated' },
+  { key: 'supuesto', titleKey: 'research.memo.provAssumption' },
 ];
 
 /** dato = cifra reportada con cita; derivado = cálculo sobre cifras reportadas;
@@ -22,12 +20,12 @@ export function provenanceGroup(label: string | null | undefined, verified = tru
   return 'supuesto';
 }
 
-const BASIS: ReadonlyArray<[RegExp, TranslationKey]> = [
-  [/^median of latest annual FCF margins$/i, 'researchShared.provenanceBasis.medianFcf'],
-  [/^latest annual FCF margin \(monotonic 3-year trend; median would be stale\)$/i, 'researchShared.provenanceBasis.lastFcf'],
-  [/^annual revenue CAGR across available history$/i, 'researchShared.provenanceBasis.revenue'],
-  [/^diluted share count CAGR across available history$/i, 'researchShared.provenanceBasis.shares'],
-  [/^diluted share count CAGR$/i, 'researchShared.provenanceBasis.sharesCagr'],
+const BASIS_ES: ReadonlyArray<[RegExp, string]> = [
+  [/^median of latest annual FCF margins$/i, 'Mediana de los últimos márgenes FCF anuales'],
+  [/^latest annual FCF margin \(monotonic 3-year trend; median would be stale\)$/i, 'Último margen FCF anual (tendencia monótona en 3 ejercicios; la mediana quedaría obsoleta)'],
+  [/^annual revenue CAGR across available history$/i, 'CAGR anual de ingresos en el historial disponible'],
+  [/^diluted share count CAGR across available history$/i, 'CAGR de las acciones diluidas en el historial disponible'],
+  [/^diluted share count CAGR$/i, 'CAGR de las acciones diluidas'],
 ];
 
 /** Date normaliza 31 de abril a 1 de mayo. La fuente no dijo eso:
@@ -61,7 +59,7 @@ export function periodoEs(period: string): string {
 export function provenanceBasisEs(base: string | null | undefined): string | null {
   const clean = (base ?? '').trim().replace(/^dado\s+/i, '');
   if (!clean) return null;
-  for (const [pattern, key] of BASIS) if (pattern.test(clean)) return translateMessage('es', key);
+  for (const [pattern, text] of BASIS_ES) if (pattern.test(clean)) return text;
   // Claves sin etiqueta propia se humanizan («free_cash_flow» → «free cash
   // flow»), nunca se pinta el snake_case crudo.
   const metricLabelFor = (key: string): string =>
@@ -102,7 +100,6 @@ export function provenanceBasis(base: string | null | undefined, locale: 'es' | 
   if (locale !== 'en') return provenanceBasisEs(base);
   const clean = (base ?? '').trim().replace(/^(dado|given)\s+/i, '');
   if (!clean) return null;
-  for (const [pattern, key] of BASIS) if (pattern.test(clean)) return translateMessage('en', key);
   const label = (key: string): string => {
     const text = Object.hasOwn(METRIC_LABELS_EN, key) ? METRIC_LABELS_EN[key] : key.replace(/_/g, ' ');
     // «Market capitalization» va en minúscula a mitad de frase; «FCF margin» no se toca.

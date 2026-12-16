@@ -1616,7 +1616,33 @@
     "biblioDuplicados": "{n} groups of exact duplicate documents among those loaded.",
     "biblioSinDuplicados": "No exact duplicates among the loaded documents.",
     "biblioAbrir": "Open the Library",
-    "plainNext": "Next step: start with the financial twin and the monthly report; the rest is detail for when you want to go deeper."
+    "plainNext": "Next step: start with the financial twin and the monthly report; the rest is detail for when you want to go deeper.",
+    "escenarios": {
+      "shock10": "Market-wide 10% drop",
+      "shock20": "Market-wide 20% drop",
+      "single": "{ticker} drops 30% and the rest hold"
+    },
+    "directivos": {
+      "participacion": "{name}: relevant ownership stake",
+      "compra": "{name}: buying own shares",
+      "vende": "{name}: selling own shares",
+      "recien": "{name}: new to the role",
+      "retribucion": "{name}: high pay versus profit"
+    },
+    "critica": {
+      "sinSupuestos": "The thesis does not declare key assumptions.",
+      "supuestosSinFuente": "{count} of {total} assumptions without a cited source.",
+      "precioSobreValor": "The price exceeds the thesis's own estimated value.",
+      "margenEstrecho": "Safety margin below 15%.",
+      "sinValoracion": "No estimated value or price: no computable safety margin.",
+      "sinRiesgos": "The thesis lists no risks.",
+      "sinCondicion": "No condition that would change the view.",
+      "concentracion": "Portfolio weight above 20%.",
+      "revisionAntigua": "Last review over 6 months ago.",
+      "sinFecha": "No last review date.",
+      "faltanDatos": "Missing market value, positive FCF or a valid discount rate.",
+      "descuenta": "The price discounts FCF growth of {pct}% a year for {years} years."
+    }
   },
   "decision": {
     "title": "Today",

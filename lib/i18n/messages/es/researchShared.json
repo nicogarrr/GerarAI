@@ -325,19 +325,38 @@
     "asOf": "Datos a {date}",
     "apiKeyHint": "clave en Ajustes → Conexiones → API pública"
   },
-  "factAudit": {
-    "marketCapUnit": "Capitalización pendiente de auditoría: unidad monetaria no verificada",
-    "epsUnit": "BPA pendiente de auditoría: unidad no verificada",
-    "epsLineage": "BPA pendiente de auditoría: valor sin linaje de filing verificable",
-    "epsMismatch": "BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado",
-    "balanceMismatch": "El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un {pct} %",
-    "stale": "Último dato disponible: {year}, sin refresco posterior"
-  },
-  "provenanceBasis": {
-    "medianFcf": "Mediana de los últimos márgenes FCF anuales",
-    "lastFcf": "Último margen FCF anual (tendencia monótona en 3 ejercicios; la mediana quedaría obsoleta)",
-    "revenue": "CAGR anual de ingresos en el historial disponible",
-    "shares": "CAGR de las acciones diluidas en el historial disponible",
-    "sharesCagr": "CAGR de las acciones diluidas"
+  "codeLabel": {
+    "insufficientData": "datos insuficientes",
+    "unknown": "sin determinar",
+    "unassigned": "sin asignar",
+    "previewOnly": "solo vista previa",
+    "factAnchoredSensitivity": "sensibilidad anclada a datos",
+    "notAvailable": "no disponible",
+    "fiscalYear": "ejercicio fiscal",
+    "fcfOrMargin": "flujo de caja libre o margen FCF",
+    "normalizedFcfMargin": "margen FCF normalizado",
+    "revenueHistoryTwoPeriods": "ingresos reportados de dos periodos",
+    "traceableWacc": "WACC trazable",
+    "draft": "borrador",
+    "draftFailedAudit": "borrador sin auditoría superada",
+    "llmEstimate": "estimación del modelo",
+    "notPublishable": "valoración no publicable aún",
+    "valuationNotPublishable": "valoración no publicable aún",
+    "thesisNotPublishable": "tesis no publicable aún",
+    "modelNotPublishable": "modelo no publicable aún",
+    "thesisNotPublished": "tesis sin publicar",
+    "noThesis": "sin tesis",
+    "noFairValue": "sin valor justo",
+    "staleFairValue": "valor justo desactualizado",
+    "fairValueNotPlausible": "valor justo fuera de rango plausible",
+    "notPlausible": "fuera de rango plausible",
+    "modelDiscrepancy": "los modelos no coinciden",
+    "wideScenarioRange": "rango de escenarios muy amplio",
+    "modelWarnings": "avisos del modelo",
+    "estimatedInputs": "datos estimados",
+    "currencyMismatch": "divisas no comparables",
+    "upsideOutOfBand": "potencial fuera de rango",
+    "incoherent": "señales incoherentes",
+    "publishable": "publicable"
   }
 }

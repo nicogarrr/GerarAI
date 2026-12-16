@@ -1,17 +1,18 @@
-// @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
-import { translateMessage } from '../i18n/translate.ts';
+// @ts-expect-error Explicit extension for node strip-types guards.
+import { createTranslator } from '../i18n/translate.ts';
 
 /** Motivo de cuarentena en el idioma elegido (español por defecto). */
 export function factDisplayAudit(_ticker: string, fact: {
   metric: string; unit: string; period: string; value: string;
 }, locale: 'es' | 'en' = 'es'): string | null {
+  const t = createTranslator(locale);
   if (fact.metric === 'market_cap' && !/^[A-Z]{3}$/.test(fact.unit)) {
-    return translateMessage(locale, 'researchShared.factAudit.marketCapUnit');
+    return t('research.factAuditNotice.marketCapCurrency');
   }
   if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
   // EPS is currency per share. A currency total or a share count is not EPS.
   if (!/^[A-Z]{3}\/(?:share|shares)$/.test(fact.unit)) {
-    return translateMessage(locale, 'researchShared.factAudit.epsUnit');
+    return t('research.factAuditNotice.epsUnit');
   }
   // Regla general (antes un caso concreto por ticker, generalizado el
   // 15-dic-2026): un BPA de más de un millón de divisa por acción no es
@@ -19,7 +20,7 @@ export function factDisplayAudit(_ticker: string, fact: {
   // cualquier empresa. No se divide por millones ni se sustituye por
   // un BPA inferido.
   if (Math.abs(Number(fact.value)) > 1_000_000) {
-    return translateMessage(locale, 'researchShared.factAudit.epsLineage');
+    return t('research.factAuditNotice.epsLineage');
   }
   return null;
 }
@@ -77,7 +78,7 @@ export function factCrossAudit(
   if (!latestShares) return null;
   const ratio = impliedShares / latestShares;
   if (ratio >= 0.25 && ratio <= 4) return null;
-  return translateMessage(locale, 'researchShared.factAudit.epsMismatch');
+  return createTranslator(locale)('research.factAuditNotice.epsShareCount');
 }
 
 /**
@@ -103,7 +104,7 @@ export function factBalanceNotice(
   const gap = Math.abs(assets - (liabValue + equityValue));
   if (gap <= Math.abs(assets) * 0.02) return null;
   const pct = Math.round((gap / Math.abs(assets)) * 100);
-  return translateMessage(locale, 'researchShared.factAudit.balanceMismatch', { pct });
+  return createTranslator(locale)('research.factAuditNotice.balanceMismatch', { pct });
 }
 
 /** Métricas de «foto» de balance: su último dato disponible se lee como
@@ -138,5 +139,5 @@ export function factStalenessNotice(
   const currentYear = context.currentYear ?? new Date().getFullYear();
   const sheetStale = currentYear - fact.fiscal_year > 1;
   if (!behindCompany && !sheetStale) return null;
-  return translateMessage(locale, 'researchShared.factAudit.stale', { year: fact.fiscal_year });
+  return createTranslator(locale)('research.factAuditNotice.staleFigure', { year: fact.fiscal_year });
 }
