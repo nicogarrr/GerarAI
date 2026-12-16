@@ -204,8 +204,8 @@
   "glance": {
     "title": "De un vistazo",
     "largestWeight": "Mayor peso",
-    "concentrationAlert": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones y el {pctNet} de tu patrimonio neto. Una caída del 20 % en {symbol} restaría unos {shock} ({shockPct} del patrimonio).",
-    "concentrationAlertNoNet": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones. Una caída del 20 % en {symbol} restaría unos {shock}.",
+    "concentrationAlert": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones y el {pctNet} de tu patrimonio neto. Un movimiento del 20 % en contra en {symbol} restaría unos {shock} ({shockPct} del patrimonio).",
+    "concentrationAlertNoNet": "Concentración alta: {symbol} es el {pctPositions} de tus posiciones. Un movimiento del 20 % en contra en {symbol} restaría unos {shock}.",
     "risk": "Riesgo · caída máx.",
     "riskUnavailable": "No se pudo cargar el riesgo",
     "riskInsufficient": "Historial insuficiente",
