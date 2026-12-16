@@ -3,6 +3,7 @@ import type { CriptoMarketItem, CriptoMarketResult } from '@/lib/actions/cripto.
 import { t, type TranslationKey, type TranslationVars } from '@/lib/i18n/t';
 import { changeToneClass } from '@/lib/format';
 import { coverageCounts } from '@/lib/market/mercado-lectura';
+import { InfoTip } from '@/components/ui/info-tip';
 
 type TiFn = (key: TranslationKey, vars?: TranslationVars) => string;
 const esT: TiFn = t;
@@ -71,10 +72,12 @@ export function MarketSection({ data, ti = esT, fmt }: {
     const stale = data !== null && data.status === 'partial' && data.items.length === 0 && data.leido !== null;
     return (
         <section aria-labelledby="cripto-mercado-title">
-            <h2 id="cripto-mercado-title" className="text-xl font-semibold text-gray-100">
-                {ti('markets.cripto.marketTitle')}
-            </h2>
-            <p className="mt-1 text-xs text-gray-400">{ti('markets.cripto.marketNote')}</p>
+            <div className="flex items-center gap-1">
+                <h2 id="cripto-mercado-title" className="text-xl font-semibold text-gray-100">
+                    {ti('markets.cripto.marketTitle')}
+                </h2>
+                <InfoTip label={ti('markets.cripto.marketTitle')}><p>{ti('markets.cripto.marketNote')}</p></InfoTip>
+            </div>
             {data !== null && data.items.length > 0 ? (
                 <p className="mt-1 text-sm tabular-nums text-gray-300">
                     {(() => {
