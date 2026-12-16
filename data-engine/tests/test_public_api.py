@@ -228,6 +228,28 @@ def test_openapi_documenta_todas_las_rutas_v1():
     assert doc["x-scopes"] == list(service.SCOPES)
 
 
+def test_companies_pagina_con_has_more_y_next_offset(db):
+    # Misma señal que watchlist/screener matches: sin adivinar desde total.
+    db.add_all([
+        Company(id=2, ticker="BETA", name="Beta SA", exchange="BME",
+                currency="EUR", sector="Tech", industry="Software",
+                company_type="operating", valuation_model="dcf"),
+        Company(id=3, ticker="GAMMA", name="Gamma SA", exchange="BME",
+                currency="EUR", sector="Tech", industry="Software",
+                company_type="operating", valuation_model="dcf"),
+    ])
+    db.commit()
+    page = service.companies_payload(db, "", "", 2, 0)
+    assert [c["ticker"] for c in page["companies"]] == ["ACME", "BETA"]
+    assert (page["total"], page["returned"]) == (3, 2)
+    assert page["has_more"] is True
+    assert page["next_offset"] == 2
+    last = service.companies_payload(db, "", "", 2, page["next_offset"])
+    assert [c["ticker"] for c in last["companies"]] == ["GAMMA"]
+    assert last["has_more"] is False
+    assert last["next_offset"] is None
+
+
 def test_error_estandar_y_envoltorio():
     import json
 

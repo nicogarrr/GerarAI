@@ -197,6 +197,9 @@ export const COMMANDS = {
                 `/api/v1/companies?query=${enc(query)}&limit=${limit}&offset=${offset}`,
             );
             printData(ctx.json ? data : (data?.companies ?? []), ctx);
+            if (!ctx.json && data?.has_more) {
+                ctx.out(`Hay más empresas: continúa con «gerarai search ${query} --limit ${limit} --offset ${data.next_offset}».`);
+            }
             return;
         }
         const [popular, priority] = await Promise.all([
