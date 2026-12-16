@@ -43,8 +43,10 @@ de escribir `published`, no al consultar el Cerebro ni al crear un borrador.
 3. Los supuestos rivales tienen un generador y pruebas por separado. Su
    existencia no implica que se ejecuten automáticamente en producción.
 
-La llamada de aprobación es **síncrona** (hasta 10 s para identificar el
-binario y 120 s para compilar). Antes de activar nada, ejecutar los controles
+La llamada de aprobación es **síncrona** con presupuesto total acotado:
+`THESIS_LEAN_TIMEOUT_SECONDS` (defecto 15 s, techo duro 30 s, sonda
+`--version` incluida y cacheada por binario); al vencer se publica sin
+sello y el motivo queda registrado. Antes de activar nada, ejecutar los controles
 en un entorno aislado con la misma arquitectura que la VM. Medir tiempos,
 memoria, errores, cobertura y disponibilidad. Para no bloquear publicaciones se mantiene sin puerta; el sello es
 best-effort dentro de la aprobación. Si se introduce una
