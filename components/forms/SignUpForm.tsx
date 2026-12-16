@@ -248,11 +248,11 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                     legales no se crea la cuenta. Los enlaces abren en otra
                     pestaña para no perder lo ya rellenado. */}
                 <div>
-                    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-1 text-base leading-6 text-gray-300" htmlFor="acceptTerms">
+                    <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2 text-sm leading-5 text-gray-400" htmlFor="acceptTerms">
                         <input
                             id="acceptTerms"
                             type="checkbox"
-                            className="mt-0.5 size-5 shrink-0 accent-teal-500"
+                            className="mt-0.5 size-4 shrink-0 accent-teal-500"
                             aria-invalid={!!errors.acceptTerms}
                             aria-describedby={errors.acceptTerms ? 'acceptTerms-error' : undefined}
                             {...register('acceptTerms', {
@@ -262,7 +262,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         <span>
                             {t('auth.signUp.acceptTermsPrefix')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
+                                className="text-teal-300 underline underline-offset-2 hover:text-teal-200"
                                 href="/terminos"
                                 target="_blank"
                                 rel="noreferrer"
@@ -271,7 +271,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                             </a>{' '}
                             {t('auth.signUp.acceptTermsMiddle')}{' '}
                             <a
-                                className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center"
+                                className="text-teal-300 underline underline-offset-2 hover:text-teal-200"
                                 href="/privacidad"
                                 target="_blank"
                                 rel="noreferrer"
@@ -282,7 +282,7 @@ const SignUpForm = ({ signUpOpen, inviteOnly = false, invitationsEnabled = false
                         </span>
                     </label>
                     {errors.acceptTerms ? (
-                        <p id="acceptTerms-error" className="mt-2 text-base leading-6 text-red-400" role="alert">{errors.acceptTerms.message}</p>
+                        <p id="acceptTerms-error" className="mt-1.5 text-sm leading-5 text-red-400" role="alert">{errors.acceptTerms.message}</p>
                     ) : null}
                 </div>
 
