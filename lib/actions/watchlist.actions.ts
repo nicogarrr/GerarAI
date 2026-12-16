@@ -140,11 +140,18 @@ export async function addToWatchlist(symbol: string, company?: string): Promise<
  * el literal), así que la canonicalización se hace aquí vía research; si el
  * master no conoce el símbolo se usa el literal, como hasta ahora.
  */
-export async function addToWatchlistCanonical(symbol: string, company?: string): Promise<WatchlistMutationResult> {
+export async function addToWatchlistCanonical(
+    symbol: string,
+    company?: string,
+): Promise<WatchlistMutationResult & { canonicalSymbol?: string }> {
     const normalized = symbol.trim().toUpperCase();
     const basics = await getResearchCompanyBasics(normalized);
     const canonical = basics?.ticker?.trim().toUpperCase() || normalized;
-    return addToWatchlist(canonical, company ?? basics?.name);
+    const result = await addToWatchlist(canonical, company ?? basics?.name);
+    // Solo estas dos respuestas confirman qué símbolo figura en la lista.
+    return result.success || result.code === 'duplicate'
+        ? { ...result, canonicalSymbol: canonical }
+        : result;
 }
 
 // Eliminar de watchlist

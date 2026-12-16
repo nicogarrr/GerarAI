@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TickerSearchInput } from '@/components/search/TickerSearchInput';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-const h = vi.hoisted(() => ({ add: vi.fn(), refresh: vi.fn(), success: vi.fn(), showError: vi.fn() }));
+const h = vi.hoisted(() => ({ add: vi.fn(), refresh: vi.fn(), success: vi.fn(), info: vi.fn(), showError: vi.fn() }));
 vi.mock('@/lib/actions/watchlist.actions', () => ({ addToWatchlistCanonical: h.add }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: h.refresh }) }));
-vi.mock('sonner', () => ({ toast: { success: h.success } }));
+vi.mock('sonner', () => ({ toast: { success: h.success, info: h.info } }));
 vi.mock('@/lib/toast', () => ({ showErrorToast: h.showError }));
 vi.mock('@/components/search/TickerSearchInput', () => ({
-    TickerSearchInput: (p: any) => (
+    TickerSearchInput: (p: React.ComponentProps<typeof TickerSearchInput>) => (
         <div>
-            <input aria-label="q" value={p.value} disabled={p.disabled} onChange={(e) => p.onValueChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') p.onEnterWithoutResults?.(p.value); }} />
-            <button onClick={() => p.onSelect({ symbol: 'SAN.MC', name: 'Santander', exchange: 'BME', type: 'EQ', isInWatchlist: false })}>pick-san</button>
-            <button onClick={() => p.onSelect({ symbol: 'AAPL', name: '', exchange: '', type: '', isInWatchlist: false })}>pick-aapl</button>
-            <output data-testid="disabled">{p.disabledSymbols.join(',')}</output>
+            <input aria-label="q" value={p.value} disabled={p.disabled} onChange={(e) => p.onValueChange?.(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') p.onEnterWithoutResults?.(p.value ?? ''); }} />
+            <button onClick={() => p.onSelect?.({ symbol: 'SAN.MC', name: 'Santander', exchange: 'BME', type: 'EQ', isInWatchlist: false })}>pick-san</button>
+            <button onClick={() => p.onSelect?.({ symbol: 'AAPL', name: '', exchange: '', type: '', isInWatchlist: false })}>pick-aapl</button>
+            <output data-testid="disabled">{p.disabledSymbols?.join(',')}</output>
         </div>
     ),
 }));
@@ -40,6 +41,33 @@ describe('WatchlistAddButton alta', () => {
         expect(d.getByTestId('disabled').textContent).toContain('SAN.MC');
     });
 
+    it('confirma el símbolo guardado y bloquea tanto el alias como el canónico antes del refresco', async () => {
+        h.add.mockResolvedValue({ success: true, canonicalSymbol: 'SAN' });
+        const d = await open();
+        fireEvent.click(d.getByText('pick-san'));
+        await waitFor(() => expect(h.success).toHaveBeenCalledWith('SAN añadido a la watchlist'));
+        expect(d.getByTestId('disabled').textContent?.split(',')).toEqual(expect.arrayContaining(['SAN.MC', 'SAN']));
+        type(d, 'san');
+        expect(d.queryByRole('button', { name: /por su símbolo/ })).not.toBeInTheDocument();
+        fireEvent.keyDown(d.getByLabelText('q'), { key: 'Enter' });
+        fireEvent.click(d.getByText('pick-san'));
+        expect(h.add).toHaveBeenCalledTimes(1);
+        expect(h.refresh).toHaveBeenCalledTimes(1);
+    });
+
+    it('si el servidor reconoce el duplicado en inglés, muestra el canónico sin reclasificar el texto', async () => {
+        h.add.mockResolvedValue({
+            success: false, code: 'duplicate', message: 'You already follow this ticker.', canonicalSymbol: 'SAN',
+        });
+        const d = await open([], 'en');
+        fireEvent.click(d.getByText('pick-san'));
+        await waitFor(() => expect(h.info).toHaveBeenCalledWith('You already follow “SAN”: it is in your watchlist.'));
+        expect(d.getByTestId('disabled').textContent?.split(',')).toEqual(expect.arrayContaining(['SAN.MC', 'SAN']));
+        expect(h.refresh).toHaveBeenCalledTimes(1);
+        expect(h.success).not.toHaveBeenCalled();
+        expect(h.showError).not.toHaveBeenCalled();
+    });
+
     it('sin nombre pasa undefined, no cadena vacia', async () => {
         h.add.mockResolvedValue({ success: true });
         const d = await open();
@@ -59,7 +87,7 @@ describe('WatchlistAddButton alta', () => {
             h.add.mockResolvedValue({ success: false, code: 'duplicate', message: 'already exists' });
             const d = await open([], locale);
             fireEvent.click(d.getByText('pick-aapl'));
-            await waitFor(() => expect(h.showError).toHaveBeenCalledWith('already exists', expect.objectContaining({ duplicateMessage })));
+            await waitFor(() => expect(h.info).toHaveBeenCalledWith(duplicateMessage));
             expect(d.getByTestId('disabled').textContent).toContain('AAPL');
             expect(h.success).not.toHaveBeenCalled();
         },

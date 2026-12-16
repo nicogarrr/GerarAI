@@ -46,20 +46,22 @@ describe('getWatchlistState', () => {
     });
 
     it('una respuesta que no es lista es «no disponible», no una watchlist vacía (F386)', async () => {
+        m.requireAuthenticatedUser.mockResolvedValueOnce({ id: 'sin-copia' });
         m.researchRequest.mockResolvedValueOnce({ detail: 'boom' });
-        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true });
+        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true, stale: false });
     });
 
     it('un fallo del backend o de la sesión es «no disponible»', async () => {
+        m.requireAuthenticatedUser.mockResolvedValueOnce({ id: 'sin-lectura' });
         m.researchRequest.mockRejectedValueOnce(new AppError('down', 'RESEARCH_API_ERROR', 503));
-        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true });
+        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true, stale: false });
         m.requireAuthenticatedUser.mockRejectedValueOnce(new AppError('no session', 'AUTH_ERROR', 401));
-        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true });
+        expect(await getWatchlistState()).toEqual({ items: [], unavailable: true, stale: false });
     });
 
     it('una watchlist vacía de verdad está disponible', async () => {
         m.researchRequest.mockResolvedValueOnce([]);
-        expect(await getWatchlistState()).toEqual({ items: [], unavailable: false });
+        expect(await getWatchlistState()).toEqual({ items: [], unavailable: false, stale: false });
         m.researchRequest.mockResolvedValueOnce([{ symbol: 'MSFT', created_at: '2026-01-02T00:00:00Z' }]);
         expect((await getWatchlist()).map((i) => i.symbol)).toEqual(['MSFT']);
     });
@@ -107,17 +109,35 @@ describe('addToWatchlistCanonical', () => {
     it('guarda el ticker canónico del master (SAN.MC -> SAN) con su nombre', async () => {
         m.getResearchCompanyBasics.mockResolvedValueOnce({ ticker: 'san', name: 'Banco Santander' });
         m.researchRequest.mockResolvedValueOnce({});
-        expect(await addToWatchlistCanonical(' san.mc ')).toEqual({ success: true });
+        expect(await addToWatchlistCanonical(' san.mc ')).toEqual({ success: true, canonicalSymbol: 'SAN' });
         expect(m.getResearchCompanyBasics).toHaveBeenCalledWith('SAN.MC');
         expect(m.researchRequest).toHaveBeenCalledWith('/api/watchlist', expect.objectContaining({
             body: JSON.stringify({ symbol: 'SAN', company: 'Banco Santander' }),
         }));
     });
 
+    it('un duplicado indica el símbolo que ya figura en la lista, no el alias', async () => {
+        m.getResearchCompanyBasics.mockResolvedValueOnce({ ticker: 'san', name: 'Banco Santander' });
+        m.researchRequest.mockRejectedValueOnce(new AppError('dup', 'DUPLICATE_ERROR', 409));
+        expect(await addToWatchlistCanonical('SAN.MC')).toMatchObject({
+            success: false, code: 'duplicate', canonicalSymbol: 'SAN',
+        });
+        expect(m.researchRequest).toHaveBeenCalledTimes(1);
+        expect(m.invalidate).not.toHaveBeenCalled();
+    });
+
+    it('un error recuperable no confirma un símbolo como seguido', async () => {
+        m.getResearchCompanyBasics.mockResolvedValueOnce({ ticker: 'SAN' });
+        m.researchRequest.mockRejectedValueOnce(new AppError('down', 'RESEARCH_API_ERROR', 502));
+        const result = await addToWatchlistCanonical('SAN.MC');
+        expect(result).toMatchObject({ success: false, code: 'offline' });
+        expect(result).not.toHaveProperty('canonicalSymbol');
+    });
+
     it('si el master no conoce el símbolo usa el literal normalizado y respeta la empresa dada', async () => {
         m.getResearchCompanyBasics.mockResolvedValueOnce(null);
         m.researchRequest.mockResolvedValueOnce({});
-        await addToWatchlistCanonical('xyz.l', 'XYZ plc');
+        expect(await addToWatchlistCanonical('xyz.l', 'XYZ plc')).toEqual({ success: true, canonicalSymbol: 'XYZ.L' });
         expect(m.researchRequest).toHaveBeenCalledWith('/api/watchlist', expect.objectContaining({
             body: JSON.stringify({ symbol: 'XYZ.L', company: 'XYZ plc' }),
         }));
@@ -155,16 +175,25 @@ describe('getWatchlistMonitor', () => {
             timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
             retryOnTimeout: false,
         });
-        expect(out).toEqual({ items: { AAPL: { fair_value: 200 } }, earningsStatus: 'ok' });
+        expect(out).toEqual({
+            items: { AAPL: { fair_value: 200 } }, earningsStatus: 'ok',
+            unavailable: true, stale: false, staleAsOf: null, missing: ['MSFT'],
+        });
     });
 
     it('un monitor que agota su tope resuelve «unavailable» (N/D), no cuelga el stream', async () => {
         m.researchRequest.mockRejectedValueOnce(new AppError('timeout', 'RESEARCH_API_ERROR', 504));
-        await expect(getWatchlistMonitor(['AAPL'])).resolves.toEqual({ items: {}, earningsStatus: 'unavailable' });
+        await expect(getWatchlistMonitor(['TSLA'])).resolves.toEqual({
+            items: {}, earningsStatus: 'unavailable',
+            unavailable: true, stale: false, staleAsOf: null, missing: ['TSLA'],
+        });
     });
 
     it('sin símbolos no llama al backend', async () => {
-        await expect(getWatchlistMonitor([' ', ''])).resolves.toEqual({ items: {}, earningsStatus: 'skipped' });
+        await expect(getWatchlistMonitor([' ', ''])).resolves.toEqual({
+            items: {}, earningsStatus: 'skipped',
+            unavailable: false, stale: false, staleAsOf: null, missing: [],
+        });
         expect(m.researchRequest).not.toHaveBeenCalled();
     });
 });

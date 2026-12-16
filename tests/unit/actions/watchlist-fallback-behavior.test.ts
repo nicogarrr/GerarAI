@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m=vi.hoisted(()=>({request:vi.fn(),quote:vi.fn(),basics:vi.fn(),light:vi.fn()}));
 vi.mock('next/cache',()=>({revalidatePath:vi.fn()}));vi.mock('@/lib/research/client',()=>({researchRequest:m.request,jsonBody:JSON.stringify}));vi.mock('@/lib/auth/require-user',()=>({requireAuthenticatedUser:async()=>({id:'test'})}));vi.mock('@/lib/actions/finnhub.actions',()=>({getStockQuote:m.quote,getStockValuationBasics:m.light}));vi.mock('@/lib/actions/market-workspace.actions',()=>({getResearchCompanyBasics:m.basics}));
 import { getExtendedQuote, getExtendedQuotes, getWatchlistEntryData, getWatchlistMonitor } from '@/lib/actions/watchlist.actions';
+import { WATCHLIST_MONITOR_TIMEOUT_MS } from '@/lib/watchlist/read-budget';
 const us={ticker:'MSFT',name:'Microsoft',exchange:'NASDAQ',currency:'USD'};
 beforeEach(()=>{vi.clearAllMocks();m.basics.mockResolvedValue(us);m.quote.mockResolvedValue({c:100,d:0,dp:0,pc:100,kind:'close',currency:'USD',t:1794733200});m.light.mockResolvedValue({metrics:{metric:{}},profile:{name:'Provider Microsoft'}});m.request.mockResolvedValue({market_cap:123,per:7,currency:'USD',sources:['Capitalización derivada','PER: cierre / EPS (SEC)']});});
 describe('watchlist quote and fundamental fallbacks retain source truth',()=>{
@@ -19,6 +20,28 @@ describe('watchlist quote and fundamental fallbacks retain source truth',()=>{
     it('starts backend metrics before the master resolves instead of chaining behind it',async()=>{let release!: (value: unknown)=>void;const basicsPromise=new Promise((resolve)=>{release=resolve});const pending=getWatchlistEntryData('MSFT',basicsPromise as never);await Promise.resolve();expect(m.request).toHaveBeenCalledWith('/api/watchlist/metrics/MSFT');expect(m.quote).not.toHaveBeenCalled();release(us);expect(await pending).toMatchObject({name:'Microsoft',marketCap:123,price:100});});
 });
 describe('watchlist monitor and extended readers degrade independently',()=>{
-    it('skips empty tickers, normalizes monitor symbols and distinguishes unavailable response shapes',async()=>{expect(await getWatchlistMonitor([' ',''])).toEqual({items:{},earningsStatus:'skipped'});expect(m.request).not.toHaveBeenCalled();m.request.mockResolvedValue({items:{MSFT:{symbol:'MSFT'}},earnings_status:'ok'});expect(await getWatchlistMonitor([' msft ','a/b'])).toMatchObject({earningsStatus:'ok',items:{MSFT:{symbol:'MSFT'}}});expect(m.request).toHaveBeenLastCalledWith('/api/watchlist/monitor?tickers=MSFT%2CA%2FB');m.request.mockResolvedValue(null);expect(await getWatchlistMonitor(['MSFT'])).toEqual({items:{},earningsStatus:'unavailable'});m.request.mockRejectedValue(new Error('offline'));expect(await getWatchlistMonitor(['MSFT'])).toEqual({items:{},earningsStatus:'unavailable'});});
+    it('skips empty tickers and dates the last good monitor reading instead of silently dropping it', async () => {
+        expect(await getWatchlistMonitor([' ', ''])).toEqual({
+            items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, staleAsOf: null, missing: [],
+        });
+        expect(m.request).not.toHaveBeenCalled();
+        const items = { MSFT: { symbol: 'MSFT' } };
+        m.request.mockResolvedValue({ items, earnings_status: 'ok' });
+        expect(await getWatchlistMonitor([' msft ', 'a/b'])).toEqual({
+            items, earningsStatus: 'ok', unavailable: true, stale: false, staleAsOf: null, missing: ['A/B'],
+        });
+        expect(m.request).toHaveBeenLastCalledWith('/api/watchlist/monitor?tickers=MSFT%2CA%2FB', {
+            timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS, retryOnTimeout: false,
+        });
+
+        m.request.mockResolvedValue(null);
+        const fallback = await getWatchlistMonitor(['MSFT']);
+        expect(fallback).toEqual({
+            items, earningsStatus: 'unavailable', unavailable: true,
+            stale: true, staleAsOf: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/), missing: [],
+        });
+        m.request.mockRejectedValue(new Error('offline'));
+        expect(await getWatchlistMonitor(['MSFT'])).toEqual(fallback);
+    });
     it('normalizes and deduplicates extended quotes but retains failed entries as null',async()=>{m.request.mockImplementation(async(path:string)=>{if(path.includes('FAIL'))throw new Error('offline');return {symbol:'MSFT',price:1};});expect(await getExtendedQuotes([' msft ','MSFT','FAIL',''])).toEqual({MSFT:{symbol:'MSFT',price:1},FAIL:null});expect(m.request).toHaveBeenCalledTimes(2);expect(await getExtendedQuote(' fail ')).toBeNull();expect(await getExtendedQuotes([])).toEqual({});});
 });
