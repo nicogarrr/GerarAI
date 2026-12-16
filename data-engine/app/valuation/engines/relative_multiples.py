@@ -212,7 +212,14 @@ def _latest_price(
     """
     today = local_today()
     cutoff = min(as_of, today) if as_of is not None else today
-    query = select(MarketPrice).where(MarketPrice.company_id == company.id, MarketPrice.date <= cutoff)
+    # La misma clasificación de fuente que resolve_model_price. Filtrar
+    # antes de LIMIT deja disponible el cierre anterior si la última
+    # fila del proveedor solo es una cotización intradía.
+    query = select(MarketPrice).where(
+        MarketPrice.company_id == company.id,
+        MarketPrice.date <= cutoff,
+        *(MarketPrice.source.not_ilike(f"%{token}%") for token in ("intraday", "spot", "quote")),
+    )
     row = db.scalar(
         query.order_by(MarketPrice.date.desc()).limit(1)
     )
@@ -684,8 +691,17 @@ class RelativeMultiplesEngine(ValuationEngine):
     def _peer_bundles(self, context: ValuationContext, peers: list[Company]) -> dict[str, _PeerBundle]:
         """Price + fundamentals + provider multiples for every peer, 3 queries."""
         tickers = [peer.ticker for peer in peers]
+        # No seleccionar primero el último cierre de hoy y descartarlo
+        # después: eso ocultaría el cierre válido de la fecha valorada.
+        cutoff = min(
+            (day for day in (context.price_as_of, context.as_of) if day is not None),
+            default=None,
+        )
+        today = local_today()
+        if cutoff is not None:
+            cutoff = min(cutoff, today)
         prices: dict[int, tuple[float | None, str | None]] = {
-            peer.id: _latest_price(context.db, peer, as_of=context.as_of) for peer in peers
+            peer.id: _latest_price(context.db, peer, as_of=cutoff) for peer in peers
         }
         fundamentals: dict[int, dict[str, float]] = {
             # Cada par en la base de SU ultimo cierre (splits posteriores fuera).
@@ -702,12 +718,8 @@ class RelativeMultiplesEngine(ValuationEngine):
         ]
         if context.as_of is not None:
             provider_conditions.append(FinancialFact.filed <= context.as_of)
-        # Corte de la foto: la fecha del precio valorado (o el as_of). El
-        # cierre del par y el múltiplo guardado deben ser de esa ventana;
-        # un múltiplo publicado en el futuro no entra ni sin as_of, igual
-        # que el cierre futuro del par ya se excluía en _latest_price.
-        cutoff = context.price_as_of or context.as_of
-        filed_limit = context.as_of or local_today()
+        # Un múltiplo publicado tras la foto tampoco era conocible entonces.
+        filed_limit = cutoff or today
         provider_rows: dict[str, FinancialFact] = {}
         for row in context.db.scalars(
             select(FinancialFact)
@@ -722,13 +734,12 @@ class RelativeMultiplesEngine(ValuationEngine):
             if row.filed is not None and row.filed > filed_limit:
                 continue
             period_end = _iso_date(row.period)
-            if cutoff is not None and period_end is not None and not (
-                cutoff - timedelta(days=PEER_PRICE_MAX_AGE_DAYS)
-                <= period_end
-                <= cutoff
+            if cutoff is not None and (
+                period_end is None
+                or not cutoff - timedelta(days=PEER_PRICE_MAX_AGE_DAYS) <= period_end <= cutoff
             ):
-                # Foto de otra fecha: se deriva con el cierre del corte
-                # en vez de preferir el múltiplo guardado caducado/futuro.
+                # Sin fecha verificable tampoco se acredita la ventana:
+                # probar la siguiente fila o derivar con el cierre del corte.
                 continue
             provider_rows[row.metric] = row
         bundles: dict[str, _PeerBundle] = {}
