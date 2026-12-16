@@ -140,7 +140,7 @@ export default function EnglishLandingPage() {
                                 <h3 className="text-base font-semibold text-gray-100">
                                     {category.title}
                                 </h3>
-                                <p className="mt-1 text-sm leading-6 text-gray-400">
+                                <p className="mt-1 text-base leading-7 text-gray-400">
                                     {category.body}
                                 </p>
                             </li>
@@ -161,7 +161,7 @@ export default function EnglishLandingPage() {
                                 <h3 className="text-base font-semibold text-gray-100">
                                     {step.title}
                                 </h3>
-                                <p className="mt-1 text-sm leading-6 text-gray-400">{step.body}</p>
+                                <p className="mt-1 text-base leading-7 text-gray-400">{step.body}</p>
                             </li>
                         ))}
                     </ol>
@@ -169,7 +169,7 @@ export default function EnglishLandingPage() {
 
                 <section aria-label="Start here" className="mt-12 border-t border-gray-800 pt-8">
                     <h2 className="text-xl font-semibold text-gray-100">Start with the demo</h2>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+                    <p className="mt-2 max-w-2xl text-base leading-7 text-gray-400">
                         The public demo is a Microsoft (MSFT) research page built only from
                         public SEC filings: official figures with source and date,
                         calculated figures with their formula, and anything that needs an
@@ -203,7 +203,7 @@ export default function EnglishLandingPage() {
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                         />
                     </div>
-                    <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
+                    <p className="mt-6 max-w-2xl text-base leading-7 text-gray-400">
                         GerarAI is a research tool, not a broker and not financial advice:
                         it places no orders and makes no promise of returns. Market data
                         may be delayed, incomplete or wrong, and AI-generated text can
