@@ -10,8 +10,10 @@ import {
 import { useT } from '@/lib/i18n/client';
 
 /**
- * Interruptor de briefings de sesión. Si el data-engine tiene el flag
- * apagado, no pinta nada: la página de alertas queda como estaba.
+ * Interruptor de briefings de sesión. Con el flag del data-engine apagado
+ * el panel no desaparece: deja un estado final compacto (título, (i) y una
+ * línea) sin interruptor muerto, para que Alertas no cambie de forma al
+ * terminar de cargar.
  */
 export default function SessionBriefingsToggle() {
     const ti = useT();
@@ -19,6 +21,7 @@ export default function SessionBriefingsToggle() {
     const [enabled, setEnabled] = useState(false);
     const [failed, setFailed] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [loaded, setLoaded] = useState(false);
 
     const load = useCallback(async () => {
         try {
@@ -28,6 +31,8 @@ export default function SessionBriefingsToggle() {
             setFailed(false);
         } catch {
             setFailed(true);
+        } finally {
+            setLoaded(true);
         }
     }, []);
 
@@ -59,15 +64,40 @@ export default function SessionBriefingsToggle() {
         }
     }
 
-    if (!available && !failed) return null;
+    const header = (
+        <div className="flex items-center gap-2">
+            <h2 className="text-base font-semibold text-gray-100">{ti('alerts.sessionBriefings.title')}</h2>
+            <InfoTip label={ti('alerts.sessionBriefings.title')}>{ti('alerts.sessionBriefings.info')}</InfoTip>
+        </div>
+    );
+    const sectionClass = 'surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-4 sm:p-6';
+
+    if (!loaded) {
+        return (
+            <section aria-label={ti('alerts.sessionBriefings.title')} aria-busy="true" className={sectionClass}>
+                {header}
+                <p role="status" className="mt-2 text-sm text-gray-400">{ti('alerts.sessionBriefings.loading')}</p>
+            </section>
+        );
+    }
+
+    if (!available && !failed) {
+        return (
+            <section aria-label={ti('alerts.sessionBriefings.title')} className={sectionClass}>
+                {header}
+                <p role="status" className="mt-2 text-sm text-gray-300">{ti('alerts.sessionBriefings.unavailable')}</p>
+            </section>
+        );
+    }
 
     if (!available && failed) {
         return (
             <section
                 aria-label={ti('alerts.sessionBriefings.title')}
-                className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-4 sm:p-6"
+                className={sectionClass}
             >
-                <p role="alert" className="text-sm text-red-300">{ti('alerts.sessionBriefings.errorLoad')}</p>
+                {header}
+                <p role="alert" className="mt-2 text-sm text-red-300">{ti('alerts.sessionBriefings.errorLoad')}</p>
                 <Button type="button" variant="outline" className="mt-3 min-h-11" onClick={() => void load()} disabled={busy}>
                     {ti('alerts.sessionBriefings.retry')}
                 </Button>
@@ -78,12 +108,9 @@ export default function SessionBriefingsToggle() {
     return (
         <section
             aria-label={ti('alerts.sessionBriefings.title')}
-            className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-4 sm:p-6"
+            className={sectionClass}
         >
-            <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-gray-100">{ti('alerts.sessionBriefings.title')}</h2>
-                <InfoTip label={ti('alerts.sessionBriefings.title')}>{ti('alerts.sessionBriefings.info')}</InfoTip>
-            </div>
+            {header}
             <label className="mt-3 flex min-h-11 cursor-pointer items-center gap-3 text-sm text-gray-200">
                 <input
                     type="checkbox"

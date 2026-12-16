@@ -76,7 +76,7 @@ beforeEach(() => {
 });
 
 describe('DeliveryChannelsPanel', () => {
-    it('con los tres canales apagados por el servidor el panel no se pinta', async () => {
+    it('con los tres canales apagados por el servidor deja un estado final compacto En la app', async () => {
         api.getTelegramStatus.mockResolvedValue({ configured: false });
         api.getTelegramSubscriptions.mockResolvedValue([]);
         api.getEmailAlertStatus.mockResolvedValue({ email: null, smtp: false, preferences: [] });
@@ -84,7 +84,13 @@ describe('DeliveryChannelsPanel', () => {
 
         const { container } = render(<DeliveryChannelsPanel />);
 
-        await waitFor(() => expect(container.querySelector('#canales-entrega')).not.toBeInTheDocument());
+        // El panel no desaparece tras cargar: una sola línea con el estado
+        // final y sin botones ni interruptores muertos.
+        await screen.findByText(/Tus alertas llegan en la app/);
+        expect(container.querySelector('#canales-entrega')).toBeInTheDocument();
+        expect(screen.getByText(/En la app: Listo/)).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Activar esenciales/ })).not.toBeInTheDocument();
         expect(screen.queryByText(/no está activado|no están activados|sin configurar/)).not.toBeInTheDocument();
     });
 

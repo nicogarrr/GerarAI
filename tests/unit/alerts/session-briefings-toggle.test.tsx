@@ -23,11 +23,12 @@ beforeEach(() => {
 });
 
 describe('interruptor de briefings de sesión', () => {
-    it('no pinta nada cuando el flag está apagado', async () => {
+    it('con el flag apagado deja un estado final compacto, sin interruptor muerto', async () => {
         getPref.mockResolvedValue({ available: false, enabled: false });
-        const { container } = render(<SessionBriefingsToggle />);
-        await waitFor(() => expect(getPref).toHaveBeenCalled());
-        expect(container).toBeEmptyDOMElement();
+        render(<SessionBriefingsToggle />);
+        expect(await screen.findByText('alerts.sessionBriefings.unavailable')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'alerts.sessionBriefings.title' })).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     });
 
     it('guarda el opt-in cuando el flag está encendido', async () => {
