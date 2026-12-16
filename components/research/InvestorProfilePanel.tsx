@@ -180,7 +180,7 @@ function ProfileRow({ profile, onToggle, busy }: {
         </span>
       )}
       {(profile.bio || profile.followers > 0) && (
-        <span className="min-w-0 flex-1 text-sm text-gray-400 [overflow-wrap:anywhere]">
+        <span className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1">
           {profile.bio}
           {profile.bio && profile.followers > 0 ? ' · ' : ''}
           {profile.followers > 0
