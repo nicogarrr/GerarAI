@@ -161,6 +161,39 @@ def _display_rule_name(rule: AlertRule, ticker: str, language: str) -> str:
     return f"{ticker}: {rule.rule_type} {operator} {compact}"
 
 
+def evidence_identity_for_observation(observation: dict, condition: dict | None) -> str | None:
+    """Identidad de la evidencia que disparó la regla, o None.
+
+    Auditoría 2026-12-16 (2.201 hechos abiertos, 729 reglas
+    automáticas): la huella por ocurrencia (``trigger_count + 1``)
+    creaba un hecho abierto nuevo cada vez que vencía el cooldown
+    aunque la evidencia fuera la misma —el mismo cierre diario, el
+    mismo artículo, el mismo dato financiero—. Con identidad de
+    evidencia, el mismo hecho se refresca sin re-entregar ni reabrir;
+    solo una evidencia nueva (otro cierre, otro artículo, otro dato)
+    o un umbral editado por el usuario genera aviso nuevo.
+    """
+    kind = observation.get("kind")
+    cond = condition or {}
+    cond_key = f"{cond.get('operator')}:{cond.get('value')}"
+    if kind == "market_price":
+        if observation.get("market_price_id") is not None:
+            return f"price:{observation['market_price_id']}:{cond_key}"
+        if observation.get("position_id") is not None and observation.get("date"):
+            return f"position:{observation['position_id']}:{observation['date']}:{cond_key}"
+    elif kind == "price_change_percent":
+        ids = observation.get("price_ids")
+        if isinstance(ids, list) and len(ids) == 2:
+            return f"price_change:{ids[0]}:{ids[1]}:{observation.get('basis')}:{cond_key}"
+    elif kind == "news_event" and observation.get("news_event_id") is not None:
+        return f"news:{observation['news_event_id']}"
+    elif kind == "earnings_run" and observation.get("earnings_run_id") is not None:
+        return f"earnings:{observation['earnings_run_id']}"
+    elif kind == "financial_metric" and observation.get("financial_fact_id") is not None:
+        return f"fact:{observation['financial_fact_id']}:{cond_key}"
+    return None
+
+
 class AlertRuleService:
     def create(
         self,
@@ -616,18 +649,25 @@ class AlertRuleService:
                 str(rule.id),
                 str((rule.trigger_count or 0) + 1),
             ]
-            thesis_identity = None
+            thesis_identity = evidence_identity_for_observation(
+                observation, rule.condition
+            )
+            if thesis_identity is not None:
+                fingerprint_parts = ["alert_rule", str(rule.id), thesis_identity]
+                alert_metadata["evidence_identity"] = thesis_identity
             if observation.get("kind") == "compound_condition" and observation.get("date"):
                 # Misma evidencia (mismo cierre) no avisa dos veces aunque
                 # el cooldown caduque antes del siguiente cierre.
                 thesis_identity = f"compound:{observation['date']}"
                 fingerprint_parts = ["alert_rule", str(rule.id), thesis_identity]
+                alert_metadata["evidence_identity"] = thesis_identity
             if observation.get("kind") == "thesis_metric":
                 from app.services.thesis_invalidation_rules import evidence_identity
 
                 thesis_identity = evidence_identity(observation)
                 if thesis_identity is not None:
                     fingerprint_parts = ["alert_rule", str(rule.id), thesis_identity]
+                    alert_metadata["evidence_identity"] = thesis_identity
             review_alerts = ReviewAlertService()
             existing_alert = db.scalar(
                 select(ResearchAlert).where(
@@ -650,7 +690,11 @@ class AlertRuleService:
                     **(existing_alert.metadata_ or {}),
                     **alert_metadata,
                 }
-                existing_alert.last_triggered_at = now
+                # Sin rejuvenecer: la evidencia es la misma, así que la
+                # antigüedad del hecho sigue contando para el decaimiento
+                # de severidad y la poda del backlog (antes cada pasada
+                # tras el cooldown reseteaba last_triggered_at y el hecho
+                # nunca envejecía ni era archivable).
                 alert = existing_alert
             else:
                 alert = review_alerts.emit_alert(
@@ -921,6 +965,16 @@ class AlertRuleService:
             for event in db.scalars(statement):
                 # Sin titular verificable no hay nada que citar.
                 if not (event.title or "").strip():
+                    continue
+                # Opinión/lista no dispara la regla de noticias: no es un
+                # hecho nuevo de la empresa (auditoría 2026-12-16).
+                from app.services.news_relevance import opinion_list_rumor_reason
+
+                headline = (event.metadata_ or {}).get("source_headline") or event.title
+                genre = opinion_list_rumor_reason(
+                    headline if isinstance(headline, str) else event.title
+                )
+                if genre is not None and genre[0] in ("opinion", "list"):
                     continue
                 if equivalent_news_alert(
                     db, company_id=rule.company_id, url=event.url, title=event.title
