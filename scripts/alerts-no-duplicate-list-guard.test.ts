@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const manager = readFileSync('components/alerts/AlertsManager.tsx', 'utf8');
+const page = readFileSync('app/(root)/alerts/page.tsx', 'utf8');
 
 test('la lista de reglas se pinta una sola vez', () => {
     assert.equal((manager.match(/<AlertsList\b/g) ?? []).length, 1);
@@ -21,6 +22,16 @@ test('las disparadas van antes que la lista de reglas', () => {
     const triggered = manager.indexOf("id=\"disparadas\"");
     const list = manager.indexOf('<AlertsList');
     assert.ok(triggered > -1 && list > -1 && triggered < list);
+});
+
+test('la radiografía de cartera no empuja las disparadas en /alerts', () => {
+    // La misma tarjeta vive en Cartera: en Alertas es contexto y va tras
+    // el gestor (disparadas + reglas), una sola vez, para que la primera
+    // pantalla móvil sea lo que ha saltado.
+    assert.equal((page.match(/<PortfolioXraySection \/>/g) ?? []).length, 1);
+    const gestor = page.indexOf('<AlertsManager');
+    const radiografia = page.indexOf('<PortfolioXraySection />');
+    assert.ok(gestor > -1 && radiografia > -1 && gestor < radiografia);
 });
 
 test('el error de carga conserva su reintento', () => {
