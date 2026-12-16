@@ -7,6 +7,7 @@ vi.mock('@/lib/i18n/server', async () => {
     return { getT: async () => createTranslator(state.locale), getLocale: async () => state.locale };
 });
 vi.mock('@/components/landing/LandingMockup', () => ({ default: () => <div /> }));
+vi.mock('@/components/landing/LandingResearchPreview', () => ({ default: () => <div /> }));
 vi.mock('@/lib/public-fonts-editorial-italic', () => ({ publicEditorialItalic: { variable: '', className: '' } }));
 import PublicLanding, { generateMetadata } from '@/components/landing/PublicLanding';
 import es from '@/lib/i18n/messages/es/landing.json';
@@ -26,9 +27,9 @@ describe('PublicLanding: registro abierto o cerrado', () => {
         const view = render(await PublicLanding());
         const cta = open ? text.hero.ctaStart : text.hero.ctaAccess;
         expect(screen.getAllByRole('link', { name: cta })).toHaveLength(2);
+        // La nota de acceso vive en hero.accessNote (era product.access.note).
         expect(screen.getByText(text.hero.accessNote)).toBeInTheDocument();
         expect(screen.getByText(text.product.access.body)).toBeInTheDocument();
-        expect(screen.getByText(text.product.access.note)).toBeInTheDocument();
         // QA 15-dic-2026: la home SÍ declara las condiciones reales del alta
         // (aprobación manual por tandas), igual que /sign-up. Lo prohibido es
         // inventar condiciones: invitación, cobro automático, condiciones por

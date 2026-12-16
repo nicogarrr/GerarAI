@@ -1,40 +1,71 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/config/product', () => ({ isPublicSignUpOpen: () => true }));
 vi.mock('@/lib/i18n/server', async () => {
     const { createTranslator } = await import('@/lib/i18n/translate');
-    return { getT: async () => createTranslator('es'), getLocale: async () => 'es' };
+    return { getT: async () => createTranslator('es'), getLocale: async () => 'es', getFormat: async () => ({}) };
 });
 vi.mock('@/components/landing/LandingMockup', () => ({ default: () => <div /> }));
+vi.mock('@/components/landing/LandingResearchPreview', () => ({ default: () => <div /> }));
 vi.mock('@/lib/public-fonts-editorial-italic', () => ({ publicEditorialItalic: { variable: '', className: '' } }));
 
 import PublicLanding from '@/components/landing/PublicLanding';
 import es from '@/lib/i18n/messages/es/landing.json';
 
+/** Elegible para el motor: escritorio >=1024px con puntero fino, sin
+ *  movimiento reducido. El resto de consultas (móvil, reduced-motion) no. */
+function stubMatchMedia(desktop: boolean) {
+    vi.stubGlobal('matchMedia', vi.fn((query: string) => ({
+        matches: desktop && query.includes('min-width: 1024px'),
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    })));
+}
+
 describe('PublicLanding: acentos Liquid Glass', () => {
-    it('los cuatro CTA son GlassButton y siguen siendo enlaces con su destino', async () => {
+    beforeEach(() => {
+        // El motor se importa en idle tras la hidratación: en la prueba el
+        // idle llega de inmediato para que el ramal desktop sea observable.
+        vi.stubGlobal('requestIdleCallback', (cb: () => void) => { cb(); return 1; });
+        vi.stubGlobal('cancelIdleCallback', () => {});
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('ramal desktop: los CTA de alta montan el motor; los de metodología son enlaces planos subrayados', async () => {
+        stubMatchMedia(true);
         render(await PublicLanding());
+        // El motor se importa en idle tras la hidratación y SUSTITUYE los
+        // nodos base: consultar de nuevo dentro del waitFor (referencias
+        // frescas), no reutilizar las del primer render.
+        await waitFor(() => {
+            for (const link of screen.getAllByRole('link', { name: es.hero.ctaStart })) expect(link).toHaveAttribute('data-glass-host');
+        });
         const signup = screen.getAllByRole('link', { name: es.hero.ctaStart });
         expect(signup).toHaveLength(2);
         for (const link of signup) {
-            expect(link).toHaveAttribute('data-glass-host');
             expect(link).toHaveAttribute('href', '/sign-up');
             expect(link.className).toContain('bg-primary');
         }
+        // Los CTA secundarios son deliberadamente enlaces planos subrayados
+        // (convención inline-link-underline), no GlassButton.
         const metodologia = [
             ...screen.getAllByRole('link', { name: es.hero.ctaMethodology }),
             ...screen.getAllByRole('link', { name: es.product.access.methodology }),
         ];
         expect(metodologia.length).toBeGreaterThanOrEqual(2);
         for (const link of metodologia) {
-            expect(link).toHaveAttribute('data-glass-host');
+            expect(link).not.toHaveAttribute('data-glass-host');
             expect(link).toHaveAttribute('href', '/metodologia');
+            expect(link.className).toContain('underline');
         }
     });
 
-    it('cada tarjeta de características es una GlassCard', async () => {
+    it('ramal desktop: cada tarjeta de características es una GlassCard', async () => {
+        stubMatchMedia(true);
         render(await PublicLanding());
+        await waitFor(() => expect(screen.getAllByRole('link', { name: es.hero.ctaStart })[0]).toHaveAttribute('data-glass-host'));
         const titles = [
             es.product.features.research.title,
             es.product.features.portfolio.title,
@@ -49,16 +80,45 @@ describe('PublicLanding: acentos Liquid Glass', () => {
         }
     });
 
-    it('las tres etiquetas de transparencia son GlassBadge sobre su GlassCard', async () => {
+    it('ramal desktop: las tres etiquetas de transparencia son GlassBadge sobre su GlassCard', async () => {
+        stubMatchMedia(true);
         const { container } = render(await PublicLanding());
+        await waitFor(() => expect(container.querySelectorAll('span[data-glass-host]')).toHaveLength(3));
         const badges = container.querySelectorAll('span[data-glass-host]');
-        expect(badges).toHaveLength(3);
         const texts = [...badges].map((badge) => badge.textContent ?? '');
         for (const tag of ['Oficial', 'Estimado', 'Sin datos']) {
             expect(texts.some((text) => text.includes(tag))).toBe(true);
         }
         for (const badge of badges) {
             expect(badge.closest('div[data-glass-host]')).not.toBeNull();
+        }
+    });
+
+    it('ramal base (móvil o sin motor): la landing queda en su diseño CSS, nunca en blanco', async () => {
+        stubMatchMedia(false);
+        const { container } = render(await PublicLanding());
+        // Sin importación del motor: nada cambia tras el idle.
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        const signup = screen.getAllByRole('link', { name: es.hero.ctaStart });
+        expect(signup).toHaveLength(2);
+        for (const link of signup) {
+            expect(link).toHaveAttribute('href', '/sign-up');
+            expect(link).not.toHaveAttribute('data-glass-host');
+            expect(link.className).toContain('rounded-full');
+        }
+        const metodologia = [
+            ...screen.getAllByRole('link', { name: es.hero.ctaMethodology }),
+            ...screen.getAllByRole('link', { name: es.product.access.methodology }),
+        ];
+        expect(metodologia.length).toBeGreaterThanOrEqual(2);
+        for (const link of metodologia) {
+            expect(link).toHaveAttribute('href', '/metodologia');
+            expect(link).not.toHaveAttribute('data-glass-host');
+        }
+        // Las tres etiquetas se leen igual sin motor (span base, sin host).
+        expect(container.querySelectorAll('span[data-glass-host]')).toHaveLength(0);
+        for (const tag of ['Oficial', 'Estimado', 'Sin datos']) {
+            expect(container.textContent).toContain(tag);
         }
     });
 });
