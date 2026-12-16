@@ -3,6 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/headers', () => ({
   cookies: async () => ({ get: () => ({ value: 'es' }) }),
+  // /metodologia consulta la sesión pública (CTA con sesión): sin este export
+  // el mock explota antes de pintar la página.
+  headers: async () => new Headers(),
 }));
 
 import MetodologiaPage from '@/app/(public)/metodologia/page';
