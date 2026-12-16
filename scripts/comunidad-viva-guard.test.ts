@@ -40,8 +40,15 @@ test('feed de tesis: seguir al autor, debatir el ticker y comentar desde la list
 test('vacios accionables: subir/buscar tesis y lectura real en comunidad tranquila', () => {
   const theses = source('components/research/CommunityTheses.tsx');
   assert.match(theses, /data-testid="community-theses-empty"/);
-  assert.match(theses, /href="#community-theses-upload"/);
+  // Rediseño Comunidad vacía (#9869): el vacío es una línea de estado y
+  // el alta plegada va JUSTO ENCIMA (sin enlace-ancla ni botones que
+  // repetían ambas acciones); el pin exige esa proximidad.
   assert.match(theses, /id="community-theses-upload"/);
+  assert.ok(
+    theses.indexOf('community-theses-upload-details') > -1
+      && theses.indexOf('community-theses-upload-details') < theses.indexOf('community-theses-empty'),
+    'el alta plegada precede al estado vacío',
+  );
   const hub = source('app/(root)/comunidad/page.tsx');
   assert.match(hub, /data-testid="community-quiet-reading"/);
   for (const href of ['/inversores/cartas', '/inversores/aprender', '/inversores']) {
@@ -61,12 +68,15 @@ test('copy nueva en es y en con los mismos placeholders', () => {
     assert.equal(typeof es.forum[key], 'string', `es forum.${key}`);
     assert.equal(typeof en.forum[key], 'string', `en forum.${key}`);
   }
-  for (const key of ['emptyHint', 'emptyFindCompany', 'debateTicker', 'viewAuthorProfile']) {
+  for (const key of ['debateTicker', 'viewAuthorProfile']) {
     assert.equal(typeof es.communityTheses[key], 'string', `es communityTheses.${key}`);
     assert.equal(typeof en.communityTheses[key], 'string', `en communityTheses.${key}`);
   }
+  // Tras #9869 el vacío es una línea que manda al alta de encima.
+  assert.equal(typeof es.communityTheses.empty, 'string', 'es communityTheses.empty');
+  assert.equal(typeof en.communityTheses.empty, 'string', 'en communityTheses.empty');
   assert.match(es.forum.starterThesis, /\{ticker\}/);
   assert.match(en.forum.starterThesis, /\{ticker\}/);
-  assert.match(es.communityTheses.emptyHint, /nace privada/);
-  assert.match(en.communityTheses.emptyHint, /starts private/);
+  assert.match(es.communityTheses.empty, /Sube la primera/);
+  assert.match(en.communityTheses.empty, /Upload the first one/);
 });
