@@ -8,21 +8,32 @@ in [deployment.md](deployment.md); VM setup is in [oracle-setup.md](oracle-setup
 
 1. Privately back up Caddyfile, image reference and runtime env before changing
    them. Never commit decrypted production env values.
-2. Copy `.env.frontend.production.example` to `.env.frontend.production`, mode
-   600. Preserve Atlas URI, BetterAuth secret and backend signing key. Recover
-   the original SMTP credentials and signup allowlist. Until then keep signup
-   closed, never silently open public registrations.
-3. Check the backend network name. Validate with `docker compose -p gerarai-front
-   -f docker-compose.frontend.yml --env-file .env.frontend.production config
-   --quiet`. Use the same command with `up -d --build --wait --wait-timeout 300`.
+2. Copy `.env.frontend.production.example` to the stable env path
+   `~/.config/gerarai/.env.frontend.production`, mode 600 — never inside a
+   checkout or a `final-*` deploy directory: pruning that directory must not
+   be able to break the next deploy. Preserve Atlas URI, BetterAuth secret
+   and backend signing key. Recover the original SMTP credentials and signup
+   allowlist. Until then keep signup closed, never silently open public
+   registrations.
+3. Deploy blue-green with the versioned script (dry-run by default):
+   `scripts/ops/blue-green-frontend.sh --sha <full main SHA>` to see the
+   plan, then the same command with `--apply`. It builds
+   `cavaai-frontend:main-<sha8>`, starts the candidate without the
+   `gerarai-frontend` alias on a free loopback port (pool 3300-3302,
+   `docker-compose.frontend.candidate.yml`), waits for its healthcheck and
+   `/sign-in` smoke, connects the alias, disconnects the previous
+   container from the backend network and verifies the public site; a
+   failed verification reconnects the previous container automatically.
    Never run backend deployment or `--remove-orphans` for a frontend update.
    NEXT_PUBLIC origins are build args: changing them requires a rebuild.
 4. Verify private `/sign-in`, health, image/source and limits. Back up/install
    the Caddyfile, validate then reload inside Caddy without recreating it.
 5. Verify HTTPS, real login, read-only authenticated routes, data, cookies,
    desktop/mobile pixels and performance. No portfolio mutations as QA.
-6. Rollback: restore prior frontend image/env and Caddyfile, reload Caddy and
-   verify backend health. There is no second frontend host to fall back to.
+6. Rollback: the previous container stays stopped (not deleted) after a
+   blue-green swap. To fall back, start it, connect it to the backend
+   network with the `gerarai-frontend` alias, disconnect the candidate and
+   verify HTTPS and backend health. There is no second frontend host.
 
 Runtime has a 1 CPU / 2 GiB ceiling, a loopback-only host port and bounded logs.
 The build has separate limits: use measured spare resources and leave unrelated
