@@ -120,3 +120,35 @@ def test_identidad_evidencia_regla_mismo_hecho_misma_huella():
         {"kind": "news_event", "news_event_id": 7}, cond) == "news:7"
     assert evidence_identity_for_observation(
         {"kind": "unsupported_target"}, cond) is None
+
+
+def test_formas_editoriales_que_escapaban_nunca_critica_ni_alta():
+    # Auditoría 2026-12-16 12:08: opinión/lista crítica/alta en bandeja
+    # (RKLB, ASTS, LYFT, MITK, DOX, HIMS, BAC, MSTR, NVO) con formas que
+    # el clasificador no cubría. General, no por ticker.
+    headlines = [
+        "Is Rocket Lab Stock a Buy Now?",
+        "Should You Buy AST SpaceMobile Stock Before Earnings?",
+        "Lyft Stock: Buy, Sell, or Hold?",
+        "Better Buy: Hims & Hers vs. Novo Nordisk",
+        "Prediction: MicroStrategy Stock Will Double by 2030",
+        "3 Reasons to Buy Bank of America Stock",
+        "Forget Novo Nordisk, Buy This Dividend Stock Instead",
+        "If You'd Invested $1,000 in Mitek Systems 5 Years Ago",
+        "The Smartest Space Stock to Buy Right Now",
+        "Why Hims & Hers Stock Is Plunging Today",
+        "Top 5 Dividend Stocks to Buy This Month",
+        "¿Es momento de comprar acciones de Novo Nordisk?",
+    ]
+    for i, headline in enumerate(headlines, start=1):
+        assert opinion_list_rumor_reason(headline) is not None, headline
+        row = _row(i, headline)
+        assert effective_severity(row, NOW) == "low", headline
+    # Hecho duro con las mismas empresas: sigue crítica.
+    for headline in [
+        "Rocket Lab cuts guidance and warns on profit",
+        "Bank of America files 8-K disclosing CFO resignation",
+        "Novo Nordisk presenta resultados y recorta previsiones",
+    ]:
+        assert opinion_list_rumor_reason(headline) is None, headline
+        assert effective_severity(_row(99, headline), NOW) == "critical", headline
