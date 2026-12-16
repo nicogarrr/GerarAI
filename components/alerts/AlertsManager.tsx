@@ -14,7 +14,7 @@ import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, 
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
-import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
+import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
 import { fetchDeliveryChannels, type DeliveryChannelsData } from '@/lib/alerts/delivery-channels-fetch';
@@ -479,10 +479,30 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     const earlyInboxSeq = useRef<number | null>(null);
     const earlyInboxRecent = useRef<TriggeredAlertDelivery[] | null>(null);
     const loadPageRef = useRef<(offset: number, priorityOnly: boolean, afterMutation?: boolean) => Promise<void>>(async () => {});
+    const loadAlertsRef = useRef<(background?: boolean) => Promise<void>>(async () => {});
+    const rateRetryTimer = useRef<number | null>(null);
 
-    const acceptPage = (next: AlertInboxMeta | null) => {
+    // 429 en la primera carga: un único reintento automático tras la
+    // ventana de 60 s (los rechazos cuentan en ella; reintentar antes
+    // alarga el bloqueo). Sin esto el usuario veía «Demasiadas
+    // peticiones», el badge desaparecía y solo recargar a mano al
+    // minuto lo recuperaba (auditoría 2026-12-16 12:08).
+    const scheduleRateRetry = () => {
+        if (rateRetryTimer.current !== null) return;
+        rateRetryTimer.current = window.setTimeout(() => {
+            rateRetryTimer.current = null;
+            if (activeMount.current) void loadAlertsRef.current(true);
+        }, ALERTS_RATE_RETRY_MS);
+    };
+
+    // Solo una página exacta publica total; una muestra/copia/pendiente
+    // no borra el último badge conocido (desaparecía en cada carga
+    // hasta que llegaba la bandeja). Borrar exige clearBadge explícito:
+    // sesión/permiso retirados o total invalidado tras actuar.
+    const acceptPage = (next: AlertInboxMeta | null, clearBadge = false) => {
         setPage(next);
-        publishInboxCount(next?.openCount ?? null);
+        if (next) publishInboxCount(next.openCount);
+        else if (clearBadge) publishInboxCount(null);
     };
 
     // Tras una mutación (alta, edición, silencio, borrado) la recarga va en
@@ -506,9 +526,9 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
         // memoria: las recargas de fondo tras una mutación no deben
         // resucitar el dato viejo por encima del fresco.
         let cachedShown = staleRef.current;
-        // Al entrar desde otra pantalla su campana puede traer un total
-        // anterior. Una muestra, copia local o error no lo confirman.
-        if (!initialLoadStarted.current) publishInboxCount(null);
+        // El badge anterior se conserva hasta que la bandeja exacta lo
+        // sustituya: borrarlo al montar lo hacía desaparecer durante
+        // toda la primera carga (y para siempre si llegaba un 429).
         if (!initialLoadStarted.current && userId) {
             const cached = readCachedAlertsOverview(cache, userId);
             if (cached) {
@@ -547,8 +567,14 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             }, (arrival) => {
                 if (!activeMount.current || seq !== loadSeq.current || (cache && !cache.active())) return;
                 if ('accessStatus' in arrival) {
-                    setCachedAt(null); setAlerts([]); setTriggered([]); acceptPage(null); setTelegram(null);
-                    if (userId && arrival.accessStatus !== 429) cache?.remove('alerts', userId);
+                    if (arrival.accessStatus === 429) {
+                        // Límite transitorio: se conserva lo pintado y el
+                        // badge; el reintento llega tras la ventana.
+                        scheduleRateRetry();
+                    } else {
+                        setCachedAt(null); setAlerts([]); setTriggered([]); acceptPage(null, true); setTelegram(null);
+                        if (userId) cache?.remove('alerts', userId);
+                    }
                     setLoadError({ message: cardT(arrival.accessStatus === 403
                         ? 'common.states.alertsLoadErrorForbidden'
                         : arrival.accessStatus === 429
@@ -596,11 +622,12 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 // dato en pantalla es fresco (una mutación posterior a la
                 // última lectura), una fecha vieja lo etiquetaría mal; la
                 // copia solo se enseña cuando la pintó la primera carga.
-                if (result.cause !== 'offline') {
+                if (result.cause === 'rate') scheduleRateRetry();
+                if (result.cause !== 'offline' && result.cause !== 'rate') {
                     setCachedAt(null);
                     setAlerts([]);
                     setTriggered([]);
-                    acceptPage(null);
+                    acceptPage(null, true);
                     setTelegram(null);
                     if (userId && (result.cause === 'session' || result.cause === 'forbidden')) cache?.remove('alerts', userId);
                 }
@@ -655,19 +682,22 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // sesión, permiso o límite, no del motor. Como arriba, la fecha
             // no se resucita: solo se retira cuando la causa no es el motor.
             const status = error instanceof Error ? /alerts overview http (\d+)/.exec(error.message)?.[1] : undefined;
-            const cacheable = status === undefined || Number(status) >= 500;
+            const cacheable = status === undefined || Number(status) >= 500 || status === '429';
+            if (status === '429') scheduleRateRetry();
             if (!cacheable) {
                 setCachedAt(null);
                 setAlerts([]);
                 setTriggered([]);
-                acceptPage(null);
+                acceptPage(null, true);
                 if (userId && (status === '401' || status === '403')) cache?.remove('alerts', userId);
             }
             // El fallo de CARGA queda en el estado inline con Reintentar;
             // un segundo toast con el mismo fallo era ruido duplicado.
             // Los errores de MUTACIÓN (crear/borrar/revisar) sí conservan
             // su toast: no tienen otro feedback visible.
-            setLoadError({ message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
+            setLoadError(status === '429'
+                ? { message: cardT('common.states.alertsLoadErrorRate'), cause: 'rate' }
+                : { message: cardT('common.states.alertsLoadError'), cause: 'unknown' });
         } finally {
             if (activeMount.current && seq === loadSeq.current) {
                 setOverviewSettled(true);
@@ -694,11 +724,19 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setInboxError(false);
         } catch (error) {
             if (!mayMutate() || request !== pageSeq.current) return;
-            if (error instanceof Error && /^alert inbox http (401|403|429)$/.test(error.message)) {
+            if (error instanceof Error && error.message === 'alert inbox http 429') {
+                // Límite transitorio: la página y el badge anteriores
+                // siguen valiendo hasta el reintento tras la ventana.
+                failedPage.current = { offset, priorityOnly };
+                setInboxError(true);
+                scheduleRateRetry();
+                return;
+            }
+            if (error instanceof Error && /^alert inbox http (401|403)$/.test(error.message)) {
                 // Misma política que la carga inicial: no conservar una lectura
                 // privada si la sesión dejó de tener acceso.
                 setTriggered([]);
-                acceptPage(null);
+                acceptPage(null, true);
                 if (userId) cache?.remove('alerts', userId);
                 await loadAlerts();
                 return;
@@ -707,7 +745,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             // restar uno a mano: otra copia del hecho puede seguir abierta.
             if (afterMutation) {
                 setTriggered([]);
-                acceptPage(null);
+                acceptPage(null, true);
             }
             failedPage.current = { offset, priorityOnly };
             setInboxError(true);
@@ -721,6 +759,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
 
     useEffect(() => {
         loadPageRef.current = loadPage;
+        loadAlertsRef.current = loadAlerts;
         const refresh = () => {
             // Si el último cambio se guardó pero falló su lectura, la página
             // anterior ya no es válida. Reintentar solo la GET al reconectar.
@@ -750,7 +789,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setReady(true);
             void loadAlerts();
         });
-        return () => { mounted = false; activeMount.current = false; };
+        return () => {
+            mounted = false; activeMount.current = false;
+            if (rateRetryTimer.current !== null) window.clearTimeout(rateRetryTimer.current);
+            rateRetryTimer.current = null;
+        };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
