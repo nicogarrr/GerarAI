@@ -1228,6 +1228,25 @@ describe('PersonalizedOverview', () => {
         expect(container.querySelectorAll('[data-testid="today-priority"]')).toHaveLength(1);
     });
 
+    it('hoy: una oportunidad caducada no se anuncia como la de más potencial (IAW-01)', async () => {
+        // Defensa frente a respuestas cacheadas: el sondeo del servidor ya
+        // excluye lo caducado y compareOpportunities lo ordena al final, pero
+        // una respuesta vieja puede traer SOLO lecturas caducadas con la flag;
+        // la fila «Hoy» no debe anunciar ninguna.
+        setup({
+            portfolio: summary([holding('ASTS')]),
+            alerts: [rule('1')],
+            trig: [triggered()],
+            opps: [opp('STALE', 90, { publishable: true, stale: true })],
+        });
+        await renderHome();
+        const priority = screen.getByTestId('today-priority');
+        // Espera a que el sondeo DCF haya resuelto (la tarjeta de abajo sí la
+        // lista, ordenada al final) antes de exigir la ausencia en «Hoy».
+        await screen.findByText(/\+90,0\s% potencial/);
+        expect(within(priority).queryByRole('link', { name: /STALE ·/ })).not.toBeInTheDocument();
+    });
+
     it('qué ha cambiado hoy: conteo 24 h honesto, mayor movimiento watchlist con alcance y sin disparos se dice', async () => {
         const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
         setup({

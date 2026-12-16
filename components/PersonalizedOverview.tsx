@@ -625,9 +625,10 @@ function TodayPriority({
     }
 
     let opportunityRow: TodayRow | null = null;
-    // Potencial solo de valor publicable (defensa frente a respuestas
-    // cacheadas con orientativo): la fila «Hoy» no lo anuncia.
-    const topOpportunity = opportunities.find((op) => (op.publishable ?? !op.orientation));
+    // Potencial solo de valor publicable y NO caducado (defensa frente a
+    // respuestas cacheadas con orientativo o stale: el sondeo del servidor ya
+    // excluye ambos, pero una respuesta vieja puede traer solo la flag).
+    const topOpportunity = opportunities.find((op) => (op.publishable ?? !op.orientation) && !op.stale);
     if (!opportunitiesLoading && !opportunitiesError && topOpportunity) {
         const op = topOpportunity;
         opportunityRow = {
