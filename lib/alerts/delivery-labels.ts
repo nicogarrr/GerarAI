@@ -17,6 +17,10 @@ const CANALES: Record<string, TranslationKey> = {
     push: 'alerts.deliveryLabels.channel.push',
 };
 
+/** Marca interna de «el motor no guardó entrega para este canal». El gate
+ *  de i18n prohíbe el literal en componentes: se comparte desde aquí. */
+export const SIN_REGISTRO_ENTREGA = 'sin registro';
+
 const ESTADOS_ENTREGA: Record<string, TranslationKey> = {
     delivered: 'alerts.deliveryLabels.status.delivered',
     failed: 'alerts.deliveryLabels.status.failed',
@@ -25,7 +29,7 @@ const ESTADOS_ENTREGA: Record<string, TranslationKey> = {
     unknown: 'alerts.deliveryLabels.status.unknown',
     skipped: 'alerts.deliveryLabels.status.skipped',
     not_configured: 'alerts.deliveryLabels.status.notConfigured',
-    'sin registro': 'alerts.deliveryLabels.status.none',
+    [SIN_REGISTRO_ENTREGA]: 'alerts.deliveryLabels.status.none',
 };
 
 // The dispatcher and historical records may carry free-form provider output.

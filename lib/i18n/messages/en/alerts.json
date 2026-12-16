@@ -144,6 +144,7 @@
     "reviewThesis": "Review thesis of {ticker}",
     "alertDetails": "View alert details",
     "noVerifiableHeadline": "Declared {declared}, but it has no verifiable headline: shown as {shown}.",
+    "noChannels": "No channels declared for this alert.",
     "openEventSource": "Open event source",
     "openDocument": "Open document",
     "acknowledge": "Acknowledge",

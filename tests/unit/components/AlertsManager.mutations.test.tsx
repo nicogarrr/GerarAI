@@ -291,17 +291,28 @@ describe('alerts manager load and mutation contracts', () => {
             delivery({ id: 3 }),
         ]);
         await load();
-        expect(screen.getByText('Correo: entregada')).toBeVisible();
-        expect(screen.getByText('Telegram: fallida')).toHaveAttribute('title', 'canal Telegram: fallida · Motivo de entrega no disponible');
+        // La evidencia de entrega vive en el detalle del aviso (la fila no
+        // repite chips: ruido), con el motivo visible también si el motor
+        // devuelve un texto desconocido.
+        const details = screen.getAllByText('Ver detalles de la alerta');
+        expect(details).toHaveLength(3);
+        fireEvent.click(details[0]);
+        expect(screen.getByTestId('delivery-evidence-email')).toHaveTextContent('Correo: entregada');
+        // Un motivo desconocido nunca se pinta en crudo (salida libre del
+        // proveedor o destinos en registros heredados): etiqueta genérica.
+        expect(screen.getByTestId('delivery-evidence-telegram')).toHaveTextContent('Telegram: fallida · Motivo de entrega no disponible');
+        expect(screen.queryByText(/synthetic failure/)).not.toBeInTheDocument();
+        expect(screen.getByTestId('delivery-evidence-push')).toHaveTextContent('Notificación: sin registro de entrega');
+        expect(screen.getByTestId('delivery-evidence-in_app')).toHaveTextContent(
+            'En la app: entrega sin confirmar · No se pudo confirmar el resultado del envío');
         expect(document.querySelector('[title*="synthetic failure"]')).toBeNull();
-        expect(screen.getByText('Notificación: sin registro de entrega')).toBeVisible();
-        expect(screen.getByText('En la app: entrega sin confirmar')).toHaveAttribute('title',
-            'canal En la app: entrega sin confirmar · No se pudo confirmar el resultado del envío');
-        expect(screen.getAllByText('sin canales')).toHaveLength(2);
-        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('href', 'https://source.example.invalid/document');
-        expect(screen.getByRole('link', { name: 'Abrir fuente del evento' })).toHaveAttribute('rel', 'noopener noreferrer');
-        expect(screen.getAllByText('La alerta no incluye un enlace a la fuente.')).toHaveLength(2);
-        expect(screen.getAllByText('Ver detalles de la alerta')).toHaveLength(3);
+        fireEvent.click(details[1]);
+        fireEvent.click(details[2]);
+        expect(screen.getAllByTestId('delivery-evidence-none')).toHaveLength(2);
+        // Enlaces: la fuente del evento se conserva; sin fuente no se
+        // inventa URL y el titular no enlaza.
+        expect(screen.getByRole('link', { name: /Abrir fuente del evento/ })).toHaveAttribute('href', 'https://source.example.invalid/document');
+        expect(screen.getByRole('link', { name: /Abrir fuente del evento/ })).toHaveAttribute('rel', 'noopener noreferrer');
         expect(screen.getByText('Titular sintético')).toBeVisible();
         expect(screen.getByText('Titular sintético')).not.toHaveAttribute('href');
     });

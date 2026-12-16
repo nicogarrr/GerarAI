@@ -6,6 +6,7 @@ import type { TriggeredAlertDelivery } from '@/lib/actions/alerts.actions';
 import { alertCardCopy } from '@/lib/alerts/card-copy';
 import { alertSourceLabel } from '@/lib/alerts/source-label';
 import { displaySeverity, hasVerifiableHeadline } from '@/lib/alerts/triggered-groups';
+import { etiquetaCanal, etiquetaErrorEntrega, etiquetaEstadoEntrega, SIN_REGISTRO_ENTREGA } from '@/lib/alerts/delivery-labels';
 import { alertThesisHref } from '@/lib/alerts/card-destination';
 import type { Locale } from '@/lib/i18n/locale';
 import type { TranslateFn } from '@/lib/i18n/translate';
@@ -53,9 +54,22 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
     // declarado se conserva en el detalle.
     const showHeadlineNote = showOriginalSeverity && !hasVerifiableHeadline(item);
     const technical = technicalBeyondHeadline(copy.technical, [headline, copy.summary, copy.sourceHeadline ?? '']);
-    // Sin titular ni texto propio, el desplegable quedaba como caja oscura
-    // vacía: solo se pinta si dentro hay algo que leer.
-    const showDetails = showOriginalSeverity || technical !== '';
+    // Evidencia de entrega por aviso, en el detalle (la fila no repite
+    // chips por canal: ruido). Cada canal declarado muestra su estado —
+    // «sin registro» cuando el motor no guardó entrega— y el motivo:
+    // el conocido traducido; el desconocido, una etiqueta genérica.
+    // Los registros heredados pueden llevar salida libre del proveedor o
+    // destinos: nunca se pinta el texto crudo.
+    const deliveryChannels = [...new Set(item.channels)];
+    const deliveryLines = deliveryChannels.map((channel) => {
+        const delivery = item.deliveries[channel];
+        const statusText = etiquetaEstadoEntrega(delivery?.status ?? SIN_REGISTRO_ENTREGA, t);
+        const reason = etiquetaErrorEntrega(delivery?.error, t);
+        return { channel, text: `${etiquetaCanal(channel, t)}: ${statusText}${reason ? ` · ${reason}` : ''}` };
+    });
+    // El detalle siempre tiene algo que leer (la evidencia de entrega), así
+    // que el desplegable se pinta siempre.
+    const showDetails = true;
 
     return <>
         {/* El titular es lo que se lee: manda sobre el encabezado de
@@ -117,6 +131,9 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
             {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}
+            {deliveryLines.length > 0
+                ? deliveryLines.map((line) => <p key={line.channel} data-testid={`delivery-evidence-${line.channel}`}>{line.text}</p>)
+                : <p data-testid="delivery-evidence-none">{t('alerts.triggered.noChannels')}</p>}
             {technical ? <p className="whitespace-pre-wrap break-words">{technical}</p> : null}
         </details>
         ) : null}
