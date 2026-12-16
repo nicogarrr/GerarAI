@@ -68,14 +68,14 @@ test('el resumen del monitor reserva su altura mientras llega por streaming (sin
     // título, botón de alta y tabla: CLS 0.164-0.176 medido en prod a 390x844
     // (17-nov-2026). Las min-h cubren la franja larga medida (167 chars):
     // 4 líneas bajo 344px de contenedor, 3 bajo 640, 2 bajo 1216, 1 por encima.
-    assert.match(page, /const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-\[344px\]:min-h-\[60px\] @min-\[640px\]:min-h-10 @min-\[1216px\]:min-h-5"/);
+    assert.match(page, /const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-\[344px\]:min-h-15 @min-\[640px\]:min-h-10 @min-\[1216px\]:min-h-5"/);
     // La franja resuelta lleva LAS MISMAS min-h: sin ellas, al ser mas corta
     // que la reserva, el contenido subia al llegar (replica medida 17-nov-2026).
     assert.match(page, /className=\{`\$\{rankSummarySlotClass\} font-medium text-gray-400`\}/);
     // Sin ranks validos (ranked=0) la franja resuelve a la misma reserva, no a
     // null: con null la reserva colapsaba al resolver el stream y el contenido
     // subia.
-    assert.match(page, /: rankSummarySlot;/);
+    assert.match(page, /return rankSummarySlot;/);
     // Con watchlist vacia no hay franja posible: no se reserva nada.
     assert.match(page, /watchlistStocks\.length > 0 && monitorEl\(rankSummaryEl, rankSummarySlot\)/);
     // La cabecera se rige por ancho disponible (@container), no de ventana, y
@@ -86,4 +86,20 @@ test('el resumen del monitor reserva su altura mientras llega por streaming (sin
     // linea con la franja, su wrap variaba con el largo del texto (+56px
     // medidos en replica a 1440 con la franja larga, 17-nov-2026).
     assert.match(page, /<div className="min-w-0 w-full">/);
+});
+
+test('el monitor degrada por lotes con cache, no todo-o-nada sin cache', () => {
+    // Fallo 2026-12-16: 47 empresas en una sola peticion sin cache en el
+    // backend; un timeout dejaba toda la lista en N/D y la siguiente carga
+    // recomputaba lo mismo. Lotes de 12 ordenados, concurrencia acotada,
+    // reintento partido y cache Redis por tenant/dia en el backend.
+    const monitorRead = readFileSync('lib/watchlist/monitor-read.ts', 'utf8');
+    assert.match(monitorRead, /MONITOR_CHUNK_SIZE = 12/);
+    assert.match(monitorRead, /MONITOR_CONCURRENCY = 3/);
+    assert.match(actions, /mapWithConcurrency\(chunks, MONITOR_CONCURRENCY/);
+    assert.match(actions, /fetchMonitorChunk\(chunk\.slice\(0, mid\), false\)/);
+    assert.match(actions, /monitorSingleflight\.run/);
+    assert.match(route, /watchlist_monitor",\n    ttl=WATCHLIST_MONITOR_CACHE_TTL/);
+    assert.match(route, /extract_tenant=tenant_from_first_db_arg,\n\)\ndef _watchlist_monitor_payload/);
+    assert.match(route, /","\.join\(sorted\(wanted\)\)/);
 });
