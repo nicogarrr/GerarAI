@@ -9,7 +9,8 @@ no un conteo actual, y asi se declara.
 
 El derivado es RESPALDO: un market_cap de proveedor (FMP_profile) nunca se
 pisa. El hecho se escribe is_reported=False, source_type="derived", con la
-fecha del precio como period y la divisa de la compania como unit. Sin
+fecha del precio como period y la divisa de la compania como unit (o la
+moneda de cotizacion declarada si aquella no consta). Sin
 precio fresco o sin acciones: no se escribe nada (N/D honesto, nunca
 inventado). Idempotente: cada refresco reemplaza los derivados anteriores.
 
@@ -57,6 +58,7 @@ from app.services.split_adjustment import (
     split_after_price,
     split_events_by_company,
 )
+from app.valuation.currency import is_currency_code, normalize_currency
 from app.valuation.engines.base import ADR_TAG_PREFIX, adr_ratio
 
 MAX_PRICE_AGE = timedelta(days=7)
@@ -268,13 +270,24 @@ def refresh_derived_market_cap(
     # El cap va en la divisa de la compania; un cierre cotizado en otra
     # divisa (SHEL.L en GBp con cuentas en USD) se convierte con FX
     # point-in-time. Sin tipo valido: N/D, nunca peniques etiquetados USD.
-    close = close_in_company_currency(
-        db, Decimal(price.close), quote_currency=price.quote_currency,
-        company=company, on=price.date,
-    )
-    if close is None:
-        _drop_derived()
-        return {"status": "unavailable", "reason": "no_fx_for_quote_currency"}
+    unit = (company.currency or "").strip()
+    if is_currency_code(unit):
+        close = close_in_company_currency(
+            db, Decimal(price.close), quote_currency=price.quote_currency,
+            company=company, on=price.date,
+        )
+        if close is None:
+            _drop_derived()
+            return {"status": "unavailable", "reason": "no_fx_for_quote_currency"}
+    else:
+        # Sin divisa de reporte solo consta la unidad explícita del cierre.
+        # Convertir peniques a libras no requiere FX. Nunca inferir USD.
+        major, divisor = normalize_currency(price.quote_currency)
+        if not major or not is_currency_code(price.quote_currency):
+            _drop_derived()
+            return {"status": "unavailable", "reason": "unknown_cap_currency"}
+        unit = major
+        close = Decimal(price.close) / divisor
     # Un ADR cotiza por ADR (N ordinarias) y las acciones del filing son
     # ORDINARIAS: precio x acciones salia N veces inflado (BABA 8:1, un cap
     # de billones). Precio por ordinaria = cierre del ADR / N. Ficha marcada
@@ -292,7 +305,6 @@ def refresh_derived_market_cap(
     # (una division larga) nunca iguala lo almacenado y cada GET reescribe
     # (medido con AENA: dos refrescos seguidos devolvian ok, no skipped).
     market_cap = (close * value).quantize(Decimal("0.000001"))
-    unit = str(getattr(company, "currency", "") or "USD")
     period = price.date.isoformat()
     adjusted = split_factor != 1
     if newest is not None:
@@ -348,7 +360,7 @@ def refresh_derived_market_cap(
         "shares_basis": basis,
         "split_factor": float(split_factor),
         "adr_ratio": ratio,
-        "currency": str(getattr(company, "currency", "") or "USD"),
+        "currency": unit,
     }
 
 

@@ -62,6 +62,38 @@ def _fact(db, company, metric, value, *, year=None, source="ESEF", reported=True
     ))
 
 
+@pytest.mark.parametrize("company_unit,quote_unit", [("", None), ("   ", " "), ("not-a-currency", None)])
+def test_no_market_cap_without_a_verified_unit(db, company_unit, quote_unit):
+    company = _company(db, currency=company_unit)
+    db.add(MarketPrice(company_id=company.id, date=TODAY, close=Decimal("10"), quote_currency=quote_unit))
+    _fact(db, company, "shares_outstanding", 100, source="SEC")
+    db.commit()
+
+    assert refresh_derived_market_cap(db, company, today=TODAY) == {
+        "status": "unavailable", "reason": "unknown_cap_currency",
+    }
+    assert db.scalar(select(FinancialFact).where(FinancialFact.metric == "market_cap")) is None
+
+
+@pytest.mark.parametrize("quote_unit,expected_unit,expected_cap", [
+    ("EUR", "EUR", 150000),
+    ("GBp", "GBP", 1500),
+    ("GBX", "GBP", 1500),
+    ("USD", "USD", 150000),
+])
+def test_unlabelled_company_keeps_the_verified_quote_unit(db, quote_unit, expected_unit, expected_cap):
+    company = _company(db, currency="")
+    db.add(MarketPrice(company_id=company.id, date=TODAY, close=Decimal("1500"), quote_currency=quote_unit))
+    _fact(db, company, "shares_outstanding", 100, source="SEC")
+    db.commit()
+
+    result = refresh_derived_market_cap(db, company, today=TODAY)
+    assert result["status"] == "ok" and result["currency"] == expected_unit
+    assert result["market_cap"] == expected_cap
+    row = db.scalar(select(FinancialFact).where(FinancialFact.metric == "market_cap"))
+    assert row is not None and (row.unit, row.value) == (expected_unit, Decimal(expected_cap))
+
+
 def test_derived_from_reported_shares(db):
     company = _company(db)
     _price(db, company, Decimal("25.70"), TODAY - timedelta(days=3))
