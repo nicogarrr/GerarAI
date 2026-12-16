@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from app.services.knowledge_rag.citations import verify_citation
+from app.services.knowledge_rag.citations import Citation, format_context, verify_citation
 from app.services.knowledge_rag.domain import sha256_hex
 
 
@@ -52,6 +52,34 @@ class CitationSpanTests(unittest.TestCase):
                                  text_sha256='wrong')
         self.assertFalse(result.ok)
         self.assertIn('quote_hash_mismatch', result.failures)
+
+
+class FormatContextTests(unittest.TestCase):
+    def _citation(self, **overrides):
+        kwargs = dict(
+            number=1, chunk_id="c1", quote="texto", context="contexto padre",
+            parent_id="p1", source_id=7, source_sha256="s", title="Carta anual",
+            author="Fondo X", source_uri="https://example.test/carta.pdf",
+            language="es", doc_type="letter", corpus="biblioteca", rights="uso",
+            published_date="2025-02-01", as_of=None, section_path=["Riesgos"],
+            page_start=3, page_end=3, bboxes=[], char_start=0, char_end=5,
+            text_sha256="h",
+        )
+        kwargs.update(overrides)
+        return Citation(**kwargs)
+
+    def test_context_carries_exact_date_and_source_uri(self):
+        # Sin fecha/URI en el contexto el modelo no puede citar cuándo ni
+        # de dónde sale el pasaje.
+        out = format_context([self._citation()])
+        self.assertIn("fecha: 2025-02-01", out)
+        self.assertIn("fuente: https://example.test/carta.pdf", out)
+        self.assertIn("contexto padre", out)
+
+    def test_missing_date_and_uri_are_declared_not_omitted(self):
+        out = format_context([self._citation(published_date=None, source_uri="")])
+        self.assertIn("sin fecha declarada", out)
+        self.assertIn("sin URI declarada", out)
 
 
 if __name__ == '__main__':
