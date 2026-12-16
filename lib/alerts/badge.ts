@@ -57,6 +57,20 @@ export function badgeLabel(count: OpenAlertsCount | null): string | null {
     return actionable > 999 ? '999+' : String(actionable);
 }
 
+/** Tras reconocer/descartar una abierta, el conteo local baja ya: la
+ *  tarjeta sale de la bandeja al instante y el badge/pager no pueden
+ *  seguir numerándola hasta que la relectura en segundo plano responda
+ *  (si esa relectura falla o da 429, la cifra quedaba incoherente con
+ *  lo visible y «descartar» parecía no funcionar). La relectura sigue
+ *  siendo la autoridad y pisa este ajuste con el total del servidor.
+ *  Severidad desconocida o cubeta a cero: no se inventa el descuento. */
+export function decrementOpenCount(count: OpenAlertsCount, severity: string): OpenAlertsCount {
+    if (!(SEVERITIES as readonly string[]).includes(severity)) return count;
+    const key = severity as (typeof SEVERITIES)[number];
+    if (count.open <= 0 || count[key] <= 0) return count;
+    return { ...count, open: count.open - 1, [key]: count[key] - 1 };
+}
+
 /** Desglose de TODAS las abiertas, no solo las prioritarias de esta página. */
 export function severitySummary(
     count: OpenAlertsCount,
