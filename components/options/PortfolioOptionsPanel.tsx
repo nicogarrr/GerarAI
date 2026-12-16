@@ -5,7 +5,7 @@ import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { isValidCurrencyCode } from '@/lib/format';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { holdingOptionScenarios, RECORDED_EXAMPLE_HOLDING } from '@/lib/options/strategies';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import { AuthenticationError } from '@/lib/types/errors';
 
 /**
@@ -58,18 +58,17 @@ export async function PortfolioOptionsPanel({ selectedSymbol }: { selectedSymbol
         const wanted = selectedSymbol?.trim().toUpperCase();
         const holding = reliable.find((item) => item.symbol.toUpperCase() === wanted) ?? reliable[0];
         if (holding && holding.currentPrice !== null && holding.avgPrice !== null) {
-            // Misma regla de peso que Cartera/ficha: solo posiciones con valor conocido.
-            const known = summary.holdings.filter((item) => !item.valueMissing && !item.valuationHold);
-            const slice = known.includes(holding)
-                ? buildAllocationSlices(known).find((item) => item.symbol === holding.symbol)
-                : undefined;
+            // Misma regla de peso que Cartera/ficha: subconjunto canónico
+            // (abiertas con valor conocido) y peso de ESTA fila, no el de
+            // la primera fila con el mismo símbolo.
+            const weightPercent = allocationWeightByHolding(summary.holdings).get(holding) ?? null;
             position = {
                 symbol: holding.symbol,
                 quantity: holding.quantity,
                 avgPrice: holding.avgPrice,
                 currentPrice: holding.currentPrice,
                 currency: holding.nativeCurrency,
-                weightPercent: slice?.percentage ?? null,
+                weightPercent,
                 asOf: holding.asOf ?? summary.positionsAsOf ?? null,
                 isExample: false,
             };

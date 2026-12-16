@@ -41,8 +41,8 @@ test('Inicio: bruto, saldos positivos, deuda y neto tienen etiquetas distintas',
     assert.ok(!source.includes('home.portfolio.weightsNote'));
     // Peso con el MISMO denominador que Cartera (buildAllocationSlices, A21),
     // no h.value/equityValue: el mismo peso salía distinto en las dos pantallas.
-    assert.ok(source.includes('buildAllocationSlices('));
-    assert.ok(source.includes('holdingWeights.get(h.symbol)'));
+    assert.ok(source.includes('allocationWeightByHolding('));
+    assert.ok(source.includes('holdingWeights.get(h)'));
     assert.ok(!source.includes('(h.value / portfolioSummary.equityValue)'));
 });
 test('Inicio: backend previo no se presenta como deuda bruta y falta FX se declara', () => {

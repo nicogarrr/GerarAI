@@ -28,6 +28,7 @@ import AnalystTargetLine from '@/components/common/AnalystTargetLine';
 import { DcaLevelChip, FairValueLine, useHoldingSignalsState } from '@/components/portfolio/HoldingSignals';
 import { fairValueCoverage } from '@/lib/portfolio/holding-signals';
 import { ledgerQuantityDiffers } from '@/lib/portfolio/cartera-canonical';
+import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import ImportIBKRButton from '@/components/portfolio/ImportIBKRButton';
 import ImportImageButton from '@/components/portfolio/ImportImageButton';
 import ImportBrokerButton from '@/components/portfolio/ImportBrokerButton';
@@ -549,11 +550,9 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
   // inflaba todos los pesos (150/−50 → 150 %/−50 % en vez de 75 %/−25 %)
   // y si los cortos superaban a los largos el peso salía «—» pese a
   // conocerse. Sin bruto (todo a 0) sí es desconocido y se pinta «—».
-  const valuedGross = valuedHoldings.reduce((sum, holding) => sum + Math.abs(holding.value ?? 0), 0);
-  const weights = new Map(valuedHoldings.map((holding) => [
-    holding,
-    valuedGross > 0 ? ((holding.value ?? 0) / valuedGross) * 100 : undefined,
-  ]));
+  // Helper canónico compartido con Inicio/ficha/watchlist: mismo
+  // subconjunto (abiertas valoradas) y mismo denominador bruto.
+  const weights = allocationWeightByHolding(valuedHoldings);
   // Dos bases cuando hay deuda (caja negativa) y todas las posiciones
   // están valoradas: el peso entre posiciones (bruto, suma 100 %) y el
   // peso sobre el patrimonio neto (posiciones + caja). Con apalancamiento

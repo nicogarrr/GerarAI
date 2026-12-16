@@ -22,7 +22,7 @@ import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
 import { unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { allocationWeightBySymbol } from '@/lib/portfolio-allocation';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { transactionFiltersQuery, type TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -608,15 +608,12 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
         // el neto (100) y pintaba 150 %/−50 %; con neto ≤ 0 ni pintaba
         // peso. Se suma el porcentaje de las filas del símbolo tal cual
         // lo reparte la función canónica, sin re-derivar la cifra.
-        const known = summary.holdings.filter(
-            (item) => !item.valueMissing && !item.valuationHold,
-        );
-        const slices = buildAllocationSlices(known);
-        const grossKnown = slices.reduce((sum, slice) => sum + Math.abs(slice.value), 0);
-        const weightPercent = !holding.valueMissing && !holding.valuationHold && grossKnown > 0
-            ? slices
-                .filter((slice) => slice.symbol.toUpperCase() === symbol)
-                .reduce((sum, slice) => sum + slice.percentage, 0)
+        // Subconjunto canónico compartido (abiertas con valor conocido):
+        // una fila cerrada con valor rancio diluía el denominador aquí y
+        // en Inicio/watchlist pero no en Cartera. Posición cerrada del
+        // todo (cantidad agregada 0): sin peso, nunca el de la fila rancia.
+        const weightPercent = !holding.valueMissing && !holding.valuationHold && holding.quantity !== 0
+            ? allocationWeightBySymbol(summary.holdings).get(symbol) ?? null
             : null;
         return { status: 'held', holding, weightPercent, positionsAsOf: holding.asOf ?? summary.positionsAsOf ?? null };
     } catch (error) {

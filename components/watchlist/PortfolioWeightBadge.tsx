@@ -1,6 +1,6 @@
 import { cache } from 'react';
 import { getPortfolioSummary } from '@/lib/actions/portfolio.actions';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { allocationWeightBySymbol, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { Badge } from '@/components/ui/badge';
 
@@ -16,12 +16,14 @@ import { Badge } from '@/components/ui/badge';
  */
 const portfolioWeights = cache(async (userId: string) => {
     const summary = await getPortfolioSummary(userId);
-    const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
+    const known = valuedOpenHoldings(summary.holdings);
     const weights = new Map<string, { weightPercent: number; asOf: string | null }>();
-    for (const slice of buildAllocationSlices(known)) {
-        const holding = known.find((item) => item.symbol === slice.symbol);
-        weights.set(slice.symbol.trim().toUpperCase(), {
-            weightPercent: slice.percentage,
+    // Peso por símbolo SUMANDO sus filas, como la ficha: guardar solo la
+    // última fila pintaba 10 % donde la ficha sumaba 40 %.
+    for (const [symbol, weightPercent] of allocationWeightBySymbol(summary.holdings)) {
+        const holding = known.find((item) => item.symbol.trim().toUpperCase() === symbol);
+        weights.set(symbol, {
+            weightPercent,
             asOf: holding?.asOf ?? summary.positionsAsOf ?? null,
         });
     }

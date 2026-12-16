@@ -19,7 +19,7 @@ import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/car
 import PortfolioBeginnerRamp from '@/components/portfolio/PortfolioBeginnerRamp';
 import { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import { ExperienceLevelLink, useExperienceMode } from '@/components/ui/experience-mode';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { allocationWeightByHolding } from '@/lib/portfolio-allocation';
 import { alertCardDestination, alertThesisHref } from '@/lib/alerts/card-destination';
 import { alertCardCopy, alertCardIsPublishable } from '@/lib/alerts/card-copy';
 import { dedupeTriggeredAlerts, displaySeverity, needsHeadlineReview, pendingReviewPublicHeadline, pickTodayTriggeredAlert } from '@/lib/alerts/triggered-groups';
@@ -1099,16 +1099,17 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
             .slice(0, 4);
     }, [portfolioSummary]);
 
-    // Peso por posición con el MISMO denominador que Cartera (donut y tabla
-    // de posiciones): suma de valores conocidos sin suspensión, vía
-    // buildAllocationSlices. Antes Inicio dividía por equityValue del
-    // backend, que excluye además las posiciones sin FX: el mismo peso
-    // salía distinto en las dos pantallas (A21).
-    const holdingWeights = useMemo(() => new Map(
-        buildAllocationSlices((portfolioSummary?.holdings ?? []).filter(
-            (holding) => !holding.valueMissing && !holding.valuationHold,
-        )).map((slice) => [slice.symbol, slice.percentage]),
-    ), [portfolioSummary]);
+    // Peso por fila con el MISMO subconjunto y denominador que Cartera
+    // (donut y tabla): posiciones abiertas con valor conocido sobre el
+    // bruto Σ|posición|, vía allocationWeightByHolding. Antes Inicio
+    // dividía por equityValue del backend (A21), incluía filas cerradas
+    // con valor rancio que Cartera excluye y mapeaba por símbolo, así
+    // que la misma empresa en dos carteras pintaba el peso de una fila
+    // en las dos: Inicio y Cartera daban cifras distintas.
+    const holdingWeights = useMemo(
+        () => allocationWeightByHolding(portfolioSummary?.holdings ?? []),
+        [portfolioSummary],
+    );
 
     // Nivel DCA y valor justo único de las posiciones que se ven en el inicio.
     const holdingSignals = useHoldingSignalsState((portfolioSummary?.holdings ?? []).map((h) => h.symbol));
@@ -1377,9 +1378,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                                     // salen de la cotización y se muestran con su divisa.
                                                     <span className="text-right font-mono text-gray-300">
                                                         {formatMoney(h.value, h.baseCurrency)}
-                                                        {holdingWeights.has(h.symbol)
+                                                        {holdingWeights.has(h)
                                                             ? <> · <span className="font-sans">{t('home.portfolio.weightExcludingCash', {
-                                                                weight: formatPercent(holdingWeights.get(h.symbol), { fromRatio: false, digits: 1 }),
+                                                                weight: formatPercent(holdingWeights.get(h), { fromRatio: false, digits: 1 }),
                                                             })}</span></>
                                                             : ''}
                                                     </span>
