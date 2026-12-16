@@ -113,13 +113,13 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
             <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
                 <td className="py-2.5 pr-2">
                     <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[spec.nameKey])}</div>
-                    <div className="text-xs text-gray-500">{formatFxPair(spec.symbol)}</div>
+                    <div className="text-sm text-gray-500">{formatFxPair(spec.symbol)}</div>
                 </td>
                 <td className="py-2.5 px-2 text-right tabular-nums text-gray-500 whitespace-nowrap" colSpan={2}>
                     {/* N/D con motivo visible, no solo para lector de
                         pantalla: sin cotización del proveedor. */}
                     <span>{na}</span>
-                    <span className="block text-xs">{t('markets.live.noQuote')}</span>
+                    <span className="block text-sm">{t('markets.live.noQuote')}</span>
                 </td>
             </tr>
         );
@@ -161,8 +161,8 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
         <tr className="border-b border-gray-800/60 transition-colors hover:bg-surface-2/30">
             <td className="py-2.5 pr-2">
                 <div className="text-gray-100">{t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey])}</div>
-                <div className="text-xs text-gray-500">{identityLine(quote, locale, t)}</div>
-                <div className="text-xs tabular-nums text-gray-500">
+                <div className="text-sm text-gray-500">{identityLine(quote, locale, t)}</div>
+                <div className="text-sm tabular-nums text-gray-500">
                     {!ecbReference && day && day !== dayFormatter.format(reference) ? (
                         <span className="block text-gray-400">{t('markets.live.earlierDate', { date: day })}</span>
                     ) : null}
@@ -202,7 +202,7 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 fecha (1,0754 de otra temporada) no se pinta como precio
                 actual junto a la conversión fechada de Cartera. */}
             <td className="py-2.5 px-2 text-right font-medium tabular-nums text-gray-100 whitespace-nowrap" title={(timed || ecbReference) && quote.unit === 'cruz' ? formatFxRate(quote.price, quote.symbol, { digits: quote.decimals }, undefined, locale) : undefined}>
-                {timed || ecbReference ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
+                {timed || ecbReference ? formatPrice(quote, locale) : (<><span className="text-gray-500">{na}</span><span className="block max-w-44 whitespace-normal text-sm font-normal text-gray-500">{t('markets.live.undatedPrice')}</span></>)}
             </td>
             <td className={`py-2.5 pl-2 text-right tabular-nums whitespace-nowrap ${changeClass}`}>
                 {/* Sin fecha del proveedor tampoco hay cambio actual: el
@@ -213,12 +213,12 @@ function QuoteRow({ spec, quote, fetchedAt, nowMs }: { spec: LiveQuoteSpec; quot
                 ) : (
                     <>
                         <div>{formatQuoteChange(change, quote.decimals, locale)}</div>
-                        <div className="text-xs">({formatQuoteChangePercent(changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
+                        <div className="text-sm">({formatQuoteChangePercent(changePercent, locale)}{locale === 'en' ? '%' : ' %'})</div>
                         {/* Base del cambio con su fecha de sesión: el % de
                             premercado se lee contra ESTE cierre, no contra
                             el precio regular de otra sesión. */}
                         {quote.changeReferenceDate ? (
-                            <div className="whitespace-normal text-xs font-normal text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</div>
+                            <div className="whitespace-normal text-sm font-normal text-gray-500">{t('markets.live.changeBase', { date: dayFormatter.format(new Date(`${quote.changeReferenceDate}T12:00:00Z`)) })}</div>
                         ) : null}
                     </>
                 )}
@@ -334,7 +334,7 @@ export function LiveMarketsPanel({ initial }: { initial: LiveMarketsResult | nul
     const fetchedDay = fetchedAt ? dayFormatter.format(fetchedAt) : null;
     return (
         <div className="mt-4">
-            <div className="flex items-center justify-between gap-2 text-xs text-gray-500">
+            <div className="flex items-center justify-between gap-2 text-sm text-gray-500">
                 <span role="status" aria-live="polite">
                     {!activeEntry
                         ? (refreshing ? t('common.states.loading') : t('markets.live.providerUnavailable'))

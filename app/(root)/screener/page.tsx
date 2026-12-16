@@ -41,6 +41,7 @@ import { ScreenersWorkspace, type ScreenersQuery } from '@/components/screeners/
 import { MarketRegimeVista } from '@/components/market/MarketRegime';
 import { PlainSummary } from '@/components/ui/experience-mode';
 import { Skeleton } from '@/components/ui/skeleton';
+import { InfoTip } from '@/components/ui/info-tip';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -498,7 +499,10 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
       <div className="grid min-w-0 grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(18rem,0.4fr)]">
         <Card className="min-w-0 border-gray-800">
           <CardHeader>
-            <CardTitle as="h2" className="text-lg break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
+            <div className="flex items-center gap-1">
+              <CardTitle as="h2" className="text-lg break-words">{t('screener.opportunitiesTitle', { sector: sectorEs(sector, locale) })}</CardTitle>
+              <InfoTip label={t('screener.expertDetail')}><p>{t('screener.plainSummary')}</p><p>{t('screener.expertText')}</p></InfoTip>
+            </div>
             {/* La cabecera de tabla es invisible en las tarjetas móviles.
                 Mismos destinos y criterio de desempate, sin estado paralelo. */}
             {rows.length > 0 ? (
@@ -533,13 +537,8 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
             {exploreSort && rows.length > 0 ? (
               <p className="mt-1 text-sm text-gray-400">{t('screener.sortScope', { column: sortColumnLabels[exploreSort.key], count: visibleRows.length })}</p>
             ) : null}
-            {/* Principiante: qué es esta tabla y siguiente paso, en llano.
-                Detalle experto tras desplegable de 44 px, misma pantalla. */}
-            <p className="mt-1 max-w-prose text-base leading-6 text-gray-300">{t('screener.plainSummary')}</p>
-            <details className="max-w-prose">
-              <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('screener.expertDetail')}</summary>
-              <p className="pb-1 text-sm leading-6 text-gray-400">{t('screener.expertText')}</p>
-            </details>
+            {/* Qué es esta tabla y detalle experto: en la (i) del título,
+                no como dos bloques de texto antes de la primera fila. */}
             {screenerStaleAsOf ? (
               <p className="mt-1 text-sm font-medium text-gray-400" role="status">{t('screener.staleDated', { datetime: fmt.formatUserDateTime(screenerStaleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) })}</p>
             ) : null}

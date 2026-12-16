@@ -148,11 +148,12 @@ export default async function MercadosPage() {
         // exclusión: todo sigue accesible desde el menú.
         requireAuthenticatedUser().then((u) => u.tradingHorizon).catch(() => null),
     ]);
+    // Sin autoenlace: el chip «Mercados» apuntaba a esta misma página.
     const modules = horizonDefaults(horizon).primaryModules
         .map((id) => MODULE_LINKS[id])
-        .filter(Boolean);
+        .filter((mod) => mod && mod.href !== '/mercados');
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl xl:max-w-5xl">
             <PageHeader
                 title={t('markets.metaTitle')}
                 description={t('markets.pageDescription')}
@@ -163,13 +164,6 @@ export default async function MercadosPage() {
             <div className="mb-4">
                 <HubChildren hubHref="/mercados" compact />
             </div>
-            <nav aria-label={t('markets.horizon.title')} className="mb-4 flex flex-wrap gap-2">
-                {modules.map((mod) => (
-                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-12 items-center rounded-lg border border-gray-800 px-3 text-base text-gray-200 transition hover:border-teal-400/40 hover:text-teal-300">
-                        {t(mod.labelKey)}
-                    </Link>
-                ))}
-            </nav>
             <Suspense fallback={null}>
                 <FreeIndicatorsSection horizon={horizon} t={t} fmt={fmt} />
             </Suspense>
@@ -187,6 +181,17 @@ export default async function MercadosPage() {
             >
                 <LiveMarketsSection />
             </Suspense>
+            {/* Atajos por horizonte DESPUÉS de las cotizaciones: antes eran
+                dos filas de chips (hub + módulos, con autoenlace a
+                /mercados) empujando el dato fuera de la primera pantalla
+                en móvil y duplicando el menú lateral. */}
+            <nav aria-label={t('markets.horizon.title')} className="mt-6 flex flex-wrap gap-2">
+                {modules.map((mod) => (
+                    <Link key={mod.href} href={mod.href} className="inline-flex min-h-12 items-center rounded-lg border border-gray-800 px-3 text-base text-gray-200 transition hover:border-teal-400/40 hover:text-teal-300">
+                        {t(mod.labelKey)}
+                    </Link>
+                ))}
+            </nav>
         </main>
     );
 }
