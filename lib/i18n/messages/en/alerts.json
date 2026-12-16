@@ -24,6 +24,8 @@
     "title": "Session briefings",
     "toggle": "Receive pre-open, midday and close briefings on trading days, plus the Monday weekly summary",
     "info": "Only when the exchange that holds most of your symbols is actually open. Holidays and early closes come from the exchange calendar. Telegram and web push follow the daily-digest switch and quiet hours. The Monday summary may add an inferred reading of those facts, with dates and sources.",
+    "loading": "Reading status…",
+    "unavailable": "Not available on this instance yet. Your alerts still arrive in the app.",
     "errorLoad": "Could not load session briefings.",
     "errorSave": "Could not save the change.",
     "retry": "Try again"
@@ -330,6 +332,8 @@
   },
   "deliveryChannels": {
     "title": "Delivery channels",
+    "info": "You always receive your alerts in the app, where they stay in your history. Email, Telegram and notifications depend on how this instance is configured; when they are available you can link them here and choose what arrives on each channel.",
+    "inAppOnly": "Your alerts arrive in the app. Email, Telegram and notifications are not available on this instance.",
     "presetButton": "Enable essentials: Price, Thesis at risk & Daily digest",
     "presetApplying": "Enabling essentials…",
     "presetDone": "Essentials enabled on your available channels.",
