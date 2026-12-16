@@ -10,6 +10,7 @@ import {
 } from '@/lib/actions/shared-lists.actions';
 import { useFormat, useT } from '@/lib/i18n/client';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
+import { InfoTip } from '@/components/ui/info-tip';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -153,15 +154,18 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
     await refresh();
   });
 
+  // Ambas listas vacias de verdad: una sola linea de vacio, no dos
+  // subsecciones («Mis listas» + «Biblioteca») diciendo lo mismo.
+  const bothEmpty = Array.isArray(mine) && mine.length === 0
+    && Array.isArray(library) && library.length === 0;
+
   return (
-    <section aria-labelledby="shared-lists-title" className="space-y-4">
+    <section aria-labelledby="shared-lists-title" className="space-y-4" data-testid={bothEmpty ? 'shared-lists-empty-collapsed' : undefined}>
       <div>
-        <h2 id="shared-lists-title" className="text-base font-semibold text-gray-100">
+        <h2 id="shared-lists-title" className="flex items-center gap-1 text-base font-semibold text-gray-100">
           {t('research.sharedLists.title')}
+          <InfoTip label={t('research.sharedLists.title')}><p>{t('research.sharedLists.description')}</p></InfoTip>
         </h2>
-        <p className="mt-1 text-sm text-gray-400">
-          {t('research.sharedLists.description')}
-        </p>
       </div>
       {/* Sin nombre de usuario no se puede publicar una lista: se dice
           aquí mismo (el formulario para elegirlo está arriba en
@@ -269,6 +273,9 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
       {notice && (
         <p className="text-sm text-teal-300" data-testid="shared-lists-notice" role="status">{notice}</p>
       )}
+      {bothEmpty ? (
+        <p className="text-sm text-gray-400">{t('research.sharedLists.emptyMine')}</p>
+      ) : (<>
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.sharedLists.mine')}
@@ -311,6 +318,7 @@ export function SharedListsPanel({ canPublish = true, hideUsernameHint = false }
           </ul>
         )}
       </div>
+      </>)}
     </section>
   );
 }
