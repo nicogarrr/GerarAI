@@ -106,8 +106,11 @@ export default function EnglishLandingPage() {
                         Built in Spain, with a full English interface.
                     </p>
                     <div className="mt-6 flex flex-wrap items-center gap-3">
-                        <LocaleBoundaryLink className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
-                            Try the demo — no account needed
+                        <LocaleBoundaryLink
+                            className={cn(buttonVariants({ size: 'lg' }), 'h-auto min-h-11 max-w-full whitespace-normal py-2 text-center')}
+                            href="/demo"
+                        >
+                            <span className="min-w-0">Try the demo — no account needed</span>
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </LocaleBoundaryLink>
                         <LocaleBoundaryLink
