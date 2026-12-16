@@ -11,6 +11,7 @@
 # Uso: ./scripts/deploy.sh
 #   ENV_FILE=.env.production   fichero de entorno (por defecto)
 #   SKIP_PULL=1                no hace pull de imagenes remotas
+#   GERARAI_SKIP_BACKUP_GATE=1 salta el gate de backup (solo emergencia, ruidoso)
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -42,6 +43,22 @@ if [ -z "${APP_VERSION:-}" ] && command -v git >/dev/null 2>&1 && git rev-parse 
   APP_VERSION="$(git rev-parse --short HEAD)"
 fi
 export APP_VERSION="${APP_VERSION:-unknown}"
+
+# Gate de backup obligatorio (orden de Nicolas, 2026-12-16): no se despliega
+# sobre un backup sin validar. check-backup-freshness.sh sale !=0 si algun
+# pilar (postgres/mongo/garage/qdrant/drill de restauracion) esta caducado o
+# sin vigilar; aqui eso ABORTA antes de tocar contenedores, no avisa.
+# Escape solo explicito y ruidoso para el deploy que arregla el propio
+# backup: GERARAI_SKIP_BACKUP_GATE=1 (queda impreso en el log).
+if [ "${GERARAI_SKIP_BACKUP_GATE:-0}" = "1" ]; then
+  echo "[deploy] AVISO: GERARAI_SKIP_BACKUP_GATE=1, gate de backup saltado a sabiendas"
+else
+  echo "[deploy] gate de backup: validando frescura/restauracion…"
+  bash scripts/ops/check-backup-freshness.sh || {
+    echo "[deploy] ERROR: backup no validado (ver arriba). Arregla el backup o, solo si este deploy lo arregla, relanza con GERARAI_SKIP_BACKUP_GATE=1"
+    exit 1
+  }
+fi
 
 echo "[deploy] validando compose con ${ENV_FILE}…"
 "${COMPOSE[@]}" config >/dev/null
