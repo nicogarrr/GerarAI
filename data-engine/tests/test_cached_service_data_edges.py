@@ -7,6 +7,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.models import Company, MarketPrice, Portfolio, Position
 from app.models.entities import Base
 from app.services import cached_market_data as market
@@ -96,8 +97,16 @@ def test_price_history_cutoff_and_latest_batch_are_database_driven(rows):
     assert batch[company.id]["price"] == 11 and batch[company.id]["as_of"] == today.isoformat()
 
 
-def test_portfolio_summary_performance_and_invalidation_delegation(rows, monkeypatch):
+@pytest.mark.parametrize("scope_enabled", [False, True])
+def test_portfolio_summary_performance_and_invalidation_delegation(rows, monkeypatch, scope_enabled):
     db, company, fund = rows
+    monkeypatch.setattr(get_settings(), "portfolio_scope_declaration_enabled", scope_enabled)
+    scope = {
+        "positions": "default_portfolio",
+        "cash": "excluded",
+        "portfolio_id": fund.id,
+        "canonical_scope_decided": False,
+    } if scope_enabled else None
     monkeypatch.setattr(PortfolioFXService, "ensure_portfolio", lambda self, session: fund)
     db.add(
         Position(
@@ -119,8 +128,10 @@ def test_portfolio_summary_performance_and_invalidation_delegation(rows, monkeyp
         "total_value_complete": True,
         "positions_missing_base_value": [],
         "currencies": ["EUR"],
+        "portfolio_scope": scope,
     }
     snapshot = service.get_portfolio_snapshot.__wrapped__(service, db)
+    assert snapshot["portfolio_scope"] == scope
     assert snapshot["generated_at"] == date.today().isoformat()
     assert snapshot["total_value"] == 30 and snapshot["total_value_complete"] is True
     assert snapshot["positions_missing_base_value"] == []
