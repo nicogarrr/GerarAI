@@ -165,7 +165,9 @@
     "notificationsChannels": "Además de esta bandeja, el aviso por correo o push solo sale si activas «Comentarios, me gusta y copias» en tus avisos.",
     "shareConfirm": "Confirmo la visibilidad y el precio elegidos: pública se puede leer y adoptar en Comunidad; de pago solo se ve el resumen y el precio, aún sin cobrar nada.",
     "debateTicker": "Debatir {ticker} en su foro",
-    "viewAuthorProfile": "Ver el perfil de @{author} y seguirle",
+    "viewAuthorProfile": "Ver el perfil de @{author}",
+    "followAuthor": "Seguir a @{author}",
+    "unfollowAuthor": "Dejar de seguir a @{author}",
     "manageThesis": "Gestionar tu tesis",
     "adoptForkHelp": "Adoptar sigue las versiones y correcciones del autor en tu Cerebro. Crear copia propia te da una tesis privada tuya para editarla, sin seguir los cambios del autor."
   },
