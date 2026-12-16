@@ -3,6 +3,7 @@ import { formatMarketDate } from '@/lib/format';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import { irPastResultsFor, type IrAssetKind, type IrEventPage } from '@/lib/ir-registry';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const ASSET_KEY = {
   presentacion: 'calendar.earnings.assetPresentacion',
@@ -18,12 +19,12 @@ function EventLinks({ event, t }: { event: IrEventPage; t: TranslateFn }) {
   const assets = event.assets ?? [];
   return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <a className={chip} href={event.url} target="_blank" rel="noopener noreferrer">
+        <a className={chip} href={safeHttpUrl(event.url) ?? undefined} target="_blank" rel="noopener noreferrer">
           {t('research.companyEvents.latestPage')}
           <ExternalLink aria-hidden="true" className="h-3 w-3" />
         </a>
         {assets.map((asset) => (
-          <a key={`${asset.kind}:${asset.url}`} className={chip} href={asset.url} target="_blank" rel="noopener noreferrer">
+          <a key={`${asset.kind}:${asset.url}`} className={chip} href={safeHttpUrl(asset.url) ?? undefined} target="_blank" rel="noopener noreferrer">
             {t(ASSET_KEY[asset.kind])}
             <ExternalLink aria-hidden="true" className="h-3 w-3" />
           </a>
@@ -68,14 +69,14 @@ function HistoryLinks({ event, sharedPages, t }: { event: IrEventPage; sharedPag
   };
   return (
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <a className={chip} href={event.url} target="_blank" rel="noopener noreferrer">
+        <a className={chip} href={safeHttpUrl(event.url) ?? undefined} target="_blank" rel="noopener noreferrer">
           {t(sharedPages.has(event.url) ? 'calendar.earnings.irLabels.investorRelations' : 'research.companyEvents.latestPage')}
           <ExternalLink aria-hidden="true" className="h-3 w-3" />
         </a>
         {assets.map((asset) => {
           const clash = disambiguator(asset);
           return (
-            <a key={asset.url} className={chip} href={asset.url} target="_blank" rel="noopener noreferrer">
+            <a key={asset.url} className={chip} href={safeHttpUrl(asset.url) ?? undefined} target="_blank" rel="noopener noreferrer">
               {t(ASSET_KEY[asset.kind])}
               {clash ? <span className="max-w-full text-xs font-normal text-gray-400 [overflow-wrap:anywhere]">{clash}</span> : null}
               <ExternalLink aria-hidden="true" className="h-3 w-3" />
