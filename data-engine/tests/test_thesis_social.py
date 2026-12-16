@@ -775,3 +775,84 @@ def test_overview_subscriptions_do_not_reload_each_row_after_inbox_commit(engine
     assert all(s["created_at"] for s in subs)
     assert sum("FROM thesis_subscriptions" in sql for sql in calls) == 2  # vista y avisos
     assert not any("FROM companies" in sql for sql in calls)
+
+
+def test_subscriptions_only_check_metadata_and_latest_published_per_company(engine):
+    from sqlalchemy import event
+
+    from app.models.entities import ThesisSubscription
+
+    reader = _s(engine, 2)
+    for company, ticker in ((1, "PLTR"), (2, "MSFT")):
+        _publish(engine, company=company)
+        ts.subscribe(reader, ticker)
+    # La última versión recordada no puede desviar el seguimiento a otra
+    # empresa ni dejar como umbral el número de un tercero.
+    foreign_id = _publish(engine, tenant=3, company=1, version=70)
+    for sub in reader.query(ThesisSubscription).all():
+        sub.last_notified_thesis_version_id = foreign_id
+    reader.commit()
+    latest = set()
+    for company in (1, 2):
+        _publish(engine, company=company, version=2)
+        latest.add(_publish(engine, company=company, version=3))
+        _publish(engine, company=company, version=4, status="draft")
+    queries = []
+
+    def record(conn, cursor, statement, params, ctx, many):
+        if statement.lstrip().upper().startswith("SELECT"):
+            queries.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        shown = ts.list_notifications(reader)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert shown["unread"] == 2
+    assert {row["thesis_version_id"] for row in shown["notifications"]} == latest
+    assert {row["ticker"] for row in shown["notifications"]} == {"PLTR", "MSFT"}
+    assert all(row["body"] == "" for row in shown["notifications"])
+    assert not any("thesis_markdown" in sql or "executive_summary" in sql for sql in queries)
+    # Una consulta para las novedades y una para validar las versiones
+    # de la página. Las propuestas también hacen JOIN, no cargan versiones.
+    assert sum("FROM thesis_versions" in sql or "FROM thesis_subscriptions" in sql
+               for sql in queries) == 2
+    assert ts.list_notifications(reader) == shown
+    assert {sub.last_notified_thesis_version_id for sub in reader.query(ThesisSubscription)} == latest
+
+
+def test_no_updates_without_a_matching_baseline_or_after_unsubscribe(engine):
+    from app.models.entities import ThesisSubscription
+
+    reader = _s(engine, 2)
+    _publish(engine, company=1)
+    other = _publish(engine, company=2)
+    ts.subscribe(reader, "PLTR")
+    ts.subscribe(reader, "MSFT")
+    reader.query(ThesisSubscription).filter_by(company_id=1).one().baseline_thesis_version_id = other
+    ts.unsubscribe(reader, "MSFT")
+    for company in (1, 2):
+        _publish(engine, company=company, version=2)
+    assert ts.list_notifications(reader)["notifications"] == []
+
+
+def test_subscriptions_ignore_old_versions_and_deduplicate_if_watermark_is_lost(engine):
+    from app.models.entities import ThesisSubscription
+
+    base = _publish(engine)
+    _publish(engine, version=2)
+    reader = _s(engine, 2)
+    reader.add(ThesisSubscription(user_id="u", company_id=1, baseline_thesis_version_id=base,
+                                  baseline_version=1))
+    reader.commit()
+    assert ts.list_notifications(reader)["notifications"] == []
+    newest = _publish(engine, version=3)
+    first = ts.list_notifications(reader)
+    assert first["unread"] == 1
+    assert ts.mark_notifications_read(reader)["marked_read"] == 1
+    reader.query(ThesisSubscription).one().last_notified_thesis_version_id = None
+    reader.commit()
+    current = ts.list_notifications(reader)
+    assert current["unread"] == 0
+    assert [row["id"] for row in current["notifications"]] == [first["notifications"][0]["id"]]
+    assert reader.query(ThesisSubscription).one().last_notified_thesis_version_id == newest

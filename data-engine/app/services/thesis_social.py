@@ -368,21 +368,84 @@ def unsubscribe(db: Session, ticker: str) -> dict:
 
 
 def _notify(db: Session, user_id: str, *, kind: str, dedup_key: str, title: str,
-            company_id: int | None = None,
-            thesis_version_id: int | None = None) -> None:
-    """Anade el aviso si no existe (la unique de dedup manda en carreras)."""
-    exists = db.scalar(
+            company_id: int | None = None, thesis_version_id: int | None = None,
+            known_keys: set[str] | None = None) -> None:
+    """Añade el aviso si no existe; la restricción única resuelve las carreras."""
+    if known_keys is not None:
+        if dedup_key in known_keys:
+            return
+        known_keys.add(dedup_key)
+    elif db.scalar(
         select(ThesisSocialNotification.id).where(
             ThesisSocialNotification.tenant_id == db.info.get("tenant_id"),
             ThesisSocialNotification.user_id == user_id,
             ThesisSocialNotification.dedup_key == dedup_key,
         ).execution_options(include_all_tenants=True)
+    ) is not None:
+        return
+    db.add(ThesisSocialNotification(
+        user_id=user_id, kind=kind, dedup_key=dedup_key, title=title[:200],
+        body="", company_id=company_id, thesis_version_id=thesis_version_id,
+    ))
+
+
+def _notify_subscription_updates(db: Session, tenant_id: int, user_id: str, since: datetime) -> None:
+    """Última novedad publicada de cada suscripción, sin cargar informes ni resúmenes."""
+    sub, current = ThesisSubscription, ThesisVersion
+    baseline, last = aliased(ThesisVersion), aliased(ThesisVersion)
+    # El ancla de la suscripción fija tanto la empresa como el autor. Por
+    # eso se exige que exista, incluso si hay otra tesis para el mismo ticker.
+    # El último aviso solo adelanta el umbral si pertenece a esa misma línea.
+    ranked = (
+        select(
+            sub.id.label("subscription_id"), current.id.label("version_id"), current.version,
+            func.row_number().over(
+                partition_by=sub.id, order_by=(current.version.desc(), current.id.desc()),
+            ).label("position"),
+        )
+        .select_from(sub)
+        .join(baseline, (baseline.id == sub.baseline_thesis_version_id)
+              & (baseline.company_id == sub.company_id))
+        .outerjoin(last, (last.id == sub.last_notified_thesis_version_id)
+                   & (last.company_id == sub.company_id)
+                   & last.tenant_id.is_not_distinct_from(baseline.tenant_id))
+        .join(current, (current.company_id == sub.company_id)
+              & current.tenant_id.is_not_distinct_from(baseline.tenant_id))
+        .where(
+            sub.tenant_id == tenant_id, sub.user_id == user_id,
+            current.status == "published",
+            current.version > baseline.version,
+            last.id.is_(None) | (current.version > last.version),
+            current.created_at >= since, current.created_at > sub.created_at,
+        )
+        .subquery()
     )
-    if exists is None:
-        db.add(ThesisSocialNotification(
-            user_id=user_id, kind=kind, dedup_key=dedup_key, title=title[:200],
-            body="", company_id=company_id, thesis_version_id=thesis_version_id,
-        ))
+    updates = db.execute(
+        select(sub, ranked.c.version_id, ranked.c.version, Company.ticker)
+        .select_from(sub)
+        .join(ranked, ranked.c.subscription_id == sub.id)
+        .join(Company, Company.id == sub.company_id)
+        .where(sub.tenant_id == tenant_id, sub.user_id == user_id, ranked.c.position == 1)
+        .order_by(sub.id)
+        .execution_options(include_all_tenants=True)
+    ).all()
+    if not updates:
+        return
+    keys = [f"thesis_update:{row.version_id}" for row in updates]
+    known = set(db.scalars(
+        select(ThesisSocialNotification.dedup_key).where(
+            ThesisSocialNotification.tenant_id == tenant_id,
+            ThesisSocialNotification.user_id == user_id,
+            ThesisSocialNotification.dedup_key.in_(keys),
+        ).execution_options(include_all_tenants=True)
+    ))
+    for subscription, version_id, version, ticker in updates:
+        _notify(
+            db, user_id, kind="thesis_update", dedup_key=f"thesis_update:{version_id}",
+            title=notice_title("thesis_update", ticker, version=version),
+            company_id=subscription.company_id, thesis_version_id=version_id, known_keys=known,
+        )
+        subscription.last_notified_thesis_version_id = version_id
 
 
 def _published_comments():
@@ -497,49 +560,7 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
     cartera), propuestas dirigidas a mi tenant y decisiones sobre las mias.
     """
     since = _now() - timedelta(days=NOTIFICATION_WINDOW_DAYS)
-    subs = db.scalars(
-        select(ThesisSubscription).where(
-            ThesisSubscription.tenant_id == tenant_id,
-            ThesisSubscription.user_id == user_id,
-        ).execution_options(include_all_tenants=True)
-    ).all()
-    for sub in subs:
-        # El ID de la versión vista al suscribirse fija de quién es la tesis.
-        # Si desaparece el ancla, no sustituirla por la de otro tenant.
-        baseline = db.get(ThesisVersion, sub.baseline_thesis_version_id,
-                          execution_options={"include_all_tenants": True}) \
-            if sub.baseline_thesis_version_id is not None else None
-        if baseline is None or baseline.company_id != sub.company_id:
-            continue
-        last = db.get(ThesisVersion, sub.last_notified_thesis_version_id,
-                      execution_options={"include_all_tenants": True}) \
-            if sub.last_notified_thesis_version_id is not None else None
-        watermark = baseline.version
-        if last is not None and last.tenant_id == baseline.tenant_id \
-                and last.company_id == sub.company_id:
-            watermark = max(watermark, last.version)
-        newest = db.scalar(
-            select(ThesisVersion)
-            .where(ThesisVersion.company_id == sub.company_id,
-                   ThesisVersion.tenant_id == baseline.tenant_id,
-                   ThesisVersion.status == "published",
-                   ThesisVersion.version > watermark,
-                   ThesisVersion.created_at >= since,
-                   ThesisVersion.created_at > _aware(sub.created_at))
-            .order_by(ThesisVersion.version.desc(), ThesisVersion.id.desc())
-            .limit(1)
-            .execution_options(include_all_tenants=True)
-        )
-        if newest is None:
-            continue
-        ticker = _ticker_of(db, sub.company_id)
-        _notify(
-            db, user_id, kind="thesis_update",
-            dedup_key=f"thesis_update:{newest.id}",
-            title=notice_title("thesis_update", ticker, version=newest.version),
-            company_id=sub.company_id, thesis_version_id=newest.id,
-        )
-        sub.last_notified_thesis_version_id = newest.id
+    _notify_subscription_updates(db, tenant_id, user_id, since)
 
     follows = db.scalars(
         select(ThesisInvestorFollow).where(
@@ -690,6 +711,15 @@ def list_notifications(db: Session) -> dict:
     english = current_language_is_english()
     comments = _notified_comments(db, rows)
     posts, proposals = _notified_posts_and_proposals(db, rows, tenant_id, user_id)
+    version_ids = {row.thesis_version_id for row in rows
+                   if row.kind in ("author_thesis", "thesis_update") and row.thesis_version_id is not None}
+    versions = {
+        version.id: version for version in db.execute(
+            select(ThesisVersion.id, ThesisVersion.company_id, ThesisVersion.tenant_id, ThesisVersion.version)
+            .where(ThesisVersion.id.in_(version_ids), ThesisVersion.status == "published")
+            .execution_options(include_all_tenants=True)
+        )
+    } if version_ids else {}
     company_ids = {row.company_id for row in rows if row.company_id is not None}
     symbols = {
         company_id: ticker for company_id, ticker in db.execute(
@@ -734,9 +764,8 @@ def list_notifications(db: Session) -> dict:
                     display = notice_title(row.kind, ticker, author=post.author_username, english=english)
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
-            version = db.get(ThesisVersion, row.thesis_version_id,
-                             execution_options={"include_all_tenants": True})
-            if version is None or version.status != "published":
+            version = versions.get(row.thesis_version_id)
+            if version is None or version.company_id != row.company_id:
                 title, body = "Una tesis que seguías ya no está publicada", ""
             elif row.kind == "author_thesis":
                 # El titulo lleva el @usuario del autor: si cerro su perfil
