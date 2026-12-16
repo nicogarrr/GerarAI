@@ -10,7 +10,11 @@
  */
 
 import { rangeDistances } from './performance';
-import { EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES, FAIR_VALUE_RATIO_BAND, fairValueBand, isExtremeNonPublishable } from '@/lib/research/valuation-calibration';
+import type { TranslationKey } from '@/lib/i18n/t';
+import type { Locale } from '@/lib/i18n/locale';
+import { translateMessage } from '@/lib/i18n/translate';
+import { valuationSummaryText } from '@/lib/research/valuation-copy';
+import { FAIR_VALUE_RATIO_BAND, fairValueBand, isExtremeNonPublishable } from '@/lib/research/valuation-calibration';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 
 /** Lo mínimo del monitor que necesita el resumen (subconjunto estructural). */
@@ -46,8 +50,7 @@ export type ValuationMonitorLike = {
  * (motor con datos reales pero no publicable: se enseña etiquetada como
  * inferida, nunca como cifra oficial ni escondida como «sin valoración») o
  * ausente (sin cifra: el motivo viaja para el title). El margen es el de
- * safetyMargin (lib/research/valuation-summary) sin importar ese módulo
- * (arrastra i18n a todas las rutas): misma banda 0,2x-5x y misma guarda de
+ * safetyMargin (lib/research/valuation-summary) sin importar toda la tarjeta: misma banda 0,2x-5x y misma guarda de
  * divisa/unidad, sin porcentajes imposibles.
  */
 function rowSafetyMargin(price: number | null, priceCurrency: string | null, value: number, valueCurrency: string | null): number | null {
@@ -120,40 +123,46 @@ export type FairValueReading = {
  * pantalla). Código conocido -> frase llana; desconocido -> motivo
  * genérico honesto, sin inventar la causa.
  */
-const FAIR_VALUE_REASON_CODES: Record<string, string> = {
-    not_publishable: 'la valoración no es publicable todavía',
-    valuation_not_publishable: 'la valoración no es publicable todavía',
-    thesis_not_publishable: 'la tesis no es publicable todavía',
-    model_not_publishable: 'el modelo no es publicable todavía',
-    insufficient_data: 'faltan datos para valorar',
-    no_thesis: 'no hay tesis publicada',
-    thesis_not_published: 'la tesis no está publicada',
-    stale: 'la valoración está caducada',
-    stale_fair_value: 'la valoración está caducada',
-    no_fair_value: 'no hay valor justo calculado',
-    currency_mismatch: 'la divisa del valor justo no coincide con la de la fila',
+const FAIR_VALUE_REASON_CODES: Record<string, TranslationKey> = {
+    not_publishable: 'researchShared.valuationSummary.fairValueReasons.notPublishable',
+    valuation_not_publishable: 'researchShared.valuationSummary.fairValueReasons.notPublishable',
+    thesis_not_publishable: 'researchShared.valuationSummary.fairValueReasons.thesisNotPublishable',
+    model_not_publishable: 'researchShared.valuationSummary.fairValueReasons.modelNotPublishable',
+    insufficient_data: 'researchShared.valuationSummary.fairValueReasons.insufficientData',
+    no_thesis: 'researchShared.valuationSummary.fairValueReasons.noThesis',
+    thesis_not_published: 'researchShared.valuationSummary.fairValueReasons.unpublishedThesis',
+    stale: 'researchShared.valuationSummary.fairValueReasons.stale',
+    stale_fair_value: 'researchShared.valuationSummary.fairValueReasons.stale',
+    no_fair_value: 'researchShared.valuationSummary.fairValueReasons.notCalculated',
+    currency_mismatch: 'researchShared.valuationSummary.fairValueReasons.currencyMismatch',
 };
 
-export function humanFairValueReason(reason: string | null | undefined): string | null {
-    const text = reason?.trim();
+export function humanFairValueReason(reason: string | null | undefined, locale: Locale = 'es'): string | null {
+    const text = typeof reason === 'string' ? reason.trim() : '';
     if (!text) return null;
-    if (!/^[a-z][a-z0-9_]*$/.test(text)) return text;
-    return FAIR_VALUE_REASON_CODES[text] ?? 'sin valoración disponible';
+    const code = text.toLowerCase();
+    if (Object.hasOwn(FAIR_VALUE_REASON_CODES, code)) return translateMessage(locale, FAIR_VALUE_REASON_CODES[code]);
+    if (/^[a-z][a-z0-9_]*$/.test(text) || /^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(text)) {
+        return translateMessage(locale, 'researchShared.valuationSummary.fairValueReasons.unavailable');
+    }
+    return valuationSummaryText(text, locale);
 }
 
 export function fairValueReading(
     monitor: ValuationMonitorLike,
     price: number | null | undefined,
     priceCurrency: string | null | undefined,
+    locale: Locale = 'es',
 ): FairValueReading {
+    const label = monitor?.fair_value_label ? valuationSummaryText(monitor.fair_value_label, locale) : null;
     const value = monitor && typeof monitor.fair_value === 'number'
         && Number.isFinite(monitor.fair_value) && monitor.fair_value > 0
         ? monitor.fair_value : null;
     if (!monitor || value === null) {
         return {
             kind: 'none', value: null, currency: monitor?.currency ?? null, margin: null, ratio: null, sanity: 'unknown', extreme: false, quarantined: false, stale: monitor?.fair_value_stale === true,
-            source: monitor?.fair_value_source ?? null, label: monitor?.fair_value_label ?? null,
-            asOf: monitor?.fair_value_as_of ?? null, reason: humanFairValueReason(monitor?.fair_value_reason),
+            source: monitor?.fair_value_source ?? null, label,
+            asOf: monitor?.fair_value_as_of ?? null, reason: humanFairValueReason(monitor?.fair_value_reason, locale),
         };
     }
     const currency = monitor.fair_value_currency ?? monitor.currency ?? priceCurrency ?? null;
@@ -175,9 +184,9 @@ export function fairValueReading(
             kind: 'none', value: null, currency, margin: null, ratio: null,
             sanity: 'extreme', extreme: true, quarantined: true,
             stale: monitor.fair_value_stale === true,
-            source: monitor.fair_value_source, label: monitor.fair_value_label,
+            source: monitor.fair_value_source, label,
             asOf: monitor.fair_value_as_of ?? null,
-            reason: EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES,
+            reason: translateMessage(locale, 'researchShared.valuationSummary.backendReasons.quarantined'),
         };
     }
     return {
@@ -196,9 +205,9 @@ export function fairValueReading(
         quarantined: false,
         stale: monitor.fair_value_stale === true,
         source: monitor.fair_value_source,
-        label: monitor.fair_value_label,
+        label,
         asOf: monitor.fair_value_as_of ?? null,
-        reason: humanFairValueReason(monitor.fair_value_reason),
+        reason: humanFairValueReason(monitor.fair_value_reason, locale),
     };
 }
 
@@ -242,7 +251,7 @@ export type ValuationBreakdown = {
  * publicable) va en su propio segmento inferido: ni se mezcla con el
  * publicable ni se declara «sin valoración» teniendo cifra en la fila.
  */
-export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): ValuationBreakdown {
+export function valuationBreakdown(monitors: readonly ValuationMonitorLike[], locale: Locale = 'es'): ValuationBreakdown {
     const breakdown: ValuationBreakdown = {
         total: monitors.length,
         overvalued: 0,
@@ -266,21 +275,21 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         // 0,2x-5x o una cifra caducada
         // nunca cuentan como sobre/infravalorados aunque el backend traiga
         // un lado heredado: su fila los pinta como orientación sin margen.
-        const reading = fairValueReading(monitor, null, null);
+        const reading = fairValueReading(monitor, null, null, locale);
         const extreme = reading.extreme;
         // El extremo en cuarentena cuenta como extremo y como sin
         // valoración (con su motivo), nunca como orientativo cubierto.
         if (extreme) breakdown.extreme += 1;
         if (reading.kind === 'none' || !monitor) {
             breakdown.unrated += 1;
-            const reason = reading.reason?.trim() || humanFairValueReason(monitor?.fair_value_reason) || null;
+            const reason = reading.reason?.trim() || humanFairValueReason(monitor?.fair_value_reason, locale) || null;
             reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
             continue;
         }
         if (reading.stale) breakdown.stale += 1;
         if (monitor.fair_value_source === 'tesis') breakdown.byThesis += 1;
         else breakdown.byEngine += 1;
-        const label = monitor.fair_value_label?.trim();
+        const label = reading.label?.trim();
         if (label && !breakdown.labels.includes(label)) breakdown.labels.push(label);
         const decisive = reading.kind === 'publishable' && !reading.stale && !extreme
             && (monitor.valuation_side === 'infravalorada' || monitor.valuation_side === 'sobrevalorada');
@@ -294,7 +303,9 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[]): V
         + breakdown.indicative + breakdown.valuedNoSide;
     breakdown.unratedReasons = [...reasonCounts.entries()]
         .map(([reason, count]) => ({ reason, count }))
-        .sort((a, b) => b.count - a.count || (a.reason ?? '').localeCompare(b.reason ?? ''));
+        .sort((a, b) => b.count - a.count
+            || Number(a.reason === null) - Number(b.reason === null)
+            || (a.reason ?? '').localeCompare(b.reason ?? '', locale));
     return breakdown;
 }
 

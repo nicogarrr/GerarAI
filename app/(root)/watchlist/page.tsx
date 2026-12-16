@@ -604,7 +604,7 @@ export default async function WatchlistPage({
     // declara «sin valoración» y no se reparte. Convive con el puesto
     // relativo medido de arriba, que es la cifra con evidencia a 24 meses.
     const overviewEl = (data: MonitorData) => {
-        const breakdown = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike));
+        const breakdown = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike), locale);
         if (breakdown.total === 0) return null;
         // Monitor caído sin último bueno: declarar no disponible, nunca
         // publicar «0 de 55» como si la lista hubiera perdido su valoración.
@@ -869,7 +869,7 @@ export default async function WatchlistPage({
     // tarjeta caía a otra lectura y contradecía la tabla). Lógica pura en
     // lib/watchlist/summary-quotes.
     const summaryQuotes = (stocks: WatchlistStock[], data: MonitorData) =>
-        watchlistSummaryQuotes(stocks, { items: data.items as Record<string, ValuationMonitorLike>, unavailable: data.unavailable }, t('watchlist.page.overview.unavailable'));
+        watchlistSummaryQuotes(stocks, { items: data.items as Record<string, ValuationMonitorLike>, unavailable: data.unavailable }, t('watchlist.page.overview.unavailable'), locale);
 
     // Los Suspense de abajo hacen streaming despues: esto cubre solo lo que bloquea el primer byte.
     const ssrLine = ssr.line('/watchlist', null);
@@ -1194,7 +1194,7 @@ export default async function WatchlistPage({
                                         </TableCell>
                                         {monitorEl(data => {
                                             const monitored = stock.monitorSkipped ? stock : {...stock, monitor: data.items[stock.symbol.trim().toUpperCase()] ?? null};
-                                            const reading = fairValueReading(monitored.monitor as ValuationMonitorLike, monitored.price, monitored.currency);
+                                            const reading = fairValueReading(monitored.monitor as ValuationMonitorLike, monitored.price, monitored.currency, locale);
                                             const bounded = reading.margin === null ? null : boundedSafetyMargin(reading.margin);
                                             // Margen ≤-100 % no se pinta como %: el múltiplo
                                             // precio/valor de la banda de cordura dice lo mismo

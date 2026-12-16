@@ -1,6 +1,8 @@
-import { translateMessage } from '@/lib/i18n/translate';
+import { valuationSummaryText } from '@/lib/research/valuation-copy';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
-import { EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN, EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES, FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
+import { FAIR_VALUE_RATIO_BAND } from '@/lib/research/valuation-calibration';
+
+export { valuationSummaryText };
 
 /** «¿Con qué frecuencia lo consiguieron?» (data-engine app/services/estimate_base_rates.share_reaching). */
 export type BaseRateCheck = { share: number | null; bound?: '=' | '<' | '>' | string | null; growth?: number | null; horizon_years?: number | null; n?: number | null; group?: string | null; formula?: string | null; reason?: string | null };
@@ -117,41 +119,6 @@ const MISSING_EN: Record<string, string> = {
 
 export function healthMissingReasonEnglish(text: string): string | undefined {
   return MISSING_EN[text];
-}
-
-/**
- * Textos fijos en castellano del resumen de valoración (fair_value_service,
- * valuation_summary y financial_health del backend) en inglés para
- * Ajustes → Idioma = English. Lo que no se reconoce pasa tal cual.
- */
-const SUMMARY_EN: Record<string, string> = {
-  'Sector sin clasificar': 'Unclassified sector',
-  'Modelo no aplicable a financieras, REIT o empresas preingresos': 'Model not applicable to financials, REITs or pre-revenue companies',
-  'Sin ejercicios anuales con fuente': 'No sourced annual fiscal years',
-  'Ejercicio desactualizado o fechas incoherentes': 'Outdated fiscal year or inconsistent dates',
-  'Indicadores contables, no recomendación ni probabilidad de quiebra.': 'Accounting indicators, not a recommendation or a probability of bankruptcy.',
-  'Indicadores contables, no recomendación ni probabilidad de quiebra. Empresa aún sin ingresos relevantes: estas notas castigan las pérdidas y las reservas negativas propias de esta etapa aunque tenga caja; míralas junto a su caja, su deuda y su financiación, no como una probabilidad de quiebra.': 'Accounting indicators, not a recommendation or a probability of bankruptcy. Company with no relevant revenue yet: these scores penalise the losses and negative retained earnings of this stage even when there is cash; read them alongside its cash, debt and funding, not as a probability of bankruptcy.',
-  'Modelo fundamental persistido': 'Saved fundamental model',
-  'Sin valor justo': 'No fair value',
-  'Motor de valoración': 'Valuation engine',
-  'Motor de valoración (orientativo)': 'Valuation engine (indicative)',
-  [EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_ES]: EXTREME_NONPUBLISHABLE_QUARANTINE_REASON_EN,
-};
-
-const SUMMARY_REASON_KEYS = [
-  'researchShared.valuationSummary.backendReasons.missingScore',
-  'researchShared.valuationSummary.backendReasons.noVerifiedPoints',
-  'researchShared.valuationSummary.backendReasons.outsideScenarios',
-] as const;
-
-export function valuationSummaryText(text: string, locale: 'es' | 'en' = 'es'): string {
-  if (locale !== 'en' || !text) return text;
-  const reasonKey = SUMMARY_REASON_KEYS.find((key) => translateMessage('es', key) === text);
-  if (reasonKey) return translateMessage('en', reasonKey);
-  if (SUMMARY_EN[text]) return SUMMARY_EN[text];
-  const thesis = /^Tesis publicada v(\d+)( \(antigua\))?$/.exec(text);
-  if (thesis) return `Published thesis v${thesis[1]}${thesis[2] ? ' (old)' : ''}`;
-  return text;
 }
 
 /** Señales Piotroski (financial_health.py) por id estable: etiqueta y fórmula en inglés. */

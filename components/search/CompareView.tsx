@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Scale, Search, Star, X } from "lucide-react";
-import { useFormat, useT } from "@/lib/i18n/client";
+import { useFormat, useLocale, useT } from "@/lib/i18n/client";
 import { changeToneClass } from "@/lib/format";
 import { fetchExtendedQuotes } from "@/lib/market/extended-quotes-fetch";
 import type { ExtendedQuote } from "@/lib/market/extended-quote";
 import { boundedSafetyMargin, safetyMargin, type ValuationSummary } from "@/lib/research/valuation-summary";
-import { fairValueReading } from "@/lib/watchlist/list-overview";
+import { extremeRatioSide, fairValueReading } from "@/lib/watchlist/list-overview";
 import { loadRecentStocks } from "@/lib/search/recent-stocks";
 import { requestOpenSearchCommand } from "@/lib/search/search-command-store";
 import SavedViewsBar from "@/components/share/SavedViewsBar";
@@ -80,7 +80,8 @@ function useCompareSource<T>(symbolsKey: string, load: (symbols: string[]) => Pr
  */
 export default function CompareView({ initialSymbols }: { initialSymbols: string[] }) {
     const t = useT();
-    const { formatPercent, formatPrice, formatMarketDate } = useFormat();
+    const locale = useLocale();
+    const { formatPercent, formatPrice, formatMarketDate, formatNumber } = useFormat();
     const [stocks, setStocks] = useState<SavedStock[]>([]);
     const [favorites, setFavorites] = useState<SavedStock[]>([]);
     const [seeded, setSeeded] = useState(false);
@@ -166,7 +167,7 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     ? formatPrice(quote.previous_close, quote.currency ?? undefined)
                     : noData;
             case "fairValue": {
-                if (!fair || fair.value == null) return fair?.reason ?? noData;
+                if (!fair) return noData;
                 // Cuarentena general: extremo no publicable sin cifra, con motivo.
                 const reading = fairValueReading({
                     fair_value: fair.value, fair_value_publishable: fair.publishable,
@@ -174,11 +175,29 @@ export default function CompareView({ initialSymbols }: { initialSymbols: string
                     valuation_side: null, currency: fair.currency,
                     fair_value_as_of: fair.as_of, fair_value_reason: fair.reason,
                     fair_value_stale: fair.stale,
-                }, quote?.price ?? null, quote?.currency ?? null);
+                }, quote?.price ?? null, quote?.currency ?? null, locale);
                 if (reading.quarantined) return <span className="block text-xs text-warn">{reading.reason}</span>;
+                if (reading.value === null) return reading.reason ?? noData;
+                // La valoración llega por separado. Sin precio comparable todavía
+                // no sabemos si la cifra orientativa está en cuarentena.
+                if (!fair.publishable && reading.ratio === null) {
+                    if (quotes.pending) return '…';
+                    return <span className="block text-xs text-warn">{t("researchShared.valuationSummary.fairValueReasons.needsPrice")}</span>;
+                }
+                const side = extremeRatioSide(reading.ratio);
+                if (side) {
+                    const cap = side === 'above' ? `>${formatNumber(5)}×` : `<${formatNumber(0.2)}×`;
+                    return (
+                        <>
+                            <span title={formatPrice(reading.value, fair.currency ?? undefined)}>{cap}</span>
+                            <span className="block text-xs text-warn">{t("watchlist.page.fairValue.extreme")}</span>
+                            {fair.stale ? <span className="block text-xs text-warn">{t("ui.compare.stale")}</span> : null}
+                        </>
+                    );
+                }
                 return (
                     <>
-                        {formatPrice(fair.value, fair.currency ?? undefined)}
+                        {formatPrice(reading.value, fair.currency ?? undefined)}
                         {!fair.publishable ? (
                             <span className="block text-xs text-warn">{t("ui.compare.notPublishable")}</span>
                         ) : fair.stale ? (

@@ -62,7 +62,18 @@
     "backendReasons": {
       "missingScore": "Faltan puntos verificables; no se publica un F-score parcial",
       "noVerifiedPoints": "Ningún punto verificable con los datos disponibles",
-      "outsideScenarios": "El precio de mercado queda fuera de todo escenario que el modelo puede valorar con el margen FCF actual; hace falta un método acorde al tipo de empresa."
+      "outsideScenarios": "El precio de mercado queda fuera de todo escenario que el modelo puede valorar con el margen FCF actual; hace falta un método acorde al tipo de empresa.",
+      "unclassified": "Sector sin clasificar",
+      "modelNotApplicable": "Modelo no aplicable a financieras, REIT o empresas preingresos",
+      "yearsMissing": "Sin ejercicios anuales con fuente",
+      "stalePeriod": "Ejercicio desactualizado o fechas incoherentes",
+      "accountingNotice": "Indicadores contables, no recomendación ni probabilidad de quiebra.",
+      "earlyRevenueNotice": "Indicadores contables, no recomendación ni probabilidad de quiebra. Empresa aún sin ingresos relevantes: estas notas castigan las pérdidas y las reservas negativas propias de esta etapa aunque tenga caja; míralas junto a su caja, su deuda y su financiación, no como una probabilidad de quiebra.",
+      "savedModel": "Modelo fundamental persistido",
+      "noFairValue": "Sin valor justo",
+      "valuationEngine": "Motor de valoración",
+      "indicativeEngine": "Motor de valoración (orientativo)",
+      "quarantined": "Valoración en cuarentena: cifra no publicable fuera de la banda de plausibilidad 0,2x–5x frente al precio; no se muestra hasta recalcularla con datos trazables."
     },
     "reachEq": "Lo logró el {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
     "reachLt": "Lo logró menos del {pct} de empresas comparables en {years} años (tasa base SEC, primera cifra publicada)",
@@ -74,7 +85,20 @@
     "marginNotPublishable": "El valor justo es orientativo (no publicable): se enseña la cifra etiquetada, sin margen ni potencial derivados.",
     "marginStale": "El valor justo está caducado: se enseña la cifra con su fecha, sin margen actual.",
     "marginReview": "El precio supera el doble del valor justo: el margen sería ≤-100 % y no se lee como señal; se enseña el múltiplo valor justo/precio para revisarlo.",
-    "marginNotComparable": "Sin cotización comparable en la misma divisa y unidad que el valor justo no hay margen: se enseña la cifra, sin porcentaje derivado."
+    "marginNotComparable": "Sin cotización comparable en la misma divisa y unidad que el valor justo no hay margen: se enseña la cifra, sin porcentaje derivado.",
+    "fairValueReasons": {
+      "notPublishable": "la valoración no es publicable todavía",
+      "thesisNotPublishable": "la tesis no es publicable todavía",
+      "modelNotPublishable": "el modelo no es publicable todavía",
+      "insufficientData": "faltan datos para valorar",
+      "noThesis": "no hay tesis publicada",
+      "unpublishedThesis": "la tesis no está publicada",
+      "stale": "la valoración está caducada",
+      "notCalculated": "no hay valor justo calculado",
+      "currencyMismatch": "la divisa del valor justo no coincide con la de la fila",
+      "unavailable": "sin valoración disponible",
+      "needsPrice": "Hace falta un precio comparable para verificar esta estimación."
+    }
   },
   "translate": {
     "reason": {

@@ -62,7 +62,18 @@
     "backendReasons": {
       "missingScore": "Verifiable points are missing; a partial F-score is not published",
       "noVerifiedPoints": "No verifiable point with the available data",
-      "outsideScenarios": "The market price is outside every scenario the model can value with the current FCF margin; a method suited to the company type is needed."
+      "outsideScenarios": "The market price is outside every scenario the model can value with the current FCF margin; a method suited to the company type is needed.",
+      "unclassified": "Unclassified sector",
+      "modelNotApplicable": "Model not applicable to financials, REITs or pre-revenue companies",
+      "yearsMissing": "No sourced annual fiscal years",
+      "stalePeriod": "Outdated fiscal year or inconsistent dates",
+      "accountingNotice": "Accounting indicators, not a recommendation or a probability of bankruptcy.",
+      "earlyRevenueNotice": "Accounting indicators, not a recommendation or a probability of bankruptcy. Company with no relevant revenue yet: these scores penalise the losses and negative retained earnings of this stage even when there is cash; read them alongside its cash, debt and funding, not as a probability of bankruptcy.",
+      "savedModel": "Saved fundamental model",
+      "noFairValue": "No fair value",
+      "valuationEngine": "Valuation engine",
+      "indicativeEngine": "Valuation engine (indicative)",
+      "quarantined": "Valuation quarantined: a non-publishable figure outside the 0.2x–5x plausibility band versus price; it is not shown until recalculated from traceable data."
     },
     "reachEq": "Reached by {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
     "reachLt": "Reached by under {pct} of comparable companies over {years} years (SEC base rate, first published figures)",
@@ -74,7 +85,20 @@
     "marginNotPublishable": "The fair value is indicative (not publishable): the labelled figure is shown, with no derived margin or upside.",
     "marginStale": "The fair value is stale: the figure is shown with its date, with no current margin.",
     "marginReview": "The price is more than twice fair value: the margin would be ≤-100% and does not read as a signal; the fair-value/price multiple is shown for review instead.",
-    "marginNotComparable": "With no comparable quote in the same currency and unit as fair value there is no margin: the figure is shown, with no derived percentage."
+    "marginNotComparable": "With no comparable quote in the same currency and unit as fair value there is no margin: the figure is shown, with no derived percentage.",
+    "fairValueReasons": {
+      "notPublishable": "the valuation is not ready for publication",
+      "thesisNotPublishable": "the thesis is not ready for publication",
+      "modelNotPublishable": "the model is not ready for publication",
+      "insufficientData": "insufficient data for valuation",
+      "noThesis": "no published thesis",
+      "unpublishedThesis": "the thesis has not been published",
+      "stale": "the valuation is stale",
+      "notCalculated": "no fair value has been calculated",
+      "currencyMismatch": "the fair value and the quote are in different currencies",
+      "unavailable": "valuation unavailable",
+      "needsPrice": "A comparable price is needed to verify this estimate."
+    }
   },
   "translate": {
     "reason": {
