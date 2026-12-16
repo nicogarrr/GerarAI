@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from operator import itemgetter, mul
-from statistics import fmean, mean, pstdev
+from statistics import fmean, mean
 from types import SimpleNamespace
 from typing import Any
 
@@ -45,6 +45,7 @@ from app.services.portfolio_accounting_attribution import (
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService, currency_key
 from app.services.portfolio_ledger_service import BUY_ACTIONS, SELL_ACTIONS
 from app.services.portfolio_lookthrough import consolidate_fund_symbols, portfolio_lookthrough
+from app.services.portfolio_performance import annualized_volatility
 from app.services.portfolio_reconstruction_service import (
     PortfolioReconstructionService,
     is_external_transfer,
@@ -700,9 +701,11 @@ class PortfolioIntelligenceService:
             if portfolio_returns and twr > -1 and not short_annualization_window
             else None
         )
-        volatility = (
-            pstdev(portfolio_returns.values()) * math.sqrt(252) if len(portfolio_returns) >= 2 else None
-        )
+        # Volatilidad canónica (muestral, ddof=1), la misma del tearsheet:
+        # con pstdev (ddof=0) esta superficie pintaba 15,87 % donde el
+        # tearsheet pintaba 22,45 % para la misma serie [2 %, 0 %], y el
+        # Sharpe salía inflado en el mismo factor sqrt(n/(n-1)).
+        volatility = annualized_volatility(list(portfolio_returns.values()))
         # Sortino: el denominador es la DESVIACION DOWNSIDE sobre la muestra
         # completa, sqrt(mean(min(0, r - T)^2)), no la desviacion del subconjunto
         # de retornos negativos. Con la formula anterior, dos carteras con los
@@ -1855,9 +1858,8 @@ class PortfolioIntelligenceService:
         # muestran cada uno en su divisa y la comparativa queda a null,
         # también para consumidores que no pasan por la UI.
         comparable = bool((conversion or {}).get("currency_converted"))
-        tracking_error = (
-            pstdev(active) * math.sqrt(252) if comparable and len(active) >= 2 else None
-        )
+        # Misma volatilidad canónica muestral que la de cartera/tearsheet.
+        tracking_error = annualized_volatility(active) if comparable else None
         alpha = (
             port_annualized - bench_annualized
             if comparable and port_annualized is not None and bench_annualized is not None
