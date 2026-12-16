@@ -397,25 +397,36 @@ def public_summary(db: Session) -> dict[str, int]:
     cuentan, para no anunciar actividad que no se puede leer.
     """
     public = CommunityThesisPublication.visibility == "public"
+    # El seed demo (demo_*) se ve dentro de Comunidad etiquetado como
+    # Demo, pero nunca cuenta como actividad real en la puerta pública.
+    def not_demo(column):
+        return or_(column.is_(None),
+                   ~column.like("demo\\_%", escape="\\"))
+
     theses = db.scalar(
-        select(func.count(CommunityThesisPublication.id)).where(public)
+        select(func.count(CommunityThesisPublication.id))
+        .where(public, not_demo(CommunityThesisPublication.author_username))
         .execution_options(include_all_tenants=True)) or 0
     authors = db.scalar(
         select(func.count(func.distinct(
             CommunityThesisPublication.author_username)))
         .where(public,
-               CommunityThesisPublication.author_username.is_not(None))
+               CommunityThesisPublication.author_username.is_not(None),
+               not_demo(CommunityThesisPublication.author_username))
         .execution_options(include_all_tenants=True)) or 0
     comments = db.scalar(
         select(func.count(CommunityThesisComment.id))
         .join(CommunityThesisPublication,
               CommunityThesisComment.publication_id
               == CommunityThesisPublication.id)
-        .where(public, CommunityThesisComment.status == "visible")
+        .where(public, CommunityThesisComment.status == "visible",
+               not_demo(CommunityThesisPublication.author_username),
+               not_demo(CommunityThesisComment.author_username))
         .execution_options(include_all_tenants=True)) or 0
     profiles = db.scalar(
         select(func.count(CommunityProfile.id))
-        .where(CommunityProfile.profile_public.is_(True))
+        .where(CommunityProfile.profile_public.is_(True),
+               not_demo(CommunityProfile.username))
         .execution_options(include_all_tenants=True)) or 0
     return {
         "public_theses": int(theses),
