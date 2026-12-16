@@ -200,9 +200,10 @@ export default function ApiKeysForm() {
                         max={120}
                         value={rateLimit}
                         onChange={(event) => setRateLimit(event.target.value)}
+                        aria-describedby="api-key-rate-limit-hint"
                         className="mt-1 min-h-11 w-full rounded-lg border border-gray-700 bg-surface-1 px-3 text-base text-gray-100 focus-visible:outline-2 focus-visible:outline-teal-300"
                     />
-                    <p className="mt-1 text-sm text-gray-400">{t('settings.apiKeys.rateLimitHint')}</p>
+                    <p id="api-key-rate-limit-hint" className="mt-1 text-sm text-gray-400">{t('settings.apiKeys.rateLimitHint')}</p>
                 </div>
                 <div>
                     <label htmlFor="api-key-expiry" className="text-base font-medium text-gray-100">

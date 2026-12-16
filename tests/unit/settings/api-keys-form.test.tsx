@@ -19,9 +19,10 @@ describe.each(['es', 'en'] as const)('ApiKeysForm · %s', (locale) => {
     afterEach(() => { calls.posts.length = 0; });
     it('ofrece el límite configurable que promete /developers y lo envía al crear', async () => {
         render(<LocaleProvider locale={locale}><ApiKeysForm /></LocaleProvider>);
-        const limit = await screen.findByLabelText(locale === 'es' ? 'Límite de peticiones por minuto' : 'Requests per minute limit');
+        const limit = await screen.findByLabelText(locale === 'es' ? 'Límite de peticiones por minuto' : 'Request limit per minute');
         expect(limit).toHaveValue(60);
         expect(limit).toHaveAttribute('max', '120');
+        expect(limit).toHaveAccessibleDescription();
         fireEvent.change(limit, { target: { value: '90' } });
         fireEvent.change(screen.getByLabelText(locale === 'es' ? 'Nombre de la clave' : 'Key name'), { target: { value: 'ci' } });
         fireEvent.click(screen.getByRole('button', { name: locale === 'es' ? /crear/i : /create/i }));
