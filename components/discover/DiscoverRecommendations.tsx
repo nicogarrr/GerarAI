@@ -97,9 +97,11 @@ export default async function DiscoverRecommendations() {
                 <ol className="divide-y divide-gray-700/40">
                     {picks.map((pick) => {
                         const why = pick.confidenceReasons[0];
-                        const confidence = pick.confidence === null || pick.confidenceLevel === null
-                            ? t('common.na')
-                            : `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`;
+                        // Fuerza de la señal y puntuación del embudo son métricas
+                        // distintas: la segunda no completa una fuerza ausente.
+                        const confidence = typeof pick.confidence === 'number' && Number.isFinite(pick.confidence) && pick.confidenceLevel != null
+                            ? `${t(CONFIDENCE_KEYS[pick.confidenceLevel])} (${fmt.formatNumber(pick.confidence, { maximumFractionDigits: 0 })}/100)`
+                            : null;
                         return (
                             <li key={pick.symbol} className="py-2.5 [content-visibility:auto] [contain-intrinsic-size:auto_96px]">
                                 <Link href={`/research/${encodeURIComponent(pick.symbol)}`} className="group flex items-start justify-between gap-3">
@@ -110,9 +112,11 @@ export default async function DiscoverRecommendations() {
                                             {why ? (
                                                 <span className="mt-0.5 block whitespace-normal wrap-anywhere text-sm leading-relaxed text-gray-300">{reasonDisplayText(why.text, locale)}</span>
                                             ) : null}
-                                            <span className="mt-1 block text-sm text-gray-400">
-                                                {t('propicks.content.confidence')} {confidence}
-                                            </span>
+                                            {confidence !== null ? (
+                                                <span className="mt-1 block text-sm text-gray-400">
+                                                    {t('propicks.content.confidence')} {confidence}
+                                                </span>
+                                            ) : null}
                                         </span>
                                     </span>
                                     <span className="shrink-0 rounded-lg border border-teal-500/20 bg-teal-500/10 px-2.5 py-1 text-right">
