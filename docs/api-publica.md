@@ -34,7 +34,7 @@ payload propio, acotado al dueño de la clave.
 ```bash
 export GERARAI_API_KEY="gerar_live_…"
 curl -H "Authorization: Bearer $GERARAI_API_KEY" \
-  "https://gerarai.es/api/v1/companies/{ticker}/valuation"
+  "https://gerarai.es/api/v1/companies/MSFT/valuation"
 # también: -H "X-API-Key: $GERARAI_API_KEY"
 ```
 
@@ -88,6 +88,11 @@ indicados antes de reintentar.
 | `GET /api/v1/community/theses/{id}?include_content=false` | `community:read` | Detalle y correcciones; con `include_content=true`, texto acotado a 20.000 caracteres solo si puedes leerla entera (`content_truncated` declara el corte) |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
+
+La raíz `GET /api/v1` no es un endpoint de datos: responde `404 not_found`
+con el error estándar (`code`, `message`, `request_id`), como el resto de
+la v1. Un `offset` más allá del total devuelve una página vacía con
+`has_more: false`, también con valores enormes.
 
 En `companies`, `total` cuenta todas las coincidencias y `returned` solo
 esta página. Si `has_more` es `true`, pasa `next_offset` como `offset`
