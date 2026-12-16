@@ -14,7 +14,9 @@ export default async function ScreenersRedirectPage({ searchParams }: { searchPa
   const query = await searchParams;
   const params = new URLSearchParams();
   params.set('tab', 'filtros');
-  for (const key of ['left', 'operator', 'right', 'ranking', 'direction', 'pagina'] as const) {
+  // RM-07: el universo (universo=watchlist) también viaja; sin él el
+  // redirect heredado volvía siempre al universo completo.
+  for (const key of ['left', 'operator', 'right', 'ranking', 'direction', 'pagina', 'universo'] as const) {
     const value = query[key];
     for (const item of Array.isArray(value) ? value : [value]) {
       if (typeof item === 'string') params.append(key, item);
