@@ -611,7 +611,22 @@ def _follow_activity(
     )
 
 
-def _notify_follow_activity(db: Session, tenant_id: int, user_id: str, since: datetime) -> None:
+def _known_activity_keys(db: Session, tenant_id: int, user_id: str, keys: list[str]) -> set[str]:
+    """La misma respuesta ya pudo notificarse por seguimiento o por el hilo."""
+    other_kind = {"forum_reply": "author_forum_post", "author_forum_post": "forum_reply"}
+    aliases = {}
+    for key in keys:
+        kind, _, source_id = key.partition(":")
+        if kind in other_kind:
+            aliases[key] = f"{other_kind[kind]}:{source_id}"
+    known = _known_notification_keys(db, tenant_id, user_id, [*keys, *aliases.values()])
+    known.update(key for key, alias in aliases.items() if alias in known)
+    return known
+
+
+def _notify_follow_activity(
+    db: Session, tenant_id: int, user_id: str, since: datetime, reply_ids: set[int],
+) -> None:
     if db.scalar(
         select(ThesisInvestorFollow.id).where(
             ThesisInvestorFollow.tenant_id == tenant_id, ThesisInvestorFollow.user_id == user_id,
@@ -625,13 +640,16 @@ def _notify_follow_activity(db: Session, tenant_id: int, user_id: str, since: da
         ("author_thesis", ThesisVersion), ("author_comment", ThesisComment), ("author_forum_post", CompanyPost),
     ):
         for row in _follow_activity(db, tenant_id, user_id, since, source):
+            # Para un aviso nuevo, «te respondió» aporta más que «publicó».
+            if source is CompanyPost and row.source_id in reply_ids:
+                continue
             by_follow.setdefault(row.follow_id, []).append({
                 "kind": kind, "dedup_key": f"{kind}:{row.source_id}",
                 "title": notice_title(kind, row.ticker, author=row.author, version=getattr(row, "version", None)),
                 "company_id": row.company_id, "thesis_version_id": getattr(row, "thesis_version_id", None),
             })
     keys = [item["dedup_key"] for group in by_follow.values() for item in group]
-    known = _known_notification_keys(db, tenant_id, user_id, keys)
+    known = _known_activity_keys(db, tenant_id, user_id, keys)
     for follow_id in sorted(by_follow):
         for item in by_follow[follow_id]:
             _notify(db, user_id, known_keys=known, **item)
@@ -649,23 +667,24 @@ def _materialize_notifications(db: Session, tenant_id: int, user_id: str) -> Non
     since = _now() - timedelta(days=NOTIFICATION_WINDOW_DAYS)
     _notify_subscription_updates(db, tenant_id, user_id, since)
 
-    _notify_follow_activity(db, tenant_id, user_id, since)
-
-    # Respuestas a mis mensajes del foro: sin esto, responder a alguien
-    # era hablarle a una pared (nadie se enteraba).
-    replies = db.scalars(
+    # Mantener el límite de respuestas sin perder las publicaciones de
+    # autores seguidos que queden fuera de esta ventana. No leer el cuerpo.
+    replies = db.execute(
         _forum_replies(tenant_id, user_id)
+        .with_only_columns(CompanyPost.id, CompanyPost.author_username, CompanyPost.company_id, Company.ticker)
+        .join(Company, Company.id == CompanyPost.company_id)
         .where(CompanyPost.created_at >= since)
-        .order_by(CompanyPost.created_at.desc())
+        .order_by(CompanyPost.created_at.desc(), CompanyPost.id.desc())
         .limit(20)
         .execution_options(include_all_tenants=True)
     ).all()
+    _notify_follow_activity(db, tenant_id, user_id, since, {reply.id for reply in replies})
+    known = _known_activity_keys(db, tenant_id, user_id, [f"forum_reply:{reply.id}" for reply in replies])
     for reply in replies:
-        ticker = _ticker_of(db, reply.company_id)
         _notify(
-            db, user_id, kind="forum_reply",
+            db, user_id, kind="forum_reply", known_keys=known,
             dedup_key=f"forum_reply:{reply.id}",
-            title=notice_title("forum_reply", ticker, author=reply.author_username),
+            title=notice_title("forum_reply", reply.ticker, author=reply.author_username),
             company_id=reply.company_id,
         )
 

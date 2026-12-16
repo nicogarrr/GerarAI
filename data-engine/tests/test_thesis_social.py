@@ -938,3 +938,66 @@ def test_follow_activity_filters_the_actor_and_cutoff_before_limiting(engine):
     result = ts.list_notifications(reader)
     assert [row["body"] for row in result["notifications"]] == ["Opinión de writer · día 1"]
     assert ts.list_notifications(_s(engine, 2, user="otra"))["notifications"] == []
+
+
+@pytest.mark.parametrize("existing", [None, "forum_reply", "author_forum_post"])
+def test_same_reply_from_followed_author_notifies_the_reader_once(engine, existing):
+    from app.models.entities import ThesisInvestorFollow, ThesisSocialNotification
+    from app.services import company_forum as forum
+
+    reader = _s(engine, 2, username="ana")
+    author = _s(engine, 3, username="marco")
+    reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=3, followed_user_id="u"))
+    reader.commit()
+    mine = forum.publish(reader, "PLTR", "¿Cómo ves los ingresos del próximo año?", None)
+    reply = forum.publish(author, "PLTR", "El margen sigue creciendo en el negocio internacional.",
+                          reply_to=mine["id"])
+    post = forum.publish(author, "PLTR", "Sobre el otro tema, las cuentas llegan esta semana.", None)
+    if existing:
+        reader.add(ThesisSocialNotification(user_id="u", kind=existing, dedup_key=f"{existing}:{reply['id']}",
+                                            title="@marco publicó un mensaje", read_at=ts._now(), company_id=1))
+        reader.commit()
+    result = ts.list_notifications(reader)
+    assert result["unread"] == (1 if existing else 2)
+    assert len(result["notifications"]) == 2
+    assert {row["forum_post_id"]: row["kind"] for row in result["notifications"]} == {
+        reply["id"]: existing or "forum_reply",
+        post["id"]: "author_forum_post",
+    }
+    assert ts.list_notifications(reader) == result
+
+
+def test_followed_reply_outside_recent_replies_is_not_lost_or_resent(engine):
+    from datetime import timedelta
+
+    from app.models.entities import CompanyPost, ThesisInvestorFollow, ThesisSocialNotification
+    from app.services import company_forum as forum
+
+    reader = _s(engine, 2, username="ana")
+    mine = forum.publish(reader, "PLTR", "¿Cómo ves los ingresos del próximo año?", None)
+    now = ts._now()
+    reader.add(ThesisInvestorFollow(user_id="u", followed_tenant_id=3, followed_user_id="u",
+                                    created_at=now - timedelta(hours=2)))
+    reader.commit()
+    with _s(engine, 3) as author:
+        older = CompanyPost(user_id="u", author_username="marco", company_id=1, reply_to_id=mine["id"],
+                            body="Los ingresos suben.", created_at=now - timedelta(hours=1))
+        author.add(older)
+        author.commit()
+        older_id = older.id
+    with _s(engine, 4) as other:
+        for i in range(20):
+            other.add(CompanyPost(user_id="u", author_username="nuria", company_id=1, reply_to_id=mine["id"],
+                                  body=f"Respuesta reciente {i}", created_at=now - timedelta(minutes=i)))
+        other.commit()
+    first = ts.list_notifications(reader)
+    assert first["unread"] == 21
+    assert {row["forum_post_id"] for row in first["notifications"] if row["kind"] == "author_forum_post"} == {older_id}
+
+    # Al retirar una respuesta más reciente, la anterior entra en el top 20:
+    # ya se notificó por seguimiento, así que no debe volver como respuesta.
+    with _s(engine, 4) as other:
+        other.query(CompanyPost).filter_by(tenant_id=4).first().status = "removed"
+        other.commit()
+    assert ts.list_notifications(reader)["unread"] == 21
+    assert reader.query(ThesisSocialNotification).count() == 21
