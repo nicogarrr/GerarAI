@@ -32,7 +32,7 @@ class Embedder(Protocol):
     # Cuerpos de Protocol: nunca se ejecutan, solo definen firmas (no medibles).
     dims: int
 
-    def dense_docs(self, texts: list[str], batch_size: int = 5) -> list[list[float]]: ...  # pragma: no cover
+    def dense_docs(self, texts: list[str], batch_size: int = 16) -> list[list[float]]: ...  # pragma: no cover
 
     def dense_query(self, text: str) -> list[float]: ...  # pragma: no cover
 
@@ -55,7 +55,7 @@ class LocalEmbedder:
         self.sparse_model = sparse_model
         self.dims = dims
 
-    def dense_docs(self, texts: list[str], batch_size: int = 5) -> list[list[float]]:
+    def dense_docs(self, texts: list[str], batch_size: int = 16) -> list[list[float]]:
         if needs_e5_prefixes(self.dense_model):
             texts = [f"passage: {t}" for t in texts]
         return embed_dense(texts, self.dense_model, batch_size=batch_size)
