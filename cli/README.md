@@ -105,14 +105,14 @@ contra servicios de desarrollo.
 | `doctor` | Siempre `GET /api/health` y `GET /api/backend-status`. Comprueba `GET /api/v1/me` si hay clave y `GET /api/auth/get-session` si hay cookie. |
 | `login` / `logout` | `POST /api/auth/sign-in/email`, `POST /api/auth/sign-out` |
 | `whoami` | Con clave `GET /api/v1/me`; sin clave `GET /api/auth/get-session` |
-| `search` | Con clave `GET /api/v1/companies?query=…`; sin clave, populares + cartera + watchlist |
+| `search` | Con clave `GET /api/v1/companies?query=…&limit=…&offset=…`; sin clave, populares + cartera + watchlist |
 | `company` | Con clave `GET /api/v1/companies/<ticker>` + `/valuation`; sin clave, cotización extendida + resúmenes |
 | `valuation` / `compare` | Con clave `GET /api/v1/companies/<ticker>/valuation`; sin clave, `GET /api/valuation-summaries?symbols=…` |
 | `thesis` | Con clave `GET /api/v1/companies/<ticker>/thesis?include_markdown=true`; sin clave, `GET /api/thesis-memo/<ticker>` |
 | `moat` / `screener` | `GET /api/moat/ranking` (`sector`, `min_confidence`, `format=csv`) |
 | `news` | `GET /api/companies/<ticker>/novedades?days=…` |
-| `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches` (clave con `screener:read`) |
-| `watchlist` | Con clave `GET /api/v1/watchlist`; sin clave, `GET /api/home/watchlist?limit=…` |
+| `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches?limit=…&offset=…` (clave con `screener:read`) |
+| `watchlist` | Con clave `GET /api/v1/watchlist?limit=…&offset=…` (avisa si `has_more`); sin clave, vista previa `GET /api/home/watchlist?limit=…` (máx. 24) |
 | `propicks` | `GET /api/v1/propicks?limit=…` (clave con `research:read`) |
 | `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |

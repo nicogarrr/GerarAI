@@ -42,6 +42,10 @@ function intFlag(flags, name, fallback, { min = 1, max = 500 } = {}) {
     return value;
 }
 
+function offsetFlag(flags) {
+    return intFlag(flags, 'offset', 0, { min: 0, max: 100000 });
+}
+
 export const COMMANDS = {
     async login(ctx, args, flags) {
         const email = flags.email || args[0] || (await ctx.prompt('Correo: '));
@@ -187,9 +191,10 @@ export const COMMANDS = {
     async search(ctx, args, flags) {
         const query = args.join(' ').trim().toLowerCase();
         const limit = intFlag(flags, 'limit', 25, { max: 100 });
+        const offset = offsetFlag(flags);
         if (hasKey(ctx)) {
             const data = await ctx.client.getJson(
-                `/api/v1/companies?query=${enc(query)}&limit=${limit}`,
+                `/api/v1/companies?query=${enc(query)}&limit=${limit}&offset=${offset}`,
             );
             printData(ctx.json ? data : (data?.companies ?? []), ctx);
             return;
@@ -206,7 +211,7 @@ export const COMMANDS = {
         if (query) {
             rows = rows.filter((row) => JSON.stringify(row).toLowerCase().includes(query));
         }
-        rows = dedupe(rows).slice(0, limit);
+        rows = dedupe(rows).slice(offset, offset + limit);
         if (!ctx.json && !rows.length) {
             ctx.out(
                 '(sin resultados) Sin API key se filtran populares, cartera y watchlist; con clave («gerarai key set») la búsqueda es en todo el catálogo.',
@@ -302,8 +307,9 @@ export const COMMANDS = {
             throw new CliError('Uso: gerarai screen <id> [--limit N]  (ids en «gerarai screens»)');
         }
         const limit = intFlag(flags, 'limit', 100, { max: 500 });
+        const offset = offsetFlag(flags);
         const data = await ctx.client.getJson(
-            `/api/v1/screener/screens/${id}/matches?limit=${limit}`,
+            `/api/v1/screener/screens/${id}/matches?limit=${limit}&offset=${offset}`,
         );
         if (ctx.json) return printData(data, ctx);
         const rows = (data?.matches ?? []).map((m) => ({
@@ -317,6 +323,9 @@ export const COMMANDS = {
             );
         }
         ctx.out(renderTable(rows));
+        if (data?.has_more) {
+            ctx.out(`Hay más resultados: continúa con «gerarai screen ${id} --limit ${limit} --offset ${data.next_offset}».`);
+        }
     },
 
     async propicks(ctx, _args, flags) {
@@ -348,15 +357,29 @@ export const COMMANDS = {
 
     async watchlist(ctx, _args, flags) {
         const limit = intFlag(flags, 'limit', 25);
+        const offset = offsetFlag(flags);
         if (hasKey(ctx)) {
-            const data = await ctx.client.getJson('/api/v1/watchlist');
-            printData(
-                ctx.json ? data : (data?.items ?? []).slice(0, limit),
-                ctx,
+            // La API pagina (limit 1-500 + offset + has_more/next_offset):
+            // el --limit se pide al servidor, no se recorta en cliente, y
+            // --json respeta la misma página que el modo humano.
+            const data = await ctx.client.getJson(
+                `/api/v1/watchlist?limit=${limit}&offset=${offset}`,
             );
+            if (ctx.json) return printData(data, ctx);
+            printData(data?.items ?? [], ctx);
+            if (data?.has_more) {
+                ctx.out(`Hay más en tu watchlist: continúa con «gerarai watchlist --limit ${limit} --offset ${data.next_offset}».`);
+            }
             return;
         }
-        printData(await ctx.client.getJson(`/api/home/watchlist?limit=${limit}`), ctx);
+        if (offset > 0) {
+            throw new CliError('«--offset» en watchlist necesita una API key (scope watchlist:read).', {
+                hint: 'Créala en Ajustes → Conexiones → API pública y guárdala con «gerarai key set <clave>».',
+            });
+        }
+        // La vista previa de sesión admite 1-24; pedir 25 la hacía caer
+        // al defecto del servidor (3 filas) sin decir nada.
+        printData(await ctx.client.getJson(`/api/home/watchlist?limit=${Math.min(limit, 24)}`), ctx);
     },
 
     async portfolio(ctx) {

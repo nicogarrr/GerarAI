@@ -19,7 +19,7 @@ Cuenta y configuración
   doctor                        Salud del servidor, backend y sesión
 
 Datos (API key o sesión)
-  search [texto] [--limit N]    Catálogo de empresas (con clave) o populares
+  search [texto] [--limit N] [--offset N]    Catálogo de empresas (con clave) o populares
   company <ticker>              Cotización extendida + resumen de valoración
   valuation <ticker...>         Resúmenes de valoración
   compare <ticker> <ticker...>  Valoración lado a lado
@@ -27,9 +27,9 @@ Datos (API key o sesión)
   moat [ticker] [--sector S] [--min-confidence N] [--limit N] [--csv]
   screener [--sector S] [--min-confidence N] [--min-score N] [--sort campo] [--limit N]
   screens [--limit N]           Tus screeners guardados (API key, screener:read)
-  screen <id> [--limit N]       Resultados de un screener guardado
+  screen <id> [--limit N] [--offset N]       Resultados de un screener guardado
   news <ticker> [--days 1-30]   Novedades de la empresa
-  watchlist [--limit N]         Tu watchlist
+  watchlist [--limit N] [--offset N]         Tu watchlist
   portfolio                     Resumen de tu cartera
   propicks [--limit N]          Selección ProPicks vigente (API key, research:read)
   alerts                        Alertas y canales de entrega
