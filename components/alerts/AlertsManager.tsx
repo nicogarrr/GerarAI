@@ -23,7 +23,7 @@ import { AlertChannelSummary } from '@/components/alerts/AlertChannelSummary';
 import { readCachedAlertsOverview, writeCachedAlertsOverview, type CachedAlertsOverview } from '@/lib/alerts/alerts-cache';
 import { StaleDataBanner } from '@/components/ui/stale-data-banner';
 import { InfoTip } from '@/components/ui/info-tip';
-import { isEnglishLocale, parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
+import { parseLocalizedNumberDetailed } from '@/lib/i18n/parse-number';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import {
     Dialog,
@@ -296,9 +296,10 @@ function AlertFormFields({
                                 {([-10, -5, 5, 10] as const).map((pct) => {
                                     const label = (pct > 0 ? '+' : '') + String(pct) + '%';
                                     const computed = currentQuote.price * (1 + pct / 100);
-                                    const formatted = isEnglishLocale(locale)
-                                        ? computed.toFixed(2)
-                                        : computed.toFixed(2).replace('.', ',');
+                                    // IAW-15: el prefill del umbral usa el formateador compartido
+                                    // (mismo locale que el parser de la entrada: parseLocalizedNumberDetailed
+                                    // acepta los grupos de miles estrictos que emite formatNumber).
+                                    const formatted = f.formatNumber(computed, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
                                     return (
                                         <Button
                                             key={pct}
