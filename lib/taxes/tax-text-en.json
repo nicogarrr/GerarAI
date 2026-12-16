@@ -1,5 +1,7 @@
 {
   "exact": {
+    "El informe de este ejercicio aún no se ha generado. Pulsa «Regenerar» para calcularlo y guardarlo.": "This tax year's report has not been generated yet. Press \"Regenerate\" to compute and save it.",
+    "La capa de declaración de este informe guardado aún no está calculada. Pulsa «Regenerar» para calcularla y guardarla.": "The filing layer of this saved report has not been computed yet. Press \"Regenerate\" to compute and save it.",
     "Sin portfolio activo: no hay snapshots que evaluar.": "No active portfolio: there are no snapshots to evaluate.",
     "Snapshot heredado sin provenance de valoración (sin clave 'missing_pricing' en su metadata): no consta la fecha del precio en la captura; fuera del total.": "Legacy snapshot with no valuation provenance: the price date at capture is not recorded; left out of the total.",
     "Sin tipo de cambio a fecha del snapshot: fuera del total EUR, valorar a mano.": "No exchange rate on the snapshot date: left out of the EUR total, value it by hand.",

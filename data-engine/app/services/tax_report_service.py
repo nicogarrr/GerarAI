@@ -891,6 +891,32 @@ def _resolve_company_country(company: Company) -> str | None:
     return prefix
 
 
+#: Clave reservada dentro del JSON ``summary`` persistido donde
+#: ``regenerate_report`` guarda la capa de declaración (``filing``) ya
+#: calculada. Sin ella, cada GET de un informe guardado recalculaba la
+#: capa y, para la compensación de pérdidas, hasta 8 ejercicios
+#: anteriores completos (BCF-10). Al leer se extrae y nunca se expone
+#: dentro de ``summary``.
+FILING_SNAPSHOT_KEY = "_filing_snapshot"
+
+
+def _json_snapshot(value):
+    """Copia JSON-segura de la capa de declaración para persistirla.
+
+    ``Decimal`` -> float y fechas -> ISO, igual que las codifica la API;
+    el resto (dict/list/str/num/bool/None) pasa tal cual.
+    """
+    if isinstance(value, dict):
+        return {str(k): _json_snapshot(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_snapshot(v) for v in value]
+    if isinstance(value, Decimal):
+        return float(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return value
+
+
 class TaxReportService:
     """Compute and persist per-fiscal-year tax snapshots."""
 
@@ -1981,13 +2007,26 @@ class TaxReportService:
             ),
         }
 
-    def get_report(self, db: Session, fiscal_year: int, tme: Decimal | None = None) -> dict:
-        """Informe de un ejercicio. SOLO LECTURA: nunca escribe en la base.
+    def get_report(
+        self, db: Session, fiscal_year: int, tme: Decimal | None = None,
+        *, compute_if_missing: bool = False,
+    ) -> dict:
+        """Informe de un ejercicio. SOLO LECTURA: nunca escribe ni recalcula.
 
-        Si existe un informe persistido lo devuelve; si no, lo calcula en
-        memoria y lo marca con ``persisted=False`` y ``generated_at=None``
-        (honesto: no esta guardado; un GET repetido no cambia el estado).
-        La persistencia vive en ``regenerate_report`` (POST).
+        BCF-10: un GET no debe disparar el cálculo fiscal. Antes, sin
+        informe persistido se calculaba en memoria en cada lectura y, con
+        informe persistido, la capa de declaración se reconstruía al leer,
+        recalculando hasta 8 ejercicios anteriores para la compensación
+        de pérdidas. Ahora el cálculo vive solo en la acción explícita
+        ``regenerate_report`` (POST, idempotente: actualiza la misma fila),
+        que persiste también la capa de declaración; este método devuelve
+        lo guardado con su ``generated_at`` o, si nunca se generó, el
+        estado ``not_generated`` sin cifras inventadas.
+
+        Excepciones explícitas, nunca un GET de página: la vista previa
+        con TME manual (POST, ``tme`` no nulo) y las descargas que el
+        usuario pide pulsando un botón (``compute_if_missing=True``, p.
+        ej. el pack para asesoría) calculan en memoria sin persistir.
         """
         report = db.scalar(
             select(TaxReport).where(
@@ -1995,18 +2034,38 @@ class TaxReportService:
             ).order_by(TaxReport.updated_at.desc())
         )
         if report is not None:
+            stored_summary = dict(report.summary or {})
+            filing_snapshot = stored_summary.pop(FILING_SNAPSHOT_KEY, None)
             data = {
-                "summary": sanitize_summary_over_sells(report.summary, report.realized),
+                "summary": sanitize_summary_over_sells(stored_summary, report.realized),
                 "dividends": report.dividends,
                 "realized": sanitize_realized_over_sells(report.realized),
                 "misc": report.misc,
                 "generated_at": report.generated_at.isoformat() if report.generated_at else None,
                 "persisted": True,
+                "state": "generated",
             }
-            # La capa de declaracion se calcula al leer (no se persiste): es
-            # presentacion derivada de los mismos agregados, siempre al dia
-            # con el mapeo normativo vigente en el codigo.
-            data["filing"] = self._build_filing(db, fiscal_year, data, tme=tme)
+            if tme is not None:
+                # Vista previa explícita (POST) con TME manual: se calcula
+                # con ese tipo y no se guarda nada.
+                data["filing"] = self._build_filing(db, fiscal_year, data, tme=tme)
+            elif isinstance(filing_snapshot, dict):
+                # Capa persistida al regenerar: el GET no recalcula nada.
+                data["filing"] = _json_snapshot(filing_snapshot)
+            else:
+                # Informe guardado antes de persistir la capa: no se
+                # recalcula en un GET; se declara no disponible y el
+                # versionado de abajo lo marca desactualizado para que la
+                # UI ofrezca «Regenerar».
+                data["filing"] = {
+                    "available": False,
+                    "needs_regeneration": True,
+                    "reason": (
+                        "La capa de declaración de este informe guardado aún "
+                        "no está calculada. Pulsa «Regenerar» para calcularla "
+                        "y guardarla."
+                    ),
+                }
             # Huella guardada vs datos actuales: si el usuario añadió, editó o
             # borró una operación/caja/dividendo, el informe sigue guardado
             # (no se borra ni se reescribe en un GET) pero deja de presentarse
@@ -2017,10 +2076,46 @@ class TaxReportService:
                 stored_fingerprint=report.data_fingerprint,
                 current_fingerprint=data_fingerprint(db, fiscal_year),
             )
+            if tme is None and not isinstance(filing_snapshot, dict):
+                data["versioning"]["outdated"].append({
+                    "marker": "filing_snapshot",
+                    "stored": None,
+                    "current": "persisted",
+                    "reason": "criterio_no_registrado",
+                })
+                data["versioning"]["stale"] = True
+                data["versioning"]["regenerate_recommended"] = True
             return data
+        if tme is None and not compute_if_missing:
+            # Sin informe guardado y sin acción explícita: estado y fecha
+            # (ninguna), sin recalcular el ejercicio ni los anteriores.
+            return {
+                "summary": None,
+                "dividends": None,
+                "realized": None,
+                "misc": None,
+                "filing": {
+                    "available": False,
+                    "needs_regeneration": True,
+                    "reason": (
+                        "El informe de este ejercicio aún no se ha generado. "
+                        "Pulsa «Regenerar» para calcularlo y guardarlo."
+                    ),
+                },
+                "generated_at": None,
+                "persisted": False,
+                "state": "not_generated",
+                "versioning": {
+                    "persisted": False,
+                    "stale": False,
+                    "regenerate_recommended": True,
+                    "outdated": [],
+                },
+            }
         data = self.compute_report(db, fiscal_year, tme=tme)
         data["generated_at"] = None
         data["persisted"] = False
+        data["state"] = "computed_on_demand"
         data["versioning"] = report_versioning(data["summary"], persisted=False)
         return data
 
@@ -2049,7 +2144,15 @@ class TaxReportService:
             )
             db.add(report)
         report.base_currency = data["summary"]["base_currency"]
-        report.summary = data["summary"]
+        # La capa de declaración se persiste con el informe (clave
+        # reservada del JSON summary): es el único momento en que se
+        # calcula, y el GET posterior la lee sin recalcular ejercicios
+        # anteriores (BCF-10). La respuesta sigue llevando el summary
+        # limpio, sin la clave reservada.
+        report.summary = {
+            **data["summary"],
+            FILING_SNAPSHOT_KEY: _json_snapshot(data.get("filing") or {}),
+        }
         report.dividends = data["dividends"]
         report.realized = data["realized"]
         report.misc = data["misc"]
@@ -2059,6 +2162,7 @@ class TaxReportService:
         db.refresh(report)
         data["generated_at"] = report.generated_at.isoformat()
         data["persisted"] = True
+        data["state"] = "generated"
         data["versioning"] = report_versioning(
             data["summary"],
             persisted=True,

@@ -220,7 +220,7 @@ def build_assistant(
     if versioning.get("stale"):
         steps.append(_step("informe_actualizado", ATTENTION, "Los datos cambiaron desde que se guardó el informe: regenéralo."))
     elif versioning.get("persisted") is False:
-        steps.append(_step("informe_actualizado", PENDING, "El informe no está guardado: se calcula en memoria al abrir."))
+        steps.append(_step("informe_actualizado", PENDING, "El informe aún no se ha generado: pulsa «Regenerar» para calcularlo y guardarlo."))
     elif versioning.get("persisted") is True:
         steps.append(_step("informe_actualizado", OK, "El informe guardado coincide con los datos actuales."))
     else:
