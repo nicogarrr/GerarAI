@@ -4,6 +4,9 @@ import { frameworkTerm } from './framework-terms.ts';
 import { metricLabel } from './metric-labels.ts';
 // @ts-expect-error explicit extension for node guards.
 import { thesisCodeLabel } from './thesis-code-label.ts';
+// @ts-expect-error Explicit extension for node guards.
+import { createTranslator, translateMessage } from '../i18n/translate.ts';
+import type { Locale } from '../i18n/locale.ts';
 
 const es = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 const esSmall = new Intl.NumberFormat('es-ES', { maximumSignificantDigits: 3 });
@@ -34,15 +37,17 @@ function shortNumber(raw: string): string {
 // strings (https://x.com/nav/roe?eps=1) no se tocan.
 const SHORT_KEY = /(?<![\w/.@?=-])(?:roe|roa|roic|eps|ebitda|wacc|aum|nav|arr|arpu|noi|tpv|rpo|sbc)(?![\w/?=-])/g;
 
-function missingTokens(text: string): string {
+function missingTokens(text: string, locale: Locale = 'es'): string {
+    if (!text.includes('None')) return text;
+    const na = translateMessage(locale, 'common.na');
     // Source quotations are evidence, never Python-style missing values.
     return text.split(/("[^"\n]*"|'[^'\n]*'|«[^»\n]*»|“[^”\n]*”)/g).map((part, index) => {
         if (index % 2) return part;
         return part
-            .replace(/`None`/g, '`N/D`')
-            .replace(/([:=]\s*)None(?=\s*(?:$|[)\]},;.]|\n))/gm, '$1N/D')
-            .replace(/^(\s*[([]?\s*)None(\s*[)\]]?\s*)$/gm, '$1N/D$2')
-            .replace(/^None(?=\s*[:=])/gm, 'N/D');
+            .replace(/`None`/g, '`' + na + '`')
+            .replace(/([:=]\s*)None(?=\s*(?:$|[)\]},;.]|\n))/gm, '$1' + na)
+            .replace(/^(\s*[([]?\s*)None(\s*[)\]]?\s*)$/gm, '$1' + na + '$2')
+            .replace(/^None(?=\s*[:=])/gm, na);
     }).join('');
 }
 
@@ -77,7 +82,7 @@ export function cleanThesisText(text: string | null | undefined): string {
     return sourceParts(text).map(part => {
         if (part.startsWith('http') || part.startsWith('```')) return part;
         return missingTokens(repairMojibake(part))
-        .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band)\b/g, thesisCodeLabel)
+        .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band)\b/g, (code) => thesisCodeLabel(code))
         .replace(/(?<![\w/.@-])[a-z][a-z0-9]*(?:_[a-z0-9]+)+(?![\w/-])/g, (token) => {
             const known = frameworkTerm(token) ?? metricLabel(token);
             return known.replaceAll('_', ' ');
@@ -106,16 +111,34 @@ export function localizeMemoNumbers(text: string): string {
         .replace(DOT_PERCENT, (_m, num: string) => `${num.replace('.', ',')}\u00A0%`);
 }
 
-/** Presentation of legacy memoranda only. Preserve URLs, citations and numbers. */
-export function cleanThesisMarkdown(text: string): string {
-    const withoutDuplicateNarrative = text.replace(/\n## 24\. Análisis narrativo INFERIDO[\s\S]*?(?=\n## (?!#)|$)/g, '');
-    return sourceParts(withoutDuplicateNarrative).map(part => {
-        if (part.startsWith('http') || part.startsWith('```')) return part;
-        return missingTokens(localizeMemoNumbers(part))
-            .replace(/\b(?:unassigned|preview_only|fact_anchored_sensitivity|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band)\b/g, thesisCodeLabel)
-            .replace(/Análisis narrativo INFERIDO/g, 'Análisis narrativo')
-            .replace(/median of latest annual FCF margins/g, 'Mediana de los últimos márgenes FCF anuales')
-            .replace(/annual revenue CAGR across available history/g, 'CAGR anual de ingresos del historial disponible')
-            .replace(/diluted share count CAGR across available history/g, 'CAGR de acciones diluidas del historial disponible');
-    }).join('');
+/** Present a legacy memo without translating quoted evidence, source URLs or code samples. */
+export function cleanThesisMarkdown(text: string, locale: Locale = 'es'): string {
+    const t = createTranslator(locale);
+    const lines: string[] = [];
+    let fence = '';
+    let duplicate = false;
+    for (const line of text.split('\n')) {
+        const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+        if (fence || marker) {
+            if (!fence && marker) fence = marker;
+            else if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
+            if (!duplicate) lines.push(line);
+            continue;
+        }
+        // Never treat a heading in a code sample as part of the memo's structure.
+        if (line.startsWith('## ')) duplicate = lines.length > 0 && line.trimEnd() === '## 24. Análisis narrativo INFERIDO';
+        if (duplicate) continue;
+        const parts = line.split(/(https?:\/\/[^\s<>]+|`[^`]*`|"[^"]*"|'[^']*'|«[^»]*»|“[^”]*”)/gi);
+        lines.push(parts.map((part, index) => {
+            if (index % 2) return part === '`None`' ? '`' + t('common.na') + '`' : part;
+            const formatted = locale === 'es' ? localizeMemoNumbers(part) : part;
+            return missingTokens(formatted, locale)
+                .replace(/\b(?:insufficient_data|unassigned|preview_only|fact_anchored_sensitivity|fiscal_year|free_cash_flow_or_fcf_margin|normalized_fcf_margin|revenue_history_two_periods|traceable_wacc|draft_failed_audit|estimacion_llm|not_publishable|valuation_not_publishable|thesis_not_publishable|model_not_publishable|thesis_not_published|no_thesis|no_fair_value|stale_fair_value|fair_value_not_plausible|not_plausible|model_discrepancy|wide_scenario_range|model_warnings|estimated_inputs|currency_mismatch|upside_out_of_band|quema_de_caja)\b/g, (code) => thesisCodeLabel(code, locale))
+                .replace(/Análisis narrativo INFERIDO/g, () => t('researchShared.memoText.narrative'))
+                .replace(/median of latest annual FCF margins/g, () => t('researchShared.memoText.medianFcf'))
+                .replace(/annual revenue CAGR across available history/g, () => t('researchShared.memoText.revenueCagr'))
+                .replace(/diluted share count CAGR across available history/g, () => t('researchShared.memoText.sharesCagr'));
+        }).join(''));
+    }
+    return lines.join('\n');
 }

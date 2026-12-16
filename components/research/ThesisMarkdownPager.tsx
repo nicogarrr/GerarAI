@@ -18,7 +18,7 @@ const ThesisMarkdown = dynamic(() => import('@/components/research/ThesisMarkdow
   ),
 });
 import { Button } from '@/components/ui/button';
-import { useT } from '@/lib/i18n/client';
+import { useLocale, useT } from '@/lib/i18n/client';
 import type { MemoPage } from '@/lib/research/memo-pages';
 
 /**
@@ -28,6 +28,7 @@ import type { MemoPage } from '@/lib/research/memo-pages';
  */
 export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
   const t = useT();
+  const locale = useLocale();
   const [index, setIndex] = useState(0);
   const top = useRef<HTMLDivElement>(null);
   const selectId = useId();
@@ -64,7 +65,7 @@ export default function ThesisMarkdownPager({ pages }: { pages: MemoPage[] }) {
         </Button>
       </div>
       <div className="mt-3">
-        <ThesisMarkdown content={page.body} />
+        <ThesisMarkdown content={page.body} locale={locale} />
       </div>
       <div className="mt-3 flex justify-between">
         <Button disabled={safeIndex === 0} onClick={() => go(safeIndex - 1)} type="button" variant="outline">{t('research.previous')}</Button>

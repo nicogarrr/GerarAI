@@ -171,7 +171,7 @@ export default function WorkProductDialog() {
                         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">{t('workProducts.result')}</p>
                         <div className="max-h-96 overflow-auto rounded-lg border border-gray-700/60 bg-surface-2/50 p-4 text-sm text-gray-300">
                             {typeof result.markdown === 'string' && result.markdown.trim() ? (
-                                <ThesisMarkdown content={result.markdown} />
+                                <ThesisMarkdown content={result.markdown} locale={locale} />
                             ) : (
                                 <p className="text-gray-500">{t('workProducts.emptyContent')}</p>
                             )}

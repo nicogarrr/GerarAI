@@ -1,44 +1,53 @@
 // @ts-expect-error Explicit TS extension for strip-types guards.
 import { frameworkTerm } from './framework-terms.ts';
 // @ts-expect-error Explicit TS extension for strip-types guards.
-import { METRIC_LABELS } from './metric-labels.ts';
+import { METRIC_LABELS, metricLabel } from './metric-labels.ts';
 
 // @ts-expect-error Explicit TS extension for strip-types guards.
-import { t as esT } from '../i18n/t.ts';
+import { translateMessage } from '../i18n/translate.ts';
+import type { TranslationKey } from '../i18n/t.ts';
+import type { Locale } from '../i18n/locale.ts';
+
+const CODE_KEYS: Record<string, TranslationKey> = {
+  insufficient_data: 'researchShared.thesisCode.insufficientData',
+  unknown: 'researchShared.thesisCode.unknown',
+  unassigned: 'researchShared.thesisCode.unassigned',
+  preview_only: 'researchShared.thesisCode.previewOnly',
+  fact_anchored_sensitivity: 'researchShared.thesisCode.factAnchoredSensitivity',
+  'n/a': 'researchShared.thesisCode.unavailable',
+  fiscal_year: 'researchShared.thesisCode.fiscalYear',
+  free_cash_flow_or_fcf_margin: 'researchShared.thesisCode.freeCashFlowOrFcfMargin',
+  normalized_fcf_margin: 'researchShared.thesisCode.normalizedFcfMargin',
+  revenue_history_two_periods: 'researchShared.thesisCode.revenueHistoryTwoPeriods',
+  traceable_wacc: 'researchShared.thesisCode.traceableWacc',
+  draft: 'researchShared.thesisCode.draft',
+  draft_failed_audit: 'researchShared.thesisCode.draftFailedAudit',
+  estimacion_llm: 'researchShared.thesisCode.estimacionLlm',
+  not_publishable: 'researchShared.thesisCode.notPublishable',
+  valuation_not_publishable: 'researchShared.thesisCode.notPublishable',
+  thesis_not_publishable: 'researchShared.thesisCode.thesisNotPublishable',
+  model_not_publishable: 'researchShared.thesisCode.modelNotPublishable',
+  thesis_not_published: 'researchShared.thesisCode.thesisNotPublished',
+  no_thesis: 'researchShared.thesisCode.noThesis',
+  no_fair_value: 'researchShared.thesisCode.noFairValue',
+  stale_fair_value: 'researchShared.thesisCode.staleFairValue',
+  fair_value_not_plausible: 'researchShared.thesisCode.fairValueNotPlausible',
+  not_plausible: 'researchShared.thesisCode.notPlausible',
+  model_discrepancy: 'researchShared.thesisCode.modelDiscrepancy',
+  wide_scenario_range: 'researchShared.thesisCode.wideScenarioRange',
+  model_warnings: 'researchShared.thesisCode.modelWarnings',
+  estimated_inputs: 'researchShared.thesisCode.estimatedInputs',
+  currency_mismatch: 'researchShared.thesisCode.currencyMismatch',
+  upside_out_of_band: 'researchShared.thesisCode.upsideOutOfBand',
+  incoherent: 'researchShared.thesisCode.incoherent',
+  publishable: 'researchShared.thesisCode.publishable',
+  quema_de_caja: 'researchShared.cashBurn.badge',
+};
 
 /** Only known standalone identifiers. Never rewrite code blocks, URLs or prose. */
-export function thesisCodeLabel(value: string): string {
-  const labels: Record<string, string> = {
-    insufficient_data: 'datos insuficientes', quema_de_caja: esT('researchShared.cashBurn.badge'), unknown: 'sin determinar',
-    unassigned: 'sin asignar', preview_only: 'solo vista previa',
-    fact_anchored_sensitivity: 'sensibilidad anclada a datos',
-    'n/a': 'no disponible', fiscal_year: 'ejercicio fiscal',
-    free_cash_flow_or_fcf_margin: 'flujo de caja libre o margen FCF',
-    normalized_fcf_margin: 'margen FCF normalizado',
-    revenue_history_two_periods: 'ingresos reportados de dos periodos',
-    traceable_wacc: 'WACC trazable', draft: 'borrador',
-    draft_failed_audit: 'borrador sin auditoría superada',
-    estimacion_llm: 'estimación del modelo',
-    // Códigos de publicación/confianza del motor: nunca en crudo en la ficha.
-    not_publishable: 'valoración no publicable aún',
-    valuation_not_publishable: 'valoración no publicable aún',
-    thesis_not_publishable: 'tesis no publicable aún',
-    model_not_publishable: 'modelo no publicable aún',
-    thesis_not_published: 'tesis sin publicar',
-    no_thesis: 'sin tesis',
-    no_fair_value: 'sin valor justo',
-    stale_fair_value: 'valor justo desactualizado',
-    fair_value_not_plausible: 'valor justo fuera de rango plausible',
-    not_plausible: 'fuera de rango plausible',
-    model_discrepancy: 'los modelos no coinciden',
-    wide_scenario_range: 'rango de escenarios muy amplio',
-    model_warnings: 'avisos del modelo',
-    estimated_inputs: 'datos estimados',
-    currency_mismatch: 'divisas no comparables',
-    upside_out_of_band: 'potencial fuera de rango',
-    incoherent: 'señales incoherentes',
-    publishable: 'publicable',
-  };
+export function thesisCodeLabel(value: string, locale: Locale = 'es'): string {
   if (!/^[a-z][a-z0-9_/]*$/.test(value)) return value;
-  return (Object.hasOwn(labels, value) ? labels[value] : null) ?? (Object.hasOwn(METRIC_LABELS, value) ? METRIC_LABELS[value] : null) ?? frameworkTerm(value) ?? value;
+  if (Object.hasOwn(CODE_KEYS, value)) return translateMessage(locale, CODE_KEYS[value]);
+  if (Object.hasOwn(METRIC_LABELS, value)) return metricLabel(value, locale);
+  return frameworkTerm(value, locale) ?? value;
 }
