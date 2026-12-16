@@ -1,6 +1,7 @@
 {
   "nav": {
     "methodology": "Methodology",
+    "community": "Community",
     "pricing": "Pricing",
     "help": "Help",
     "privacy": "Privacy",
@@ -120,7 +121,8 @@
     "features": {
       "community": {
         "title": "Thesis community",
-        "body": "Upload your thesis and choose whether it is private or public; you decide who sees it. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about."
+        "body": "Upload your thesis and choose whether it is private or public; you decide who sees it. Adopt other authors' theses into your Brain, create your own copy, comment, like and follow the authors you care about.",
+        "cta": "How the community works"
       },
       "publicPortfolio": {
         "title": "Public portfolio, only if you choose",
@@ -145,6 +147,38 @@
         "cta": "Open the demo"
       }
     }
+  },
+  "communityPage": {
+    "metaTitle": "Thesis community",
+    "metaDescription": "Investment theses shared among GerarAI members: visibility chosen by each author, sourced debate, and public rules and moderation.",
+    "badge": "Community",
+    "title": "Thesis community",
+    "subtitle": "Members share their investment theses and debate them with the sources in view. Each author decides who sees their thesis; nothing is published on anyone's behalf.",
+    "countsTitle": "The community today",
+    "countsTheses": "theses for members",
+    "countsAuthors": "authors",
+    "countsComments": "comments",
+    "countsProfiles": "open profiles",
+    "countsEmpty": "The community is just getting started: no theses have been shared with members yet. The first one can be yours, with the visibility you choose.",
+    "howTitle": "How it works",
+    "howPublishTitle": "You publish with your visibility",
+    "howPublishBody": "Upload your thesis and choose: private, public for members, or paid. “Public” means visible to account holders, not to the whole internet. You can change the visibility or withdraw it whenever you want.",
+    "howPaidTitle": "Paid, prepared and not charged",
+    "howPaidBody": "The price of a paid thesis is recorded, but today nothing is charged and access cannot be bought: payments and their legal review are not active yet. Until then, a paid thesis only shows its summary to other members.",
+    "howAdoptTitle": "Adopt it or make your own copy",
+    "howAdoptBody": "Someone else's thesis can enter your library and your personal Brain, with its author and version always visible, and sync its updates. Or make your own copy and take it your way, with its origin in view.",
+    "howDebateTitle": "Debate anchored to the thesis",
+    "howDebateBody": "Each thesis has its own conversation and each company its forum. You can follow an author and be notified when they publish or when someone comments on your thesis.",
+    "privacyTitle": "Private by default",
+    "privacyBody": "Your investor profile starts closed and only opens if you turn it on. A public portfolio, if you turn it on, shows only each position's weight, never amounts. Signed out, this page only shows aggregate counts: no titles, no authors, no thesis text.",
+    "rulesTitle": "Rules and moderation",
+    "ruleIdentity": "You publish under your username, for members only.",
+    "ruleSources": "Cite the source of each figure in the text itself; no recruitment links.",
+    "ruleNoPersonal": "No personal data, yours or anyone else's.",
+    "ruleNoPromises": "No promises of returns: a thesis is research, not financial advice.",
+    "ruleReport": "If something breaks the rules, any member can report it and moderation reviews it; removed content stops being visible and repeat accounts can be paused from publishing.",
+    "ctaBody": "Access to GerarAI is by approved account. Inside you will find the community, your portfolio and sourced research.",
+    "ctaCommunity": "Go to the community"
   },
   "journey": {
     "kicker": "The journey",
