@@ -154,8 +154,13 @@ export async function CommunityTheses(
 
       {notifications && notifications.items.length > 0 ? (
         <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
-          <h3 className="text-sm font-semibold text-gray-100">
+          <h3 className="flex items-center gap-1 text-sm font-semibold text-gray-100">
             {t('research.communityTheses.notificationsTitle')}
+            {/* Canales de aviso en la (i): en línea era un párrafo
+                explicativo bajo cada bandeja con actividad. */}
+            <InfoTip label={t('research.communityTheses.notificationsTitle')}>
+              <p>{t('research.communityTheses.notificationsChannels')}</p>
+            </InfoTip>
           </h3>
           <ul className="mt-2 grid gap-1 text-sm text-gray-300">
             {notifications.items.slice(0, 10).map((item, index) => (
@@ -181,9 +186,6 @@ export async function CommunityTheses(
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-sm text-gray-400">
-            {t('research.communityTheses.notificationsChannels')}
-          </p>
         </div>
       ) : null}
 
