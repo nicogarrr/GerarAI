@@ -8,6 +8,10 @@ import { getPlan, getPlanContributionSplit, getPlanContributions, getPlanCurrenc
 import { isBackendUnavailableError } from '@/lib/backend-offline';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getT } from '@/lib/i18n/server';
+import Link from 'next/link';
+import PersonalFinanceView from '@/components/plan/PersonalFinanceView';
+import { getPersonalFinance } from '@/lib/actions/personal-finance.actions';
+import { windowRange } from '@/lib/plan/personal-finance';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -20,12 +24,35 @@ export async function generateMetadata(): Promise<Metadata> {
     };
 }
 
-export default async function PlanPage() {
+export default async function PlanPage({
+    searchParams,
+}: {
+    searchParams: Promise<{ tab?: string | string[] }>;
+}) {
     const t = await getT();
+    const tabParam = (await searchParams).tab;
+    const tab = (Array.isArray(tabParam) ? tabParam[0] : tabParam) === 'gastos-ahorro'
+        ? 'gastos-ahorro'
+        : 'plan';
     // Clave de la copia guardada (por usuario). Las acciones la resuelven
     // igual antes de llamar al backend, así que este orden no cambia el
     // comportamiento sin sesión: el mismo error se lanza, solo antes.
     const userId = (await requireAuthenticatedUser()).id;
+
+    // Pestaña «Gastos y ahorro»: vive dentro de Plan (sin botón nuevo en la
+    // barra móvil ni menú duplicado). Si el backend aún no responde, la vista
+    // enseña el error con reintento en vez de tumbar toda la página.
+    if (tab === 'gastos-ahorro') {
+        const range = windowRange('6m');
+        const result = await getPersonalFinance(range.from, range.to);
+        return (
+            <main id="content" tabIndex={-1} className="mx-auto w-full flex max-w-[1600px] flex-col gap-6">
+                <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
+                <PersonalFinanceView initialData={result.ok ? result.data : null} initialWindow="6m" />
+            </main>
+        );
+    }
+
     let plan: Awaited<ReturnType<typeof getPlan>>;
     let contributions: Awaited<ReturnType<typeof getPlanContributions>>;
     let drift: Awaited<ReturnType<typeof getPlanDrift>>;
@@ -71,6 +98,7 @@ export default async function PlanPage() {
                 </div>
 
             </header>
+            <PlanTabs tab={tab} planLabel={t('plan.personalFinance.tabPlan')} gastosLabel={t('plan.personalFinance.tab')} />
 
             {isObjetivosFireEnabled() && drift && typeof drift.portfolio_value_base === 'number' ? (
                 <ObjetivosFireCard
@@ -99,5 +127,25 @@ export default async function PlanPage() {
                 cacheUserId={userId}
             />
         </main>
+    );
+}
+
+
+/** Dos pestañas dentro de Plan; enlaces reales (Cmd+clic y URL compartible). */
+function PlanTabs({ tab, planLabel, gastosLabel }: { tab: string; planLabel: string; gastosLabel: string }) {
+    const base = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium transition-colors';
+    const active = 'bg-teal-950 text-teal-200 border border-teal-800/60';
+    const idle = 'text-gray-300 border border-gray-800 hover:border-gray-600 hover:text-gray-100';
+    return (
+        <nav aria-label={planLabel} className="flex flex-wrap gap-2">
+            <Link href="/plan" aria-current={tab === 'plan' ? 'page' : undefined}
+                className={`${base} ${tab === 'plan' ? active : idle}`}>
+                {planLabel}
+            </Link>
+            <Link href="/plan?tab=gastos-ahorro" aria-current={tab === 'gastos-ahorro' ? 'page' : undefined}
+                className={`${base} ${tab === 'gastos-ahorro' ? active : idle}`}>
+                {gastosLabel}
+            </Link>
+        </nav>
     );
 }
