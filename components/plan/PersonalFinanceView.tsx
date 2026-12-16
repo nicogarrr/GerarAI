@@ -307,11 +307,11 @@ function MonthlyTable({ data, currency }: { data: PersonalFinanceData; currency:
                 {data.monthly.map((row) => (
                     <li key={row.month} className="rounded-lg border border-gray-800 p-3">
                         <p className="font-medium capitalize text-gray-100">{monthLabel(row.month)}</p>
-                        <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+                        <dl className="mt-2 grid grid-cols-1 gap-x-3 gap-y-1 text-sm min-[420px]:grid-cols-2">
                             {columns.map((col) => (
                                 <div key={col} className="flex items-baseline justify-between gap-2">
                                     <dt className="text-gray-400">{t(`plan.personalFinance.monthly.${col}`)}</dt>
-                                    <dd className="tabular-nums text-gray-100">{row[col] === null ? '—' : f.formatMoney(row[col], currency)}</dd>
+                                    <dd className="whitespace-nowrap tabular-nums text-gray-100">{row[col] === null ? '—' : f.formatMoney(row[col], currency)}</dd>
                                 </div>
                             ))}
                         </dl>

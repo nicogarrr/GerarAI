@@ -295,3 +295,15 @@ describe('horizontes y gastos pendientes', () => {
             category: 'Recibo', essential: false, note: '' })).toMatchObject({ pending: true });
     });
 });
+
+
+describe('historial mensual en pantallas estrechas', () => {
+    it('apila cada etiqueta con su cifra sin choque ni salto de línea del importe', () => {
+        const markup = renderToStaticMarkup(<PersonalFinanceView initialData={normalizePersonalFinance(RAW)} />);
+        const mobile = markup.match(/<dl class="([^"]*)"/);
+        expect(mobile?.[1]).toContain('grid-cols-1');
+        expect(mobile?.[1]).toContain('min-[420px]:grid-cols-2');
+        expect(mobile?.[1]).not.toMatch(/^grid-cols-2( |$)/);
+        expect(markup).toMatch(/<dd class="[^"]*whitespace-nowrap[^"]*"/);
+    });
+});
