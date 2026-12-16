@@ -15,7 +15,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.orm import Session
 
 from app.models.entities import AuditLog, Base, Company, ThesisVersion
@@ -278,3 +278,177 @@ def test_cifras_cambian_durante_compilacion_no_se_adjunta_sello(db):
     db.refresh(thesis)
     assert lean_seal_of(thesis) is None
     assert _audit(db, AUDIT_SEALED) == []
+
+
+def test_cambio_no_financiero_durante_lean_conserva_fecha_y_metadatos(db):
+    thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    core, calls = _core()
+    verify = core.verify_lean_source
+    revised = thesis.updated_at.replace(tzinfo=UTC) + timedelta(seconds=1)
+
+    def verify_after_edit(source, timeout):
+        with Session(db.get_bind()) as writer:
+            row = writer.get(ThesisVersion, thesis.id)
+            row.valuation_basis = {**row.valuation_basis, "review": {"checked": True}}
+            row.updated_at = revised
+            writer.commit()
+        return verify(source, timeout)
+
+    core.verify_lean_source = verify_after_edit
+    report = _run(db, core)
+    db.refresh(thesis)
+    assert report["sealed"] == calls["verify"] == 1
+    assert thesis.valuation_basis["review"] == {"checked": True}
+    assert thesis.updated_at.replace(tzinfo=UTC) == revised
+    assert lean_seal_of(thesis)["sha256"] == SHA
+
+
+def test_otro_sello_en_la_ventana_de_escritura_no_se_pisa(db):
+    thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    core, calls = _core()
+    original = core.from_thesis_version
+    other = {"sha256": "a" * 64}
+
+    def race(row, ticker):
+        result = original(row, ticker)
+        if calls["verify"]:
+            # SQLite ignora FOR UPDATE; el otro sello tampoco altera updated_at.
+            with Session(db.get_bind()) as writer:
+                writer.execute(
+                    update(ThesisVersion)
+                    .where(ThesisVersion.id == row.id)
+                    .values(
+                        valuation_basis={"currency": "EUR", "lean_seal": other},
+                        updated_at=ThesisVersion.updated_at,
+                    )
+                )
+                writer.commit()
+        return result
+
+    core.from_thesis_version = race
+    report = _run(db, core)
+    db.refresh(thesis)
+    assert report["stale_skipped"] == calls["verify"] == 1
+    assert report["sealed"] == 0 and lean_seal_of(thesis) == other
+    assert _audit(db, AUDIT_SEALED) == []
+
+
+@pytest.fixture
+def postgres_engine():
+    """Dos conexiones reales y un esquema efímero solo en el PostgreSQL de pruebas."""
+    from sqlalchemy.schema import CreateSchema, DropSchema
+
+    from tests.test_0114_fk_ondelete import _validar_url_admin_ci
+    from tests.test_alembic_chain import _url_postgres_ci
+
+    url = _url_postgres_ci()
+    if not url:
+        pytest.skip("requiere el servicio PostgreSQL local de pruebas")
+    _validar_url_admin_ci(url)
+    schema = f"lean_{uuid4().hex}"
+    engine = create_engine(url, execution_options={"schema_translate_map": {None: schema}})
+    try:
+        with engine.begin() as conn:
+            conn.execute(CreateSchema(schema))
+            Base.metadata.create_all(conn, tables=[
+                Base.metadata.tables[name] for name in ("tenants", "companies", "thesis_versions", "audit_logs")
+            ])
+        try:
+            yield engine
+        finally:
+            with engine.begin() as conn:
+                conn.execute(DropSchema(schema, cascade=True))
+    finally:
+        engine.dispose()
+
+
+def test_postgres_no_bloquea_al_compilar_y_omite_fila_ocupada(postgres_engine):
+    with Session(postgres_engine) as db, Session(postgres_engine) as writer:
+        thesis = _thesis(db)
+        core, calls = _core()
+        verify = core.verify_lean_source
+        db.execute(text("SET LOCAL lock_timeout = '500ms'"))
+
+        def verify_while_busy(source, timeout):
+            # Mientras se compila, el otro proceso debe poder reservar la fila.
+            writer.execute(
+                select(ThesisVersion.id).where(ThesisVersion.id == thesis.id).with_for_update(nowait=True)
+            )
+            return verify(source, timeout)
+
+        core.verify_lean_source = verify_while_busy
+        report = _run(db, core)
+        assert report["stale_skipped"] == report["scanned"] == calls["verify"] == 1
+        assert report["sealed"] == 0 and report["next_after_id"] == thesis.id
+        assert _audit(db, AUDIT_SEALED) == []
+        writer.rollback()
+        assert _run(db, core=_core()[0])["sealed"] == 1
+
+
+def test_postgres_relectura_protegida_hasta_confirmar_sello(postgres_engine):
+    from sqlalchemy.exc import OperationalError
+
+    with Session(postgres_engine) as db, Session(postgres_engine) as writer:
+        thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+        core, calls = _core()
+        original = core.from_thesis_version
+        blocked = []
+
+        def race(row, ticker):
+            result = original(row, ticker)
+            if calls["verify"]:
+                # El otro escritor intenta cambiar las cifras tras la relectura.
+                try:
+                    other = writer.scalar(
+                        select(ThesisVersion).where(ThesisVersion.id == row.id).with_for_update(nowait=True)
+                    )
+                except OperationalError as exc:
+                    assert exc.orig.sqlstate == "55P03"  # lock_not_available
+                    writer.rollback()
+                    blocked.append(row.id)
+                else:
+                    other.valuation_basis = {"currency": "USD"}
+                    writer.commit()
+            return result
+
+        core.from_thesis_version = race
+        report = _run(db, core)
+        assert blocked == [thesis.id], "el segundo escritor pudo cambiar la moneda tras la relectura"
+        assert report["sealed"] == calls["verify"] == 1
+        db.refresh(thesis)
+        assert thesis.valuation_basis["currency"] == "EUR"
+        assert lean_seal_of(thesis)["sha256"] == SHA
+        assert len(_audit(db, AUDIT_SEALED)) == 1
+
+
+@pytest.mark.parametrize("change", ["delete", "unpublish", "rename", "malformed"])
+def test_cambio_incompatible_durante_lean_no_modifica_la_fila(db, change):
+    thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    thesis_id = thesis.id
+    core, calls = _core()
+    verify = core.verify_lean_source
+
+    def verify_after_edit(source, timeout):
+        with Session(db.get_bind()) as writer:
+            row = writer.get(ThesisVersion, thesis_id)
+            if change == "delete":
+                writer.delete(row)
+            elif change == "unpublish":
+                row.status = "draft"
+            elif change == "rename":
+                row.company.ticker = "RENAMED"
+            else:
+                row.valuation_basis = ["legacy"]
+            writer.commit()
+        return verify(source, timeout)
+
+    core.verify_lean_source = verify_after_edit
+    report = _run(db, core)
+    assert report["stale_skipped"] == calls["verify"] == 1
+    assert report["sealed"] == 0 and report["next_after_id"] == thesis_id
+    assert _audit(db, AUDIT_SEALED) == []
+    row = db.get(ThesisVersion, thesis_id)
+    if change == "delete":
+        assert row is None
+    else:
+        assert row.valuation_basis == (["legacy"] if change == "malformed" else {"currency": "EUR"})

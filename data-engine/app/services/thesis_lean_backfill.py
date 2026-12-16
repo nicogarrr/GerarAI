@@ -25,7 +25,8 @@ Seguridad e idempotencia:
   cambien. Si el fallo es del entorno (sin binario, timeout), no se
   registra como definitivo: se reintenta en la siguiente pasada y, si
   falta el compilador, la tanda se detiene en vez de fallar 729 veces.
-- Antes de escribir se relee la fila: si dejó de estar publicada, si las
+- Tras compilar se relee con bloqueo breve (SKIP LOCKED en PostgreSQL).
+  Si está ocupada, si dejó de estar publicada, si las
   cifras cambiaron durante la compilación o si otro proceso ya la selló,
   no se escribe nada (nunca se adjunta un sello a datos que ya no son
   los compilados).
@@ -36,7 +37,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import Text, cast, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -274,24 +275,45 @@ def backfill_published_lean_seals(
             last_completed_id = thesis.id
             continue
 
-        # Relectura antes de escribir: el sello solo vale para los datos
-        # compilados. Si la fila cambió mientras Lean compilaba, no se
-        # adjunta a otra cosa; la siguiente pasada lo intentará de nuevo.
-        updated_at_before = thesis.updated_at
-        db.refresh(thesis)
-        fresh_inp = core.from_thesis_version(thesis, ticker) if thesis.status == "published" else None
+        # No mantener un bloqueo durante Lean. Una lectura normal seguida de
+        # UPDATE permite pisar ediciones o sellos concurrentes incluso aunque
+        # la identidad fuese correcta al releer. Refrescar también el identity map.
+        stale = _result(thesis, ticker, "stale_skipped", "tesis ocupada o modificada durante el sellado")
+        raw_basis = cast(ThesisVersion.valuation_basis, Text)
+        raw_date = cast(ThesisVersion.updated_at, Text)
+        snapshot = db.execute(
+            select(ThesisVersion, raw_basis.label("basis_snapshot"), raw_date.label("date_snapshot"))
+            .join(Company, Company.id == ThesisVersion.company_id)
+            .where(
+                ThesisVersion.id == thesis.id,
+                ThesisVersion.status == "published",
+                ThesisVersion.company_id == thesis.company_id,
+                ThesisVersion.tenant_id == thesis.tenant_id,
+                Company.ticker == ticker,
+            )
+            .with_for_update(of=ThesisVersion, skip_locked=True)
+            .execution_options(populate_existing=True)
+        ).one_or_none()
+        if snapshot is None:
+            db.rollback()
+            report["stale_skipped"] += 1
+            report["results"].append(stale)
+            last_completed_id = stale["thesis_id"]
+            continue
+        thesis, basis_snapshot, date_snapshot = snapshot
+        fresh_inp = core.from_thesis_version(thesis, ticker)
         fresh_identity = (
             (getattr(fresh_inp, "evidence_identity", "") or _identity_of(core, fresh_inp))
             if fresh_inp is not None
             else ""
         )
-        if thesis.status != "published" or not identity or fresh_identity != identity:
+        if not identity or fresh_identity != identity or (
+            thesis.valuation_basis is not None and not isinstance(thesis.valuation_basis, dict)
+        ):
             db.rollback()
             report["stale_skipped"] += 1
-            report["results"].append(
-                _result(thesis, ticker, "stale_skipped", "la tesis cambió durante la compilación")
-            )
-            last_completed_id = thesis.id
+            report["results"].append(stale)
+            last_completed_id = stale["thesis_id"]
             continue
         if lean_seal_of(thesis) is not None:
             db.rollback()
@@ -300,22 +322,26 @@ def backfill_published_lean_seals(
             last_completed_id = thesis.id
             continue
 
-        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
-        # UPDATE acotado a la fila publicada y sin tocar updated_at: el
-        # contenido de la tesis no cambia, solo se añade el sello (cuya
-        # fecha de compilación viaja dentro del propio sello).
+        # SQLite ignora FOR UPDATE: comparar también los valores en disco
+        # (sin reserializar el JSON; otro sello conserva la fecha). Asignar
+        # la propia columna evita tanto el onupdate como restaurar una fecha vieja.
+        basis = thesis.valuation_basis or {}
         written = db.execute(
             update(ThesisVersion)
-            .where(ThesisVersion.id == thesis.id, ThesisVersion.status == "published")
-            .values(valuation_basis={**basis, LEAN_SEAL_KEY: seal}, updated_at=updated_at_before)
+            .where(
+                ThesisVersion.id == thesis.id,
+                ThesisVersion.status == "published",
+                raw_basis.is_not_distinct_from(basis_snapshot),
+                raw_date == date_snapshot,
+            )
+            .values(valuation_basis={**basis, LEAN_SEAL_KEY: seal}, updated_at=ThesisVersion.updated_at)
+            .execution_options(synchronize_session=False)
         ).rowcount
-        if not written:
+        if written != 1:
             db.rollback()
             report["stale_skipped"] += 1
-            report["results"].append(
-                _result(thesis, ticker, "stale_skipped", "la tesis dejó de estar publicada al escribir")
-            )
-            last_completed_id = thesis.id
+            report["results"].append(stale)
+            last_completed_id = stale["thesis_id"]
             continue
         record_audit_event(
             db,
