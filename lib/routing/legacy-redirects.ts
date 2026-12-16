@@ -67,10 +67,18 @@ const LEGACY_REDIRECTS: Readonly<Record<string, string>> = {
     '/cartera': '/portfolio',
     '/explorar': '/discover',
     '/laboratorio': '/portfolio/laboratorio',
+    // Mismo hueco en acceso y alertas (re-auditoría 2026-12-16 sobre
+    // producción 66f5e79d): /login, /register y /ayuda ya tenían alias,
+    // pero teclear /registro, /entrar, /acceso o /alertas en español
+    // devolvía 404. Destinos reales: /sign-up, /sign-in y /alerts.
+    '/registro': '/sign-up',
+    '/entrar': '/sign-in',
+    '/acceso': '/sign-in',
+    '/alertas': '/alerts',
 };
 
 /** Alias cuya query pertenece al destino y viaja con la redirección. */
-const PRESERVE_QUERY: ReadonlySet<string> = new Set(['/cartera', '/explorar', '/laboratorio']);
+const PRESERVE_QUERY: ReadonlySet<string> = new Set(['/cartera', '/explorar', '/laboratorio', '/alertas']);
 
 /**
  * Prefijos históricos con un segmento dinámico: el Cerebro emitía
