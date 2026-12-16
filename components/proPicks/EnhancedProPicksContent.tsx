@@ -412,7 +412,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         {picks.map((pick, index) => (
                             <Card
                                 key={pick.symbol}
-                                className="flex h-full min-w-0 flex-col p-4 transition-all duration-200 group [content-visibility:auto] [contain-intrinsic-size:auto_420px] hover:bg-gray-800 sm:p-5"
+                                className="flex h-full min-w-0 flex-col p-4 transition-colors duration-200 group [content-visibility:auto] [contain-intrinsic-size:auto_420px] hover:bg-gray-800 sm:p-5"
                             >
                                 <Link
                                     href={`/research/${pick.symbol}`}
