@@ -156,16 +156,24 @@ const CEILINGS: Array<{ name: string; entries: string[]; pinned: number }> = [
     // 753d1239): -1 modulo cliente — LocaleBoundaryLink (#9877) concentro el
     // cruce de idiomas y una isla dejo de colgar del shell. Direccion
     // favorable; el techo sigue siendo techo.
+    // Rutas re-pineadas a lo medido (2026-12-16, caminante replicado sobre
+    // main 1f81df88): inicio 206->195, ficha 273->262, screeners 149->135
+    // (solo shell), screener 191->176, portfolio 279->268, watchlist
+    // 220->214, temas 154->140, settings 152->138, inversores 156->142.
+    // Las rutas adelgazaron con las limpiezas de duplicados y el pin viejo
+    // dejaba ~25% de holgura real (pin+15% sobre un pin ya inflado); bajar
+    // el pin devuelve el ratchet a pin+15% sobre el conteo de hoy. El shell
+    // sigue en 135, exacto.
     { name: 'shell (app + (root) layout)', entries: SHELL, pinned: 135 },
-    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 206 },
-    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 273 },
-    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 149 }, // redirect a /screener: cuenta solo el shell
-    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 191 },
-    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 279 },
-    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 220 },
-    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 154 },
-    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 152 },
-    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 156 },
+    { name: '/inicio', entries: [...SHELL, 'app/(root)/inicio/page.tsx'], pinned: 195 },
+    { name: '/research/[ticker]', entries: [...SHELL, 'app/(root)/research/[ticker]/page.tsx'], pinned: 262 },
+    { name: '/screeners', entries: [...SHELL, 'app/(root)/screeners/page.tsx'], pinned: 135 }, // redirect a /screener: cuenta solo el shell
+    { name: '/screener', entries: [...SHELL, 'app/(root)/screener/page.tsx'], pinned: 176 },
+    { name: '/portfolio', entries: [...SHELL, 'app/(root)/portfolio/page.tsx'], pinned: 268 },
+    { name: '/watchlist', entries: [...SHELL, 'app/(root)/watchlist/page.tsx'], pinned: 214 },
+    { name: '/temas', entries: [...SHELL, 'app/(root)/temas/page.tsx'], pinned: 140 },
+    { name: '/settings', entries: [...SHELL, 'app/(root)/settings/page.tsx'], pinned: 138 },
+    { name: '/inversores', entries: [...SHELL, 'app/(root)/inversores/page.tsx'], pinned: 142 },
 ];
 
 describe('client-module-budget-guard', () => {
