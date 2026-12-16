@@ -1,12 +1,16 @@
 import { safeHttpUrl } from '@/components/research/ClaimEvidenceList';
 import type { PublicProfile } from '@/lib/actions/investors.actions';
-import { getT } from '@/lib/i18n/server';
+import { getFormat, getT } from '@/lib/i18n/server';
 
 const LINK = 'text-gray-300 underline-offset-2 hover:underline';
 
 /** Ficha pública sin 13F: vehículo, cifras con fuente y fecha, cartas y reuniones. "Sin datos" solo por bloque. */
 export async function PublicProfileSection({ profile }: { profile: PublicProfile }) {
     const t = await getT();
+    // RM-22: fechas completas con el formateador del locale; las parciales
+    // («2026») no son una fecha y quedan tal cual.
+    const { formatMarketDate } = await getFormat();
+    const asOf = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? formatMarketDate(value, undefined, value) : value);
     const { vehicle } = profile;
     const letters = profile.letters.flatMap((letter) => {
         const href = safeHttpUrl(letter.url);
@@ -19,7 +23,7 @@ export async function PublicProfileSection({ profile }: { profile: PublicProfile
                 <p className="text-sm text-gray-400">{vehicle.type}</p>
                 <p className="text-sm text-gray-500">
                     {vehicle.regulator_id}
-                    {vehicle.start_date ? ` · ${t('investors.publicProfile.start', { date: vehicle.start_date })}` : ''}
+                    {vehicle.start_date ? ` · ${t('investors.publicProfile.start', { date: asOf(vehicle.start_date) })}` : ''}
                 </p>
             </section>
 
@@ -31,7 +35,7 @@ export async function PublicProfileSection({ profile }: { profile: PublicProfile
                             <span className="text-sm text-gray-300">{fact.label}</span>
                             <span className="text-sm font-medium text-gray-100">{fact.value}</span>
                             <span className="w-full text-xs text-gray-500">
-                                {fact.kind === 'oficial' ? t('investors.publicProfile.official') : fact.kind === 'prensa' ? t('investors.publicProfile.press') : t('investors.publicProfile.inferred')} · {fact.as_of}
+                                {fact.kind === 'oficial' ? t('investors.publicProfile.official') : fact.kind === 'prensa' ? t('investors.publicProfile.press') : t('investors.publicProfile.inferred')} · {asOf(fact.as_of)}
                             </span>
                         </li>
                     ))}

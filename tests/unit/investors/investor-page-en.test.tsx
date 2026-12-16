@@ -54,7 +54,8 @@ describe('Ficha del inversor en inglés', () => {
             holdings_note: 'x', letters: [], meetings: [{ title: 'AGM', url: 'https://x.test/agm' }], links: [], provenance_note: '',
         } as unknown as PublicProfile;
         withLocale(await PublicProfileSection({ profile }));
-        expect(screen.getByText(/Since 2015-01-01/)).toBeTruthy();
+        // RM-22: la fecha de inicio sigue el idioma elegido (en-US, mes corto).
+        expect(screen.getByText(/Since Jan 1, 2015/)).toBeTruthy();
         expect(screen.getByRole('heading', { name: 'Published figures' })).toBeTruthy();
         expect(screen.getByText(/^Press · 2026$/)).toBeTruthy();
         expect(screen.getByRole('heading', { name: 'Annual meetings' })).toBeTruthy();
