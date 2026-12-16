@@ -597,7 +597,12 @@ def score_forecast(
     """
     rec_ccy = str(record.get("currency") or "").strip().upper()
     then_ccy = str(price_then_currency or "").strip().upper()
-    if then_ccy and rec_ccy and then_ccy != rec_ccy:
+    reason = None
+    if record.get("forecast_eligible") is False:
+        reason = "N/D: observación sin previsión validable a fecha de corte"
+    elif then_ccy and rec_ccy and then_ccy != rec_ccy:
+        reason = f"N/D: el registro está en {rec_ccy} y el cierre en {then_ccy}; sin la misma divisa no se puntúa"
+    if reason is not None:
         return {
             "ticker": record["ticker"],
             "as_of": record["as_of"],
@@ -607,7 +612,7 @@ def score_forecast(
             "error_vs_base": None,
             "inside_bear_bull": None,
             "compared_with": "TIR a 5 años como ritmo anual",
-            "reason": f"N/D: el registro está en {rec_ccy} y el cierre en {then_ccy}; sin la misma divisa no se puntúa",
+            "reason": reason,
         }
     p0 = float(record["price"])
     total = (price_then + dividends_per_share) / p0
