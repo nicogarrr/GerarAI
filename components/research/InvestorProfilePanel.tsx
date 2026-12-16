@@ -11,6 +11,7 @@ import {
 import { useFormat, useT } from '@/lib/i18n/client';
 import { useThesisMutation } from './useThesisMutation';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
+import { InfoTip } from '@/components/ui/info-tip';
 
 const input = 'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-0 px-3 text-base text-gray-100 placeholder:text-gray-400 focus-visible:ring-2 focus-visible:ring-teal-400';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -224,7 +225,7 @@ export function InvestorDiscoverPanel() {
   }, [refresh]);
 
   async function toggle(profile: ProfileSummary) {
-    // Un perfil puede estar en ambas listas: comparten el bloqueo por alias.
+    // Bloqueo por alias: un segundo toque no repite la mutación.
     const { username } = profile;
     if (active.current.has(username)) return;
     active.current.add(username);
@@ -243,6 +244,16 @@ export function InvestorDiscoverPanel() {
       setPending([...active.current]);
     }
   }
+
+  // Descubrir no repite a quien ya sigues (va en Seguidos, justo debajo)
+  // ni tu propio perfil: la misma fila con el mismo botón dos veces en
+  // la misma pantalla era el duplicado. Si Seguidos no cargó, no se
+  // filtra por seguimiento: sin esa lectura no se esconde a nadie.
+  const followedNames = Array.isArray(following)
+    ? new Set(following.map((profile) => profile.username)) : null;
+  const discoverRows = Array.isArray(discover)
+    ? discover.filter((profile) => !profile.mine && !followedNames?.has(profile.username))
+    : discover;
 
   if (discover === undefined && following === undefined) {
     return (
@@ -270,9 +281,14 @@ export function InvestorDiscoverPanel() {
           >
             {t('research.investorProfile.shareCta')}
           </Link>
-          <p className="min-w-0 flex-1 text-sm text-gray-400">
-            {t('research.investorProfile.shareNote')}
-          </p>
+          {/* Con Descubrir vacío de verdad, la línea de vacío ya dice
+              que nace privado: repetirlo aquí era el mismo aviso dos
+              veces seguidas. */}
+          {!(Array.isArray(discover) && discover.length === 0) && (
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {t('research.investorProfile.shareNote')}
+            </p>
+          )}
         </div>
         {error ? <p role="alert" className="mt-2 text-sm text-red-300">{error}</p> : null}
         {discover === null || following === null ? (
@@ -287,13 +303,22 @@ export function InvestorDiscoverPanel() {
           <p className="mt-2 text-sm text-gray-400" role="status">
             {t('research.investorProfile.unavailable')}
           </p>
-        ) : discover === undefined || discover.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-400">
-            {discover === undefined ? t('common.states.loading') : t('research.investorProfile.discoverEmpty')}
+        ) : discoverRows === undefined ? (
+          <p className="mt-2 text-sm text-gray-400" role="status">
+            {t('common.states.loading')}
           </p>
+        ) : discoverRows.length === 0 ? (
+          // Vacío tras filtrar duplicados no es «nadie ha abierto su
+          // perfil»: son los de Seguidos (debajo) o el tuyo. Solo el
+          // vacío real se anuncia.
+          Array.isArray(discover) && discover.length === 0 ? (
+            <p className="mt-2 text-sm text-gray-400">
+              {t('research.investorProfile.discoverEmpty')}
+            </p>
+          ) : null
         ) : (
           <ul className="mt-3 grid gap-3">
-            {discover.map((profile) => (
+            {discoverRows.map((profile) => (
               <ProfileRow
                 key={profile.username} profile={profile} busy={pending.includes(profile.username)}
                 onToggle={(row) => void toggle(row)}
@@ -304,7 +329,7 @@ export function InvestorDiscoverPanel() {
       </div>
       {/* Descubrir y Seguidos vacios a la vez: basta la linea de
           Descubrir; la subseccion Seguidos repetia el vacio. */}
-      {Array.isArray(discover) && discover.length === 0
+      {Array.isArray(discoverRows) && discoverRows.length === 0
         && Array.isArray(following) && following.length === 0 ? null : (
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
@@ -380,19 +405,21 @@ export function InvestorProfileActions({ username, initialFollowing, canCopy }: 
             : t('research.investorProfile.follow')}
         </button>
         {canCopy && (
-          <button
-            type="button" className={ghost} disabled={busy}
-            onClick={() => void copy()}
-          >
-            {t('research.investorProfile.copy')}
-          </button>
+          <>
+            <button
+              type="button" className={ghost} disabled={busy}
+              onClick={() => void copy()}
+            >
+              {t('research.investorProfile.copy')}
+            </button>
+            {/* Qué hace copiar (y que no envía órdenes), en la (i) junto
+                al botón: en línea era un párrafo bajo cada perfil. */}
+            <InfoTip label={t('research.investorProfile.copy')}>
+              <p>{t('research.investorProfile.copyNote')}</p>
+            </InfoTip>
+          </>
         )}
       </div>
-      {canCopy && (
-        <p className="text-sm text-gray-400">
-          {t('research.investorProfile.copyNote')}
-        </p>
-      )}
       {error ? <p role="alert" className="text-sm text-red-300">{error}</p> : null}
       <p role="status" className="text-sm text-teal-300 empty:hidden">{notice}</p>
     </div>
