@@ -422,7 +422,7 @@
     "usageManual": "Your key is only used when that ingest is run manually; saving it does not schedule any task.",
     "usageStoredOnly": "No query uses your workspace key for this source yet: it stays stored encrypted until it is wired up.",
     "withoutKey": {
-      "fred": "Without a key, compatible series are read from FRED's public CSV.",
+      "fred": "The cost of capital (WACC) calculation uses your key to retrieve the risk-free rate. Without a key, compatible series are read from FRED's public CSV.",
       "eia": "Without a key there is no authenticated EIA access from your workspace.",
       "companiesHouse": "Without a key there is no authenticated Companies House access from your workspace.",
       "openfigi": "Without a key, OpenFIGI works anonymously with a lower limit.",

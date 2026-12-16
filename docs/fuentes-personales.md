@@ -35,7 +35,7 @@ Clasificación verificada contra el código el 2026-12-16 (consumidores de
 
 | Fuente | Alta oficial | Con clave del espacio | Sin clave |
 |---|---|---|---|
-| FRED | fred.stlouisfed.org/docs/api/api_key.html | **Solo se guarda**: el conector usa la clave global o el CSV público; aún no consume la del espacio | CSV público `fredgraph.csv` en series compatibles |
+| FRED | fred.stlouisfed.org/docs/api/api_key.html | Activa para el tipo libre de riesgo del WACC, con caché por espacio y clave | Clave de plataforma si existe o CSV público en series compatibles |
 | EIA | eia.gov/opendata/register.php | Activa: flujos de energía (`energy_flows`) | Sin acceso autenticado desde el espacio |
 | Companies House | developer.company-information.service.gov.uk/get-started | Activa: evidencia y conector por espacio | Sin acceso autenticado desde el espacio |
 | OpenFIGI | openfigi.com/user/signup | Manual: script `sync_instruments --enrich-openfigi`; sin consumidor en la app ni refresco programado | Anónimo con límite menor (25 req/min) |
@@ -51,11 +51,13 @@ traídos con la clave de un espacio no se sirven a otros.
 
 ## Limitaciones conocidas
 
-- FRED y Alpha Vantage no consumen aún la clave del espacio; la UI lo dice
-  («solo se guarda») en vez de venderlas como activas. Cablearlas es una
-  fase posterior: FRED exige pasar el contexto de espacio a un conector
-  hoy global/CSV, y Alpha Vantage exige un consumidor real antes que una
-  cuota de 25/día gastada sin uso.
+- Alpha Vantage solo guarda la clave. Las consultas FRED fuera del WACC mantienen su comportamiento anterior.
+- Finnhub puede actualizar los hechos y documentos del espacio sin clave global.
+  Cuando usa una clave personal no modifica el directorio de empresas compartido.
+- Las credenciales globales deben estar autorizadas para uso compartido. Antes de retirar
+  una, comprobar la cobertura sin ella en un entorno de prueba. Revisar WACC y series
+  macro para FRED, flujos de energía para EIA, contraste financiero para FMP y perfiles,
+  noticias y cotizaciones para Finnhub. NewsAPI y Marketaux aún no admiten claves por espacio.
 - OpenFIGI, Tiingo y Twelve Data dependen de lanzamientos manuales; no hay
   cron que los alimente por guardar la clave.
 - No hay sonda de validez al guardar: una clave errónea se descubre en el

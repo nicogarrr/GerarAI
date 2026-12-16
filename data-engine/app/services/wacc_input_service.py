@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import CalculatedMetric, Company, Document, FinancialFact
 from app.services.connectors.damodaran import (
     DAMODARAN_ERP_COLUMN,
@@ -19,6 +19,7 @@ from app.services.connectors.damodaran import (
 )
 from app.services.connectors.fred import FREDClient
 from app.services.source_documents import get_or_create_source_document
+from app.services.tenant_provider_settings_service import resolve_provider_key
 
 # Sufijos Yahoo por bolsa (free tier): solo mercados confirmados en prod.
 _YAHOO_SUFFIX_BY_EXCHANGE = {
@@ -75,7 +76,8 @@ class WaccInputService:
         facts: list[FinancialFact] = []
         sources: list[int] = []
 
-        fred = FREDClient()
+        key, namespace = resolve_provider_key(db, session_tenant_id(db), "fred")
+        fred = FREDClient(api_key=key) if key else FREDClient()
         # La tasa libre de riesgo es la del bono benchmark de la DIVISA de
         # los flujos: DGS10 (Tesoro EE.UU.) para USD y el Bund aleman
         # (IRLTLT01DEM156N, via OCDE en FRED) para EUR - convencion
@@ -94,7 +96,7 @@ class WaccInputService:
         risk_free_supported = risk_free_series is not None
         # Sin clave FRED se usa fredgraph.csv (publico, fuente declarada):
         # el dato es el mismo, la via queda en el documento fuente.
-        fred_cache_key = ("fred", risk_free_series)
+        fred_cache_key = ("fred", namespace, risk_free_series)
         if not risk_free_supported:
             payload = {"observations": []}
         elif shared is not None and fred_cache_key in shared:

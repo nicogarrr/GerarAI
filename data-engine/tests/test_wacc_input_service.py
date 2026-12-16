@@ -517,6 +517,35 @@ def _second_company(db: Session) -> Company:
     return company
 
 
+def test_refresh_isolates_fred_cache_when_personal_key_changes(db, monkeypatch):
+    _patch_no_yfinance(monkeypatch)
+    keys = iter(["personal-a", "personal-b"])
+    used = []
+
+    def resolve(session, tenant_id, provider):
+        assert session is db and tenant_id == 7 and provider == "fred"
+        key = next(keys)
+        return key, f"namespace-{key[-1]}"
+
+    def client(*, api_key):
+        class PersonalFred(_StubFred):
+            async def series(self, series_id, limit=10):
+                used.append(api_key)
+                return await super().series(series_id, limit)
+
+        return PersonalFred(configured=True)
+
+    monkeypatch.setattr(wacc_input_service, "resolve_provider_key", resolve)
+    monkeypatch.setattr(wacc_input_service, "FREDClient", client)
+    monkeypatch.setattr(wacc_input_service, "session_tenant_id", lambda session: 7)
+    shared = {}
+    service = WaccInputService()
+    _run(service.refresh(db, _company(db), shared=shared))
+    _run(service.refresh(db, _second_company(db), shared=shared))
+    assert used == ["personal-a", "personal-b"]
+    assert "personal-" not in repr(shared.keys())
+
+
 def test_refresh_shared_cache_reuses_fred_and_damodaran(db, monkeypatch):
     """El barrido nocturno pasa un dict compartido por chunk: la serie FRED
     (misma para toda la divisa) y el ERP de Damodaran se piden una sola vez,

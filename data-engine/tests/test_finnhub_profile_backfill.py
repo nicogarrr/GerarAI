@@ -96,6 +96,19 @@ def _company(db: Session, ticker: str, **overrides) -> Company:
     return company
 
 
+def test_personal_key_without_global_does_not_change_shared_company(db):
+    company = _company(db, "XYZ", exchange="NASDAQ")
+    client = _Client(quotes={}, profiles={"XYZ": {
+        "name": "Private Name", "country": "US", "finnhubIndustry": "Technology",
+        "weburl": "https://example.org",
+    }})
+    service = FinnhubProfileBackfill(settings=_NoKey(), client=client, pacer=_FakePacer(), api_key="personal")
+    assert service.backfill(db)["procesadas"] == 1
+    assert db.scalar(select(Document).where(Document.company_id == company.id)) is not None
+    assert company.name == "XYZ"
+    assert not company.domicile_country and not company.industry and not company.ir_url
+
+
 def test_backfill_fills_profile_and_quote_dated_market_cap(db):
     company = _company(db, "XYZ", exchange="NASDAQ")
     client = _Client(
