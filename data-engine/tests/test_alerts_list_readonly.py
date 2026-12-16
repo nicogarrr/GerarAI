@@ -334,7 +334,8 @@ def test_filing_card_fields_come_from_linked_source_not_alert_creation(db, publi
     db.commit()
     row = next(a for a in list_alerts(ticker=None, status=None, include_snoozed=True, limit=100, db=db)
                if a.fingerprint == "visa-filing")
-    assert row.company_name == "Visa" and row.event_form == "8-K"
+    assert row.company_name == "Visa"
+    assert row.event_form == ("8-K" if same_url else None)
     assert row.event_date.date().isoformat() == "2025-10-28"
     assert row.source_url == ("https://www.sec.gov/x" if same_url else "https://example.com/other")
     assert row.public_source_headline == expected
