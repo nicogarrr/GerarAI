@@ -43,23 +43,24 @@ _BROWSER_HEADERS: dict[str, str] = {
 class FREDClient:
     base_url = "https://api.stlouisfed.org/fred"
 
-    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+    def __init__(self, client: httpx.AsyncClient | None = None, *, api_key: str | None = None) -> None:
         self.settings = get_settings()
         self.client = client
+        self._api_key = api_key
 
     @property
     def headers(self) -> dict[str, str]:
         return dict(_BROWSER_HEADERS)
 
     def configured(self) -> bool:
-        return bool(get_api_key())
+        return bool(self._api_key or get_api_key())
 
     async def series(self, series_id: str, limit: int = 120) -> dict:
         if not self.configured():
             raise RuntimeError("FRED_API_KEY is not configured")
         params = {
             "series_id": series_id,
-            "api_key": get_api_key(),
+            "api_key": self._api_key or get_api_key(),
             "file_type": "json",
             "limit": limit,
             "sort_order": "desc",

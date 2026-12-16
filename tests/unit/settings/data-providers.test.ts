@@ -27,7 +27,7 @@ describe('catálogo de fuentes personales', () => {
 
     it('clasifica sin vender como activas las que no se consumen', () => {
         const usage = Object.fromEntries(DATA_PROVIDER_META.map((m) => [m.id, m.usage]));
-        expect(usage.fred).toBe('stored-only');
+        expect(usage.fred).toBe('active');
         expect(usage.alpha_vantage).toBe('stored-only');
         expect(usage.openfigi).toBe('manual');
         expect(usage.tiingo).toBe('manual');
