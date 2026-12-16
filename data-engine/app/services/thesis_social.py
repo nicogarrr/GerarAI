@@ -841,12 +841,16 @@ def list_notifications(db: Session) -> dict:
             row.title, row.body = title, stored_body
             scrubbed = True
         # Un aviso ya retirado no recupera datos aunque vuelva a abrirse el perfil.
-        if title in UNAVAILABLE:
+        unavailable = title in UNAVAILABLE
+        if unavailable:
             display = UNAVAILABLE[title] if english else title
+        # Un título retirado no debe seguir abriendo la ficha o la tesis
+        # del lector. Conservar en base la relación para deduplicar.
         notifications.append({
             "id": row.id, "kind": row.kind, "title": display or title, "body": body,
-            "ticker": ticker, "forum_post_id": forum_post_id,
-            "thesis_version_id": row.thesis_version_id,
+            "ticker": None if unavailable else ticker,
+            "forum_post_id": None if unavailable else forum_post_id,
+            "thesis_version_id": None if unavailable else row.thesis_version_id,
             "read": row.read_at is not None, "created_at": row.created_at,
         })
     if scrubbed:
