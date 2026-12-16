@@ -4,7 +4,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import desc, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, load_only, selectinload
 
 from app.core.database import get_db
 from app.models import (
@@ -35,6 +35,7 @@ from app.schemas import (
 )
 from app.services.claim_scope import live_claims
 from app.services.company_resolver import resolve_company
+from app.services.filing_changes import normalized
 from app.services.review_alert_service import ReviewAlertService
 from app.services.review_copy import claim_status_label
 from app.services.source_hierarchy_service import classify_source
@@ -120,8 +121,33 @@ def _resolve_company_id(db: Session, ticker: str | None, company_id: int | None)
     return company.id
 
 
+def _aware(value: datetime) -> datetime:
+    # SQLite devuelve naive; Postgres, aware. Sin zona se asume UTC,
+    # que es como se escriben (utcnow), nunca hora local.
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
+
+def _matches_chunk(quote: str, chunk: DocumentChunk | None, document_id: int | None) -> bool:
+    """Solo se normalizan saltos y espacios de la extracción, no cifras ni signos."""
+    return (
+        chunk is not None
+        and chunk.document_id == document_id
+        and normalized(quote) in normalized(chunk.text)
+    )
+
+
+def _evidence_url(
+    document: Document | None, chunk_id: int | None, supplied: str | None
+) -> str | None:
+    """El título y el enlace del fragmento deben remitir al mismo documento."""
+    url = document.source_url if document else None
+    if chunk_id and url and not (supplied and supplied.startswith(f"{url}#")):
+        return url
+    return supplied or url
+
+
 def _evidence_out(
-    db: Session, evidence: ClaimEvidence, documents: dict[int, Document]
+    evidence: ClaimEvidence, document: Document | None, chunk: DocumentChunk | None
 ) -> ClaimEvidenceOut:
     """Evidencia con trazabilidad real y marca de núcleo.
 
@@ -131,19 +157,18 @@ def _evidence_out(
     al generarla, p. ej. el ``filed`` del filing), nunca de ``created_at``.
     """
     metadata = evidence.metadata_ if isinstance(evidence.metadata_, dict) else {}
-    document = documents.get(evidence.document_id) if evidence.document_id else None
-    if document is None and evidence.document_id:
-        document = db.get(Document, evidence.document_id)
-        if document is not None:
-            documents[document.id] = document
-    published_at = document.published_at if document else None
+    published_at = _aware(document.published_at) if document and document.published_at else None
     if published_at is None and metadata.get("document_published_at"):
         try:
             published_at = datetime.fromisoformat(str(metadata["document_published_at"]))
         except ValueError:
             published_at = None
     missing: list[str] = []
-    if not (evidence.quote or "").strip():
+    quote = (evidence.quote or "").strip()
+    if not quote or (
+        evidence.document_chunk_id is not None
+        and not _matches_chunk(quote, chunk, evidence.document_id)
+    ):
         missing.append("cita_exacta")
     if published_at is None:
         missing.append("fecha_documento")
@@ -153,7 +178,7 @@ def _evidence_out(
         claim_id=evidence.claim_id,
         document_id=evidence.document_id,
         document_chunk_id=evidence.document_chunk_id,
-        source_url=evidence.source_url or (document.source_url if document else None),
+        source_url=_evidence_url(document, evidence.document_chunk_id, evidence.source_url),
         evidence_type=evidence.evidence_type,
         summary=evidence.summary,
         quote=evidence.quote,
@@ -170,7 +195,9 @@ def _evidence_out(
     )
 
 
-def _claim_out(db: Session, claim: Claim, documents: dict[int, Document]) -> ClaimOut:
+def _claim_out(
+    claim: Claim, documents: dict[int, Document], chunks: dict[int, DocumentChunk]
+) -> ClaimOut:
     return ClaimOut(
         id=claim.id,
         company_id=claim.company_id,
@@ -183,7 +210,14 @@ def _claim_out(db: Session, claim: Claim, documents: dict[int, Document]) -> Cla
         source_quality=claim.source_quality,
         created_by=claim.created_by,
         last_reviewed_at=claim.last_reviewed_at,
-        evidence=[_evidence_out(db, item, documents) for item in (claim.evidence or [])],
+        evidence=[
+            _evidence_out(
+                item,
+                documents.get(item.document_id) if item.document_id else None,
+                chunks.get(item.document_chunk_id) if item.document_chunk_id else None,
+            )
+            for item in (claim.evidence or [])
+        ],
         created_at=claim.created_at,
     )
 
@@ -200,7 +234,22 @@ def _claims_out(db: Session, claims: list[Claim]) -> list[ClaimOut]:
         if document_ids
         else {}
     )
-    return [_claim_out(db, claim, documents) for claim in claims]
+    # Una sola lectura para los fragmentos citados de la página, no por evidencia.
+    chunk_ids = {
+        item.document_chunk_id
+        for claim in claims
+        for item in (claim.evidence or [])
+        if item.document_chunk_id and item.quote
+    }
+    chunks = {}
+    if chunk_ids:
+        statement = (
+            select(DocumentChunk)
+            .options(load_only(DocumentChunk.document_id, DocumentChunk.text))
+            .where(DocumentChunk.id.in_(chunk_ids))
+        )
+        chunks = {chunk.id: chunk for chunk in db.scalars(statement)}
+    return [_claim_out(claim, documents, chunks) for claim in claims]
 
 
 @router.get("/claims", response_model=list[ClaimOut])
@@ -318,6 +367,7 @@ def add_claim_evidence(
     document = db.get(Document, payload.document_id) if payload.document_id else None
     if payload.document_id and not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    chunk = None
     if payload.document_chunk_id:
         chunk = db.get(DocumentChunk, payload.document_chunk_id)
         if not chunk:
@@ -329,6 +379,10 @@ def add_claim_evidence(
             document = db.get(Document, chunk.document_id)
             if not document:
                 raise HTTPException(status_code=404, detail="Document not found")
+
+        quote = (payload.quote or "").strip()
+        if quote and not _matches_chunk(quote, chunk, payload.document_id):
+            raise HTTPException(status_code=422, detail="Quote does not match document chunk")
 
     source_tier = classify_source(
         document.source_type if document else "manual",
@@ -347,7 +401,10 @@ def add_claim_evidence(
         claim_id=claim.id,
         document_id=payload.document_id,
         document_chunk_id=payload.document_chunk_id,
-        source_url=payload.source_url,
+        source_url=(
+            _evidence_url(document, payload.document_chunk_id, payload.source_url)
+            if chunk else payload.source_url
+        ),
         evidence_type=payload.evidence_type,
         summary=payload.summary,
         quote=payload.quote,
@@ -414,7 +471,7 @@ def add_claim_evidence(
     db.add(evidence)
     db.commit()
     db.refresh(evidence)
-    return _evidence_out(db, evidence, {})
+    return _evidence_out(evidence, document, chunk)
 
 
 # «Qué ha cambiado» solo muestra cambios con relación fiable con la tesis.
@@ -491,10 +548,6 @@ def _change_evidence(db: Session, changes: list[ThesisChange]) -> dict[int, list
     by_claim: dict[int, list[ClaimEvidence]] = {}
     for row in rows:
         by_claim.setdefault(row.claim_id, []).append(row)
-    def _aware(value: datetime) -> datetime:
-        # SQLite devuelve naive; Postgres, aware. Sin zona se asume UTC,
-        # que es como se escriben (utcnow), nunca hora local.
-        return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
     out: dict[int, list[dict]] = {}
     for change in changes:
