@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
+import { authRuntimeCheck } from '@/lib/system/auth-status';
+import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 
 /**
  * Readiness pública del motor (A13 H1): proxy de GET /health/ready del
@@ -15,7 +17,16 @@ import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-p
  *
  * Contrato (tal cual lo devuelve el backend):
  * - 200 `{status: 'ready', checks: {database, redis, qdrant,
- *   object_storage, pool, queues, embeddings, scheduler, llm}}`: motor listo.
+ *   object_storage, pool, queues, embeddings, scheduler, llm, schema,
+ *   auth, version}}`: motor listo Y puerta de entrada viva. `auth` es la
+ *   sonda runtime de sign-in (configuración + handler de Better Auth en
+ *   /api/auth/ok, sin credenciales) y `version` exige que frontend y
+ *   backend sirvan el mismo build; `schema` es Alembic en head.
+ * - 503 con `checks.auth` en error: el motor puede estar sano pero nadie
+ *   puede iniciar sesión (15-dic-2026: readiness verde con el login caído
+ *   por «trustedSiteOrigins is not defined»). La puerta caída es
+ *   hard-required para el monitor, igual que BD/LLM en el backend; esta
+ *   ruta no es el healthcheck Docker de ningún contenedor.
  * - 200 `{status: 'degraded', checks}`: motor responde pero con presión
  *   de pool o una dependencia opcional caída (por diseño del backend, la
  *   presión de pool no tira 503: es transitoria y el healthcheck Docker
@@ -41,13 +52,32 @@ const PROBE_TIMEOUT_MS = 5_000;
 type ReadinessBody = {
   status?: unknown;
   checks?: unknown;
+  version?: unknown;
 };
 
-const CHECK_KEYS = ['database', 'redis', 'qdrant', 'object_storage', 'pool', 'queues', 'embeddings', 'scheduler', 'llm'] as const;
+const BACKEND_VERSION = /^main-([0-9a-f]{7,40})$/;
+
+/**
+ * Frontend y backend en el mismo build: sin esto, un swap a medias
+ * (frontend nuevo contra backend viejo o al revés) salía «ready» y los
+ * fallos de contrato se veían como bugs de usuario. Sin SHA horneado en
+ * el frontend o sin versión del backend no hay evidencia: error:unknown
+ * degrada, nunca se afirma ready por omisión (A15).
+ */
+function versionCheck(backendVersion: unknown): string {
+  const match = typeof backendVersion === 'string' ? BACKEND_VERSION.exec(backendVersion) : null;
+  if (!match || !APP_BUILD_SHA_SHORT) return 'error:unknown';
+  return match[1].startsWith(APP_BUILD_SHA_SHORT) || APP_BUILD_SHA_SHORT.startsWith(match[1])
+    ? 'ok'
+    : 'error:mismatch';
+}
+
+const CHECK_KEYS = ['database', 'redis', 'qdrant', 'object_storage', 'pool', 'queues', 'embeddings', 'scheduler', 'llm', 'schema'] as const;
 const CHECK_VALUE = /^(ok|error:[A-Za-z0-9_]+)$/;
 
 function sanitizeReadiness(
   data: unknown,
+  auth: string,
 ): { status: string; checks: Record<string, string> } | null {
   if (typeof data !== 'object' || data === null) return null;
   const body = data as ReadinessBody;
@@ -69,22 +99,37 @@ function sanitizeReadiness(
   // object_storage caído, medido en producción el 12-dic-2026 antes del
   // arreglo en el backend). El código HTTP no cambia: lo decide el
   // backend (503 solo con BD/LLM caídos).
-  const allOk = CHECK_KEYS.every((key) => checks[key] === 'ok');
+  checks.auth = auth;
+  checks.version = versionCheck(body.version);
+  const allOk = CHECK_KEYS.every((key) => checks[key] === 'ok')
+    && checks.auth === 'ok' && checks.version === 'ok';
   return { status: allOk ? body.status : 'degraded', checks };
 }
 
 async function probeBackend(): Promise<PublicProbeResult> {
+  // La puerta se sondea en paralelo con el motor: si el backend no
+  // responde, el cuerpo sigue diciendo si el sign-in vive o no.
+  const authPromise = authRuntimeCheck().catch(() => 'error:runtime' as const);
   try {
     const res = await fetch(`${BACKEND_URL}/health/ready`, {
       cache: 'no-store',
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
     const data: unknown = await res.json().catch(() => null);
-    const sanitized = sanitizeReadiness(data);
-    if (sanitized) return { status: res.status, body: sanitized };
-    return { status: 502, body: { status: 'unavailable', checks: {} } };
+    const auth = await authPromise;
+    const sanitized = sanitizeReadiness(data, auth);
+    if (sanitized) {
+      // Sign-in caído = 503 aunque el motor responda 200: el monitor que
+      // solo mira el código HTTP tiene que enterarse de que la puerta
+      // está cerrada. El resto de degradados conserva el código del
+      // backend (presión de pool y opcionales no tumban el código).
+      const status = auth !== 'ok' && res.status === 200 ? 503 : res.status;
+      return { status, body: sanitized };
+    }
+    return { status: 502, body: { status: 'unavailable', checks: { auth } } };
   } catch {
-    return { status: 503, body: { status: 'unavailable', checks: {} } };
+    const auth = await authPromise;
+    return { status: 503, body: { status: 'unavailable', checks: { auth } } };
   }
 }
 

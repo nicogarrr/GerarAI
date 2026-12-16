@@ -34,6 +34,7 @@ const ALL_CHECKS_OK = {
     embeddings: 'ok',
     llm: 'ok',
     scheduler: 'ok',
+    schema: 'ok',
 };
 
 const ALL_COMPONENTS_OK = {

@@ -15976,6 +15976,8 @@ export interface components {
             };
             /** Status */
             status: string;
+            /** Version */
+            version?: string | null;
         } & {
             [key: string]: unknown;
         };

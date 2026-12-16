@@ -1,4 +1,5 @@
-import { authComponentStatus } from '@/lib/system/auth-status';
+import { authComponentStatus, authRuntimeCheck } from '@/lib/system/auth-status';
+import { APP_BUILD_SHA_SHORT } from '@/lib/config/brand';
 import { getBackendStatusHistory, recordBackendStatus, type BackendStatusHistorySnapshot } from '@/lib/system/backend-status-history';
 import { cachedPublicProbe, type PublicProbeResult } from '@/lib/system/public-probe-cache';
 
@@ -110,6 +111,9 @@ const READINESS_COMPONENTS: ReadonlyArray<readonly [string, ServiceComponent]> =
   // fila «Tareas programadas» quedaba «Sin comprobar» y el agregado decia
   // «Operativo» igual, con ingestas de hacia dias.
   ['scheduler', 'scheduler'],
+  // Alembic en head (checks.schema del backend): esquema a medio migrar
+  // degrada aunque SELECT 1 responda.
+  ['schema', 'schema'],
 ];
 
 // Techo por consulta efectivo del backend (A15, #8034): se propaga solo si
@@ -154,13 +158,17 @@ function degradedReason(data: BackendHealth): string {
   return 'degraded';
 }
 
-function baseComponents(engine: ComponentStatus): ServiceComponents {
+function baseComponents(
+  engine: ComponentStatus,
+  auth: ComponentStatus = authComponentStatus(),
+): ServiceComponents {
   return {
     // La web es este frontend: si la sonda se está ejecutando, responde.
     web: 'ok',
-    // El acceso se conoce desde el frontend (configuración de orígenes y
-    // secreto) aunque el motor no responda: no se finge ni ok ni caído.
-    auth: authComponentStatus(),
+    // El acceso se conoce desde el frontend aunque el motor no responda:
+    // sonda runtime en producción (handler de Better Auth), configuración
+    // fuera de ella. No se finge ni ok ni caído.
+    auth,
     engine,
     database: 'unknown',
     schema: 'unknown',
@@ -264,10 +272,12 @@ function providersOf(data: BackendHealth): ComponentStatus {
 }
 
 async function probeBackendOnce(): Promise<PublicProbeResult> {
-  const [health, readiness] = await Promise.all([
+  const [health, readiness, authCheck] = await Promise.all([
     fetchJson('/api/health'),
     fetchJson('/health/ready'),
+    authRuntimeCheck().catch(() => 'error:runtime' as const),
   ]);
+  const authStatus: ComponentStatus = authCheck === 'ok' ? 'ok' : 'degraded';
   const backend: BackendHealth = health?.data ?? {};
   const version = versionOf(backend);
   const statementTimeoutMs = statementTimeoutOf(backend);
@@ -286,7 +296,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   if (!health || health.status < 200 || health.status >= 300) {
     if (ready) {
       const components: ServiceComponents = {
-        ...baseComponents('degraded'),
+        ...baseComponents('degraded', authStatus),
         ...ready.components,
       };
       const databaseDown = readiness?.status === 503 && components.database !== 'ok';
@@ -309,7 +319,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
         status: 'down',
         ...versionField,
         reason: 'unreachable',
-        components: baseComponents('down'),
+        components: baseComponents('down', authStatus),
       },
     };
   }
@@ -317,7 +327,7 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   const { states: freshnessStates, freshness } = freshnessOf(backend);
   const freshnessField = { freshness };
   const components: ServiceComponents = {
-    ...baseComponents(backend.status === 'ok' ? 'ok' : 'degraded'),
+    ...baseComponents(backend.status === 'ok' ? 'ok' : 'degraded', authStatus),
     ...(ready?.components ?? {}),
   };
   components.news = freshnessStates.news ?? 'unknown';
@@ -330,9 +340,13 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
     components.database = 'degraded';
   }
   // Sin lista de esquema no se afirma esquema sano: `unknown`, no `ok`.
-  components.schema = Array.isArray(backend.schema)
-    ? backend.schema.length > 0 ? 'degraded' : 'ok'
-    : 'unknown';
+  if (Array.isArray(backend.schema)) {
+    // Issues de migración registrados degradan; sin issues, manda el
+    // check.schema de readiness (Alembic en head) si vino: /api/health
+    // solo conoce los errores de init_db, no la revisión actual.
+    if (backend.schema.length > 0) components.schema = 'degraded';
+    else if (components.schema === 'unknown') components.schema = 'ok';
+  }
   // Tareas programadas: manda el check de latidos de readiness (arriba).
   // Solo si readiness no trajo ese check se cae a lo que health observa:
   // parado conociéndolo es `down`; externo no observable es `unknown`, y
@@ -426,6 +440,29 @@ async function probeBackendOnce(): Promise<PublicProbeResult> {
   // «Operativo» exige todos los componentes comprobados en ok: uno
   // `unknown` (tareas sin latido observable, esquema sin declarar) degrada
   // el agregado con su nombre, nunca se lee como todo normal.
+  // Frontend y backend en builds distintos (swap a medias): degradado con
+  // nombre propio, nunca «operativo». Sin SHA horneado (local) o sin
+  // versión del backend no se afirma ni se degrada por esto: readiness
+  // público sí exige evidencia (checks.version).
+  const backendSha = version?.replace(/^main-/, '');
+  if (
+    APP_BUILD_SHA_SHORT && backendSha && backendSha !== 'unknown'
+    && !backendSha.startsWith(APP_BUILD_SHA_SHORT)
+    && !APP_BUILD_SHA_SHORT.startsWith(backendSha)
+  ) {
+    components.web = 'degraded';
+    return {
+      status: 200,
+      body: {
+        status: 'degraded',
+        ...versionField,
+        ...ceiling,
+        reason: 'version',
+        components,
+        ...freshnessField,
+      },
+    };
+  }
   const unchecked = SERVICE_COMPONENTS.find((component) => components[component] !== 'ok');
   if (unchecked) {
     return {
