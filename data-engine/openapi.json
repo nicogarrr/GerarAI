@@ -3728,6 +3728,34 @@
         "title": "CommunityNotificationsOut",
         "type": "object"
       },
+      "CommunityPublicSummaryOut": {
+        "properties": {
+          "authors": {
+            "title": "Authors",
+            "type": "integer"
+          },
+          "comments": {
+            "title": "Comments",
+            "type": "integer"
+          },
+          "public_profiles": {
+            "title": "Public Profiles",
+            "type": "integer"
+          },
+          "public_theses": {
+            "title": "Public Theses",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "public_theses",
+          "authors",
+          "comments",
+          "public_profiles"
+        ],
+        "title": "CommunityPublicSummaryOut",
+        "type": "object"
+      },
       "CommunityThesisAdoptedOut": {
         "properties": {
           "adopted": {
@@ -52491,6 +52519,28 @@
           }
         },
         "summary": "Notifications",
+        "tags": [
+          "community"
+        ]
+      }
+    },
+    "/api/community-theses/public-summary": {
+      "get": {
+        "description": "Conteos de la comunidad para quien a\u00fan no tiene cuenta.\n\nSin identidad firmada y con l\u00edmite por IP (main.py). Abre su propia\nsesi\u00f3n porque no hay tenant que firmar; el servicio solo devuelve\ncifras agregadas, nunca t\u00edtulos, autores ni texto.",
+        "operationId": "public_summary_api_community_theses_public_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityPublicSummaryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Public Summary",
         "tags": [
           "community"
         ]
