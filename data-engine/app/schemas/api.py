@@ -2149,6 +2149,12 @@ class PortfolioDailyChangeOut(BaseModel):
 class PortfolioSummaryOut(BaseModel):
     total_value: float
     equity_value: float
+    # Exposición bruta (Σ|posición|, la misma cifra del panel de riesgo):
+    # equity_value es el valor FIRMADO, así que con un corto el front no
+    # puede derivar el bruto de él (largo 150 + corto −50: firmado 100,
+    # bruto 200) y Cartera pintaba la mitad que Riesgo. Opcional por
+    # compatibilidad con payloads cacheados anteriores.
+    gross_exposure_value: float | None = None
     cash_assets_base: float
     margin_debt_base: float
     cash: dict[str, float]
