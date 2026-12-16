@@ -564,6 +564,43 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
             "next_earnings_confirmed": None,
         }
 
+    # Todo ticker pedido sale en la respuesta, tambien sin fila Company
+    # (altas heredadas o simbolo cualificado que no casa con el ticker
+    # canonico): omitirlo lo convertia en un «sin respuesta del monitor»
+    # permanente en el front aunque el monitor hubiera respondido entero,
+    # sin rescate posible (nunca hubo lectura buena que rescatar). Sale
+    # como sin valoracion CON su motivo, y sus resultados guardados (si
+    # los hay) se rellenan abajo igual que los de cualquier empresa.
+    for ticker in wanted:
+        if ticker not in items:
+            items[ticker] = {
+                "low_52w": None,
+                "low_52w_date": None,
+                "low_52w_sessions": 0,
+                "high_52w": None,
+                "high_52w_date": None,
+                "last_close": None,
+                "last_close_date": None,
+                "change_1m_pct": None,
+                "change_1y_pct": None,
+                "fair_value": None,
+                "fair_value_thesis_version": None,
+                "fair_value_source": None,
+                "fair_value_label": "Sin valor justo",
+                "fair_value_as_of": None,
+                "fair_value_publishable": False,
+                "fair_value_reason": "no_company_record",
+                "fair_value_stale": False,
+                "fair_value_ratio": None,
+                "fair_value_currency": None,
+                "valuation_side": None,
+                "valuation_rank": None,
+                "currency": None,
+                "next_earnings_date": None,
+                "next_earnings_source": None,
+                "next_earnings_confirmed": None,
+            }
+
     if any(ratio is not None for ratio in target_ratios.values()):
         try:
             peers = engine_peer_ratios(db)

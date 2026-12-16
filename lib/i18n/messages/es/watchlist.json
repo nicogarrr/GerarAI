@@ -132,7 +132,7 @@
       "coverageCached": "Última lectura disponible: {covered} de {total} con valor justo publicable sin caducidad registrada ({pct})",
       "expired": "{count} con cifra caducada",
       "noResponse": "{count} sin respuesta del monitor",
-      "unratedLast": "las sin valoración van al final",
+      "unratedLast": "las sin análisis completado van al final",
       "valuedNoSide": "{count} con valor justo sin juicio sobre/infra (sin precio comparable o fuera de banda)",
       "barLabel": "Sobrevalorados: {over}. Infravalorados: {under}. Con valor orientativo inferido: {indicative}. Con valor justo sin juicio sobre/infra: {valuedNoSide}. Sin valoración: {unrated}. Cifra caducada: {expired}. Sin respuesta: {noResponse}.",
       "sourceNote": "Sobre/infravalorados solo con valor justo publicable, vigente y dentro de la banda de cordura 0,2x–5x. Procedencia de los {covered} con cifra ({labels}): {source}. El segmento celeste es valor orientativo inferido o sin juicio sobre/infra (fuera de banda o caducado va como orientación, sin margen); el gris, sin valoración.",

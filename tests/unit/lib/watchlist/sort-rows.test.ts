@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { sortWatchlistRows } from '@/lib/watchlist/sort-rows';
+import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
 
 type Row = { symbol: string; price: number | null; pe: number | null };
 
@@ -52,8 +52,35 @@ describe('sortWatchlistRows', () => {
             { symbol: 'INF', price: 1, pe: Number.POSITIVE_INFINITY },
             { symbol: 'C', price: 1, pe: 10 },
         ];
-        expect(symbols(sortWatchlistRows(rows, 'pe', 'asc', metric))).toEqual(['C', 'B', 'NAN', 'INF']);
-        expect(symbols(sortWatchlistRows(rows, 'pe', 'desc', metric))).toEqual(['B', 'C', 'NAN', 'INF']);
+        // Los N/D entre sí se desempatan por símbolo, no por orden de entrada.
+        expect(symbols(sortWatchlistRows(rows, 'pe', 'asc', metric))).toEqual(['C', 'B', 'INF', 'NAN']);
+        expect(symbols(sortWatchlistRows(rows, 'pe', 'desc', metric))).toEqual(['B', 'C', 'INF', 'NAN']);
+    });
+
+    it('empates de métrica: mismo orden sea cual sea el orden de entrada', () => {
+        const rows: Row[] = [
+            { symbol: 'ZZZ', price: 1, pe: 10 },
+            { symbol: 'AAA', price: 1, pe: 10 },
+            { symbol: 'MMM', price: 1, pe: null },
+            { symbol: 'BBB', price: 1, pe: null },
+        ];
+        const asc = symbols(sortWatchlistRows(rows, 'pe', 'asc', metric));
+        expect(asc).toEqual(['AAA', 'ZZZ', 'BBB', 'MMM']);
+        expect(symbols(sortWatchlistRows([...rows].reverse(), 'pe', 'asc', metric))).toEqual(asc);
+        expect(symbols(sortWatchlistRows([...rows].reverse(), 'pe', 'desc', metric)))
+            .toEqual(symbols(sortWatchlistRows(rows, 'pe', 'desc', metric)));
+    });
+
+    it('partición con/sin datos: estable y sin depender de tiempos de lectura', () => {
+        const rows = [
+            { symbol: 'NEW', done: false },
+            { symbol: 'MID', done: true },
+            { symbol: 'OLD', done: true },
+            { symbol: 'SIN', done: false },
+        ];
+        const has = (r: (typeof rows)[number]) => r.done;
+        expect(partitionWatchlistByData(rows, has).map((r) => r.symbol)).toEqual(['MID', 'OLD', 'NEW', 'SIN']);
+        expect(partitionWatchlistByData(rows, has)).toEqual(partitionWatchlistByData(rows, has));
     });
 
     it('en «añadido» un precio cero/negativo/no finito se hunde como sin cotización', () => {

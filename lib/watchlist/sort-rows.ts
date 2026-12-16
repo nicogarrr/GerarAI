@@ -15,8 +15,10 @@
  * - Métricas: ordena por el valor y deja los N/D siempre al final, en
  *   cualquier dirección.
  *
- * Array.prototype.sort es estable, así que los empates conservan el orden
- * de entrada.
+ * Los empates de métrica (y los N/D entre sí) se desempatan por símbolo:
+ * el orden final no depende del orden de entrada, que entre recargas
+ * podía cambiar (partición inicial, paginación) y movía filas empatadas
+ * de una página a otra sin cambiar ningún dato.
  */
 /** Partición estable «con datos primero»: las filas con valoración/dato
  *  conservan su orden relativo y las sin datos se agrupan al final, también
@@ -32,7 +34,7 @@ export function partitionWatchlistByData<T>(rows: readonly T[], hasData: (row: T
 
 export type WatchlistRowSort = 'added' | 'symbol' | 'price' | 'fairValue' | 'change' | 'ret1m' | 'ret1y' | 'range52w' | 'marketCap' | 'pe' | 'earnings';
 
-export function sortWatchlistRows<T extends { price: number | null }>(
+export function sortWatchlistRows<T extends { price: number | null; symbol?: string }>(
     rows: readonly T[],
     sort: WatchlistRowSort,
     dir: 'asc' | 'desc',
@@ -52,10 +54,12 @@ export function sortWatchlistRows<T extends { price: number | null }>(
         // el orden quedaba arbitrario en vez de hundirlo con los N/D.
         const aMissing = va === null || (typeof va === 'number' && !Number.isFinite(va));
         const bMissing = vb === null || (typeof vb === 'number' && !Number.isFinite(vb));
-        if (aMissing && bMissing) return 0;
+        const bySymbol = (a.symbol ?? '').localeCompare(b.symbol ?? '')
+            || ((a.symbol ?? '') < (b.symbol ?? '') ? -1 : (a.symbol ?? '') > (b.symbol ?? '') ? 1 : 0);
+        if (aMissing && bMissing) return bySymbol;
         if (aMissing) return 1;
         if (bMissing) return -1;
         const cmp = typeof va === 'string' && typeof vb === 'string' ? va.localeCompare(vb) : Number(va) - Number(vb);
-        return dir === 'asc' ? cmp : -cmp;
+        return (dir === 'asc' ? cmp : -cmp) || bySymbol;
     });
 }

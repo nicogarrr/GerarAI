@@ -316,27 +316,29 @@ export default async function WatchlistPage({
     // visible: es una acción explícita del usuario y el coste se asume aquí.
     const metricSort = sort !== 'added' && sort !== 'symbol';
     const monitorSort = ['fairValue', 'ret1m', 'ret1y', 'range52w', 'earnings'].includes(sort);
-    // Monitor de la lista entera lanzado ya: sirve al resumen y, en el orden
-    // por defecto, a agrupar ANTES del primer pintado las filas sin
-    // valoración al final (móvil 14-dic: primeras filas «sin datos» con
-    // 29/55 valoradas detrás). Presupuesto corto: si el monitor no llega en
-    // 800 ms se particiona por el estado de análisis ya conocido y la
-    // lectura sigue en vuelo para el resumen; nunca se reordena tras pintar.
+    // Monitor de la lista entera lanzado ya: sirve al resumen y a las
+    // celdas por streaming. NO decide el orden: antes la partición del
+    // orden por defecto esperaba el monitor 800 ms y, si no llegaba,
+    // particionaba por estado de análisis; la misma lista salía en dos
+    // órdenes distintos entre recargas según la caché estuviera caliente
+    // (primera página distinta sin cambiar ningún dato). El orden solo
+    // depende de datos ya resueltos al pintar (estado de análisis, que
+    // viaja con la lista): determinista entre recargas, y el monitor
+    // repinta celdas y resumen sin mover filas.
     const wholeListMonitorPromise = getWatchlistMonitor(watchlistItems.map((item) => item.symbol));
-    const earlyMonitor = sort === 'added' && watchlistItems.length > 1
-        ? await withinBudget(wholeListMonitorPromise.catch((): MonitorData => ({ items: {}, earningsStatus: 'unavailable', unavailable: true, stale: false, staleAsOf: null, missing: [] })), 800).then((r) => r.value)
-        : null;
-    const itemHasValuation = (item: (typeof watchlistItems)[number]): boolean => {
-        const monitor = earlyMonitor?.items[item.symbol.trim().toUpperCase()];
-        if (earlyMonitor && Object.keys(earlyMonitor.items).length > 0) {
-            return fairValueReading(monitor ?? null, null, null).kind !== 'none';
-        }
-        // Sin monitor a tiempo: tesis/análisis completado cuenta como dato;
-        // sin análisis o con datos insuficientes, al grupo final.
-        return item.analysis?.status === 'succeeded' && item.analysis?.thesis_status !== 'insufficient_data';
-    };
+    const itemHasValuation = (item: (typeof watchlistItems)[number]): boolean =>
+        // Tesis/análisis completado cuenta como dato; sin análisis o con
+        // datos insuficientes, al grupo final (móvil 14-dic: primeras
+        // filas «sin datos» con valoradas detrás).
+        item.analysis?.status === 'succeeded' && item.analysis?.thesis_status !== 'insufficient_data';
     const orderedItems = sort === 'symbol'
-        ? [...watchlistItems].sort((a, b) => (dir === 'asc' ? a.symbol.localeCompare(b.symbol) : b.symbol.localeCompare(a.symbol)))
+        // Desempate por código: localeCompare empata variantes (BRK.B /
+        // BRK-B, mayúsculas) y el orden entre recargas no puede depender
+        // de la estabilidad del sort ni del orden de llegada.
+        ? [...watchlistItems].sort((a, b) => {
+            const cmp = a.symbol.localeCompare(b.symbol) || (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0);
+            return dir === 'asc' ? cmp : -cmp;
+        })
         : sort === 'added'
             ? partitionWatchlistByData(watchlistItems, itemHasValuation)
             : watchlistItems;

@@ -134,6 +134,7 @@ const FAIR_VALUE_REASON_CODES: Record<string, TranslationKey> = {
     stale: 'researchShared.valuationSummary.fairValueReasons.stale',
     stale_fair_value: 'researchShared.valuationSummary.fairValueReasons.stale',
     no_fair_value: 'researchShared.valuationSummary.fairValueReasons.notCalculated',
+    no_company_record: 'researchShared.valuationSummary.fairValueReasons.noCompanyRecord',
     currency_mismatch: 'researchShared.valuationSummary.fairValueReasons.currencyMismatch',
 };
 

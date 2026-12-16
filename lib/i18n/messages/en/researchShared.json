@@ -102,6 +102,7 @@
       "unpublishedThesis": "the thesis has not been published",
       "stale": "the valuation is stale",
       "notCalculated": "no fair value has been calculated",
+      "noCompanyRecord": "there is no company record to value it yet",
       "currencyMismatch": "the fair value and the quote are in different currencies",
       "unavailable": "valuation unavailable",
       "needsPrice": "A comparable price is needed to verify this estimate."
