@@ -63,17 +63,24 @@ def test_providers_con_freno_es_degradado_y_sin_senal_unknown(monkeypatch):
     assert health._providers_status() == {"state": "ok"}
 
 
-def test_freno_gdelt_suplementario_no_degrada_agregado(monkeypatch):
-    # GDELT tiene fallback automatico RSS y ``news`` vigila la frescura real:
-    # su disyuntor (abierto casi siempre por 429 del tier gratuito) no debe
-    # marcar todo providers degradado. Un carril primario si degrada.
-    registry = SimpleNamespace(overall_status=lambda: "unknown")
+def test_frenos_de_noticias_no_degradan_agregado(monkeypatch):
+    # GDELT y Google News son carriles de noticias con fallback RSS entre
+    # si y ``news`` vigila la frescura real: su freno 429 no debe marcar
+    # todo providers (precios/fundamentales) degradado. Medido en prod el
+    # 16-dic-2026: freno google-news abierto con registro healthy y
+    # noticias frescas dejaba providers degradado. Un carril de
+    # precios/fundamentales (yahoo/sec) si degrada.
+    registry = SimpleNamespace(overall_status=lambda: "healthy")
     monkeypatch.setattr(health, "get_data_source_registry", lambda: registry)
-    monkeypatch.setattr(health, "_open_provider_brakes", lambda: [{"provider": "gdelt"}])
-    assert health._providers_status() == {"state": "unknown"}
     monkeypatch.setattr(
         health,
         "_open_provider_brakes",
-        lambda: [{"provider": "gdelt"}, {"provider": "sec"}],
+        lambda: [{"provider": "gdelt"}, {"provider": "google-news"}],
+    )
+    assert health._providers_status() == {"state": "ok"}
+    monkeypatch.setattr(
+        health,
+        "_open_provider_brakes",
+        lambda: [{"provider": "google-news"}, {"provider": "sec"}],
     )
     assert health._providers_status() == {"state": "degraded"}
