@@ -11,9 +11,10 @@ import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
 import UsernameForm from '@/components/settings/UsernameForm';
 import { PageHeader } from '@/components/ui/page-header';
 import { PlainSummary } from '@/components/ui/experience-mode';
+import { InfoTip } from '@/components/ui/info-tip';
 import { HubChildren } from '@/components/layout/HubChildren';
 import { getUserAlertsResult } from '@/lib/actions/alerts.actions';
-import { getCommunityHub, type ForumHubFollowed } from '@/lib/actions/company-forum.actions';
+import { getCommunityHub, type ForumHubFollowed, type ForumHubPost } from '@/lib/actions/company-forum.actions';
 import { getThesisSocialOverview } from '@/lib/actions/thesis-social.actions';
 import { getWatchlistState } from '@/lib/actions/watchlist.actions';
 import { adoptCommunityThesis, getCommunityTheses } from '@/lib/actions/research-tools.actions';
@@ -198,6 +199,46 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
     );
   };
 
+  // Una sola tarjeta de comentario para Descubrir y para tus seguidas:
+  // eran dos copias identicas del mismo JSX (autor, puntos, util, tesis
+  // vinculada, evidencia) que podian divergir en silencio.
+  const postCard = (post: ForumHubPost) => (
+    <li key={post.id}>
+      <Link
+        className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
+        href={`/research/${encodeURIComponent(post.ticker)}/foro?comentario=${post.id}`}
+        prefetch={false}
+      >
+        <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
+          <span className="font-semibold text-gray-100">{post.ticker}</span>
+          {' · '}
+          <span className="font-medium text-teal-300">@{post.author}</span>
+          {' · '}
+          <time dateTime={post.created_at}>
+            {fmt.formatUserDateTime(post.created_at)}
+          </time>
+          {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
+          {post.author_points > 0 && (
+            <> · {t('research.community.myPoints', {
+              points: fmt.formatNumber(post.author_points),
+              level: t(levelKey(post.author_level)),
+            })}</>
+          )}
+          {post.helpful > 0 && (
+            <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
+          )}
+          {post.thesis_version != null && (
+            <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
+          )}
+          {post.evidence_url && <> · {t('research.forum.evidence')}</>}
+        </span>
+        <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
+          {post.body}
+        </span>
+      </Link>
+    </li>
+  );
+
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
       {/* Descripcion tras la (i) del titulo: en linea era un parrafo que
@@ -215,6 +256,67 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
       <HubChildren hubHref="/comunidad" compact />
 
       <CommunityTheses query={tesisSearch} selectedId={selectedThesisId} />
+
+      {/* Una sola zona de tesis: las compartidas desde Biblioteca (sin
+          publicacion en Comunidad todavia; el motor ya excluye las que
+          salen en el feed de arriba) van justo tras el feed, no tras
+          alertas y reputacion, donde parecian una lista duplicada al
+          final de la pagina. Vacia no se pinta (el alta ya va en Tesis
+          de la comunidad, arriba); con error o con tesis, entera. */}
+      {communityTheses?.length === 0 ? null : (
+      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'}>
+        <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100" id="library-community-theses-title">
+          {t('knowledge.communityTheses')}
+          {/* Explicacion en la (i), como en el resto del hub: en linea
+              era un parrafo bajo el titulo de la segunda lista. */}
+          <InfoTip label={t('knowledge.communityTheses')}><p>{t('knowledge.communityThesesHint')}</p></InfoTip>
+        </h2>
+        {communityTheses?.length ? (
+          <ul className="mt-3 grid gap-2">
+            {communityTheses.map((thesis) => (
+              <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
+                <div className="min-w-0 flex-1">
+                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
+                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
+                </div>
+                {!thesis.mine && !thesis.monetization?.price_cents ? (<>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
+                </MutationForm>
+                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
+                  <input name="fork" type="hidden" value="1" />
+                  <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
+                </MutationForm>
+                </>) : null}
+                {!thesis.monetization?.price_cents ? (
+                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
+                    {t('research.fichaReadFullThesis')}
+                  </Link>
+                ) : null}
+                {thesis.monetization?.price_cents ? (
+                  <p className="basis-full text-sm text-gray-400">
+                    {t('research.communityTheses.paidPrepared')}
+                  </p>
+                ) : null}
+                {thesis.review?.findings?.length ? (
+                  <p className="basis-full text-sm text-gray-300">
+                    {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1" role="status">
+            {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
+          </p>
+        )}
+        {communityTheses === null ? (
+          <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
+        ) : null}
+        <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
+      </section>
+      )}
 
       <section aria-labelledby="community-jump-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 className="text-base font-semibold text-gray-100" id="community-jump-title">
@@ -244,6 +346,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
       </section>
 
       <ThesisSocialInbox overview={socialOverview} />
+
+      {/* Seguir inversores es flujo principal de Comunidad, no el final
+          de la pagina: iba tras alertas, reputacion y la segunda lista
+          de tesis, a ocho secciones de distancia en movil. */}
+      <InvestorDiscoverPanel />
 
       {(!hub.ok || active.length > 0 || discoverRecent.length > 0) && (
       <section aria-labelledby="community-discover-title">
@@ -303,42 +410,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                   {t(watchlist.unavailable ? 'research.forum.latest' : 'research.forum.hubRecentTitle')}
                 </h3>
                 <ul className="mt-3 flex flex-col gap-3">
-                  {discoverRecent.map((post) => (
-                    <li key={post.id}>
-                      <Link
-                        className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                        href={`/research/${encodeURIComponent(post.ticker)}/foro?comentario=${post.id}`}
-                        prefetch={false}
-                      >
-                        <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
-                          <span className="font-semibold text-gray-100">{post.ticker}</span>
-                          {' · '}
-                          <span className="font-medium text-teal-300">@{post.author}</span>
-                          {' · '}
-                          <time dateTime={post.created_at}>
-                            {fmt.formatUserDateTime(post.created_at)}
-                          </time>
-                          {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
-                          {post.author_points > 0 && (
-                            <> · {t('research.community.myPoints', {
-                              points: fmt.formatNumber(post.author_points),
-                              level: t(levelKey(post.author_level)),
-                            })}</>
-                          )}
-                          {post.helpful > 0 && (
-                            <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
-                          )}
-                          {post.thesis_version != null && (
-                            <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
-                          )}
-                          {post.evidence_url && <> · {t('research.forum.evidence')}</>}
-                        </span>
-                        <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
-                          {post.body}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
+                  {discoverRecent.map(postCard)}
                 </ul>
               </>
             )}
@@ -521,42 +593,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
             </div>
           ) : (
             <ul className="mt-3 flex flex-col gap-3">
-              {followedRecent.map((post) => (
-                <li key={post.id}>
-                  <Link
-                    className="block rounded-xl border border-gray-800 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
-                    href={`/research/${encodeURIComponent(post.ticker)}/foro?comentario=${post.id}`}
-                    prefetch={false}
-                  >
-                    <span className="text-sm text-gray-400 [overflow-wrap:anywhere]">
-                      <span className="font-semibold text-gray-100">{post.ticker}</span>
-                      {' · '}
-                      <span className="font-medium text-teal-300">@{post.author}</span>
-                      {' · '}
-                      <time dateTime={post.created_at}>
-                        {fmt.formatUserDateTime(post.created_at)}
-                      </time>
-                      {post.is_reply && <> · {t('research.forum.hubIsReply')}</>}
-                      {post.author_points > 0 && (
-                        <> · {t('research.community.myPoints', {
-                          points: fmt.formatNumber(post.author_points),
-                          level: t(levelKey(post.author_level)),
-                        })}</>
-                      )}
-                      {post.helpful > 0 && (
-                        <> · <ThumbsUp aria-hidden className="inline size-4" /> {fmt.formatNumber(post.helpful)}</>
-                      )}
-                      {post.thesis_version != null && (
-                        <> · {t('research.forum.linkedThesis', { version: post.thesis_version })}</>
-                      )}
-                      {post.evidence_url && <> · {t('research.forum.evidence')}</>}
-                    </span>
-                    <span className="mt-1 line-clamp-3 block text-base leading-6 text-gray-100 [overflow-wrap:anywhere]">
-                      {post.body}
-                    </span>
-                  </Link>
-                </li>
-              ))}
+              {followedRecent.map(postCard)}
             </ul>
           )}
         </section>
@@ -606,6 +643,10 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           </Link>
         </section>
       )}
+
+      {/* Listas compartidas antes de lo plegado (reputacion y normas):
+          lo accionable no va detras de dos <details> al final. */}
+      <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 
       <details className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <summary className="flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100" id="community-reputation-title">
@@ -672,67 +713,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         )}
       </details>
 
-      {/* Segunda lista de tesis (Biblioteca) tras la de arriba: sin
-          tesis era otra tarjeta grande vacia con el mismo titulo. Vacia
-          se colapsa a una fila; con tesis se muestra entera. */}
-      {/* Segunda lista de tesis: vacia no se pinta (el alta ya va en
-          Tesis de la comunidad, arriba); con error o con tesis, entera. */}
-      {communityTheses?.length === 0 ? null : (
-      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'}>
-        <h2 className="text-base font-semibold text-gray-100" id="library-community-theses-title">{t('knowledge.communityTheses')}</h2>
-        {communityTheses?.length ? (
-        <p className="mt-1 text-sm text-gray-400">{t('knowledge.communityThesesHint')}</p>
-        ) : null}
-        {communityTheses?.length ? (
-          <ul className="mt-3 grid gap-2">
-            {communityTheses.map((thesis) => (
-              <li className="flex flex-wrap items-center gap-2 rounded-lg border border-gray-700/60 bg-surface-2/40 p-3" key={thesis.id}>
-                <div className="min-w-0 flex-1">
-                  <Link className="inline-flex min-h-11 min-w-0 items-center font-medium text-gray-100 hover:text-teal-200 [overflow-wrap:anywhere]" href={`/knowledge?document=${thesis.id}`}>{thesis.title}</Link>
-                  <div className="text-sm text-gray-400 [overflow-wrap:anywhere]">{thesis.author ?? ''}{thesis.ticker ? ` · ${thesis.ticker}` : ''}{thesis.version ? ` · ${t('knowledge.versionBadge', { version: thesis.version })}` : ''}{thesis.monetization?.price_cents ? ` · ${t('knowledge.paidPrepared', { price: fmt.formatNumber(thesis.monetization.price_cents / 100, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) })}` : ''}</div>
-                </div>
-                {!thesis.mine && !thesis.monetization?.price_cents ? (<>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.adopted')}>
-                  <button className="inline-flex min-h-11 items-center rounded-md border border-teal-700 px-3 text-sm font-medium text-teal-200 hover:border-teal-500" type="submit">{t('knowledge.adoptThesis')}</button>
-                </MutationForm>
-                <MutationForm action={adoptCommunityThesis.bind(null, thesis.id)} successMessage={t('research.communityTheses.forked')}>
-                  <input name="fork" type="hidden" value="1" />
-                  <button className="inline-flex min-h-11 items-center rounded-md border border-gray-700 px-3 text-sm text-gray-200 hover:border-gray-500" type="submit">{t('knowledge.forkThesis')}</button>
-                </MutationForm>
-                </>) : null}
-                {!thesis.monetization?.price_cents ? (
-                  <Link className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={`/knowledge?document=${thesis.id}#fragmentos`}>
-                    {t('research.fichaReadFullThesis')}
-                  </Link>
-                ) : null}
-                {thesis.monetization?.price_cents ? (
-                  <p className="basis-full text-sm text-gray-400">
-                    {t('research.communityTheses.paidPrepared')}
-                  </p>
-                ) : null}
-                {thesis.review?.findings?.length ? (
-                  <p className="basis-full text-sm text-gray-300">
-                    {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="min-w-0 basis-full text-sm text-gray-400 [overflow-wrap:anywhere] sm:flex-1" role="status">
-            {communityTheses === null ? t('ui.sectionError.generic') : t('knowledge.communityThesesEmpty')}
-          </p>
-        )}
-        {communityTheses === null ? (
-          <ResearchRetryButton className={`${ACTION_CHIP} shrink-0`} label={t('common.actions.retry')} />
-        ) : null}
-        <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
-      </section>
-      )}
 
-      <InvestorDiscoverPanel />
-
-      <SharedListsPanel canPublish={publicUsername !== null} hideUsernameHint />
 
       {/* Los objetivos financieros viven en Estrategia
           (/propicks/estrategias), no en Comunidad: son tu plan, no debate. */}
