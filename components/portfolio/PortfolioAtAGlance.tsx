@@ -4,7 +4,7 @@ import { Suspense, use, useMemo } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { portfolioGainDisplay } from '@/lib/portfolio-insight';
 import { isBlankPortfolio } from '@/lib/portfolio-blank';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
+import { buildAllocationSlices, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
 import { CASH_STALE_THRESHOLD_DAYS, cashFreshness } from './PortfolioDataNotice';
@@ -186,7 +186,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = 
     const f = useFormat();
     const nothingYet = isBlankPortfolio(summary);
     const largest = useMemo(() => {
-        const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
+        const known = valuedOpenHoldings(summary.holdings);
         return buildAllocationSlices(known)[0] ?? null;
     }, [summary.holdings]);
     // Concentración sobre DOS bases: % de posiciones (donut) y % del
