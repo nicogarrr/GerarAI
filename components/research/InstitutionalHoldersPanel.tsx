@@ -2,6 +2,7 @@ import { DEFAULT_LOCALE, intlLocale, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator } from '@/lib/i18n/translate';
 import { compactShares, pct, type InstitutionalHolder, type InstitutionalHolders, type InstitutionalStatus } from '@/lib/research/institutional-holders';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const STATUS_KEYS = {
   nuevo: 'research.institucionales.status.nuevo',
@@ -40,7 +41,7 @@ function Row({ holder, intl, t, mode }: { holder: InstitutionalHolder; intl: str
     <li className="flex flex-col gap-1 border-b border-gray-800/70 py-2 last:border-0">
       <div className="flex items-baseline justify-between gap-3">
         {holder.filing_url ?? holder.prev_filing_url ? (
-          <a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={(holder.filing_url ?? holder.prev_filing_url) as string} rel="noopener noreferrer" target="_blank">{/* break-words: truncate cortaba nombres de fondos (medido en prod a 375px, 3-dic-2026:
+          <a className="flex min-h-11 min-w-0 items-center text-sm font-medium text-teal-300 hover:text-teal-200" href={safeHttpUrl((holder.filing_url ?? holder.prev_filing_url) as string) ?? undefined} rel="noopener noreferrer" target="_blank">{/* break-words: truncate cortaba nombres de fondos (medido en prod a 375px, 3-dic-2026:
               «VANGUARD TOTAL STOCK MARKET INDEX FUND» perdía ~95px sin forma de leerlo entero en móvil). */}
           <span className="break-words">{holder.name}</span></a>
         ) : (
@@ -136,7 +137,7 @@ export function InstitutionalHoldersPanel({ data, locale = DEFAULT_LOCALE }: { d
       </div>
       <p className="text-xs text-gray-500">
         {t('research.institucionales.source', { period: fmtDate(data.period, intl), prior: fmtDate(data.prior_period, intl) })}{' '}
-        {data.source ? <a className="relative flex min-h-11 w-fit items-center text-teal-300 underline decoration-gray-700 underline-offset-4" href={data.source.dataset_url} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
+        {data.source ? <a className="relative flex min-h-11 w-fit items-center text-teal-300 underline decoration-gray-700 underline-offset-4" href={safeHttpUrl(data.source.dataset_url) ?? undefined} rel="noopener noreferrer" target="_blank">{t('research.institucionales.sourceLink')}</a> : null}
         {' · '}{t('research.institucionales.limits')}
       </p>
     </section>
