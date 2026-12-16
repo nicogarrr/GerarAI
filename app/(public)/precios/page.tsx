@@ -5,7 +5,7 @@ import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
 import { getLocale, getT } from '@/lib/i18n/server';
-import { publicPageMetadata } from '@/lib/public/public-pages';
+import { publicDemoPath, publicPageMetadata } from '@/lib/public/public-pages';
 import type { TranslationKey } from '@/lib/i18n/t';
 
 export const dynamic = 'force-dynamic';
@@ -59,7 +59,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * agent-tools/llms.txt (retest 2026-12-15).
  */
 async function BetaPricingPage() {
-    const t = await getT();
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
             {/* Sin pastilla «Beta gratuita»: repetía el H1 palabra por palabra. */}
@@ -92,7 +92,7 @@ async function BetaPricingPage() {
                         {t('landing.hero.ctaAccess')}
                     </Link>
                     <LocaleBoundaryLink
-                        href="/demo"
+                        href={publicDemoPath(locale)}
                         className="inline-flex min-h-12 items-center justify-center rounded-xl border border-gray-700 px-5 text-base font-semibold text-gray-100 hover:border-gray-500"
                     >
                         {t('landing.hero.ctaDemo')}
