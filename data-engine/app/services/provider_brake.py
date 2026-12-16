@@ -45,7 +45,10 @@ class BrakeConfig:
 PROVIDER_BRAKES: dict[str, BrakeConfig] = {
     # Carril ticker-news (cola default): ~1 req/1,5 s por IP contra Yahoo
     # Finance RSS y Google News RSS. Sin freno, una racha de 429 repite el
-    # patron medido en GDELT sobre el worker de default (1 hilo).
+    # patron medido en GDELT sobre el worker de default (1 hilo). Ojo:
+    # ``yahoo`` aqui es el RSS de noticias, NO la chart API de precios
+    # (esa registra ``yahoo_finance`` en data_source_health); por eso su
+    # freno no degrada el agregado ``providers`` de /estado.
     "yahoo": BrakeConfig(streak_limit=3, window_s=600, cooldown_s=1800),
     "google-news": BrakeConfig(streak_limit=3, window_s=600, cooldown_s=1800),
 }

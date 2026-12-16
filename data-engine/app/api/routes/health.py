@@ -140,20 +140,26 @@ def _freshness_status(*, now: datetime | None = None) -> dict:
 
 
 # El agregado ``providers`` promete precios y fundamentales (ver
-# AGGREGATE_SOURCES en data_source_health), asi que solo degradan los
-# frenos 429 de esos carriles: yahoo (-> yahoo_finance) y sec
-# (-> sec_edgar). Los frenos de carriles de noticias (gdelt y
-# google-news, ambos con fallback RSS entre si) no lo tumban: el
-# componente ``news`` ya degrada si la ingesta real se queda stale y el
-# freno sigue visible en el detalle autenticado. Medido en prod:
-# 15-dic-2026 GDELT (429 en casi toda consulta pese al pacing de 5 s) y
-# 16-dic-2026 google-news (freno abierto desde las 06:01 CET con el
-# registro agregado healthy y noticias frescas) marcaban TODO
-# ``providers`` degradado sin que precios ni fundamentales fallaran.
-# Lista blanca, como AGGREGATE_SOURCES: un freno futuro de un carril
-# suplementario no reintroduce el falso degradado; uno primario nuevo
-# se anade aqui junto a su fuente en AGGREGATE_SOURCES.
-_DEGRADING_BRAKE_PROVIDERS = frozenset({"yahoo", "sec"})
+# AGGREGATE_SOURCES en data_source_health), asi que solo degrada el
+# freno 429 de un carril de fundamentales: sec (-> sec_edgar). Los
+# frenos de carriles de noticias no lo tumban: gdelt, google-news y
+# yahoo. Ojo con yahoo: ese freno NO es el carril de precios (chart
+# API); solo lo alimentan los actores de noticias por ticker contra
+# Yahoo Finance RSS (refresh_ticker_news y su universo/persistencia),
+# igual que google-news. Una racha 429 del RSS pausaba noticias 30 min
+# y marcaba TODO ``providers`` degradado con los precios sanos: el
+# mismo falso degradado de gdelt (15-dic-2026) y google-news
+# (16-dic-2026, freno abierto desde las 06:01 CET con el registro
+# agregado healthy y noticias frescas). La caida real de precios de
+# Yahoo no queda enmascarada: el conector chart registra
+# ``yahoo_finance`` en el registro (AGGREGATE_SOURCES, compartido por
+# Redis entre procesos) y su circuito abierto degrada el agregado por
+# ``overall_status``. El componente ``news`` ya degrada si la ingesta
+# real se queda stale y cada freno sigue visible en el detalle
+# autenticado. Lista blanca, como AGGREGATE_SOURCES: un freno futuro
+# de un carril suplementario no reintroduce el falso degradado; uno
+# primario nuevo se anade aqui junto a su fuente en AGGREGATE_SOURCES.
+_DEGRADING_BRAKE_PROVIDERS = frozenset({"sec"})
 
 
 def _degrading_brakes() -> list:
