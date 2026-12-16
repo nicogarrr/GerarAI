@@ -96,3 +96,20 @@ describe('fetchDatedChanges', () => {
         expect(out.SPLIT?.date).toBe('2026-12-11');
     });
 });
+
+describe('fetchDatedChanges previousDate', () => {
+    it('declara la sesión del cierre anterior solo si la variación se publica', async () => {
+        researchRequest.mockResolvedValue({
+            items: {
+                OK: { price: 110, currency: 'USD', change: 10, change_pct: 10, previous_close: 100, date: '2026-12-16', previous_date: '2026-12-15', source: 'yfinance', registered_at: null },
+                STALE: { price: 110, currency: 'USD', change: null, change_pct: null, previous_close: null, date: '2026-12-14', previous_date: null, source: 'yfinance', registered_at: null },
+                BADPREV: { price: 110, currency: 'USD', change: 10, change_pct: 10, previous_close: 100, date: '2026-12-16', previous_date: '2026-12-16', source: 'yfinance', registered_at: null },
+            },
+        });
+        const out = await fetchDatedChanges(['OK', 'STALE', 'BADPREV']);
+        expect(out.OK?.previousDate).toBe('2026-12-15');
+        expect(out.STALE?.previousDate).toBeNull();
+        // Una sesión previa que no es anterior no se declara.
+        expect(out.BADPREV?.previousDate).toBeNull();
+    });
+});
