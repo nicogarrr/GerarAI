@@ -1,10 +1,8 @@
 import { Metadata } from 'next';
 import Link from 'next/link';
 import {
-  BookOpen,
   Calculator,
   Database,
-  FlaskConical,
   LineChart,
   Scale,
   Search,
@@ -14,7 +12,6 @@ import {
   Target,
   TriangleAlert,
   Users,
-  Wallet,
 } from 'lucide-react';
 
 import MetodologiaToc from '@/components/landing/MetodologiaToc';
@@ -47,29 +44,21 @@ export default async function MetodologiaPage() {
       icon: Database,
       title: t('landing.metodologia.sources.finnhub.title'),
       text: t('landing.metodologia.sources.finnhub.text'),
-      href: '/research',
-      cta: t('landing.metodologia.sources.finnhub.cta'),
     },
     {
       icon: LineChart,
       title: t('landing.metodologia.sources.yahoo.title'),
       text: t('landing.metodologia.sources.yahoo.text'),
-      href: '/mercados',
-      cta: t('landing.metodologia.sources.yahoo.cta'),
     },
     {
       icon: Users,
       title: t('landing.metodologia.sources.sec.title'),
       text: t('landing.metodologia.sources.sec.text'),
-      href: '/insider',
-      cta: t('landing.metodologia.sources.sec.cta'),
     },
     {
       icon: Database,
       title: t('landing.metodologia.sources.others.title'),
       text: t('landing.metodologia.sources.others.text'),
-      href: '/research',
-      cta: t('landing.metodologia.sources.others.cta'),
     },
   ];
 
@@ -158,24 +147,6 @@ export default async function MetodologiaPage() {
     },
   ];
 
-  const costs = [
-    {
-      icon: Wallet,
-      title: t('landing.metodologia.costs.data.title'),
-      text: t('landing.metodologia.costs.data.text'),
-    },
-    {
-      icon: FlaskConical,
-      title: t('landing.metodologia.costs.llm.title'),
-      text: t('landing.metodologia.costs.llm.text'),
-    },
-    {
-      icon: BookOpen,
-      title: t('landing.metodologia.costs.infra.title'),
-      text: t('landing.metodologia.costs.infra.text'),
-    },
-  ];
-
   // Claves literales: el guard i18n solo ve usos estáticos de t().
   const moatChecks = [
     [t('landing.metodologia.moat.check1'), t('landing.metodologia.moat.check1Threshold')],
@@ -190,7 +161,7 @@ export default async function MetodologiaPage() {
 
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-7xl flex-col gap-6 overflow-x-clip px-4 py-10 md:px-6 lg:px-8">
-      <header className="flex flex-col gap-4 border-b border-gray-800 pb-5 lg:flex-row lg:items-end lg:justify-between">
+      <header className="flex flex-col gap-4 border-b border-gray-800 pb-5 ">
         <div className="min-w-0">
           <p className="text-sm font-semibold uppercase text-teal-300">{t('landing.metodologia.kicker')}</p>
           <h1 className="mt-1 break-words text-2xl font-bold text-gray-100 sm:text-3xl">{t('landing.metodologia.h1')}</h1>
@@ -198,31 +169,11 @@ export default async function MetodologiaPage() {
             {t('landing.metodologia.intro')}
           </p>
         </div>
-        <div className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap">
-          <Button asChild className="h-11 w-full sm:w-auto" variant="outline">
-            <Link href="/knowledge">
-              <BookOpen className="h-4 w-4" />
-              {t('landing.metodologia.actions.library')}
-            </Link>
-          </Button>
-          <Button asChild className="h-11 w-full sm:w-auto" variant="outline">
-            <Link href="/search">
-              <Search className="h-4 w-4" />
-              {t('landing.metodologia.actions.search')}
-            </Link>
-          </Button>
-          <Button asChild className="h-11 w-full sm:w-auto">
-            <Link href="/propicks">
-              <Sparkles className="h-4 w-4" />
-              {t('landing.metodologia.actions.propicks')}
-            </Link>
-          </Button>
-        </div>
       </header>
 
       {/* Índice fijo: acompaña la lectura sin tapar el contenido. En móvil
           es un selector plegable «Ir a una sección» (la fila desplazable solo
-          mostraba 1 de 10 secciones a 320px sin señal de scroll); en sm+ se
+          mostraba 1 de 9 secciones a 320px sin señal de scroll); en sm+ se
           conserva la fila de pastillas. Las anclas no cambian. */}
       <MetodologiaToc
         ariaLabel={t('landing.metodologia.tocAria')}
@@ -235,28 +186,10 @@ export default async function MetodologiaPage() {
           { href: '#valoracion', label: t('landing.metodologia.funnel.title') },
           { href: '#foso', label: t('landing.metodologia.moat.title') },
           { href: '#limites', label: t('landing.metodologia.limits.title') },
-          { href: '#costes', label: t('landing.metodologia.costs.title') },
           { href: '#ejemplo', label: t('landing.metodologia.example.title') },
           { href: '#anexo', label: t('landing.metodologia.annex.title') },
         ]}
       />
-
-      {/* La página es pública, pero los módulos que enlaza viven dentro de la
-          app: se dice aquí, en vez de dejar que un visitante sin cuenta
-          descubra el muro de sesión al pulsarlos. */}
-      {!signedIn ? (
-      <p className="rounded-xl border border-gray-700/50 bg-surface-overlay p-4 text-sm leading-6 text-gray-300">
-        {t('landing.metodologia.publicNotice.body')}{' '}
-        <Link href="/sign-up" className="public-footer-link inline-flex min-h-11 items-center">
-          {t('landing.metodologia.publicNotice.createAccount')}
-        </Link>{' '}
-        {t('landing.metodologia.publicNotice.or')}{' '}
-        <Link href="/sign-in" className="public-footer-link inline-flex min-h-11 items-center">
-          {t('landing.metodologia.publicNotice.signIn')}
-        </Link>
-        .
-      </p>
-      ) : null}
 
       <section id="capas" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.layers.title')}</h2>
@@ -283,17 +216,14 @@ export default async function MetodologiaPage() {
         <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
           {sources.map((source) => (
             <article
-              className="flex min-w-0 flex-col rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
+              className="min-w-0 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
               key={source.title}
             >
               <div className="flex items-center gap-2">
                 <source.icon className="h-5 w-5 shrink-0 text-teal-300" />
                 <h3 className="font-semibold text-gray-100">{source.title}</h3>
               </div>
-              <p className="mt-2 flex-1 text-sm leading-6 text-gray-400">{source.text}</p>
-              <Button asChild className="mt-4 h-11 w-full sm:w-fit" size="sm" variant="outline">
-                <Link href={source.href}>{source.cta}</Link>
-              </Button>
+              <p className="mt-2 text-sm leading-6 text-gray-400">{source.text}</p>
             </article>
           ))}
         </div>
@@ -463,27 +393,6 @@ export default async function MetodologiaPage() {
         </div>
       </section>
 
-      <section id="costes" className="min-w-0 scroll-mt-24">
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <Wallet className="h-5 w-5 text-teal-300" />
-          <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.costs.title')}</h2>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
-          {costs.map((cost) => (
-            <article
-              className="min-w-0 scroll-mt-24 rounded-xl border border-gray-800 bg-surface-1 p-4 break-words sm:p-5"
-              key={cost.title}
-            >
-              <div className="flex items-center gap-2">
-                <cost.icon className="h-5 w-5 shrink-0 text-teal-300" />
-                <h3 className="font-semibold text-gray-100">{cost.title}</h3>
-              </div>
-              <p className="mt-2 text-sm leading-6 text-gray-400">{cost.text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-
       <section id="ejemplo" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.example.title')}</h2>
         <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.example.intro')}</p>
@@ -503,8 +412,6 @@ export default async function MetodologiaPage() {
         <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-gray-400">
           <li>{t('landing.metodologia.annex.dcf')}</li>
           <li>{t('landing.metodologia.annex.reverse')}</li>
-          <li>{t('landing.metodologia.annex.provenance')}</li>
-          <li>{t('landing.metodologia.annex.pit')}</li>
         </ul>
       </details>
 
