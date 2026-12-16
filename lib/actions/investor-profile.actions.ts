@@ -51,8 +51,11 @@ const investorProfile = z.object({
     weights_unavailable_reason: z.literal('mixed_valuation_bases').nullish(),
   }).nullable(),
   theses: z.array(z.object({
-    ticker: z.string().trim().min(1), company: z.string().nullish(),
+    ticker: z.string().trim().min(1).nullish(), company: z.string().nullish(),
     version: z.number().int(), updated_at: z.string().min(1),
+    title: z.string().nullish(),
+    publication_id: z.number().int().positive().nullish(),
+    visibility: z.enum(['public', 'paid']).nullish(),
   })),
   lists: z.array(z.object({
     id: z.number().int(), title: z.string(), description: z.string(), items: z.array(weight),
