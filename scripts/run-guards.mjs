@@ -20,12 +20,19 @@
  *    esas herramientas, decenas de guards mueren al cargar con
  *    ERR_MODULE_NOT_FOUND / ENOENT y el parte parece «51 fallos de
  *    producto» cuando es un solo problema de entorno. El preflight lo
- *    dice una vez, con el arreglo, y no ejecuta nada a medias.
+ *    dice una vez, con el arreglo, y no ejecuta nada a medias. Lo mismo
+ *    con el compacto inglés desactualizado: si un cambio de claves es/en
+ *    no regenera en.compact.json, cada guard que importa
+ *    lib/i18n/messages muere al cargar («Invalid compact English
+ *    dictionary», 80 ficheros el 2026-12-16 tras #9978) y el parte
+ *    parece un derrumbe del producto cuando es un solo generado viejo.
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { compactEnglishError } from './i18n-compact-en.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPTS_DIR = path.join(REPO_ROOT, 'scripts');
@@ -40,10 +47,11 @@ export const GUARD_TOOLS = ['git', 'python3', 'bash'];
  *
  * @param {{nodeVersion: string, declaredDeps: string[],
  *          depInstalled: (name: string) => boolean,
- *          toolAvailable: (name: string) => boolean}} probes
+ *          toolAvailable: (name: string) => boolean,
+ *          compactError?: string | null}} probes
  * @returns {string[]} mensajes accionables; vacio = entorno listo.
  */
-export function preflightProblems({ nodeVersion, declaredDeps, depInstalled, toolAvailable }) {
+export function preflightProblems({ nodeVersion, declaredDeps, depInstalled, toolAvailable, compactError }) {
   const problems = [];
   const major = Number.parseInt(String(nodeVersion).replace(/^v/, ''), 10);
   if (!Number.isFinite(major) || major < 22) {
@@ -64,6 +72,11 @@ export function preflightProblems({ nodeVersion, declaredDeps, depInstalled, too
       );
     }
   }
+  if (compactError) {
+    problems.push(
+      `${compactError} Sin regenerar, cada guard dinámico que importa lib/i18n/messages muere al cargar con «Invalid compact English dictionary» y el parte parece decenas de fallos de producto.`,
+    );
+  }
   return problems;
 }
 
@@ -76,11 +89,22 @@ function runPreflight() {
     console.error(`run-guards: no se pudo leer package.json: ${error.message}`);
     process.exit(1);
   }
+  // El compacto se comprueba con la misma función que check:i18n (bytes
+  // exactos contra es/en de hoy); si ni siquiera se puede generar (clave
+  // en desconocida, hoja inválida), eso también es un solo problema
+  // accionable, no 80 crashes de importación.
+  let compactError = null;
+  try {
+    compactError = compactEnglishError(path.join(REPO_ROOT, 'lib', 'i18n', 'messages'));
+  } catch (error) {
+    compactError = `i18n: no se pudo generar el compacto inglés (${error.message}); corrige lib/i18n/messages/{es,en} y regenera con \`node scripts/i18n-compact-en.mjs\` (nunca a mano).`;
+  }
   const problems = preflightProblems({
     nodeVersion: process.version,
     declaredDeps,
     depInstalled: (name) => existsSync(path.join(REPO_ROOT, 'node_modules', name, 'package.json')),
     toolAvailable: (tool) => spawnSync(tool, ['--version'], { stdio: 'ignore' }).status === 0,
+    compactError,
   });
   if (problems.length > 0) {
     console.error('run-guards: entorno incompleto, no se ejecuta el bundle a medias:');
