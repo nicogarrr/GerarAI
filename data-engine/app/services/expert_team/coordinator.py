@@ -15,10 +15,12 @@ from app.services.expert_team.citations import citation_validator, figures_suppo
 from app.services.expert_team.experts import ExpertSpec, Reasoner, Validator, gather_evidence, run_expert
 from app.services.expert_team.ledger import EvidenceLedger
 from app.services.expert_team.models import ExpertReport, RunContext, TeamResult, ToolSpec
+from app.services.knowledge_number_evidence import quoted_figures_supported
 
 #: Diferencia relativa a partir de la cual dos valores de la misma métrica chocan.
 METRIC_CONFLICT_TOLERANCE = 0.02
 _JUDGE_LABELS = {"bullish": "positive", "bearish": "negative", "neutral": "neutral"}
+_CLAIM_REF = re.compile(r"\[(?:ev-)?\d+\]|\bev-\d+\b")
 
 Judge = Callable[[RunContext, str, str], Awaitable[str]]
 
@@ -301,14 +303,16 @@ class ExpertTeam:
         """Reutiliza el prompt del juez del debate con SOLO afirmaciones validadas."""
         from app.services.prompt_registry import get_prompt
 
-        def case(names: list[str]) -> str:
-            return "\n".join(
-                f"- [{r.expert}] {c.text}" for r in reports if r.expert in names for c in r.claims if not c.reason
-            )
+        def case(names: list[str]) -> list[tuple[str, str]]:
+            return [(r.expert, c.text) for r in reports if r.expert in names for c in r.claims if not c.reason]
 
+        def format_case(claims: list[tuple[str, str]]) -> str:
+            return "\n".join(f"- [{expert}] {claim}" for expert, claim in claims)
+
+        positive, negative = case(conflict["positive"]), case(conflict["negative"])
         user = (
-            f"Ticker: {ctx.ticker or '-'}\nCASO A FAVOR:\n{case(conflict['positive'])}\n"
-            f"CASO EN CONTRA:\n{case(conflict['negative'])}"
+            f"Ticker: {ctx.ticker or '-'}\nCASO A FAVOR:\n{format_case(positive)}\n"
+            f"CASO EN CONTRA:\n{format_case(negative)}"
         )
         try:
             prompt = get_prompt(self.judge_prompt, lang=ctx.lang)
@@ -323,8 +327,13 @@ class ExpertTeam:
         if not match:
             return {"label": "neutral", "rationale": "", "source": "unresolved"}
         rationale = match.group(2).strip()[:600]
-        # El juez solo vio afirmaciones validadas: una cifra que no está en ellas
-        # sería inventada, así que su frase no se enseña (el veredicto sí).
-        if not figures_supported(rationale, user):
+        # La justificación solo se coteja con las afirmaciones validadas que
+        # vio el juez: ni el ticker, ni un id ni otro experto acreditan una cifra.
+        # Mantener separadas las afirmaciones evita intercambiar periodos,
+        # métricas, signos o unidades al parafrasearlas.
+        evidence = "; ".join(_CLAIM_REF.sub(" ", claim) for _, claim in positive + negative)
+        if rationale and (
+            not figures_supported(rationale, evidence) or not quoted_figures_supported(rationale, evidence)
+        ):
             rationale = ""
         return {"label": _JUDGE_LABELS[match.group(1).lower()], "rationale": rationale, "source": "judge"}

@@ -38,6 +38,7 @@ _LABELS = {
         "no_data": "sin datos suficientes", "timeout": "no respondió a tiempo", "error": "no disponible",
         "conflicts": "Choques entre expertos", "verdict": "Veredicto del juez",
         "judge_timeout": "El juez no llegó a tiempo: sin veredicto, quedan las posturas de cada experto",
+        "judge_no_rationale": "No se pudo contrastar la justificación con las afirmaciones citadas.",
         "stance": "{pos} lo ven a favor y {neg} en contra",
         "metric": "{metric}: cifras distintas según el experto",
         # El juez guarda «positive»/«negative» (como la postura de los expertos);
@@ -51,6 +52,7 @@ _LABELS = {
         "no_data": "not enough data", "timeout": "did not answer in time", "error": "unavailable",
         "conflicts": "Disagreements between experts", "verdict": "Judge's verdict",
         "judge_timeout": "The judge did not answer in time: no verdict, each expert's view stands above",
+        "judge_no_rationale": "The rationale could not be verified against the cited claims.",
         "stance": "{pos} lean positive and {neg} negative",
         "metric": "{metric}: different figures depending on the expert",
         "labels": {"positive": "positive", "negative": "negative", "bullish": "positive", "bearish": "negative",
@@ -180,7 +182,8 @@ def render(result: TeamResult, lang: str) -> ChatResponse | None:
         lines.append(body)
     if result.verdict and result.verdict.get("source") == "judge":
         label = t["labels"].get(result.verdict.get("label", ""), result.verdict.get("label", ""))
-        body = f"{t['verdict']}: {label}. {result.verdict.get('rationale', '')}".strip()
+        rationale = (result.verdict.get("rationale") or "").strip() or t["judge_no_rationale"]
+        body = f"{t['verdict']}: {label}. {rationale}"
         sections.append(SynthesisSection(key="conclusion", body=body))
         lines.append(body)
     elif result.verdict and result.verdict.get("source") == "timeout":
