@@ -21,6 +21,11 @@ from app.services import community_thesis_service as service
 from app.services.document_ingestion_service import MAX_DOCUMENT_BYTES
 
 router = APIRouter()
+# Solo conteos agregados para la página pública /comunidad-de-tesis: se
+# monta en main.py fuera de private_dependencies, con límite por IP y
+# ANTES del router privado, para que /public-summary no caiga en
+# /{publication_id}. Sin identidad ni contenido (ver public_summary).
+public_router = APIRouter()
 
 
 # --- Contrato de respuesta (OpenAPI -> tipos TS del frontend) -------------
@@ -142,6 +147,13 @@ class CommunityNotificationsOut(BaseModel):
     channels: CommunityNotificationChannelsOut
 
 
+class CommunityPublicSummaryOut(BaseModel):
+    public_theses: int
+    authors: int
+    comments: int
+    public_profiles: int
+
+
 def _call(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
@@ -158,6 +170,23 @@ async def _read_limited(file: UploadFile) -> bytes:
         if len(content) > MAX_DOCUMENT_BYTES:
             raise HTTPException(status_code=413, detail="El documento supera el límite de 15 MB.")
     return bytes(content)
+
+
+@public_router.get("/public-summary", response_model=CommunityPublicSummaryOut)
+def public_summary() -> dict:
+    """Conteos de la comunidad para quien aún no tiene cuenta.
+
+    Sin identidad firmada y con límite por IP (main.py). Abre su propia
+    sesión porque no hay tenant que firmar; el servicio solo devuelve
+    cifras agregadas, nunca títulos, autores ni texto.
+    """
+    from app.core.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        return service.public_summary(db)
+    finally:
+        db.close()
 
 
 @router.get("", response_model=CommunityThesisFeedOut)
