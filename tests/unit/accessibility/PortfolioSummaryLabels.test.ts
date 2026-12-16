@@ -22,7 +22,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 const CORE_TOKENS = ['text-sm', 'font-medium', 'text-gray-400', 'mb-1'];
 
 function labelClasses(source: string): string[] {
-    return [...source.matchAll(/<p className="([^"]+)">\{ti\('portfolio\.summary\.(?:totalValue|costTitle|gainTitle|returnTitle)'\)\}/g)]
+    return [...source.matchAll(/<p className="([^"]+)">\{ti\('portfolio\.summary\.(?:totalValue|costTitle|gainTitle|gainOnCostTitle)'\)\}/g)]
         .map(match => match[1]);
 }
 
@@ -31,7 +31,7 @@ describe('PortfolioSummary: las cuatro etiquetas resumen comparten tipografía l
 
     it('las cuatro etiquetas existen y son idénticas', () => {
         const labels = labelClasses(source);
-        expect(labels.length, 'totalValue, costTitle, gainTitle y returnTitle').toBe(4);
+        expect(labels.length, 'totalValue, costTitle, gainTitle y gainOnCostTitle').toBe(4);
         for (const classes of labels) {
             for (const token of CORE_TOKENS) {
                 expect(classes.split(/\s+/), classes).toContain(token);
