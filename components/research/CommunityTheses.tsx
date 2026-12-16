@@ -13,7 +13,6 @@ import {
   getCommunityNotifications,
   getCommunityThesisComments,
   toggleCommunityThesisLike,
-  checkoutCommunityThesis,
   getCommunityTheses,
   getCommunityThesisDetail,
   syncCommunityThesis,
@@ -332,9 +331,6 @@ export async function CommunityTheses(
                   ].filter(Boolean).join(' · ')}
                 </p>
               ) : null}
-              {thesis.visibility === 'paid' && !thesis.mine ? (
-                <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.paidPrepared')}</p>
-              ) : null}
               {thesis.corrections_count > 0 ? (
                 <p className="mt-1 text-sm text-gray-300">
                   {t('research.communityTheses.corrections', { count: thesis.corrections_count })}
@@ -372,10 +368,14 @@ export async function CommunityTheses(
                     </MutationForm>
                   </>
                 ) : null}
+                {/* De pago sin lectura: sin botón de compra que no compra
+                    («Comprar (preparado)» solo devolvía «aún no se cobra»)
+                    ni párrafo de aviso en cada tarjeta. El precio va en la
+                    meta y el porqué, en la (i). */}
                 {!thesis.mine && thesis.visibility === 'paid' && !thesis.can_read_full ? (
-                  <MutationForm action={checkoutCommunityThesis.bind(null, thesis.id)}>
-                    <button className={BUTTON} type="submit">{t('research.communityTheses.checkout')}</button>
-                  </MutationForm>
+                  <InfoTip label={t('research.communityTheses.paid')}>
+                    <p>{t('research.communityTheses.paidPrepared')}</p>
+                  </InfoTip>
                 ) : null}
                 {thesis.can_read_full ? (
                   <CommunityThesisCorrectionsForm id={thesis.id} buttonClassName={QUIET} />
