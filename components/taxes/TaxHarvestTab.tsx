@@ -10,7 +10,7 @@ import { useT } from '@/lib/i18n/client';
 
 type HarvestState =
     | { status: 'loading' }
-    | { status: 'error' }
+    | { status: 'error'; force: boolean }
     | { status: 'ready'; harvest: TaxRecord | null; force: boolean };
 
 /**
@@ -28,7 +28,7 @@ export default function TaxHarvestTab({ year }: { year: number }) {
         try {
             setState({ status: 'ready', harvest: await getTaxHarvest(year, force), force });
         } catch {
-            setState({ status: 'error' });
+            setState({ status: 'error', force });
         }
     }, [year]);
 
@@ -40,7 +40,7 @@ export default function TaxHarvestTab({ year }: { year: number }) {
                 if (!cancelled) setState({ status: 'ready', harvest, force: false });
             },
             () => {
-                if (!cancelled) setState({ status: 'error' });
+                if (!cancelled) setState({ status: 'error', force: false });
             },
         );
         return () => {
@@ -62,7 +62,7 @@ export default function TaxHarvestTab({ year }: { year: number }) {
             <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-gray-700/60 bg-gray-800/20 p-4 text-sm text-gray-300">
                 <AlertTriangle className="h-5 w-5 shrink-0" aria-hidden="true" />
                 <span className="min-w-0 flex-1">{t('taxes.harvest.loadError')}</span>
-                <Button size="sm" variant="outline" onClick={() => void load(false)}>
+                <Button size="sm" variant="outline" onClick={() => void load(state.force)}>
                     {t('common.actions.retry')}
                 </Button>
             </div>

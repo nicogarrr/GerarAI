@@ -713,7 +713,11 @@ def test_legacy_persisted_oversell_summary_totals_are_nd_on_read_and_export(db, 
     assert read["summary"]["net_taxable_base"] is None
     assert read["summary"]["over_sell"] == ["OVS"]
     assert read["summary"]["total_dividends_base"] == 0.0
-    # La capa IRPF (compensación de pérdidas) recibe el total ya anulado.
+    # BCF-10: el GET de un informe antiguo no recalcula los ejercicios.
+    assert seen == {}
+    assert read["filing"]["needs_regeneration"] is True
+    # La vista previa explícita sí calcula los arrastres con el total anulado.
+    TaxReportService().get_report(db, 2026, tme=Decimal("0.20"))
     assert seen["summary"]["total_realized_gain_base"] is None
     assert read["realized"][0]["cost_native"] is None
     assert read["realized"][0]["proceeds_native"] == 600.0

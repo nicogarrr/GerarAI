@@ -40,6 +40,7 @@ describe('TaxHarvestTab (lote 49)', () => {
         expect(screen.getByText(/No se pudo cargar la cosecha fiscal/)).toBeTruthy();
         fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
         await waitFor(() => expect(m.getTaxHarvest).toHaveBeenCalledTimes(2));
+        expect(m.getTaxHarvest).toHaveBeenLastCalledWith(2026, false);
         expect(await screen.findByText('Fuera de temporada')).toBeTruthy();
         expect(screen.queryByRole('alert')).toBeNull();
     });
@@ -51,12 +52,18 @@ describe('TaxHarvestTab (lote 49)', () => {
         expect(m.getTaxHarvest).toHaveBeenCalledTimes(2);
     });
 
-    it('un fallo al forzar lleva al aviso de error (catch del load)', async () => {
+    it('Reintentar conserva el escaneo bajo demanda cuando falla fuera de temporada', async () => {
         m.getTaxHarvest.mockResolvedValueOnce(HARVEST).mockRejectedValueOnce(new Error('backend caido'));
         render(<TaxHarvestTab year={2026} />);
         fireEvent.click(await screen.findByRole('button', { name: 'Calcular bajo demanda' }));
         expect(await screen.findByRole('alert')).toBeTruthy();
         expect(screen.getByText(/No se pudo cargar la cosecha fiscal/)).toBeTruthy();
+        m.getTaxHarvest.mockResolvedValueOnce({ available: true, as_of: '2026-03-20' });
+        fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+        await waitFor(() => expect(m.getTaxHarvest).toHaveBeenCalledTimes(3));
+        expect(m.getTaxHarvest).toHaveBeenLastCalledWith(2026, true);
+        expect(await screen.findByText(/Calculado bajo demanda/)).toBeTruthy();
+        expect(screen.queryByRole('alert')).toBeNull();
     });
 
     it('sin año no pide nada y queda en carga', () => {
