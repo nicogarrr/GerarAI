@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 // Rendimiento de «Resumen»: cambiar el periodo del gráfico (1S/1M/3M/…) solo
@@ -19,7 +19,10 @@ vi.mock('next/dynamic', () => ({
         return function LazyStub() { return null; };
     },
 }));
-vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: () => { h.notice(); return null; } }));
+vi.mock('@/components/portfolio/PortfolioDataNotice', async (importOriginal) => ({
+    ...await importOriginal<typeof import('@/components/portfolio/PortfolioDataNotice')>(),
+    default: () => { h.notice(); return null; },
+}));
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => { h.summary(); return <div>summary</div>; } }));
 vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => { h.allocation(); return null; } }));
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => { h.tearsheet(); return null; } }));
@@ -45,6 +48,23 @@ const stream = <T,>(value: T, error: string | null = null) => Promise.resolve({ 
 const base = { transactions: stream({ items: [], total: 0, offset: 0 }), scores: stream(scores), tearsheet: stream(null), forecast: stream(null), dividends: stream(null), moves: stream(null), wealth: stream(null), xray: stream(null) };
 
 describe('Resumen: cambiar el periodo del gráfico', () => {
+    beforeEach(() => vi.clearAllMocks());
+    it('muestra un único patrimonio fechado antes de la navegación y recoge herramientas en Más', async () => {
+        await act(async () => { render(<PortfolioTabs summary={{
+            ...summary, equityValue: 9800, cash: 200, cashAsOf: '2026-09-25', positionsAsOf: '2026-12-15',
+        }} {...base} userId="u" hubIndex={<nav aria-label="Herramientas"><a href="/portfolio/riesgo">Riesgo</a></nav>} />); });
+        const net = screen.getByRole('heading', { name: 'Patrimonio neto de fechas distintas' });
+        expect(screen.getAllByTestId('portfolio-cash-positions-as-of')).toHaveLength(1);
+        expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent(/25 sept?\.? 2026.*15 dic 2026/);
+        expect(screen.getByTestId('portfolio-net-worth-lag')).toHaveTextContent(/81 días/);
+        expect(net.compareDocumentPosition(screen.getByRole('tablist')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const more = screen.getByText('Más herramientas').closest('details');
+        expect(more).not.toHaveAttribute('open');
+        expect(within(more!).getByText('Riesgo')).toHaveAttribute('href', '/portfolio/riesgo');
+        await act(async () => { fireEvent.mouseDown(screen.getByRole('tab', { name: 'Historial' })); });
+        expect(screen.queryByTestId('portfolio-cash-positions-as-of')).not.toBeInTheDocument();
+    });
+
     it('solo repinta el gráfico, no las métricas ni el donut', async () => {
         await act(async () => { render(<PortfolioTabs summary={summary} {...base} userId="u" />); });
         expect(counts()).toEqual([1, 1, 1, 0]);

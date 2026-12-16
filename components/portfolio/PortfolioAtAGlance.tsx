@@ -7,8 +7,8 @@ import { isBlankPortfolio } from '@/lib/portfolio-blank';
 import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { MIN_SESSIONS_FOR_RISK_STATS, hasEnoughRiskHistoryForTearsheet, verifiedRiskCount } from '@/lib/portfolio/risk-history';
 import Link from 'next/link';
-import { cashFreshness } from './PortfolioDataNotice';
-import { netWorthBreakdown, portfolioAsOfWithQuality } from '@/lib/portfolio/cartera-canonical';
+import { CASH_STALE_THRESHOLD_DAYS, cashFreshness } from './PortfolioDataNotice';
+import { netWorthBreakdown, portfolioAsOfWithQuality, portfolioSnapshotLag } from '@/lib/portfolio/cartera-canonical';
 import PortfolioBeginnerRamp from './PortfolioBeginnerRamp';
 import type { PortfolioSummary as PortfolioSummaryType, PortfolioTearsheet as PortfolioTearsheetType } from '@/lib/actions/portfolio.actions';
 
@@ -46,15 +46,82 @@ function RiskCell({ promise }: { promise: TearsheetStream }) {
     );
 }
 
-/**
- * Resumen fijo de la cartera, encima de las pestañas: valor total,
- * rentabilidad, mayor peso y riesgo. Se ve igual en todas las pestañas;
- * el detalle (coste, ganancia, donut, estadísticas) sigue en Resumen.
- * Sin ninguna posición valorada la rentabilidad es N/D, no 0 (misma regla
- * que Inicio y PortfolioSummary: portfolioGainDisplay); el mayor peso usa el denominador del donut
- * (solo posiciones con valor conocido, sin caja).
- */
-export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream }) {
+/** Único titular de patrimonio del resumen. Sin un corte común no se presenta como foto actual. */
+export function PortfolioNetWorth({ summary }: { summary: PortfolioSummaryType }) {
+    const ti = useT();
+    const f = useFormat();
+    const nothingYet = isBlankPortfolio(summary);
+    const freshness = summary.quality ? cashFreshness(summary.quality) : null;
+    const breakdown = netWorthBreakdown(summary);
+    const asOf = portfolioAsOfWithQuality(summary, freshness);
+    const lag = asOf.kind === 'mixed' ? portfolioSnapshotLag(asOf.cash, asOf.positions) : null;
+    const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
+    const format = (value: number) => Number.isFinite(value)
+        ? f.formatMoney(value, summary.baseCurrency, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : '—';
+    return (
+        <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
+            <h2 className="mb-1 text-sm font-semibold text-gray-200">
+                {ti(nothingYet || asOf.kind === 'single' ? 'portfolio.summary.totalValue'
+                    : asOf.kind === 'mixed' ? 'portfolio.summary.totalValueMixedDates' : 'portfolio.summary.totalValueUnverifiedDate')}
+            </h2>
+            <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
+                {nothingYet ? '—' : format(summary.totalValue)}
+            </p>
+            {/* Una sola declaración de fecha para el total: foto única,
+                mezcla de fechas o ausencia declarada. Antes, sin fecha
+                de caja o con fechas iguales no se decía nada y el
+                total se leía como foto de hoy. */}
+            {!nothingYet ? (
+                <p className={`mt-1 break-words text-sm ${asOf.kind === 'single' ? 'text-gray-500' : 'font-medium text-gray-200'}`} data-testid="portfolio-cash-positions-as-of">
+                    {asOf.kind === 'mixed'
+                        ? ti('portfolio.summary.cashPositionsAsOf', {
+                            cash: f.formatDate(asOf.cash),
+                            positions: f.formatDate(asOf.positions),
+                        })
+                        : asOf.kind === 'single'
+                            ? ti('portfolio.summary.asOfSingle', { date: f.formatDate(asOf.date) })
+                            : asOf.kind === 'cash-undated'
+                                ? ti('portfolio.summary.cashUndatedPositions', { positions: f.formatDate(asOf.positions) })
+                                : asOf.kind === 'positions-undated'
+                                    ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
+                                    : ti('portfolio.summary.asOfUndated')}
+                    {/* Mismo instante de cálculo que declara Inicio
+                        (valuedAt): sin él, dos pantallas con totales
+                        de distinta hora parecían descuadrar. */}
+                    {summary.valuedAt ? (
+                        <span data-testid="portfolio-valued-at">{' · '}{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}</span>
+                    ) : null}
+                </p>
+            ) : null}
+            {!nothingYet && lag !== null && lag >= CASH_STALE_THRESHOLD_DAYS ? (
+                <p role="note" className="mt-1 text-sm font-medium text-amber-300" data-testid="portfolio-net-worth-lag">
+                    {ti('portfolio.summary.cashLagShort', { days: lag })}
+                </p>
+            ) : null}
+            {!nothingYet ? (
+                <p className="mt-1 break-words text-sm font-medium text-gray-200" data-testid="portfolio-net-worth-breakdown">
+                    {breakdown.hasDebt
+                        ? ti('portfolio.summary.reconciliationWithDebt', {
+                            equity: format(breakdown.equityValue),
+                            cash: format(breakdown.cashAssets),
+                            debt: format(breakdown.marginDebt),
+                            total: format(summary.totalValue),
+                        })
+                        : ti('portfolio.summary.reconciliation', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet), total: format(summary.totalValue) })}
+                </p>
+            ) : null}
+            {!nothingYet && !breakdown.reconciles ? (
+                <p className="mt-1 break-words text-sm font-medium text-red-300" data-testid="portfolio-reconciliation-mismatch">
+                    {ti('portfolio.summary.reconciliationMismatch', { diff: format(reconciliationDiff) })}
+                </p>
+            ) : null}
+        </div>
+    );
+}
+
+/** Rentabilidad, concentración y riesgo del resumen. No duplicar el patrimonio si ya está en cabecera. */
+export default function PortfolioAtAGlance({ summary, tearsheet, hideNetWorth = false }: { summary: PortfolioSummaryType; tearsheet: TearsheetStream; hideNetWorth?: boolean }) {
     const ti = useT();
     const f = useFormat();
     const isEmpty = summary.holdings.length === 0;
@@ -68,23 +135,12 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
         const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold);
         return buildAllocationSlices(known)[0] ?? null;
     }, [summary.holdings]);
-    // Fechas caja/posiciones: las del resumen y, si el backend no las
-    // trae, las de calidad de datos (misma fuente que la línea de
-    // frescura). Derivación única compartida con Inicio
-    // (portfolioAsOfWithQuality, IAW-04): las dos superficies declaran
-    // la misma foto de la misma cartera.
-    const freshness = summary.quality ? cashFreshness(summary.quality) : null;
     const costReview = summary.holdings.some((holding) => Boolean(holding.costReviewMessage));
-    // Desglose canónico compartido con Inicio: bruto + caja − deuda =
-    // neto, también sin split del backend (caja neta negativa = deuda).
-    const breakdown = netWorthBreakdown(summary);
-    const asOf = portfolioAsOfWithQuality(summary, freshness);
     // Concentración sobre DOS bases: % de posiciones (donut) y % del
     // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
     // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.
     const largestNetPct = largest && summary.totalValue > 0 ? (largest.value / summary.totalValue) * 100 : null;
     const concentrationAlert = largest !== null && (Math.abs(largest.percentage) >= 25 || (largestNetPct !== null && Math.abs(largestNetPct) >= 50));
-    const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, {
             minimumFractionDigits: 2,
@@ -94,56 +150,8 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
 
     return (
         <>
-        <section aria-label={ti('portfolio.glance.title')} className="mb-4 grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4">
-            <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
-                <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.totalValue')}</p>
-                <p data-private-amount className="text-xl font-bold text-gray-100 sm:text-2xl">
-                    {nothingYet ? '—' : format(summary.totalValue)}
-                </p>
-                {!nothingYet ? (
-                    <p className="mt-1 break-words text-sm font-medium text-gray-200" data-testid="portfolio-net-worth-breakdown">
-                        {breakdown.hasDebt
-                            ? ti('portfolio.summary.reconciliationWithDebt', {
-                                equity: format(breakdown.equityValue),
-                                cash: format(breakdown.cashAssets),
-                                debt: format(breakdown.marginDebt),
-                                total: format(summary.totalValue),
-                            })
-                            : ti('portfolio.summary.reconciliation', { equity: format(breakdown.equityValue), cash: format(breakdown.cashNet), total: format(summary.totalValue) })}
-                    </p>
-                ) : null}
-                {!nothingYet && !breakdown.reconciles ? (
-                    <p className="mt-1 break-words text-sm font-medium text-red-300" data-testid="portfolio-reconciliation-mismatch">
-                        {ti('portfolio.summary.reconciliationMismatch', { diff: format(reconciliationDiff) })}
-                    </p>
-                ) : null}
-                {/* Una sola declaración de fecha para el total: foto única,
-                    mezcla de fechas o ausencia declarada. Antes, sin fecha
-                    de caja o con fechas iguales no se decía nada y el
-                    total se leía como foto de hoy. */}
-                {!nothingYet ? (
-                    <p className={`mt-1 break-words text-sm ${asOf.kind === 'single' ? 'text-gray-500' : 'font-medium text-gray-200'}`} data-testid="portfolio-cash-positions-as-of">
-                        {asOf.kind === 'mixed'
-                            ? ti('portfolio.summary.cashPositionsAsOf', {
-                                cash: f.formatDate(asOf.cash),
-                                positions: f.formatDate(asOf.positions),
-                            })
-                            : asOf.kind === 'single'
-                                ? ti('portfolio.summary.asOfSingle', { date: f.formatDate(asOf.date) })
-                                : asOf.kind === 'cash-undated'
-                                    ? ti('portfolio.summary.cashUndatedPositions', { positions: f.formatDate(asOf.positions) })
-                                    : asOf.kind === 'positions-undated'
-                                        ? ti('portfolio.summary.positionsUndatedCash', { cash: f.formatDate(asOf.cash) })
-                                        : ti('portfolio.summary.asOfUndated')}
-                        {/* Mismo instante de cálculo que declara Inicio
-                            (valuedAt): sin él, dos pantallas con totales
-                            de distinta hora parecían descuadrar. */}
-                        {summary.valuedAt ? (
-                            <span data-testid="portfolio-valued-at">{' · '}{ti('portfolio.summary.valuedAt', { time: f.formatUserDateTime(summary.valuedAt) })}</span>
-                        ) : null}
-                    </p>
-                ) : null}
-            </div>
+        <section aria-label={ti('portfolio.glance.title')} className={`mb-4 grid min-w-0 grid-cols-2 gap-2 ${hideNetWorth ? 'sm:grid-cols-3' : 'lg:grid-cols-4'}`}>
+            {!hideNetWorth ? <PortfolioNetWorth summary={summary} /> : null}
 
             <div className="surface-card bg-surface-1 border border-gray-700/60 rounded-xl p-3">
                 <p className="text-sm font-medium text-gray-400 mb-1">{ti('portfolio.summary.returnTitle')}</p>

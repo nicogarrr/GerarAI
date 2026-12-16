@@ -8,7 +8,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import dynamic from 'next/dynamic';
 import PortfolioDataNotice, { cashFreshness } from '@/components/portfolio/PortfolioDataNotice';
 import PortfolioSummary from '@/components/portfolio/PortfolioSummary';
-import PortfolioAtAGlance from '@/components/portfolio/PortfolioAtAGlance';
+import PortfolioAtAGlance, { PortfolioNetWorth } from '@/components/portfolio/PortfolioAtAGlance';
 import PortfolioDailyDecision from '@/components/portfolio/PortfolioDailyDecision';
 import { InfoTip } from '@/components/ui/info-tip';
 import { breakNavGaps, downsampleNav, extendNavToValuation, navGaps, windowNav, type NavValuation } from '@/lib/portfolio-nav';
@@ -415,7 +415,21 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                     </div>
                 </div>
 
-                {hubIndex ? <div className="mb-6">{hubIndex}</div> : null}
+                {activeTab === 'resumen' ? (
+                    <div className="mb-4"><PortfolioNetWorth summary={summary} /></div>
+                ) : null}
+
+                {hubIndex ? (
+                    <>
+                        <details className="mb-4 rounded-lg border border-gray-700/60 bg-surface-1 sm:hidden">
+                            <summary className="min-h-11 cursor-pointer px-3 py-2.5 text-sm font-medium text-gray-100">
+                                {ti('portfolio.tabs.moreTools')}
+                            </summary>
+                            <div className="px-3 pb-3">{hubIndex}</div>
+                        </details>
+                        <div className="mb-6 hidden sm:block">{hubIndex}</div>
+                    </>
+                ) : null}
 
                 {partialMessage ? (
                     <Suspense fallback={null}>
@@ -426,8 +440,6 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         ) : null} />
                     </Suspense>
                 ) : null}
-
-                {/* La cabecera de cifras vive SOLO en Resumen: repetirla encima de las 8 pestañas (con sus N/D cuando falta historial/coste) era ruido en Posiciones, Movimientos… */}
 
                 {/* Tabs Navigation */}
                 <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
@@ -504,7 +516,7 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
                         </PlainSummary>
                     </div>
                     ) : null}
-                    <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} />
+                    <PortfolioAtAGlance summary={summary} tearsheet={tearsheet} hideNetWorth />
                     {dailyDecision}
                     {xrayPanel}
                     {/* Métricas en fila */}

@@ -170,6 +170,7 @@
     "sourcesLabel": "Fuentes: "
   },
   "tabs": {
+    "moreTools": "Más herramientas",
     "loadingChart": "Cargando gráfico",
     "loadingSection": "Cargando la sección",
     "partialNotice": "Cartera parcialmente disponible: {message}. Reintenta en unos segundos.",
@@ -532,6 +533,9 @@
     "noDataShort": "Sin base de coste registrada",
     "costReviewShort": "Coste en revisión (extracto IBKR)",
     "reviewInSettings": "Revisar en Ajustes →",
+    "totalValueMixedDates": "Patrimonio neto de fechas distintas",
+    "totalValueUnverifiedDate": "Patrimonio neto sin fecha común verificada",
+    "cashLagShort": "La caja va {days} días por detrás de las posiciones.",
     "cashPositionsAsOf": "Fecha más antigua de cada foto: caja {cash} · posiciones {positions} — el total mezcla ambas",
     "asOfSingle": "Fecha más antigua de caja y posiciones: {date}",
     "cashUndatedPositions": "Caja sin fecha · posiciones (fecha más antigua) {positions}: el total mezcla una caja sin fechar",
