@@ -81,6 +81,8 @@ from app.models import (
     ManualNetWorthItem,
     MemoryItem,
     PaperTrade,
+    PersonalFinanceEntry,
+    PersonalFinanceSettings,
     PlanContribution,
     Portfolio,
     PortfolioDailySnapshot,
@@ -245,6 +247,10 @@ EXPORT_TABLES: tuple[tuple[str, Any], ...] = (
     ("documents", Document),
     ("investment_plans", InvestmentPlan),
     ("plan_contributions", PlanContribution),
+    # Finanzas personales (0196): saldo fuera del bróker, colchón e
+    # ingresos/gastos declarados por el titular; sin secretos.
+    ("personal_finance_settings", PersonalFinanceSettings),
+    ("personal_finance_entries", PersonalFinanceEntry),
     ("tax_reports", TaxReport),
     ("decision_journal_entries", DecisionJournalEntry),
     ("decision_lessons", DecisionLesson),

@@ -3563,3 +3563,107 @@ class PortfolioRefreshMarketOut(BaseModel):
     risk: dict[str, Any]
     alert_results: list[dict[str, Any]]
     screen_results: list[dict[str, Any]]
+
+
+# --- Finanzas personales e historial único (0196) -------------------------
+# Totales en null cuando falta FX o saldo declarado: nunca paridad ni cero
+# inventados. amount del historial es flujo firmado hacia la cuenta del
+# bróker (compra/retirada negativas, venta/aportación positivas).
+
+
+class PersonalFinanceSettingsOut(BaseModel):
+    outside_broker_balance: float
+    currency: str
+    balance_date: str
+    essential_monthly: float
+    cushion_months: int
+
+
+class PersonalFinanceSummaryOut(BaseModel):
+    income: float | None
+    expenses: float | None
+    essential_expenses: float | None
+    nonessential_expenses: float | None
+    savings: float | None
+    cushion_target: float | None
+    available_to_invest: float | None
+    plan_pending_current_period: float | None
+    shortfall: float | None
+    contributions: float | None
+    withdrawals: float | None
+    net_contributions: float | None
+    remainder: float | None
+    currency: str
+
+
+class PersonalFinanceMonthlyOut(BaseModel):
+    month: str
+    income: float | None
+    expenses: float | None
+    essential_expenses: float | None
+    nonessential_expenses: float | None
+    savings: float | None
+    contributions: float | None
+    withdrawals: float | None
+    net: float | None
+
+
+class PersonalFinanceSankeyNodeOut(BaseModel):
+    id: str
+    label: str
+    kind: str
+
+
+class PersonalFinanceSankeyLinkOut(BaseModel):
+    source: str
+    target: str
+    value: float
+
+
+class PersonalFinanceSankeyOut(BaseModel):
+    nodes: list[PersonalFinanceSankeyNodeOut]
+    links: list[PersonalFinanceSankeyLinkOut]
+
+
+class PersonalFinanceEntryOut(BaseModel):
+    id: int
+    kind: Literal["income", "expense"]
+    category: str
+    essential: bool
+    amount: float
+    currency: str
+    date: str
+    note: str
+
+
+class PersonalFinanceOut(BaseModel):
+    settings: PersonalFinanceSettingsOut | None
+    summary: PersonalFinanceSummaryOut
+    monthly: list[PersonalFinanceMonthlyOut]
+    sankey: PersonalFinanceSankeyOut
+    entries: list[PersonalFinanceEntryOut]
+
+
+class PortfolioHistoryItemOut(BaseModel):
+    id: int
+    kind: Literal["buy", "sell", "contribution", "withdrawal"]
+    date: str
+    symbol: str | None
+    name: str | None
+    isin: str | None
+    quantity: float | None
+    price: float | None
+    gross: float
+    net: float
+    fees: float
+    currency: str
+    fx_rate: float | None
+    amount: float
+    notes: str
+
+
+class PortfolioHistoryOut(BaseModel):
+    items: list[PortfolioHistoryItemOut]
+    total: int
+    has_more: bool
+    next_offset: int | None

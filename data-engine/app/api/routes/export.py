@@ -21,10 +21,12 @@ from app.core.config import get_settings
 from app.core.csv_safe import csv_safe_cell as _csv_cell
 from app.core.database import get_db
 from app.core.local_date import local_today
+from app.core.tenancy import tenant_filters
 from app.models import (
     CashBalance,
     Company,
     DecisionJournalEntry,
+    PersonalFinanceEntry,
     PlanContribution,
     Position,
     TaxReport,
@@ -34,6 +36,11 @@ from app.models import (
 from app.services.data_lineage import apply_export_guard, latest_quotes, terms_for_source
 from app.services.ibkr_cost_reconciliation import mask_cost_under_review, reconcile_ibkr_costs
 from app.services.investment_plan_service import InvestmentPlanService
+from app.services.personal_finance_service import (
+    PersonalFinanceService,
+    entry_payload,
+    settings_payload,
+)
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
 from app.services.position_value import position_base_value
 from app.services.spreadsheet_export import (
@@ -213,11 +220,31 @@ def export_year(
     contributions = [
         {
             "date": c.date.isoformat(),
+            # Aportación o retirada (0196): sin kind una retirada exportada
+            # parecería dinero entrando.
+            "kind": c.kind or "contribution",
             "amount": float(c.amount),
             "currency": c.currency,
             "note": c.note,
         }
         for c in yearly_contributions
+    ]
+
+    # Finanzas personales: settings vigente (saldo fuera del bróker y
+    # colchón) y los ingresos/gastos del año, del tenant firmado.
+    pf_service = PersonalFinanceService()
+    pf_settings = pf_service.get_settings(db)
+    pf_entries = [
+        entry_payload(entry)
+        for entry in db.scalars(
+            select(PersonalFinanceEntry)
+            .where(
+                PersonalFinanceEntry.date >= start,
+                PersonalFinanceEntry.date <= end,
+                *tenant_filters(db, PersonalFinanceEntry),
+            )
+            .order_by(PersonalFinanceEntry.date, PersonalFinanceEntry.id)
+        )
     ]
 
     tax = None
@@ -315,6 +342,10 @@ def export_year(
         "cash_balances": cash_rows,
         "theses": thesis_rows,
         "plan_contributions": contributions,
+        "personal_finance_settings": (
+            settings_payload(pf_settings) if pf_settings else None
+        ),
+        "personal_finance_entries": pf_entries,
         "tax": tax,
         "journal_entries": journal_rows,
         "data_lineage": {
@@ -403,7 +434,39 @@ def export_year(
                     row["currency"],
                     row["note"],
                     "",
+                    row["kind"],
+                ]
+            ]
+        )
+    if pf_settings is not None:
+        writer.writerow(
+            [
+                _csv_cell(cell)
+                for cell in [
+                    "personal_finance_settings",
+                    pf_settings.balance_date.isoformat(),
                     "",
+                    float(pf_settings.outside_broker_balance),
+                    pf_settings.currency,
+                    float(pf_settings.essential_monthly),
+                    pf_settings.cushion_months,
+                    "",
+                ]
+            ]
+        )
+    for row in pf_entries:
+        writer.writerow(
+            [
+                _csv_cell(cell)
+                for cell in [
+                    "personal_finance_entry",
+                    row["date"],
+                    row["category"],
+                    row["amount"],
+                    row["currency"],
+                    row["note"],
+                    row["kind"],
+                    "essential" if row["essential"] else "",
                 ]
             ]
         )
