@@ -147,6 +147,8 @@
     "unadopted": "Tesis retirada de tu Cerebro.",
     "checkout": "Comprar (preparado)",
     "checkCorrections": "Revisar errores con el Cerebro",
+    "correctionsPreview": "Vista previa privada (no guardada)",
+    "correctionsPreviewEmpty": "No se encontraron correcciones con las fuentes públicas disponibles.",
     "visibilitySaved": "Visibilidad guardada.",
     "save": "Guardar",
     "like": "Me gusta",

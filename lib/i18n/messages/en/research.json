@@ -147,6 +147,8 @@
     "unadopted": "Thesis removed from your Brain.",
     "checkout": "Buy (prepared)",
     "checkCorrections": "Check errors with the Brain",
+    "correctionsPreview": "Private preview (not saved)",
+    "correctionsPreviewEmpty": "No corrections were found using the available public sources.",
     "visibilitySaved": "Visibility saved.",
     "save": "Save",
     "like": "Like",

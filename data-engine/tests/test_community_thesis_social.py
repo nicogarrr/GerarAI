@@ -161,7 +161,9 @@ def test_correcciones_no_filtran_noticias_de_otro_tenant(db):
                   url="https://example.com/privada", materiality_score=90),
         NewsEvent(tenant_id=1, company_id=company.id, date=when,
                   title="Noticia del tenant del autor", source="Reuters",
-                  url="https://example.com/autor", materiality_score=90),
+                  url="https://example.com/autor", materiality_score=90, metadata_={"public": True}),
+        NewsEvent(tenant_id=1, company_id=company.id, date=when,
+                  title="Noticia privada del autor", source="Reuters", materiality_score=90),
     ])
     db.commit()
     as_user(db, 2, "reader", "marco")
@@ -169,6 +171,10 @@ def test_correcciones_no_filtran_noticias_de_otro_tenant(db):
     titles = [c["citation"].get("news_title") for c in data["corrections"]]
     assert "Noticia del tenant del autor" in titles
     assert "Noticia privada de otro tenant" not in titles
+    assert "Noticia privada del autor" not in titles
+    assert data["preview_only"] is True and data["corrections_created"] == 0
+    assert service.detail(db, pub.id)["corrections"] == []
+
 
 
 def test_adoptar_indexa_en_el_rag_y_quitar_borra_puntos(db, monkeypatch):
@@ -320,20 +326,24 @@ def test_version_superada_no_es_compartible(db):
 
 
 def test_correccion_per_se_refresca_sin_duplicarse(db):
-    from app.models import CalculatedMetric, Company
+    from app.models import CalculatedMetric, Company, FinancialFact
 
     company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
                       currency="EUR", company_type="bank",
                       valuation_model="dcf")
     db.add(company)
     db.flush()
+    fact = FinancialFact(company_id=company.id, metric="net_income", value=100,
+                         fiscal_year=2025, period="annual", source_type="sec")
+    db.add(fact)
+    db.flush()
     metric = CalculatedMetric(
-        tenant_id=1, company_id=company.id, metric="pe_ratio",
+        company_id=company.id, metric="pe_ratio", source_fact_ids=[fact.id],
         period="ttm", status="ok", value=20.0,
         formula="precio / BPA")
     db.add(metric)
     db.commit()
-    as_user(db, 2, "reader", "marco")
+    as_user(db, 1, "author", "luz")
     first = service.check_corrections(db, db.info["public_id"])
     assert first["corrections_created"] == 1
     assert first["corrections"][0]["claim_excerpt"] == \
@@ -370,6 +380,9 @@ def test_per_correction_requires_public_provenance_for_every_source_fact(db):
     db.add(metric)
     db.commit()
     as_user(db, 1, "author", "luz")
+    assert service.check_corrections(db, db.info["public_id"])["corrections_created"] == 0
+    metric.source_fact_ids = []
+    db.commit()
     assert service.check_corrections(db, db.info["public_id"])["corrections_created"] == 0
     metric.source_fact_ids = [public_fact.id]
     db.commit()
@@ -779,3 +792,57 @@ def test_notification_queries_scope_by_join_without_loading_all_publications(db)
     activity = [sql for sql in statements if "community_thesis_publications" in sql]
     assert len(activity) == 3
     assert all("join community_thesis_publications" in sql and "limit" in sql for sql in activity)
+
+
+def test_correction_reader_preview_does_not_take_writer_lock_or_commit(db, monkeypatch):
+    from sqlalchemy.dialects import postgresql
+
+    original = db.scalar
+    commits = 0
+    locks = 0
+
+    def scalar(statement, *args, **kwargs):
+        nonlocal locks
+        if "FOR UPDATE OF community_thesis_publications" in str(statement.compile(dialect=postgresql.dialect())):
+            locks += 1
+        return original(statement, *args, **kwargs)
+
+    commit = db.commit
+
+    def record_commit():
+        nonlocal commits
+        commits += 1
+        return commit()
+
+    monkeypatch.setattr(db, "scalar", scalar)
+    monkeypatch.setattr(db, "commit", record_commit)
+    pub_id = db.info["public_id"]
+    as_user(db, 2, "reader", "marco")
+    assert service.check_corrections(db, pub_id)["preview_only"] is True
+    assert (locks, commits) == (0, 0)
+    as_user(db, 1, "author", "luz")
+    assert service.check_corrections(db, pub_id)["preview_only"] is False
+    assert (locks, commits) == (1, 1)
+
+
+def test_corrections_with_duplicate_claims_only_save_one_row(db):
+    from app.models import CalculatedMetric, Company, FinancialFact
+
+    company = Company(ticker="SAN", name="Banco Ejemplo", exchange="BME",
+                      currency="EUR", company_type="bank", valuation_model="dcf")
+    db.add(company)
+    db.flush()
+    fact = FinancialFact(company_id=company.id, metric="net_income", value=100,
+                         fiscal_year=2025, period="annual", source_type="sec")
+    db.add(fact)
+    db.flush()
+    db.add(CalculatedMetric(company_id=company.id, metric="pe_ratio", period="ttm",
+                            status="ok", value=20.0, formula="precio / BPA", source_fact_ids=[fact.id]))
+    pub_id = db.info["public_id"]
+    pub = db.get(CommunityThesisPublication, pub_id)
+    db.add(KnowledgeChunk(tenant_id=1, knowledge_document_id=pub.document_id, chunk_index=1,
+                          content="La valoración usa un PER de 8x.", token_count=7))
+    db.commit()
+    as_user(db, 1, "author", "luz")
+    result = service.check_corrections(db, pub_id)
+    assert result["corrections_created"] == 1 and len(result["corrections"]) == 1

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 import { FileUploadInputLazy } from '@/components/forms/FileUploadInputLazy';
+import { CommunityThesisCorrectionsForm } from '@/components/research/CommunityThesisCorrectionsForm';
 import { CommunityCommentReport } from '@/components/research/CommunityCommentReport';
 import { MutationForm } from '@/components/forms/MutationForm';
 import {
@@ -11,7 +12,6 @@ import {
   getCommunityNotifications,
   getCommunityThesisComments,
   toggleCommunityThesisLike,
-  checkCommunityThesisCorrections,
   checkoutCommunityThesis,
   getCommunityTheses,
   getCommunityThesisDetail,
@@ -359,9 +359,7 @@ export async function CommunityTheses(
                   </MutationForm>
                 ) : null}
                 {thesis.can_read_full ? (
-                  <MutationForm action={checkCommunityThesisCorrections.bind(null, thesis.id)}>
-                    <button className={QUIET} type="submit">{t('research.communityTheses.checkCorrections')}</button>
-                  </MutationForm>
+                  <CommunityThesisCorrectionsForm id={thesis.id} buttonClassName={QUIET} />
                 ) : null}
               </div>
 

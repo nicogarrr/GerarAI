@@ -79,6 +79,7 @@ class CommunityThesisDetailOut(CommunityThesisOut):
 
 class CommunityThesisCorrectionsOut(CommunityThesisDetailOut):
     corrections_created: int
+    preview_only: bool
 
 
 class CommunityThesisFeedOut(BaseModel):

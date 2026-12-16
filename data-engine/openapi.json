@@ -4062,6 +4062,10 @@
             ],
             "title": "Paywall Status"
           },
+          "preview_only": {
+            "title": "Preview Only",
+            "type": "boolean"
+          },
           "price_cents": {
             "anyOf": [
               {
@@ -4142,7 +4146,8 @@
           "updated_at",
           "corrections",
           "chunks",
-          "corrections_created"
+          "corrections_created",
+          "preview_only"
         ],
         "title": "CommunityThesisCorrectionsOut",
         "type": "object"

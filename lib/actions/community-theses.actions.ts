@@ -52,7 +52,7 @@ export type CommunityNotification =
   components['schemas']['CommunityNotificationOut'];
 
 export type CommunityThesisActionResult =
-  | { ok: true; message?: string }
+  | { ok: true; message?: string; correctionsPreview?: CommunityThesisCorrection[] }
   | { ok: false; message: string };
 
 const BASE = '/api/community-theses';
@@ -88,12 +88,13 @@ export async function getCommunityThesisDetail(
   }
 }
 
-async function run(task: () => Promise<string | undefined>): Promise<CommunityThesisActionResult> {
+async function run(task: () => Promise<string | undefined | { correctionsPreview: CommunityThesisCorrection[] }>): Promise<CommunityThesisActionResult> {
   await requireAuthenticatedUser();
   try {
-    const message = await task();
+    const response = await task();
+    if (typeof response === 'object') return { ok: true, ...response };
     revalidatePath('/comunidad');
-    return message ? { ok: true, message } : { ok: true };
+    return response ? { ok: true, message: response } : { ok: true };
   } catch (error) {
     if (error instanceof AppError && error.statusCode < 500) {
       return { ok: false, message: await backendMessageForRequest(error.message) };
@@ -184,9 +185,12 @@ export async function checkCommunityThesisCorrections(
   id: number,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
-    const data = await researchRequest<{ corrections_created?: number; corrections_count?: number }>(
-      `${BASE}/${pathId(id, 'tesis')}/corrections/check`, { method: 'POST' },
-    );
+    const data = await researchRequest<{
+      corrections_created: number;
+      preview_only: boolean;
+      corrections: CommunityThesisCorrection[];
+    }>(`${BASE}/${pathId(id, 'tesis')}/corrections/check`, { method: 'POST' });
+    if (data?.preview_only) return { correctionsPreview: data.corrections };
     const created = data?.corrections_created ?? 0;
     return created > 0
       ? `El Cerebro ha marcado ${created} corrección(es) con cita.`
