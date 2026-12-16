@@ -183,7 +183,7 @@
     "popular": "Recomendado para cartera real",
     "perMonth": "/mes",
     "priceNote": "+ IVA · hoy no se cobra",
-    "priceNoteFree": "Sin coste · sin planes de pago",
+    "priceNoteFree": "Sin coste durante la beta",
     "disclaimer": "GerarAI es una herramienta de investigación, no asesoramiento financiero: no promete rentabilidad y las decisiones de inversión son tuyas.",
     "free": {
       "name": "Gratis",
@@ -237,13 +237,13 @@
     "requestTitle": "Entra en la lista de la beta",
     "requestBody": "Déjanos tu email y el plan que te interesa. Te escribiremos cuando haya plaza.",
     "beta": {
-      "metaTitle": "Precios: gratis y open source",
-      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta ni cuando salga la app final, que será open source.",
+      "metaTitle": "Precios: beta gratuita",
+      "metaDescription": "GerarAI está en beta gratuita con acceso aprobado manualmente. No cobraremos durante la beta. Cuando salga la app final tampoco será open source.",
       "eyebrow": "Beta gratuita",
-      "h1": "Gratis, en beta y cuando salga la app final",
-      "lead": "Estamos en beta: se puede usar sin pagar. No cobraremos durante la beta ni cuando salga la app final, que será open source. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
-      "noChargeTitle": "No cobraremos: ni en beta ni en la app final",
-      "noChargeBody": "No hay planes de pago, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco cobraremos y será open source.",
+      "h1": "Beta gratuita",
+      "lead": "Estamos en beta: se puede usar sin pagar. No cobraremos durante la beta. Cuando salga la app final tampoco será open source. El acceso se aprueba manualmente, por tandas, y no pedimos tarjeta.",
+      "noChargeTitle": "No cobraremos durante la beta",
+      "noChargeBody": "No hay planes de pago activos, no pedimos tarjeta y no cobraremos por usar la beta. Cuando salga la app final tampoco será open source.",
       "accessTitle": "Cómo entrar",
       "accessBody": "Pide acceso con tu email: aprobamos las cuentas manualmente, por tandas y sin plazo garantizado, y te avisamos cuando la tuya esté lista. Mientras tanto puedes ver la demo pública sin cuenta."
     }
@@ -553,7 +553,7 @@
     "metaTitle": "Términos de uso",
     "metaDescription": "Condiciones de uso del servicio GerarAI.",
     "h1": "Términos de uso",
-    "lastReview": "Última revisión editorial: 27 de octubre de 2026.",
+    "lastReview": "Última revisión editorial: 16 de diciembre de 2026.",
     "legalNote": "Este documento es informativo y no constituye asesoramiento jurídico.",
     "s1": {
       "title": "1. Titular del servicio",
@@ -584,9 +584,9 @@
     },
     "s6": {
       "title": "6. Propiedad intelectual y licencia",
-      "pPre": "El código de GerarAI se distribuye bajo AGPL-3.0 (",
+      "pPre": "El código publicado hoy en el repositorio se distribuye bajo AGPL-3.0 (",
       "pLink": "repositorio público",
-      "pPost": "). Las marcas, textos editoriales y datos de terceros conservan sus licencias y condiciones. Tus datos y tus tesis siguen siendo tuyos; nos autorizas a tratarlos solo para prestarte el servicio."
+      "pPost": "). Esa licencia cubre ese código publicado; la app final no se publicará como open source. Las marcas, textos editoriales y datos de terceros conservan sus licencias y condiciones. Tus datos y tus tesis siguen siendo tuyos; nos autorizas a tratarlos solo para prestarte el servicio."
     },
     "s7": {
       "title": "7. Disponibilidad y responsabilidad",
@@ -614,14 +614,14 @@
     },
     "s11": {
       "title": "11. Planes de pago (preparados, aún no activos)",
-      "p1": "Hoy GerarAI es una beta gratuita por invitación y no se cobra nada. Los planes previstos son Gratis, Núcleo (9,99 €/mes o 99 €/año) y Pro (19,99 €/mes o 199 €/año), precios sin IVA. Cuando el cobro se active se avisará con antelación y estas condiciones se actualizarán antes de cobrar a nadie.",
+      "p1": "GerarAI está en beta gratuita por invitación: no cobraremos durante la beta y no hay planes de pago activos. Los planes previstos son Gratis, Núcleo (9,99 €/mes o 99 €/año) y Pro (19,99 €/mes o 199 €/año), precios sin IVA. Cuando el cobro se active se avisará con antelación y estas condiciones se actualizarán antes de cobrar a nadie.",
       "p2": "Cuando el cobro esté activo: el pago lo procesará Stripe, la suscripción se renovará automáticamente al final de cada periodo salvo cancelación previa desde tu cuenta, podrás cancelar en cualquier momento y conservarás el plan hasta el fin del periodo pagado, y si eres consumidor tendrás derecho de desistimiento de 14 días en los términos que marque la ley, con las excepciones aplicables a contenido y servicios digitales que se te pedirán aceptar expresamente antes de pagar. Nada de esto convierte a GerarAI en asesoramiento financiero: es una herramienta de investigación y las decisiones son tuyas."
     },
     "summaryTitle": "En resumen",
     "tocAria": "Índice de los términos de uso",
     "summary1": "GerarAI es una herramienta educativa de investigación: no es un bróker ni asesoramiento financiero, y las decisiones son tuyas.",
     "summary2": "El servicio se ofrece según disponibilidad, con datos de proveedores externos que pueden llegar con retraso o huecos.",
-    "summary3": "Hoy es una beta gratuita por invitación; los planes de pago están preparados pero no activos (sección 11)."
+    "summary3": "No cobraremos durante la beta; los planes de pago están preparados pero no activos (sección 11) y la app final no será open source."
   },
   "cookies": {
     "metaTitle": "Cookies",
