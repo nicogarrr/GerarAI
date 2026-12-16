@@ -114,12 +114,32 @@ def test_unverified_amount_only_with_explicitly_verified_unit():
         row = mask_cost_under_review(dict(amounts), {**review, **unit}, include_unverified=True)
         assert "cost_unverified" not in row
         assert all(row[field] is None for field in amounts)
-    known_unit = {**review, "cost_unit_verified": True}
+    known_unit = {**review, "cost_unit_verified": True, "currency": "USD"}
     positions_row = mask_cost_under_review(dict(amounts), known_unit, include_unverified=True)
-    assert positions_row["cost_unverified"] == amounts
+    assert positions_row["cost_unverified"] == {
+        **amounts, "basis": "stored_snapshot", "currency": "USD", "trades_quantity": None,
+    }
     assert all(positions_row[field] is None for field in amounts)
     export_row = mask_cost_under_review(dict(amounts), known_unit)
     assert "cost_unverified" not in export_row
+
+
+def test_ledger_estimate_is_labelled_and_never_promoted_to_verified_cost():
+    from app.services.ibkr_cost_reconciliation import mask_cost_under_review
+
+    amounts = {"average_cost": 100, "cost_basis_native": 200, "unrealized_pnl_native": 30}
+    payload = {**amounts, "quantity": 2, "market_price": 115}
+    review = {
+        "status": "not_comparable", "reason": "unknown_cost_currency",
+        "cost_derived": {"average_cost": 110, "currency": "EUR", "trades_quantity": 2},
+    }
+    row = mask_cost_under_review(dict(payload), review, include_unverified=True)
+    assert row["cost_unverified"] == {
+        "average_cost": 110, "cost_basis_native": 220, "unrealized_pnl_native": 10,
+        "basis": "trades_ledger", "currency": "EUR", "trades_quantity": 2,
+    }
+    assert all(row[field] is None for field in amounts)
+    assert "cost_unverified" not in mask_cost_under_review(dict(payload), review)
 
 
 def test_positions_api_hides_conflict_and_shows_review(db):
