@@ -234,6 +234,42 @@ class TestCachedMarketData:
         stats = get_cache_stats()
         assert stats["market_data"]["hit_rate"] == 50.0
     
+    @pytest.mark.parametrize("invalid", ["0", "Infinity"])
+    def test_unusable_close_stays_missing_even_with_an_older_quote(
+        self, db_session, sample_company, invalid
+    ):
+        service = CachedMarketDataService()
+        company_id = sample_company.id
+        today = date.today()
+        yesterday = today - timedelta(days=1)
+        db_session.add_all([
+            MarketPrice(company_id=company_id, date=yesterday, close=250, quote_currency="GBp"),
+            MarketPrice(company_id=company_id, date=today, close=Decimal(invalid), quote_currency="USD"),
+        ])
+        db_session.commit()
+
+        # Same contract for a cold read and the actual serialized cache hit.
+        for _ in range(2):
+            assert service.get_latest_price(db_session, company_id) is None
+            assert service.get_prices_batch(db_session, (company_id,)) == {}
+            assert service.get_quote(db_session, sample_company.ticker) is None
+            history = service.get_price_history(db_session, company_id)
+            assert [(r["as_of"], r["price"], r["currency"]) for r in history] == [
+                (yesterday.isoformat(), 250, "GBp")
+            ]
+
+    def test_blank_quote_unit_is_unknown_in_single_batch_and_history(
+        self, db_session, sample_company
+    ):
+        company_id = sample_company.id
+        db_session.add(MarketPrice(company_id=company_id, date=date.today(), close=12, quote_currency="  "))
+        db_session.commit()
+        service = CachedMarketDataService()
+        latest = service.get_latest_price(db_session, company_id)
+        assert latest is not None and latest["currency"] is None
+        assert service.get_prices_batch(db_session, (company_id,)) == {company_id: latest}
+        assert service.get_price_history(db_session, company_id)[0]["currency"] is None
+
     def test_cache_invalidation(self, db_session: Session, sample_company: Company, sample_prices):
         """Test cache invalidation for market data."""
         reset_cache_stats()
