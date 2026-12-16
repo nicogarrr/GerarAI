@@ -86,7 +86,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
                 })}
             </p>
         ) : null}
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-3 text-sm">
             {item.alert_type === 'daily_digest' ? (
                 <Link className="inline-flex min-h-11 items-center font-semibold text-teal-300 underline underline-offset-2 hover:text-teal-200"
                     href="/portfolio?tab=movimientos#portfolio-market-moves">
@@ -127,7 +127,7 @@ export default function TriggeredAlertEvidence({ item, t, locale }: {
         ) : null}
         {showDetails ? (
         <details className="text-sm text-gray-400">
-            <summary className="min-h-11 cursor-pointer py-2 text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
+            <summary className="flex min-h-11 cursor-pointer items-center text-gray-300 sm:min-h-10">{t('alerts.triggered.alertDetails')}</summary>
             {showOriginalSeverity ? (
                 <p>{t('brain.library.original')}: {t(declared === 'critical' ? 'alerts.triggered.groupSeverityCritical' : 'alerts.triggered.groupSeverityHigh')}</p>
             ) : null}

@@ -14,6 +14,7 @@ import { actOnTriggeredAlert, createAlertResult, deleteAlert, getAlertAnalysis, 
 import type { TelegramStatus } from '@/lib/actions/telegram.actions';
 import { fetchAlertsOverview } from '@/lib/alerts/alerts-overview-fetch';
 import { fetchAlertInbox } from '@/lib/alerts/alerts-inbox-fetch';
+import { decrementOpenCount } from '@/lib/alerts/badge';
 import { ALERT_INBOX_REFRESH, ALERT_RULES_REFRESH, ALERTS_RATE_RETRY_MS, publishInboxCount, type AlertInboxMeta } from '@/lib/alerts/inbox';
 import AlertInboxPager from '@/components/alerts/AlertInboxPager';
 import { AlertBacklogPanel } from '@/components/alerts/AlertBacklogPanel';
@@ -1127,6 +1128,18 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
             setTriggered((prev) => page
                 ? prev.filter((row) => row.id !== item.id)
                 : prev.map((row) => (row.id === item.id ? { ...row, status: updated.status } : row)));
+            // La tarjeta ya salió: badge y «por revisar» bajan en el mismo
+            // gesto, sin esperar a la relectura (que sigue mandando al
+            // llegar). Solo si estaba abierta: reconocer/descartar una ya
+            // reconocida o silenciada no estaba en el conteo abierto.
+            if (page && item.status === 'open') {
+                setPage((prev) => {
+                    if (!prev) return prev;
+                    const next = { ...prev, openCount: decrementOpenCount(prev.openCount, displaySeverity(item)) };
+                    publishInboxCount(next.openCount);
+                    return next;
+                });
+            }
             toast.success(
                 action === 'acknowledge'
                     ? ti('alerts.triggered.actionSuccessAcknowledge')
@@ -1615,7 +1628,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                 <AlertBacklogPanel onChanged={() => void loadAlerts(true)} />
             ) : null}
             {showInbox ? (
-                <div className="mb-6" id="disparadas" aria-busy={pageBusy}>
+                <div className="mb-4 sm:mb-6" id="disparadas" aria-busy={pageBusy}>
                     {channelsNotice ? <div className="mb-3">{channelsNotice}</div> : null}
                     <h3 className="flex flex-wrap items-center gap-1 text-base font-semibold text-gray-100">
                         {ti('alerts.triggered.title')}
@@ -1654,7 +1667,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             </p>
                         );
                     })()}
-                    <div className="mt-2 space-y-4">
+                    <div className="mt-2 space-y-3 sm:space-y-4">
                         {groupTriggeredAlerts(triggeredView.visible).map((group) => (
                           <section key={group.key} aria-label={group.ticker ?? ti('alerts.triggered.groupGeneral')}>
                             {/* Cabecera de grupo mínima: valor y familia. El
@@ -1675,7 +1688,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                             return (
                             <div
                                 key={item.id}
-                                className="surface-card rounded-lg border border-gray-700/50 bg-surface-2 p-3"
+                                className="surface-card rounded-lg border border-gray-700/50 bg-surface-2 px-3 py-2.5 sm:p-3"
                             >
                                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                                     <div className="flex flex-wrap items-center gap-2">
@@ -1733,7 +1746,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             </p>
                                         );
                                     })}
-                                <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <div className="mt-2 flex items-stretch gap-2 sm:mt-3 sm:flex-wrap sm:items-center">
                                     {!showingCache && item.status !== 'acknowledged' && item.status !== 'resolved' ? (
                                         <Button
                                             type="button"
@@ -1743,35 +1756,34 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             disabled={previewOnly || triaging.has(item.id)}
                                             title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging.has(item.id)}
-                                            className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
+                                            className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
-                                            <Check aria-hidden="true" className="h-3.5 w-3.5" />
+                                            <Check aria-hidden="true" className="hidden h-3.5 w-3.5 min-[420px]:inline" />
                                             {ti('alerts.triggered.acknowledge')}
                                         </Button>
                                     ) : null}
                                     {!showingCache && item.status !== 'resolved' ? (
                                         <Button
                                             type="button"
-                                            variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
                                             disabled={previewOnly || triaging.has(item.id)}
                                             title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging.has(item.id)}
-                                            className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
+                                            className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                         >
-                                            <EyeOff aria-hidden="true" className="h-3.5 w-3.5" />
+                                            <EyeOff aria-hidden="true" className="hidden h-3.5 w-3.5 min-[420px]:inline" />
                                             {ti('alerts.triggered.dismiss')}
                                         </Button>
                                     ) : null}
                                     <Button
                                         type="button"
-                                        variant="outline"
+                                        variant="ghost"
                                         size="sm"
                                         onClick={() => void handleViewAnalysis(item)}
-                                        className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
+                                        className="min-h-[44px] flex-1 gap-1.5 px-2 text-sm sm:min-h-11 sm:flex-none sm:px-3"
                                     >
-                                        <FileSearch aria-hidden="true" className="h-3.5 w-3.5" />
+                                        <FileSearch aria-hidden="true" className="hidden h-3.5 w-3.5 min-[420px]:inline" />
                                         {ti('alerts.triggered.viewAnalysis')}
                                     </Button>
                                 </div>
