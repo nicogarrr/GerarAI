@@ -20,7 +20,7 @@ def test_freeze_snapshot_success_and_empty(monkeypatch):
 def test_review_route_with_mocked_free_provider_only(monkeypatch, enabled):
     import asyncio
 
-    from app import llm
+    from app.llm import chat_provider
     from app.services import llm_proposal_runner, propicks_review_service
     from app.services.budget import BudgetController
 
@@ -30,7 +30,7 @@ def test_review_route_with_mocked_free_provider_only(monkeypatch, enabled):
     monkeypatch.setattr(propicks, 'load_latest_passed_results', lambda db: None)
     monkeypatch.setattr(propicks, 'run_funnel', lambda *args, **kwargs: ([], {}))
     monkeypatch.setattr(propicks, 'find_gems', lambda *args, **kwargs: [gem])
-    monkeypatch.setattr(llm, 'create_llm_provider', lambda: SimpleNamespace(name='mock' if enabled else 'disabled'))
+    monkeypatch.setattr(chat_provider, 'create_background_llm_provider', lambda: SimpleNamespace(name='mock' if enabled else 'disabled'))
     monkeypatch.setattr(llm_proposal_runner, 'paid_model_risk', lambda provider: None)
     monkeypatch.setattr(BudgetController, 'can_spend', lambda *args: True)
     monkeypatch.setattr(propicks_review_service, 'log_reviews', lambda *args, **kwargs: None)

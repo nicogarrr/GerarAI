@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.tenancy import tenant_filters
-from app.llm import create_llm_provider
+from app.llm.chat_provider import create_background_llm_provider
 from app.llm.model_aliases import is_owner_approved_model
 from app.models.entities import Company, NewsEvent
 from app.models.paper_trading import PaperTrade
@@ -232,7 +232,7 @@ async def generate_proposal(
     ticker = (ticker or "").strip().upper()
     if not _TICKER.match(ticker):
         raise ProposalRejected("ticker_invalido")
-    provider = provider or create_llm_provider()
+    provider = provider or create_background_llm_provider()
     if provider.name == "disabled":
         raise ProposalRejected("llm_deshabilitado")
     # Solo modelos gratuitos (EUR 0): se resuelve ANTES de gastar nada, con el router

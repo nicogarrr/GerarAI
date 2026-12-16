@@ -16,7 +16,7 @@ from app.core.database import batch_refresh
 from app.core.tenancy import tenant_filters
 from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
 from app.llm.base import LLMProvider
-from app.llm.factory import create_llm_provider
+from app.llm.chat_provider import create_background_llm_provider
 from app.models import (
     Company,
     CompanyKPI,
@@ -206,7 +206,7 @@ class KPIExtractionService:
     @property
     def provider(self):
         if self._provider is None:
-            self._provider = create_llm_provider()
+            self._provider = create_background_llm_provider()
         return self._provider
 
     async def extract_document(

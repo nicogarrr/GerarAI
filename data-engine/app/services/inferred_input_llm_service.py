@@ -21,7 +21,8 @@ from typing import Any, Literal
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
+from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
+from app.llm.chat_provider import create_background_llm_provider
 from app.models import Company, InferredInput
 from app.models.entities import Document, DocumentChunk
 from app.services.budget import BudgetController, BudgetExceededError
@@ -315,7 +316,7 @@ async def infer_input(
     if input_key not in _RELEVANT:
         raise InferenceRejected("input_no_inferible")
     now = now or datetime.now(UTC)
-    provider = provider or create_llm_provider()
+    provider = provider or create_background_llm_provider()
     if provider.name == "disabled":
         raise InferenceRejected("llm_deshabilitado")
     budget = BudgetController()

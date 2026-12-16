@@ -16,7 +16,7 @@ Reglas duras (veracidad, la piedra angular de GerarAI):
   ``status='estimado'`` con su base («dado X, inferimos Y»), nunca como dato
   oficial; un input manual u oficial del usuario tiene más precedencia y no
   se desplaza (``DeclaredInputService.upsert``).
-- Mismo pipeline LLM de la app (``create_llm_provider``), con su presupuesto
+- Cadena de fondo de la app (``create_background_llm_provider``: Go ``deepseek-v4.1-flash`` primario, respaldo secuencial free/Gemini gratuito confirmado), con su presupuesto
   EUR (``BudgetController``) y una cuota diaria de llamadas por tenant. Nada
   de proveedores nuevos.
 
@@ -38,7 +38,8 @@ from typing import Any
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
+from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
+from app.llm.chat_provider import create_background_llm_provider
 from app.models import Company
 from app.models.entities import BudgetUsage, Document, DocumentChunk
 from app.services.budget import BudgetController, BudgetExceededError
@@ -316,7 +317,7 @@ async def infer_declared_inputs(
     definition = FORMULAS.get(framework.key)
     if definition is None:
         raise DeclaredInferenceError("sin_formula")
-    provider = provider or create_llm_provider()
+    provider = provider or create_background_llm_provider()
     if provider.name == "disabled":
         raise DeclaredInferenceError("llm_deshabilitado")
     budget = BudgetController()

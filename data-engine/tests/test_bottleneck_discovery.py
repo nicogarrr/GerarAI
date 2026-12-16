@@ -426,7 +426,7 @@ def actor_env(db, monkeypatch):
     monkeypatch.setattr(db, "close", lambda: None)
     monkeypatch.setattr(dramatiq_app, "_session", lambda t, u: db)
     monkeypatch.setattr(dramatiq_app, "_run", lambda coro: asyncio.run(coro))
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: Provider(out(cand())))
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: Provider(out(cand())))
     return db
 
 
@@ -466,7 +466,7 @@ def test_actor_skipped_when_llm_disabled(actor_env, monkeypatch):
     class Off(Provider):
         name = "disabled"
 
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: Off())
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: Off())
     result = _fn()(1, "u")
     assert result["status"] == "skipped" and result["stop_reason"] == "llm_deshabilitado"
 
@@ -647,7 +647,7 @@ def test_actor_reports_partial_when_deadline_crosses_during_call(actor_env, monk
             clock.t = 99.0
             return response
 
-    monkeypatch.setattr(svc, "create_llm_provider", lambda: Slow(out(cand())))
+    monkeypatch.setattr(svc, "create_background_llm_provider", lambda: Slow(out(cand())))
     result = _fn()(1, "u")
     assert result["status"] == "partial" and result["stop_reason"] == "deadline" and result["saved"] == 0
 

@@ -173,3 +173,47 @@ def test_thesis_chain_passes_cost_guard_member_by_member() -> None:
         paid_model_risk(confirmed_chain, request=REQUEST, settings=unconfirmed)
         == "modelo_no_gratuito"
     )
+
+
+def test_background_services_use_platform_chain_not_primary_only() -> None:
+    # Cuellos de botella, noticias de segundo orden, inputs inferidos,
+    # propuestas, revision proPicks y extraccion KPI eran los ultimos
+    # frentes de fondo con el primario solo: con la cuota Go agotada se
+    # perdian aunque free/Gemini respondieran. Todos deben construir la
+    # cadena de fondo (que respeta BYOK, Gemini unico, free-only e Hy4).
+    import inspect
+
+    from app.api.routes import propicks
+    from app.services import (
+        bottleneck_discovery_service,
+        declared_input_inference_service,
+        inferred_input_llm_service,
+        kpi_extraction_service,
+        llm_proposal_runner,
+        second_order_news_service,
+    )
+
+    for module in (
+        bottleneck_discovery_service,
+        second_order_news_service,
+        declared_input_inference_service,
+        inferred_input_llm_service,
+        llm_proposal_runner,
+        kpi_extraction_service,
+    ):
+        assert module.create_background_llm_provider is create_background_llm_provider
+    assert "create_background_llm_provider" in inspect.getsource(propicks.review_gems)
+    # La guardia propia de cuellos acepta la cadena verificada miembro a
+    # miembro y bloquea si Gemini deja de estar confirmado como gratuito.
+    settings = _settings()
+    chain = create_background_llm_provider(settings)
+    assert isinstance(chain, SequentialFallbackProvider)
+    assert bottleneck_discovery_service.paid_model_risk(
+        chain, "deepseek-v4.1-flash", settings=settings
+    ) is None
+    unconfirmed = _settings(
+        gemini_free_plan_confirmed=False, gemini_chat_fallback_enabled=False
+    )
+    assert bottleneck_discovery_service.paid_model_risk(
+        chain, "deepseek-v4.1-flash", settings=unconfirmed
+    ) == "modelo_no_gratuito"
