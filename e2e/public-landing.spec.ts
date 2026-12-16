@@ -17,7 +17,7 @@ test.describe("landing pública (harness E2E con bypass de auth)", () => {
     // garantiza que no hubo redirect inesperado a otra ruta de la app.
     await expect(page).toHaveURL(/\/$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: /tesis trazables/i }),
+      page.getByRole("heading", { level: 1, name: /empresas que entiendes/i }),
     ).toBeVisible();
     await expect(
       page.getByText(/Application error|Something went wrong/i),

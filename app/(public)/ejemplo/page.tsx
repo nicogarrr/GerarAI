@@ -8,7 +8,7 @@ import { buttonVariants } from '@/components/ui/button';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { publicPageMetadata, resolvePublicCta } from '@/lib/public/public-pages';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { readSessionWhenCookies } from '@/lib/anonymous-session';
 import { getAuth } from '@/lib/better-auth/auth';
 import type { TranslationKey } from '@/lib/i18n/t';
@@ -23,6 +23,9 @@ import {
     MSFT_DEMO_SHARES,
 } from '@/lib/demo/msft-example';
 import { cn } from '@/lib/utils';
+import PublicReadingPrefs from '@/components/landing/PublicReadingPrefs';
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { resolveTextSize, TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,6 +72,11 @@ export default async function PublicExamplePage() {
         signedIn = Boolean(session?.user);
     }
     const cta = resolvePublicCta({ signedIn, signUpOpen: isPublicSignUpOpen() });
+    // Nivel y letra sin cuenta, igual que en la portada: el ejemplo se
+    // lee a la manera elegida y la elección queda en este navegador.
+    const jar = await cookies();
+    const initialMode = resolveExperienceMode(null, jar.get(EXPERIENCE_MODE_COOKIE)?.value);
+    const initialTextSize = resolveTextSize(null, jar.get(TEXT_SIZE_COOKIE)?.value);
     const company = MSFT_DEMO_COMPANY;
 
     const filed10k = f.formatUserDate(MSFT_DEMO_FIGURES[0].filed, { dateStyle: 'long' }, f.na);
@@ -111,6 +119,8 @@ export default async function PublicExamplePage() {
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     {t('landing.demoExample.backToLanding')}
                 </Link>
+
+                <PublicReadingPrefs initialMode={initialMode} initialTextSize={initialTextSize} className="mt-6" />
 
                 <header className="mt-6 border-b border-gray-800 pb-6">
                     <div className="flex flex-wrap items-center gap-2">
