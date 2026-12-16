@@ -14,7 +14,14 @@ núcleo bancarias y métricas industriales que no aplican a un banco.
 
 from __future__ import annotations
 
-from typing import Any
+import re
+from datetime import UTC, date, datetime
+from typing import TYPE_CHECKING, Any
+
+from app.services.claim_drift import NOT_SOURCE_TYPES
+
+if TYPE_CHECKING:
+    from app.models import FinancialFact
 
 #: Métricas núcleo de un banco: sin ellas el análisis NO está completo
 #: y hay que decirlo (N/D con motivo), nunca darlo por cerrado.
@@ -26,6 +33,58 @@ BANK_CORE_METRICS: tuple[tuple[str, str], ...] = (
     ("efficiency_ratio", "ratio de eficiencia"),
     ("tangible_book_value", "valor tangible en libros"),
 )
+
+BANK_CORE_LABELS_EN = {
+    "cet1_ratio": "CET1 ratio",
+    "nonperforming_loan_ratio": "non-performing loan ratio (NPL)",
+    "return_on_tangible_equity": "ROTE",
+    "net_interest_margin": "net interest margin (NIM)",
+    "efficiency_ratio": "efficiency ratio",
+    "tangible_book_value": "tangible book value",
+}
+
+# Ingestas antiguas pueden tener fiscal_quarter nulo aunque el periodo
+# identifique un trimestre (Q12024, 2024-06-30:Q2, 2024Q3).
+_INTERIM_PERIOD = re.compile(r"Q[1-4]|[1-4]Q|H[12]|TTM|YTD", re.IGNORECASE)
+
+
+def bank_evidence_date(stamp: datetime) -> date:
+    """Las fechas sin zona de SQLite representan los sellos UTC del motor."""
+    return stamp.astimezone(UTC).date() if stamp.tzinfo is not None else stamp.date()
+
+
+def reported_bank_annual(fact: FinancialFact, *, as_of: date) -> bool:
+    """Misma evidencia anual para la ficha y la cobertura sectorial del informe.
+
+    Un FY sin fecha de publicación sigue siendo admisible (ESEF/legado);
+    una reexpresión todavía no publicada no puede desplazar al dato anterior.
+    """
+    source = (fact.source_type or "").strip().lower()
+    if not (
+        fact.is_reported
+        and source
+        and source not in NOT_SOURCE_TYPES
+        and fact.value.is_finite()
+        and fact.fiscal_year is not None
+        and 0 < fact.fiscal_year <= as_of.year
+        and (fact.filed is None or fact.filed <= as_of)
+        and (fact.fiscal_quarter or "").upper() in {"", "FY", "ANNUAL"}
+    ):
+        return False
+    # No completar retrospectivamente una tesis con una ingesta sin
+    # fecha de publicación que ni siquiera existía cuando se redactó.
+    if fact.filed is None and fact.created_at is not None and bank_evidence_date(fact.created_at) > as_of:
+        return False
+    period = (fact.period or "").strip()
+    if _INTERIM_PERIOD.search(period):
+        return False
+    if re.match(r"^\d{4}-\d{2}-\d{2}(?:$|:)", period):
+        try:
+            return date.fromisoformat(period[:10]) <= as_of
+        except ValueError:
+            return False
+    return True
+
 
 #: Flags contables industriales que en un banco no miden lo que dicen:
 #: OCF/FCF se mueven con depósitos y crédito, no hay margen bruto
