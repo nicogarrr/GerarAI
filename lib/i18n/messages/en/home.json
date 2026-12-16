@@ -68,6 +68,8 @@
   },
   "firstRun": {
     "eyebrow": "Start here",
+    "progressLevel": "Step 1 of 2 · Choose how to see it",
+    "progressRoute": "Step 2 of 2 · Start at your own pace",
     "title": "Welcome to GerarAI",
     "summary": "GerarAI helps you understand companies before investing in them: what they do, how much they earn, what risks they carry and at what price they trade, with sources in plain sight. It does not buy or sell for you: the decision is always yours.",
     "riskTitle": "Before any figures: risk and diversification",
@@ -93,7 +95,8 @@
       }
     },
     "skipBody": "Already know GerarAI and prefer to go straight in?",
-    "skipCta": "See the full dashboard"
+    "skipCta": "See the full dashboard",
+    "panelBody": "Whenever you are ready, go to the full dashboard. With your level already chosen, this guide will not appear on its own when you sign in."
   },
   "steps": {
     "title": "First steps",

@@ -31,7 +31,9 @@ type SaveState = 'idle' | 'saved' | 'saved-browser-only' | 'failed';
  * Se usa en dos sitios con la misma elección guardada:
  * - Onboarding («Primeros pasos», primer uso): sin nivel preseleccionado,
  *   cada opción explica en lenguaje llano qué verá; al elegir, la
- *   elección queda hecha y el selector se retira dejando constancia.
+ *   elección queda hecha, el selector se retira dejando constancia y la
+ *   guía se queda en pantalla (`/inicio?guia=1`) para seguir la ruta
+ *   corta: guardar el nivel no expulsa al panel completo.
  * - Ajustes > Perfil: cambio posterior, con el nivel actual marcado.
  *
  * Persistencia: cuenta primero (sigue al usuario entre dispositivos) y
@@ -128,10 +130,16 @@ export default function ExperienceModeForm({
     // Cabecera y densidad de la app al momento, sin esperar al refresh.
     setExperienceMode(next);
     setSaveState(accountSaved ? 'saved' : 'saved-browser-only');
-    startTransition(() => router.refresh());
+    startTransition(() => {
+      // En la guía, quedarse en la guía: sin `?guia=1` el refresh haría
+      // desaparecer «Empieza aquí» entero (con su ruta de tres pasos)
+      // justo al completar el primer peldaño.
+      if (variant === 'onboarding') router.replace('/inicio?guia=1');
+      router.refresh();
+    });
   };
 
-  if (variant === 'onboarding' && current !== null && saveState !== 'idle') {
+  if (variant === 'onboarding' && current !== null && (saveState !== 'idle' || initialChoice !== null)) {
     return (
       <div data-testid="experience-mode-form">
         <p className="flex min-h-12 flex-wrap items-center gap-x-2 text-base leading-7 text-gray-200" role="status">

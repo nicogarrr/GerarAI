@@ -5,7 +5,8 @@ import { ExperienceModeProvider, HeaderExperienceLevel } from '@/components/ui/e
 import { updateExperienceMode } from '@/lib/actions/experience-mode.actions';
 
 const refresh = vi.fn();
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+const replace = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, replace }) }));
 vi.mock('@/lib/actions/experience-mode.actions', () => ({
     updateExperienceMode: vi.fn(async (mode: string) => ({ ok: true, mode })),
 }));
@@ -15,6 +16,7 @@ afterEach(() => {
     vi.restoreAllMocks();
     vi.mocked(updateExperienceMode).mockClear();
     refresh.mockClear();
+    replace.mockClear();
     document.cookie = 'gerarai_experience_mode=; path=/; max-age=0';
 });
 
@@ -37,6 +39,16 @@ it('en el onboarding no preselecciona ningún nivel y al elegir deja constancia'
     await waitFor(() => expect(updateExperienceMode).toHaveBeenCalledWith('principiante'));
     expect(await screen.findByText(/Nivel Simple guardado/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Experto/ })).toBeNull();
+    // Guardar el nivel no expulsa al panel: la guía se queda (?guia=1)
+    // para seguir la ruta corta de tres pasos.
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/inicio?guia=1'));
+});
+
+it('al volver a la guía con nivel ya elegido deja constancia sin reofrecer el selector', () => {
+    render(<ExperienceModeForm initial="intermedio" variant="onboarding" />);
+    expect(screen.getByText(/Nivel Intermedio guardado/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Simple/ })).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
 });
 
 it('si la cuenta falla pero la cookie guarda, lo dice y permite seguir', async () => {
