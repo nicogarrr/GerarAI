@@ -14,6 +14,8 @@ import { ExperienceModeProvider } from "@/components/ui/experience-mode";
 import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode, type ExperienceMode } from "@/lib/ui/experience-mode";
 import { resolveTextSize, TEXT_SIZE_COOKIE, type TextSize } from "@/lib/ui/text-size";
 import TextSizeSync from "@/components/ui/text-size-sync";
+import InheritReadingPrefs from "@/components/ui/inherit-reading-prefs";
+import { inheritedReadingPrefs } from "@/lib/ui/reading-prefs";
 import OnlineBanner from "@/components/OnlineBanner";
 import { ServiceStatusBanner } from "@/components/system/ServiceStatusBanner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -74,9 +76,17 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // resto de la sesion; el header se monta una sola vez igualmente.
     // Primera visita (sin cookie) = menu expandido. Solo se pliega cuando el
     // usuario lo eligio explicitamente ('1').
-    const { collapsed, experienceMode, textSize } = await ssr.measure('cookies', () => cookies().then(
+    const { collapsed, experienceMode, textSize, inheritedPrefs } = await ssr.measure('cookies', () => cookies().then(
         (jar) => ({
             collapsed: jar.get(SIDEBAR_COLLAPSED_COOKIE)?.value === '1',
+            // Nivel/letra elegidos sin cuenta en la portada: si la cuenta
+            // no tiene elección propia, se heredan y se persisten en ella.
+            inheritedPrefs: inheritedReadingPrefs(
+                user.experienceMode,
+                jar.get(EXPERIENCE_MODE_COOKIE)?.value,
+                user.textSize,
+                jar.get(TEXT_SIZE_COOKIE)?.value,
+            ),
             // Manda la elección de la cuenta; la cookie es el respaldo
             // de este navegador. Sin elección en ninguno, Simple: es
             // el nivel efectivo y el que Perfil muestra marcado.
@@ -94,6 +104,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     return (
         <ExperienceModeProvider mode={experienceMode}>
         <TextSizeSync size={textSize} />
+        {inheritedPrefs.mode || inheritedPrefs.textSize ? (
+            <InheritReadingPrefs mode={inheritedPrefs.mode} textSize={inheritedPrefs.textSize} />
+        ) : null}
         <div data-brain-owner={user.id} data-experience-mode={experienceMode} className="flex min-h-dvh flex-col text-gray-300">
             <a href="#content" className="skip-link">{t('landing.shell.skipLink')}</a>
 
