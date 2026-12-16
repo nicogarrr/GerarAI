@@ -101,6 +101,29 @@ export default async function PublicExamplePage() {
         { key: 'freeCashFlow', label: t('landing.demoExample.marginFreeCashFlow'), value: derived.margins.freeCashFlow },
     ];
 
+    // Lectura Simple: las mismas cifras oficiales, en llano y legibles
+    // (miles de millones, barras sobre ingresos). Nada nuevo se inventa:
+    // cada número sale de MSFT_DEMO_FIGURES / MSFT_DEMO_DERIVED.
+    const revenueValue = figureByKey('revenue')?.value ?? 0;
+    const billions = (value: number) =>
+        t('landing.demoExample.simple.billions', {
+            value: f.formatNumber(value / 1_000_000_000, { maximumFractionDigits: 1 }, f.na),
+        });
+    const perHundred = (margin: number) =>
+        f.formatNumber(margin * 100, { maximumFractionDigits: 0 }, f.na);
+    const chartBars = [
+        { key: 'revenue', label: t('landing.demoExample.figures.revenue'), value: revenueValue },
+        { key: 'grossProfit', label: t('landing.demoExample.figures.grossProfit'), value: figureByKey('grossProfit')?.value ?? 0 },
+        { key: 'operatingIncome', label: t('landing.demoExample.figures.operatingIncome'), value: figureByKey('operatingIncome')?.value ?? 0 },
+        { key: 'netIncome', label: t('landing.demoExample.figures.netIncome'), value: figureByKey('netIncome')?.value ?? 0 },
+        { key: 'freeCashFlow', label: t('landing.demoExample.freeCashFlow'), value: derived.freeCashFlow },
+    ];
+    const scenarios = [
+        { key: 'down', label: t('landing.demoExample.simple.scenarioDown'), factor: 0.8 },
+        { key: 'base', label: t('landing.demoExample.simple.scenarioBase'), factor: 1 },
+        { key: 'up', label: t('landing.demoExample.simple.scenarioUp'), factor: 1.2 },
+    ];
+
     return (
         <main id="content" tabIndex={-1} className="w-full">
             <article className="container mx-auto py-8 sm:py-12">
@@ -139,6 +162,72 @@ export default async function PublicExamplePage() {
                         {t('landing.demoExample.intro')}
                     </p>
                 </header>
+
+                {/* Nivel Simple primero: qué vende, cómo gana y cómo leer
+                    las cifras, antes de la tabla oficial completa. */}
+                <section aria-label={t('landing.demoExample.simple.title')} className="mt-8">
+                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
+                        {t('landing.demoExample.simple.title')}
+                        <InfoTip label={t('landing.demoExample.simple.title')}>
+                            <p>{t('landing.demoExample.simple.valuationInfo')}</p>
+                        </InfoTip>
+                    </h2>
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <h3 className="font-semibold text-gray-100">{t('landing.demoExample.simple.sellsTitle')}</h3>
+                            <p className="mt-2 text-base leading-7 text-gray-300">{t('landing.demoExample.simple.sellsBody')}</p>
+                        </div>
+                        <div className="rounded-xl border border-gray-800 bg-surface-1 p-4">
+                            <h3 className="font-semibold text-gray-100">{t('landing.demoExample.simple.earnsTitle')}</h3>
+                            <p className="mt-2 text-base leading-7 text-gray-300">{t('landing.demoExample.simple.earnsBody')}</p>
+                        </div>
+                    </div>
+                    <p className="mt-4 max-w-2xl text-base leading-7 text-gray-300">
+                        <span className="font-semibold text-gray-100">{t('landing.demoExample.simple.readingTitle')}. </span>
+                        {t('landing.demoExample.simple.readingBody', {
+                            net: perHundred(derived.margins.net),
+                            fcf: perHundred(derived.margins.freeCashFlow),
+                            capex: perHundred((figureByKey('capex')?.value ?? 0) / revenueValue),
+                        })}
+                    </p>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                        {t('landing.demoExample.simple.freshness', { end: fyEnd, filed: filed10k })}
+                    </p>
+
+                    <h3 className="mt-8 text-base font-semibold text-gray-100">{t('landing.demoExample.simple.chartTitle')}</h3>
+                    <ul className="mt-3 space-y-3">
+                        {chartBars.map((bar) => (
+                            <li data-demo-bar={bar.key} key={bar.key}>
+                                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                                    <span className="text-sm font-medium text-gray-300">{bar.label}</span>
+                                    <span className="text-sm font-semibold tabular-nums text-gray-100">
+                                        {billions(bar.value)} · {f.formatPercent(revenueValue ? bar.value / revenueValue : 0, { digits: 0 }, f.na)}
+                                    </span>
+                                </div>
+                                <div aria-hidden="true" className="mt-1 h-3 overflow-hidden rounded-full bg-gray-800">
+                                    <div
+                                        className="h-full rounded-full bg-teal-500"
+                                        style={{ width: `${revenueValue ? Math.min(100, (bar.value / revenueValue) * 100) : 0}%` }}
+                                    />
+                                </div>
+                            </li>
+                        ))}
+                    </ul>
+                    <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.demoExample.simple.chartNote')}</p>
+
+                    <h3 className="mt-8 text-base font-semibold text-gray-100">{t('landing.demoExample.simple.scenarioTitle')}</h3>
+                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.demoExample.simple.scenarioIntro')}</p>
+                    <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                        {scenarios.map((scenario) => (
+                            <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-scenario={scenario.key} key={scenario.key}>
+                                <p className="text-sm font-medium text-gray-400">{scenario.label}</p>
+                                <p className="mt-1 text-xl font-semibold tabular-nums text-gray-100">
+                                    {f.formatMoney(derived.freeCashFlowPerDilutedShare * scenario.factor, company.currency, { minimumFractionDigits: 2, maximumFractionDigits: 2 }, f.na)}
+                                </p>
+                            </li>
+                        ))}
+                    </ul>
+                </section>
 
                 <section aria-label={t('landing.demoExample.figuresTitle', { end: fyEnd })} className="mt-8">
                     <h2 className="text-xl font-semibold text-gray-100">
