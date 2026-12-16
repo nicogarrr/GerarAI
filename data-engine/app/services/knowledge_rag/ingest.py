@@ -39,7 +39,16 @@ from app.services.knowledge_rag.tokens import TokenCounter
 
 logger = logging.getLogger(__name__)
 
-EMBED_BATCH = 5
+# Lote de embeddings por upsert a Qdrant. 5 -> 16 (16-dic-2026, drenaje de
+# biblioteca): es el mismo lote que ya usa la migracion legacy
+# (legacy_migration.embed_batch=16) con este embedder y este store, y con el
+# techo CPU del worker en 1,50 el lote de 5 dejaba la inferencia ONNX por
+# debajo del techo (uso medido ~1,2 CPU) pagando ademas sparse + PUT
+# wait=true + sonda de vida por cada 5 hijos. Hijos de <=200 tokens: las
+# activaciones extra caben en el margen medido del worker (anon 2,09 GiB de
+# 4 GiB, oom=0). El techo de embed_dense (_EMBED_MAX_BATCH=32) sigue por
+# encima, asi que la puerta de consultas no cambia de comportamiento.
+EMBED_BATCH = 16
 
 Extractor = Callable[[Path], ExtractedDocument]
 

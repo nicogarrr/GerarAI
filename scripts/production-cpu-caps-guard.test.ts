@@ -33,7 +33,10 @@ test('production backend and default worker preserve measured CPU caps and memor
     // con ru_maxrss 1,60 GiB y memory.peak 2,74 GiB; con 512M y con 1,5G el
     // kernel mataba el worker (CONSTRAINT_MEMCG). El guard siguiente limita
     // la suma configurada; no garantiza capacidad bajo carga simultanea.
-    assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "0\.50"\s*\n\s*memory: 4G/);
+    // CPU 1,50 (16-dic-2026): drenaje de biblioteca con 969 fuentes encoladas;
+    // a 0,50 el cgroup throttlaba el 93 % de los periodos y el ritmo era
+    // 8,5 chunks/min; a 1,50 en vivo, 16,6 chunks/min con readiness 9/9.
+    assert.match(limits('worker-knowledge'), /limits:\s*\n\s*cpus: "1\.50"\s*\n\s*memory: 4G/);
 });
 
 test('default worker does not overlap evidence scans', () => {
