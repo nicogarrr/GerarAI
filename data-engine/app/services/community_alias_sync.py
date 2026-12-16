@@ -137,8 +137,8 @@ def shadow_compare_community_aliases(
     by_alias: dict[str, dict[str, Any]] = {}
     # Filas aparcadas por #9779 ("~...") u otros valores que no son alias no se
     # envian: la ruta verify rechaza el lote completo ante un formato invalido.
-    aliases = sorted({row.username for row in rows if _ALIAS_RE.fullmatch(row.username)})
-    skipped_rows = len(rows) - sum(1 for row in rows if _ALIAS_RE.fullmatch(row.username))
+    aliases = sorted({row.username for row in rows if _ALIAS_RE.fullmatch(row.username or '')})
+    skipped_rows = len(rows) - sum(1 for row in rows if _ALIAS_RE.fullmatch(row.username or ''))
     http = _client(settings, client)
     owns = client is None
     try:
@@ -152,7 +152,7 @@ def shadow_compare_community_aliases(
             http.close()
     matches = mismatches = unverified = 0
     for row in rows:
-        if not _ALIAS_RE.fullmatch(row.username):
+        if not _ALIAS_RE.fullmatch(row.username or ''):
             unverified += 1
             continue
         binding = by_alias.get(row.username)
