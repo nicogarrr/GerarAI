@@ -93,8 +93,16 @@ _SUFFIX_SESSION: dict[str, tuple[ZoneInfo, time]] = {
     "BR": _EURONEXT_CLOSE,
     "SW": _SIX_CLOSE,
     "TO": _TSX_CLOSE,
+    # TSX Venture (.V) y Cboe Canada/NEO (.NE) cierran tambien 16:00 ET.
+    "V": _TSX_CLOSE,
+    "NE": _TSX_CLOSE,
     "HK": _HKEX_CLOSE,
     "T": _TSE_JP_CLOSE,
+    # Mismas plazas que ya resuelve la etiqueta (ASX, Copenhague): sin el
+    # sufijo, una etiqueta desconocida caia a dias naturales y el cierre
+    # caducaba a medianoche UTC, horas antes de las 24 h desde su cierre.
+    "AX": _ASX_CLOSE,
+    "CO": _COPENHAGEN_CLOSE,
 }
 
 
