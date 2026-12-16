@@ -44,7 +44,10 @@ from app.core.tenancy import tenant_filters
 from app.models import CashBalance, Company, Position
 from app.services.dividend_projection_service import DividendProjectionService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
-from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
+from app.services.portfolio_intelligence_service import (
+    PortfolioIntelligenceService,
+    _gross_long_concentration,
+)
 from app.services.portfolio_scenario import ScenarioError, ScenarioPosition, build_scenario
 from app.services.position_value import position_base_value
 from app.valuation.currency import canonical_currency_code
@@ -109,16 +112,6 @@ def _fingerprint(
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
-def _concentration(weights: dict[str, float]) -> dict[str, Any]:
-    values = sorted(weights.values(), reverse=True)
-    return {
-        "top_1": values[0] if values else 0.0,
-        "top_5": sum(values[:5]),
-        "herfindahl": sum(weight**2 for weight in values),
-        "weights": dict(weights),
-    }
-
-
 def _snapshot(
     *,
     positions: list[dict[str, Any]],
@@ -134,16 +127,25 @@ def _snapshot(
     valuation_sin_datos: list[str],
     missing_fx: list[str],
 ) -> dict[str, Any]:
-    # Pesos y concentracion sobre lo INVERTIDO (sin caja): vender no diluye
-    # el peso de lo que queda entre el efectivo generado. El total, en
+    # Pesos firmados sobre lo INVERTIDO (sin caja): vender no diluye el
+    # peso de lo que queda entre el efectivo generado. El total, en
     # cambio, es posiciones + caja: vender convierte posicion en efectivo,
-    # no hace desaparecer el dinero (fallo navegador 2026-12-12).
+    # no hace desaparecer el dinero (fallo navegador 2026-12-12). Solo el
+    # bloque concentration usa otra base, la canonica de Patrimonio/Riesgo
+    # (bruto de largas, cortos fuera); el reparto firmado de positions y
+    # las exposiciones no cambian.
     invested = positions_value_base if positions_value_base is not None else total_value_base
     weights = {
         item["ticker"]: (item["value_base"] / invested if invested else 0.0)
         for item in positions
         if item["value_base"] is not None
     }
+    values_by_ticker: dict[str, float] = {}
+    for item in positions:
+        if item["value_base"] is not None:
+            values_by_ticker[item["ticker"]] = (
+                values_by_ticker.get(item["ticker"], 0.0) + item["value_base"]
+            )
     exposures = PortfolioIntelligenceService()._exposures(
         rows_for_exposure,
         invested or 0.0,
@@ -177,7 +179,7 @@ def _snapshot(
             }
             for item in positions
         ],
-        "concentration": _concentration(weights),
+        "concentration": _gross_long_concentration(values_by_ticker),
         "exposures": exposures,
         "dividend": {
             "annual_gross_base": dividend_gross_base,
