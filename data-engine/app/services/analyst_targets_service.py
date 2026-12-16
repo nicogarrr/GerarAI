@@ -26,6 +26,19 @@ SOURCE_URL = "https://finance.yahoo.com/quote/{symbol}/analysis/"
 # 1h: movimientos de analistas del día (p.ej. reiteraciones) deben llegar a
 # ficha y listas el mismo día; Yahoo sigue marcando la latencia real de ingesta.
 CACHE_TTL_SECONDS = 3600
+# Stale-while-revalidate acotado: pasada la hora fresca, la primera lectura
+# sirve la copia anterior (con su fetched_at original, nunca disfrazada de
+# recién obtenida) y refresca en segundo plano; la siguiente ya entra fresca.
+# Antes esa primera lectura pagaba Yahoo en frío dentro de la petición
+# (medido en prod 2026-12-16: lote de 12 símbolos 2,66 s en paralelo;
+# /api/market/analyst-targets mediana 2,45 s, p95 6,73 s en 24 h de Caddy),
+# y con tráfico escaso casi toda visita a Watchlist/Inicio era esa primera.
+# El consenso de analistas cambia como mucho a diario y cada fila lleva su
+# fecha; 24 h es el techo: más vieja que eso, se espera a Yahoo como antes.
+STALE_SERVE_SECONDS = 24 * 3600
+# Tras un refresco en segundo plano fallido no se reintenta en cada lectura:
+# la copia anterior sigue sirviendo y Yahoo no recibe una ráfaga por visita.
+REFRESH_RETRY_COOLDOWN_SECONDS = 300
 # Dos procesos uvicorn (A23, 2026-12-15): la caché en memoria es por
 # proceso y el consenso calentado por un worker no existía para el otro;
 # la watchlist volvía a esperar a Yahoo en frío (6 s de presupuesto de
@@ -387,8 +400,11 @@ class AnalystTargetsService:
         # de prensa (panel): antes cada una repetía las mismas 4 peticiones.
         self._raw_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._yahoo_inflight: dict[tuple[asyncio.AbstractEventLoop, str], asyncio.Task] = {}
+        # Refrescos SWR en vuelo y último intento por clave (cooldown).
+        self._refreshing: dict[str, asyncio.Task] = {}
+        self._refresh_attempted_at: dict[str, float] = {}
 
-    def _shared_read(self, cache_key: str, now: float) -> AnalystTargets | None:
+    def _shared_read(self, cache_key: str, now: float) -> tuple[float, AnalystTargets] | None:
         client = _redis()
         if client is None:
             return None
@@ -402,13 +418,13 @@ class AnalystTargetsService:
         try:
             payload = json.loads(raw)
             stored_at = float(payload["at"])
-            if now - stored_at >= CACHE_TTL_SECONDS:
+            if now - stored_at >= STALE_SERVE_SECONDS:
                 return None
             result = AnalystTargets.model_validate(payload["result"])
         except (KeyError, TypeError, ValueError):
             return None
         self._cache[cache_key] = (stored_at, result)
-        return result
+        return stored_at, result
 
     def _store(self, cache_key: str, now: float, result: AnalystTargets) -> None:
         self._cache[cache_key] = (now, result)
@@ -418,7 +434,9 @@ class AnalystTargetsService:
         try:
             client.setex(
                 f"analyst_targets:{cache_key}",
-                CACHE_TTL_SECONDS,
+                # La copia vive la ventana SWR entera; la frescura la marca
+                # el "at" del payload, no el TTL de Redis.
+                STALE_SERVE_SECONDS,
                 json.dumps({"at": now, "result": result.model_dump(mode="json")}),
             )
         except Exception:  # noqa: BLE001 - caché compartida fail-open
@@ -470,11 +488,40 @@ class AnalystTargetsService:
         cache_key = f"{key}|press" if press else key
         now = time.time()
         hit = self._cache.get(cache_key)
-        if hit is not None and now - hit[0] < CACHE_TTL_SECONDS:
+        if hit is not None and now - hit[0] < STALE_SERVE_SECONDS:
+            if now - hit[0] >= CACHE_TTL_SECONDS:
+                self._schedule_refresh(cache_key, key, press, now)
             return hit[1]
         shared = self._shared_read(cache_key, now)
         if shared is not None:
-            return shared
+            if now - shared[0] >= CACHE_TTL_SECONDS:
+                self._schedule_refresh(cache_key, key, press, now)
+            return shared[1]
+        return await self._load(key, cache_key, press, deadline)
+
+    def _schedule_refresh(self, cache_key: str, key: str, press: bool, now: float) -> None:
+        """Refresco SWR en segundo plano: uno por clave, con cooldown."""
+        task = self._refreshing.get(cache_key)
+        if task is not None and not task.done():
+            return
+        if now - self._refresh_attempted_at.get(cache_key, 0.0) < REFRESH_RETRY_COOLDOWN_SECONDS:
+            return
+        self._refresh_attempted_at[cache_key] = now
+
+        async def refresh() -> None:
+            try:
+                await self._load(key, cache_key, press, None)
+            except Exception:  # noqa: BLE001 - la copia anterior sigue sirviendo
+                pass
+            finally:
+                self._refreshing.pop(cache_key, None)
+
+        self._refreshing[cache_key] = asyncio.create_task(refresh())
+
+    async def _load(self, key: str, cache_key: str, press: bool,
+                    deadline: float | None) -> AnalystTargets:
+        """Lectura completa a Yahoo (+prensa) y guardado; sin servir caché."""
+        now = time.time()
         fetched_at = int(now)
         # Presupuesto de espera compartido con la ruta (fallback de listado
         # incluido): limita lo que el endpoint ESPERA; el to_thread de Yahoo
