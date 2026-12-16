@@ -7,6 +7,11 @@ import { Button } from '@/components/ui/button';
 import { useLocale, useT } from '@/lib/i18n/client';
 
 export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
+  // Reinicia también los campos no controlados y las respuestas en vuelo.
+  return <AssumptionDraft key={ticker} ticker={ticker} />;
+}
+
+function AssumptionDraft({ ticker }: { ticker: string }) {
   const t = useT();
   const locale = useLocale();
   const [pending, setPending] = useState(false);
@@ -16,6 +21,14 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
   const [valueInvalid, setValueInvalid] = useState(false);
   const valueRef = useRef<HTMLInputElement>(null);
 
+  // Los campos siguen editables durante el envío. El acuse corresponde a
+  // la versión enviada, no a las ediciones posteriores del usuario.
+  const revision = useRef(0);
+  const markEdited = () => {
+    revision.current += 1;
+    setMessage(null);
+  };
+
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (pending) return;
@@ -24,6 +37,7 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
     setValueInvalid(false);
     setMessage(null);
     try {
+      const submittedRevision = revision.current;
       const formData = new FormData(event.currentTarget);
       // El valor llega en el formato del idioma (es-ES «1.234,56», en «1,234.56»): se valida en
       // cliente con el parser compartido y se envía canónico (punto). Los
@@ -40,7 +54,7 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
       }
       formData.set('value', String(parsedValue.value));
       await submitThesisHumanInput(ticker, formData);
-      setMessage(t('research.thesisHumanInput.saved'));
+      if (revision.current === submittedRevision) setMessage(t('research.thesisHumanInput.saved'));
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : t('research.thesisHumanInput.saveFailed'));
     } finally {
@@ -56,7 +70,7 @@ export default function ThesisHumanInputForm({ ticker }: { ticker: string }) {
       <p className="mt-2 text-xs leading-5 text-gray-400">
         {t('research.thesisHumanInput.intro')}
       </p>
-      <form aria-label={t('research.thesisHumanInput.formAria')} onSubmit={submit} className="mt-3 space-y-3">
+      <form aria-label={t('research.thesisHumanInput.formAria')} onChange={markEdited} onSubmit={submit} className="mt-3 space-y-3">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="text-xs text-gray-300">{t('research.thesisHumanInput.driverKey')}
             <input name="driver_key" required maxLength={160} className={inputClass} placeholder={t('research.thesisHumanInput.driverPlaceholder')} />
