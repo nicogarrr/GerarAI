@@ -122,21 +122,21 @@ export default function AccessRequestForm({ showPlanSelect = false, defaultPlan 
                 <input id="ar-website" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" />
             </div>
             {error ? <p id="ar-error" role="alert" className="text-sm text-red-400">{error.message}</p> : null}
-            <label className="flex items-start gap-2 text-sm leading-6 text-gray-300" htmlFor="ar-accept-terms">
+            <label className="flex min-h-11 cursor-pointer items-start gap-2.5 py-2 text-sm leading-5 text-gray-400" htmlFor="ar-accept-terms">
                 <input
                     id="ar-accept-terms"
                     type="checkbox"
-                    className="mt-1 h-4 w-4 shrink-0 accent-teal-500"
+                    className="mt-0.5 size-4 shrink-0 accent-teal-500"
                     checked={accepted}
                     onChange={(event) => setAccepted(event.target.checked)}
                 />
                 <span>
                     {t('auth.signUp.acceptTermsPrefix')}{' '}
-                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/terminos" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/terminos" target="_blank" rel="noreferrer">
                         {t('auth.signUp.termsLink')}
                     </a>{' '}
                     {t('auth.signUp.acceptTermsMiddle')}{' '}
-                    <a className="text-teal-300 underline underline-offset-4 hover:text-teal-200 inline-flex min-h-11 items-center" href="/privacidad" target="_blank" rel="noreferrer">
+                    <a className="text-teal-300 underline underline-offset-2 hover:text-teal-200" href="/privacidad" target="_blank" rel="noreferrer">
                         {t('auth.signUp.privacyLink')}
                     </a>
                     {t('auth.signUp.acceptTermsSuffix')}

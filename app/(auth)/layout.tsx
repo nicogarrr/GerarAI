@@ -10,6 +10,7 @@ import {GerarAIWordmark} from "@/components/GerarAIWordmark";
 import {LineChart} from "lucide-react";
 import {productModules} from "@/lib/config/product";
 import {getT} from "@/lib/i18n/server";
+import AuthLegalNav from "@/components/auth/AuthLegalNav";
 
 // Forzar renderizado dinámico porque usa headers() para verificar sesión
 export const dynamic = 'force-dynamic';
@@ -50,20 +51,14 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
                         {children}
                     </div>
 
-                    {/* Registro y acceso: la aceptación de las condiciones debe
-                        estar a la vista sin depender del pie público, porque
-                        este layout es independiente de `(public)`. */}
-                    <nav aria-label={t('auth.legalNav')} className="flex flex-wrap gap-x-5 gap-y-1 pb-[max(1rem,env(safe-area-inset-bottom))] text-base text-gray-500 lg:pb-8">
-                        <Link className="inline-flex min-h-11 items-center hover:text-teal-300 hover:underline" href="/privacidad">
-                            {t('auth.layout.navPrivacy')}
-                        </Link>
-                        <Link className="inline-flex min-h-11 items-center hover:text-teal-300 hover:underline" href="/terminos">
-                            {t('auth.layout.navTerms')}
-                        </Link>
-                        <Link className="inline-flex min-h-11 items-center hover:text-teal-300 hover:underline" href="/metodologia">
-                            {t('auth.layout.navMethodology')}
-                        </Link>
-                    </nav>
+                    {/* Pie legal: en /sign-up lo oculta AuthLegalNav porque el
+                        checkbox ya enlaza Términos y Privacidad (sin duplicar). */}
+                    <AuthLegalNav
+                        ariaLabel={t('auth.legalNav')}
+                        privacyLabel={t('auth.layout.navPrivacy')}
+                        termsLabel={t('auth.layout.navTerms')}
+                        methodologyLabel={t('auth.layout.navMethodology')}
+                    />
                 </div>
             </section>
             <section className="auth-right-section !hidden lg:!flex">
