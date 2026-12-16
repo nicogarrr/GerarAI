@@ -6,7 +6,6 @@ import { Suspense, type ReactNode } from 'react';
 import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
 import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { Skeleton } from '@/components/ui/skeleton';
-import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
 import { CensusSection } from '@/components/calendar/CensusIndicators';
 import { CpiEffectsSection } from '@/components/calendar/CpiEffectsIndicators';
@@ -171,9 +170,9 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     // Reintentar recarga ambos feeds. Durante un 429 solo hay un botón y
     // espera el mayor plazo, para no volver a disparar el feed aún limitado.
     const waitSeconds = Math.max(macroResult.waitSeconds, digestResult.waitSeconds);
-    if (!macro && !digest && !waitSeconds) {
-        return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref={retryHref} />;
-    }
+    // Un fallo de ambos feeds no implica que también hayan caído los
+    // indicadores independientes. Conserva los bloques y un solo reintento.
+    const bothPrimaryUnavailable = !macro && !digest;
     const sources = macro?.sources ?? [];
     const down = sources.filter((s) => s.status === 'unavailable');
     // Copia guardada vencida: parcial, pero su aviso es la fecha de
@@ -301,7 +300,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     ) : null}
                 </CalendarSectionHeading>
                 {!digest ? (
-                    <SectionOffline title={ti('calendar.macro.k8Title')} href={waitSeconds ? undefined : retryHref} ti={ti} />
+                    <SectionOffline title={ti('calendar.macro.k8Title')} href={waitSeconds || bothPrimaryUnavailable ? undefined : retryHref} ti={ti} />
                 ) : digestItems.length === 0 && pageExpired(digest) ? (
                     <CalendarEmptyState
                         message={ti('calendar.macro.pageExpired')}
