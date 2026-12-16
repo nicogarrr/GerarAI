@@ -2,7 +2,7 @@ import { isPublicSignedIn } from "@/lib/auth/public-session";
 import { publicSans } from "@/lib/public-fonts";
 import { publicEditorial } from "@/lib/public-fonts-editorial";
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import React from 'react';
 import { headers } from 'next/headers';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
@@ -91,29 +91,29 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     {/* A 320px la fila no cabia y el boton del menu salia del fondo
                         (QA 15-dic-2026): el nombre se pliega por debajo de 360px y
                         queda el monograma, manteniendo el objetivo tactil 44x44. */}
-                    <Link href="/" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label={t('landing.shell.wordmarkAria')}>
+                    <LocaleBoundaryLink href="/" className="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label={t('landing.shell.wordmarkAria')}>
                         <GerarAIWordmark textClassName="hidden min-[360px]:inline" />
-                    </Link>
+                    </LocaleBoundaryLink>
                     <nav aria-label={t('landing.nav.ariaLabel')} className="public-nav">
                         {legalLinks.map((link) => (
-                            <Link key={link.href} href={link.href} className="public-nav-link">
+                            <LocaleBoundaryLink key={link.href} href={link.href} className="public-nav-link">
                                 {link.label}
-                            </Link>
+                            </LocaleBoundaryLink>
                         ))}
                     </nav>
                     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                         {signedIn ? (
                             <Button asChild className="h-11" size="sm">
-                                <Link href="/inicio">{t('landing.header.dashboard')}</Link>
+                                <LocaleBoundaryLink href="/inicio">{t('landing.header.dashboard')}</LocaleBoundaryLink>
                             </Button>
                         ) : (
                             <>
                                 <Button asChild className="h-11" size="sm" variant="outline">
-                                    <Link href="/sign-in">{t('landing.header.signIn')}</Link>
+                                    <LocaleBoundaryLink href="/sign-in">{t('landing.header.signIn')}</LocaleBoundaryLink>
                                 </Button>
                                 {signUpOpen ? (
                                     <Button asChild className="h-11 hidden sm:inline-flex" size="sm">
-                                        <Link href="/sign-up">{t('landing.header.signUp')}</Link>
+                                        <LocaleBoundaryLink href="/sign-up">{t('landing.header.signUp')}</LocaleBoundaryLink>
                                     </Button>
                                 ) : null}
                             </>
@@ -142,9 +142,9 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                     </div>
                     <nav aria-label={t('landing.footer.navAria')} className="flex flex-row flex-wrap items-center justify-center gap-x-4 gap-y-1 sm:justify-end">
                         {footerLinks.map((link) => (
-                            <Link key={link.href} href={link.href} className="inline-flex min-h-11 items-center public-footer-link">
+                            <LocaleBoundaryLink key={link.href} href={link.href} className="inline-flex min-h-11 items-center public-footer-link">
                                 {link.label}
-                            </Link>
+                            </LocaleBoundaryLink>
                         ))}
                         {/* AGPL-3.0, art. 13: el servicio desplegado en red debe
                             ofrecer el codigo fuente. Enlace visible en el pie de
