@@ -51,6 +51,43 @@ describe('referenceCloseFromBars', () => {
         const stale = Date.UTC(2026, 10, 20, 14, 0) / 1000;
         expect(referenceCloseFromBars(bars, stale, NY)).toBeNull();
     });
+    it('sesión intermedia sin cierre (barra con close null): null, no mezcla sesiones', () => {
+        // Medido 16-dic-2026 en ^IBEX: Yahoo servía la barra del 15-dic con
+        // close null y el cambio del miércoles se calculaba contra el cierre
+        // del lunes 14, leído como cambio de la sesión.
+        const madrid = 'Europe/Madrid';
+        const thu = Date.UTC(2026, 11, 10, 9, 0) / 1000;
+        const fri = Date.UTC(2026, 11, 11, 9, 0) / 1000;
+        const mon = Date.UTC(2026, 11, 14, 9, 0) / 1000;
+        const tue = Date.UTC(2026, 11, 15, 9, 0) / 1000;
+        const wed = Date.UTC(2026, 11, 16, 9, 0) / 1000;
+        const ibexBars = { timestamps: [thu, fri, mon, tue, wed], closes: [19242.7, 19042.4, 19018.4, null, 18709.0] };
+        const quoteInSession = Date.UTC(2026, 11, 16, 10, 17) / 1000; // 11:17 Madrid
+        expect(referenceFromBars(ibexBars, quoteInSession, madrid)).toBeNull();
+        // Y si el hueco es el día inmediatamente anterior, también: sin el
+        // cierre del martes no hay cambio de sesión medible para el miércoles.
+        const noWednesdayBar = { timestamps: [mon, tue], closes: [19018.4, null] };
+        expect(referenceFromBars(noWednesdayBar, quoteInSession, madrid)).toBeNull();
+    });
+    it('festivo entre base y cotización (sin barra ese día): sigue siendo comparable', () => {
+        // Miércoles en sesión con el martes festivo (Yahoo no sirve barra):
+        // la base ES el lunes y el cambio es el de la sesión, con su fecha.
+        const madrid = 'Europe/Madrid';
+        const mon = Date.UTC(2026, 11, 14, 9, 0) / 1000;
+        const wed = Date.UTC(2026, 11, 16, 9, 0) / 1000;
+        const holidayBars = { timestamps: [mon, wed], closes: [19018.4, 18709.0] };
+        const quoteInSession = Date.UTC(2026, 11, 16, 10, 17) / 1000;
+        expect(referenceFromBars(holidayBars, quoteInSession, madrid)).toEqual({ close: 19018.4, date: '2026-12-14' });
+    });
+    it('fin de semana entre base y cotización: comparable (sin barras)', () => {
+        // Lunes en premercado contra cierre del viernes: ninguna barra entre
+        // medias, la comparación es la de la sesión.
+        const fri = Date.UTC(2026, 11, 11, 14, 30) / 1000;
+        const mon = Date.UTC(2026, 11, 14, 14, 30) / 1000;
+        const weekBars = { timestamps: [fri, mon], closes: [100, 101] };
+        const preMarket = Date.UTC(2026, 11, 14, 13, 0) / 1000; // 08:00 ET
+        expect(referenceFromBars(weekBars, preMarket, NY)).toEqual({ close: 100, date: '2026-12-11' });
+    });
     it('usa el día del mercado, no el UTC: 23:30 ET del 27 sigue siendo día 27', () => {
         const lateEt = Date.UTC(2026, 9, 28, 3, 30) / 1000; // 27-oct 23:30 ET
         expect(referenceCloseFromBars({ timestamps: [D1], closes: [7000] }, lateEt, NY)).toBeNull(); // mismo día, una barra

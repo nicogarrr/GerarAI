@@ -137,3 +137,62 @@ def test_live_price_without_provable_reference_is_not_published():
         meta={"regularMarketPrice": 98.5, "regularMarketTime": 1_700_172_800},
     )
     assert quote is None
+
+
+def _day_epoch(day: int, hour: int = 9):
+    from datetime import UTC, datetime
+
+    return int(datetime(2026, 12, day, hour, tzinfo=UTC).timestamp())
+
+
+def test_missing_session_close_is_not_used_as_session_change():
+    """Medido 16-dic-2026 en ^IBEX y los índices europeos: Yahoo servía la
+    barra del 15-dic con close null y el cambio del miércoles 16 salía contra
+    el cierre del lunes 14, presentado como el de la sesión. Una sesión
+    intermedia sin cierre hace la comparación no medible: no se publica."""
+    quote = fetch(
+        [19242.7, 19042.4, 19018.4, None, 18709.0],
+        timestamps=[_day_epoch(10), _day_epoch(11), _day_epoch(14), _day_epoch(15), _day_epoch(16)],
+        meta={
+            "regularMarketPrice": 18709.0,
+            "regularMarketTime": _day_epoch(16, 10),
+            "exchangeTimezoneName": "Europe/Madrid",
+        },
+    )
+    assert quote is None
+
+
+def test_holiday_gap_without_bar_stays_comparable_live():
+    # El 15-dic festivo no genera barra: la base del miércoles ES el lunes y
+    # el cambio sí es el de la sesión.
+    quote = fetch(
+        [19018.4, 18709.0],
+        timestamps=[_day_epoch(14), _day_epoch(16)],
+        meta={
+            "regularMarketPrice": 18709.0,
+            "regularMarketTime": _day_epoch(16, 10),
+            "exchangeTimezoneName": "Europe/Madrid",
+        },
+    )
+    assert quote is not None
+    assert quote["change"] == round(18709.0 - 19018.4, 2)
+    assert quote["sessionDate"] == "2026-12-16"
+
+
+def test_missing_session_between_closes_without_live_price_is_unavailable():
+    quote = fetch(
+        [100.0, None, 101.0],
+        timestamps=[_day_epoch(14), _day_epoch(15), _day_epoch(16)],
+        meta={"exchangeTimezoneName": "Europe/Madrid"},
+    )
+    assert quote is None
+
+
+def test_weekend_gap_without_bars_stays_comparable_without_live_price():
+    quote = fetch(
+        [100.0, 101.0],
+        timestamps=[_day_epoch(11), _day_epoch(14)],
+        meta={"exchangeTimezoneName": "Europe/Madrid"},
+    )
+    assert quote is not None
+    assert quote["change"] == 1.0

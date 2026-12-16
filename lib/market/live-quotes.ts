@@ -323,6 +323,25 @@ function datedBars(
     return dated.filter((bar, i) => i === dated.length - 1 || dated[i + 1].day !== bar.day);
 }
 
+/**
+ * Días de sesión declarados por el proveedor (haya cierre o no),
+ * deduplicados y ordenados. Una barra con cierre null SIGUE contando como
+ * sesión celebrada: su día existe aunque el dato falte. null si algún
+ * timestamp no se puede fechar en la zona (no se puede acotar la comparación).
+ */
+function barSessionDays(bars: YahooBars | null | undefined, tz: string): string[] | null {
+    if (!bars) return [];
+    const ts = Array.isArray(bars.timestamps) ? bars.timestamps : [];
+    const days = new Set<string>();
+    for (const t of ts) {
+        if (!isFiniteNumber(t)) continue;
+        const day = marketDayKey(t, tz);
+        if (day === null) return null;
+        days.add(day);
+    }
+    return [...days].sort();
+}
+
 export function referenceFromBars(
     bars: YahooBars | null | undefined,
     quoteTimeSec: number | null,
@@ -341,6 +360,14 @@ export function referenceFromBars(
     if (prior.length === 0) return null;
     const reference = prior[prior.length - 1];
     if (dayGapDays(reference.day, quoteDay) > REFERENCE_CLOSE_MAX_GAP_DAYS) return null;
+    // Sesión intermedia SIN cierre disponible (barra con close null): el %
+    // abarcaría una sesión que no consta y se leería como «cambio de sesión»
+    // (medido 16-dic-2026 en ^IBEX y los índices europeos: Yahoo servía la
+    // barra del 15-dic con close null y el cambio se calculaba contra el
+    // cierre del 14-dic). Festivos y fines de semana no generan barra, así
+    // que un hueco limpio sigue siendo comparable. No comparable => N/D.
+    const sessionDays = barSessionDays(bars, exchangeTimezone);
+    if (sessionDays !== null && sessionDays.some((day) => day > reference.day && day < quoteDay)) return null;
     return { close: reference.c, date: reference.day };
 }
 

@@ -304,3 +304,32 @@ def test_after_close_today_bar_without_close_uses_provider_final_price():
 def test_during_session_today_bar_still_discarded():
     out = market._fetch_yahoo_quote(_Client(resp=_Resp(200, _after_close_payload(1793120000))), "AAPL")
     assert out["c"] == 343.91 and out["cd"] == "2026-10-26"
+
+
+def test_missing_session_between_closes_has_no_invented_change():
+    # Barra del 15-dic con close null entre dos cierres válidos: la variación
+    # abarcaría una sesión que no consta. c se conserva con su fecha; d/dp/pc
+    # quedan None (medido 16-dic-2026 en índices europeos vía Yahoo).
+    payload = _payload_con_velas(
+        closes=(19018.4, None, 18709.0),
+        timestamps=(1766403600, 1766490000, 1766576400),  # 22/23/24 dic 2025 ~mediodía Madrid
+    )
+    out = market._fetch_yahoo_quote(_Client(resp=_Resp(200, payload)), "SAN.MC")
+    assert out is not None
+    assert out["c"] == 18709.0
+    assert out["d"] is None
+    assert out["dp"] is None
+    assert out["pc"] is None
+
+
+def test_gap_without_bars_between_closes_keeps_real_change():
+    # Sin barra los días intermedios (festivos/sin sesión), el cambio entre
+    # los dos cierres existentes sí es comparable y se conserva.
+    payload = _payload_con_velas(
+        closes=(100.0, 101.0),
+        timestamps=(1766998800, 1767258000),  # 29 dic 2025 y 1 ene 2026, 09:00 UTC
+    )
+    out = market._fetch_yahoo_quote(_Client(resp=_Resp(200, payload)), "SAN.MC")
+    assert out is not None
+    assert out["pc"] == 100.0
+    assert out["d"] == pytest.approx(1.0)
