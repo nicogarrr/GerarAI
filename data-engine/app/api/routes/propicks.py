@@ -367,7 +367,7 @@ async def review_gems(
     gratuito, cada pick vuelve marcado sin_revision_ia con su score determinista."""
     from datetime import UTC
 
-    from app.llm import create_llm_provider
+    from app.llm.chat_provider import create_background_llm_provider
     from app.services.budget import BudgetController
     from app.services.llm_proposal_runner import paid_model_risk
     from app.services.propicks_review_service import (
@@ -393,7 +393,7 @@ async def review_gems(
         )
         for g in gems
     ]
-    provider = create_llm_provider()
+    provider = create_background_llm_provider()
     usable = provider.name != "disabled" and paid_model_risk(provider) is None
     budget = BudgetController()
     models: list[str] = []
