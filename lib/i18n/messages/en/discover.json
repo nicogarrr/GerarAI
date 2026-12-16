@@ -32,8 +32,8 @@
   "recommendations": {
     "open": "Open ProPicks",
     "scoreLabel": "Score 0-100",
-    "dataAsOf": "Company data: {date}",
-    "scoreExplain": "The figure on the right is the 0–100 ProPicks score (higher fits the funnel better; at least 70 to enter this list); the letter is its grade. It is a list to research, not a buy recommendation: open each company page before deciding. Each row date is that company data; the funnel cut-off is at the foot of the list.",
+    "previousAsOf": "Earlier cut-off: {date}",
+    "scoreExplain": "The 0–100 score measures how closely each company fits the ProPicks criteria. Only scores of 70 or higher appear here. The letter summarizes the score. The date is the shared cut-off, not the date of each company’s financial statements.",
     "confidence": {
       "high": "High",
       "medium": "Medium",

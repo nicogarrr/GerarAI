@@ -179,7 +179,7 @@ const topPick = (symbol: string, score: number, confidenceLevel: ProPick['confid
     confidenceReasons: [{ text: why, metric: 'score', value: score }],
     confidence: 90,
     confidenceLevel,
-    asOf: '2026-12-10',
+    asOf: '2026-12-10T22:33:00.000Z',
     facts: {},
     currentPrice: 100,
 });
@@ -678,12 +678,44 @@ describe('DiscoverRecommendations', () => {
         expect(screen.getByText('Score 96/100')).toBeTruthy();
         expect(screen.queryByText(/con confianza alta/)).not.toBeInTheDocument();
         expect(screen.getByText(/Fuerza de la señal \(0-100, no es una probabilidad\): Alta \(90\/100\)/)).toBeTruthy();
-        expect(screen.getAllByText(/Dato de la empresa: 10 dic 2026/)).toHaveLength(2);
-        expect(screen.getByText('Corte de datos: 10 dic 2026')).toBeTruthy();
+        expect(screen.queryByText(/Dato de la empresa:/)).not.toBeInTheDocument();
+        expect(screen.getByText(/10 dic 2026/)).toHaveAttribute('dateTime', '2026-12-10T22:33:00.000Z');
         const row = screen.getByRole('link', { name: /ASTS Corp/ });
         expect(row.getAttribute('href')).toBe('/research/ASTS');
         expect(screen.getByRole('link', { name: esDiscover.recommendations.open }).getAttribute('href')).toBe('/propicks');
     });
+
+    it.each([
+        ['es', 'Corte del embudo: 11 dic 2026', 'Corte anterior: 11 dic 2026'],
+        ['en', 'Funnel cut-off: Dec 11, 2026', 'Earlier cut-off: Dec 11, 2026'],
+    ] as const)('un solo corte en la zona de ProPicks, con aviso al cambiar de día (%s)', async (locale, current, previous) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            mocks.locale = locale;
+            const asOf = '2026-12-10T23:30:00Z';
+            mocks.propicks = propicksResult([{ ...topPick('ASTS', 96), asOf }], asOf);
+            vi.setSystemTime(new Date('2026-12-11T12:00:00Z'));
+            const view = render(await DiscoverRecommendations());
+            expect(screen.getByText(current)).toHaveAttribute('dateTime', asOf);
+            expect(screen.queryByText(/10 dic 2026|Dec 10, 2026/)).not.toBeInTheDocument();
+            vi.setSystemTime(new Date('2026-12-11T23:01:00Z'));
+            view.rerender(await DiscoverRecommendations());
+            expect(screen.getByText(previous)).toHaveAttribute('dateTime', asOf);
+            expect(screen.queryByText(current)).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it.each([null, '2026-02-30', '2026-12-09T22:33:00Z'])(
+        'no clasifica empresas con un corte distinto o sin verificar: %s', async (cutoff) => {
+            mocks.propicks = propicksResult([topPick('ASTS', 96)], cutoff);
+            render(await DiscoverRecommendations());
+            expect(screen.getByText(esDiscover.ideas.unavailable)).toBeInTheDocument();
+            expect(screen.queryByText('ASTS')).not.toBeInTheDocument();
+            expect(screen.queryByText(esDiscover.recommendations.empty)).not.toBeInTheDocument();
+        },
+    );
 
     it('un fallo del embudo se declara con enlace a ProPicks, sin lista inventada', async () => {
         mocks.propicksThrows = true;
@@ -743,7 +775,8 @@ describe('DiscoverRecommendations', () => {
         expect(screen.getByText(/Signal strength \(0-100, not a probability\): High \(90\/100\)/)).toBeTruthy();
         expect(screen.getByText(/Signal strength \(0-100, not a probability\): Medium \(90\/100\)/)).toBeTruthy();
         expect(screen.queryByText(/Confidence: Alta/)).not.toBeInTheDocument();
-        expect(screen.getAllByText(/Company data: Dec 10, 2026/)).toHaveLength(2);
+        expect(screen.queryByText(/Company data:/)).not.toBeInTheDocument();
+        expect(screen.getByText(/Dec 10, 2026/)).toHaveAttribute('dateTime', '2026-12-10T22:33:00.000Z');
     });
 });
 

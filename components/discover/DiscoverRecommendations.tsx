@@ -4,6 +4,8 @@ import { InfoTip } from '@/components/ui/info-tip';
 import { generateEnhancedProPicksWithRun, type ProPick } from '@/lib/actions/proPicks.actions';
 import { reasonDisplayText } from '@/components/proPicks/monthlyRebalance';
 import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { todayLocal } from '@/lib/format';
+import { isValidRunDate } from '@/lib/propicks/run-date';
 import { companyDisplayName } from '@/lib/company-display';
 
 /**
@@ -12,7 +14,7 @@ import { companyDisplayName } from '@/lib/company-display';
  * lógica del ranking, solo la ubica donde el usuario la busca. Descubrir es
  * un hub: cinco filas y enlace a /propicks para la selección completa;
  * veinte filas convertían la página en un scroll sin fin antes del mercado. Cada fila: el
- * primer motivo de confianza, nivel localizado y fecha del dato.
+ * primer motivo y nivel de la señal. El corte del embudo es común a todas.
  * Si el embudo falla o no hay selección, se declara y se enlaza a /propicks:
  * nunca un skeleton atascado ni una lista inventada.
  */
@@ -35,6 +37,15 @@ export default async function DiscoverRecommendations() {
         picks = result.picks;
         runAsOf = result.runAsOf;
         shared = result.shared;
+        // La fecha de cada pick es el corte del embudo, no la fecha de
+        // publicación de sus cuentas. No comparar notas de cortes distintos.
+        if (picks.length || runAsOf !== null) {
+            if (!isValidRunDate(runAsOf)) throw new Error('PROPICKS_INVALID_CUTOFF');
+            const cutoff = Date.parse(runAsOf);
+            if (picks.some((pick) => !isValidRunDate(pick.asOf) || Date.parse(pick.asOf) !== cutoff)) {
+                throw new Error('PROPICKS_INCONSISTENT_RUN');
+            }
+        }
     } catch {
         return (
             <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
@@ -47,6 +58,8 @@ export default async function DiscoverRecommendations() {
         );
     }
 
+    // /propicks muestra el instante de ejecución en la zona del usuario.
+    const previous = runAsOf !== null && todayLocal(new Date(runAsOf)) < todayLocal();
     return (
         <section aria-labelledby="discover-recommendations-title" className="surface-card rounded-xl border border-gray-700/60 bg-surface-1 p-4">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
@@ -63,6 +76,14 @@ export default async function DiscoverRecommendations() {
                     {t('discover.recommendations.open')}
                 </Link>
             </div>
+
+            {runAsOf ? (
+                <time dateTime={runAsOf} className={`mb-3 block text-sm ${previous ? 'font-medium text-warn' : 'text-gray-400'}`}>
+                    {t(previous ? 'discover.recommendations.previousAsOf' : 'propicks.content.dataAsOf', {
+                        date: fmt.formatUserDate(runAsOf),
+                    })}
+                </time>
+            ) : null}
 
             {shared ? (
                 <p role="status" className="mb-3 rounded-lg border border-gray-700/50 bg-gray-800/20 p-3 text-sm text-gray-300">
@@ -91,8 +112,6 @@ export default async function DiscoverRecommendations() {
                                             ) : null}
                                             <span className="mt-1 block text-sm text-gray-400">
                                                 {t('propicks.content.confidence')} {confidence}
-                                                {' · '}
-                                                {t('discover.recommendations.dataAsOf', { date: fmt.formatUserDate(pick.asOf) })}
                                             </span>
                                         </span>
                                     </span>
@@ -106,10 +125,6 @@ export default async function DiscoverRecommendations() {
                     })}
                 </ol>
             )}
-
-            {runAsOf ? (
-                <p className="mt-3 text-sm text-gray-400">{t('discover.ideas.asOf', { date: fmt.formatMarketDate(runAsOf) })}</p>
-            ) : null}
         </section>
     );
 }

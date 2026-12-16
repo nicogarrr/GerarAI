@@ -9,6 +9,7 @@ import Link from 'next/link';
 import { TrendingUp, Sparkles, ArrowRight, Loader2, RefreshCw, Clock, Plus, Check } from 'lucide-react';
 import EnhancedProPicksFilters, { ProPicksFilters } from './EnhancedProPicksFilters';
 import { generateEnhancedProPicksWithRun, type ProPick } from '@/lib/actions/proPicks.actions';
+import { isValidRunDate } from '@/lib/propicks/run-date';
 import { generateFunnelRunNow } from '@/lib/actions/propicks-funnel.actions';
 import { allNeutralCategory, categoryDisplay } from '@/lib/propicks/category-display';
 import { CATEGORY_KEYS, categoryNeutralNote } from './category-display';
@@ -46,17 +47,6 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | null> {
         timer = setTimeout(() => resolve(null), ms);
     });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-// Date.parse normalizes some impossible dates, so verify the civil day first.
-function isValidRunDate(value: string | null): value is string {
-    if (typeof value !== 'string') return false;
-    const match = /^(\d{4})-(\d{2})-(\d{2})(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d))?$/.exec(value);
-    if (!match || match[0] !== value || !Number.isFinite(Date.parse(value))) return false;
-    const [, year, month, day] = match;
-    const civilDay = `${year}-${month}-${day}`;
-    const utcDay = new Date(`${civilDay}T00:00:00.000Z`);
-    return Number.isFinite(utcDay.getTime()) && utcDay.toISOString().slice(0, 10) === civilDay;
 }
 
 interface EnhancedProPicksContentProps {
@@ -237,7 +227,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
             picks.filter((pick) => categoryDisplay(pick, key).kind === 'neutral').length,
         ]));
         return categoryNeutralNote(missingByCategory, picks.length, t);
-    }, [picks, locale, t]);
+    }, [picks, t]);
 
     // Un run existente con 0 candidatos aptos NO ofrece «Actualizar»: releer
     // el mismo run vacío no cambia nada. La acción real es generar una
@@ -245,6 +235,9 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
     // gobierna acción y etiqueta: antes el botón decía «Actualizar selección»
     // pero lanzaba el embudo entero (handleGenerateRun).
     const lastRunLabel = isValidRunDate(lastGenerated) ? formatLastGenerated(lastGenerated) : null;
+    const validUniverse = typeof universeSize === 'number' && Number.isInteger(universeSize) && universeSize >= 0;
+    const validCounts = lastRunLabel && validUniverse && typeof passedCount === 'number'
+        && Number.isInteger(passedCount) && passedCount >= 0 && passedCount <= universeSize;
     const emptyStateNeedsRun = !lastGenerated || passedCount === 0;
 
     const getScoreColor = (score: number) => {
@@ -289,7 +282,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-400">
                             <Clock aria-hidden="true" className="h-3 w-3" />
                             <span>{t('propicks.content.dataAsOf', { date: lastRunLabel })}</span>
-                            {typeof universeSize === 'number' && Number.isInteger(universeSize) && universeSize >= 0 ? (
+                            {validUniverse ? (
                                 <span>{t('propicks.content.universeAsOf', { count: formatNumber(universeSize, { maximumFractionDigits: 0 }) })}</span>
                             ) : null}
                         </div>
@@ -340,7 +333,7 @@ export default function EnhancedProPicksContent({ initialPicks, generatedAt, ini
                                 {picks.length < appliedFilters.limit
                                     ? t('propicks.content.cutBelowLimit', { limit: appliedFilters.limit, shown: picks.length, score: appliedFilters.minScore, sector: appliedFilters.sector !== 'all' ? t('propicks.content.sectorSuffix', { sector: sectorLabel(appliedFilters.sector) }) : '' })
                                     : t('propicks.content.cutAtLimit', { limit: appliedFilters.limit, shown: picks.length })}
-                                {passedCount !== null && universeSize !== null ? ` ${t('propicks.content.passedBeforeFilters', { count: passedCount, universe: universeSize })}` : ''}
+                                {validCounts ? ` ${t('propicks.content.passedBeforeFilters', { count: passedCount, universe: universeSize })}` : ''}
                             </p>
                         </>
                     ) : null}

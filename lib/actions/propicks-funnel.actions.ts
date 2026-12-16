@@ -16,6 +16,8 @@
  */
 
 import { researchRequest } from '@/lib/research/client';
+import { isValidRunDate } from '@/lib/propicks/run-date';
+import { AppError } from '@/lib/types/errors';
 import { getGrade } from '@/lib/utils/grade-scale';
 import { moatChecksToScore, MOAT_V2_MAX_CHECKS } from '@/lib/propicks/moat-scale';
 import { missingScoreCategories, renormalizedCategoryScore } from '@/lib/utils/propicksValidation';
@@ -65,12 +67,19 @@ export interface FunnelPicksResult {
 /** Ultimo run completado con sus candidatos (passed, ordenados por rank). */
 export async function getLatestFunnelPicks(): Promise<FunnelPicksResult | null> {
   const runs = await researchRequest<FunnelRunSummary[]>('/api/propicks/runs?limit=5', { fast: true });
-  const latest = (runs ?? [])
-    .filter((run) => run.status === 'completed')
-    .sort((a, b) => b.id - a.id)[0];
+  if (!Array.isArray(runs)) throw new AppError('PROPICKS_INVALID_RUNS', 'RESEARCH_API_ERROR', 502);
+  const completed = runs.filter((run) => run.status === 'completed');
+  if (completed.some((run) => !isValidRunDate(run.as_of))) throw new AppError('PROPICKS_INVALID_CUTOFF', 'RESEARCH_API_ERROR', 502);
+  // El motor ordena por as_of: un reproceso puede tener id mayor y
+  // utilizar datos anteriores. El id solo desempata cortes simultáneos.
+  const latest = completed.sort((a, b) => Date.parse(b.as_of) - Date.parse(a.as_of) || b.id - a.id)[0];
   if (!latest) return null;
   const detail = await researchRequest<FunnelRunDetail>(`/api/propicks/runs/${latest.id}?only_passed=true`, { fast: true });
-  const ranked = (detail.candidates ?? [])
+  if (detail?.id !== latest.id || detail.status !== 'completed' || !Array.isArray(detail.candidates)
+      || !isValidRunDate(detail.as_of) || Date.parse(detail.as_of) !== Date.parse(latest.as_of)) {
+    throw new AppError('PROPICKS_INCONSISTENT_RUN', 'RESEARCH_API_ERROR', 502);
+  }
+  const ranked = detail.candidates
     .filter((c) => c.passed && c.rank !== null)
     .sort((a, b) => (a.rank ?? 0) - (b.rank ?? 0));
   return {
