@@ -50,6 +50,7 @@ function summary(over: Record<string, unknown> = {}): PortfolioSummary {
 function tearsheet(n: number, snapshots: number | null = n): PortfolioTearsheet {
     return {
         metrics: { n_observations: n, sharpe: 1.23, max_drawdown: -0.1346, win_rate: 0.5647, cumulative_return: 0.42, best_day: 0.05, worst_day: -0.04 },
+        performance: { mwrr_xirr: 0.123, twrr_cumulative: 0.1, twrr_annualized: 0.1, timing_effect: 0.023, start_date: '2025-01-01', end_date: '2026-01-01', days: 365, reason: null },
         exposure: null,
         trace: { n_snapshots: snapshots },
     } as unknown as PortfolioTearsheet;
@@ -58,20 +59,27 @@ function tearsheet(n: number, snapshots: number | null = n): PortfolioTearsheet 
 const stream = <T,>(value: T) => Promise.resolve({ value, error: null as string | null });
 
 describe('PortfolioAtAGlance', () => {
-    it('con base de coste pinta valor, rentabilidad, mayor peso y riesgo', async () => {
+    it('pinta valor, rentabilidad titular MWRR/XIRR con periodo, ganancia sobre coste etiquetada, mayor peso y riesgo', async () => {
         await act(async () => {
             render(<PortfolioAtAGlance summary={summary()} tearsheet={stream(tearsheet(30, 30))} />);
         });
         await act(async () => {});
         expect(screen.getByText('M(16000,EUR)')).toBeInTheDocument();
-        expect(screen.getByText('P(25)')).toBeInTheDocument();
+        // Titular única: MWRR/XIRR (0,123), no la ganancia sobre coste (25).
+        expect(screen.getByTestId('portfolio-headline-return')).toHaveTextContent('P(0.123)');
+        expect(screen.getByTestId('portfolio-headline-return-period')).toHaveTextContent('D(2025-01-01)');
+        expect(screen.getByTestId('portfolio-headline-return-period')).toHaveTextContent('D(2026-01-01)');
+        // La ganancia sobre coste va etiquetada como tal, en la sublínea.
+        expect(screen.getByTestId('portfolio-gain-on-cost')).toHaveTextContent(/gainOnCostLine/);
+        expect(screen.getByTestId('portfolio-gain-on-cost')).toHaveTextContent(/P\(25\)/);
+        expect(screen.queryByText('P(25)')).not.toBeInTheDocument();
         // Mayor peso: A vale 10000 de 15800 en posiciones (63,29 %).
         expect(screen.getByText(/A · P\(63\.291/)).toBeInTheDocument();
         expect(screen.getByText('P(-0.1346)')).toBeInTheDocument();
         expect(screen.getByText(/portfolio.tearsheetExtra.returnMany/)).toBeInTheDocument();
     });
 
-    it('sin base de coste la rentabilidad es hueco discreto, no 0 ni N/D', async () => {
+    it('sin base de coste el titular XIRR se mantiene y la ganancia sobre coste declara su motivo, sin 0 ni N/D', async () => {
         const noCost = summary({
             holdings: [
                 { symbol: 'A', quantity: 10, avgPrice: 0, cost: 0, value: 10000, gain: 0, gainPercent: 0, nativeCurrency: 'EUR', baseCurrency: 'EUR', fxMissing: false, valueMissing: false, firstBuyDate: null, holdingDays: null, fiscalBucket: null },
@@ -83,7 +91,9 @@ describe('PortfolioAtAGlance', () => {
         });
         await act(async () => {});
         expect(screen.getByText('M(16000,EUR)')).toBeInTheDocument();
-        expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(1);
+        // El XIRR no depende de la base de coste de las posiciones actuales.
+        expect(screen.getByTestId('portfolio-headline-return')).toHaveTextContent('P(0.123)');
+        expect(screen.getByTestId('portfolio-return-nodata-reason')).toHaveTextContent('portfolio.summary.noDataShort');
         expect(screen.queryByText('common.na')).not.toBeInTheDocument();
         expect(screen.queryByText('P(0)')).not.toBeInTheDocument();
     });
@@ -120,8 +130,8 @@ describe('PortfolioAtAGlance', () => {
         await act(async () => {});
         expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-11-30)');
         expect(screen.getByTestId('portfolio-cash-positions-as-of')).toHaveTextContent('D(2026-12-14)');
-        // El motivo del «—» de rendimiento vive tras la (i), no como texto
-        // suelto bajo la cifra.
+        // Sin ganancia calculable se dice el motivo junto a la sublínea de
+        // ganancia sobre coste; el titular XIRR no depende de la base de coste.
         expect(screen.getByTestId('portfolio-return-nodata-reason')).toHaveTextContent('portfolio.summary.noDataShort');
         expect(screen.getByRole('link', { name: 'home.portfolio.noCostBasisAction' })).toHaveAttribute('href', '/portfolio?anadir=1');
     });
@@ -149,13 +159,14 @@ describe('PortfolioAtAGlance', () => {
     });
 });
 
-describe('PortfolioAtAGlance: rendimiento sin porcentaje', () => {
+describe('PortfolioAtAGlance: ganancia sobre coste sin porcentaje', () => {
     it('con ganancia pero sin % enseña la ganancia, no el motivo de coste ausente', async () => {
         await act(async () => {
             render(<PortfolioAtAGlance summary={summary({ totalGainPercent: null })} tearsheet={stream(tearsheet(30, 30))} />);
         });
         await act(async () => {});
-        expect(screen.getByText('M(2000,EUR)')).toBeInTheDocument();
+        expect(screen.getByTestId('portfolio-gain-on-cost')).toHaveTextContent(/gainOnCostAmountLine/);
+        expect(screen.getByTestId('portfolio-gain-on-cost')).toHaveTextContent(/M\(2000,EUR\)/);
         expect(screen.queryByText(/noDataMissingCost/)).not.toBeInTheDocument();
     });
 
