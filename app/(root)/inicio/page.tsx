@@ -16,7 +16,7 @@ import DiscoverWeekBlock from '@/components/discover/DiscoverWeekBlock';
 import { NewsLoadingSkeleton } from '@/components/LoadingState';
 import { PortfolioNews } from './PortfolioNews';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { EXPERIENCE_MODE_COOKIE, hasExperienceModeChoice } from '@/lib/ui/experience-mode';
+import { EXPERIENCE_MODE_COOKIE, hasExperienceModeChoice, parseExperienceModeChoice } from '@/lib/ui/experience-mode';
 import { redirectToSignIn } from '@/lib/auth/sign-in-redirect';
 import { getT } from '@/lib/i18n/server';
 import { getFollowedEarnings } from '@/lib/actions/catalysts.actions';
@@ -47,24 +47,25 @@ async function getUser() {
 export default async function Home({
     searchParams,
 }: {
-    searchParams: Promise<{ panel?: string | string[] }>;
+    searchParams: Promise<{ panel?: string | string[]; guia?: string | string[] }>;
 }) {
     // Primera entrada: sin nivel de detalle elegido, quien acaba de ser
     // aprobado aterriza en «Empieza aquí» (resumen llano, riesgo y
     // diversificación, elección de nivel sin preselección y ruta corta),
     // no en el panel completo. Al elegir nivel —o con ?panel=1, que no
-    // guarda ninguna elección— Inicio es el panel de siempre. La guía no
-    // lee cartera ni resultados: no se lanzan esas lecturas.
+    // guarda ninguna elección— Inicio es el panel de siempre. Con
+    // ?guia=1 (a donde lleva el selector al guardar el nivel) la guía se
+    // queda para seguir la ruta corta, ya con el nivel elegido. La guía
+    // no lee cartera ni resultados: no se lanzan esas lecturas.
     const user = await getUser();
-    const experienceChosen = hasExperienceModeChoice(
-        user.experienceMode,
-        (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value,
-    );
-    if (shouldShowFirstRun({ experienceChosen, panelParam: (await searchParams).panel })) {
+    const cookieMode = (await cookies()).get(EXPERIENCE_MODE_COOKIE)?.value;
+    const experienceChosen = hasExperienceModeChoice(user.experienceMode, cookieMode);
+    const params = await searchParams;
+    if (shouldShowFirstRun({ experienceChosen, panelParam: params.panel, guideParam: params.guia })) {
         after(() => recordProductEvent('app_opened', { surface: 'inicio' }));
         return (
             <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] min-w-0 flex-col gap-6 overflow-x-clip sm:gap-8">
-                <FirstRunGuide username={user.username} />
+                <FirstRunGuide username={user.username} experienceMode={parseExperienceModeChoice(user.experienceMode) ?? parseExperienceModeChoice(cookieMode)} />
             </main>
         );
     }
