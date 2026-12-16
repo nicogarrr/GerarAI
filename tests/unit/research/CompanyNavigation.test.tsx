@@ -31,32 +31,24 @@ describe('CompanyNavigation', () => {
     }
   });
 
-  it('las tres pestañas salen en una fila sin salto en móvil (360-430 px)', () => {
+  it('reparte el ancho sin carril lateral y permite envolver las etiquetas en móvil', () => {
     render(<CompanyNavigation ticker="ASTS" activeView="changes" />);
     const nav = screen.getByTestId('company-navigation');
-    expect(nav).toHaveClass('flex-nowrap');
-    expect(nav).not.toHaveClass('flex-wrap');
-    // Scroll de seguridad con indicador si un idioma no cupiera; nunca salto.
-    expect(nav).toHaveClass('overflow-x-auto');
+    expect(nav).toHaveClass('flex-wrap');
+    expect(nav).not.toHaveClass('overflow-x-auto');
     for (const link of screen.getAllByRole('link')) {
-      expect(link).toHaveClass('min-h-[44px]');
-      expect(link).toHaveClass('whitespace-nowrap');
-      expect(link).toHaveClass('shrink-0');
+      expect(link).toHaveClass('min-h-12', 'min-w-0', 'flex-1', 'whitespace-normal', 'sm:whitespace-nowrap');
     }
     expect(screen.getAllByRole('link')).toHaveLength(3);
   });
 
-  it('en escritorio la barra se pega bajo la cabecera y el ticker solo sale al pegarse', () => {
+  it('la barra se pega también en móvil y el ticker aparece en su propia fila', () => {
     render(<CompanyNavigation ticker="ASTS" activeView="overview" />);
     const nav = screen.getByTestId('company-navigation');
-    expect(nav).toHaveClass('md:sticky');
-    expect(nav.className).toContain('md:top-[var(--shell-top)]');
-    // Sin scroll (jsdom no pega nada) el chip existe pero oculto: el h1 ya
-    // nombra la empresa arriba y duplicarlo en reposo sería ruido.
+    expect(nav).toHaveClass('sticky', 'top-[var(--shell-top)]');
     const chip = screen.getByTestId('company-navigation-ticker');
     expect(chip).toHaveTextContent('ASTS');
-    expect(chip).toHaveClass('hidden');
-    expect(chip.className).not.toContain('md:inline-flex');
+    expect(chip).toHaveClass('hidden', 'basis-full', 'sm:basis-auto');
   });
 
   it('codifica el ticker en todos los destinos', () => {
@@ -67,12 +59,12 @@ describe('CompanyNavigation', () => {
 });
 
 describe('CompanyNavigation en móvil estrecho', () => {
-    it('las pestañas usan px-2 en móvil (una fila a 360 px) y px-3.5 desde sm', () => {
+    it('reduce el relleno de las pestañas en móvil y conserva el de escritorio', () => {
         render(<CompanyNavigation ticker="AAPL" activeView="overview" />);
         const links = screen.getByTestId('company-navigation').querySelectorAll('a');
         expect(links).toHaveLength(3);
         for (const link of links) {
-            expect(link.className).toMatch(/(^| )px-2( |$)/);
+            expect(link).toHaveClass('px-1');
             expect(link.className).toContain('sm:px-3.5');
             expect(link.className).not.toMatch(/(^| )px-3\.5( |$)/);
         }
