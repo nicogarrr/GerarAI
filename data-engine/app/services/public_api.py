@@ -355,11 +355,17 @@ def companies_payload(db: Session, query: str, sector: str, limit: int, offset: 
         stmt = stmt.where(Company.sector.ilike(sector))
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
     rows = db.scalars(stmt.order_by(Company.ticker).limit(limit).offset(offset)).all()
+    # Misma señal de paginación que watchlist y screener matches:
+    # has_more/next_offset para continuar sin adivinar desde total.
+    has_more = offset + len(rows) < total
     return {
         "companies": [company_out(c) for c in rows],
         "total": total,
+        "returned": len(rows),
         "limit": limit,
         "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(rows) if has_more else None,
     }
 
 
