@@ -6,7 +6,13 @@ la narrativa seleccionando y ordenando fragmentos de plantilla cuyos slots
 (precio, escenario base, margen, inputs ausentes, estado, titulares
 verbatim con su medio y fecha etiquetada) se rellenan DETERMINISTICAMENTE.
 El modelo nunca redacta: las relaciones cifra-campo-unidad, las salvedades
-de estado y la atribucion a los medios no pueden salir mal. La seleccion
+de estado y la atribucion a los medios no pueden salir mal. El proveedor
+por defecto es la cadena de plataforma (OpenCode Go
+``deepseek-v4.1-flash`` primario; respaldo secuencial OpenCode free y
+Gemini solo con plan gratuito confirmado, sin mezclar claves BYOK): con
+la cuota Go agotada la seleccion degrada a un respaldo nombrado en la
+traza en vez de perder la capa 2, y si toda la cadena falla se devuelve
+la capa 1. La seleccion
 se valida (ids conocidos, sin duplicados, fragmentos obligatorios por
 estado, caveat de titulares si hay titular) y cualquier fallo devuelve el
 resumen determinista de la capa 1 intacto. El consumo de tokens se
@@ -23,13 +29,8 @@ from urllib.parse import urlsplit
 
 from sqlalchemy.orm import Session
 
-from app.llm import (
-    LLMRequest,
-    Message,
-    ResponseFormat,
-    create_llm_provider,
-    parse_json_response,
-)
+from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
+from app.llm.chat_provider import create_background_llm_provider
 from app.models.entities import Company
 from app.services.async_bridge import run_from_any_context
 from app.services.budget import BudgetController
@@ -320,7 +321,7 @@ def maybe_narrative(
     try:
         # La factoria lanza con una config de proveedor invalida: con el flag
         # ON, eso no puede romper la generacion de tesis.
-        provider = provider or create_llm_provider()
+        provider = provider or create_background_llm_provider()
         budget = BudgetController()
     except Exception:  # noqa: BLE001 - config rota: capa 1
         return baseline
@@ -635,7 +636,7 @@ def maybe_narrative_sections(
         # titulares solos afirmarian sin base verificable.
         return None
     try:
-        provider = provider or create_llm_provider()
+        provider = provider or create_background_llm_provider()
         budget = BudgetController()
     except Exception:  # noqa: BLE001 - config rota: sin secciones
         return None

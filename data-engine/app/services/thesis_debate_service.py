@@ -2,8 +2,13 @@
 
 Referencia conceptual: TradingAgents (debate bull/bear + risk team
 agresivo/conservador/neutral). Sin langgraph (no esta en el venv): la
-orquestacion es una linea recta bull -> bear -> veredicto usando SIEMPRE
-el provider LLM unico de la app (``app.llm.factory.create_llm_provider``).
+orquestacion es una linea recta bull -> bear -> veredicto. Sin provider
+explicito usa la misma cadena acotada del endpoint de debate
+(``create_free_interactive_provider``: OpenCode Go
+``deepseek-v4.1-flash`` primario, respaldo OpenCode free y Gemini solo
+con plan gratuito confirmado; BYOK sin respaldos de plataforma), no el
+primario solo: con la cuota Go agotada el debate degrada a un respaldo
+nombrado en vez de caer al veredicto determinista.
 
 Coste: ``debate_thesis`` = maximo 3 llamadas LLM (bull, bear, juez);
 ``risk_lenses`` = maximo 1 llamada LLM. Cualquier fallo del LLM degrada
@@ -83,9 +88,16 @@ BEARISH_CUES = (
 def _resolve_provider(provider: LLMProvider | None) -> LLMProvider:
     if provider is not None:
         return provider
-    from app.llm.factory import create_llm_provider
+    from app.llm.adapters import DisabledProvider
+    from app.llm.free_interactive import create_free_interactive_provider
 
-    return create_llm_provider()
+    try:
+        return create_free_interactive_provider()
+    except Exception:  # noqa: BLE001 - sin cadena disponible: degradar, no lanzar
+        # debate_thesis promete no lanzar salvo strict_provider; un
+        # provider deshabilitado hace que cada llamada falle y el flujo
+        # caiga al veredicto determinista honesto, como antes.
+        return DisabledProvider("debate_chain_unavailable")
 
 
 def _record_spend(budget: BudgetController, db: Any, resp: LLMResponse, workflow: str) -> None:
