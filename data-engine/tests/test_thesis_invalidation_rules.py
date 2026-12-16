@@ -188,6 +188,42 @@ def test_rule_not_met_does_not_alert(db):
     assert db.query(ResearchAlert).count() == 0
 
 
+@pytest.mark.parametrize("bad_close", ["0", "Infinity"])
+def test_unusable_close_does_not_invalidate_thesis_or_revive_older_price(db, monkeypatch, bad_close):
+    monkeypatch.setattr("app.services.jev_triage_service.classify_urgency_sync", lambda _: None)
+    monkeypatch.setattr("app.services.notification_service.NotificationService.dispatch", lambda *_: {})
+    company = _company(db)
+    _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 250}])
+    _price(db, company, "100", day=date.today() - timedelta(days=1))
+    _price(db, company, bad_close)
+    (result,) = AlertRuleService().evaluate_all(db)
+    assert result["status"] == "evaluated" and result["matched"] is False
+    assert result["observed"] is None
+    assert result["observation"]["status"] == "missing"
+    assert db.query(ResearchAlert).count() == 0
+
+
+def test_future_close_cannot_invalidate_a_thesis(db, monkeypatch):
+    monkeypatch.setattr("app.services.jev_triage_service.classify_urgency_sync", lambda _: None)
+    monkeypatch.setattr("app.services.notification_service.NotificationService.dispatch", lambda *_: {})
+    company = _company(db)
+    _thesis(db, company, rules=[
+        {"metric": "precio", "operator": "<", "threshold": 250},
+        {"metric": "variacion_desde_tesis_pct", "operator": "<", "threshold": -30},
+        {"metric": "margen_seguridad_pct", "operator": ">", "threshold": 50},
+    ])
+    today = date.today()
+    _price(db, company, "300", day=today)
+    _price(db, company, "100", day=today + timedelta(days=1))
+    results = AlertRuleService().evaluate_all(db)
+    assert len(results) == 3 and all(not row["matched"] for row in results)
+    assert {row["observation"]["date"] for row in results} == {today.isoformat()}
+    assert {row["observation"]["metric"]: Decimal(row["observed"]) for row in results} == {
+        "precio": 300, "variacion_desde_tesis_pct": 0, "margen_seguridad_pct": 25,
+    }
+    assert db.query(ResearchAlert).count() == 0
+
+
 def test_stale_price_never_triggers(db):
     company = _company(db)
     _thesis(db, company, rules=[{"metric": "precio", "operator": "<", "threshold": 250}])
@@ -487,15 +523,18 @@ def test_generation_persists_derivation_and_manual_empty_override(db, monkeypatc
     monkeypatch.setattr(ThesisGraphService, 'build', lambda *a, **k: None)
     monkeypatch.setattr(RedTeamService, 'run', lambda *a, **k: None)
     first = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
+    assert first.invalidation_rules is not None and first.valuation_basis is not None
     assert first.invalidation_rules[0]['threshold'] == 100
     assert first.valuation_basis[RULES_ORIGIN_KEY] == 'derived'
     assert first.valuation_basis['existing'] == 'retained'
     valuation['base_value'] = 120
     second = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
+    assert second.invalidation_rules is not None
     assert second.invalidation_rules[0]['threshold'] == 120
     set_invalidation_rules('POOL', InvalidationRulesRequest(rules=[]), db)
     third = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
     assert third.invalidation_rules is None
+    assert third.valuation_basis is not None
     assert third.valuation_basis[RULES_ORIGIN_KEY] == 'user'
 
 
@@ -881,6 +920,7 @@ def test_generation_skips_derivation_when_version_not_final(db, monkeypatch):
     first = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
     assert first.status == "draft"
     assert first.invalidation_rules is None
+    assert first.valuation_basis is not None
     assert first.valuation_basis[RULES_ORIGIN_KEY] == 'derived'
     # Auditoria no superada: tampoco deriva.
     audit.passed = False
@@ -894,7 +934,9 @@ def test_generation_skips_derivation_when_version_not_final(db, monkeypatch):
     ]}), db)
     third = service._generate_atomic(db, 'POOL', force_new_version=True, stored_evidence_only=True)
     assert third.status == "draft_failed_audit"
+    assert third.invalidation_rules is not None
     assert third.invalidation_rules[0]["threshold"] == 150
+    assert third.valuation_basis is not None
     assert third.valuation_basis[RULES_ORIGIN_KEY] == 'user'
 
 

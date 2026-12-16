@@ -684,27 +684,33 @@ def _sync_all_thesis_rules(db: Session) -> None:
 
 
 def _latest_price(db: Session, company_id: int) -> tuple[Decimal | None, dict[str, Any]]:
+    today = date.today()
     price = db.scalar(
         select(MarketPrice)
-        .where(MarketPrice.company_id == company_id)
+        .where(MarketPrice.company_id == company_id, MarketPrice.date <= today)
         .order_by(desc(MarketPrice.date))
         .limit(1)
     )
+    # Evaluar la validez tras elegir la sesión. Un cierre cero o no finito
+    # no rompe la tesis, ni autoriza a presentar como vigente el anterior.
     if price is None or price.close is None:
+        return None, {"status": "missing", "missing": "precio"}
+    close = Decimal(price.close)
+    if not close.is_finite() or close <= 0:
         return None, {"status": "missing", "missing": "precio"}
     # El cierre se guarda como lo da el proveedor (Londres en peniques); la tesis
     # (valor esperado, precio de la tesis) está en la divisa PRINCIPAL del
     # listado. Sin unidad verificable no se compara (no dispara).
     company = db.get(Company, company_id)
     listed = (
-        listing_price(Decimal(price.close), quote_currency=price.quote_currency, company=company)
+        listing_price(close, quote_currency=price.quote_currency, company=company)
         if company is not None
         else None
     )
     if listed is None:
         return None, {"status": "missing", "missing": "unidad_precio"}
     value, currency = listed
-    age_days = (date.today() - price.date).days
+    age_days = (today - price.date).days
     return value, {
         "market_price_id": price.id,
         "price": str(value),
