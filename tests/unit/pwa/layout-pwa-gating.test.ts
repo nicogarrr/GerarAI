@@ -6,22 +6,24 @@ import { describe, expect, it } from 'vitest';
 // producción (en dev las cachés del SW estorban al hot-reload).
 describe('app/layout.tsx monta la PWA solo en producción', () => {
     const src = readFileSync('app/layout.tsx', 'utf8');
-    const gate = src.indexOf("process.env.NODE_ENV === 'production'");
+    const productionBranches = () => [...src.matchAll(/\{process\.env\.NODE_ENV === 'production' \?([\s\S]*?): null\}/g)];
 
-    it('existe un único gate NODE_ENV === production', () => {
-        expect(gate).toBeGreaterThan(-1);
-        expect(src.split("process.env.NODE_ENV === 'production'")).toHaveLength(2);
+    it.each(['ServiceWorkerRegister', 'InstallPromptBanner'])('%s solo se monta dentro de un gate de producción', (name) => {
+        const tag = `<${name} />`;
+        expect(productionBranches().filter(([, body]) => body.includes(tag))).toHaveLength(1);
+        expect(src.split(tag)).toHaveLength(2);
     });
 
-    it('ServiceWorkerRegister e InstallPromptBanner se montan dentro del gate, con null fuera', () => {
-        const tail = src.slice(gate);
-        const end = tail.indexOf(': null}');
-        expect(end).toBeGreaterThan(-1);
-        const gated = tail.slice(0, end);
-        expect(gated).toContain('<ServiceWorkerRegister />');
-        expect(gated).toContain('<InstallPromptBanner />');
-        expect(src.slice(0, gate)).not.toContain('<InstallPromptBanner />');
-        expect(src.slice(0, gate)).not.toContain('<ServiceWorkerRegister />');
-        expect(src.slice(gate + end)).not.toContain('<InstallPromptBanner />');
+    it('la tarjeta móvil va después del contenido y solo se fija en escritorio', () => {
+        const page = src.indexOf('{children}');
+        const banner = src.indexOf('<InstallPromptBanner />');
+        expect(page).toBeGreaterThan(-1);
+        expect(banner).toBeGreaterThan(page);
+        const component = readFileSync('components/pwa/InstallPromptBanner.tsx', 'utf8');
+        const layout = component.match(/data-pwa-install-banner[\s\S]*?className="([^"]+)"/)?.[1]?.split(/\s+/);
+        expect(layout).toContain('mb-[var(--bottom-nav-clearance)]');
+        expect(layout).not.toContain('fixed');
+        expect(layout).not.toContain('sticky');
+        expect(layout).toContain('md:fixed');
     });
 });

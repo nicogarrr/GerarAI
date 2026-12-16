@@ -103,6 +103,7 @@ export default function InstallPromptBanner() {
         const revealCoveredFocus = () => {
             const focused = document.activeElement;
             if (!(focused instanceof HTMLElement) || !focused.matches('.app-content :focus-visible')) return;
+            if (!banner.hasAttribute('data-pwa-install-ready')) return;
             const offer = banner.getBoundingClientRect();
             const control = focused.getBoundingClientRect();
             if (offer.height && control.right > offer.left && control.left < offer.right
@@ -115,6 +116,13 @@ export default function InstallPromptBanner() {
             frame = requestAnimationFrame(revealCoveredFocus);
         };
         const reserveClearance = () => {
+            // En móvil la tarjeta está en el flujo, después del contenido.
+            // Solo la oferta fija de escritorio necesita reservar hueco.
+            if (window.getComputedStyle(banner).position !== 'fixed') {
+                banner.removeAttribute('data-pwa-install-ready');
+                root.style.removeProperty('--pwa-install-clearance');
+                return;
+            }
             const rect = banner.getBoundingClientRect();
             if (!rect.height) {
                 banner.removeAttribute('data-pwa-install-ready');
@@ -199,10 +207,10 @@ export default function InstallPromptBanner() {
             }}
             role="region"
             aria-label={t('ui.pwa.bannerAria')}
-            className="fixed left-[calc(1rem+env(safe-area-inset-left))] right-[calc(1rem+env(safe-area-inset-right))] bottom-[calc(max(5rem,calc(var(--bottom-nav-h)_+_1rem))_+_env(safe-area-inset-bottom))] z-50 rounded-lg border border-gray-700 bg-surface-1 p-4 shadow-lg shadow-black/40 md:left-auto md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:max-w-sm"
+            className="mb-[var(--bottom-nav-clearance)] rounded-lg border border-gray-700 bg-surface-1 p-4 ml-[calc(1rem+env(safe-area-inset-left))] mr-[calc(1rem+env(safe-area-inset-right))] md:fixed md:bottom-[calc(1.5rem+env(safe-area-inset-bottom))] md:right-[calc(1.5rem+env(safe-area-inset-right))] md:z-50 md:m-0 md:max-w-sm md:shadow-lg md:shadow-black/40"
         >
             <p className="text-sm text-gray-300">{t('ui.pwa.bannerText')}</p>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
                 <button
                     type="button"
                     onClick={install}

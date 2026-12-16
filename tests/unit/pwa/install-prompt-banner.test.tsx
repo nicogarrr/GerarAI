@@ -184,6 +184,7 @@ describe('InstallPromptBanner', () => {
     it('«Instalar» lanza el prompt nativo una sola vez y cierra el banner', async () => {
         const { getByRole, queryByRole } = render(<InstallPromptBanner />);
         const { prompt } = dispatchInstallPrompt();
+        expect(prompt).not.toHaveBeenCalled();
         fireEvent.click(getByRole('button', { name: 'ui.pwa.bannerInstall' }));
         await vi.waitFor(() => expect(queryByRole('region')).toBeNull());
         expect(prompt).toHaveBeenCalledOnce();

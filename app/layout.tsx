@@ -129,6 +129,7 @@ export default async function RootLayout({
 {process.env.NODE_ENV === 'production' ? (
   /* Banner discreto de instalación: solo existe donde el SW registra
      (producción), y solo sale si el navegador declara la app instalable.
+     Después de children: en móvil vive en flujo, no tapa el contenido.
      DENTRO del LocaleProvider: usa useT() y montado fuera siempre salía en
      español, también con la página en inglés (QA 2026-12-16). */
   <InstallPromptBanner />
