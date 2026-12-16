@@ -18808,6 +18808,8 @@ export interface components {
             equity_value: number;
             /** Fx Rates */
             fx_rates: components["schemas"]["PortfolioFxRateOut"][];
+            /** Gross Exposure Value */
+            gross_exposure_value?: number | null;
             /** Margin Debt Base */
             margin_debt_base: number;
             /** Missing Fx */
