@@ -24,7 +24,8 @@ interpretacion que no deja un margen exactamente en el corte sin nivel.
 
 Garantias (nunca se inventa un nivel):
 
-* sin valor justo publicable (``fair_value is None``) no hay lectura;
+* sin valor justo publicable o unidades comparables no hay lectura;
+* ambas cifras deben estar fechadas, nunca después del día evaluado;
 * valor justo desactualizado (``fair_value_stale``: tesis antigua o
   desplazada segun ``choose``) no da lectura: jamas un nivel con datos
   viejos. La lectura provisional existe solo para el precio: si el ultimo
@@ -129,6 +130,28 @@ class ValuationSnapshot:
     price_source: str
     currency: str | None = None
     thesis_version: int | None = None
+    fair_value_publishable: bool = True
+    price_comparable: bool = True
+
+    def skip_reason(self, today: date) -> str | None:
+        """Una regla para la lectura, el motivo devuelto y la vigencia del nivel."""
+        if self.fair_value is None:
+            return "sin_valor_justo"
+        if self.fair_value_stale:
+            return "valor_desactualizado"
+        if not self.fair_value_publishable or self.fair_value_source == "motor_orientativo":
+            return "valor_no_publicable"
+        if self.fair_value_as_of is None or self.fair_value_as_of > today:
+            return "fecha_valor_no_valida"
+        if not self.price_comparable:
+            return "divisa_no_comparable"
+        if self.price is None:
+            return "sin_precio"
+        if self.price_as_of is None or self.price_as_of > today:
+            return "fecha_precio_no_valida"
+        if not fair_value_plausible(self.fair_value, self.price):
+            return "valor_no_plausible"
+        return None
 
 
 SnapshotLoader = Callable[[str], ValuationSnapshot | None]
@@ -189,21 +212,16 @@ class ValuationLevelProvider:
         except ImportError as exc:  # pragma: no cover - depende de la rama
             raise RuntimeError("entry_level_alerts no esta disponible en esta rama") from exc
         snapshot = self.load_snapshot(ticker)
-        if snapshot is None:
+        today = self.today or date.today()
+        if snapshot is None or snapshot.skip_reason(today) or snapshot.price_as_of is None:
             return None
-        if snapshot.fair_value is None or snapshot.fair_value_stale:
-            return None  # sin valor publicable, o desactualizado: sin lectura
-        if not fair_value_plausible(snapshot.fair_value, snapshot.price):
-            return None  # fuera de banda 0,2x-5x: aviso en ficha, no nivel
         margin = margin_of_safety(snapshot.fair_value, snapshot.price)
         if margin is None:
             return None
-        today = self.today or date.today()
-        signal_date = snapshot.price_as_of or today
         return LevelReading(
             ticker=ticker.strip().upper(),
             level=margin_to_level(margin, self.params),
-            signal_date=signal_date,
+            signal_date=snapshot.price_as_of,
             close=snapshot.price,
             rule_source=RULE_SOURCE,
             model_version=self.params.version,

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -13,9 +13,12 @@ from app.core.config import get_settings
 from app.models.entities import (
     Base,
     Company,
+    MarketPrice,
     ResearchAlert,
     Tenant,
     ValuationLevelState,
+    ValuationModel,
+    ValuationOutput,
     WatchItem,
 )
 from app.services.valuation_level_provider import ValuationSnapshot
@@ -48,6 +51,8 @@ def _snap(
 
 @pytest.fixture
 def db(monkeypatch):
+    monkeypatch.setattr("app.core.cache._redis_client", lambda: None)
+    monkeypatch.setattr("app.services.notification_service.NotificationService.dispatch", lambda *_: {})
     monkeypatch.setenv("VALUATION_ALERTS_ENABLED", "true")
     monkeypatch.setenv("VALUATION_ALERT_CHANNELS", "in_app,email")
     get_settings.cache_clear()
@@ -209,7 +214,7 @@ def test_two_tenants_same_ticker_both_alert(db):
     db.info.pop("tenant_id")
     alerts = _alerts(db)
     assert len(alerts) == 2
-    assert sorted(a.tenant_id for a in alerts) == [1, 2]
+    assert {a.tenant_id for a in alerts} == {1, 2}
     states = list(db.scalars(select(ValuationLevelState).order_by(ValuationLevelState.tenant_id)))
     assert [(s.tenant_id, s.symbol, s.level) for s in states] == [(1, "UBER", 3), (2, "UBER", 3)]
 
@@ -247,29 +252,123 @@ def test_enabling_alerts_notifies_the_first_existing_level(db, monkeypatch):
     assert repeat["alerted"] == [] and len(_alerts(db)) == 1  # idempotente el mismo mes
 
 
-def test_decision_unit_projection_does_not_change_legacy_alert_input(db):
-    from app.models import MarketPrice, ValuationModel, ValuationOutput
-    from app.services import fair_value_service as fvs
-    from app.services.valuation_level_service import _default_snapshots
-
-    company = _company(db, 'UNIT', currency='USD')
-    model = ValuationModel(company_id=company.id, model_type='dcf', version=1, status='final', calculation_trace={})
+def _stored_pair(
+    db, *, value_currency="USD", quote_currency="USD", close=60, status="final", created_at=NOW
+):
+    company = _company(db, "UNIT")
+    model = ValuationModel(
+        company_id=company.id, model_type="dcf", version=1, status=status,
+        calculation_trace={}, created_at=created_at,
+    )
     db.add(model)
     db.flush()
     db.add_all([
-        ValuationOutput(valuation_model_id=model.id, scenario='base', value_per_share=100,
-                        output_payload={'expected_value': 100, 'value_currency': 'EUR', 'value_per_share_basis': 'ordinary_share'}),
-        MarketPrice(company_id=company.id, date=TODAY, close=70, quote_currency='USD', source='yfinance'),
+        ValuationOutput(
+            valuation_model_id=model.id, scenario="base", value_per_share=100,
+            output_payload={
+                "expected_value": 100, "value_currency": value_currency,
+                "value_per_share_basis": "ordinary_share",
+            },
+        ),
+        MarketPrice(
+            company_id=company.id, date=TODAY, close=close, quote_currency=quote_currency, source="fixture",
+        ),
     ])
+    _watch(db, "UNIT")
+    return company
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "reason"),
+    [
+        ({"quote_currency": None}, "divisa_no_comparable"),
+        ({"quote_currency": "EUR"}, "divisa_no_comparable"),
+        ({"status": "draft"}, "valor_no_publicable"),
+        ({"created_at": NOW + timedelta(days=1)}, "fecha_valor_no_valida"),
+    ],
+)
+def test_incomparable_draft_or_future_value_cannot_raise_a_level(db, kwargs, reason):
+    _stored_pair(db, **kwargs)
+    summary = _run(db, None)
+    assert not summary["errors"]
+    assert summary["skipped"] == [{"symbol": "UNIT", "reason": reason}]
+    assert summary["evaluated"] == 0 and summary["alerted"] == []
+    assert not _alerts(db)
+    assert db.scalar(select(ValuationLevelState)) is None
+
+
+def test_normalized_minor_units_flow_through_to_stored_level_and_alert(db):
+    _stored_pair(db, value_currency="GBP", quote_currency="GBp", close=6000)
+    summary = _run(db, None)
+    assert summary["evaluated"] == 1
+    state = _state(db, "UNIT")
+    assert (state.level, state.close, state.margin) == (3, Decimal(60), Decimal("0.4"))
+    payload = _alerts(db)[0].metadata_["valuation"]
+    assert (payload["currency"], payload["close"], payload["fair_value"]) == ("GBP", 60, 100)
+
+
+def test_later_close_cannot_trigger_an_early_level_or_replace_session(db, monkeypatch):
+    from fakeredis import FakeRedis
+
+    from app.services.cached_market_data import CachedMarketDataService
+
+    store = FakeRedis()
+    monkeypatch.setattr("app.core.cache._redis_client", lambda: store)
+    company = _stored_pair(db, close=99)
+    db.add(MarketPrice(
+        company_id=company.id, date=TODAY + timedelta(days=1), close=60, quote_currency="USD",
+    ))
     db.commit()
-    legacy = fvs.resolve_fair_values(db, [company])[company.id]
-    assert legacy['currency'] == 'USD' and 'share_basis' not in legacy
-    decision = fvs.resolve_fair_value(db, company, live=False, decision_units=True)
-    assert decision['currency'] == 'EUR' and decision['share_basis'] == 'ordinary_share'
-    snapshot = _default_snapshots(db, [company], today=TODAY)['UNIT']
-    # Documents existing risk: legacy alert code sees the old USD label and
-    # remains unable to detect this FX mismatch, not a new decision contract.
-    assert (snapshot.fair_value, snapshot.price, snapshot.currency) == (100, 70, 'USD')
+    # La caché general ya vio el cierre posterior; no se puede usar al evaluar la sesión anterior.
+    cache = CachedMarketDataService()
+    prices = cache.get_prices_batch(db, (company.id,))
+    assert prices[company.id]["price"] == 60
+    summary = _run(db, None)
+    assert summary["evaluated"] == 1 and summary["alerted"] == []
+    state = _state(db, "UNIT")
+    assert (state.signal_date, state.close, state.level) == (TODAY, Decimal(99), 1)
+    assert not _alerts(db)
+
+
+def test_canonical_projection_does_not_relabel_a_different_quote_currency(db):
+    from app.services import fair_value_service as fvs
+    from app.services.valuation_level_service import _default_snapshots
+
+    company = _stored_pair(db, value_currency="EUR", quote_currency="USD", close=70)
+    batch = fvs.resolve_fair_values(db, [company], today=TODAY)[company.id]
+    decision = fvs.resolve_fair_value(db, company, live=False, today=TODAY, decision_units=True)
+    for result in (batch, decision):
+        assert result["currency"] == "EUR" and result["share_basis"] == "ordinary_share"
+    snapshot = _default_snapshots(db, [company], today=TODAY)["UNIT"]
+    assert snapshot is not None
+    assert (snapshot.fair_value, snapshot.price, snapshot.currency) == (100, None, "EUR")
+    assert snapshot.skip_reason(TODAY) == "divisa_no_comparable"
+
+
+def test_invalid_units_retire_old_level_without_reissuing_or_erasing_alert(db):
+    _stored_pair(db, quote_currency="EUR")
+    _run(db, {"UNIT": _snap()})
+    assert _state(db, "UNIT").level == 3 and len(_alerts(db)) == 1
+    summary = _run(db, None)
+    assert summary["alerted"] == [] and len(_alerts(db)) == 1
+    assert db.scalar(select(ValuationLevelState)) is None
+
+
+@pytest.mark.parametrize("price_date", [None, TODAY + timedelta(days=1)])
+def test_undated_or_future_snapshots_do_not_get_todays_signal_date(db, price_date):
+    _company(db, "UNIT")
+    _watch(db, "UNIT")
+    summary = _run(db, {"UNIT": _snap(price_as_of=price_date)})
+    assert summary["skipped"] == [{"symbol": "UNIT", "reason": "fecha_precio_no_valida"}]
+    assert not _alerts(db) and db.scalar(select(ValuationLevelState)) is None
+
+
+def test_temporarily_unavailable_price_keeps_the_last_valid_state(db):
+    _stored_pair(db, close=0)
+    _run(db, {"UNIT": _snap()})
+    summary = _run(db, None)
+    assert summary["skipped"] == [{"symbol": "UNIT", "reason": "sin_precio"}]
+    assert _state(db, "UNIT").level == 3 and len(_alerts(db)) == 1
 
 
 def test_implausible_fair_value_clears_previous_level_state(db):
