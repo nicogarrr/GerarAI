@@ -42,7 +42,7 @@ function HubCard({ href, title, description, status }: {
       <span className="flex items-center justify-between gap-3 text-lg font-semibold text-gray-100">{title}<span aria-hidden="true" className="text-xl leading-none text-gray-500 transition-colors group-hover:text-teal-300">›</span></span>
       <span className="mt-2 block text-base leading-relaxed text-gray-400">{description}</span>
       {status ? (
-        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-gray-400' : 'text-gray-200'}`}>
+        <span className={`mt-3 block text-base font-medium ${status.tone === 'warn' ? 'text-amber-200' : 'text-gray-200'}`}>
           {status.text}
         </span>
       ) : null}
@@ -131,24 +131,11 @@ export default async function SettingsPage() {
           conservan su nav. Seguridad y Ayuda también tienen tarjeta: quien
           busca «contraseña», «exportar/borrar mis datos» o «ayuda» entra
           por Ajustes, no adivinando /security o /help. */}
-      {/* Lectura y botones, visible sin entrar en ninguna subpágina: quien
-          necesita la letra más grande no debe cazarla dentro de Perfil. */}
-      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 sm:p-6">
-        <h2 id="settings-accessibility" className="text-lg font-semibold text-gray-100">{t('shell.accessibility.title')}</h2>
-        <p className="mb-5 mt-2 text-base leading-relaxed text-gray-400">{t('shell.accessibility.description')}</p>
-        <AccessibilityForm />
-      </section>
       <div className="grid gap-5 sm:grid-cols-2">
       <HubCard
         href="/settings/perfil"
         title={t('settings.pages.profile.title')}
         description={t('settings.pages.profile.description')}
-        status={null}
-      />
-      <HubCard
-        href="/settings/perfil#letra"
-        title={t('settings.textSize.title')}
-        description={t('settings.textSize.description')}
         status={null}
       />
       <HubCard
@@ -189,6 +176,13 @@ export default async function SettingsPage() {
       />
       {declarant === null || llmUsage === null || ibkr === null || dca === null ? <HubRetry /> : null}
       </div>
+      {/* Lectura y botones, visible sin entrar en ninguna subpágina: quien
+          necesita la letra más grande no debe cazarla dentro de Perfil. */}
+      <section aria-labelledby="settings-accessibility" className="rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 sm:p-6">
+        <h2 id="settings-accessibility" className="text-lg font-semibold text-gray-100">{t('shell.accessibility.title')}</h2>
+        <p className="mb-5 mt-2 text-base leading-relaxed text-gray-400">{t('shell.accessibility.description')}</p>
+        <AccessibilityForm />
+      </section>
       {hasAppVersion() ? (
         <p className="text-center text-sm text-gray-500">
           GerarAI
