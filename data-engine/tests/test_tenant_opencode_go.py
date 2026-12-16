@@ -34,7 +34,14 @@ def _capture(config: TenantLLMConfig, request: LLMRequest, **settings_kw):
         return httpx.Response(200, json=_OK)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    settings = Settings(app_env="test", opencode_go_session="gerarai-prod", **settings_kw)
+    settings = Settings(**{
+        "_env_file": None,
+        "app_env": "test",
+        "llm_provider": "opencode-go",
+        "llm_free_only": False,
+        "opencode_go_session": "gerarai-prod",
+        **settings_kw,
+    })
     with tenant_llm_config_scope(config):
         provider = create_llm_provider(settings, client=client)
         asyncio.run(provider.complete(request))
@@ -62,9 +69,14 @@ def test_tenant_opencode_go_envia_cabecera_de_sesion():
     assert sent.headers["authorization"] == "Bearer clave-del-tenant"
 
 
-def test_tenant_opencode_go_sin_nivel_usa_high_del_despliegue():
+@pytest.mark.parametrize(("override", "expected"), [(None, "low"), ("high", "high")])
+def test_tenant_opencode_go_sin_nivel_hereda_el_despliegue(monkeypatch, override, expected):
+    if override is None:
+        monkeypatch.delenv("OPENCODE_GO_REASONING_EFFORT", raising=False)
+    else:
+        monkeypatch.setenv("OPENCODE_GO_REASONING_EFFORT", override)
     _, payload = _capture(_go(reasoning_effort=None), _req())
-    assert payload["reasoning_effort"] == "high"
+    assert payload["reasoning_effort"] == expected
 
 
 def test_tenant_opencode_go_respeta_el_nivel_elegido_incluido_max():

@@ -188,10 +188,15 @@ def test_workflow_generate_thesis_route_is_capped_before_running(monkeypatch, re
     monkeypatch.setattr(
         w, "begin_run", lambda *a, **k: pytest.fail("workflow ran without quota")
     )
+    # La creación del tenant se refiere a NOW. La ruta llama al reloj
+    # interno: usar el día de CI lo convertía en una cuenta antigua.
+    monkeypatch.setattr(q, "datetime", SimpleNamespace(now=lambda tz: NOW.astimezone(tz)))
     db = WDB()
     payload = w.WorkflowRunRequest(ticker="AAPL")
     for _ in range(2):
-        q.reserve_new_account_thesis(db, datetime.now(UTC))
+        q.reserve_new_account_thesis(db, NOW)
+    assert redis.counts == {f"cavaai:new-account-thesis:7:day:{NOW:%Y%m%d}": 2}
     with pytest.raises(HTTPException) as e:
         w.run_workflow("GenerateThesisWorkflow", payload, db=db, idempotency_key=None)
     assert e.value.status_code == 429
+    assert e.value.headers == {"Retry-After": "14400"}  # De las 20:00 a medianoche UTC.
