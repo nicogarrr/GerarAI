@@ -363,7 +363,7 @@ test('run: propicks usa la API v1 con clave y explica la clave si falta', async 
     };
     const out = (line) => lines.push(String(line));
     assert.equal(await run(['propicks', '--limit', '1'], { env, out, fetchImpl }), 0);
-    assert.deepEqual(seen, ['/api/v1/propicks?limit=1']);
+    assert.deepEqual(seen, ['/api/v1/propicks?limit=1&offset=0']);
     assert.match(lines.join('\n'), /run #9.*2 aptas de 100.*compartida/);
     assert.match(lines.join('\n'), /NVDA/);
     const errs = [];
@@ -390,7 +390,7 @@ test('run: community usa la API v1 con community:read y explica la clave si falt
     assert.equal(await run(['community', 'SAN', '--limit', '5'], { env, out, fetchImpl }), 0);
     assert.equal(await run(['community-thesis', '3', '--content'], { env, out, fetchImpl }), 0);
     assert.deepEqual(seen, [
-        '/api/v1/community/theses?limit=5&query=SAN',
+        '/api/v1/community/theses?limit=5&offset=0&query=SAN',
         '/api/v1/community/theses/3?include_content=true',
     ]);
     assert.match(lines.join('\n'), /Tesis SAN/);
