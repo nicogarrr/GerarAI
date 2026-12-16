@@ -855,7 +855,11 @@
     "contributionValue": "{contribution} (propio {own})",
     "contributionNoData": "Sin datos",
     "contributionsSum": "Las contribuciones suman {sum}, el retorno de cartera de arriba.",
-    "contributionsIncomplete": "Atribución incompleta: sin datos para {tickers}; no se renormaliza."
+    "contributionsIncomplete": "Atribución incompleta: sin datos para {tickers}; no se renormaliza.",
+    "weightsUnavailable": "No se pueden calcular los pesos ni el escenario de cartera.",
+    "shortPositions": "Posiciones cortas no admitidas: {tickers}",
+    "missingValuations": "Sin valoración: {tickers}",
+    "mixedBases": "Divisas base distintas: {tickers}"
   },
   "report": {
     "aria": "Descargar informe de cartera en PDF",

@@ -16,6 +16,11 @@ export type StressWindow = {
 export type HistoricalStressReport = {
     generated_at: string; mode: 'company' | 'portfolio'; data_kind: string;
     portfolio: StressWindow[];
+    weight_issues?: {
+        short_positions?: string[];
+        missing_valuations?: string[];
+        mixed_bases?: string[];
+    };
     companies: Array<{
         ticker: string; weight: number | null; weight_as_of: string | null;
         source: string; source_url: string | null; fetched_at: string | null; currency: string | null;

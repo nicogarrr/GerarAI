@@ -8,6 +8,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import HistoricalStressView from '@/components/historical-stress/HistoricalStressView';
+import { LocaleProvider } from '@/lib/i18n/client';
 import type { HistoricalStressReport, StressWindow } from '@/types/historical-stress';
 
 const window2008: StressWindow = {
@@ -117,4 +118,43 @@ it('un fallo del proveedor no se presenta como un retorno cero', () => {
     }} />);
     expect(screen.getByText(/El proveedor no respondió/)).toBeVisible();
     expect(screen.queryByText('Retorno del año')).not.toBeInTheDocument();
+});
+
+describe('Estrés: cobertura de las posiciones y pesos', () => {
+    it.each([
+        ['es', 'Posiciones cortas no admitidas: SHORT', 'Sin valoración: HELD', 'Divisas base distintas: AAA, BBB'],
+        ['en', 'Short positions not supported: SHORT', 'Missing valuation: HELD', 'Different base currencies: AAA, BBB'],
+    ] as const)('explica el bloqueo una vez sin culpar al histórico ni a la bolsa (%s)', (locale, short, held, mixed) => {
+        const blocked: HistoricalStressReport = {
+            ...report,
+            weight_issues: { short_positions: ['SHORT'], missing_valuations: ['HELD'], mixed_bases: ['AAA', 'BBB'] },
+            portfolio: [2008, 2020, 2022].map(year => ({
+                year, status: 'SIN_DATOS', reason: 'incomplete_portfolio', missing_tickers: ['AAA', 'BBB', 'SHORT', 'HELD'],
+            })),
+            companies: [
+                { ...report.companies[0], ticker: 'AAA', weight: null, weight_as_of: null },
+                { ...report.companies[0], ticker: 'SHORT', weight: null, weight_as_of: null,
+                    windows: [{ year: 2008, status: 'SIN_DATOS', reason: 'short_position' }] },
+            ],
+        };
+        render(<LocaleProvider locale={locale}><HistoricalStressView report={blocked} /></LocaleProvider>);
+        expect(screen.getByText(short)).toBeVisible();
+        expect(screen.getByText(held)).toBeVisible();
+        expect(screen.getByText(mixed)).toBeVisible();
+        expect(screen.getByRole('region', { name: 'AAA' })).toHaveTextContent('2008');
+        expect(screen.queryByText(/Sin histórico suficiente|Not enough history|símbolo seguro|safe symbol/i)).toBeNull();
+        expect(screen.queryByText(/Histórico o valoración incompletos|Incomplete history or valuation/)).toBeNull();
+    });
+});
+
+it('no trata una cartera solo de cortos como vacía ni le atribuye una consulta a Yahoo', () => {
+    render(<HistoricalStressView report={{
+        ...report,
+        weight_issues: { short_positions: ['SHORT'] },
+        portfolio: [{ year: 2008, status: 'SIN_DATOS', reason: 'incomplete_portfolio', missing_tickers: ['SHORT'] }],
+        companies: [{ ...report.companies[0], ticker: 'SHORT', weight: null, weight_as_of: null,
+            windows: [{ year: 2008, status: 'SIN_DATOS', reason: 'short_position' }] }],
+    }} />);
+    expect(screen.getByText('Posiciones cortas no admitidas: SHORT')).toBeVisible();
+    expect(screen.queryByText(/Sin posiciones de renta variable|Yahoo Finance ·|Consultado/)).toBeNull();
 });
