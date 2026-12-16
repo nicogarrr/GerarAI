@@ -32,7 +32,8 @@ type Props = {
  * cada símbolo (ASTS 58,6 %, BN 14,7 %…). Antes un donut de 250 px con
  * la leyenda debajo ocupaba media pantalla y dejaba huecos muertos en la
  * rejilla (captura 14-dic-2026). Los pesos reparten solo entre
- * posiciones con valor conocido y suman ~100 %; la caja va aparte.
+ * posiciones con valor conocido sobre el bruto Σ|posición| (un corto
+ * pesa en negativo y las magnitudes suman ~100 %); la caja va aparte.
  */
 export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, grossExposureValue, marginDebt }: Props) {
     const ti = useT();
@@ -60,11 +61,14 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     // queda fuera y se avisa en gris, nunca entra mudamente con 0 %.
     // El coste ausente (conciliación IBKR) NO excluye: el reparto pesa
     // valores de mercado, no costes.
-    const knownHoldings = holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && (holding.quantity === undefined || holding.quantity > 0));
-    const missingCount = holdings.filter((holding) => (holding.quantity === undefined || holding.quantity > 0)).length - knownHoldings.length;
+    // Un corto (cantidad < 0) es posición abierta: entra en el reparto
+    // con peso negativo, igual que entra en el neto y en el bruto.
+    // Solo cantidad 0 (posición cerrada con fila rancia) queda fuera.
+    const knownHoldings = holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && holding.quantity !== 0);
+    const missingCount = holdings.filter((holding) => holding.quantity !== 0).length - knownHoldings.length;
     const slices = buildAllocationSlices(knownHoldings);
     const topSlice = slices[0] ?? null;
-    const concentrationSlice = topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL && topSlice.percentage >= 50 ? topSlice : null;
+    const concentrationSlice = topSlice && topSlice.symbol !== CASH_SLICE_SYMBOL && Math.abs(topSlice.percentage) >= 50 ? topSlice : null;
     // Riesgo sobre el neto: solo se pinta cuando hay deuda (sin deuda el
     // peso entre posiciones y el peso sobre el neto casi coinciden y la
     // segunda columna sería ruido) y el neto es positivo.
@@ -93,7 +97,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                                 <span
                                     className="block h-full rounded-full"
                                     style={{
-                                        width: `${Math.min(Math.max(item.percentage, 0), 100)}%`,
+                                        width: `${Math.min(Math.abs(item.percentage), 100)}%`,
                                         backgroundColor: COLORS[index % COLORS.length],
                                     }}
                                 />
@@ -122,10 +126,10 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                     {showNetRisk && topWeightNet !== null
                         ? ti('portfolio.allocation.concentrationNet', {
                             symbol: concentrationSlice.symbol,
-                            pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }),
-                            netPct: f.formatPercent(topWeightNet, { fromRatio: true, digits: 1 }),
+                            pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }),
+                            netPct: f.formatPercent(Math.abs(topWeightNet), { fromRatio: true, digits: 1 }),
                         })
-                        : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(concentrationSlice.percentage, { fromRatio: false, digits: 1 }), tenths: Math.round(concentrationSlice.percentage / 10) })}
+                        : ti('portfolio.allocation.concentration', { symbol: concentrationSlice.symbol, pct: f.formatPercent(Math.abs(concentrationSlice.percentage), { fromRatio: false, digits: 1 }), tenths: Math.round(Math.abs(concentrationSlice.percentage) / 10) })}
                 </p>
             ) : null}
 
@@ -140,13 +144,13 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
                     </p>
                     <p>
                         {risk.scenarios.map((scenario) => ti('portfolio.allocation.netScenario', {
-                            shock: f.formatPercent(scenario.shockPct, { fromRatio: true, digits: 0, signDisplay: 'always' }),
+                            shock: f.formatPercent(Math.abs(scenario.shockPct), { fromRatio: true, digits: 0 }),
                             netChange: f.formatPercent(scenario.netChangePct, { fromRatio: true, digits: 1, signDisplay: 'always' }),
                             netAfter: f.formatMoney(scenario.netAfter, baseCurrency ?? 'EUR'),
                         })).join(' · ')}
                     </p>
                     {risk.wipeoutShockPct !== null ? (
-                        <p>{ti('portfolio.allocation.netWipeout', { shock: f.formatPercent(risk.wipeoutShockPct, { fromRatio: true, digits: 0 }) })}</p>
+                        <p>{ti('portfolio.allocation.netWipeout', { shock: f.formatPercent(Math.abs(risk.wipeoutShockPct), { fromRatio: true, digits: 0 }) })}</p>
                     ) : null}
                     {/* Un solo N/D honesto: sin requisito de mantenimiento ni
                         tipo del bróker no hay distancia a margin call, buffer
