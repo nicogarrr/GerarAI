@@ -102,6 +102,12 @@ EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
 # unas pocas lecturas (auditoría 2026-12-16 12:08); tras 60 s el badge
 # volvía coherente. Solo GET/HEAD exactos: mutaciones y análisis siguen
 # en su tier, y el cubo propio sigue acotado (120/min por defecto).
+# Las tres últimas son los paneles Briefings y Canales, que montan con
+# la página (SessionBriefingsToggle, EmailNotifications,
+# PushNotifications vía lib/actions/{session-briefings,email-alerts,
+# push}.actions.ts): al quedar fuera en #10054 seguían en el estándar
+# compartido y eran justo los paneles que salían en error con botón
+# Reintentar en la primera carga.
 ALERT_READ_PATHS = frozenset({
     "/api/alerts",
     "/api/alerts/inbox",
@@ -110,6 +116,9 @@ ALERT_READ_PATHS = frozenset({
     "/api/alerts/telegram-status",
     "/api/alerts/telegram-subscriptions",
     "/api/alerts/backlog/summary",
+    "/api/alerts/session-briefings",
+    "/api/alerts/email-preferences",
+    "/api/alerts/push/status",
 })
 
 
