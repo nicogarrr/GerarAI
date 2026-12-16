@@ -107,7 +107,7 @@
     "snapshotPnlText": "In {currency}: {amount}{pct} · from the statement, unverified",
     "costQuantityMismatch": "Cost computed from {trades} shares in your trades; the position holds {position}. It is an estimate, not the reconciled cost.",
     "fairValueCoverageIndicative": " · {n} more only as a labelled indicative figure in their row (not publishable, stale or out of band: not a signal)",
-    "plainSummary": "In plain terms: each row is a company you hold. “Value” is what your stake is worth today, “Weight” is its share of the portfolio and “P/L” is the gain or loss versus what you paid. If the purchase cost is missing, P/L is left blank with the reason stated, never invented.",
+    "plainSummary": "In plain terms: each row is a company you hold. “Value” is what your stake is worth today, “Weight” is its share of the portfolio and “P/L” is the gain or loss versus what you paid. If the purchase cost is missing, P/L is left blank and the reason is shown.",
     "plainNext": "Next step: tap the symbol to open that company’s page; analyst and fair-value detail lives in Intermediate and Expert."
   },
   "dividends": {

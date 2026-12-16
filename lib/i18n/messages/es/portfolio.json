@@ -107,7 +107,7 @@
     "snapshotPnlText": "En {currency}: {amount}{pct} · del extracto, sin verificar",
     "costQuantityMismatch": "Coste calculado con {trades} acciones de tus operaciones; la posición tiene {position}. Es una estimación, no el coste conciliado.",
     "fairValueCoverageIndicative": " · {n} más solo como cifra orientativa etiquetada en su fila (no publicable, antigua o fuera de banda: no es una señal)",
-    "plainSummary": "En llano: cada fila es una empresa que tienes. «Valor» es lo que vale hoy tu parte, «Peso» qué trozo de la cartera ocupa y «G/P» lo ganado o perdido frente a lo que pagaste. Si falta el coste de compra, la G/P se deja en blanco y se dice por qué, no se inventa.",
+    "plainSummary": "En llano: cada fila es una empresa que tienes. «Valor» es lo que vale hoy tu parte, «Peso» qué trozo de la cartera ocupa y «G/P» lo ganado o perdido frente a lo que pagaste. Si falta el coste de compra, la G/P se deja en blanco y se explica el motivo.",
     "plainNext": "Siguiente paso: pulsa el símbolo para abrir la ficha de esa empresa; el detalle de analistas y valor justo está en Intermedio y Experto."
   },
   "dividends": {
