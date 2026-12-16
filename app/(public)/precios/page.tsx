@@ -62,10 +62,8 @@ async function BetaPricingPage() {
     const t = await getT();
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
-            <p className="inline-flex rounded-full border border-teal-800/70 bg-teal-950/30 px-4 py-2 text-sm font-semibold text-teal-200">
-                {t('landing.precios.beta.eyebrow')}
-            </p>
-            <h1 className="mt-5 text-4xl font-bold text-gray-100 sm:text-5xl">
+            {/* Sin pastilla «Beta gratuita»: repetía el H1 palabra por palabra. */}
+            <h1 className="text-4xl font-bold text-gray-100 sm:text-5xl">
                 {t('landing.precios.beta.h1')}
             </h1>
             <p className="mt-5 text-lg leading-8 text-gray-300">{t('landing.precios.beta.lead')}</p>
@@ -76,9 +74,6 @@ async function BetaPricingPage() {
                 </h2>
                 <p className="mt-3 text-base leading-7 text-gray-300">
                     {t('landing.precios.beta.noChargeBody')}
-                </p>
-                <p className="mt-4 text-base font-semibold text-gray-100">
-                    {t('landing.precios.priceNoteFree')}
                 </p>
             </section>
 

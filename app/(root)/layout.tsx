@@ -1,7 +1,6 @@
 import { ScrollPreserver } from "@/components/layout/ScrollPreserver";
 import { InAppHistoryTracker } from "@/components/common/HistoryBackLink";
 import Breadcrumbs from "@/components/layout/Breadcrumbs";
-import { InfoTip } from "@/components/ui/info-tip";
 import Header from "@/components/Header";
 import BottomNav from "@/components/layout/BottomNav";
 import { GlobalBrain } from "@/components/brain/GlobalBrain";
@@ -132,19 +131,10 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                             del registro (cartera, alertas, DCA…) no envuelve. */}
                         <PrivateViewCacheScope key={user.id} userId={user.id}><LastGoodScreen>{children}</LastGoodScreen></PrivateViewCacheScope>
                     </ErrorBoundary>
-                    <footer className="mt-12 border-t border-gray-800 pt-6 pb-2">
-                        <nav aria-label={t('landing.footer.navAria')} className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/metodologia">{t('landing.nav.methodology')}</a>
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/help">{t('landing.nav.help')}</a>
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/estado">{t('help.status.link')}</a>
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/privacidad">{t('landing.nav.privacy')}</a>
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/terminos">{t('landing.nav.terms')}</a>
-                            <a className="inline-flex min-h-11 items-center text-gray-400 underline-offset-4 hover:text-teal-300 hover:underline" href="/cookies">{t('landing.privacidad.footer.cookies')}</a>
-                            {/* Descargo tras la (i), como en el pie público: visible
-                                en cada página duplicaba los avisos de cada sección. */}
-                            <InfoTip label="GerarAI"><p>{t('landing.footer.disclaimer')}</p></InfoTip>
-                        </nav>
-                    </footer>
+                    {/* Sin pie en la app: Metodología/Estado/Privacidad/Términos/
+                        Cookies viven en Ayuda (cajón móvil y esquina del sidebar)
+                        y repetirlos al final de cada pantalla era ruido, sobre
+                        todo en móvil (2-3 filas por pantalla). */}
                 </div>
             </div>
             <BottomNav />

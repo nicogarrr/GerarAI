@@ -241,11 +241,11 @@
       "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta. When the final app launches it will not be open source either.",
       "eyebrow": "Free beta",
       "h1": "Free beta",
-      "lead": "We are in beta: GerarAI is free to use. We will not charge during the beta. When the final app launches it will not be open source either. Access is approved manually, in batches, and we do not ask for a card.",
+      "lead": "No card: request access and we will email you when your account is ready.",
       "noChargeTitle": "We will not charge during the beta",
       "noChargeBody": "There are no active paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches it will not be open source either.",
       "accessTitle": "How to get in",
-      "accessBody": "Request access with your email: we approve accounts manually, in batches and with no guaranteed timeframe, and we email you when yours is ready. In the meantime you can open the public demo without an account."
+      "accessBody": "We approve accounts manually, in batches and with no guaranteed timeframe. In the meantime, the public demo needs no account."
     }
   },
   "metodologia": {
