@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ request: vi.fn(), revalidate: vi.fn() }));
 vi.mock('next/cache', () => ({ revalidatePath: h.revalidate }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: async () => ({ id: 'fixture-user' }) }));
-vi.mock('@/lib/research/backend-error-locale', () => ({ backendMessageForRequest: async (v: string) => v }));
+vi.mock('@/lib/research/backend-error-locale', () => ({ requestLocale: async () => 'es', backendMessageForRequest: async (v: string) => v }));
 vi.mock('@/lib/research/client', () => ({ researchRequest: h.request, jsonBody: JSON.stringify }));
 
 import * as actions from '@/lib/actions/community-theses.actions';

@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 import { looksLikeTicker } from './ticker-shape';
 
 /**
@@ -27,12 +29,13 @@ const fail = <T>(error: string): InputResult<T> => ({ ok: false, error });
  * inglés: «9», «9,00», «9.00», «1.000,50», «1,000.50», «9 €».
  * «1.000» a secas son mil euros (miles con punto), no un euro.
  */
-export function parsePriceEurToCents(raw: string): InputResult<number> {
+export function parsePriceEurToCents(raw: string, locale: Locale = 'es'): InputResult<number> {
+  const t = createTranslator(locale);
   const text = raw.trim().replace(/[€\s ]/g, '').replace(/^\+/, '');
-  if (!text) return fail('Escribe el precio en euros, por ejemplo 9,00.');
-  if (text.startsWith('-')) return fail('El precio debe ser mayor que cero.');
+  if (!text) return fail(t('errors.thesisInput.priceEmpty'));
+  if (text.startsWith('-')) return fail(t('errors.thesisInput.pricePositive'));
   if (!/^[0-9.,]+$/.test(text)) {
-    return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+    return fail(t('errors.thesisInput.priceNumber'));
   }
   let normalized: string;
   const hasDot = text.includes('.');
@@ -45,7 +48,7 @@ export function parsePriceEurToCents(raw: string): InputResult<number> {
     const decimalAt = commaLast ? text.lastIndexOf(',') : text.lastIndexOf('.');
     const intPart = text.slice(0, decimalAt);
     if (!/^(\d+|\d{1,3}([.,]\d{3})+)$/.test(intPart)) {
-      return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+      return fail(t('errors.thesisInput.priceNumber'));
     }
     normalized = commaLast
       ? text.replace(/\./g, '').replace(',', '.')
@@ -53,30 +56,30 @@ export function parsePriceEurToCents(raw: string): InputResult<number> {
   } else if (hasComma) {
     normalized = text.replace(',', '.');
     if (normalized.includes(',')) {
-      return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+      return fail(t('errors.thesisInput.priceNumber'));
     }
   } else if (hasDot && /^\d{1,3}(\.\d{3})+$/.test(text)) {
     normalized = text.replace(/\./g, '');
   } else if (hasDot && (text.match(/\./g) ?? []).length > 1) {
     // Varios puntos sin ser miles regulares: «1.2.3» es malformado, no un
     // precio con decimales recortados (antes colaba como 1,20 €).
-    return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+    return fail(t('errors.thesisInput.priceNumber'));
   } else {
     normalized = text;
   }
   const [whole, decimals = ''] = normalized.split('.');
   if (!/^\d+$/.test(whole) || !/^\d*$/.test(decimals)) {
-    return fail('El precio debe ser un número en euros, por ejemplo 9,00.');
+    return fail(t('errors.thesisInput.priceNumber'));
   }
   if (decimals.length > 2) {
-    return fail('El precio admite como máximo dos decimales, por ejemplo 9,50.');
+    return fail(t('errors.thesisInput.priceDecimals'));
   }
   const cents = Number(whole) * 100 + Number(decimals.padEnd(2, '0') || '0');
   if (!Number.isSafeInteger(cents) || cents <= 0) {
-    return fail('El precio debe ser mayor que cero.');
+    return fail(t('errors.thesisInput.pricePositive'));
   }
   if (cents > MAX_THESIS_PRICE_CENTS) {
-    return fail('El precio supera el máximo permitido por ahora (1.000 €).');
+    return fail(t('errors.thesisInput.priceLimit'));
   }
   return ok(cents);
 }
@@ -93,64 +96,63 @@ export type ThesisVisibility = 'private' | 'public' | 'paid';
 export function resolveVisibilityPrice(
   visibilityRaw: string,
   priceRaw: string,
-  { strictPrice = false }: { strictPrice?: boolean } = {},
+  { strictPrice = false, locale = 'es' }: { strictPrice?: boolean; locale?: Locale } = {},
 ): InputResult<{ visibility: ThesisVisibility; priceCents: number | null }> {
+  const t = createTranslator(locale);
   const visibility = visibilityRaw.trim().toLowerCase();
   if (visibility !== 'private' && visibility !== 'public' && visibility !== 'paid') {
-    return fail('La visibilidad debe ser privada, pública o de pago.');
+    return fail(t('errors.thesisInput.visibility'));
   }
   const priceText = priceRaw.trim();
   if (visibility === 'paid') {
     if (!priceText) {
-      return fail('Una tesis de pago necesita un precio: escríbelo en euros, por ejemplo 9,00.');
+      return fail(t('errors.thesisInput.paidRequired'));
     }
-    const price = parsePriceEurToCents(priceText);
+    const price = parsePriceEurToCents(priceText, locale);
     return price.ok ? ok({ visibility, priceCents: price.value }) : price;
   }
   if (strictPrice && priceText) {
-    return fail('El precio solo se aplica si eliges «De pago»; quítalo o cambia la visibilidad.');
+    return fail(t('errors.thesisInput.priceNotAllowed'));
   }
   return ok({ visibility, priceCents: null });
 }
 
 /** Ticker opcional: vacío = sin empresa; si viene, forma de ticker. */
-export function normalizeCommunityTicker(raw: string): InputResult<string | null> {
-  const ticker = raw.trim().toUpperCase();
-  if (!ticker) return ok(null);
-  if (!looksLikeTicker(ticker)) {
-    return fail(
-      `«${raw.trim()}» no parece un símbolo bursátil. Escribe el ticker, ` +
-      'no el nombre de la empresa: por ejemplo AAPL o SAN.MC, o déjalo vacío.',
-    );
+export function normalizeCommunityTicker(raw: string, locale: Locale = 'es'): InputResult<string | null> {
+  const t = createTranslator(locale);
+  const symbol = raw.trim();
+  if (!symbol) return ok(null);
+  // A form value is not a URL segment. Validate the original text so
+  // percent escapes and Unicode case folding can never pick another ticker.
+  if (!/^[a-zA-Z0-9.^=-]+$/.test(symbol) || !looksLikeTicker(symbol)) {
+    return fail(t('errors.thesisInput.tickerHint'));
   }
-  return ok(ticker);
+  return ok(symbol.toUpperCase());
 }
 
-export function validateThesisTitle(raw: string): InputResult<string> {
+export function validateThesisTitle(raw: string, locale: Locale = 'es'): InputResult<string> {
+  const t = createTranslator(locale);
   const title = raw.trim();
-  if (title.length < 2) return fail('Escribe un título para tu tesis (al menos 2 caracteres).');
-  if (title.length > 400) return fail('El título es demasiado largo (máximo 400 caracteres).');
+  if (title.length < 2) return fail(t('errors.thesisInput.titleShort'));
+  if (title.length > 400) return fail(t('errors.thesisInput.titleLong'));
   return ok(title);
 }
 
 export function validateThesisFile(
   file: { name: string; size: number } | null,
-  missingMessage = 'Elige el archivo de tu tesis.',
+  missingMessage?: string,
+  locale: Locale = 'es',
 ): InputResult<true> {
-  if (!file || file.size === 0) return fail(missingMessage);
+  const t = createTranslator(locale);
+  if (!file || file.size === 0) return fail(missingMessage ?? t('errors.thesisInput.chooseFile'));
   const lower = file.name.toLowerCase();
   if (!THESIS_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext))) {
-    return fail(
-      'Ese formato no se puede leer como tesis. Sube un PDF, DOCX, EPUB, ' +
-      'TXT, Markdown, HTML, XLSX, CSV o una imagen (PNG, JPG o WebP).',
-    );
+    return fail(t('errors.thesisInput.unsupportedFile'));
   }
   if (file.size > MAX_THESIS_FILE_BYTES) {
-    const sizeMb = (file.size / (1024 * 1024)).toFixed(1).replace('.', ',');
-    return fail(
-      `El archivo pesa ${sizeMb} MB y el máximo es 4 MB. ` +
-      'Comprime el PDF o sube una versión más ligera.',
-    );
+    const megabytes = (file.size / (1024 * 1024)).toFixed(1);
+    const size = locale === 'es' ? megabytes.replace('.', ',') : megabytes;
+    return fail(t('errors.thesisInput.fileSize', { size }));
   }
   return ok(true);
 }

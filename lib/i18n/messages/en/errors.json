@@ -107,5 +107,32 @@
     "publicReadOnly": "Public API v1 is read-only. Use GET.",
     "invalidPublicPath": "The API path is invalid.",
     "publicEngineUnavailable": "The data engine is not responding. Try again in a few seconds."
+  },
+  "thesisInput": {
+    "priceEmpty": "Enter a price in euros, for example 9.00.",
+    "pricePositive": "The price must be greater than zero.",
+    "priceNumber": "Enter a numeric price in euros, for example 9.00.",
+    "priceDecimals": "Use at most two decimal places, for example 9.50.",
+    "priceLimit": "The price exceeds the current limit (€1,000).",
+    "visibility": "Choose private, public or paid visibility.",
+    "paidRequired": "A paid thesis needs a price in euros, for example 9.00.",
+    "priceNotAllowed": "Only paid theses have a price. Remove the price or change the visibility.",
+    "titleShort": "Enter a thesis title with at least 2 characters.",
+    "titleLong": "The title is too long (maximum 400 characters).",
+    "id": "The identifier is invalid.",
+    "symbol": "The stock symbol is invalid.",
+    "choice": "The selected option is invalid.",
+    "expectedText": "Text was expected.",
+    "emptyText": "The text is empty.",
+    "tickerHint": "Enter a ticker, not the company name, for example AAPL or SAN.MC, or leave this blank.",
+    "chooseFile": "Choose your thesis file.",
+    "chooseVersion": "Choose the file for the new version.",
+    "unsupportedFile": "Unsupported thesis format. Choose PDF, DOCX, EPUB, TXT, Markdown, HTML, XLSX, CSV or an image (PNG, JPG or WebP).",
+    "fileSize": "The file is {size} MB. The maximum is 4 MB. Compress the PDF or upload a smaller file.",
+    "thesisId": "The thesis identifier is invalid.",
+    "commentId": "The comment identifier is invalid.",
+    "maxText": "Maximum {max} characters.",
+    "confirm": "Confirm that you want to share it with the community.",
+    "comment": "Write a comment."
   }
 }

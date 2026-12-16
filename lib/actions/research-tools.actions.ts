@@ -540,7 +540,7 @@ export async function uploadKnowledgeDocument(formData: FormData) {
   if (priceRaw) {
     // CT-02: mismo parser es-ES que Comunidad. El replace+Number anterior
     // leia «1.000» como 1,00 € (1000x menor) y «1.000,50» como NaN.
-    const parsed = parsePriceEurToCents(priceRaw);
+    const parsed = parsePriceEurToCents(priceRaw, await requestLocale());
     if (!parsed.ok) {
       // El motivo EXACTO del parser (decimales de más, supera el máximo,
       // no es un número), no un rango genérico que no dice qué corregir.
@@ -659,7 +659,7 @@ export async function setKnowledgeDocumentVisibility(documentId: number, formDat
   if (priceRaw) {
     // CT-02: parser es-ES compartido con Comunidad («1.000» = mil euros,
     // no uno). Precio inválido no puede convertirse en «gratis» en silencio.
-    const parsed = parsePriceEurToCents(priceRaw);
+    const parsed = parsePriceEurToCents(priceRaw, await requestLocale());
     if (!parsed.ok) {
       throw new ValidationError(parsed.error, 'price_eur');
     }
