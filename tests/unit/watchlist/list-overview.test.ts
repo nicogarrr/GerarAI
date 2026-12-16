@@ -291,6 +291,19 @@ describe('humanFairValueReason (códigos internos nunca en pantalla)', () => {
         expect(humanFairValueReason('  ')).toBeNull();
         expect(humanFairValueReason(null)).toBeNull();
     });
+    it('sin ficha de empresa cuenta como sin valoración con motivo, no como sin respuesta', () => {
+        // El backend devuelve item explícito (no_company_record) en vez de
+        // omitir el ticker: el desglose lo cuenta en unrated con su motivo
+        // y el total cuadra con la lista, sin segmento «sin respuesta».
+        const monitor = { fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_label: 'Sin valor justo', valuation_side: null, fair_value_reason: 'no_company_record' } as ValuationMonitorLike;
+        expect(humanFairValueReason('no_company_record')).toBe('aún no hay ficha de la empresa para valorarla');
+        const breakdown = valuationBreakdown([monitor]);
+        expect(breakdown.total).toBe(1);
+        expect(breakdown.unrated).toBe(1);
+        expect(breakdown.covered).toBe(0);
+        expect(breakdown.unratedReasons)
+            .toEqual([{ reason: 'aún no hay ficha de la empresa para valorarla', count: 1 }]);
+    });
     it('fairValueReading y el desglose no propagan el código crudo', () => {
         const monitor = { fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_label: '', valuation_side: null, fair_value_reason: 'not_publishable' } as ValuationMonitorLike;
         expect(fairValueReading(monitor, 100, 'USD').reason).toBe('la valoración no es publicable todavía');
