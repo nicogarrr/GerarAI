@@ -67,28 +67,28 @@ const Layout = async ({ children }: { children : React.ReactNode }) => {
                 </div>
             </section>
             <section className="auth-right-section !hidden lg:!flex">
-                <div className="lg:mt-4 lg:mb-16">
+                <div className="lg:mb-6">
                     <blockquote className="auth-blockquote">
                         {t('auth.layout.quote')}
                     </blockquote>
                 </div>
                 {/* Escala gray del tema, no slate: hasta ahora esta pantalla era
                     la unica con dos grises distintos (slate + gray) a la vez. */}
-                <div className="flex-1 rounded-xl border border-gray-700/50 bg-surface-overlay p-6 shadow-2xl shadow-teal-950/20">
-                    <div className="mb-6 flex items-start justify-between gap-4">
+                <div className="rounded-xl border border-gray-700/50 bg-surface-overlay p-5 shadow-2xl shadow-teal-950/20">
+                    <div className="mb-4 flex items-start justify-between gap-4">
                         <div>
                             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-teal-300">{t('auth.layout.workspaceLabel')}</p>
                             <h2 className="mt-2 text-2xl font-semibold text-white">{t('auth.layout.productChain')}</h2>
                         </div>
                         <LineChart aria-hidden="true" className="h-7 w-7 text-teal-300"/>
                     </div>
-                    <div className="grid gap-3">
+                    <div className="grid gap-2.5">
                         {productModules.map(({icon: ItemIcon, titleKey, descriptionKey}) => (
-                                <div className="flex gap-4 rounded-lg border border-gray-700/50 bg-gray-800/50 p-4" key={titleKey}>
+                                <div className="flex gap-3.5 rounded-lg border border-gray-700/50 bg-gray-800/50 p-3.5" key={titleKey}>
                                     <ItemIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-teal-300"/>
                                     <div>
                                         <p className="font-medium text-gray-100">{t(titleKey)}</p>
-                                        <p className="mt-1 text-sm leading-6 text-gray-400">{t(descriptionKey)}</p>
+                                        <p className="mt-0.5 text-sm leading-5 text-gray-400">{t(descriptionKey)}</p>
                                     </div>
                                 </div>
                         ))}
