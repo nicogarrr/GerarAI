@@ -30,6 +30,14 @@ npm run coverage:summary # tabla: Vitest, guards y unión por lib/ y components/
 
 Un fichero concreto: `npx vitest run tests/unit/components/PortfolioSummary.test.tsx`.
 
+`test:guards` exige el entorno completo (Node >= 22, `npm ci` hecho y
+`git`/`python3`/`bash` en el PATH): una parte del bundle es dinámica
+—importa typescript/react/better-auth/eslint, renderiza componentes o lanza
+esas herramientas— y sin eso decenas de guards mueren al cargar contando
+como fallos de producto. El runner lo comprueba antes de ejecutar nada
+(preflight fail-closed en `scripts/run-guards.mjs`) y dice el arreglo en
+una línea en vez de listar cada guard caído.
+
 ## E2E de flujos de usuario (navegador real)
 
 La suite `e2e/user-flows/` recorre la app en Chromium de verdad (sign-in,

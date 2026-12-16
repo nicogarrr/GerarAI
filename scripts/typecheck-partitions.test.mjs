@@ -6,6 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { hasSharedScope, partitionRoots, runTypecheck } from './typecheck.mjs';
 
+// Los casos con compilador real enlazan el node_modules del repo: sin
+// `npm ci` el symlink apunta a un directorio inexistente y tsc muere con
+// un status que parece un fallo de particion. Como route-gzip sin build,
+// se omiten con el motivo a la vista; el preflight de run-guards ya avisa
+// del entorno incompleto cuando se corre el bundle entero.
+const HAS_TYPESCRIPT = fs.existsSync(path.resolve('node_modules/typescript/bin/tsc'));
+const REAL_COMPILER = { skip: HAS_TYPESCRIPT ? false : 'sin node_modules/typescript (npm ci)' };
+
 describe('typecheck partition preserves the gate', () => {
   it('covers all roots, includes new directories by default and shares declarations', () => {
     const root = '/repo';
@@ -41,7 +49,7 @@ describe('typecheck partition preserves the gate', () => {
   }
 });
 
-it('real compiler rejects an intentional type error in each family', () => {
+it('real compiler rejects an intentional type error in each family', REAL_COMPILER, () => {
   for (const group of ['app', 'tests', 'scripts', 'e2e']) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-negative-'));
     try {
@@ -95,7 +103,7 @@ for (const [name, first, second, diagnostic] of [
   ['global scripts', 'const sharedGlobal: number = 1;', 'const sharedGlobal: number = 1;', 'TS2451'],
   ['global augmentations', 'export {}; declare global { interface Shared { value: number } }', 'export {}; declare global { interface Shared { value: string } }', 'TS2717'],
 ]) {
-  it(`preserves cross-family errors from ${name}`, () => {
+  it(`preserves cross-family errors from ${name}`, REAL_COMPILER, () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-global-'));
     try {
       fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'dir');
@@ -120,7 +128,7 @@ it('classifies shared declarations conservatively and fails closed on unreadable
   assert.throws(() => hasSharedScope('missing.ts', () => undefined), /Cannot read/);
 });
 
-it('preserves conflicting globals contributed only by transitive module dependencies', () => {
+it('preserves conflicting globals contributed only by transitive module dependencies', REAL_COMPILER, () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-transitive-'));
   try {
     fs.symlinkSync(path.resolve('node_modules'), path.join(root, 'node_modules'), 'dir');
