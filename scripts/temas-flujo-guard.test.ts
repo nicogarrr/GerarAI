@@ -28,9 +28,9 @@ describe('Flujo de dinero dentro del detalle de cada tema', () => {
     assert.ok(pagina.includes('flowIds.some((item) => item.id === themeId)'), 'la tarjeta consulta el flujo declarado de SU tema');
     assert.ok(pagina.includes('const flow = await getMoneyFlow(themeId);'), 'solo entonces pide el detalle');
     assert.ok(pagina.includes('<ThemeFlowUnavailable />'), 'la tarjeta monta el estado N/D');
-    // Copy deliberada de #9703 (limpieza de textos verbosos en toda la app):
-    // N/D visible, sin la causa ni importes inventados.
-    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/themes.json', 'utf8')).flow.unavailable, 'Flujo de dinero: N/D.');
+    // Copy deliberada de #9893 («N/D de temas con causa», restaurada tras la
+    // limpieza de #9703): N/D visible CON la causa y sin importes inventados.
+    assert.equal(JSON.parse(readFileSync('lib/i18n/messages/es/themes.json', 'utf8')).flow.unavailable, 'Flujo de dinero N/D: el backend declara este flujo pero no lo ha devuelto. No se muestran importes.');
     assert.ok(flujo.includes("t('themes.flow.unavailable')"));
   });
 

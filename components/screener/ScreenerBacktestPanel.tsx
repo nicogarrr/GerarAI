@@ -74,11 +74,11 @@ function Sparkline({ result }: { result: ScreenerBacktestResult }) {
             </svg>
             <figcaption className="flex flex-wrap items-center gap-x-4 text-xs text-gray-500">
                 <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-[#2dd4bf]" />
+                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-teal-400" />
                     {t('screener.backtest.net')}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-[#9ca3af]" />
+                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-gray-400" />
                     {result.supuestos.benchmark}
                 </span>
             </figcaption>

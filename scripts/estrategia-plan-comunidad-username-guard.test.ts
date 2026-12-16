@@ -59,7 +59,9 @@ describe('públicas y aprender', () => {
   it('metodología y estado no ofrecen crear cuenta con sesión', () => {
     assert.match(metodologia, /isPublicSignedIn/);
     assert.match(metodologia, /signedInTitle/);
-    assert.match(estado, /isPublicSignedIn/);
+    // #9614: /estado quedo deliberadamente agnostica de sesion (sin CTA
+    // personalizado); el invariante es que nunca ofrezca crear cuenta.
+    assert.doesNotMatch(estado, /isPublicSignedIn/);
     assert.doesNotMatch(estado, /\/sign-up/);
   });
   it('aprender no duplica el título de la pestaña activa', () => {

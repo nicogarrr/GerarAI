@@ -16,7 +16,8 @@ describe('el entregable se muestra como documento legible', () => {
     it('el diálogo renderiza el markdown, nunca el JSON crudo', () => {
         const source = readFileSync(COMPONENT, 'utf8');
         assert.ok(!source.includes('JSON.stringify(result'), 'desaparece el volcado JSON del resultado');
-        assert.match(source, /<ThesisMarkdown content=\{result\.markdown\} \/>/, 'se renderiza el documento markdown');
+        // #9829: el visor se carga diferido y recibe locale; sigue siendo markdown.
+        assert.match(source, /<ThesisMarkdown content=\{result\.markdown\} locale=\{locale\} \/>/, 'se renderiza el documento markdown');
     });
 
     it('el backend genera el documento en español y sin reprs de Python', () => {
