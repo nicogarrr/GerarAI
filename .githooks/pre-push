@@ -2,6 +2,9 @@
 # Pre-push rapido (articulo de Owen/Boardy: pillar los fallos antes de CI).
 # Solo ficheros CAMBIADOS respecto al remoto: eslint (ts/tsx) y ruff (py de
 # data-engine), mas npm run typecheck si hay cambios ts/tsx (salta con SKIP_TSC=1).
+# Si el cambio toca UI (app/, components/ o CSS) corre ademas el subconjunto
+# de guards de accesibilidad/diseno (gate:design, sin skip por entorno: un
+# contraste/foco/tap-target roto bloquea el push, no solo avisa en CI).
 # Saltar todo: git push --no-verify. Sin dependencias nuevas.
 #
 # Reglas duras (feedback del piloto):
@@ -48,10 +51,14 @@ done
 
 ts_count=0
 py_count=0
+ui_count=0
 ts_list=$(mktemp) || exit 1
 py_list=$(mktemp) || { rm -f "$ts_list"; exit 1; }
 trap 'rm -f "$tmp" "$ts_list" "$py_list"' EXIT
 while IFS= read -r -d '' f; do
+  case "$f" in
+    app/*|components/*|*.css) ui_count=$((ui_count+1)) ;;
+  esac
   case "$f" in
     *.ts|*.tsx|*.mts) printf '%s\0' "$f" >> "$ts_list"; ts_count=$((ts_count+1)) ;;
     data-engine/*.py) printf '%s\0' "${f#data-engine/}" >> "$py_list"; py_count=$((py_count+1)) ;;
@@ -66,6 +73,10 @@ if [ "$ts_count" -gt 0 ]; then
     echo "pre-push: npm run typecheck (todos los proyectos; SKIP_TSC=1 lo salta)"
     npm run typecheck || rc=1
   fi
+fi
+if [ "$ui_count" -gt 0 ]; then
+  echo "pre-push: gate de accesibilidad/diseno ($ui_count ficheros UI)"
+  node --experimental-strip-types --test scripts/a11y-visual-gates-guard.test.mjs scripts/a11y-reduced-motion-guard.test.ts scripts/a11y-tabs-panel-focus-guard.test.ts scripts/a11y-th-scope-guard.test.ts scripts/text-contrast-token-guard.test.ts scripts/touch-target-links-guard.test.ts scripts/mobile-tap-targets-guard.test.ts scripts/duplicados-visuales-guard.test.ts scripts/tailwind-hex-token-guard.test.ts scripts/qa-navigation-a11y-guard.test.ts scripts/propicks-filtros-a11y-guard.test.ts || rc=1
 fi
 if [ "$py_count" -gt 0 ]; then
   echo "pre-push: ruff ($py_count ficheros)"
