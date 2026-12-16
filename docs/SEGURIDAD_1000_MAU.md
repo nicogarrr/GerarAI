@@ -10,7 +10,14 @@ dueño**. Ningún valor de secreto aparece aquí.
   issuer `GerarAI`), alta/baja con contraseña en `/security`, paso TOTP en
   el acceso y limpieza de residuos (`twoFactor`/`verification`) al borrar
   la cuenta. Cupo estricto propio en `/two-factor/*` (5/min por IP) y en
-  `/sign-in/username` (3/10 s, como el integrado de email).
+  `/sign-in/username` (3/10 s, como el integrado de email). Cookie 2FA
+  temporal: `better-auth.two_factor` en HTTP local y, por defecto,
+  `__Secure-better-auth.two_factor` en HTTPS (TTL temporal 600 s por
+  defecto); mientras el desafío está pendiente no se entrega un
+  `session_token` activo. Contrato: `nextCookies()` el último plugin de
+  `auth.ts`, verificado por
+  `scripts/sign-in-two-factor-redirect-guard.test.ts` con better-auth real.
+  Comprobado verde en main 0d9698f (16-dic-2026).
 - **Sesiones y dispositivos**: lista con dispositivo/IP/última actividad,
   revocación individual y de las demás sesiones sin exponer el token al
   navegador (`lib/actions/sessions.actions.ts`). Política explícita:
