@@ -648,6 +648,7 @@
       "experiencePurpose": "Remember your chosen experience mode",
       "textSizePurpose": "Remember the selected text size",
       "sidebarPurpose": "Remember whether the sidebar is collapsed",
+      "watchlistColsPurpose": "Remember the columns you chose in your watchlist (SameSite=Lax)",
       "yearDuration": "1 year"
     },
     "s2": {

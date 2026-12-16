@@ -145,18 +145,19 @@ describe('/watchlist escenarios', () => {
     expect(order(page)).toEqual(['BBB', 'AAA']);
   });
 
-  it('IAW-14: orden y paginación conservan ?cols= (columnas elegidas)', async () => {
+  it('IAW-14 v2: orden y paginación NO llevan cols (un cols en el href nace obsoleto; la elección la conserva el picker)', async () => {
     m.state.mockResolvedValue({ items: Array.from({ length: 20 }, (_, i) => item(`T${String(i).padStart(2, '0')}`)), unavailable: false });
     const page = await render({ sort: 'symbol', dir: 'asc', cols: 'price,pe' });
     const links = attrValues(page, 'href') as string[];
-    expect(links).toContain('/watchlist?sort=symbol&dir=desc&cols=price%2Cpe');
+    // El cols de la URL de entrada no se copia a los destinos: tras elegir
+    // otras columnas en cliente, ese valor ya sería incorrecto (auditoría).
+    expect(links).toContain('/watchlist?sort=symbol&dir=desc');
     const next = links.find((href) => typeof href === 'string' && href.includes('page=2'));
-    expect(next).toContain('cols=price%2Cpe');
+    expect(next).not.toContain('cols=');
     expect(next).toContain('sort=symbol');
-    // Valores no válidos no se propagan.
     const dirty = await render({ sort: 'symbol', cols: 'price,inventada' });
     const dirtyLinks = attrValues(dirty, 'href') as string[];
-    expect(dirtyLinks).toContain('/watchlist?sort=symbol&dir=asc&cols=price');
+    expect(dirtyLinks).toContain('/watchlist?sort=symbol&dir=asc');
     expect(dirtyLinks.join(' ')).not.toContain('inventada');
   });
 
