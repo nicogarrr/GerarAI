@@ -116,12 +116,13 @@ export function ValuationSummaryCard({ item, quote }: { item: ValuationSummary; 
     fair_value_reason: rawFair.reason,
     fair_value_stale: rawFair.stale,
     fair_value_ratio: quote.fairValue?.ratio ?? null,
-  }, quote.price, quote.currency);
+  }, quote.price, quote.currency, locale);
   // Cuarentena general: la tarjeta no pinta la cifra extrema no publicable
   // aunque la lectura de origen la trajera; el motivo de la lectura manda.
-  const fair = reading.quarantined
-    ? { ...rawFair, value: null, publishable: false, reason: reading.reason, warnings: undefined }
-    : rawFair;
+  const fair = {
+    ...rawFair, value: reading.value, label: reading.label ?? '', reason: reading.reason,
+    ...(reading.quarantined ? { publishable: false, warnings: undefined } : {}),
+  };
   const margin = reading.margin;
   // Misma banda de cordura visible que la fila: la tarjeta enseñaba el
   // margen de un 3x sin el «Revisar» de la tabla, y un «—» pelado en un

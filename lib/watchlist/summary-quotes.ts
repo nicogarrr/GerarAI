@@ -9,6 +9,7 @@
  * cifra (o al revés). Aquí el override va SIEMPRE, también sin valor: un
  * N/D de la fila es un N/D de la tarjeta, con el mismo motivo.
  */
+import type { Locale } from '@/lib/i18n/locale';
 import { fairValueReading, type ValuationMonitorLike } from './list-overview';
 
 export type WatchlistSummaryStock = {
@@ -44,12 +45,13 @@ export function watchlistSummaryQuotes(
     stocks: readonly WatchlistSummaryStock[],
     data: { items: Record<string, ValuationMonitorLike>; unavailable?: boolean },
     unavailableReason?: string | null,
+    locale: Locale = 'es',
 ): WatchlistSummaryQuote[] {
     return stocks.map((stock) => {
         const monitor = stock.monitorSkipped
             ? null
             : data.items[stock.symbol.trim().toUpperCase()] ?? null;
-        const reading = fairValueReading(monitor, stock.price, stock.currency);
+        const reading = fairValueReading(monitor, stock.price, stock.currency, locale);
         return {
             symbol: stock.symbol,
             price: stock.price,
