@@ -120,5 +120,13 @@ def format_context(citations: list[Citation]) -> str:
         if c.page_end and c.page_end != c.page_start:
             where = f"pp.{c.page_start}-{c.page_end}"
         head = f"[{c.number}] {c.title}" + (f" - {c.author}" if c.author else "")
-        lines.append(f"{head} ({where}; {' > '.join(c.section_path) or 'sin seccion'})\n{c.context}")
+        # Fecha y origen exactos en el contexto: sin ellos el modelo no
+        # puede citar cuándo ni de dónde sale el pasaje y tiende a
+        # rellenarlo. Ausente se declara, no se omite en silencio.
+        when = c.published_date or c.as_of or "sin fecha declarada"
+        origin = c.source_uri or "sin URI declarada"
+        lines.append(
+            f"{head} ({where}; {' > '.join(c.section_path) or 'sin seccion'}; "
+            f"fecha: {when}; fuente: {origin})\n{c.context}"
+        )
     return "\n\n".join(lines)
