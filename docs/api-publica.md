@@ -73,6 +73,10 @@ indicados antes de reintentar.
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 
+En `companies`, `total` cuenta todas las coincidencias y `returned` solo
+esta página. Si `has_more` es `true`, pasa `next_offset` como `offset`
+para leer la siguiente; si no, `next_offset` es `null`.
+
 En la watchlist, `total` sigue siendo el número de filas **de la respuesta**.
 `limit` admite de 1 a 500 y `offset` empieza en 0. Si `has_more` es `true`,
 pasa `next_offset` como `offset` para leer la siguiente página. De lo contrario
