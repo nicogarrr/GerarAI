@@ -141,7 +141,10 @@ def _seed_ibkr(db) -> None:
     db.add(Transaction(
         company_id=ok_co.id, trade_date=date(2026, 10, 28), action="buy",
         quantity=Decimal("8"), price=Decimal("130"), fees=Decimal("0"),
-        currency="USD", raw_payload={"tradeID": "t-ok", "accountId": "U1"},
+        currency="USD", external_id="t-ok", raw_payload={
+            "tradeID": "t-ok", "accountId": "U1", "symbol": "IBKOK", "buySell": "BUY",
+            "tradeDate": "20261028", "quantity": "8", "tradePrice": "130", "currency": "USD",
+        },
     ))
     db.add(IbkrRawRow(
         account_id="U1", section="OpenPositions", path="OpenPosition",
@@ -160,7 +163,10 @@ def _seed_ibkr(db) -> None:
     db.add(Transaction(
         company_id=review_co.id, trade_date=date(2026, 10, 28), action="buy",
         quantity=Decimal("8"), price=Decimal("130"), fees=Decimal("0"),
-        currency="USD", raw_payload={"tradeID": "t-rev", "accountId": "U1"},
+        currency="USD", external_id="t-rev", raw_payload={
+            "tradeID": "t-rev", "accountId": "U1", "symbol": "IBKREV", "buySell": "BUY",
+            "tradeDate": "20261028", "quantity": "8", "tradePrice": "130", "currency": "USD",
+        },
     ))
     db.add(IbkrRawRow(
         account_id="U1", section="OpenPositions", path="OpenPosition",

@@ -1148,6 +1148,78 @@ def _attr(element: ElementTree.Element, *names: str) -> str | None:
     return None
 
 
+def _matches_trade_day(raw: str, day: date, day_first: object) -> bool:
+    token = _date_token(raw).rstrip(",")
+    if (len(token) == 8 and token.isdigit()) or (len(token) == 10 and token[4] == token[7] == "-"):
+        try:
+            return date.fromisoformat(token) == day
+        except ValueError:
+            return False
+    if "/" in token:
+        # Una fila anterior al indicador solo prueba la fecha si no hay dos
+        # interpretaciones: 15/03 es inequívoco; 05/03 no lo es.
+        formats = []
+        if day_first is not False:
+            formats.extend(("%d/%m/%Y", "%d/%m/%y"))
+        if day_first is not True:
+            formats.extend(("%m/%d/%Y", "%m/%d/%y"))
+        possible = set()
+        for fmt in formats:
+            try:
+                possible.add(datetime.strptime(token, fmt).date())
+            except ValueError:
+                continue
+        return possible == {day}
+    # _date tiene un respaldo a hoy: no debe convertir texto roto en evidencia.
+    return _is_date(token) and _date(token) == day
+
+
+def matches_flex_buy(trade: Transaction, ticker: str) -> bool:
+    """Contrasta la compra con la ejecución Flex original, no solo con su ID."""
+    raw = trade.raw_payload or {}
+    fields = {key.lower(): value for key, value in raw.items()}
+
+    def field(*names: str) -> str:
+        for name in names:
+            value = fields.get(name.lower())
+            if value not in (None, ""):
+                return value if isinstance(value, str) else ""
+        return ""
+
+    from app.services.listing_identity import reviewed_listing
+
+    if any(key in fields and not isinstance(fields[key], str) for key in ("ibcommission", "commission", "fees")):
+        return False
+    listing = reviewed_listing(field("isin"))
+    symbol = field("symbol", "underlyingSymbol").strip().upper()
+    if (
+        trade.action != "buy"
+        or not symbol
+        or (listing.ticker if listing else symbol) != ticker
+        or field("tradeID", "transactionID", "ibExecID") != trade.external_id
+        or field("buySell", "transactionType", "tradeType").strip().lower() not in {"buy", "bot", "b"}
+        or currency_key(field("currency")) != currency_key(trade.currency)
+        or not _matches_trade_day(
+            field("tradeDate", "dateTime", "date"), trade.trade_date, raw.get("_flex_day_first")
+        )
+    ):
+        return False
+
+    # Solo se tolera el redondeo de las columnas Numeric(20,6/4),
+    # nunca el margen mucho mayor del total agregado de la posición.
+    try:
+        quantity = abs(_decimal(field("quantity", "shares")))
+        price = _decimal(field("tradePrice", "price"))
+        fees = abs(_decimal(field("ibCommission", "commission", "fees")))
+        return (
+            abs(quantity - trade.quantity) <= Decimal("0.0000005")
+            and abs(price - trade.price) <= Decimal("0.0000005")
+            and abs(fees - trade.fees) <= Decimal("0.00005")
+        )
+    except (IBKRImportError, InvalidOperation):
+        return False
+
+
 def _statement_identity_blockers(
     root: ElementTree.Element, *, expected_account_id: str, max_age_days: int
 ) -> list[str]:
@@ -2026,6 +2098,11 @@ class IBKRImportService:
                     external_id=external_id,
                     raw_payload=_flex_raw_payload(element),
                 )
+                if "/" in raw_date:
+                    # La fecha se interpreta con el orden del fichero, no del
+                    # servidor. Conservarlo permite contrastar después 03/04
+                    # sin cambiar el atributo original ni la fila de auditoría.
+                    transaction.raw_payload["_flex_day_first"] = _FLEX_SLASH_DAY_FIRST.get()
                 if _decimal(raw_price) == 0:
                     # Precio 0 explícito: permitido, pero visible para revisión.
                     transaction.raw_payload = {**transaction.raw_payload, "review": "precio 0"}
