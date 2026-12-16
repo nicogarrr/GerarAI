@@ -2052,30 +2052,20 @@ def update_transaction(
     _reject_zero_amount_row(payload)
     service = PortfolioLedgerService()
     original_company_id = transaction.company_id
-    original_price, original_trade_date = transaction.price, transaction.trade_date
-    original_credit_cash = bool(transaction.credit_cash)
-    # La caja se revierte antes de tocar la fila: el neto antiguo se calcula
-    # con la cantidad/precio/comisión que acreditaron el saldo.
-    _reverse_sale_cash_credit(db, transaction, source="sale_edit_reversal")
     company = service.ensure_company(db, payload.ticker)
-    transaction.company_id = company.id
-    transaction.action = payload.action
-    transaction.quantity = payload.quantity
-    transaction.price = payload.price
-    transaction.trade_date = payload.trade_date
-    # Omitir `fees` conserva la comision registrada (el default 0 del modelo no es un dato).
-    if "fees" in payload.model_fields_set:
-        transaction.fees = payload.fees
-    transaction.currency = canonical_currency_code(payload.currency)
+    # Omitir fees conserva la comisión registrada: el default del modelo no es un dato.
+    fees = payload.fees if "fees" in payload.model_fields_set else transaction.fees
+    currency = canonical_currency_code(payload.currency)
     # El formulario de edición no envía `credit_cash`: se conserva la marca
     # original para que una venta que acreditó caja siga acreditándola con el
     # nuevo neto. Una compra nunca acredita.
     requested_credit = (
         payload.credit_cash
         if "credit_cash" in payload.model_fields_set
-        else original_credit_cash
+        else bool(transaction.credit_cash)
     )
-    transaction.credit_cash = bool(requested_credit) if payload.action == "sell" else False
+    credit_cash = payload.action == "sell" and requested_credit
+
     # Solo «notes» es del usuario: el resto del rastro (tradeID, accountId,
     # identidad del CSV...) se conserva; sin el, la conciliacion de costes de
     # IBKR tomaba la compra por no nativa y ocultaba coste y plusvalia.
@@ -2090,6 +2080,36 @@ def update_transaction(
         # codigo de broker, aunque el texto sea un codigo de la leyenda IBKR.
         raw_payload["notes_author"] = "user"
     transaction.raw_payload = raw_payload
+
+    # El formulario reenvía toda la operación al editar una nota. Si no
+    # cambió la parte económica, no tocar caja ni sustituir una foto oficial
+    # del bróker por los movimientos (posiblemente parciales) del historial.
+    if (
+        company.id == original_company_id
+        and payload.action == transaction.action
+        and payload.quantity == transaction.quantity
+        and payload.price == transaction.price
+        and payload.trade_date == transaction.trade_date
+        and fees == transaction.fees
+        and currency == canonical_currency_code(transaction.currency)
+        and credit_cash == bool(transaction.credit_cash)
+    ):
+        db.commit()
+        db.refresh(transaction)
+        return _transaction_payload(transaction, company)
+
+    original_price, original_trade_date = transaction.price, transaction.trade_date
+    # La caja se revierte antes de tocar los importes: el neto antiguo se
+    # calcula con la cantidad/precio/comisión que acreditaron el saldo.
+    _reverse_sale_cash_credit(db, transaction, source="sale_edit_reversal")
+    transaction.company_id = company.id
+    transaction.action = payload.action
+    transaction.quantity = payload.quantity
+    transaction.price = payload.price
+    transaction.trade_date = payload.trade_date
+    transaction.fees = fees
+    transaction.currency = currency
+    transaction.credit_cash = credit_cash
     try:
         # La sesion va con autoflush=False: sin volcar el cambio, la consulta
         # de rebuild_position leeria de la BD el ticker y la fecha ANTIGUOS
