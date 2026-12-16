@@ -200,9 +200,21 @@ async def bind_tenant_llm_settings(
         reset_free_only_tenant(identity_token)
 
 
+def _reject_unusable_key(api_key: str | None) -> None:
+    """Una clave admin/OAuth de Anthropic no es una clave de la Messages API:
+    guardarla o probarla solo daría un 401 confuso después."""
+    key = (api_key or "").strip()
+    if key.startswith(("sk-ant-admin01-", "sk-ant-oat01-")):
+        raise ValueError(
+            "Esa clave de Anthropic no sirve como clave API: crea una clave "
+            "API normal en la consola de Anthropic."
+        )
+
+
 def _validated(
     update: TenantLLMUpdate,
 ) -> tuple[str, str, str, str | None, str | None]:
+    _reject_unusable_key(update.api_key)
     provider = normalize_provider(update.provider)
     model = normalize_model(update.model)
     base_url = validate_base_url(provider, update.base_url)
@@ -454,6 +466,7 @@ async def probe_connection(
     *, provider: str, base_url: str | None, api_key: str, model: str
 ) -> dict:
     """GET {base_url}/models con 5 s y sin reintentos; nunca devuelve la clave."""
+    _reject_unusable_key(api_key)
     provider = normalize_provider(provider)
     url = validate_base_url(provider, base_url)
     normalize_model(model)
