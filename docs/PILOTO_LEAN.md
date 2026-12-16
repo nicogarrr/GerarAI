@@ -7,7 +7,7 @@ indicadores, no crea sellos, no publica tesis y no forma parte de readiness.
 Desde `data-engine`, con Lean 4.36.0 ya disponible en el entorno de prueba:
 
 ```bash
-export THESIS_LEAN_BIN="$(command -v lean)"
+export THESIS_LEAN_BIN="${THESIS_LEAN_BIN:-$(command -v lean)}"
 python -m scripts.benchmark_thesis_lean
 ```
 
