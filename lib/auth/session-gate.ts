@@ -56,6 +56,9 @@ const PUBLIC_PATHS = new Set([
     '/reset-password',
     // RFC 9116: el canal de reporte responsable se lee sin sesion.
     '/.well-known/security.txt',
+    // Discovery MCP: metadatos públicos sin clave ni datos (la clave
+    // solo viaja al POST /api/mcp, que se autentica solo).
+    '/.well-known/mcp.json',
 ]);
 
 export function requiresSession(pathname: string): boolean {

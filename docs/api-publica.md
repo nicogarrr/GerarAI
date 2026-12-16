@@ -4,6 +4,11 @@ API de **solo lectura** para leer tus datos de GerarAI desde scripts, hojas
 de cálculo o un LLM. Página para usuarios: <https://gerarai.es/developers>.
 Contrato para importar: `GET https://gerarai.es/api/v1/openapi.json?format=raw`
 (sin clave). La misma ruta sin `format=raw` conserva el envoltorio `{data, meta}`.
+Cada operación declara su esquema de respuesta 200 tipado (con ejemplo),
+los errores con su ejemplo y cabeceras, y `operationId` estable: un cliente
+generado desde el documento no recibe ya un `{data, meta}` sin campos.
+Discovery del servidor MCP: `GET https://gerarai.es/.well-known/mcp.json`
+(metadatos públicos, sin clave ni datos).
 
 La API interna Next.js ↔ FastAPI (HMAC) es otra cosa: ver `docs/api.md`.
 Esta v1 no expone ningún endpoint interno tal cual; cada bloque tiene su
@@ -38,6 +43,14 @@ curl -H "Authorization: Bearer $GERARAI_API_KEY" \
   OpenAPI sin clave). Ventana deslizante en Redis; en producción, si Redis
   cae, la API responde `503 rate_limit_unavailable` antes que servir sin
   límite.
+- **Sin CORS, a propósito**: no se sirve `Access-Control-Allow-Origin`.
+  Es una API servidor-a-servidor; llama desde tu backend o tu script y
+  nunca pongas la clave en código de navegador. La cookie de sesión de
+  la web no autentica esta API: solo vale la clave (Bearer o `X-API-Key`,
+  dos formas de mandar el mismo secreto, no dos secretos).
+- **Sin sandbox anónimo**: el OpenAPI, `/developers` y el discovery MCP
+  son públicos para que puedas generar tu cliente y ver ejemplos, pero
+  los datos exigen tu clave; no hay clave de demostración compartida.
 - `X-Request-Id` identifica la respuesta. Las cabeceras `X-RateLimit-Limit`,
   `X-RateLimit-Remaining` y `X-RateLimit-Reset` reflejan el último límite
   medido en esa petición (IP o clave), también en errores. Si el contador

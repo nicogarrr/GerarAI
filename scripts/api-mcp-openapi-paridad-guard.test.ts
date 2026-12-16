@@ -350,3 +350,45 @@ describe('paridad de paginación API/MCP/CLI', () => {
         }
     });
 });
+
+// --- 6. Contrato desarrollador: OpenAPI tipado + discovery MCP -------------
+
+describe('contrato desarrollador verificable', () => {
+    it('cada operación v1 declara esquema 200 tipado y ejemplo', () => {
+        const service = read('data-engine/app/services/public_api.py');
+        const schemas = read('data-engine/app/schemas/public_v1.py');
+        const wired = [...service.matchAll(/success_schema="([A-Za-z]+)"/g)]
+            .map((m) => m[1]);
+        assert.ok(wired.length >= 13, `solo ${wired.length} operaciones tipadas`);
+        for (const name of wired) {
+            assert.ok(schemas.includes(`class ${name}(`),
+                `${name} cableado en el OpenAPI pero no definido en public_v1.py`);
+        }
+        // Bearer y X-API-Key como alternativas, CORS/sandbox declarados.
+        for (const marker of ['"bearerAuth"', '"apiKeyHeader"', '"x-cors"',
+            '"x-mcp"', '"x-sandbox"', '_error_response(']) {
+            assert.ok(service.includes(marker), `openapi_document sin ${marker}`);
+        }
+    });
+
+    it('discovery MCP público, registrado y enlazado', () => {
+        const discovery = read('lib/security/mcp-discovery.ts');
+        assert.ok(discovery.includes('https://gerarai.es/api/mcp'));
+        assert.ok(discovery.includes('sandbox: null'),
+            'el discovery debe declarar que no hay sandbox anónimo');
+        assert.ok(read('app/.well-known/mcp.json/route.ts')
+            .includes('buildMcpDiscovery'));
+        assert.ok(read('lib/routing/known-routes.ts')
+            .includes("'/.well-known/mcp.json'"));
+        assert.ok(read('lib/auth/session-gate.ts')
+            .includes("'/.well-known/mcp.json'"));
+        const agentTools = JSON.parse(read('public/agent-tools.json'));
+        assert.equal(agentTools.links?.mcp_discovery,
+            'https://gerarai.es/.well-known/mcp.json');
+        // Errores del transporte MCP en JSON-RPC, no {detail} de FastAPI.
+        const mcpRoute = read('data-engine/app/api/routes/mcp_readonly.py');
+        assert.ok(mcpRoute.includes('class McpTransportError'));
+        assert.ok(!mcpRoute.includes('HTTPException'),
+            'el transporte MCP volvió a responder {detail}');
+    });
+});

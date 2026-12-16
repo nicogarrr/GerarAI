@@ -87,7 +87,7 @@ MCP_SOLO_LECTURA_ENABLED=true
 MCP_SOLO_LECTURA_TOKEN=<clave de al menos 32 caracteres>
 ```
 
-Con el flag encendido y sin clave válida, el endpoint responde 503: nunca
+Con el flag encendido y sin clave válida, el endpoint responde 401: nunca
 queda abierto por una configuración a medias.
 
 Tres niveles de herramientas, cada uno con su permiso:
@@ -101,6 +101,15 @@ Tres niveles de herramientas, cada uno con su permiso:
 Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
 ni responden. El cliente nunca elige cuenta: el tenant no es un argumento
 de ninguna herramienta y cada consulta filtra por el declarado en servidor.
+
+## Discovery
+
+`GET https://gerarai.es/.well-known/mcp.json` publica los metadatos del
+servidor sin clave ni datos: endpoint, transporte (POST JSON-RPC 2.0 sin
+lote ni SSE), versiones de protocolo, cómo autenticarse y enlaces al
+OpenAPI y a /developers. La lista de herramientas no va ahí: depende de
+los scopes de cada clave y la da `tools/list` ya autenticado. No hay
+sandbox anónimo ni clave de demostración compartida.
 
 ## Autenticación y límites
 
@@ -117,6 +126,14 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
   Redis. Si el contador no está disponible, se devuelve 503 con
   `Retry-After`. En desarrollo y pruebas se usa un contador local acotado.
 - Cuerpo máximo de 64 KB, sin peticiones por lote, solo POST.
+- Sin CORS: un origen de navegador no declarado es 403 (anti-rebinding)
+  y no se sirve `Access-Control-Allow-Origin`; conecta desde tu cliente
+  MCP o tu servidor, nunca con la clave en código de navegador.
+- Todos los errores salen en JSON-RPC (`{jsonrpc, id, error:{code,
+  message}}`), también los del transporte: 401 `-32001`, 403 `-32003`,
+  404 con el flag apagado `-32004`, 413 `-32600`, 429 `-32029` (con
+  `Retry-After`) y 503 `-32603`. El status HTTP no cambia; lo que ya no
+  alterna es el cuerpo entre `{detail}` y `{error}`.
 - Protocolo negociado en `initialize`: 2024-11-05, 2025-03-26 o
   2025-06-18, con instrucciones del servidor para el cliente.
 - Errores claros: empresa no encontrada sugiere `consultar_empresas`;
