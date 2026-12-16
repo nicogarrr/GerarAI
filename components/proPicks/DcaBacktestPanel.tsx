@@ -188,7 +188,7 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
             <div className="mb-4">
                 <div className="mb-2 flex items-center gap-3">
                     <TrendingUp aria-hidden="true" className="h-6 w-6 text-teal-400" />
-                    <h3 className="flex items-center gap-1 text-xl font-bold text-gray-100">{t('propicks.dcaBacktest.title')}<InfoTip label={t('propicks.dcaBacktest.title')}><p>{t('propicks.dcaBacktest.formula')}</p></InfoTip></h3>
+                    <h3 className="flex items-center gap-1 text-xl font-bold text-gray-100">{t('propicks.dcaBacktest.title')}<InfoTip label={t('propicks.dcaBacktest.title')}><p>{t('propicks.dcaBacktest.formula')}</p>{result?.disclaimer ? <p>{dcaReasonText(result.disclaimer, locale)}</p> : null}</InfoTip></h3>
                 </div>
                 {/* Una indicación donde se decide: experimental visible;
                     la fórmula, tras la (i) del título. */}
@@ -307,7 +307,6 @@ export default function DcaBacktestPanel({ defaultSymbol = 'UBER', requestState,
                         </div>
                     )}
                     <DcaHitRatesCard data={result.hit_rates} scope="range" ti={t} locale={locale} />
-                    <p className="text-xs text-gray-500">{dcaReasonText(result.disclaimer, locale)}</p>
                 </div>
             )}
         </Card>

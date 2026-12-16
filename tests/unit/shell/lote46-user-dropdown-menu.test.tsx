@@ -30,7 +30,6 @@ describe('UserDropdownMenu (lote 46)', () => {
     });
 
     it.each([
-        ['Ayuda', '/help'],
         ['Modelo de IA', '/settings/ia'],
         ['Exportación', '/export'],
         ['Mi cuenta demo', '/paper-trading'],
@@ -43,6 +42,11 @@ describe('UserDropdownMenu (lote 46)', () => {
         expect(item).toHaveAttribute('href', path);
         expect(item.querySelector('a,button')).toBeNull();
         expect(m.push).not.toHaveBeenCalled();
+    });
+
+    it('sin «Ayuda»: ya va en el lateral y en el cajón móvil, no se triplica', () => {
+        render(<UserDropdownMenu user={user} initiallyOpen />);
+        expect(screen.queryByRole('menuitem', { name: 'Ayuda' })).toBeNull();
     });
 
     it('privacidad es una opción marcable, no un enlace, y no cierra el menú', () => {

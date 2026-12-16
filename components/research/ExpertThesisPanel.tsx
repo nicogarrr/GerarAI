@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import ExpertTeamRunButton from '@/components/research/ExpertTeamRunButton';
+import { InfoTip } from '@/components/ui/info-tip';
 import { ExpertRivalAssumptions } from '@/components/research/LeanSealBadge';
 import type { ExpertThesis } from '@/lib/actions/expert-thesis.actions';
 import { isInternalSourcePath } from '@/lib/chat/citations';
@@ -93,7 +94,12 @@ export function ExpertThesisPanel({
     const dateOf = (iso: string) => (formatDate ? formatDate(iso) : iso.slice(0, 10));
     return (
         <section id="expert-thesis" data-testid="expert-thesis" aria-labelledby="expert-thesis-title" className="mt-12 border-t border-gray-800 pt-8">
-            <h2 id="expert-thesis-title" className="text-2xl text-gray-50">{t('brain.expertTeam.thesis.title')}</h2>
+            <div className="flex items-center gap-1">
+                <h2 id="expert-thesis-title" className="text-2xl text-gray-50">{t('brain.expertTeam.thesis.title')}</h2>
+                {/* El aviso de investigación va tras la (i), no en letra
+                    pequeña al pie de la sección. */}
+                <InfoTip label={t('brain.expertTeam.thesis.title')}><p data-testid="expert-thesis-disclaimer">{t('brain.expertTeam.thesis.disclaimer')}</p></InfoTip>
+            </div>
             {thesis.finished_at && formatDate ? (
                 <p className="mt-1 text-xs text-gray-500">{t('brain.expertTeam.thesis.generatedAt', { date: formatDate(thesis.finished_at) })}</p>
             ) : null}
@@ -235,9 +241,6 @@ export function ExpertThesisPanel({
                     </ol>
                 </div>
             ) : null}
-            <p className="mt-6 text-xs leading-5 text-gray-500" data-testid="expert-thesis-disclaimer">
-                {t('brain.expertTeam.thesis.disclaimer')}
-            </p>
             {ticker ? <ExpertTeamRunButton ticker={ticker} hasRun /> : null}
         </section>
     );
