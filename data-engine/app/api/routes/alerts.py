@@ -2082,17 +2082,25 @@ def list_telegram_subscriptions(db: Session = Depends(get_db)) -> list[dict]:
     tenant, user = db.info.get("tenant_id"), db.info.get("user_id")
     if not tenant or not user:
         raise ui_error(401, "verified_identity_required")
-    rows = {row.event_type: row for row in db.scalars(select(AlertSubscription).where(
-        AlertSubscription.user_id == user,
-        AlertSubscription.tenant_id == tenant,
-    ))}
-    binding = db.scalar(select(TelegramChatBinding).where(
+    # Una preferencia antigua no prueba un vínculo vigente. Al desvincular
+    # se conservan las filas desactivadas, pero no se debe devolver su chat
+    # ni atribuir su consentimiento a un destino recién vinculado.
+    bound_chat_id = db.scalar(select(TelegramChatBinding.chat_id).where(
         TelegramChatBinding.tenant_id == tenant,
         TelegramChatBinding.user_id == user,
     ))
-    bound_chat_id = binding.chat_id if binding is not None else None
-    return [{"event_type": kind, "enabled": rows[kind].enabled if kind in rows else False,
-             "chat_id": bound_chat_id or (rows[kind].chat_id if kind in rows else None)} for kind in EVENT_TYPES]
+    active = set()
+    if bound_chat_id:
+        active = set(db.scalars(select(AlertSubscription.event_type).where(
+            AlertSubscription.tenant_id == tenant,
+            AlertSubscription.user_id == user,
+            AlertSubscription.chat_id == bound_chat_id,
+            AlertSubscription.enabled.is_(True),
+        )))
+    return [
+        {"event_type": kind, "enabled": kind in active, "chat_id": bound_chat_id}
+        for kind in EVENT_TYPES
+    ]
 
 
 @router.put("/telegram-subscriptions/{event_type}", response_model=TelegramSubscriptionOut)

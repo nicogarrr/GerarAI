@@ -17,6 +17,7 @@ from app.api.routes.alerts import (
     set_telegram_subscription,
 )
 from app.models.entities import AlertSubscription, Base, TelegramChatBinding
+from app.services.telegram_link import unlink
 
 CHAT = "123456789"
 
@@ -50,7 +51,7 @@ def test_listado_por_defecto_todo_apagado_y_sin_chat(db):
     rows = list_telegram_subscriptions(db)
     assert [row["event_type"] for row in rows] == [
         "thesis_broken", "new_filing", "insiders", "shorts_rising", "daily_digest", "dca_levels", "valuation_levels", "macro_event",
-        "earnings", "price_alert", "screen_new_matches",
+        "earnings", "price_alert", "screen_new_matches", "community_activity",
     ]
     assert all(row["enabled"] is False and row["chat_id"] is None for row in rows)
 
@@ -61,6 +62,30 @@ def test_listado_refleja_chat_vinculado_antes_de_activar_suscripciones(db):
     assert all(row["enabled"] is False and row["chat_id"] == CHAT for row in rows)
     out = set_telegram_subscription("price_alert", TelegramSubscriptionIn(enabled=True, chat_id=CHAT), db)
     assert out == {"event_type": "price_alert", "enabled": True, "chat_id": CHAT}
+
+
+def test_desvincular_no_deja_que_el_panel_reutilice_el_chat_guardado(db):
+    _bind(db)
+    set_telegram_subscription("price_alert", TelegramSubscriptionIn(enabled=True, chat_id=CHAT), db)
+    unlink(db)
+    assert db.scalar(select(AlertSubscription.chat_id)) == CHAT
+    assert all(
+        row["chat_id"] is None and not row["enabled"] for row in list_telegram_subscriptions(db)
+    )
+
+
+@pytest.mark.parametrize("current", [None, "987654321"])
+def test_preferencia_antigua_no_acredita_el_chat_actual(db, current):
+    db.add(AlertSubscription(
+        tenant_id=1, user_id="user-a", event_type="price_alert", enabled=True, chat_id=CHAT,
+    ))
+    db.commit()
+    if current:
+        _bind(db, chat=current)
+    rows = list_telegram_subscriptions(db)
+    assert all(row["chat_id"] == current and not row["enabled"] for row in rows)
+    # La lectura tampoco borra ni modifica el registro de preferencias.
+    assert db.scalar(select(AlertSubscription.enabled)) is True
 
 
 def test_activar_sin_chat_vinculado_es_403_y_no_escribe(db):
