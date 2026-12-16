@@ -1051,7 +1051,14 @@ def decide_proposal(db: Session, proposal_id: int, action: object, note: object 
 def _proposals_for(db: Session, thesis: ThesisVersion, tenant_id: int, user_id: str) -> list[dict]:
     rows = db.scalars(
         select(ThesisImprovementProposal)
-        .where(ThesisImprovementProposal.thesis_version_id == thesis.id)
+        # El límite es por lector. No cargar mensajes ajenos que además
+        # desplazarían sus propias propuestas en una tesis muy concurrida.
+        .where(
+            ThesisImprovementProposal.thesis_version_id == thesis.id,
+            (ThesisImprovementProposal.target_tenant_id == tenant_id)
+            | ((ThesisImprovementProposal.tenant_id == tenant_id)
+               & (ThesisImprovementProposal.user_id == user_id)),
+        )
         .order_by(ThesisImprovementProposal.created_at.desc(), ThesisImprovementProposal.id.desc())
         .limit(50)
         .execution_options(include_all_tenants=True)
