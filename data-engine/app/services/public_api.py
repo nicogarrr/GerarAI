@@ -40,7 +40,7 @@ from app.models.entities import (
     ValuationOutput,
     WatchItem,
 )
-from app.schemas.public_v1 import PublicWatchlistResponse
+from app.schemas.public_v1 import PUBLIC_V1_RESPONSES
 from app.services.audit_service import record_audit_event
 
 SCOPES = (
@@ -713,6 +713,7 @@ def propicks_payload(db: Session, tenant_id: int, limit: int = 20, *, offset: in
 
 _ERROR_SCHEMA = {
     "type": "object",
+    "description": "Error estándar de la v1: código estable, mensaje y request_id.",
     "properties": {
         "error": {
             "type": "object",
@@ -768,29 +769,85 @@ def community_detail_payload(db: Session, publication_id: int, *, include_conten
     return data
 
 
-def _op(summary: str, scope: str | None, params: list | None = None, *, success_schema: str | None = None) -> dict:
+_ERROR_EXAMPLES = {
+    "401": ("unauthorized", "Clave de API ausente o no válida."),
+    "403": ("forbidden_scope", "Esta clave no tiene el scope necesario."),
+    "404": ("not_found", "No existe (o no es de tu cuenta)."),
+    "422": ("validation_error", "Parámetros no válidos."),
+    "429": ("rate_limited", "Límite de peticiones por minuto superado."),
+    "500": ("internal_error", "Error interno."),
+    "502": ("engine_unavailable", "El motor de datos no responde."),
+    "503": ("rate_limit_unavailable", "El límite de ritmo no está disponible."),
+}
+
+_RESPONSE_HEADERS = {
+    "X-Request-Id": {
+        "description": "Identificador de la petición (meta.request_id en éxitos).",
+        "schema": {"type": "string"},
+    },
+    "X-RateLimit-Limit": {
+        "description": "Límite por minuto del último cubo medido (clave o IP).",
+        "schema": {"type": "integer"},
+    },
+    "X-RateLimit-Remaining": {
+        "description": "Peticiones restantes en la ventana actual.",
+        "schema": {"type": "integer"},
+    },
+    "X-RateLimit-Reset": {
+        "description": "Epoch (segundos) en que se reinicia la ventana.",
+        "schema": {"type": "integer"},
+    },
+}
+
+
+def _error_response(status: str, description: str) -> dict:
+    code, message = _ERROR_EXAMPLES[status]
+    headers = dict(_RESPONSE_HEADERS)
+    if status in ("429", "503"):
+        headers["Retry-After"] = {
+            "description": "Segundos a esperar antes de reintentar.",
+            "schema": {"type": "integer"},
+        }
+    if status == "401":
+        headers["WWW-Authenticate"] = {
+            "description": "Esquema esperado: Bearer.",
+            "schema": {"type": "string", "example": "Bearer"},
+        }
+    return {
+        "description": description,
+        "headers": headers,
+        "content": {"application/json": {
+            "schema": {"$ref": "#/components/schemas/Error"},
+            "example": {"error": {
+                "code": code, "message": message,
+                "request_id": "0123456789abcdef",
+            }},
+        }},
+    }
+
+
+def _op(summary: str, scope: str | None, params: list | None = None, *,
+        success_schema: str | None = None, operation_id: str | None = None) -> dict:
     op: dict = {
         "summary": summary,
+        "tags": ["API pública v1"],
         "responses": {
-            "200": {"description": "OK: {data, meta.request_id}"},
-            "401": {"description": "Clave ausente, revocada o caducada",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "403": {"description": "La clave no tiene el scope necesario",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "404": {"description": "No existe (o no es de tu cuenta)",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "422": {"description": "Parámetros no válidos",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "429": {"description": "Límite por clave/IP superado; mira Retry-After",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "500": {"description": "Error interno; conserva X-Request-Id",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "502": {"description": "Proveedor externo no disponible",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
-            "503": {"description": "Servicio temporalmente no disponible",
-                    "content": {"application/json": {"schema": _ERROR_SCHEMA}}},
+            "200": {
+                "description": "OK: {data, meta.request_id}",
+                "headers": dict(_RESPONSE_HEADERS),
+            },
+            "401": _error_response("401", "Clave ausente, revocada o caducada"),
+            "403": _error_response("403", "La clave no tiene el scope necesario"),
+            "404": _error_response("404", "No existe (o no es de tu cuenta)"),
+            "422": _error_response("422", "Parámetros no válidos"),
+            "429": _error_response("429", "Límite por clave/IP superado; mira Retry-After"),
+            "500": _error_response("500", "Error interno; conserva X-Request-Id"),
+            "502": _error_response("502", "Proveedor externo no disponible"),
+            "503": _error_response("503", "Servicio temporalmente no disponible"),
         },
     }
+    if operation_id:
+        op["operationId"] = operation_id
     if success_schema:
         op["responses"]["200"]["content"] = {"application/json": {"schema": {
             "$ref": f"#/components/schemas/{success_schema}",
@@ -798,15 +855,19 @@ def _op(summary: str, scope: str | None, params: list | None = None, *, success_
     if scope:
         op["x-required-scope"] = scope
     if scope or summary.startswith("Clave actual"):
-        op["security"] = [{"apiKey": []}]
+        # Bearer o X-API-Key: dos esquemas alternativos, no ambos a la vez.
+        op["security"] = [{"bearerAuth": []}, {"apiKeyHeader": []}]
     if params:
         op["parameters"] = params
     return op
 
 
 def _path_param(name: str, description: str) -> dict:
+    schema: dict = {"type": "string", "example": "MSFT"}
+    if name.endswith("_id"):
+        schema = {"type": "integer", "minimum": 1, "example": 5}
     return {"name": name, "in": "path", "required": True,
-            "schema": {"type": "string"}, "description": description}
+            "schema": schema, "description": description}
 
 
 def openapi_document() -> dict:
@@ -814,10 +875,16 @@ def openapi_document() -> dict:
     discovery = _op("Este documento OpenAPI (sin clave)", None, [{
         "name": "format", "in": "query", "schema": {"type": "string"},
         "description": "Usa raw para importar OpenAPI directamente; sin raw se conserva {data, meta}.",
-    }])
+        "example": "raw",
+    }], success_schema="PublicOpenApiResponse", operation_id="getOpenApi")
     discovery["responses"]["200"]["description"] = "Documento OpenAPI 3.1 (format=raw) o envoltorio {data, meta}"
-    watchlist_response = PublicWatchlistResponse.model_json_schema(ref_template="#/components/schemas/{model}")
-    watchlist_schemas = watchlist_response.pop("$defs", {})
+    # Todos los sobres 200 tipados (app.schemas.public_v1) con sus
+    # submodelos: ningún endpoint v1 anuncia ya un 200 sin esquema.
+    response_schemas: dict = {}
+    for model in PUBLIC_V1_RESPONSES:
+        schema = model.model_json_schema(ref_template="#/components/schemas/{model}")
+        response_schemas.update(schema.pop("$defs", {}))
+        response_schemas[model.__name__] = schema
     return {
         "openapi": "3.1.0",
         "info": {
@@ -827,24 +894,33 @@ def openapi_document() -> dict:
                 "API de solo lectura de GerarAI. Crea tu clave en Ajustes → "
                 "Conexiones → API pública y envíala como "
                 "`Authorization: Bearer gerar_live_...` (o `X-API-Key`). "
-                "Cada clave solo ve los datos de su cuenta. Investigación, "
-                "no asesoramiento financiero."
+                "Cada clave solo ve los datos de su cuenta. Sin CORS: es una "
+                "API servidor-a-servidor; no pongas tu clave en código de "
+                "navegador, llama desde tu backend. Sin sandbox anónimo: "
+                "este documento y /developers son públicos, los datos "
+                "exigen tu clave. Investigación, no asesoramiento financiero."
             ),
         },
         "servers": [{"url": "https://gerarai.es", "description": "Producción"}],
         "components": {
             "securitySchemes": {
-                "apiKey": {
+                "bearerAuth": {
                     "type": "http", "scheme": "bearer",
-                    "description": "Clave creada en Ajustes → Conexiones → API pública. "
-                                   "También se acepta la cabecera X-API-Key.",
-                }
+                    "description": "Clave creada en Ajustes → Conexiones → API pública, "
+                                   "como Authorization: Bearer gerar_live_...",
+                },
+                "apiKeyHeader": {
+                    "type": "apiKey", "in": "header", "name": "X-API-Key",
+                    "description": "La misma clave en la cabecera X-API-Key "
+                                   "(alternativa a Bearer, no un segundo secreto).",
+                },
             },
-            "schemas": {"Error": _ERROR_SCHEMA, **watchlist_schemas, "PublicWatchlistResponse": watchlist_response},
+            "schemas": {"Error": _ERROR_SCHEMA, **response_schemas},
         },
         "paths": {
             "/api/v1/openapi.json": {"get": discovery},
-            "/api/v1/me": {"get": _op("Clave actual: nombre, scopes y límite", None)},
+            "/api/v1/me": {"get": _op("Clave actual: nombre, scopes y límite", None,
+                success_schema="PublicMeResponse", operation_id="getMe")},
             "/api/v1/companies": {"get": _op(
                 "Buscar empresas del universo GerarAI", "research:read",
                 [
@@ -854,20 +930,28 @@ def openapi_document() -> dict:
                      "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
                     {"name": "offset", "in": "query",
                      "schema": {"type": "integer", "minimum": 0, "default": 0}},
-                ])},
+                ], success_schema="PublicCompaniesResponse",
+                operation_id="listCompanies")},
             "/api/v1/companies/{ticker}": {"get": _op(
-                "Ficha básica de una empresa", "research:read", ticker)},
+                "Ficha básica de una empresa", "research:read", ticker,
+                success_schema="PublicCompanyResponse",
+                operation_id="getCompany")},
             "/api/v1/companies/{ticker}/valuation": {"get": _op(
                 "Valoración de tu cuenta: escenarios de la tesis y salidas del modelo",
-                "valuation:read", ticker)},
+                "valuation:read", ticker,
+                success_schema="PublicValuationResponse",
+                operation_id="getCompanyValuation")},
             "/api/v1/companies/{ticker}/thesis": {"get": _op(
                 "Última tesis publicada de tu cuenta (resumen; markdown opcional)",
                 "thesis:read",
                 ticker + [{"name": "include_markdown", "in": "query",
-                           "schema": {"type": "boolean", "default": False}}])},
+                           "schema": {"type": "boolean", "default": False}}],
+                success_schema="PublicThesisResponse",
+                operation_id="getCompanyThesis")},
             "/api/v1/portfolio": {"get": _op(
                 "Cartera del dueño de la clave (posiciones y valor en EUR)",
-                "portfolio:read")},
+                "portfolio:read", success_schema="PublicPortfolioResponse",
+                operation_id="getPortfolio")},
             "/api/v1/propicks": {"get": _op(
                 "Selección ProPicks vigente (run utilizable propio o compartido)",
                 "research:read",
@@ -875,7 +959,9 @@ def openapi_document() -> dict:
                   "schema": {"type": "integer", "minimum": 1, "maximum": 100,
                              "default": 20}},
                  {"name": "offset", "in": "query",
-                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}],
+                success_schema="PublicProPicksResponse",
+                operation_id="listProPicks")},
             "/api/v1/watchlist": {"get": _op(
                 "Watchlist del dueño de la clave, ordenada por símbolo", "watchlist:read",
                 [
@@ -884,16 +970,21 @@ def openapi_document() -> dict:
                         "default": WATCHLIST_PAGE_LIMIT}},
                     {"name": "offset", "in": "query", "schema": {
                         "type": "integer", "minimum": 0, "default": 0}},
-                ], success_schema="PublicWatchlistResponse")},
+                ], success_schema="PublicWatchlistResponse",
+                operation_id="listWatchlist")},
             "/api/v1/screener/screens": {"get": _op(
-                "Screeners guardados del dueño de la clave", "screener:read")},
+                "Screeners guardados del dueño de la clave", "screener:read",
+                success_schema="PublicScreensResponse",
+                operation_id="listScreens")},
             "/api/v1/screener/screens/{screen_id}/matches": {"get": _op(
                 "Coincidencias activas de un screener guardado", "screener:read",
                 [_path_param("screen_id", "Id del screener guardado"),
                  {"name": "limit", "in": "query",
                   "schema": {"type": "integer", "minimum": 1, "maximum": 500, "default": 100}},
                  {"name": "offset", "in": "query",
-                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}],
+                success_schema="PublicScreenMatchesResponse",
+                operation_id="listScreenMatches")},
             "/api/v1/community/theses": {"get": _op(
                 "Feed de tesis de la comunidad visible para tu cuenta (públicas y tuyas)",
                 "community:read",
@@ -901,15 +992,37 @@ def openapi_document() -> dict:
                  {"name": "limit", "in": "query",
                   "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
                  {"name": "offset", "in": "query",
-                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}],
+                success_schema="PublicCommunityFeedResponse",
+                operation_id="listCommunityTheses")},
             "/api/v1/community/theses/{publication_id}": {"get": _op(
                 "Detalle de una tesis de la comunidad (texto opcional acotado si puedes leerla)",
                 "community:read",
                 [_path_param("publication_id", "Id de la publicación en el feed"),
                  {"name": "include_content", "in": "query",
-                  "schema": {"type": "boolean", "default": False}}])},
+                  "schema": {"type": "boolean", "default": False}}],
+                success_schema="PublicCommunityThesisResponse",
+                operation_id="getCommunityThesis")},
         },
         "x-scopes": list(SCOPES),
+        "x-auth": {
+            "type": "api-key",
+            "headers": ["Authorization: Bearer <clave>", "X-API-Key: <clave>"],
+            "create_key_at": "https://gerarai.es/settings/conexiones",
+            "session_cookies_accepted": False,
+        },
+        "x-cors": {
+            "enabled": False,
+            "note": "Sin Access-Control-Allow-Origin a propósito: llama "
+                    "desde tu servidor y no expongas la clave en el navegador.",
+        },
+        "x-mcp": {
+            "discovery": "https://gerarai.es/.well-known/mcp.json",
+            "endpoint": "https://gerarai.es/api/mcp",
+            "read_only": True,
+            "same_api_key": True,
+        },
+        "x-sandbox": None,
         "x-rate-limit": {
             "per_key_per_minute_default": DEFAULT_RATE_LIMIT,
             "per_key_per_minute_max": MAX_RATE_LIMIT,
