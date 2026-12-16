@@ -70,6 +70,14 @@ class MixedValuationBases(CommentError):
 
 def _model_items(db: Session, tenant_id: int | None = None,
                  *, raise_on_empty: bool = True) -> list[dict]:
+    items, _total = _model_items_with_total(
+        db, tenant_id, raise_on_empty=raise_on_empty)
+    return items
+
+
+def _model_items_with_total(db: Session, tenant_id: int | None = None,
+                            *, raise_on_empty: bool = True,
+                            ) -> tuple[list[dict], int]:
     """Pesos por posición sobre la exposición bruta en posiciones.
 
     Base bruta, no patrimonio neto: el denominador es la suma de valores
@@ -91,7 +99,9 @@ def _model_items(db: Session, tenant_id: int | None = None,
     interruptor) cruzando el guard con filtro explícito por ese tenant;
     ``raise_on_empty=False`` devuelve [] para pintar «sin posiciones con
     valor» en vez de un error. Se devuelven como mucho las ``MAX_ITEMS``
-    posiciones de mayor peso absoluto.
+    posiciones de mayor peso absoluto, junto al total real: quien pinta o
+    copia una cartera pública debe declarar el truncado en vez de
+    presentar 100 posiciones como si fueran toda la cartera.
     """
     stmt = (
         select(Company.ticker, Company.name, Position)
@@ -123,7 +133,7 @@ def _model_items(db: Session, tenant_id: int | None = None,
         gross_by_base[base] = gross_by_base.get(base, Decimal("0")) + abs(amount)
     if not by_base:
         if not raise_on_empty:
-            return []
+            return [], 0
         raise CommentError(
             422, "Tu cartera no tiene valores de mercado para calcular pesos.")
     if len(by_base) > 1:
@@ -133,7 +143,7 @@ def _model_items(db: Session, tenant_id: int | None = None,
     gross = gross_by_base[base]
     if gross == 0:
         if not raise_on_empty:
-            return []
+            return [], 0
         raise CommentError(
             422, "Tu cartera no tiene valores de mercado para calcular pesos.")
     items = [
@@ -142,7 +152,7 @@ def _model_items(db: Session, tenant_id: int | None = None,
         for ticker, (name, amount) in values.items() if amount != 0
     ]
     items.sort(key=lambda item: -abs(item["weight_pct"]))
-    return items[:MAX_ITEMS]
+    return items[:MAX_ITEMS], len(items)
 
 
 def _public(row: SharedList, *, mine: bool = False) -> dict:
