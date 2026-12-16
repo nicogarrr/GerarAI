@@ -82,6 +82,7 @@
     "mentalModels": "Mental models",
     "whatIDontKnow": "What I don't know",
     "textOnlyNote": "Text search. Try terms in the original language too.",
+    "partialSearchNote": "Partial search: the verified index returned no passages, so library matches are shown instead.",
     "probabilityNote": "Model estimate, not a data point.",
     "disclaimer": "Not financial advice. Library doctrine, not current company data.",
     "messages": {

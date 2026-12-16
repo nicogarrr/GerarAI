@@ -82,6 +82,7 @@
     "mentalModels": "Modelos mentales",
     "whatIDontKnow": "Lo que no sé",
     "textOnlyNote": "Búsqueda por texto. Prueba también términos del idioma original.",
+    "partialSearchNote": "Búsqueda parcial: el índice verificado no aportó fragmentos y se muestran coincidencias de la biblioteca.",
     "probabilityNote": "Estimación del modelo, no un dato.",
     "disclaimer": "No es consejo financiero. Doctrina de la biblioteca, no datos actuales de empresas.",
     "messages": {

@@ -471,6 +471,7 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
                       collection_id: int | None = None, mode: str = "respuesta", provider=None,
                       ticker: str | None = None) -> dict:
     sources = {}
+    degraded: list[str] = []
     # Never broaden a pinned document or private collection to the full index.
     # Migrated v2 sources do not all carry a trustworthy legacy document ID.
     if document_id is None and collection_id is None and getattr(get_settings(), "knowledge_rag_enabled", False):
@@ -478,6 +479,11 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
             sources = _verified_library_sources(db, question, scope=scope, author=author, ticker=ticker)
         except Exception as exc:  # noqa: BLE001 - keep the SQL/legacy fallback
             logger.warning("Verified Library retrieval unavailable: %s", type(exc).__name__)
+        if not sources:
+            # CBR-04: v2 encendido sin fuentes verificadas (caído, vacío o
+            # abstención) y respaldo legacy: búsqueda parcial declarada,
+            # nunca presentada como completa.
+            degraded.append("knowledge_rag_v2")
     retrieval = "knowledge_rag_v2"
     if not sources:
         rows, retrieval = retrieve(db, question, scope=scope, author=author,
@@ -486,6 +492,7 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
         # Los modelos solo pueden citar el texto efectivamente enviado.
         sources = {c.id: {"text": c.content[:2200], "citation": _citation(c, d, c.content[:2200])} for c, d in rows}
     result = {"status": "sin_datos", "kind": "doctrina", "mode": mode, "retrieval": retrieval, "answers": [],
+              "degraded": degraded,
               "message": "No hay fragmentos de la biblioteca para esta pregunta."}
     if not sources:
         db.rollback()

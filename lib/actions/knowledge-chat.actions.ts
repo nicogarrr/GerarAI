@@ -12,6 +12,7 @@ export type LibraryAnswer = {
   mode?: 'respuesta' | 'analisis';
   analysis?: LibraryAnalysis;
   retrieval: string;
+  degraded?: string[];
   message: string | null;
   answers: {
     text: string | null;
