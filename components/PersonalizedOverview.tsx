@@ -877,11 +877,11 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
     } as const)[view]);
     const moveButtonClass = 'inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-surface-2 hover:text-teal-200 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-gray-400';
     return (
-        <Card>
+        <Card id="home-customize-panel">
             <CardContent className="pt-4">
-                <h2 className="flex items-center gap-1 text-base font-semibold text-white">{t('home.customize.title')}<InfoTip label={t('home.customize.title')}><p>{t('home.customize.hint')}</p></InfoTip></h2>
+                <h2 className="flex items-center gap-1 text-lg font-semibold text-white">{t('home.customize.title')}<InfoTip label={t('home.customize.title')}><p>{t('home.customize.hint')}</p></InfoTip></h2>
 
-                <p className="mt-4 text-sm font-medium text-gray-300" id="home-customize-view-label">{t('home.customize.viewLabel')}</p>
+                <p className="mt-4 text-base font-medium text-gray-300" id="home-customize-view-label">{t('home.customize.viewLabel')}</p>
                 <div className="mt-2 flex flex-wrap gap-2" role="group" aria-labelledby="home-customize-view-label">
                     {presetViews.map((view) => (
                         <button
@@ -890,27 +890,27 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
                             aria-pressed={layout.view === view}
                             onClick={() => onApply(homePresetLayout(view))}
                             className={layout.view === view
-                                ? 'inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-sm font-medium text-teal-200'
-                                : 'inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200'}
+                                ? 'inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-base font-medium text-teal-200'
+                                : 'inline-flex min-h-11 items-center rounded-lg border border-gray-700/60 px-3 text-base text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200'}
                         >
                             {viewName(view)}
                         </button>
                     ))}
                     {layout.view === 'personalizada' ? (
-                        <span aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-sm font-medium text-teal-200">
+                        <span aria-current="true" className="inline-flex min-h-11 items-center rounded-lg border border-teal-500/60 bg-teal-500/10 px-3 text-base font-medium text-teal-200">
                             {t('home.customize.views.personalizada')}
                         </span>
                     ) : null}
                 </div>
 
-                <p className="mt-4 text-sm font-medium text-gray-300" id="home-customize-blocks-label">{t('home.customize.blocksLabel')}</p>
+                <p className="mt-4 text-base font-medium text-gray-300" id="home-customize-blocks-label">{t('home.customize.blocksLabel')}</p>
                 <ul className="mt-2 divide-y divide-gray-700/40" aria-labelledby="home-customize-blocks-label">
                     {layout.order.map((block, index) => {
                         const visible = !layout.hidden.includes(block);
                         const name = blockName(block);
                         return (
                             <li key={block} className="flex items-center gap-1 py-1">
-                                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-sm text-gray-200">
+                                <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-3 text-base text-gray-200">
                                     <input
                                         type="checkbox"
                                         checked={visible}
@@ -959,11 +959,11 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
                     <button
                         type="button"
                         onClick={() => onApply(DEFAULT_HOME_LAYOUT)}
-                        className="inline-flex min-h-11 items-center text-sm text-gray-400 underline underline-offset-2 hover:text-teal-200"
+                        className="inline-flex min-h-11 items-center text-base text-gray-400 underline underline-offset-2 hover:text-teal-200"
                     >
                         {t('home.customize.reset')}
                     </button>
-                    <p className="text-sm text-gray-500" aria-live="polite">
+                    <p className="text-base text-gray-500" aria-live="polite">
                         {saveState === 'saving' ? t('home.customize.saving')
                             : saveState === 'saved' ? t('home.customize.saved')
                                 : saveState === 'error' ? t('home.customize.saveError')
@@ -973,7 +973,7 @@ function HomeCustomizePanel({ layout, saveState, onApply, onRetry }: {
                         <button
                             type="button"
                             onClick={onRetry}
-                            className="inline-flex min-h-11 items-center text-sm text-teal-300 underline underline-offset-2 hover:text-teal-200"
+                            className="inline-flex min-h-11 items-center text-base text-teal-300 underline underline-offset-2 hover:text-teal-200"
                         >
                             {t('home.customize.retry')}
                         </button>
@@ -1820,8 +1820,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                 <button
                     type="button"
                     aria-expanded={customizing}
+                    aria-controls="home-customize-panel"
                     onClick={() => setCustomizing((open) => !open)}
-                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-sm text-gray-300 transition-colors hover:border-teal-700/60 hover:text-teal-200"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-gray-700/60 px-3 text-base text-gray-200 transition-colors hover:border-teal-700/60 hover:text-teal-200"
                 >
                     <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
                     {t('home.customize.button')}

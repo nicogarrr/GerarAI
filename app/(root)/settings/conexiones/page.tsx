@@ -38,8 +38,10 @@ export default async function SettingsConnectionsPage() {
   // tardar hasta ~24 s (15 s + reintento automático) antes de pintar el
   // SectionRetry; el estado de Telegram ya tiene su propio timeout de 15 s
   // en el cliente (TelegramLinkPanel).
-  const ibkr = await withSettingsTimeout(getIBKRConnection().catch(() => null));
-  const dataProviders = await withSettingsTimeout(getDataProviders().catch(() => null));
+  const [ibkr, dataProviders] = await Promise.all([
+    withSettingsTimeout(getIBKRConnection().catch(() => null)),
+    withSettingsTimeout(getDataProviders().catch(() => null)),
+  ]);
   const sync = ibkrSyncStatus(ibkr);
   // La fecha se pinta en zona Europe/Madrid (formatUserDateTime): la misma
   // cadena en servidor y cliente, sin el desfase UTC que tenía antes.
@@ -54,7 +56,7 @@ export default async function SettingsConnectionsPage() {
       <ConnectionShortcuts />
       <Panel id="ibkr" tabIndex={-1} aria-label={t('settings.ibkr.title')} title={t('settings.ibkr.title')} className={targetClass}>
         {sync.kind === 'stale' && lastSyncDate ? (
-          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-sm text-gray-300">
+          <p role="alert" className="mb-4 rounded-lg border border-gray-600/50 bg-gray-800/20 p-4 text-base text-gray-200">
             {t('settings.pages.connections.stale', { days: sync.days, date: lastSyncDate })}
           </p>
         ) : null}

@@ -99,8 +99,8 @@ export default async function SettingsAiPage({ searchParams }: { searchParams: P
             parecía la página. Ahora es una sección avanzada colapsada; la
             cuota sigue arriba en una sola línea (llmQuotaAlert). */}
         {llm && canManage ? (
-          <details className="rounded-lg border border-gray-800 p-4" open={openrouter === 'ok'}>
-            <summary className="min-h-11 cursor-pointer py-2 text-sm font-medium text-gray-200">
+          <details id="llm-config" className="rounded-lg border border-gray-800 p-4" open={openrouter === 'ok'}>
+            <summary className="flex min-h-11 cursor-pointer items-center py-2 text-base font-medium text-gray-200">
               {t('settings.pages.ai.advancedTitle')}
             </summary>
             {!storedOnly ? <p className="mb-3 text-xs text-gray-400">{t('settings.pages.ai.advancedHint')}</p> : null}

@@ -22,7 +22,7 @@ export default function BrainChatModelForm({
     };
 
     return (
-        <div id="chat-model" className="flex flex-col gap-1 text-sm text-gray-300">
+        <div id="chat-model" className="flex flex-col gap-1 text-base text-gray-300">
             <h2 className="font-medium text-gray-100">{t('settings.llm.chatModelLabel')}</h2>
             <p className="break-words">{serverModel
                 ? t('settings.llm.chatModelServer', { model: serverModel })
@@ -38,12 +38,12 @@ export default function BrainChatModelForm({
                     {resetFailed ? <p role="alert">{t('settings.llm.chatModelResetFailed')}</p> : null}
                 </div>
             ) : null}
-            <p className="max-w-md text-xs leading-5 text-gray-400">
+            <p className="max-w-md text-base leading-6 text-gray-400">
                 {t('settings.llm.chatModelHint')}{' '}
                 {!llmAvailable ? (
                     <span>{t('settings.llm.chatModelManageUnavailable')}</span>
                 ) : canManage ? (
-                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#llm">
+                    <a className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200" href="#llm" onClick={() => document.getElementById('llm-config')?.setAttribute('open', '')}>
                         {t('settings.llm.chatModelManage')}
                     </a>
                 ) : null}

@@ -131,8 +131,12 @@ export default function ApiKeysForm() {
                             type="button"
                             className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 hover:border-teal-500/50"
                             onClick={async () => {
-                                await navigator.clipboard.writeText(secret).catch(() => undefined);
-                                setCopied(true);
+                                try {
+                                    await navigator.clipboard.writeText(secret);
+                                    setCopied(true);
+                                } catch {
+                                    setCopied(false);
+                                }
                             }}
                         >
                             {copied ? t('settings.apiKeys.copied') : t('settings.apiKeys.copy')}
