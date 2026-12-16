@@ -261,6 +261,27 @@ describe('InstallPromptBanner', () => {
         expect(view.getByRole('region')).toBeInTheDocument();
     });
 
+    it('no ofrece instalar en la portada pública de Comunidad y conserva la oferta al volver al hub privado', () => {
+        pathname.value = '/comunidad-de-tesis';
+        const view = render(<InstallPromptBanner />);
+        const event = new Event('beforeinstallprompt', { cancelable: true });
+        act(() => window.dispatchEvent(event));
+        expect(event.defaultPrevented).toBe(false);
+        expect(view.queryByRole('region')).toBeNull();
+
+        pathname.value = '/comunidad';
+        view.rerender(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(view.getByRole('region')).toBeInTheDocument();
+
+        pathname.value = '/comunidad-de-tesis';
+        view.rerender(<InstallPromptBanner />);
+        expect(view.queryByRole('region')).toBeNull();
+        pathname.value = '/comunidad';
+        view.rerender(<InstallPromptBanner />);
+        expect(view.getByRole('region')).toBeInTheDocument();
+    });
+
     it('no recupera una oferta obsoleta si se instaló durante la visita pública', () => {
         const view = render(<InstallPromptBanner />);
         dispatchInstallPrompt();

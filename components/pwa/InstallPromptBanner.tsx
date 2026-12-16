@@ -27,6 +27,7 @@ const SUPPRESSED_PATHS: ReadonlySet<string> = new Set([
     '/', '/sign-in', '/sign-up', '/forgot-password', '/reset-password',
     '/cuenta-pendiente', '/help', '/metodologia', '/privacidad',
     '/terminos', '/cookies', '/estado', '/precios', '/en', '/demo', '/developers', '/ejemplo',
+    '/comunidad-de-tesis',
 ]);
 
 export function isInstallBannerSuppressedPath(pathname: string | null): boolean {
