@@ -20096,10 +20096,14 @@ export interface components {
         ProfileThesis: {
             /** Company */
             company?: string | null;
+            /** Publication Id */
+            publication_id?: number | null;
             /** Rating */
             rating: string;
             /** Ticker */
-            ticker: string;
+            ticker?: string | null;
+            /** Title */
+            title?: string | null;
             /**
              * Updated At
              * Format: date-time
@@ -20107,6 +20111,8 @@ export interface components {
             updated_at: string;
             /** Version */
             version: number;
+            /** Visibility */
+            visibility?: ("public" | "paid") | null;
         };
         /** ProfilesOut */
         ProfilesOut: {
