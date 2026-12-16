@@ -378,9 +378,10 @@ export default function PortfolioTabs({ summary, transactions, scores, tearsheet
             baseCurrency={summary.baseCurrency}
             netValue={summary.totalValue}
             equityValue={summary.equityValue}
+            grossExposureValue={summary.grossExposureValue}
             marginDebt={summary.marginDebt}
         />
-    ), [summary.holdings, summary.cash, summary.baseCurrency, summary.totalValue, summary.equityValue, summary.marginDebt]);
+    ), [summary.holdings, summary.cash, summary.baseCurrency, summary.totalValue, summary.equityValue, summary.grossExposureValue, summary.marginDebt]);
     return (
         <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-[1600px] flex-col overflow-x-clip">
                 {/* Header */}

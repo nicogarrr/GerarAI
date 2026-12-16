@@ -22,6 +22,8 @@ type Props = {
      *  escenarios −20 %/−40 % sobre el neto (lib/portfolio/net-risk). */
     netValue?: number | null;
     equityValue?: number | null;
+    /** Σ|posición| del motor: el bruto no se deriva del equity firmado. */
+    grossExposureValue?: number | null;
     marginDebt?: number | null;
 };
 
@@ -32,7 +34,7 @@ type Props = {
  * rejilla (captura 14-dic-2026). Los pesos reparten solo entre
  * posiciones con valor conocido y suman ~100 %; la caja va aparte.
  */
-export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, marginDebt }: Props) {
+export default function PortfolioAllocation({ holdings, cash, baseCurrency, netValue, equityValue, grossExposureValue, marginDebt }: Props) {
     const ti = useT();
     const f = useFormat();
     const hasCash = typeof cash === 'number' && cash !== 0;
@@ -66,7 +68,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     // Riesgo sobre el neto: solo se pinta cuando hay deuda (sin deuda el
     // peso entre posiciones y el peso sobre el neto casi coinciden y la
     // segunda columna sería ruido) y el neto es positivo.
-    const risk = netRisk({ equityValue, cash, marginDebt, totalValue: netValue });
+    const risk = netRisk({ equityValue, grossExposureValue, cash, marginDebt, totalValue: netValue });
     const showNetRisk = risk !== null && risk.leveraged && risk.grossExposurePctNet !== null;
     const topWeightNet = concentrationSlice ? weightOnNet(concentrationSlice.value, netValue) : null;
 

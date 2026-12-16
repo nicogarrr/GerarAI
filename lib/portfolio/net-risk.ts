@@ -64,6 +64,14 @@ export const NET_RISK_SHOCKS = [-0.2, -0.4] as const;
 
 export function netRisk(input: {
     equityValue: number | null | undefined;
+    /**
+     * Exposición bruta Σ|posición| del motor (summary.gross_exposure_value,
+     * la misma cifra del panel de riesgo). Sin ella el bruto es null: el
+     * equity es FIRMADO y derivarlo de él con un corto daba otra cifra
+     * que Riesgo (largo 150 + corto −50 + deuda 50: Cartera 200 % del
+     * neto frente a 400 % en Riesgo). Nunca una cifra rival.
+     */
+    grossExposureValue?: number | null;
     cash: number | null | undefined;
     cashAssets?: number | null;
     marginDebt?: number | null;
@@ -81,12 +89,15 @@ export function netRisk(input: {
             : 0;
     const netPositive = netValue > 0;
     const ratio = (value: number): number | null => (netPositive ? value / netValue : null);
+    const grossExposure = finite(input.grossExposureValue);
     return {
         netValue,
         equityValue,
         marginDebt,
         leveraged: marginDebt > 0,
-        grossExposurePctNet: ratio(Math.abs(equityValue)),
+        grossExposurePctNet: grossExposure !== null && grossExposure >= 0
+            ? ratio(grossExposure)
+            : null,
         debtPctNet: ratio(marginDebt),
         scenarios: NET_RISK_SHOCKS.map((shockPct) => {
             const deltaValue = equityValue * shockPct;
