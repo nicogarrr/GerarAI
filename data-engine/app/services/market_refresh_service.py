@@ -348,7 +348,7 @@ def _listing_currency(yf: object, symbol: str) -> str | None:
     return unit
 
 
-def fetch_intraday_yahoo(symbols: list[str]) -> dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]]:
+def fetch_intraday_yahoo(symbols: list[str], currencies: dict[str, str] | None = None) -> dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]]:
     """Ultimo precio intradia (velas de 15 min) via yfinance. Aislado para tests."""
     import yfinance as yf
     from pandas import Timestamp
@@ -360,7 +360,7 @@ def fetch_intraday_yahoo(symbols: list[str]) -> dict[str, tuple[Decimal, date] |
         # lotes de 100 como el sync de cierres oficiales.
         merged: dict[str, tuple[Decimal, date] | tuple[Decimal, date, str | None]] = {}
         for start in range(0, len(symbols), 100):
-            merged.update(fetch_intraday_yahoo(symbols[start : start + 100]))
+            merged.update(fetch_intraday_yahoo(symbols[start : start + 100], currencies))
         return merged
     frame = yf.download(
         " ".join(symbols),
@@ -391,7 +391,11 @@ def fetch_intraday_yahoo(symbols: list[str]) -> dict[str, tuple[Decimal, date] |
             if value > 0:
                 # fast_info is provider metadata for this actual symbol. A
                 # suffix cannot establish that the raw value is in pence.
-                latest[symbol] = (value, day, _listing_currency(yf, symbol))
+                latest[symbol] = (
+                    value,
+                    day,
+                    (currencies or {}).get(symbol) or _listing_currency(yf, symbol),
+                )
         except (KeyError, IndexError):
             continue
     return latest
@@ -415,8 +419,20 @@ class YahooIntradayPriceProvider:
             company.ticker: symbol for company in companies if (symbol := yahoo_symbol(company)) is not None
         }
         ticker_by_yahoo = {symbol: ticker for ticker, symbol in yahoo_by_ticker.items()}
+        known = {
+            symbol: company.currency
+            for company in companies
+            if (symbol := yahoo_by_ticker.get(company.ticker)) and company.currency
+        }
         try:
-            latest = await asyncio.to_thread(self.fetcher, sorted(ticker_by_yahoo))
+            if self.fetcher is fetch_intraday_yahoo:
+                # Divisa ya conocida: sin fast_info en serie por simbolo
+                # (564 llamadas HTTP hacian el carril tracked inviable).
+                latest = await asyncio.to_thread(
+                    self.fetcher, sorted(ticker_by_yahoo), known
+                )
+            else:
+                latest = await asyncio.to_thread(self.fetcher, sorted(ticker_by_yahoo))
         except Exception as exc:
             return {}, [{"provider": "yahoo", "reason": redact_secrets(f"{type(exc).__name__}:{exc}")}]
         observations: dict[str, PriceObservation] = {}
