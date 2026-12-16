@@ -293,11 +293,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
                     {t('research.fichaReadFullThesis')}
                   </Link>
                 ) : null}
-                {thesis.monetization?.price_cents ? (
-                  <p className="basis-full text-sm text-gray-400">
-                    {t('research.communityTheses.paidPrepared')}
-                  </p>
-                ) : null}
+                {/* El precio ya va en la meta de la fila: repetir aquí el
+                    aviso de pago preparado era la segunda copia del mismo
+                    «aún no se cobra» en la misma pantalla. */}
                 {thesis.review?.findings?.length ? (
                   <p className="basis-full text-sm text-gray-300">
                     {t('knowledge.reviewFindings', { count: thesis.review.findings.length })}
