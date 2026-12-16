@@ -48,7 +48,7 @@ from app.models import (
 )
 from app.services import thesis_comments as _comments
 from app.services import thesis_votes as _votes
-from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title
+from app.services.thesis_social_copy import UNAVAILABLE, message, notice_title, public_alias
 from app.services.thesis_votes import VoteError, votable_thesis
 
 MAX_COLLECTIONS = 20
@@ -177,7 +177,7 @@ def _collection_out(
         "name": row.name,
         "description": row.description,
         "visibility": row.visibility,
-        "author": row.author_username,
+        "author": public_alias(row.author_username),
         "mine": mine,
         "items": items.get(row.id, []),
         "created_at": row.created_at,
@@ -787,6 +787,7 @@ def list_notifications(db: Session) -> dict:
             else:
                 body = comment.body[:500]
                 if ticker:
+                    title = notice_title(row.kind, ticker, author=comment.author_username)
                     display = notice_title(row.kind, ticker, author=comment.author_username, english=english)
         elif row.kind in ("forum_reply", "author_forum_post"):
             post = posts.get(row.dedup_key)
@@ -797,6 +798,7 @@ def list_notifications(db: Session) -> dict:
                 body = post.body[:500]
                 if ticker:
                     forum_post_id = post.id
+                    title = notice_title(row.kind, ticker, author=post.author_username)
                     display = notice_title(row.kind, ticker, author=post.author_username, english=english)
         elif row.kind in ("thesis_update", "author_thesis") \
                 and row.thesis_version_id is not None:
@@ -810,6 +812,7 @@ def list_notifications(db: Session) -> dict:
                     select(CommunityProfile).where(
                         CommunityProfile.tenant_id == version.tenant_id,
                         CommunityProfile.profile_public.is_(True),
+                        CommunityProfile.username.not_like("~%"),
                     ).execution_options(include_all_tenants=True))
                 # Un alias más corto no confirma el anterior (@ana ≠ @ana_123).
                 if profile is None or not title.startswith(f"@{profile.username} "):
@@ -952,7 +955,8 @@ def fork_thesis(db: Session, ticker: str) -> dict:
 
 def _proposal_out(row: ThesisImprovementProposal, *, mine: bool, can_decide: bool) -> dict:
     return {
-        "id": row.id, "author": row.author_username, "title": row.title, "body": row.body,
+        "id": row.id, "author": public_alias(row.author_username) or message("Inversor", "Investor"),
+        "title": row.title, "body": row.body,
         "section_key": row.section_key, "status": row.status,
         "decision_note": row.decision_note, "mine": mine, "can_decide": can_decide,
         "created_at": row.created_at, "decided_at": row.decided_at,

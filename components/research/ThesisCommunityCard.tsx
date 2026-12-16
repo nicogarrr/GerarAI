@@ -363,7 +363,7 @@ function ThesisDiscussion({ ticker, votes, comments }: CommunityProps) {
                           {(item.like_count ?? 0) > 0 ? <span className="tabular-nums">{item.like_count}</span> : null}
                         </button>
                       ) : null}
-                      {item.status === 'visible' ? (
+                      {item.status === 'visible' && (item.followed || item.can_follow !== false) ? (
                         <button
                           type="button"
                           aria-pressed={item.followed === true}

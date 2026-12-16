@@ -467,3 +467,15 @@ describe('Lectura actualizada de la misma página de tesis', () => {
     expect(screen.queryByTestId('thesis-username-form')).toBeNull();
   });
 });
+
+it('sin alias público solo permite dejar de seguir una cuenta ya seguida', async () => {
+  const author = { ...comments.comments[0], followed: true, can_follow: false };
+  actions.unfollowCommentAuthor.mockResolvedValueOnce({ ok: true, data: { followed: false } });
+  renderCard({ comments: { ...comments, comments: [author] } });
+  fireEvent.click(screen.getByTestId('thesis-comment-follow-1'));
+  await waitFor(() => expect(screen.queryByTestId('thesis-comment-follow-1')).toBeNull());
+  expect(actions.unfollowCommentAuthor).toHaveBeenCalledWith(1);
+  expect(actions.followCommentAuthor).not.toHaveBeenCalled();
+  expect(screen.getByTestId('thesis-comment-like-1')).toBeVisible();
+  expect(screen.getByText(author.body)).toBeVisible();
+});
