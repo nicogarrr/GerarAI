@@ -287,11 +287,33 @@ export function selectDatedClose(
     return close;
 }
 
-/** Yahoo daily close: use only the exact candle's date cd, never retrieval time. */
+/** Día laborable anterior a una fecha YYYY-MM-DD (sin husos: aritmética UTC). */
+function previousWeekday(date: string): string {
+    const d = new Date(`${date}T12:00:00Z`);
+    do { d.setUTCDate(d.getUTCDate() - 1); } while (d.getUTCDay() === 0 || d.getUTCDay() === 6);
+    return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Yahoo daily close: use only the exact candle's date cd, never retrieval time.
+ *
+ * Caducidad: un cierre fechado anterior a la sesión previa a la última
+ * exigible ya no es «el último cierre», es un dato caducado (suspensión,
+ * exclusión o proveedor atrasado: el backend pide range=5d y puede servir
+ * la vela del viernes el miércoles). Se rechaza en origen —miss honesto—
+ * en vez de viajar como cierre vigente a watchlist, ficha, sondeo de
+ * Inicio o valoración demo, donde algunos consumidores ni siquiera
+ * conservan la fecha. Se tolera UNA sesión de hueco (festivo de su plaza
+ * o suspensión de un día: la última sesión exigible se calcula con el
+ * calendario US y las plazas no-US tienen festivos propios). Sin cd no
+ * hay fecha que juzgar: se conserva el contrato «fecha desconocida» que
+ * los consumidores rotulan como tal, nunca como actual.
+ */
 export function mapBackendYahooQuote(data: ProviderQuotePayload | null | undefined, nowMs: number = Date.now()): SanitizedQuote | null {
     if (!data || !((data.c ?? 0) > 0 || (data.pc ?? 0) > 0)) return null;
     const c = finiteOrNull(data.c); const pc = finiteOrNull(data.pc);
     const cd = validCalendarDate(data.cd);
+    if (cd && cd < previousWeekday(expectedLatestCloseDate(nowMs))) return null;
     return {
         c, pc,
         // Sin cierre previo real el backend manda null: no se convierte en 0,00 %.
