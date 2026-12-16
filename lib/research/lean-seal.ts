@@ -20,7 +20,8 @@ export type LeanSeal = {
     ticker: string | null;
     version: number | null;
     proofUrl: string | null;
-    proofSchema?: 1 | 2;
+    proofSchema?: 1 | 2 | 3;
+    probabilitySource?: string | null;
 };
 
 export type RivalAssumptionSet = {
@@ -74,12 +75,15 @@ function parseSeal(raw: unknown): LeanSeal | null {
     const digest = sha256(raw.sha256);
     if (!digest || raw.compiled === false) return null;
     const proofSchema = raw.proof_schema ?? 1;
-    if (proofSchema !== 1 && proofSchema !== 2) return null;
+    if (proofSchema !== 1 && proofSchema !== 2 && proofSchema !== 3) return null;
     const verifiedAt = text(raw.verified_at);
     const version = typeof raw.version === 'number' && Number.isSafeInteger(raw.version) && raw.version > 0
         ? raw.version : null;
     if (raw.version != null && version === null) return null;
-    if (proofSchema === 2 && (!version || !text(raw.ticker) || !sha256(raw.evidence_identity))) return null;
+    if (proofSchema >= 2 && (!version || !text(raw.ticker) || !sha256(raw.evidence_identity))) return null;
+    // Esquema 3: pesos recuperados de la traza del motor; sin los pesos
+    // guardados en el sello la prueba no es regenerable ni comprobable.
+    if (proofSchema === 3 && !isRecord(raw.probabilities)) return null;
     let proofUrl: string | null = null;
     for (const field of PROOF_URL_FIELDS) {
         proofUrl = safeProofUrl(raw[field]);
@@ -95,6 +99,7 @@ function parseSeal(raw: unknown): LeanSeal | null {
         version,
         proofUrl,
         proofSchema,
+        probabilitySource: text(raw.probability_source),
     };
 }
 

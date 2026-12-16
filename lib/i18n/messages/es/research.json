@@ -2817,6 +2817,7 @@
     "verifiedAt": "Verificada el {date}",
     "proofLink": "Ver la prueba (.lean)",
     "note": "Comprueba pesos, orden y valor esperado con un margen de medio céntimo. No valida cotizaciones, supuestos ni si se activó una invalidación.",
+    "recoveredNote": "Comprueba pesos, orden y valor esperado con un margen de medio céntimo; los pesos son los del motor que produjo los valores, recuperados de su traza y declarados en la prueba. No valida cotizaciones, supuestos ni si se activó una invalidación.",
     "legacyNote": "Prueba histórica con pesos redondeados al por mil e importes al céntimo. No valida cotizaciones, supuestos ni si se activó una invalidación."
   },
   "rivalAssumptions": {

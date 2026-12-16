@@ -70,7 +70,7 @@ export function LeanSealBadge({
                 </a>
             ) : null}
             <span className="w-full text-xs leading-5 text-teal-200/70">
-                {seal.proofSchema === 2 ? t('research.leanSeal.note') : t('research.leanSeal.legacyNote')}
+                {seal.proofSchema === 3 ? t('research.leanSeal.recoveredNote') : seal.proofSchema === 2 ? t('research.leanSeal.note') : t('research.leanSeal.legacyNote')}
             </span>
         </div>
     );

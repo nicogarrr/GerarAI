@@ -18,7 +18,7 @@ import pytest
 from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.orm import Session
 
-from app.models.entities import AuditLog, Base, Company, ThesisVersion
+from app.models.entities import AuditLog, Base, Company, ThesisVersion, ValuationModel, ValuationOutput
 from app.services.thesis_lean_backfill import (
     AUDIT_NOT_SEALED,
     AUDIT_SEALED,
@@ -550,3 +550,135 @@ def test_postgres_retirada_y_borrado_contiguos_no_abortan_la_tanda(postgres_engi
         assert report["stale_skipped"] == calls["verify"] == 2  # solo se compilan primera y tercera
         assert report["sealed"] == 1 and report["next_after_id"] == ids[-1]
         assert [event.resource_id for event in _audit(db, AUDIT_SEALED)] == [str(ids[-1])]
+
+
+def _real_core_with_fake_compiler():
+    """Núcleo real (formalización y cuadre) con compilador simulado que
+    acepta: aquí se prueba la recuperación, no Lean, que ya compila el
+    fichero v3 en test_thesis_lean con binario real cuando está."""
+    from app.services import thesis_lean
+
+    calls = {"verify": 0}
+
+    def verify(source, timeout=None):
+        calls["verify"] += 1
+        return SimpleNamespace(
+            compiled=True,
+            sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),
+            error=None, lean_version="Lean (version 4.36.0)",
+        )
+
+    core = SimpleNamespace(
+        from_thesis_version=thesis_lean.from_thesis_version,
+        generate_lean_source=thesis_lean.generate_lean_source,
+        verify_lean_source=verify,
+        seal_payload=thesis_lean.seal_payload,
+        bounded_timeout=thesis_lean.bounded_timeout,
+        evidence_identity=thesis_lean.evidence_identity,
+        expected_foots=thesis_lean.expected_foots,
+    )
+    return core, calls
+
+
+def test_recupera_pesos_de_la_traza_y_reintenta_fallo_antiguo(db):
+    """Mezcla histórica: pesos persistidos de otro modelo, esperado del
+    motor. El fallo determinista registrado por el backfill anterior
+    (sin backfill_version) no bloquea; con los pesos de la traza de la
+    corrida que produjo los valores, sella en esquema 3 declarado."""
+    from decimal import Decimal
+
+    from app.services import thesis_lean
+
+    thesis = _thesis(db, valuation_basis={"currency": "USD"})
+    thesis.bear_value = Decimal("95.1682")
+    thesis.base_value = Decimal("205.2477")
+    thesis.bull_value = Decimal("385.1303")
+    thesis.expected_value = Decimal("235.9206")
+    thesis.current_price = Decimal("121.3200")
+    thesis.scenario_probabilities = {
+        "bear": 0.1428547029812883, "base": 0.635, "bull": 0.2221452970187117,
+    }
+    db.commit()
+    db.refresh(thesis)
+
+    engine_probs = {"bear": 0.13094939808, "base": 0.6184000000000001,
+                    "bull": 0.25065060191999994}
+    model = ValuationModel(
+        company_id=thesis.company_id, model_type="standard_dcf", version=1,
+        status="final", tenant_id=thesis.tenant_id,
+        calculation_trace={
+            "engine": "standard_dcf",
+            "scenarios": {
+                name: {"definition": {"probability": prob}}
+                for name, prob in engine_probs.items()
+            },
+        },
+    )
+    db.add(model)
+    db.flush()
+    for scenario, value in (("bear", thesis.bear_value), ("base", thesis.base_value),
+                            ("bull", thesis.bull_value)):
+        db.add(ValuationOutput(
+            valuation_model_id=model.id, scenario=scenario,
+            value_per_share=value, output_payload={}, tenant_id=thesis.tenant_id,
+        ))
+    # Fallo de la pasada anterior, sin versión de procedimiento.
+    persisted = thesis_lean.from_thesis_version(thesis, "NEM")
+    db.add(AuditLog(
+        action=AUDIT_NOT_SEALED, resource_type="thesis_version",
+        resource_id=str(thesis.id), tenant_id=thesis.tenant_id,
+        after_state={"evidence_identity": persisted.evidence_identity,
+                     "reason": "decide proved the proposition false"},
+    ))
+    db.commit()
+
+    core, calls = _real_core_with_fake_compiler()
+    report = _run(db, core)
+    assert report["sealed"] == 1, report
+    assert report["sealed_with_recovered_probabilities"] == 1
+    assert report["skipped_known_failure"] == 0
+    assert calls["verify"] == 1
+    db.refresh(thesis)
+    seal = lean_seal_of(thesis)
+    assert seal is not None and seal["proof_schema"] == 3
+    assert seal["probability_source"] == "valuation_trace"
+    assert seal["valuation_model_id"] == model.id
+    rows = _audit(db, AUDIT_SEALED)
+    assert rows[-1].after_state["probability_source"] == "valuation_trace"
+
+    # Idempotente: la segunda pasada no recompila.
+    report = _run(db, core)
+    assert report["already_sealed"] == 1 and calls["verify"] == 1
+
+
+def test_sin_corrida_que_cuadre_no_se_relaja(db):
+    """Sin traza recuperable, la mezcla histórica sigue sin sello y el
+    fallo queda registrado con la versión actual del procedimiento."""
+    from decimal import Decimal
+
+    thesis = _thesis(db, valuation_basis={"currency": "USD"})
+    thesis.bear_value = Decimal("95.1682")
+    thesis.base_value = Decimal("205.2477")
+    thesis.bull_value = Decimal("385.1303")
+    thesis.expected_value = Decimal("235.9206")
+    thesis.current_price = Decimal("121.3200")
+    thesis.scenario_probabilities = {
+        "bear": 0.1428547029812883, "base": 0.635, "bull": 0.2221452970187117,
+    }
+    db.commit()
+
+    core, calls = _core(outcomes={thesis.id: "decide"})
+    # El doble no conoce expected_foots: se le da el real para que intente
+    # recuperar y no encuentre corrida.
+    from app.services import thesis_lean
+
+    core.expected_foots = lambda inp: False
+    core.from_thesis_version = thesis_lean.from_thesis_version
+    core.generate_lean_source = lambda inp: f"{SOURCE}:{thesis.id}"
+    report = _run(db, core)
+    assert report["sealed"] == 0 and report["not_sealed_deterministic"] == 1
+    assert calls["verify"] == 1
+    rows = _audit(db, AUDIT_NOT_SEALED)
+    assert rows[-1].after_state["backfill_version"] == 2
+    db.refresh(thesis)
+    assert lean_seal_of(thesis) is None

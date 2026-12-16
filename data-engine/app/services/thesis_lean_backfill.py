@@ -25,6 +25,21 @@ Seguridad e idempotencia:
   cambien. Si el fallo es del entorno (sin binario, timeout), no se
   registra como definitivo: se reintenta en la siguiente pasada y, si
   falta el compilador, la tanda se detiene en vez de fallar 729 veces.
+- Pesos recuperados (esquema 3): el histórico publicado hasta el
+  2026-12-09 mezclaba valores/esperado del motor con probabilidades del
+  modelo a largo plazo, así que ninguna tesis formalizable cuadraba a
+  medio céntimo (0/555) aunque las probabilidades del motor, guardadas
+  en la traza de la corrida (``valuation_models.calculation_trace``),
+  cuadran en 554/554. Si los pesos persistidos no cuadran, se busca la
+  corrida de la misma empresa y tenant cuyos bear/base/bull coinciden
+  con los de la tesis y cuyos pesos de traza reproducen el esperado a
+  medio céntimo (réplica exacta previa, sin compilar a ciegas); solo
+  entonces se formaliza con esos pesos, declarados en el fichero y en
+  el sello. Sin corrida que cuadre, no se relaja nada: queda sin sello.
+- Los fallos deterministas registrados por una versión anterior del
+  backfill (sin ``backfill_version`` en el audit) no se saltan: aquella
+  pasada no conocía la recuperación y saltarlas dejaría las 555 sin
+  sellar para siempre.
 - Tras compilar se relee con bloqueo breve (SKIP LOCKED en PostgreSQL).
   Si está ocupada, si dejó de estar publicada, si las
   cifras cambiaron durante la compilación o si otro proceso ya la selló,
@@ -35,13 +50,15 @@ Seguridad e idempotencia:
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
-from sqlalchemy import Text, cast, select, update
+from sqlalchemy import Text, cast, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import AuditLog, Company, ThesisVersion
+from app.models import AuditLog, Company, ThesisVersion, ValuationModel, ValuationOutput
 from app.services.audit_service import record_audit_event
 from app.services.thesis_lean_seal import LEAN_SEAL_KEY, lean_seal_of
 
@@ -52,6 +69,11 @@ AUDIT_NOT_SEALED = "thesis.lean_backfill_not_sealed"
 
 DEFAULT_LIMIT = 50
 MAX_LIMIT = 200
+
+# Versión del procedimiento de backfill que se estampa en el audit de
+# fallo determinista. La 1 (sin estampa) no recuperaba pesos de la traza;
+# sus fallos se reintentan una vez con el procedimiento actual.
+BACKFILL_VERSION = 2
 
 # Motivos del núcleo (thesis_lean.verify_lean_source) que son del entorno,
 # no de la tesis: reintentar cuando el entorno se arregle puede sellar.
@@ -84,12 +106,23 @@ def _identity_of(core: Any, inp: Any) -> str:
     return ""
 
 
-def _matches_verified_source(core: Any, thesis: ThesisVersion, ticker: str, identity: str, source: str) -> bool:
+def _matches_verified_source(
+    core: Any, thesis: ThesisVersion, ticker: str, identity: str, source: str,
+    recovered: dict[str, Any] | None = None,
+) -> bool:
     """Reproducir la fuente es local; no volver a invocar al compilador bajo el bloqueo."""
     if not identity or (thesis.valuation_basis is not None and not isinstance(thesis.valuation_basis, dict)):
         return False
     try:
-        fresh = core.from_thesis_version(thesis, ticker)
+        fresh = (
+            core.from_thesis_version(
+                thesis, ticker,
+                probabilities=recovered["probabilities"],
+                probability_source=recovered["probability_source"],
+                valuation_model_id=recovered["valuation_model_id"],
+            )
+            if recovered else core.from_thesis_version(thesis, ticker)
+        )
         if fresh is None:
             return False
         fresh_identity = getattr(fresh, "evidence_identity", "") or _identity_of(core, fresh)
@@ -115,10 +148,103 @@ def _known_deterministic_failures(db: Session, thesis_ids: list[int]) -> set[tup
     known: set[tuple[str, str]] = set()
     for row in rows:
         state = row.after_state if isinstance(row.after_state, dict) else {}
+        # Fallos de un procedimiento anterior (p. ej. sin recuperación de
+        # pesos de la traza) se reintentan: no prueban que hoy no compile.
+        if state.get("backfill_version") != BACKFILL_VERSION:
+            continue
         identity = state.get("evidence_identity")
         if row.resource_id and isinstance(identity, str) and identity:
             known.add((row.resource_id, identity))
     return known
+
+
+_VALUE_MATCH_TOLERANCE = Decimal("0.001")
+
+
+def _engine_probability_candidates(db: Session, thesis: ThesisVersion) -> list[dict[str, Any]]:
+    """Corridas del motor que pudieron producir esta tesis, de más a menos cercana.
+
+    Misma empresa y tenant, bear/base/bull de ``valuation_outputs``
+    coincidentes con los persistidos en la tesis (columnas Numeric(20,4),
+    sin desenvolver el payload) y pesos en la traza
+    (``calculation_trace.scenarios.<nombre>.definition.probability``).
+    Que una candidata sea la buena lo decide quien llama comprobando que
+    sus pesos reproducen el esperado a medio céntimo; aquí solo se
+    ordenan por cercanía temporal a la creación de la tesis.
+    """
+    values = {name: getattr(thesis, f"{name}_value", None) for name in ("bear", "base", "bull")}
+    if any(value is None for value in values.values()):
+        return []
+    query = (
+        select(
+            ValuationOutput.valuation_model_id,
+            ValuationOutput.scenario,
+            ValuationOutput.value_per_share,
+            ValuationModel.created_at,
+            ValuationModel.calculation_trace,
+        )
+        .join(ValuationModel, ValuationModel.id == ValuationOutput.valuation_model_id)
+        .where(
+            ValuationModel.company_id == thesis.company_id,
+            ValuationOutput.scenario.in_(tuple(values)),
+        )
+    )
+    if thesis.tenant_id is not None:
+        query = query.where(
+            or_(ValuationModel.tenant_id == thesis.tenant_id, ValuationModel.tenant_id.is_(None))
+        )
+    runs: dict[int, dict[str, Any]] = {}
+    for model_id, scenario, value_per_share, created_at, trace in db.execute(query).all():
+        run = runs.setdefault(
+            model_id, {"valuation_model_id": model_id, "created_at": created_at, "trace": trace, "values": {}}
+        )
+        run["values"][scenario] = value_per_share
+    candidates: list[dict[str, Any]] = []
+    for run in runs.values():
+        if set(run["values"]) != set(values):
+            continue
+        try:
+            if any(
+                abs(Decimal(str(run["values"][name])) - Decimal(str(values[name])))
+                > _VALUE_MATCH_TOLERANCE
+                for name in values
+            ):
+                continue
+        except (InvalidOperation, ValueError):
+            continue
+        trace = run["trace"] if isinstance(run["trace"], dict) else {}
+        scenarios = trace.get("scenarios") if isinstance(trace.get("scenarios"), dict) else {}
+        probabilities: dict[str, Any] = {}
+        for name in values:
+            scenario = scenarios.get(name) if isinstance(scenarios.get(name), dict) else {}
+            definition = scenario.get("definition") if isinstance(scenario.get("definition"), dict) else {}
+            probability = definition.get("probability")
+            if not isinstance(probability, (int, float)) or isinstance(probability, bool):
+                probabilities = {}
+                break
+            probabilities[name] = probability
+        if probabilities:
+            candidates.append({
+                "probabilities": probabilities,
+                "probability_source": "valuation_trace",
+                "valuation_model_id": run["valuation_model_id"],
+                "_created_at": run["created_at"],
+            })
+
+    def _distance(candidate: dict[str, Any]) -> float:
+        created, thesis_created = candidate["_created_at"], thesis.created_at
+        if not isinstance(created, datetime) or not isinstance(thesis_created, datetime):
+            return float("inf")
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=UTC)
+        if thesis_created.tzinfo is None:
+            thesis_created = thesis_created.replace(tzinfo=UTC)
+        return abs((created - thesis_created).total_seconds())
+
+    candidates.sort(key=_distance)
+    for candidate in candidates:
+        del candidate["_created_at"]
+    return candidates
 
 
 def _result(thesis: ThesisVersion, ticker: str, status: str, reason: str | None = None) -> dict[str, Any]:
@@ -159,6 +285,7 @@ def backfill_published_lean_seals(
         "after_id": after_id,
         "scanned": 0,
         "sealed": 0,
+        "sealed_with_recovered_probabilities": 0,
         "would_seal_attempt": 0,
         "already_sealed": 0,
         "not_formalizable": 0,
@@ -241,6 +368,27 @@ def backfill_published_lean_seals(
             last_completed_id = thesis.id
             continue
 
+        # Si los pesos persistidos no cuadran con el esperado (mezcla
+        # histórica de modelos), probar los pesos de la traza del motor:
+        # solo entran si reproducen el esperado a medio céntimo en la
+        # réplica exacta; la proposición Lean no se relaja.
+        recovered: dict[str, Any] | None = None
+        expected_foots = getattr(core, "expected_foots", None)
+        if callable(expected_foots) and not expected_foots(inp):
+            for candidate in _engine_probability_candidates(db, thesis):
+                try:
+                    recovered_inp = core.from_thesis_version(
+                        thesis, ticker,
+                        probabilities=candidate["probabilities"],
+                        probability_source=candidate["probability_source"],
+                        valuation_model_id=candidate["valuation_model_id"],
+                    )
+                except Exception:  # noqa: BLE001 - candidata rara: probar la siguiente
+                    recovered_inp = None
+                if recovered_inp is not None and expected_foots(recovered_inp):
+                    inp, recovered = recovered_inp, candidate
+                    break
+
         identity = getattr(inp, "evidence_identity", "") or _identity_of(core, inp)
         if identity and (str(thesis.id), identity) in known_failures:
             report["skipped_known_failure"] += 1
@@ -252,7 +400,12 @@ def backfill_published_lean_seals(
 
         if dry_run:
             report["would_seal_attempt"] += 1
-            report["results"].append(_result(thesis, ticker, "would_seal_attempt"))
+            if recovered:
+                report["sealed_with_recovered_probabilities"] += 1
+            result = _result(thesis, ticker, "would_seal_attempt")
+            if recovered:
+                result["probability_source"] = recovered["probability_source"]
+            report["results"].append(result)
             last_completed_id = thesis.id
             continue
 
@@ -303,6 +456,10 @@ def backfill_published_lean_seals(
                     "evidence_identity": identity,
                     "reason": str(reason)[:500],
                     "via": "lean_backfill",
+                    "backfill_version": BACKFILL_VERSION,
+                    "probability_source": (
+                        recovered["probability_source"] if recovered else "thesis"
+                    ),
                 },
             )
             failure = _result(thesis, ticker, "not_sealed_deterministic", str(reason))
@@ -345,7 +502,7 @@ def backfill_published_lean_seals(
             report["results"].append(already_sealed)
             last_completed_id = already_sealed["thesis_id"]
             continue
-        if not _matches_verified_source(core, thesis, ticker, identity, source):
+        if not _matches_verified_source(core, thesis, ticker, identity, source, recovered):
             db.rollback()
             report["stale_skipped"] += 1
             report["results"].append(stale)
@@ -388,9 +545,16 @@ def backfill_published_lean_seals(
                 "evidence_identity": identity,
                 "sha256": seal.get("sha256"),
                 "via": "lean_backfill",
+                "backfill_version": BACKFILL_VERSION,
+                "probability_source": (
+                    recovered["probability_source"] if recovered else "thesis"
+                ),
             },
         )
         success = _result(thesis, ticker, "sealed")
+        if recovered:
+            success["probability_source"] = recovered["probability_source"]
+            report["sealed_with_recovered_probabilities"] += 1
         db.commit()
         db.expire(thesis)
         report["sealed"] += 1

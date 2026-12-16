@@ -55,6 +55,34 @@ a otra versión o a datos que hayan cambiado. Desactivar los dos indicadores
 restaura el camino habitual sin borrar los sellos existentes. Si se usa un
 overlay que los fija, retirarlo también. Ver [piloto y reversión en ARM64](ops/lean-arm64.md).
 
+## Esquema 3: pesos recuperados de la traza del motor
+
+Diagnóstico del histórico (2026-12-16, BD de producción en solo lectura):
+las 729 tesis publicadas son anteriores al 2026-12-10 y las 555
+formalizables mezclaban valores y esperado del motor de valoración
+(standard_dcf en 553) con probabilidades del modelo a largo plazo, así
+que Σ p·valor no reproducía el esperado persistido en ninguna
+(0/555 a medio céntimo; mediana |diferencia| 3,7 %, p90 10,1 %; pesos
+sumando 1, escenarios ordenados y esperado dentro de [bajista, alcista]
+en 555/555: no era escala ni unidades, era mezcla de modelos, la misma
+del caso UBER corregida al persistir el 2026-12-15). Las probabilidades
+del motor quedaron guardadas en la traza de cada corrida
+(`valuation_models.calculation_trace.scenarios.<nombre>.definition.probability`)
+y con ellas el esperado cuadra a medio céntimo en 554/554 (diferencia
+máxima 8,1·10⁻⁵; la restante es un motor bancario sin pesos en traza).
+Las otras 174 no son formalizables (163 sin escenario bajista, 13 sin
+probabilidades, 2 sin esperado, con solapes).
+
+El esquema 3 prueba exactamente los mismos teoremas que el 2, sin
+relajar ninguna proposición, pero con los pesos de la traza: el fichero
+lo declara en su cabecera (incluido que las probabilidades persistidas
+en la tesis no son los pesos probados) y el sello guarda
+`probability_source`, `valuation_model_id` y los pesos usados, con los
+que la descarga y el lector regeneran los mismos bytes. Solo se usa
+cuando los pesos persistidos no cuadran y una corrida de la misma
+empresa y tenant, con bear/base/bull coincidentes, reproduce el
+esperado a medio céntimo en la réplica exacta previa a compilar.
+
 ## Backfill de tesis ya publicadas
 
 El sello solo se emitía al publicar, así que las tesis publicadas antes de
@@ -70,7 +98,12 @@ compila por la aritmética, queda sin sello y registrado en `audit_logs`
 (`thesis.lean_backfill_not_sealed`, con la identidad de la evidencia), y no
 se recompila mientras las cifras no cambien; si falta el compilador, la
 tanda se detiene sin avanzar el cursor sobre la tesis fallida. Respeta
-`THESIS_LEAN_SEAL_ENABLED`: con el sello apagado no escribe.
+`THESIS_LEAN_SEAL_ENABLED`: con el sello apagado no escribe. Los fallos
+registrados por el procedimiento anterior a la recuperación de pesos
+(sin `backfill_version` en el audit) se reintentan una vez: saltarlos
+dejaría las 555 históricas sin sellar para siempre. El parte cuenta
+aparte las selladas con pesos recuperados
+(`sealed_with_recovered_probabilities`, también en inventario).
 
 ```bash
 cd data-engine   # en el contenedor backend, donde vive Lean 4.36.0

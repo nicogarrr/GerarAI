@@ -43,6 +43,20 @@ LEAN_TIMEOUT_SECONDS = 15.0
 LEAN_MAX_TIMEOUT_SECONDS = 30.0
 LEAN_PROBE_TIMEOUT_SECONDS = 5.0
 PROOF_SCHEMA = 2
+# Esquema 3: mismos teoremas que el 2, pero los pesos no salen de
+# ``scenario_probabilities`` de la tesis sino de la traza del motor que
+# produjo bear/base/bull/esperado. Diagnóstico 2026-12-16 del histórico:
+# las 555 tesis formalizables publicadas hasta el 2026-12-09 persistían
+# valores y esperado del motor (standard_dcf en 553) con probabilidades
+# del modelo a largo plazo, así que Σ p·valor no reproducía el esperado
+# (0/555 a medio céntimo; mediana |dif.| 3,7 %). Las probabilidades del
+# motor, guardadas en ``valuation_models.calculation_trace``, sí cuadran
+# (554/554, dif. máxima 8,1e-5). El fichero v3 lo declara en su cabecera
+# y el sello guarda los pesos usados: supuestos a la vista, sin relajar
+# ninguna proposición.
+RECOVERED_PROOF_SCHEMA = 3
+PROBABILITY_SOURCE_THESIS = "thesis"
+PROBABILITY_SOURCE_ENGINE_TRACE = "valuation_trace"
 _WEIGHT_SCALE = 10**18  # denominador común; no se renormaliza ni se redondea
 _MONEY_SCALE = 10_000  # Numeric(20, 4) de ThesisVersion
 _FLOAT_SLACK = 1_000  # 10^-15 sobre un peso 1, solo para floats de JSON
@@ -78,10 +92,21 @@ class LeanThesisInput:
     hypothesis: str = ""
     evidence_identity: str = ""
     float_roundoff: bool = False
+    probability_source: str = PROBABILITY_SOURCE_THESIS
+    valuation_model_id: int | None = None
 
     def canonical(self) -> dict[str, Any]:
         return {
             **({"float_roundoff": True} if self.float_roundoff else {}),
+            # Solo en el esquema recuperado: la identidad v2 no cambia.
+            **(
+                {
+                    "probability_source": self.probability_source,
+                    "valuation_model_id": self.valuation_model_id,
+                }
+                if self.probability_source != PROBABILITY_SOURCE_THESIS
+                else {}
+            ),
             "ticker": self.ticker,
             "version": self.version,
             "currency": self.currency,
@@ -192,13 +217,68 @@ def _weights(probs: dict) -> tuple[dict[str, int | Decimal], bool] | None:
     return weights, roundoff
 
 
-def from_thesis_version(thesis: Any, ticker: str) -> LeanThesisInput | None:
-    """Solo acepta las cifras persistidas que la plantilla puede representar."""
-    return _read_input(thesis, ticker, archive=False)
+def from_thesis_version(
+    thesis: Any,
+    ticker: str,
+    *,
+    probabilities: dict | None = None,
+    probability_source: str = PROBABILITY_SOURCE_THESIS,
+    valuation_model_id: int | None = None,
+    float_roundoff: bool | None = None,
+) -> LeanThesisInput | None:
+    """Solo acepta las cifras persistidas que la plantilla puede representar.
+
+    ``probabilities`` sustituye a ``thesis.scenario_probabilities`` solo
+    cuando el llamador aporta los pesos del motor que produjo el esperado
+    (esquema 3, ver ``RECOVERED_PROOF_SCHEMA``); la procedencia viaja en
+    el input, en la identidad de la evidencia y en la cabecera del fichero.
+    """
+    return _read_input(
+        thesis, ticker, archive=False, probabilities=probabilities,
+        probability_source=probability_source,
+        valuation_model_id=valuation_model_id, float_roundoff=float_roundoff,
+    )
 
 
-def _read_input(thesis: Any, ticker: str, *, archive: bool) -> LeanThesisInput | None:
-    probs = thesis.scenario_probabilities if isinstance(thesis.scenario_probabilities, dict) else {}
+def expected_foots(inp: LeanThesisInput) -> bool:
+    """Réplica exacta en Python de los teoremas aritméticos de la plantilla.
+
+    Orden, suma de pesos y esperado ponderado a medio céntimo, con la
+    misma cota de coma flotante que se prueba en Lean. Sirve para decidir
+    sin compilar si unos pesos cuadran con el esperado persistido; el
+    sello sigue exigiendo que Lean compile el fichero.
+    """
+    try:
+        values = [Decimal(str(s.value_cents)) for s in inp.scenarios]
+        weights = [Decimal(str(s.prob_permil)) for s in inp.scenarios]
+        expected = Decimal(str(inp.expected_cents))
+    except (InvalidOperation, ValueError):
+        return False
+    if len(values) == 3 and not values[0] <= values[1] <= values[2]:
+        return False
+    weight_sum = sum(weights)
+    if inp.float_roundoff:
+        # _FLOAT_SLACK sobre escalaPeso, en por mil: 1000 / 10^15.
+        if abs(weight_sum - 1000) > Decimal(_FLOAT_SLACK) / Decimal(10**15):
+            return False
+    elif weight_sum != 1000:
+        return False
+    weighted_cents = sum(w * v for w, v in zip(weights, values, strict=True)) / 1000
+    return abs(weighted_cents - expected) <= Decimal("0.5")
+
+
+def _read_input(
+    thesis: Any,
+    ticker: str,
+    *,
+    archive: bool,
+    probabilities: dict | None = None,
+    probability_source: str = PROBABILITY_SOURCE_THESIS,
+    valuation_model_id: int | None = None,
+    float_roundoff: bool | None = None,
+) -> LeanThesisInput | None:
+    raw_probs = probabilities if probabilities is not None else thesis.scenario_probabilities
+    probs = raw_probs if isinstance(raw_probs, dict) else {}
     parsed = None if archive else _weights(probs)
     if not archive and parsed is None:
         return None
@@ -239,7 +319,12 @@ def _read_input(thesis: Any, ticker: str, *, archive: bool) -> LeanThesisInput |
         version=int(thesis.version or 1),
         currency=str(basis.get("currency") or ("EUR" if archive else "")),
         price_cents=cents_of(thesis.current_price),
-        float_roundoff=parsed[1] if parsed is not None else False,
+        float_roundoff=(
+            float_roundoff if float_roundoff is not None
+            else parsed[1] if parsed is not None else False
+        ),
+        probability_source=probability_source,
+        valuation_model_id=valuation_model_id,
         scenarios=tuple(scenarios),
         expected_cents=expected,
         invalidation_rules=tuple(rules),
@@ -343,8 +428,18 @@ def _scenario_lines(inp: LeanThesisInput) -> list[str]:
     ident = inp.evidence_identity or evidence_identity(inp)
     lines = [
         "/-",
-        f"  Tesis {_lean_comment(inp.ticker)} v{inp.version}. Aritmética de escenarios (v2).",
+        f"  Tesis {_lean_comment(inp.ticker)} v{inp.version}. Aritmética de escenarios "
+        f"(v{RECOVERED_PROOF_SCHEMA if inp.probability_source != PROBABILITY_SOURCE_THESIS else PROOF_SCHEMA}).",
         "  No acredita hipótesis, cotizaciones ni eventos de invalidación.",
+        *(
+            [
+                "  Pesos recuperados de la traza del motor que produjo los valores y el",
+                f"  esperado (valuation_models id={inp.valuation_model_id}); las probabilidades",
+                "  persistidas en la tesis eran de otro modelo y NO son los pesos probados aquí.",
+            ]
+            if inp.probability_source != PROBABILITY_SOURCE_THESIS
+            else []
+        ),
         f"  Identidad de evidencia: {ident}",
         "-/",
         f"namespace {_namespace(inp.ticker, inp.version)}",
@@ -415,9 +510,20 @@ def generate_lean_source(inp: LeanThesisInput) -> str:
 def regenerate_sealed_source(thesis: Any, ticker: str, seal: dict) -> str | None:
     """Solo para descarga: la ruta además comprueba los bytes contra el SHA."""
     schema = seal.get("proof_schema", 1)
-    if schema not in (1, PROOF_SCHEMA):
+    if schema not in (1, PROOF_SCHEMA, RECOVERED_PROOF_SCHEMA):
         return None
-    inp = _read_input(thesis, ticker, archive=schema == 1)
+    if schema == RECOVERED_PROOF_SCHEMA:
+        probabilities = seal.get("probabilities")
+        if not isinstance(probabilities, dict):
+            return None
+        inp = _read_input(
+            thesis, ticker, archive=False, probabilities=probabilities,
+            probability_source=str(seal.get("probability_source") or PROBABILITY_SOURCE_ENGINE_TRACE),
+            valuation_model_id=seal.get("valuation_model_id"),
+            float_roundoff=seal.get("probability_tolerance") == "1e-15",
+        )
+    else:
+        inp = _read_input(thesis, ticker, archive=schema == 1)
     return _render(inp, archive=schema == 1) if inp is not None else None
 
 
@@ -605,8 +711,23 @@ def seal_payload(inp: LeanThesisInput, verification: LeanVerification) -> dict[s
         raise ValueError("la identidad no corresponde a esta tesis")
     if verification.sha256 != hashlib.sha256(generate_lean_source(inp).encode()).hexdigest():
         raise ValueError("la prueba compilada no corresponde a esta tesis")
+    recovered = inp.probability_source != PROBABILITY_SOURCE_THESIS
     return {
-        "proof_schema": PROOF_SCHEMA,
+        "proof_schema": RECOVERED_PROOF_SCHEMA if recovered else PROOF_SCHEMA,
+        **(
+            {
+                "probability_source": inp.probability_source,
+                "valuation_model_id": inp.valuation_model_id,
+                # Fracciones exactas (por mil / 1000) como texto: regenerar
+                # el fichero desde el sello reproduce los mismos bytes.
+                "probabilities": {
+                    s.name: str(Decimal(str(s.prob_permil)) / 1000)
+                    for s in inp.scenarios
+                },
+            }
+            if recovered
+            else {}
+        ),
         "proof_url": f"/api/thesis/{quote(inp.ticker, safe='')}/lean?sha256={verification.sha256}",
         "probability_tolerance": "1e-15" if inp.float_roundoff else "0",
         "label_es": SEAL_LABEL_ES,

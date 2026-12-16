@@ -47,9 +47,9 @@ def lean_seal_of(thesis: object, *, for_download: bool = False) -> dict | None:
         type(version) is not int or version < 1 or version != getattr(thesis, "version", None)
     ):
         return None
-    if seal.get("proof_schema", 1) not in (1, 2):
+    if seal.get("proof_schema", 1) not in (1, 2, 3):
         return None
-    if seal.get("proof_schema") == 2:
+    if seal.get("proof_schema") in (2, 3):
         if type(version) is not int or not _first_str(seal, ("ticker",)):
             return None
         if not re.fullmatch(r"[a-fA-F0-9]{64}", _first_str(seal, ("evidence_identity",)) or ""):
@@ -61,7 +61,21 @@ def lean_seal_of(thesis: object, *, for_download: bool = False) -> dict | None:
             from app.services.thesis_lean import from_thesis_version, generate_lean_source
 
             try:
-                inp = from_thesis_version(thesis, seal["ticker"])
+                if seal.get("proof_schema") == 3:
+                    # Pesos recuperados de la traza del motor: el sello los
+                    # guarda y la regeneración los usa tal cual; sin ellos
+                    # no hay sello comprobable.
+                    probabilities = seal.get("probabilities")
+                    if not isinstance(probabilities, dict):
+                        return None
+                    inp = from_thesis_version(
+                        thesis, seal["ticker"], probabilities=probabilities,
+                        probability_source=str(seal.get("probability_source") or "valuation_trace"),
+                        valuation_model_id=seal.get("valuation_model_id"),
+                        float_roundoff=seal.get("probability_tolerance") == "1e-15",
+                    )
+                else:
+                    inp = from_thesis_version(thesis, seal["ticker"])
                 if inp is None or inp.evidence_identity != seal["evidence_identity"]:
                     return None
                 if hashlib.sha256(generate_lean_source(inp).encode()).hexdigest() != seal_sha256(seal):
@@ -110,13 +124,16 @@ def lean_seal_lines(seal: dict, *, en: bool = False) -> list[str]:
     if not sha:
         return []
     legacy = seal.get("proof_schema", 1) == 1
+    recovered = seal.get("proof_schema") == 3
     version = seal_lean_version(seal)
     compiled_at = seal_compiled_at(seal)
     if en:
         lines = [
             "Lean 4 seal: scenario order, weights and weighted value "
             + ("using figures rounded to cents and weights rounded to permille. " if legacy else
-               "(half-cent tolerance; floating-point weight tolerance up to 1e-15). ")
+               "(half-cent tolerance; floating-point weight tolerance up to 1e-15"
+               + ("; weights recovered from the valuation engine trace that produced "
+                  "the values, as stated in the .lean file). " if recovered else "). "))
             + "It does not verify market data, assumptions or whether an invalidation was triggered.",
             f"SHA-256 of the .lean file: {sha}",
         ]
@@ -128,7 +145,9 @@ def lean_seal_lines(seal: dict, *, en: bool = False) -> list[str]:
     lines = [
         "Sello Lean 4: orden, pesos y valor ponderado de los escenarios "
         + ("con importes redondeados al céntimo y pesos al por mil. " if legacy else
-           "(tolerancia de medio céntimo; hasta 1e-15 en la suma de pesos de coma flotante). ")
+           "(tolerancia de medio céntimo; hasta 1e-15 en la suma de pesos de coma flotante"
+           + ("; pesos recuperados de la traza del motor que produjo los valores, "
+              "como declara el fichero .lean). " if recovered else "). "))
         + "No prueba que los supuestos sean verdaderos, que las cotizaciones sean correctas "
         "ni que se haya activado una invalidación.",
         f"SHA-256 del fichero .lean: {sha}",

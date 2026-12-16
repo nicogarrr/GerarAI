@@ -54,6 +54,23 @@ describe('LeanSealBadge', () => {
         expect(screen.getByTestId('lean-seal')).not.toHaveTextContent('Historical proof');
     });
 
+    it('v3 declara los pesos recuperados de la traza del motor', () => {
+        const recovered = {
+            ...seal, proof_schema: 3, evidence_identity: 'e'.repeat(64),
+            probability_source: 'valuation_trace', valuation_model_id: 123,
+            probabilities: { bear: '0.13', base: '0.62', bull: '0.25' },
+        };
+        const thesis = { version: 3, ticker: 'itx.mc', status: 'published', valuation_basis: { lean_seal: recovered } };
+        render(<LeanSealBadge thesis={thesis} locale="es" />);
+        expect(screen.getByTestId('lean-seal')).toHaveTextContent('recuperados de su traza');
+        expect(extractLeanSeal(thesis)?.probabilitySource).toBe('valuation_trace');
+        // Sin los pesos guardados, el v3 no es comprobable y no se pinta.
+        expect(extractLeanSeal({
+            ...thesis,
+            valuation_basis: { lean_seal: { ...recovered, probabilities: undefined } },
+        })).toBeNull();
+    });
+
     it.each([
         { version: 4 }, { ticker: 'MSFT' }, { status: 'final' },
         { valuation_withheld_reason: 'datos insuficientes' },
