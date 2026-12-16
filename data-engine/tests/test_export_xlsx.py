@@ -61,8 +61,13 @@ def _payload() -> dict:
              "external_id": "-123"}
         ],
         "plan_contributions": [
-            {"date": "2026-01-01", "amount": 300, "currency": "EUR",
-             "note": "=SUM(A1:A2)"}
+            {"date": "2026-01-01", "kind": "withdrawal", "amount": 300,
+             "currency": "EUR", "note": "=SUM(A1:A2)"}
+        ],
+        "personal_finance_entries": [
+            {"id": 1, "kind": "expense", "category": "Alquiler",
+             "essential": True, "amount": 800, "currency": "EUR",
+             "date": "2026-01-02", "note": ""}
         ],
         "journal_entries": [
             {"id": 1, "company_id": 7, "decision_date": "2026-01-15",
@@ -102,7 +107,8 @@ def _sheet_rows(ws):
 def test_xlsx_round_trip_cuadre_y_formulas():
     wb = load_workbook(io.BytesIO(sx.build_xlsx(_payload())))
     assert wb.sheetnames == ["Portada", "Cartera", "Tesis", "Fiscalidad",
-                             "Operaciones", "Aportaciones", "Journal"]
+                             "Operaciones", "Aportaciones",
+                             "Finanzas personales", "Journal"]
     cartera = wb["Cartera"]
     rows = _sheet_rows(cartera)
     # Filas redondeadas HALF_UP al céntimo antes de sumar.
@@ -121,6 +127,11 @@ def test_xlsx_round_trip_cuadre_y_formulas():
     portada = {r[0]: r[1] for r in _sheet_rows(wb["Portada"]) if r[0]}
     assert portada["Fecha de exportación"] == "2026-12-12"
     assert "GerarAI" in portada["Procedencia"]
+    # Aportaciones distingue retirada; finanzas personales viaja en su hoja.
+    aportaciones = _sheet_rows(wb["Aportaciones"])
+    assert aportaciones[1][1] == "Retirada"
+    finanzas = _sheet_rows(wb["Finanzas personales"])
+    assert finanzas[1][:5] == ["2026-01-02", "Gasto", "Alquiler", "Sí", 800]
     # Fiscalidad: totales con fórmula que igualan el resumen.
     fiscal = _sheet_rows(wb["Fiscalidad"])
     formulas = [c for row in fiscal for c in row
@@ -149,7 +160,8 @@ def test_zip_csv_es_round_trip_mismo_cuadre():
     archive = zipfile.ZipFile(io.BytesIO(sx.build_csv_zip(_payload())))
     assert archive.namelist() == ["Portada.csv", "Cartera.csv", "Tesis.csv",
                                   "Fiscalidad.csv", "Operaciones.csv",
-                                  "Aportaciones.csv", "Journal.csv"]
+                                  "Aportaciones.csv", "Finanzas personales.csv",
+                                  "Journal.csv"]
     raw = archive.read("Cartera.csv")
     assert raw.startswith(b"\xef\xbb\xbf")  # BOM UTF-8
     rows = list(csv.reader(io.StringIO(raw.decode("utf-8-sig"), newline=""),
@@ -162,7 +174,8 @@ def test_zip_csv_es_round_trip_mismo_cuadre():
     aportaciones = list(csv.reader(
         io.StringIO(archive.read("Aportaciones.csv").decode("utf-8-sig"),
                     newline=""), delimiter=";"))
-    assert aportaciones[1][3].startswith("'=")
+    assert aportaciones[1][1] == "Retirada"
+    assert aportaciones[1][4].startswith("'=")
 
 
 def test_incompleto_es_nd_no_cifra_parcial():
