@@ -3,7 +3,7 @@ import { ABSENCE_TOKEN, majorityMissing } from '@/lib/absence';
 import ValuationSummaryGrid from '@/components/research/ValuationSummaryGrid';
 import { watchlistSummaryQuotes } from '@/lib/watchlist/summary-quotes';
 import { InfoTip } from '@/components/ui/info-tip';
-import { PlainSummary } from '@/components/ui/experience-mode';
+import { AdvancedDetail, BeginnerNote, PlainSummary } from '@/components/ui/experience-mode';
 import { CompanyLogo } from '@/components/calendar/CompanyLogo';
 import { TrackedAnalysisStatus } from '@/components/common/TrackedAnalysisStatus';
 import type { TrackedAnalysisStatus as AnalysisStatus } from '@/lib/tracked-analysis-status';
@@ -588,7 +588,7 @@ export default async function WatchlistPage({
     // franja sale mas corta que la reserva, el min-h solo deja aire. La franja
     // resuelta lleva las mismas min-h para conservar la altura reservada
     // (replica medida 17-nov-2026).
-    const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-[344px]:min-h-[60px] @min-[640px]:min-h-10 @min-[1216px]:min-h-5";
+    const rankSummarySlotClass = "min-h-20 text-sm leading-5 @min-[344px]:min-h-15 @min-[640px]:min-h-10 @min-[1216px]:min-h-5";
     const rankSummarySlot = <p aria-hidden="true" className={rankSummarySlotClass}>&nbsp;</p>;
     const rankSummaryEl = (data: MonitorData) => {
         // Lista entera, como la barra de abajo: antes contaba solo la
@@ -622,7 +622,7 @@ export default async function WatchlistPage({
         // publicar «0 de 55» como si la lista hubiera perdido su valoración.
         if (data.unavailable && breakdown.covered === 0) {
             return (
-                <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
+                <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-42 sm:min-h-34 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
                     <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
                     <p className="mt-2 text-base text-gray-300" role="alert">{t('watchlist.page.overview.unavailable')}</p>
                 </section>
@@ -636,7 +636,7 @@ export default async function WatchlistPage({
             <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / breakdown.total) * 100}%` }} />
         ) : null;
         return (
-            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
+            <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-42 sm:min-h-34 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
                 <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}{breakdown.covered > 0 ? <InfoTip label={t('watchlist.page.overview.riskTitle')}><p>{t('watchlist.page.overview.sourceNote', { labels: breakdown.labels.join(' / '), source: sourceNote, covered: breakdown.covered })}</p></InfoTip> : null}</h2>
                 {/* Cobertura del valor justo, declarada una sola vez y con
                     denominador: cuántas filas tienen cifra y cuántas no.
@@ -645,16 +645,35 @@ export default async function WatchlistPage({
                     {t('watchlist.page.overview.coverage', { covered: breakdown.covered, total: breakdown.total, pct: formatPercent(breakdown.total > 0 ? breakdown.covered / breakdown.total : 0, { digits: 0 }) })}
                     {sort === 'added' && breakdown.unrated > 0 ? <span className="font-normal text-gray-400"> · {t('watchlist.page.overview.unratedLast')}</span> : null}
                 </p>
-                {/* Principiante primero, sin jerga: qué significa el valor
-                    justo y qué hacer con él. El detalle experto (banda,
-                    procedencia, motivos) va tras el desplegable/(i), misma
-                    pantalla y sin scroll horizontal. */}
-                <p className="mt-2 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainSummary')}</p>
-                <p className="mt-1 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainNextStep')}</p>
-                <details className="mt-1 max-w-prose">
-                    <summary className="flex min-h-11 cursor-pointer items-center text-base font-medium text-teal-300">{t('watchlist.page.overview.expertDetail')}</summary>
+                {/* El nivel manda en esta tarjeta, mismas cifras en los
+                    tres: Simple ve el resumen llano y el siguiente paso;
+                    Intermedio, el resumen sin el siguiente paso; Experto
+                    no ve la explicacion basica y el detalle tecnico
+                    (banda, procedencia y por que falta el valor justo)
+                    le viene abierto. En Simple/Intermedio ese detalle
+                    sigue a un toque, en la misma pantalla. */}
+                <PlainSummary className="mt-2 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainSummary')}</PlainSummary>
+                <BeginnerNote className="mt-1 max-w-prose text-base leading-6 text-gray-300">{t('watchlist.page.overview.plainNextStep')}</BeginnerNote>
+                <AdvancedDetail title={t('watchlist.page.overview.expertDetail')} className="mt-1 max-w-prose">
                     <p className="pb-1 text-sm leading-6 text-gray-400">{t('watchlist.page.overview.expertText')}</p>
-                </details>
+                    {/* Por que falta el valor justo, con el motivo exacto
+                        del backend agrupado (top 3 + resto): la cobertura
+                        no es solo un conteo. Es detalle tecnico, asi que
+                        vive con el resto del detalle: plegado en
+                        Simple/Intermedio, abierto en Experto. */}
+                    {breakdown.unrated > 0 ? (
+                        <p className="pb-1 text-sm leading-6 text-gray-400" data-testid="watchlist-unrated-reasons">
+                            {t('watchlist.page.overview.unratedWhy', {
+                                reasons: [
+                                    ...breakdown.unratedReasons.slice(0, 3).map((entry) => `${entry.count}× ${entry.reason ?? t('watchlist.page.overview.unratedNoReason')}`),
+                                    ...(breakdown.unratedReasons.length > 3
+                                        ? [t('watchlist.page.overview.unratedMore', { count: breakdown.unratedReasons.slice(3).reduce((sum, entry) => sum + entry.count, 0) })]
+                                        : []),
+                                ].join(' · '),
+                            })}
+                        </p>
+                    ) : null}
+                </AdvancedDetail>
                 <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-base">
                     <span className="font-semibold text-red-300">{t('watchlist.page.overview.overvalued', { count: breakdown.overvalued })}</span>
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
@@ -681,23 +700,11 @@ export default async function WatchlistPage({
                         {data.stale ? (data.staleAsOf ? t('watchlist.page.overview.staleDated', { datetime: formatUserDateTime(data.staleAsOf, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }) : t('watchlist.page.overview.stale')) : t('watchlist.page.overview.partial', { count: data.missing?.length ?? 0 })}
                     </p>
                 ) : null}
-                {breakdown.unrated > 0 ? (
-                    <p className="mt-2 text-sm text-gray-400" data-testid="watchlist-unrated-reasons">
-                        {t('watchlist.page.overview.unratedWhy', {
-                            reasons: [
-                                ...breakdown.unratedReasons.slice(0, 3).map((entry) => `${entry.count}× ${entry.reason ?? t('watchlist.page.overview.unratedNoReason')}`),
-                                ...(breakdown.unratedReasons.length > 3
-                                    ? [t('watchlist.page.overview.unratedMore', { count: breakdown.unratedReasons.slice(3).reduce((sum, entry) => sum + entry.count, 0) })]
-                                    : []),
-                            ].join(' · '),
-                        })}
-                    </p>
-                ) : null}
             </section>
         );
     };
     const overviewSlot = (
-        <section aria-busy="true" aria-label={t('watchlist.page.overview.riskTitle')} className="min-h-[168px] sm:min-h-[136px] rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5" role="status">
+        <section aria-busy="true" aria-label={t('watchlist.page.overview.riskTitle')} className="min-h-42 sm:min-h-34 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5" role="status">
             <h2 className="text-base font-semibold text-gray-100">{t('watchlist.page.overview.riskTitle')}</h2>
             <p className="mt-2 text-sm text-gray-400">{t('common.states.loading')}</p>
             <div aria-hidden="true" className="mt-3 h-3.5 w-full animate-pulse rounded-full bg-gray-700/70" />
@@ -710,7 +717,7 @@ export default async function WatchlistPage({
     // Accesos de la lista: Noticias de tus valores (carril «para ti», que ya
     // filtra por cartera + seguimiento), Detalles (la tabla) y Análisis (el
     // grid de valoraciones). Anclas a superficies existentes, sin duplicarlas.
-    const chipClass = 'inline-flex min-h-[44px] items-center gap-2 rounded-full border border-gray-700/70 bg-surface-1 px-3 text-sm sm:px-4 sm:text-base text-gray-200 transition-colors hover:border-teal-400/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300';
+    const chipClass = 'inline-flex min-h-11 items-center gap-2 rounded-full border border-gray-700/70 bg-surface-1 px-3 text-sm sm:px-4 sm:text-base text-gray-200 transition-colors hover:border-teal-400/40 hover:text-teal-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300';
     const sectionsNavEl = (
         <nav aria-label={t('watchlist.page.overview.sectionsNav')} className="flex flex-wrap gap-2 print:hidden">
             <Link prefetch={false} href="/research/news?lane=para-ti" className={chipClass}>
@@ -987,7 +994,7 @@ export default async function WatchlistPage({
                             <WatchlistAddButton followedSymbols={[]} />
                             <Link prefetch={false}
                                 href="/search"
-                                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-teal-400/20 px-5 text-sm text-teal-400 transition-colors hover:text-teal-300"
+                                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-teal-400/20 px-5 text-sm text-teal-400 transition-colors hover:text-teal-300"
                             >
                                 {t('watchlist.page.empty.searchCta')}
                             </Link>
@@ -1004,15 +1011,15 @@ export default async function WatchlistPage({
                             </Suspense>
                         </p>
                     </div>
-                    <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-nowrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
+                    <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
                         <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                         {/* Ordenar también sin cabeceras de tabla (móvil/tablet con tarjetas): menú de enlaces, sin JS. */}
                         <WatchlistColumnsPicker />
                         <details className="relative xl:hidden">
-                            <summary className="flex min-h-[44px] cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
+                            <summary className="flex min-h-11 cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
                                 {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' && !monitorSortUnavailable ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
                             </summary>
-                            <div className="surface-elevated absolute z-10 mt-1 min-w-44 rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
+                            <div className="surface-elevated absolute right-0 z-10 mt-1 min-w-44 max-w-[calc(100vw-2rem)] rounded-xl border border-gray-700/70 bg-surface-1/95 p-1 shadow-xl backdrop-blur-xl">
                                 {SORT_KEYS.map((key) => (
                                     <Link prefetch={false}
                                         key={key}
@@ -1026,8 +1033,8 @@ export default async function WatchlistPage({
                             </div>
                         </details>
                         <div className="flex gap-3">
-                            {page > 1 ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
-                            {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
+                            {page > 1 ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
+                            {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
                         </div>
                     </nav>
                     {/* Móvil y tablet (<xl): cards apiladas con acciones táctiles ≥44px.
@@ -1065,41 +1072,41 @@ export default async function WatchlistPage({
                             <TableHeader className="hidden bg-gray-800/80 xl:table-header-group">
                                 <TableRow className="border-gray-700 hover:bg-gray-800/80">
                                     <TableHead className="text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('symbol')}>
-                                        <Link prefetch={false} href={sortHref('symbol')} className="inline-flex min-h-[44px] items-center gap-1 hover:text-gray-100">{t('watchlist.page.sort.symbol')}{sortIndicator('symbol')}</Link>
+                                        <Link prefetch={false} href={sortHref('symbol')} className="inline-flex min-h-11 items-center gap-1 hover:text-gray-100">{t('watchlist.page.sort.symbol')}{sortIndicator('symbol')}</Link>
                                     </TableHead>
                                     <TableHead data-col="price" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('price')}>
-                                        <Link prefetch={false} href={sortHref('price')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.price')}{sortIndicator('price')}</Link>
+                                        <Link prefetch={false} href={sortHref('price')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.price')}{sortIndicator('price')}</Link>
                                     </TableHead>
                                     <TableHead data-col="fairValue" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('fairValue')} title={t('watchlist.page.fairValue.columnTitle')}>
-                                        <Link prefetch={false} href={sortHref('fairValue')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.fairValue')}{sortIndicator('fairValue')}</Link>
+                                        <Link prefetch={false} href={sortHref('fairValue')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.fairValue')}{sortIndicator('fairValue')}</Link>
                                     </TableHead>
                                     <TableHead data-col="change" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('change')}>
-                                        <Link prefetch={false} href={sortHref('change')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.change')}{sortIndicator('change')}</Link>
+                                        <Link prefetch={false} href={sortHref('change')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.change')}{sortIndicator('change')}</Link>
                                     </TableHead>
                                     <TableHead data-col="ret1m" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1m')} title={t('watchlist.page.ret1mTitle')}>
-                                        <Link prefetch={false} href={sortHref('ret1m')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1m')}{sortIndicator('ret1m')}</Link>
+                                        <Link prefetch={false} href={sortHref('ret1m')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1m')}{sortIndicator('ret1m')}</Link>
                                     </TableHead>
                                     <TableHead data-col="ret1y" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('ret1y')} title={t('watchlist.page.ret1yTitle')}>
-                                        <Link prefetch={false} href={sortHref('ret1y')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1y')}{sortIndicator('ret1y')}</Link>
+                                        <Link prefetch={false} href={sortHref('ret1y')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.ret1y')}{sortIndicator('ret1y')}</Link>
                                     </TableHead>
                                     <TableHead data-col="range52w" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('range52w')} title={t('watchlist.page.range52wTitle')}>
-                                        <Link prefetch={false} href={sortHref('range52w')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
+                                        <Link prefetch={false} href={sortHref('range52w')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.range52w')}{sortIndicator('range52w')}</Link>
                                     </TableHead>
                                     {hideMarketCap ? null : <>
                                     <TableHead data-col="marketCap" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('marketCap')}>
-                                        <Link prefetch={false} href={sortHref('marketCap')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
+                                        <Link prefetch={false} href={sortHref('marketCap')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.marketCap')}{sortIndicator('marketCap')}</Link>
                                     </TableHead>
                                     </>}
                                     {hidePe ? null : <>
                                     <TableHead data-col="pe" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('pe')}>
-                                        <Link prefetch={false} href={sortHref('pe')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.pe')}{sortIndicator('pe')}</Link>
+                                        <Link prefetch={false} href={sortHref('pe')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.pe')}{sortIndicator('pe')}</Link>
                                     </TableHead>
                                     </>}
                                     <TableHead data-col="analyst" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" title={t('watchlist.page.analystTitle')}>
                                         {t('watchlist.page.analystTarget')}
                                     </TableHead>
                                     <TableHead data-col="earnings" className="text-right text-sm font-semibold text-gray-200 xl:sticky xl:top-0 xl:z-10 xl:bg-gray-800" aria-sort={ariaSortFor('earnings')}>
-                                        <Link prefetch={false} href={sortHref('earnings')} className="inline-flex min-h-[44px] items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.earnings')}{sortIndicator('earnings')}</Link>
+                                        <Link prefetch={false} href={sortHref('earnings')} className="inline-flex min-h-11 items-center justify-end gap-1 hover:text-gray-100">{t('watchlist.page.sort.earnings')}{sortIndicator('earnings')}</Link>
                                     </TableHead>
 
                                 </TableRow>
@@ -1371,11 +1378,11 @@ export default async function WatchlistPage({
                         </Table>
                     </div>
                     {totalPages > 1 ? (
-                        <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-nowrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
+                        <nav aria-label={t('watchlist.page.pagesNav')} className="flex flex-wrap items-center justify-between gap-2 text-sm text-gray-400 print:hidden">
                             <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                             <div className="flex gap-3">
-                                {page > 1 ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
-                                {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-[44px] items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
+                                {page > 1 ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-teal-300" href={pageHref(page - 1)}>{t('watchlist.page.prev')}</Link> : null}
+                                {page < totalPages ? <Link prefetch={false} className="inline-flex min-h-11 items-center text-teal-300" href={pageHref(page + 1)}>{t('watchlist.page.next')}</Link> : null}
                             </div>
                         </nav>
                     ) : null}
