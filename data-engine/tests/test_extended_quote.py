@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.services.connectors.yahoo import YahooFinanceClient
+from app.services import extended_quote_service as ext_svc
 from app.services.extended_quote_service import ExtendedQuoteService, parse_extended_chart
 
 START = 1791466200  # 2026-10-08 13:30 UTC, regular US open.
@@ -188,6 +189,7 @@ def test_null_nan_and_missing_ohlc_fail_honestly():
 
 
 def test_cache_60_seconds_reclassifies_and_failure_drops_old_price(monkeypatch):
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
     clock = {'wall': START + 60, 'mono': 100.0}
     monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: clock['wall'])
     monkeypatch.setattr('app.services.extended_quote_service.time.monotonic', lambda: clock['mono'])
@@ -389,7 +391,8 @@ def test_missing_daily_never_changes_existing_minute_quote():
     assert q.regular_close is None
 
 
-def test_service_daily_enrichment_failure_preserves_minute_quote():
+def test_service_daily_enrichment_failure_preserves_minute_quote(monkeypatch):
+    monkeypatch.setattr(ext_svc, '_redis', lambda: None)
     service=ExtendedQuoteService()
     service.client.extended_chart=AsyncMock(return_value=chart())
     service.client.recent_daily_chart=AsyncMock(side_effect=RuntimeError('daily down'))
@@ -603,3 +606,62 @@ def test_extended_change_uses_actual_candle_session_even_after_session_changes(o
     assert q.price == 100 and q.regular_close == 102 and q.regular_close_date == '2026-10-08'
     assert q.change == pytest.approx(-2)
     assert q.change_percent == pytest.approx(-2 / 102 * 100)
+
+
+class _FakeRedis:
+    def __init__(self):
+        self.store = {}
+
+    def get(self, key):
+        return self.store.get(key)
+
+    def setex(self, key, _ttl, value):
+        self.store[key] = value
+
+
+def test_shared_cache_serves_other_worker_within_60_seconds(monkeypatch):
+    # Dos workers uvicorn: la cotización calentada por uno sirve al otro
+    # desde Redis dentro de los mismos 60 s, con el fetched_at original.
+    fake = _FakeRedis()
+    monkeypatch.setattr(ext_svc, '_redis', lambda: fake)
+    clock = {'wall': START + 60, 'mono': 100.0}
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: clock['wall'])
+    monkeypatch.setattr('app.services.extended_quote_service.time.monotonic', lambda: clock['mono'])
+    first_service = ExtendedQuoteService()
+    first_service.client.recent_daily_chart = AsyncMock(return_value={})
+    first_service.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
+    first = asyncio.run(first_service.get('MSFT'))
+    clock['wall'] += 30
+    clock['mono'] += 30
+    other_worker = ExtendedQuoteService()
+    other_worker.client.recent_daily_chart = AsyncMock(return_value={})
+    other_worker.client.extended_chart = AsyncMock(side_effect=AssertionError('no debe llamar a Yahoo'))
+    second = asyncio.run(other_worker.get('MSFT'))
+    assert second.price == first.price
+    assert second.fetched_at == first.fetched_at
+    # La copia adoptada caduca con la compartida, no 60 s tras adoptarla:
+    # a los 61 s de la obtención original se vuelve a Yahoo.
+    clock['wall'] += 31
+    clock['mono'] += 31
+    other_worker.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
+    asyncio.run(other_worker.get('MSFT'))
+    assert other_worker.client.extended_chart.call_count == 1
+
+
+def test_shared_cache_older_than_60_seconds_is_not_served(monkeypatch):
+    fake = _FakeRedis()
+    monkeypatch.setattr(ext_svc, '_redis', lambda: fake)
+    clock = {'wall': START + 60, 'mono': 100.0}
+    monkeypatch.setattr('app.services.extended_quote_service.time.time', lambda: clock['wall'])
+    monkeypatch.setattr('app.services.extended_quote_service.time.monotonic', lambda: clock['mono'])
+    first_service = ExtendedQuoteService()
+    first_service.client.recent_daily_chart = AsyncMock(return_value={})
+    first_service.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
+    asyncio.run(first_service.get('MSFT'))
+    clock['wall'] += 61
+    clock['mono'] += 61
+    other_worker = ExtendedQuoteService()
+    other_worker.client.recent_daily_chart = AsyncMock(return_value={})
+    other_worker.client.extended_chart = AsyncMock(return_value=deepcopy(chart()))
+    asyncio.run(other_worker.get('MSFT'))
+    assert other_worker.client.extended_chart.call_count == 1
