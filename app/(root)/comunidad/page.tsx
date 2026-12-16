@@ -446,6 +446,11 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         </section>
       )}
 
+      {/* Sin actividad en ningun sitio, la tranquila ya lleva los foros
+          de tus seguidas (y la salida a Screener si no sigues ninguna):
+          esta seccion repetia las mismas empresas plegadas. Solo se
+          omite con lectura buena; si la watchlist falla, su aviso queda. */}
+      {noActivityAnywhere && !watchlist.unavailable ? null : (
       <section aria-labelledby="community-watchlist-title">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-gray-100" id="community-watchlist-title">
@@ -519,6 +524,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
           </>
         )}
       </section>
+      )}
 
       {tickers.length > 0 && hub.ok && !noActivityAnywhere &&
         (followedRecent.length > 0 || (followedTickers.length === tickers.length && followedByTicker.size === 0)) && (
@@ -688,7 +694,10 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
       {/* Segunda lista de tesis (Biblioteca) tras la de arriba: sin
           tesis era otra tarjeta grande vacia con el mismo titulo. Vacia
           se colapsa a una fila; con tesis se muestra entera. */}
-      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'} data-testid={communityTheses?.length === 0 ? 'library-community-theses-empty-collapsed' : undefined}>
+      {/* Segunda lista de tesis: vacia no se pinta (el alta ya va en
+          Tesis de la comunidad, arriba); con error o con tesis, entera. */}
+      {communityTheses?.length === 0 ? null : (
+      <section aria-labelledby="library-community-theses-title" className={communityTheses?.length ? 'rounded-xl border border-gray-800 bg-surface-1 p-4' : 'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-gray-800 bg-surface-1 px-4 py-2'}>
         <h2 className="text-base font-semibold text-gray-100" id="library-community-theses-title">{t('knowledge.communityTheses')}</h2>
         {communityTheses?.length ? (
         <p className="mt-1 text-sm text-gray-400">{t('knowledge.communityThesesHint')}</p>
@@ -735,6 +744,7 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
         )}
         <Link className={`${ACTION_CHIP} shrink-0`} href="/knowledge?tab=subir&type=own_thesis">{t('knowledge.uploadOwnThesis')}</Link>
       </section>
+      )}
 
       <InvestorDiscoverPanel />
 
