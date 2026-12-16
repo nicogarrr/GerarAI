@@ -358,5 +358,12 @@
     "upsideOutOfBand": "upside out of range",
     "incoherent": "incoherent signals",
     "publishable": "publishable"
+  },
+  "memoText": {
+    "source": "Source",
+    "narrative": "Narrative analysis",
+    "medianFcf": "median of latest annual FCF margins",
+    "revenueCagr": "annual revenue CAGR across available history",
+    "sharesCagr": "diluted share count CAGR across available history"
   }
 }

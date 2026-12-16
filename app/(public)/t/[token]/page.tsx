@@ -8,7 +8,7 @@ import { PublicShareRetry } from '@/components/research/PublicShareRetry';
 import ThesisMarkdown from '@/components/research/ThesisMarkdown';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
 import { RATING_KEYS } from '@/lib/research/rating-keys';
 import { getPublicThesis } from '@/lib/research/public-thesis';
 import { cn } from '@/lib/utils';
@@ -43,7 +43,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function PublicThesisPage({ params }: PageProps) {
   const { token } = await params;
-  const [thesis, t, f] = await Promise.all([readPublicThesis(token), getT(), getFormat()]);
+  const [thesis, t, f, locale] = await Promise.all([readPublicThesis(token), getT(), getFormat(), getLocale()]);
   if (thesis === null) notFound();
   if (typeof thesis === 'string') return <PublicShareRetry limited={thesis === 'limited'} />;
 
@@ -103,7 +103,7 @@ export default async function PublicThesisPage({ params }: PageProps) {
         <section className="mt-8">
           <h2 className="text-lg font-semibold text-gray-100">{t('researchShared.publicThesis.analysis')}</h2>
           <div className="mt-3">
-            <ThesisMarkdown content={thesis.thesis_markdown || thesis.executive_summary} />
+            <ThesisMarkdown content={thesis.thesis_markdown || thesis.executive_summary} locale={locale} />
           </div>
         </section>
 

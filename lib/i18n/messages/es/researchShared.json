@@ -358,5 +358,12 @@
     "upsideOutOfBand": "potencial fuera de rango",
     "incoherent": "señales incoherentes",
     "publishable": "publicable"
+  },
+  "memoText": {
+    "source": "Fuente",
+    "narrative": "Análisis narrativo",
+    "medianFcf": "Mediana de los últimos márgenes FCF anuales",
+    "revenueCagr": "CAGR anual de ingresos del historial disponible",
+    "sharesCagr": "CAGR de acciones diluidas del historial disponible"
   }
 }
