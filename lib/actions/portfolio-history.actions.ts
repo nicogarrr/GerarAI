@@ -10,7 +10,7 @@ import { AuthorizationError } from '@/lib/types/errors';
  * mezcladas por fecha—, nunca dos listas fusionadas en el cliente.
  * Contrato: GET /api/portfolio/history?kind=all|buy|sell|contribution|withdrawal&limit=&offset=
  *   -> { items: [{ id, kind, date, symbol, name, isin, quantity, price,
- *        gross, net, fees, currency, fx_rate, amount }],
+ *        gross, net, fees, currency, fx_rate, amount, notes }],
  *        total, has_more, next_offset }
  * Todo campo que el backend no conoce llega null y se pinta como ausencia,
  * nunca como 0 ni con una divisa supuesta.
@@ -33,6 +33,8 @@ export type PortfolioHistoryItem = {
     currency: string | null;
     fxRate: number | null;
     amount: number | null;
+    /** Nota registrada (compra/venta o aportación); '' si no hay. */
+    notes: string;
 };
 
 export type PortfolioHistoryPage = {
@@ -60,6 +62,7 @@ type RawHistoryItem = {
     currency?: string | null;
     fx_rate?: number | null;
     amount?: number | null;
+    notes?: string | null;
 };
 
 type RawHistoryPage = {
@@ -117,6 +120,7 @@ export async function getPortfolioHistory(
             currency: textOrNull(item.currency),
             fxRate: finiteOrNull(item.fx_rate),
             amount: finiteOrNull(item.amount),
+            notes: typeof item.notes === 'string' ? item.notes : '',
         }));
     const total = Number.isSafeInteger(page.total) && page.total >= 0 ? page.total : items.length;
     const nextOffset = Number.isSafeInteger(page.next_offset) && (page.next_offset as number) >= 0
