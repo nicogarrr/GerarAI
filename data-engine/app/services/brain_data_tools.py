@@ -57,7 +57,7 @@ from app.services.company_catalog import all_companies
 from app.services.display_es import fecha_es as _fecha_es
 from app.services.display_es import source_label as _source_label
 from app.services.dividend_records import records_in_position_currency, resolve_yahoo_events
-from app.services.position_value import position_base_value
+from app.services.position_value import gross_weight_pct, position_base_value
 
 
 def _link(company: Company, view: str = "financials") -> str:
@@ -433,18 +433,26 @@ def _company_news_answer(db: Session, company: Company, tenant: int) -> ChatResp
         if len(lines) == 6:
             break
     holding_lines: list[str] = []
-    position = db.scalars(select(Position).where(
-        Position.tenant_id == tenant, Position.company_id == company.id, Position.quantity > 0,
-    ).limit(1)).first()
-    if position is not None:
-        total = sum(
-            position_base_value(row) or Decimal("0") for row in db.scalars(select(Position).where(
-                Position.tenant_id == tenant, Position.quantity > 0)).all()
+    book = list(db.scalars(select(Position).where(
+        Position.tenant_id == tenant, Position.quantity != 0,
+    )).all())
+    own_rows = [row for row in book if row.company_id == company.id]
+    if own_rows:
+        # Base bruta canonica de Cartera (cortos incluidos, denominador
+        # completo y una sola divisa base): antes solo largos y un valor
+        # desconocido contaba 0, asi que el peso rivalia con Cartera.
+        book_values = [position_base_value(row) for row in book]
+        own_values = [position_base_value(row) for row in own_rows]
+        own = (
+            sum((v for v in own_values if v is not None), Decimal(0))
+            if all(v is not None for v in own_values) else None
         )
-        own = position_base_value(position)
-        weight = f", el {_number(own / total * 100)} % de tu cartera" if own is not None and total > 0 else ""
+        bases = {(row.base_currency or "EUR") for row in book}
+        weight_pct = gross_weight_pct(own, book_values) if len(bases) == 1 else None
+        weight = f", el {_number(weight_pct)} % de tu cartera" if weight_pct is not None else ""
+        quantity = sum((row.quantity for row in own_rows), Decimal(0))
         holding_lines.append(
-            f"Tienes {_number(position.quantity)} acciones de {company.ticker} en cartera{weight}. "
+            f"Tienes {_number(quantity)} acciones de {company.ticker} en cartera{weight}. "
             "No calculo el impacto de cada noticia: eso pediria un analisis nuevo."
         )
     if not lines:
