@@ -1653,6 +1653,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/community/lists/{list_id}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Copy Community List */
+        post: operations["copy_community_list_api_community_lists__list_id__copy_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/community/lists/{list_id}/revoke": {
         parameters: {
             query?: never;
@@ -3958,6 +3975,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/discussion/{ticker}/posts/{post_id}/follow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forum Follow Author */
+        post: operations["forum_follow_author_api_discussion__ticker__posts__post_id__follow_post"];
+        /** Forum Unfollow Author */
+        delete: operations["forum_unfollow_author_api_discussion__ticker__posts__post_id__follow_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/discussion/{ticker}/posts/{post_id}/helpful": {
         parameters: {
             query?: never;
@@ -4052,7 +4087,7 @@ export interface paths {
         };
         /**
          * Health
-         * @description Readiness: BD (SELECT 1), scheduler y versión.
+         * @description Readiness: BD (SELECT 1 cacheado unos segundos), scheduler y versión.
          */
         get: operations["health_api_health_get"];
         put?: never;
@@ -8352,9 +8387,9 @@ export interface paths {
          *     ya hay pausa: los breakers viven en memoria y un reinicio del
          *     backend los borra, dejando la disponibilidad en «unverified» con la
          *     cuota agotada hasta el domingo. Si /usage dice agotada, se siembran
-         *     los breakers de Go hasta ``resetsAt`` y se recalcula: chat/debate
-         *     quedan degradados si hay respaldo, tesis/análisis en pausa con la
-         *     fecha real. Con clave propia (BYOK) la cuota de Go no aplica.
+         *     los breakers de Go hasta ``resetsAt`` y se recalcula la cadena: si
+         *     queda respaldo, se degrada; si no, se pausa. La cuota de plataforma
+         *     no aplica a BYOK, al modo solo gratuito ni a otra clave de tesis.
          */
         get: operations["get_llm_availability_api_settings_llm_availability_get"];
         put?: never;
@@ -15168,6 +15203,13 @@ export interface components {
             /** Ticker */
             ticker: string;
         };
+        /** ForumFollowResult */
+        ForumFollowResult: {
+            /** Author */
+            author?: string | null;
+            /** Followed */
+            followed: boolean;
+        };
         /** ForumHub */
         ForumHub: {
             /** Active */
@@ -15285,6 +15327,11 @@ export interface components {
             created_at: string;
             /** Evidence Url */
             evidence_url?: string | null;
+            /**
+             * Followed
+             * @default false
+             */
+            followed: boolean;
             /** Helpful */
             helpful: number;
             /** Hidden */
@@ -27103,6 +27150,50 @@ export interface operations {
             };
         };
     };
+    copy_community_list_api_community_lists__list_id__copy_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                list_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CopyResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     revoke_list_api_community_lists__list_id__revoke_post: {
         parameters: {
             query?: never;
@@ -32933,6 +33024,96 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forum_follow_author_api_discussion__ticker__posts__post_id__follow_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForumFollowResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forum_unfollow_author_api_discussion__ticker__posts__post_id__follow_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path: {
+                ticker: string;
+                post_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ForumFollowResult"];
                 };
             };
             /** @description Validation Error */
@@ -48298,7 +48479,9 @@ export interface operations {
     };
     thesis_lean_file_api_thesis__ticker__lean_get: {
         parameters: {
-            query?: never;
+            query?: {
+                sha256?: string | null;
+            };
             header?: {
                 "x-cavaai-user"?: string | null;
                 "x-cavaai-tenant"?: string | null;
