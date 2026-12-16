@@ -107,22 +107,64 @@ describe('visible snapshot fallback', () => {
     });
 });
 
-it('preserves successes from already-dispatched batches but does not start queued batches after saturation', async () => {
+it('la presión corta no abandona la cola: espera el Retry-After y re-lee solo lo no despachado', async () => {
+    // Frío 16-dic-2026: 43 lotes lean, un 503 del limitador a mitad dejaba
+    // 636 empresas sin despachar (parcial 1.500/2.136, Valorables 400*)
+    // aunque la presión durara 2 s. La ronda de recuperación completa.
     const tickers = ['A', 'B', 'C', 'D', 'E', 'F'];
     let finishB: (r: { snapshots: { B: number } }) => void = () => {};
     let finishC: (r: { snapshots: { C: number } }) => void = () => {};
+    let pressured = true;
     const load = vi.fn(async ([ticker]: string[]): Promise<{ snapshots: Record<string, number> }> => {
-        if (ticker === 'A') throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+        if (ticker === 'A' && pressured) throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
         if (ticker === 'B') return new Promise(resolve => { finishB = resolve; });
         if (ticker === 'C') return new Promise(resolve => { finishC = resolve; });
-        throw new Error('unexpected extra read');
+        return { snapshots: { [ticker]: ticker.charCodeAt(0) } };
     });
-    const result = readSnapshotBatches(tickers, 1, fetchInBatches, load, norm);
+    const waits: number[] = [];
+    const result = readSnapshotBatches(tickers, 1, fetchInBatches, load, norm, {
+        sleep: async (ms) => { waits.push(ms); pressured = false; },
+    });
     await Promise.resolve();
     finishB({ snapshots: { B: 2 } });
     finishC({ snapshots: { C: 3 } });
-    expect(await result).toEqual({ snapshots: { B: 2, C: 3 }, unreadable: new Set(['A', 'D', 'E', 'F']), pressure: { status: 503, retryAfter: null, retryAfterSeconds: 2 } });
-    expect(load.mock.calls).toEqual([[['A']], [['B']], [['C']]]);
+    const settled = await result;
+    expect(settled.unreadable.size).toBe(0);
+    expect(settled.pressure).toBeNull();
+    expect(Object.keys(settled.snapshots).sort()).toEqual(tickers);
+    // Solo se re-leyó lo que la presión dejó sin leer (A rechazado + D/E/F
+    // nunca despachados); B/C en vuelo se conservaron sin repetir.
+    expect(load.mock.calls.map(([batch]) => batch[0])).toEqual(['A', 'B', 'C', 'A', 'D', 'E', 'F']);
+    expect(waits).toEqual([2_000]);
+});
+
+it('presión persistente: rondas acotadas y parcial declarado con su presión', async () => {
+    const load = vi.fn(async (): Promise<{ snapshots: Record<string, number> }> => {
+        throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+    });
+    const waits: number[] = [];
+    const result = await readSnapshotBatches(['A', 'B'], 1, fetchInBatches, load, norm, {
+        sleep: async (ms) => { waits.push(ms); },
+    });
+    expect(result.unreadable).toEqual(new Set(['A', 'B']));
+    expect(result.pressure?.status).toBe(503);
+    // Ronda inicial + 2 de recuperación, nunca un bucle sin fin.
+    expect(waits).toEqual([2_000, 2_000]);
+    expect(load.mock.calls.length).toBeLessThanOrEqual(6);
+});
+
+it('Retry-After largo o ausente: no se espera en el render, parcial accionable', async () => {
+    const longWait = vi.fn(async (): Promise<{ snapshots: Record<string, number> }> => {
+        throw { statusCode: 429, cause: { retryAfterSeconds: 60 } };
+    });
+    const waits: number[] = [];
+    const result = await readSnapshotBatches(['A'], 1, fetchInBatches, longWait, norm, {
+        sleep: async (ms) => { waits.push(ms); },
+    });
+    expect(result.unreadable).toEqual(new Set(['A']));
+    expect(result.pressure?.status).toBe(429);
+    expect(waits).toEqual([]);
+    expect(longWait).toHaveBeenCalledTimes(1);
 });
 
 describe('reintento en mitades de un lote grande fallido', () => {
@@ -153,14 +195,19 @@ describe('reintento en mitades de un lote grande fallido', () => {
         expect(result.unreadable.has('T49')).toBe(true);
     });
 
-    it('ante presión (503 con Retry-After) no se reintenta partido', async () => {
-        const load = vi.fn(async (): Promise<{ snapshots: Record<string, number> }> => {
-            throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+    it('ante presión (503 con Retry-After) no se parte: se re-lee entero tras la espera', async () => {
+        let pressured = true;
+        const load = vi.fn(async (batch: string[]) => {
+            if (pressured) throw { statusCode: 503, cause: { retryAfterSeconds: 2 } };
+            return okBatch(batch);
         });
-        const result = await readSnapshotBatches(many, 50, fetchInBatches, load, norm);
-        expect(load).toHaveBeenCalledTimes(1);
-        expect(result.unreadable.size).toBe(50);
-        expect(result.pressure?.status).toBe(503);
+        const result = await readSnapshotBatches(many, 50, fetchInBatches, load, norm, {
+            sleep: async () => { pressured = false; },
+        });
+        // Nunca mitades de 25 ante presión: lote entero, una ronda más.
+        expect(load.mock.calls.map(([batch]) => batch.length)).toEqual([50, 50]);
+        expect(result.unreadable.size).toBe(0);
+        expect(result.pressure).toBeNull();
     });
 
     it('un lote ya pequeño no se parte', async () => {
