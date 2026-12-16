@@ -22,6 +22,7 @@ import type {
 } from '@/lib/actions/portfolio-history.actions';
 import { HISTORY_KINDS, HISTORY_PAGE_SIZE, historyHref } from './portfolio-history';
 import AddTransactionButton from './AddTransactionButton';
+import EditTransactionButton from './EditTransactionButton';
 import ImportIBKRButton from './ImportIBKRButton';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { showErrorToast } from '@/lib/toast';
@@ -99,13 +100,14 @@ export function describeHistoryDeletion(
 
 type RowProps = {
     item: PortfolioHistoryItem;
+    userId: string;
     deleting: boolean;
     setConfirmId: (id: string) => void;
 };
 
 // Cada movimiento es un componente memoizado: copiar un ISIN o abrir el
 // diálogo de borrado de una fila no repinta las 50 de la página.
-const HistoryRow = memo(function HistoryRow({ item, deleting, setConfirmId }: RowProps) {
+const HistoryRow = memo(function HistoryRow({ item, userId, deleting, setConfirmId }: RowProps) {
     const ti = useT();
     const f = useFormat();
     const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
@@ -231,6 +233,11 @@ const HistoryRow = memo(function HistoryRow({ item, deleting, setConfirmId }: Ro
                             )
                         ) : null}
                     </p>
+                    {item.notes.trim() ? (
+                        <p className="mt-0.5 max-w-[16rem] truncate text-xs text-gray-400" title={item.notes}>
+                            {item.notes}
+                        </p>
+                    ) : null}
                 </div>
                 <div className="min-w-0 sm:shrink-0 sm:text-right">
                     <p data-private-amount className="break-words font-medium tabular-nums text-gray-100">
@@ -246,6 +253,22 @@ const HistoryRow = memo(function HistoryRow({ item, deleting, setConfirmId }: Ro
             </div>
             {!isCashFlow ? (
                 <div className="mt-1 flex justify-end">
+                    {item.symbol && item.quantity !== null && item.price !== null && currency ? (
+                        <EditTransactionButton
+                            userId={userId}
+                            transaction={{
+                                _id: item.id,
+                                symbol: item.symbol,
+                                type: item.kind as 'buy' | 'sell',
+                                quantity: item.quantity,
+                                price: item.price,
+                                fees: item.fees ?? undefined,
+                                date: item.date,
+                                notes: item.notes,
+                                currency,
+                            }}
+                        />
+                    ) : null}
                     <Button
                         variant="ghost"
                         size="sm"
@@ -382,6 +405,7 @@ export default function PortfolioHistory({ page, userId, error }: Props) {
                             <HistoryRow
                                 key={`${item.kind}-${item.id}`}
                                 item={item}
+                                userId={userId}
                                 deleting={deleting === item.id}
                                 setConfirmId={setConfirmId}
                             />
