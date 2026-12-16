@@ -29,7 +29,13 @@ from datetime import date
 from typing import Any
 
 MIN_DAYS_TO_ANNUALIZE = 30
-_DAYS_PER_YEAR = 365.25
+# ACT/365, la misma convención canónica del XIRR de inteligencia
+# (portfolio_intelligence_service.solve_xirr, ACT/365F/pyxirr): con
+# 365,25 el tearsheet pintaba 10,01 % donde inteligencia pintaba
+# 10,00 % para los mismos flujos (-1.000 -> +1.100 en 365 días).
+# La anualización del TWRR comparte denominador para que el efecto
+# timing (MWRR - TWRR anualizado) reste tasas en la misma convención.
+_DAYS_PER_YEAR = 365.0
 
 # Metadatos que invalidan la lectura de flujos del intervalo.
 _FLOW_BLOCKERS = (
@@ -43,7 +49,7 @@ _FLOW_BLOCKERS = (
 
 
 def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
-    """TIR anual (ACT/365.25) de flujos fechados; None si no hay raíz.
+    """TIR anual (ACT/365) de flujos fechados; None si no hay raíz.
 
     Busca el primer cambio de signo del VAN en una rejilla creciente de
     tasas y bisecta. Con flujos mixtos puede haber varias raíces: se
@@ -120,7 +126,7 @@ def performance_from_segment(
         "mwrr_xirr": None,
         "timing_effect": None,
         "net_external_flow_base": None,
-        "method": "twrr_chain_vs_xirr_snapshot_flows_v1",
+        "method": "twrr_chain_vs_xirr_snapshot_flows_v2",
     }
     if len(segment) < 2 or not returns:
         result["reason"] = "sin_tramo_continuo"
