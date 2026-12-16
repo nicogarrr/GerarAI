@@ -1,4 +1,6 @@
-"""#6302 (solo tests): la caché del lote Yahoo crudo y la de la respuesta caducan a CACHE_TTL_SECONDS."""
+"""#6302: la caché fresca caduca a CACHE_TTL_SECONDS; pasada esa hora sirve
+stale-while-revalidate acotado (copia anterior con su fetched_at y refresco
+en segundo plano) hasta STALE_SERVE_SECONDS, y más allá espera a Yahoo."""
 
 from __future__ import annotations
 
@@ -28,9 +30,10 @@ def env(monkeypatch):
 
     def fetch(symbol):
         calls.append(symbol)
+        # Media distinta por lectura: distingue copia anterior de refrescada.
         return {
             "records": [],
-            "consensus": {"current": 50.0, "mean": 70.0},
+            "consensus": {"current": 50.0, "mean": 70.0 + len(calls)},
             "currency": "USD",
         }
 
@@ -53,17 +56,62 @@ def test_ttl_is_one_hour():
     assert svc.CACHE_TTL_SECONDS == 3600
 
 
-def test_response_cache_serves_within_ttl_and_refetches_after_it(env):
+async def _get_and_drain_refresh(service, symbol="TTL", **kwargs):
+    """get() + esperar los refrescos SWR que haya programado, mismo loop."""
+    result = await service.get(symbol, **kwargs)
+    pending = list(service._refreshing.values())
+    if pending:
+        await asyncio.gather(*pending, return_exceptions=True)
+    return result
+
+
+def test_response_cache_serves_within_ttl_and_swr_after_it(env):
     service, clock, calls = env
-    _get(service)
+    first = _get(service)
     clock.now = START + svc.CACHE_TTL_SECONDS - 1
     _get(service)
     assert calls == ["TTL"]
+    # Pasada la hora fresca: sirve la copia anterior al instante (mismo
+    # fetched_at y misma media, sin disfrazarla de recién obtenida) y el
+    # refresco en segundo plano deja la entrada nueva para la siguiente.
     clock.now = START + svc.CACHE_TTL_SECONDS
-    _get(service)
+    stale = asyncio.run(_get_and_drain_refresh(service))
+    assert stale.fetched_at == first.fetched_at
+    assert stale.consensus.mean == first.consensus.mean
     assert calls == ["TTL", "TTL"]
     clock.now = START + svc.CACHE_TTL_SECONDS + 1
-    _get(service)  # la entrada nueva (t = START+TTL) sigue vigente
+    refreshed = _get(service)  # la entrada nueva sigue vigente
+    assert calls == ["TTL", "TTL"]
+    assert refreshed.consensus.mean == first.consensus.mean + 1
+
+
+def test_stale_beyond_serve_window_waits_for_yahoo(env):
+    service, clock, calls = env
+    first = _get(service)
+    clock.now = START + svc.STALE_SERVE_SECONDS
+    result = _get(service)
+    assert calls == ["TTL", "TTL"]
+    assert result.fetched_at == int(clock.now)
+    assert result.consensus.mean == first.consensus.mean + 1
+
+
+def test_failed_refresh_keeps_stale_and_cools_down(env, monkeypatch):
+    service, clock, calls = env
+    first = _get(service)
+
+    def boom(symbol):
+        calls.append(symbol)
+        raise RuntimeError("Yahoo down")
+
+    monkeypatch.setattr(svc, "_fetch_sync", boom)
+    clock.now = START + svc.CACHE_TTL_SECONDS + 10
+    stale = asyncio.run(_get_and_drain_refresh(service))
+    assert stale.consensus.mean == first.consensus.mean
+    assert calls == ["TTL", "TTL"]
+    # Dentro del cooldown, otra lectura sirve la copia sin reintentar Yahoo.
+    clock.now += svc.REFRESH_RETRY_COOLDOWN_SECONDS - 1
+    again = asyncio.run(_get_and_drain_refresh(service))
+    assert again.consensus.mean == first.consensus.mean
     assert calls == ["TTL", "TTL"]
 
 
