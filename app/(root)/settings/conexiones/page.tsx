@@ -71,10 +71,10 @@ export default async function SettingsConnectionsPage() {
       <Panel id="api" tabIndex={-1} aria-label={t('settings.apiKeys.title')} title={t('settings.apiKeys.title')} className={targetClass}>
         <ApiKeysForm />
       </Panel>
-      <Panel id="fuentes-personales" tabIndex={-1} aria-label={t('settings.dataProviders.title')} title={t('settings.dataProviders.title')} className={targetClass}>
+      <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.dataProviders.title')} title={t('settings.dataProviders.title')} className={targetClass}>
         {dataProviders ? <DataProvidersForm initial={dataProviders.providers} /> : <SectionRetry />}
       </Panel>
-      <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>
+      <Panel id="salud-fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>
         <DataSourcesHealthPanel />
       </Panel>
     </main>

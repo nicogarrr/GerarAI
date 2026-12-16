@@ -4,7 +4,8 @@ Ajustes → Conexiones → **Fuentes personales**: cada espacio puede guardar
 su propia clave de nueve fuentes de datos. La clave se guarda cifrada
 (Fernet/MultiFernet, misma política que las claves LLM), solo la ve el
 propietario del espacio y ninguna respuesta la devuelve: la vista pública
-es `configured + last4`. Sustituir es pegar otra; eliminar borra la copia
+es `configured + last4`. Sustituir es pegar otra: la revisión avisa de que la anterior **sigue
+viva en el proveedor hasta revocarla en su web**. Eliminar borra la copia
 de GerarAI, **no revoca la clave en el proveedor** (eso se hace en su web).
 
 ## Qué promete y qué no

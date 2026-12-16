@@ -459,7 +459,9 @@
     "partialNotice": "{count} key(s) saved; the ones that failed stay pending below.",
     "deletedNotice": "Key deleted from GerarAI. It still exists at the provider until you revoke it there.",
     "importAccepted": "{accepted} key(s) placed in their field. Review them before saving.",
-    "importRejected": "{accepted} key(s) placed; {rejected} line(s) rejected for not belonging to these sources ({names}). Their values were not kept."
+    "importRejected": "{accepted} key(s) placed; {rejected} line(s) rejected for not belonging to these sources ({names}). Their values were not kept.",
+    "deleteCancel": "Cancel",
+    "replaceNote": "The previous key stays live at the provider until you revoke it on their website; replacing it here only changes the copy stored in GerarAI."
   },
   "textSize": {
     "title": "Text size",

@@ -119,11 +119,25 @@ describe('DataProvidersForm', () => {
         expect(document.activeElement).toBe(screen.getByLabelText('Clave de Financial Modeling Prep'));
     });
 
+    it('sustituir avisa de que la anterior sigue viva en el proveedor', () => {
+        renderForm();
+        fireEvent.change(screen.getByLabelText('Clave de Finnhub'), {
+            target: { value: 'clave-fin-nueva-123456' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Revisar y guardar \(1\)/ }));
+        expect(screen.getByText(/seguirá viva en el proveedor hasta que la revoques/)).toBeInTheDocument();
+        expect(actions.save).not.toHaveBeenCalled();
+    });
+
     it('eliminar avisa de que no revoca en el proveedor', async () => {
         actions.remove.mockResolvedValue(view('finnhub', 'Finnhub'));
         renderForm();
         fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
         expect(screen.getByText(/sigue existiendo en el proveedor/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+        expect(actions.remove).not.toHaveBeenCalled();
+        expect(screen.queryByRole('button', { name: 'Confirmar eliminación' })).not.toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
         fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
         await waitFor(() => expect(actions.remove).toHaveBeenCalledWith('finnhub'));
     });
