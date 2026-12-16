@@ -537,3 +537,29 @@ def test_errores_de_transporte_son_jsonrpc_no_detail(db, monkeypatch):
     apagado = call(client(db, monkeypatch, mcp_solo_lectura_enabled=False), "ping")
     assert apagado.status_code == 404
     assert apagado.json()["error"]["code"] == -32004
+
+
+def test_error_tras_parseo_lleva_id_y_cabeceras_de_limite(db, monkeypatch):
+    """Clave inválida: el error JSON-RPC ecoa el id y declara el cubo IP.
+
+    Antes id era siempre null aunque el cuerpo se hubiera parseado, y el
+    cliente MCP no veía X-RateLimit-* hasta chocar con el 429.
+    """
+    seed(db)
+    c = client(db, monkeypatch)
+    mala = c.post(
+        "/api/mcp",
+        json={"jsonrpc": "2.0", "id": 42, "method": "ping"},
+        headers={"Authorization": "Bearer gerar_live_fake.fake"},
+    )
+    assert mala.status_code == 401
+    assert mala.json()["id"] == 42
+    assert mala.headers["x-ratelimit-limit"] == "300"
+    assert int(mala.headers["x-ratelimit-remaining"]) == 299
+    assert int(mala.headers["x-ratelimit-reset"]) > 0
+    # Éxito con token de operador: cubo de la credencial (60/min).
+    ok = call(c, "ping")
+    assert ok.status_code == 200
+    assert ok.headers["x-ratelimit-limit"] == "60"
+    assert int(ok.headers["x-ratelimit-remaining"]) == 59
+    assert ok.headers["cache-control"] == "no-store"
