@@ -71,7 +71,7 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
     return (
         <div>
             <h3 className="text-base font-semibold text-gray-100">{title}</h3>
-            <pre className="mt-2 overflow-x-auto rounded-xl border border-gray-700/70 bg-surface-1 p-4 text-sm leading-relaxed text-gray-200">
+            <pre tabIndex={0} className="mt-2 overflow-x-auto rounded-xl border border-gray-700/70 bg-surface-1 p-4 text-sm leading-relaxed text-gray-200">
                 <code>{code}</code>
             </pre>
         </div>
@@ -107,7 +107,7 @@ export default async function DevelopersPage() {
             <section className={section}>
                 <h2 className={heading}>{t('settings.developers.authTitle')}</h2>
                 <p className={body}>{t('settings.developers.authText')}</p>
-                <pre className="mt-3 overflow-x-auto rounded-xl border border-gray-700/70 bg-surface-1 p-4 text-sm text-gray-200">
+                <pre tabIndex={0} className="mt-3 overflow-x-auto rounded-xl border border-gray-700/70 bg-surface-1 p-4 text-sm text-gray-200">
                     <code>{'Authorization: Bearer gerar_live_<prefijo>.<secreto>\nX-API-Key: gerar_live_<prefijo>.<secreto>'}</code>
                 </pre>
             </section>

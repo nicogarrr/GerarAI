@@ -64,7 +64,7 @@ export default async function CookiesPage() {
                 <section id="cookies-s1" className="scroll-mt-32">
                     <h2 className="text-xl font-semibold text-gray-100">{t('landing.cookies.s1.title')}</h2>
                     <p>{t('landing.cookies.s1.p')}</p>
-                    <div className="mt-4 overflow-x-auto rounded-lg border border-gray-700/60">
+                    <div tabIndex={0} className="mt-4 overflow-x-auto rounded-lg border border-gray-700/60">
                         <table className="w-full min-w-[560px] border-collapse text-left text-sm">
                             <caption className="sr-only">{t('landing.cookies.table.caption')}</caption>
                             <thead>

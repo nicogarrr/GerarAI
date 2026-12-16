@@ -19,6 +19,9 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
       // El tour se recupera bajo demanda, pero /inicio ya usa home.* en SSR.
       const lazy = new Set(SCRIPT_LAZY as readonly string[]);
       if (route === '/inicio') lazy.delete('home');
+      if (route === '/' || route === '/ejemplo' || route === '/settings' || route.startsWith('/settings/')) {
+        lazy.delete('settings');
+      }
       for (const area of areas) if (!loaded.has(area) && !lazy.has(area)) missing.push(`${route}: ${area}`);
     }
     for (const area of computed.notFound) if (!NOT_FOUND_AREAS.includes(area) && !(CORE_AREAS as readonly string[]).includes(area) && !(SCRIPT_LAZY as readonly string[]).includes(area)) missing.push(`404: ${area}`);
@@ -76,11 +79,12 @@ describe('castellano por área según la ruta: el mapa cubre cada página', () =
     expect(ROUTE_AREAS['/']).toContain('landing');
   });
 
-  it('solo /inicio precarga home, nunca el layout compartido ni el 404', () => {
+  it('solo /inicio precarga home y solo /, /ejemplo y /settings* precargan settings, nunca el layout compartido ni el 404', () => {
     expect([...SCRIPT_LAZY].sort()).toEqual(['home', 'settings']);
     for (const [route, areas] of Object.entries(ROUTE_AREAS)) {
       expect(areas.includes('home'), route).toBe(route === '/inicio');
-      expect(areas, route).not.toContain('settings');
+      const needsSettings = route === '/' || route === '/ejemplo' || route === '/settings' || route.startsWith('/settings/');
+      expect(areas.includes('settings'), route).toBe(needsSettings);
     }
     expect(NOT_FOUND_AREAS).not.toContain('home');
     expect(NOT_FOUND_AREAS).not.toContain('settings');
