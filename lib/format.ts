@@ -116,6 +116,13 @@ function dateOnlyLiteral(value: unknown): Date | null {
   return isRealCalendarDay(year, month, day) ? new Date(Date.UTC(year, month - 1, day)) : null;
 }
 
+/** ¿Una cadena es una fecha de calendario real YYYY-MM-DD? Rechaza
+ *  «2026-13-99» o texto cualquiera: validación explícita para máximos y
+ *  ordenaciones de fechas declaradas por un backend (RM-16). */
+export function isValidDateOnly(value: unknown): value is string {
+  return dateOnlyLiteral(value) !== null;
+}
+
 function toDate(value: string | number | Date | null | undefined): Date | null {
   if (value === null || value === undefined || value === '') return null;
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value;
