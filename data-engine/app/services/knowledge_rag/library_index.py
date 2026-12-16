@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import asdict, replace
+from datetime import UTC, datetime
 from hashlib import sha256
 from typing import Any
 
@@ -16,11 +17,13 @@ from app.core.tenancy import session_tenant_id
 from app.models import KnowledgeChunk, KnowledgeDocument
 from app.models.knowledge_rag import (
     SOURCE_STATUS_FAILED,
+    SOURCE_STATUS_INDEXED,
     SOURCE_STATUS_PROCESSING,
     SOURCE_STATUS_QUEUED,
     KnowledgeRagSource,
 )
 from app.services.knowledge_rag import runtime
+from app.services.knowledge_rag.completeness import STALE_AFTER, library_completeness
 from app.services.knowledge_rag.ingest import index_extracted_source, mark_failed, register_source_record
 from app.services.knowledge_rag.legacy_migration import (
     LEGACY_SOURCE_PREFIX,
@@ -57,31 +60,73 @@ def _load_snapshot(db: Session, tenant_id: int, document_id: int):
     return meta, document, chunks, sha256(snapshot).hexdigest()
 
 
-def queue_library_document(db: Session, document_id: int) -> None:
-    """Call after committing a document and its chunks; a v2 failure does not undo the copy."""
+def _is_stale(source: KnowledgeRagSource, now: datetime | None = None) -> bool:
+    touched = source.updated_at
+    if touched is None:
+        return False
+    if touched.tzinfo is None:
+        touched = touched.replace(tzinfo=UTC)
+    return (now or datetime.now(UTC)) - touched > STALE_AFTER
+
+
+def queue_library_document(db: Session, document_id: int) -> str:
+    """Call after committing a document and its chunks; a v2 failure does not undo the copy.
+
+    Devuelve el resultado (los llamadores históricos lo ignoran) para que
+    el drenaje sea observable: ``queued``, ``already_queued``,
+    ``already_indexed``, ``non_indexable``, ``disabled``, ``no_tenant``,
+    ``skipped`` o ``failed``. Idempotente: una fuente fresca en cola o en
+    proceso no se duplica; una ``failed``, un ``processing`` abandonado o
+    un ``queued`` cuya entrega se perdió (sin tocar en ``STALE_AFTER``)
+    sí se reencolan — antes esos dos últimos quedaban pendientes para
+    siempre porque solo se reintentaba ``failed``.
+    """
     tenant_id = session_tenant_id(db)
     if tenant_id is None:
-        return
+        return "no_tenant"
     source_id = None
     try:
         if not runtime.get_settings().knowledge_rag_enabled:
-            return
-        meta, _, _, digest = _load_snapshot(db, tenant_id, document_id)
+            return "disabled"
+        meta, _, chunks, digest = _load_snapshot(db, tenant_id, document_id)
         marker = f"{LIBRARY_SNAPSHOT_MARKER}{document_id}"
         result = register_source_record(db, sha256=digest, relative_path=marker, meta=meta, tenant_id=tenant_id)
-        if not result.created:
-            if result.source.filename != marker or result.source.status != SOURCE_STATUS_FAILED:
-                db.rollback()
-                return
-            result.source.status = SOURCE_STATUS_QUEUED
-            result.source.error = None
-            db.commit()
         source_id = result.source.id
+        if not any((chunk.content or "").strip() for chunk in chunks):
+            # Sin texto extraíble no hay nada que el worker pueda indexar:
+            # se registra el motivo permanente en vez de despachar un
+            # trabajo condenado a fallar (o de dejar el documento como
+            # «pendiente» sin explicación). La completitud lo clasifica
+            # no-indexable y deja de bloquear el aviso de índice parcial.
+            if result.source.status != SOURCE_STATUS_INDEXED:
+                mark_failed(db, source_id, "ValueError: no extractable text in library document")
+            else:
+                db.rollback()
+            return "non_indexable"
+        if not result.created:
+            source = result.source
+            if source.filename != marker:
+                db.rollback()
+                return "skipped"
+            if source.status == SOURCE_STATUS_INDEXED:
+                db.rollback()
+                return "already_indexed"
+            requeueable = source.status == SOURCE_STATUS_FAILED or (
+                source.status in {SOURCE_STATUS_QUEUED, SOURCE_STATUS_PROCESSING}
+                and _is_stale(source)
+            )
+            if not requeueable:
+                db.rollback()
+                return "already_queued"
+            source.status = SOURCE_STATUS_QUEUED
+            source.error = None
+            db.commit()
         db.rollback()
         from app.workers.knowledge_rag_actors import ingest_knowledge_source
 
         user_id = db.info.get("user_id")
         ingest_knowledge_source.send(source_id, tenant_id=tenant_id, user_id=user_id if isinstance(user_id, str) else None)
+        return "queued"
     except Exception as exc:
         db.rollback()
         if source_id is not None:
@@ -90,6 +135,39 @@ def queue_library_document(db: Session, document_id: int) -> None:
             except Exception:
                 logger.warning("could not record library v2 queue failure for source %s", source_id, exc_info=True)
         logger.warning("library document %s not queued for v2", document_id, exc_info=True)
+        return "failed"
+
+
+def drain_library_index(db: Session, *, limit: int = 25) -> dict[str, Any]:
+    """Reencola un lote acotado de documentos accionables del tenant.
+
+    Reanudable e idempotente: cada llamada toma los primeros ``limit``
+    documentos sin fuente, fallidos reintentables o pendientes
+    abandonados (``completeness.actionable_document_ids``) y los pasa por
+    ``queue_library_document``, que no duplica trabajo vivo. Repetir la
+    llamada avanza el drenaje; cuando ``actionable_before`` llega a 0 y
+    no queda pendiente fresco, la completitud puede dar ``complete``.
+    El progreso se observa comparando la completitud antes/después, no
+    fiándose de que el lote «se lanzó».
+    """
+    tenant_id = session_tenant_id(db)
+    if tenant_id is None:
+        return {"attempted": 0, "actionable_before": 0, "outcomes": {}, "error": "no_tenant"}
+    if not runtime.get_settings().knowledge_rag_enabled:
+        return {"attempted": 0, "actionable_before": 0, "outcomes": {}, "error": "disabled"}
+    before = library_completeness(db, tenant_id)
+    actionable = before["actionable_document_ids"]
+    outcomes: dict[str, int] = {}
+    attempted_ids = actionable[: max(int(limit), 0)]
+    for document_id in attempted_ids:
+        outcome = queue_library_document(db, document_id)
+        outcomes[outcome] = outcomes.get(outcome, 0) + 1
+    return {
+        "attempted": len(attempted_ids),
+        "attempted_document_ids": attempted_ids,
+        "actionable_before": len(actionable),
+        "outcomes": outcomes,
+    }
 
 
 def index_library_document(db: Session, source: KnowledgeRagSource, settings: Settings, **deps: Any) -> dict:
@@ -109,6 +187,14 @@ def index_library_document(db: Session, source: KnowledgeRagSource, settings: Se
     ).with_for_update().execution_options(populate_existing=True))
     if live is None or live.sha256 != digest:
         raise ValueError("library snapshot was replaced or withdrawn")
+    if live.status == SOURCE_STATUS_PROCESSING and not _is_stale(live):
+        # Entrega duplicada (p. ej. el drenaje reencoló un ``queued``
+        # viejo que en realidad sí estaba en la cola): otro worker ya
+        # reclamó esta fuente y está indexando; entrar también pisaría
+        # sus vectores a mitad de lote. Un ``processing`` abandonado sí
+        # se reclama aquí abajo.
+        db.rollback()
+        return {"status": "skipped", "reason": "already_processing", "source_id": source_id}
     extracted = replace(extracted_from_chunks(document, chunks), extractor="library-sql-chunks", warnings=[])
     live.status = SOURCE_STATUS_PROCESSING
     live.error = None
