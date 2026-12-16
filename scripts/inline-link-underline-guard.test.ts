@@ -36,6 +36,12 @@ const ALLOW: Record<string, string> = {
     'components/research/ThesisGenerateButton.tsx': 'función con LLM congelada',
     // El enlace es todo el párrafo (titular original), con un ternario que el detector lee como texto.
     'components/research/ExternalNewsHeadline.tsx': 'el enlace es todo el párrafo',
+    // Fila de acciones de la tesis (leer completa, comentar): el «texto» que
+    // ve el detector son identificadores JS de los condicionales, no prosa.
+    'components/research/CommunityTheses.tsx': 'fila de acciones, no enlace dentro de una frase',
+    // Chips/píldoras de selección de empresa: botones con borde, no prosa;
+    // el className es un ternario que el detector lee vacío.
+    'components/portfolio/LaboratorioP13.tsx': 'chips de selección, no enlace dentro de una frase',
 };
 
 const walk = (path: string, out: string[] = []): string[] => {

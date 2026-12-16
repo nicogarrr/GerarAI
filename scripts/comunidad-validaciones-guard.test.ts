@@ -14,14 +14,17 @@ const source = (p: string) => readFileSync(p, 'utf8');
 
 test('subir tesis valida archivo, título, ticker y precio antes del motor', () => {
   const actions = source('lib/actions/community-theses.actions.ts');
-  assert.match(actions, /validateThesisFile\(file instanceof File \? file : null\)/);
+  assert.match(actions, /validateThesisFile\(file instanceof File \? file : null, undefined, locale\)/);
   assert.match(actions, /normalizeCommunityTicker/);
   assert.match(actions, /resolveVisibilityPrice\([\s\S]*?strictPrice: true/);
   // El cambio de visibilidad usa la misma validación (antes NaN).
   assert.equal(actions.match(/resolveVisibilityPrice\(/g)?.length, 2);
   const input = source('lib/research/community-thesis-input.ts');
   assert.match(input, /1\.000,50|miles/);
-  assert.match(input, /no parece un símbolo bursátil/);
+  // La copia vive en i18n (errors.thesisInput.tickerHint, es+en).
+  assert.match(input, /errors\.thesisInput\.tickerHint/);
+  const errorsEs = JSON.parse(readFileSync('lib/i18n/messages/es/errors.json', 'utf8'));
+  assert.match(errorsEs.thesisInput.tickerHint, /no parece un símbolo bursátil/);
 });
 
 test('compartir lista enseña el motivo del motor y no duplica el aviso', () => {
