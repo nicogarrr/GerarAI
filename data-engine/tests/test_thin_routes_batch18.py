@@ -1226,10 +1226,6 @@ def _dobles_positions(monkeypatch, fallbacks=None):
         "app.services.ibkr_cost_reconciliation.reconcile_ibkr_costs",
         lambda db, posiciones: {},
     )
-    monkeypatch.setattr(
-        "app.services.ibkr_cost_reconciliation.mask_cost_under_review",
-        lambda payload, check: payload,
-    )
     # #6152: la ruta usa las marcas (company_id -> operacion que fija el precio).
     # ``fallbacks`` admite ids (compra) o {id: accion} para simular una venta.
     marcas = {
@@ -1251,6 +1247,8 @@ def test_positions_cuerpo_feliz(monkeypatch):
     item = salida["items"][0]
     assert item["ticker"] == "ASTS"
     assert item["market_price"] == 12.0
+    assert item["cost_reconciliation"] is None
+    assert "cost_unverified" not in item
     assert item["quote_missing"] is False
     assert item["pnl_price_effect_base"] == 1.0
     assert item["pnl_fx_effect_base"] == 2.0
