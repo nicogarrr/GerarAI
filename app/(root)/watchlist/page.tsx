@@ -616,8 +616,13 @@ export default async function WatchlistPage({
     // declara «sin valoración» y no se reparte. Convive con el puesto
     // relativo medido de arriba, que es la cifra con evidencia a 24 meses.
     const overviewEl = (data: MonitorData) => {
-        const breakdown = valuationBreakdown(watchlistItems.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike), locale);
-        if (breakdown.total === 0) return null;
+        const missing = new Set(data.missing);
+        const observed = watchlistItems.filter((item) => !missing.has(item.symbol.trim().toUpperCase()));
+        const breakdown = valuationBreakdown(observed.map((item) => (data.items[item.symbol.trim().toUpperCase()] ?? null) as ValuationMonitorLike), locale);
+        const total = watchlistItems.length;
+        const noResponse = total - breakdown.total;
+        const current = breakdown.overvalued + breakdown.undervalued + breakdown.valuedNoSide;
+        if (total === 0) return null;
         // Monitor caído sin último bueno: declarar no disponible, nunca
         // publicar «0 de 55» como si la lista hubiera perdido su valoración.
         if (data.unavailable && breakdown.covered === 0) {
@@ -633,7 +638,7 @@ export default async function WatchlistPage({
             breakdown.byEngine > 0 ? t('watchlist.page.fairValue.byEngine', { count: breakdown.byEngine }) : null,
         ].filter(Boolean).join(', ');
         const segment = (count: number, className: string) => count > 0 ? (
-            <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / breakdown.total) * 100}%` }} />
+            <span aria-hidden="true" className={`block h-full ${className}`} style={{ width: `${(count / total) * 100}%` }} />
         ) : null;
         return (
             <section aria-label={t('watchlist.page.overview.riskTitle')} data-testid="watchlist-valuation-overview" className="min-h-42 sm:min-h-34 rounded-xl border border-gray-700/60 bg-surface-1 p-3 sm:p-5">
@@ -642,7 +647,7 @@ export default async function WatchlistPage({
                     denominador: cuántas filas tienen cifra y cuántas no.
                     En el orden por defecto las sin valoración van al final. */}
                 <p className="mt-2 text-base font-medium text-gray-200">
-                    {t('watchlist.page.overview.coverage', { covered: breakdown.covered, total: breakdown.total, pct: formatPercent(breakdown.total > 0 ? breakdown.covered / breakdown.total : 0, { digits: 0 }) })}
+                    {t(data.stale ? 'watchlist.page.overview.coverageCached' : 'watchlist.page.overview.coverage', { covered: current, total, pct: formatPercent(current / total, { digits: 0 }) })}
                     {sort === 'added' && breakdown.unrated > 0 ? <span className="font-normal text-gray-400"> · {t('watchlist.page.overview.unratedLast')}</span> : null}
                 </p>
                 {/* El nivel manda en esta tarjeta, mismas cifras en los
@@ -679,18 +684,22 @@ export default async function WatchlistPage({
                     <span className="font-semibold text-emerald-300">{t('watchlist.page.overview.undervalued', { count: breakdown.undervalued })}</span>
                     {breakdown.indicative > 0 ? <span className="font-semibold text-sky-200">{t('watchlist.page.overview.indicative', { count: breakdown.indicative })}</span> : null}
                     {breakdown.valuedNoSide > 0 ? <span className="font-medium text-sky-200">{t('watchlist.page.overview.valuedNoSide', { count: breakdown.valuedNoSide })}</span> : null}
+                    {breakdown.stale > 0 ? <span className="font-medium text-slate-300">{t('watchlist.page.overview.expired', { count: breakdown.stale })}</span> : null}
+                    {noResponse > 0 ? <span className="font-medium text-gray-300">{t('watchlist.page.overview.noResponse', { count: noResponse })}</span> : null}
                     {breakdown.unrated > 0 ? <span className="font-medium text-gray-300">{t('watchlist.page.overview.unrated', { count: breakdown.unrated })}</span> : null}
                 </div>
                 <div
                     role="img"
-                    aria-label={t('watchlist.page.overview.barLabel', { over: breakdown.overvalued, under: breakdown.undervalued, indicative: breakdown.indicative, valuedNoSide: breakdown.valuedNoSide, unrated: breakdown.unrated })}
+                    aria-label={t('watchlist.page.overview.barLabel', { over: breakdown.overvalued, under: breakdown.undervalued, indicative: breakdown.indicative, valuedNoSide: breakdown.valuedNoSide, expired: breakdown.stale, noResponse, unrated: breakdown.unrated })}
                     className="mt-3 flex h-3.5 w-full overflow-hidden rounded-full bg-gray-700/70"
                 >
                     {segment(breakdown.overvalued, 'bg-red-400')}
                     {segment(breakdown.undervalued, 'bg-emerald-400')}
                     {segment(breakdown.indicative, 'bg-sky-400')}
                     {segment(breakdown.valuedNoSide, 'bg-sky-400')}
+                    {segment(breakdown.stale, 'bg-slate-400')}
                     {segment(breakdown.unrated, 'bg-gray-500')}
+                    {segment(noResponse, 'bg-gray-700')}
                 </div>
                 {/* Por qué falta el valor justo, con el motivo exacto del
                     backend agrupado (top 3 + resto): la cobertura no es solo

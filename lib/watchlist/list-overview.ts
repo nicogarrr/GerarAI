@@ -141,9 +141,16 @@ export function humanFairValueReason(reason: string | null | undefined, locale: 
     const text = typeof reason === 'string' ? reason.trim() : '';
     if (!text) return null;
     const code = text.toLowerCase();
-    if (Object.hasOwn(FAIR_VALUE_REASON_CODES, code)) return translateMessage(locale, FAIR_VALUE_REASON_CODES[code]);
-    if (/^[a-z][a-z0-9_]*$/.test(text) || /^[A-Z][A-Z0-9]*_[A-Z0-9_]+$/.test(text)) {
-        return translateMessage(locale, 'researchShared.valuationSummary.fairValueReasons.unavailable');
+    if (/^(?:timeout|timeouterror|request_timeout|monitor_request_timeout)(?:$|:)/.test(code)) {
+        return translateMessage(locale, 'researchShared.valuationSummary.fairValueReasons.timeout');
+    }
+    const tokens = code.split(/\s*[,;|·]\s*/);
+    if (Object.hasOwn(FAIR_VALUE_REASON_CODES, code) || /^[a-z][a-z0-9_]*$/.test(text)
+        || (tokens.every((token) => /^[a-z][a-z0-9_]*$/.test(token)) && (tokens.length > 1 || code.includes('_')))) {
+        const labels = tokens.map((token) => translateMessage(locale, Object.hasOwn(FAIR_VALUE_REASON_CODES, token)
+            ? FAIR_VALUE_REASON_CODES[token]
+            : 'researchShared.valuationSummary.fairValueReasons.unavailable'));
+        return [...new Set(labels)].join(' · ');
     }
     return valuationSummaryText(text, locale);
 }
@@ -225,7 +232,7 @@ export type ValuationBreakdown = {
     valuedNoSide: number;
     /** Fuera de la banda 0,2x-5x: subconjunto de valuedNoSide/indicative, más los extremos no publicables en cuarentena (en unrated). */
     extreme: number;
-    /** Subconjunto con cifra caducada: sin juicio sobre/infra. */
+    /** Segmento separado: cifra caducada, sin juicio sobre/infra. */
     stale: number;
     /** Sin valor justo: se declara, no se reparte. */
     unrated: number;
@@ -286,21 +293,21 @@ export function valuationBreakdown(monitors: readonly ValuationMonitorLike[], lo
             reasonCounts.set(reason, (reasonCounts.get(reason) ?? 0) + 1);
             continue;
         }
-        if (reading.stale) breakdown.stale += 1;
         if (monitor.fair_value_source === 'tesis') breakdown.byThesis += 1;
         else breakdown.byEngine += 1;
         const label = reading.label?.trim();
         if (label && !breakdown.labels.includes(label)) breakdown.labels.push(label);
         const decisive = reading.kind === 'publishable' && !reading.stale && !extreme
             && (monitor.valuation_side === 'infravalorada' || monitor.valuation_side === 'sobrevalorada');
-        if (decisive) {
+        if (reading.stale) breakdown.stale += 1;
+        else if (decisive) {
             if (monitor.valuation_side === 'sobrevalorada') breakdown.overvalued += 1;
             else breakdown.undervalued += 1;
         } else if (reading.kind === 'indicative') breakdown.indicative += 1;
         else breakdown.valuedNoSide += 1;
     }
     breakdown.covered = breakdown.overvalued + breakdown.undervalued
-        + breakdown.indicative + breakdown.valuedNoSide;
+        + breakdown.indicative + breakdown.valuedNoSide + breakdown.stale;
     breakdown.unratedReasons = [...reasonCounts.entries()]
         .map(([reason, count]) => ({ reason, count }))
         .sort((a, b) => b.count - a.count
