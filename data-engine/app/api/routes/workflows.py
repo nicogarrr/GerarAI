@@ -124,26 +124,6 @@ def _require_ticker(payload: WorkflowRunRequest, name: str) -> str:
     return ticker
 
 
-def _store_expert_team_verdict(db: Session, ticker: str, result: dict, run_id: int) -> int | None:
-    """Persiste el veredicto del equipo como borrador de tesis (nunca publicado).
-
-    Nunca rompe la respuesta del workflow: sin afirmaciones validadas o con
-    fallo de escritura, None (el fallo queda registrado y la corrida ya está
-    guardada en workflow_runs).
-    """
-    try:
-        from app.services.expert_team.thesis_store import store_team_verdict
-
-        company = db.scalar(select(Company).where(Company.ticker == ticker))
-        if company is None:
-            return None
-        stored = store_team_verdict(db, company, result, workflow_run_id=run_id)
-        return stored.id if stored is not None else None
-    except Exception:  # noqa: BLE001 - el borrador no puede romper el workflow
-        logger.warning("expert team verdict not stored as thesis draft", exc_info=True)
-        return None
-
-
 def _completed_thesis_replay(
     db: Session, key: str | None, inputs: dict,
 ) -> WorkflowEnvelope | None:
@@ -183,6 +163,8 @@ def _completed_thesis_replay(
 def _replay_response(envelope: WorkflowEnvelope, workflow: dict, ticker: str | None) -> dict:
     """Stored result for an idempotent re-delivery; the work does not run twice."""
     stored = dict(envelope.run.result_payload or {})
+    if workflow["name"] == "ExpertTeamThesisWorkflow":
+        stored.pop("expert_report", None)
     return {
         **stored,
         "run_id": envelope.run.id,
@@ -593,13 +575,16 @@ def run_workflow(
         if envelope.replayed:
             return _replay_response(envelope, workflow, ticker)
         from app.services.expert_team.service import build_team, run_context
+        from app.services.expert_team.thesis_store import prepare_team_report
 
         team = build_team(db)
         ctx = run_context(db, ticker=ticker, mode="thesis")
         plan = envelope.record_step(1, "plan_experts", lambda: {"plan": team.plan(ctx)})
         result = envelope.record_step(2, "run_expert_team", lambda: run_from_any_context(team.run(ctx)).to_dict())
-        envelope.finish({"status": "completed", "result": result})
-        thesis_version_id = _store_expert_team_verdict(db, ticker, result, envelope.run.id)
+        report = prepare_team_report(result, ticker, workflow_run_id=envelope.run.id)
+        # Mismo sobre que el actor, con el estado "succeeded" de WorkflowEnvelope.
+        # La corrida sin evidencia queda registrada y no aparece en el panel.
+        envelope.finish({"status": "completed", "thesis_version_id": None, **report})
         return {
             "status": "completed",
             "workflow": name,
@@ -607,8 +592,8 @@ def run_workflow(
             "ticker": ticker,
             "run_id": envelope.run.id,
             "plan": plan["plan"],
-            "result": result,
-            "thesis_version_id": thesis_version_id,
+            "result": report["result"],
+            "thesis_version_id": None,  # Compatibilidad: un informe no genera una versión de tesis.
             "steps": workflow["steps"],
             "estimated_minutes": 0,
         }

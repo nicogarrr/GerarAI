@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, func, select
+from sqlalchemy import and_, desc, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.entities import WorkflowRun
@@ -84,6 +84,19 @@ class ExpertThesisOut(BaseModel):
     is_latest: bool = True
 
 
+def _readable_panel_run():
+    # Las corridas encoladas ya usaban "completed"; el envelope común de
+    # /workflows acaba en "succeeded". Solo incluye síncronas si tienen
+    # informe con respaldo, en vez de dejar que una vacía desplace a la buena.
+    return or_(
+        WorkflowRun.status == "completed",
+        and_(
+            WorkflowRun.status == "succeeded",
+            WorkflowRun.result_payload["expert_report"]["status"].as_string() == "draft",
+        ),
+    )
+
+
 def _result_of(run: WorkflowRun) -> dict[str, Any] | None:
     payload = run.result_payload if isinstance(run.result_payload, dict) else {}
     result = payload.get("result")
@@ -98,7 +111,7 @@ def expert_thesis_runs(db: Session, ticker: str, limit: int) -> list[tuple[Workf
         select(WorkflowRun)
         .where(
             WorkflowRun.workflow_name == WORKFLOW_NAME,
-            WorkflowRun.status == "completed",
+            _readable_panel_run(),
             WorkflowRun.input_payload["ticker"].as_string() == symbol,
         )
         .order_by(desc(WorkflowRun.id))
@@ -128,7 +141,7 @@ def expert_thesis_run(db: Session, ticker: str, run_id: int) -> tuple[WorkflowRu
         select(WorkflowRun).where(
             WorkflowRun.id == run_id,
             WorkflowRun.workflow_name == WORKFLOW_NAME,
-            WorkflowRun.status == "completed",
+            _readable_panel_run(),
             WorkflowRun.input_payload["ticker"].as_string() == symbol,
         )
     ).first()
@@ -175,7 +188,7 @@ def latest_expert_theses(
         )
         .where(
             WorkflowRun.workflow_name == WORKFLOW_NAME,
-            WorkflowRun.status == "completed",
+            _readable_panel_run(),
             ticker_expr.in_(symbols),
         )
         .subquery()

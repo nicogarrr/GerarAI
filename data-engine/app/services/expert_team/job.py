@@ -8,8 +8,8 @@ tenía ningún llamante, así que ``workflow_runs`` no tenía ni una corrida de
 disparador que faltaba, con el mismo sobre durable que el desglose SOTP
 (``workflow_runs`` + Dramatiq, cola ``thesis``): un clic encola, el actor
 corre el equipo y el resultado queda donde la vista ya lo lee
-(``status="completed"`` + ``result_payload["result"]``), además de
-persistirse como borrador de tesis (nunca publicado). Una corrida activa del
+(``status="completed"`` + ``result_payload["result"]``). El informe no crea
+una versión de la tesis fundamental. Una corrida activa del
 mismo tenant y ticker se reutiliza (no se duplica ni se gasta cuota dos
 veces). Con el flag apagado la ruta responde 404 y aquí no se encola nada.
 """
@@ -127,14 +127,14 @@ def enqueue(db: Session, ticker: str, *, dispatch=None) -> tuple[WorkflowRun, bo
 
 
 def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
-    """Ejecuta una corrida encolada: equipo completo, veredicto y borrador de tesis."""
+    """Ejecuta una corrida encolada: equipo completo y su informe no publicado."""
     import asyncio
     import contextlib
 
     from app.models.entities import Company
     from app.services.company_resolver import resolve_company
     from app.services.expert_team.service import build_team, run_context
-    from app.services.expert_team.thesis_store import store_team_verdict
+    from app.services.expert_team.thesis_store import prepare_team_report
 
     db = (session_factory or SessionLocal)()
     stack = contextlib.ExitStack()
@@ -173,19 +173,10 @@ def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
         team = build_team(db, reasoner=reasoner)
         ctx = run_context(db, ticker=ticker, mode="thesis")
         result = asyncio.run(team.run(ctx)).to_dict()
-        answered = any(
-            isinstance(c, dict) and not c.get("reason") and str(c.get("text") or "").strip()
-            for r in result.get("reports") or []
-            if isinstance(r, dict)
-            for c in r.get("claims") or []
-        )
-        if not answered:
-            # Sin ninguna afirmación con fuente (cuota en pausa, presupuesto
-            # o sin datos) la corrida NO se marca completed: la vista lee la
-            # última completed y una corrida vacía taparía el veredicto bueno
-            # anterior. Queda failed con la traza guardada para diagnóstico;
-            # el botón declara que no se guardó veredicto nuevo.
-            run.result_payload = {"status": "failed", "result": result}
+        report = prepare_team_report(result, ticker, workflow_run_id=run.id)
+        if report["expert_report"] is None:
+            # Una corrida vacía no debe tapar el último informe con evidencia.
+            run.result_payload = {"status": "failed", **report}
             run.status = "failed"
             run.error_class = "NoExpertAnswered"
             run.error_message = "Ningún experto respondió con afirmaciones con fuente"
@@ -193,22 +184,12 @@ def run_job(run_id: int, *, reasoner=None, session_factory=None) -> None:
             db.commit()
             return
         # La vista (expert_team.view) lee status="completed" y result_payload["result"].
-        run.result_payload = {"status": "completed", "result": result}
+        run.result_payload = {"status": "completed", **report}
         run.status = "completed"
         run.error_class = None
         run.error_message = None
         run.finished_at = datetime.now(UTC)
         db.commit()
-        # Borrador de tesis con la traza (nunca publicado); un fallo aquí no
-        # invalida la corrida, que ya quedó guardada y visible en el panel.
-        try:
-            stored = store_team_verdict(db, company, result, workflow_run_id=run.id)
-            if stored is not None:
-                run.result_payload = {**(run.result_payload or {}), "thesis_version_id": stored.id}
-                db.commit()
-        except Exception:  # noqa: BLE001
-            db.rollback()
-            logger.warning("expert team verdict not stored as thesis draft", exc_info=True)
     except Exception as exc:  # noqa: BLE001
         db.rollback()
         logger.exception("expert team job %s falló", run_id)

@@ -3,7 +3,7 @@
 Flag apagado (defecto): el catálogo, el detalle y /run se comportan como antes
 (la entrada no aparece y /run no ejecuta ni registra nada). Encendido: /run
 ejecuta el equipo con un LLM FALSO (sin red), guarda el resultado en el run
-y persiste el veredicto como borrador de tesis.
+y persiste el informe de expertos sin crear una versión de tesis.
 """
 
 from __future__ import annotations
@@ -79,6 +79,7 @@ def test_entry_is_honest_and_flagged():
     assert entry["steps"] == ["plan_experts", "run_expert_team"]
     assert "EXPERT_TEAM_ENABLED" in entry["truth"] and "ThesisVersion" in entry["truth"]
     assert "draft" in entry["truth"] and "never published" in entry["truth"]
+    assert "does not create a ThesisVersion" in entry["truth"]
 
 
 def test_flag_off_listing_is_the_old_catalog(flag_off):

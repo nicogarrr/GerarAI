@@ -1,17 +1,4 @@
-"""El veredicto del equipo de expertos se persiste como borrador de tesis.
-
-El workflow ExpertTeamThesisWorkflow guardaba su resultado solo en
-``workflow_runs``. Ahora ``store_team_verdict`` lo persiste además como
-``ThesisVersion`` en estado ``draft`` (nunca publicado: la publicación sigue
-exigiendo aprobación humana) con su traza en una ``ThesisSection``
-(``expert_team``): qué expertos, qué afirmaciones validadas, cuáles se
-descartaron, fuentes, conflictos y veredicto del juez.
-
-Sin LLM real en los tests de persistencia: el resultado del equipo se
-construye a mano. El test de ruta usa el mismo LLM FALSO que
-test_expert_team_workflow, con un hecho financiero sembrado para que el
-experto fundamental tenga evidencia que citar.
-"""
+"""Informe de expertos persistido aparte de las versiones de la tesis fundamental."""
 
 from __future__ import annotations
 
@@ -19,21 +6,16 @@ import json
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
 
 import main
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
 from app.llm import LLMResponse, Message, Usage
-from app.models import Company, FinancialFact, Tenant, ThesisSection, ThesisVersion
-from app.models.entities import Base
-from app.services.expert_team.thesis_store import (
-    EXPERT_TEAM_SECTION_KEY,
-    store_team_verdict,
-    team_result_fingerprint,
-)
-from app.services.thesis_approval_service import APPROVABLE_STATUSES
+from app.models import Company, FinancialFact, ThesisVersion, WorkflowRun
+from app.services.expert_team.models import Claim, ExpertReport, RunContext, TeamResult
+from app.services.expert_team.thesis_store import prepare_team_report
+from app.services.thesis_service import ThesisService
 from tests.auth_helpers import csrf_client
 
 client = csrf_client(main.app)
@@ -92,150 +74,70 @@ def flag_on(monkeypatch):
     get_settings.cache_clear()
 
 
-@pytest.fixture()
-def db():
-    engine = create_engine("sqlite:///:memory:")
-    Base.metadata.create_all(engine)
-    with Session(engine) as session:
-        session.info["tenant_id"] = 1
-        session.add(Tenant(id=1, external_id="a"))
-        session.add(
-            Company(
-                ticker="MSFT",
-                name="Microsoft",
-                exchange="NASDAQ",
-                currency="USD",
-                sector="Tech",
-                industry="Tech",
-                company_type="operating",
-                valuation_model="dcf",
-                special_sources=[],
-                special_risks=[],
-                factor_tags=[],
-            )
-        )
-        session.commit()
-        yield session
-
-
-def _company(db: Session) -> Company:
-    return db.scalar(select(Company).where(Company.ticker == "MSFT"))
-
-
-def _versions(db: Session) -> list[ThesisVersion]:
-    return db.scalars(select(ThesisVersion).order_by(ThesisVersion.version)).all()
-
-
-def test_store_creates_draft_never_published(db):
-    thesis = store_team_verdict(db, _company(db), _result(), workflow_run_id=42)
-    assert thesis is not None
-    assert thesis.status == "draft"
-    assert thesis.status != "published"
-    assert thesis.version == 1
-    assert thesis.rating == "watch"
-    assert thesis.current_price is None
-    assert thesis.base_value is None and thesis.bear_value is None and thesis.bull_value is None
-    assert thesis.input_fingerprint == team_result_fingerprint(_result())
-    assert "No es consejo financiero" in thesis.thesis_markdown
-    assert "Not financial advice" in thesis.thesis_markdown
-    assert "Ingresos 245 mil millones [1]" in thesis.thesis_markdown
-    assert "https://www.sec.gov/Archives/edgar/data/789019/x-index.htm" in thesis.thesis_markdown
-    assert "Veredicto del juez: a favor. Pesa más el crecimiento." in thesis.thesis_markdown
-    assert "Cifra sin fuente" not in thesis.thesis_markdown
-    assert "Borrador pendiente de aprobación humana" in thesis.executive_summary
-    assert "borrador pendiente de aprobación humana" in thesis.thesis_markdown
-
-    section = db.scalar(
-        select(ThesisSection).where(
-            ThesisSection.thesis_version_id == thesis.id,
-            ThesisSection.section_key == EXPERT_TEAM_SECTION_KEY,
-        )
-    )
-    assert section is not None
-    assert section.status == "draft"
-    trace = section.metadata_
+def test_report_preserves_evidence_and_trace():
+    saved = prepare_team_report(_result(), "MSFT", workflow_run_id=42)["expert_report"]
+    assert saved is not None and saved["status"] == "draft"
+    markdown = saved["markdown"]
+    assert "No es consejo financiero" in markdown
+    assert "Ingresos 245 mil millones [1]" in markdown
+    assert "Veredicto del juez: a favor. Pesa más el crecimiento." in markdown
+    assert "Cifra sin fuente" not in markdown
+    trace = saved["trace"]
     assert trace["workflow_run_id"] == 42
-    assert trace["plan"] == ["fundamental", "valuation", "news"]
-    assert trace["verdict"] == {
-        "source": "judge",
-        "label": "positive",
-        "rationale": "Pesa más el crecimiento.",
-    }
-    assert trace["validated_claims"] == 1
-    assert trace["dropped_claims"] == 1
-    assert trace["judge_timed_out"] is False
-    fundamental = next(e for e in trace["experts"] if e["name"] == "fundamental")
-    assert fundamental["prompt_version"] == "expert_fundamental-v3"
-    assert fundamental["claims"] == [
-        {"text": "Ingresos 245 mil millones", "citations": ["ev-1"], "numbers": [245.0], "metric": None}
-    ]
-    assert fundamental["dropped"] == [{"text": "Cifra sin fuente", "reason": "uncited"}]
+    assert trace["validated_claims"] == 1 and trace["dropped_claims"] == 1
     assert trace["sources"][0]["id"] == "ev-1"
-    assert trace["conflicts"] == [{"type": "stance", "positive": ["fundamental"], "negative": ["risk"]}]
-    assert thesis.valuation_basis["expert_team"]["fingerprint"] == thesis.input_fingerprint
+    assert trace["verdict"]["label"] == "positive"
+    assert trace["experts"][0]["dropped"] == [{"text": "Cifra sin fuente", "reason": "uncited"}]
 
 
-def test_store_is_idempotent_for_the_same_result(db):
-    company = _company(db)
-    first = store_team_verdict(db, company, _result(), workflow_run_id=42)
-    second = store_team_verdict(db, company, _result(), workflow_run_id=43)
-    assert first is not None and second is not None
-    assert first.id == second.id
-    assert len(_versions(db)) == 1
+def test_live_result_and_json_roundtrip_have_equal_reports_without_mutating_input():
+    result = TeamResult(
+        context=RunContext(tenant_id=1, ticker="MSFT"),
+        plan=["fundamental"],
+        reports=[ExpertReport(
+            expert="fundamental", status="ok",
+            claims=[
+                Claim(text="Ingresos 245", citations=("ev-1",)),
+                Claim(text="Dato ajeno", citations=("ev-2",)),
+                Claim(text="Dato marcado", citations=("ev-1",), reason="mark:unsupported"),
+            ],
+        )],
+        sources=[
+            {"id": "ev-1", "expert": "fundamental", "table": "financial_facts"},
+            {"id": "ev-2", "expert": "risk", "table": "risk_events"},
+        ],
+    ).to_dict()
+    serialized = json.dumps(result)
+    live = prepare_team_report(result, "MSFT", workflow_run_id=42)
+    replayed = prepare_team_report(json.loads(serialized), "MSFT", workflow_run_id=42)
+    assert json.loads(json.dumps(live)) == replayed
+    assert json.dumps(result) == serialized
+    draft = live["expert_report"]
+    assert "Ingresos 245 [1]" in draft["markdown"]
+    assert "Dato ajeno" not in draft["markdown"] and "Dato marcado" not in draft["markdown"]
+    assert draft["trace"]["validated_claims"] == 1 and draft["trace"]["dropped_claims"] == 2
+    assert draft["trace"]["experts"][0]["claims"][0]["citations"] == ["ev-1"]
 
 
-def test_store_creates_a_new_version_when_the_result_changes(db):
-    company = _company(db)
-    first = store_team_verdict(db, company, _result(), workflow_run_id=42)
-    changed = _result(
-        claims=[
-            {"text": "Ingresos 250 mil millones", "numbers": [250.0], "citations": ["ev-1"], "reason": ""}
-        ]
-    )
-    second = store_team_verdict(db, company, changed, workflow_run_id=43)
-    assert first is not None and second is not None
-    assert second.id != first.id
-    assert [v.version for v in _versions(db)] == [1, 2]
-    assert all(v.status == "draft" for v in _versions(db))
+@pytest.mark.parametrize("citations", [None, "ev-1", (), (" ",), [None], [1], ["ev-404"], ["ev-1", "ev-404"]])
+def test_bad_or_unresolved_citations_are_not_evidence(citations):
+    result = _result(claims=[{"text": "No hay respaldo", "citations": citations}])
+    value = prepare_team_report(result, "MSFT", workflow_run_id=42)
+    assert value["expert_report"] is None
+    assert value["result"]["reports"][0]["claims"][0]["reason"] == "uncited"
 
 
-def test_store_without_valid_claims_persists_nothing(db):
-    empty = _result(claims=[])
-    empty["verdict"] = None
-    assert store_team_verdict(db, _company(db), empty, workflow_run_id=42) is None
-    assert _versions(db) == []
-    dropped_only = _result(
-        claims=[{"text": "Cifra sin fuente", "numbers": [], "citations": [], "reason": "uncited"}],
-    )
-    dropped_only["verdict"] = None
-    assert store_team_verdict(db, _company(db), dropped_only, workflow_run_id=42) is None
-    assert _versions(db) == []
+def test_ambiguous_source_id_never_proves_a_claim():
+    result = _result()
+    result["sources"].append({"id": "ev-1", "table": "risk_events"})
+    assert prepare_team_report(result, "MSFT", workflow_run_id=42)["expert_report"] is None
 
 
-def test_store_judge_timeout_keeps_draft_without_verdict(db):
+def test_judge_timeout_keeps_a_cited_report_without_a_verdict():
     result = _result(verdict={"label": "neutral", "rationale": "", "source": "timeout"})
-    thesis = store_team_verdict(db, _company(db), result, workflow_run_id=42)
-    assert thesis is not None and thesis.status == "draft"
-    assert "no llegó a tiempo" in thesis.thesis_markdown
-    section = db.scalar(
-        select(ThesisSection).where(
-            ThesisSection.thesis_version_id == thesis.id,
-            ThesisSection.section_key == EXPERT_TEAM_SECTION_KEY,
-        )
-    )
-    assert section is not None
-    assert section.metadata_["judge_timed_out"] is True
-    assert section.metadata_["verdict"]["source"] == "timeout"
-
-
-def test_draft_stays_a_draft_until_a_human_approves(db):
-    """El borrador es aprobable por el camino humano, pero nada de aquí lo publica."""
-    thesis = store_team_verdict(db, _company(db), _result(), workflow_run_id=42)
-    assert thesis is not None
-    assert thesis.status in APPROVABLE_STATUSES
-    assert thesis.status == "draft"
-    db.refresh(thesis)
-    assert thesis.status == "draft"
+    report = prepare_team_report(result, "MSFT", workflow_run_id=42)["expert_report"]
+    assert report is not None and "no llegó a tiempo" in report["markdown"]
+    assert report["trace"]["judge_timed_out"] is True
 
 
 class _FakeProvider:
@@ -292,92 +194,131 @@ def _seed_route_company(ticker: str, *, with_fact: bool = True) -> None:
         db.close()
 
 
-def test_route_run_persists_the_verdict_as_a_draft(monkeypatch, flag_on):
-    init_db()
-    _seed_route_company("XSTORE")
-    fake = _FakeProvider()
-    monkeypatch.setattr("app.llm.factory.create_llm_provider", lambda *a, **k: fake)
-    response = client.post("/api/workflows/ExpertTeamThesisWorkflow/run", json={"ticker": "xstore"})
-    assert response.status_code == 200, response.text
-    thesis_version_id = response.json()["thesis_version_id"]
-    assert thesis_version_id is not None
-
+def _ordinary_versions(ticker: str, *, primary_status: str | None) -> list[int]:
     db = SessionLocal()
     try:
-        thesis = db.get(ThesisVersion, thesis_version_id)
-        assert thesis is not None
-        assert thesis.status == "draft"
-        assert thesis.rating == "watch"
-        assert "dato leído" in thesis.thesis_markdown
-        assert "No es consejo financiero" in thesis.thesis_markdown
-        section = db.scalar(
-            select(ThesisSection).where(
-                ThesisSection.thesis_version_id == thesis.id,
-                ThesisSection.section_key == EXPERT_TEAM_SECTION_KEY,
+        company = db.scalar(select(Company).where(Company.ticker == ticker))
+        assert company is not None
+        statuses = [] if primary_status is None else ["published"]
+        if primary_status == "draft":
+            statuses.append("draft")
+        rows = [
+            ThesisVersion(
+                company_id=company.id, version=version, status=status,
+                current_price=100, expected_value=135,
+                thesis_markdown=f"Tesis fundamental {version}",
+                executive_summary=f"Resumen fundamental {version}", rating="watch",
             )
-        )
-        assert section is not None
-        assert section.metadata_["workflow_run_id"] == response.json()["run_id"]
-        assert section.metadata_["validated_claims"] >= 1
+            for version, status in enumerate(statuses, 1)
+        ]
+        db.add_all(rows)
+        db.commit()
+        return [row.id for row in rows]
     finally:
         db.close()
 
 
-def test_route_run_without_valid_claims_persists_no_thesis(monkeypatch, flag_on):
-    """Sin evidencia que citar no hay borrador: la corrida queda en workflow_runs y punto.
-
-    Sin hechos la única evidencia que el equipo recoge es la salida de estado
-    del motor de valoración (sin cifras), que el LLM FALSO sí cita; para que
-    no haya ninguna evidencia hay que simular además el motor caído.
-    """
+@pytest.mark.parametrize("primary_status", [None, "draft", "published"])
+def test_workflow_report_is_persisted_without_displacing_current_thesis(primary_status, monkeypatch, flag_on):
     init_db()
-    _seed_route_company("XNODATA", with_fact=False)
+    ticker = f"XR{primary_status or 'NONE'}".upper()
+    _seed_route_company(ticker)
+    ids = _ordinary_versions(ticker, primary_status=primary_status)
+    thesis_url = f"/api/thesis/{ticker}"
+    before = client.get(thesis_url + "/latest")
+    history = client.get(thesis_url + "/history").json()
     fake = _FakeProvider()
-    monkeypatch.setattr("app.llm.factory.create_llm_provider", lambda *a, **k: fake)
-    def _valuation_down(*args, **kwargs):
-        raise RuntimeError("motor de valoración caído")
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: fake)
+    workflow_url = "/api/workflows/ExpertTeamThesisWorkflow/run"
+    first = client.post(workflow_url, json={"ticker": ticker})
+    second = client.post(workflow_url, json={"ticker": ticker})
+    assert first.status_code == second.status_code == 200
+    assert "expert_team.fundamental" in fake.tasks
+    assert first.json()["thesis_version_id"] is None
+    assert second.json()["thesis_version_id"] is None
+    run_id, new_id = first.json()["run_id"], second.json()["run_id"]
+    assert run_id != new_id
 
-    monkeypatch.setattr(
-        "app.services.valuation_service.ValuationService.value_company",
-        _valuation_down,
-    )
-    response = client.post("/api/workflows/ExpertTeamThesisWorkflow/run", json={"ticker": "xnodata"})
-    assert response.status_code == 200, response.text
-    assert response.json()["thesis_version_id"] is None
+    # Nueva sesión: no basta con que el informe estuviera en memoria del handler.
     db = SessionLocal()
     try:
-        company = db.scalar(select(Company).where(Company.ticker == "XNODATA"))
-        assert db.scalars(select(ThesisVersion).where(ThesisVersion.company_id == company.id)).all() == []
+        run = db.get(WorkflowRun, run_id)
+        assert run is not None and run.status == "succeeded"
+        report = run.result_payload["expert_report"]
+        assert report["status"] == "draft"
+        assert "dato leído [" in report["markdown"]
+        assert report["trace"]["workflow_run_id"] == run_id
+        service = ThesisService()
+        published = service.latest_published(db, ticker)
+        if ids:
+            assert published is not None and published.id == ids[0] and published.expected_value == 135
+            assert service.by_version(db, ticker, 1).id == ids[0]
+        else:
+            assert published is None
+        assert service.by_version(db, ticker, len(ids) + 1) is None
     finally:
         db.close()
 
+    current = client.get(thesis_url + "/latest")
+    assert current.status_code == before.status_code == (200 if ids else 404)
+    if ids:
+        assert current.json()["id"] == before.json()["id"] == ids[-1]
+        assert current.json()["status"] == primary_status
+        assert current.json()["expected_value"] == before.json()["expected_value"]
+    assert client.get(thesis_url + "/history").json() == history
+    assert [row["id"] for row in client.get(thesis_url + "/versions").json()] == ids[::-1]
 
-def test_store_claim_without_citations_never_persists_even_without_reason(db):
-    # Regresion r31: bastaba no traer reason para que una afirmacion sin
-    # citas entrara en el borrador («solo cita verificada» era fail-open).
-    uncited_no_reason = _result(
-        claims=[{"text": "Ingresos 999 mil millones", "numbers": [999.0], "citations": []}],
-    )
-    uncited_no_reason["verdict"] = None
-    assert store_team_verdict(db, _company(db), uncited_no_reason, workflow_run_id=42) is None
-    assert _versions(db) == []
+    # Ambos informes siguen ahí y abrir una corrida concreta no abre la reciente.
+    panel = client.get(thesis_url + "/experts").json()
+    assert panel["run_id"] == new_id
+    assert any(item["run_id"] == run_id for item in panel["history"])
+    old = client.get(thesis_url + f"/experts?run={run_id}").json()
+    assert old["run_id"] == run_id and old["is_latest"] is False
+    assert any(claim["refs"] for section in old["sections"] for claim in section["claims"])
 
-    # Mezcla: la citada persiste, la no citada queda como descartada uncited.
-    mixed = _result(
-        claims=[
-            {"text": "Ingresos 245 mil millones", "numbers": [245.0], "citations": ["ev-1"]},
-            {"text": "Margen inventado del 99%", "numbers": [99.0], "citations": []},
-        ],
-    )
-    thesis = store_team_verdict(db, _company(db), mixed, workflow_run_id=43)
-    assert thesis is not None and thesis.status == "draft"
-    assert "Margen inventado" not in thesis.thesis_markdown
-    section = db.scalar(
-        select(ThesisSection).where(
-            ThesisSection.thesis_version_id == thesis.id,
-            ThesisSection.section_key == EXPERT_TEAM_SECTION_KEY,
-        )
-    )
-    assert section is not None
-    assert section.metadata_["validated_claims"] == 1
-    assert section.metadata_["dropped_claims"] == 1
+    # No ejecutar la aprobación: comprobar solo qué id elegiría la ruta.
+    captured = []
+    def capture_approval(db, thesis_id, *_args, **_kwargs):
+        captured.append(thesis_id)
+        raise ValueError("Aprobación simulada, sin cambios")
+
+    monkeypatch.setattr("app.api.routes.thesis.apply_approval_decision", capture_approval)
+    approval = client.post(thesis_url + "/approve", json={
+        "decision": "approved", "actor": "qa", "thesis_version_id": ids[-1] if ids else 2**31 - 1,
+    })
+    assert approval.status_code == (409 if ids else 404), approval.text
+    assert captured == ([ids[-1]] if ids else [])
+
+
+def test_workflow_without_evidence_cannot_cover_a_previous_report(monkeypatch, flag_on):
+    init_db()
+    ticker = "XRNOEVIDENCE"
+    _seed_route_company(ticker)
+    fake = _FakeProvider()
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: fake)
+    workflow_url = "/api/workflows/ExpertTeamThesisWorkflow/run"
+    good = client.post(workflow_url, json={"ticker": ticker})
+    assert good.status_code == 200, good.text
+
+    class UncitedProvider:
+        async def complete(self, request):
+            body = json.dumps({
+                "summary": "Sin respaldo", "stance": "positive",
+                "claims": [{"text": "Dato sin respaldo", "numbers": [], "citations": ["ev-404"]}],
+            })
+            return LLMResponse(message=Message("assistant", body), usage=Usage(), model="fake", provider="fake")
+
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: UncitedProvider())
+    bad = client.post(workflow_url, json={"ticker": ticker})
+    assert bad.status_code == 200, bad.text
+    assert bad.json()["thesis_version_id"] is None
+    bad_id = bad.json()["run_id"]
+    db = SessionLocal()
+    try:
+        run = db.get(WorkflowRun, bad_id)
+        assert run is not None and run.result_payload["expert_report"] is None
+    finally:
+        db.close()
+    assert client.get(f"/api/thesis/{ticker}/latest").status_code == 404
+    assert client.get(f"/api/thesis/{ticker}/experts").json()["run_id"] == good.json()["run_id"]
+    assert client.get(f"/api/thesis/{ticker}/experts?run={bad_id}").status_code == 404
