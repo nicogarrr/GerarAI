@@ -153,7 +153,7 @@ test('frescura: el sábado, un cierre del jueves es stale (la referencia es el v
 test('Yahoo backend: null/sin precio = null, d/dp no finitos = N/D (null), h/l/o no finitos = null (nunca 0 inventado), fuente y tipo fijos', () => {
     assert.equal(mapBackendYahooQuote(null), null);
     assert.equal(mapBackendYahooQuote({ c: 0, pc: 0 }), null);
-    assert.deepEqual(mapBackendYahooQuote({ c: 10, d: NaN, dp: Infinity, h: '11', l: 9, o: 9.5, pc: 9.8, cd: '2026-10-02' } as never), {
+    assert.deepEqual(mapBackendYahooQuote({ c: 10, d: NaN, dp: Infinity, h: '11', l: 9, o: 9.5, pc: 9.8, cd: '2026-10-02' } as never, Date.UTC(2026, 9, 5, 15, 0)), {
         c: 10, d: null, dp: null, h: null, l: 9, o: 9.5, pc: 9.8,
         source: 'Yahoo Finance', t: null, kind: 'close', closeDate: '2026-10-02',
     });
