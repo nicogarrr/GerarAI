@@ -118,7 +118,8 @@ def _check_row_limit(payload: dict) -> None:
     total = sum(
         len(_rows(payload, key))
         for key in ("transactions", "positions", "cash_balances", "theses",
-                    "plan_contributions", "journal_entries")
+                    "plan_contributions", "journal_entries",
+                    "personal_finance_entries")
     ) + len(_rows(tax, "dividends")) + len(_rows(tax, "realized"))
     if total > MAX_TOTAL_ROWS:
         raise SpreadsheetTooLarge(
@@ -404,6 +405,7 @@ def build_sheets(payload: dict) -> list[Sheet]:
         "Tesis (última versión por empresa)": len(_rows(payload, "theses")),
         "Operaciones del año": len(_rows(payload, "transactions")),
         "Aportaciones del año": len(_rows(payload, "plan_contributions")),
+        "Finanzas personales del año": len(_rows(payload, "personal_finance_entries")),
         "Entradas de journal del año": len(_rows(payload, "journal_entries")),
     }
     portada.rows.extend([
@@ -439,10 +441,24 @@ def build_sheets(payload: dict) -> list[Sheet]:
     )
     aportaciones = _simple_sheet(
         "Aportaciones",
-        ["Fecha", "Importe", "Divisa", "Nota"],
-        [[_text(r.get("date")), _money(r.get("amount")), _text(r.get("currency")),
+        ["Fecha", "Tipo", "Importe", "Divisa", "Nota"],
+        [[_text(r.get("date")),
+          _text("Retirada" if r.get("kind") == "withdrawal" else "Aportación"),
+          _money(r.get("amount")), _text(r.get("currency")),
           _text(r.get("note"))] for r in _rows(payload, "plan_contributions")],
-        [12, 16, 10, 60], money_cols={1},
+        [12, 14, 16, 10, 60], money_cols={2},
+    )
+    finanzas = _simple_sheet(
+        "Finanzas personales",
+        ["Fecha", "Tipo", "Categoría", "Esencial", "Importe", "Divisa", "Nota"],
+        [[_text(r.get("date")),
+          _text("Ingreso" if r.get("kind") == "income" else "Gasto"),
+          _text(r.get("category")),
+          _text("Sí" if r.get("essential") else "No"),
+          _money(r.get("amount")), _text(r.get("currency")),
+          _text(r.get("note"))]
+         for r in _rows(payload, "personal_finance_entries")],
+        [12, 12, 24, 10, 16, 10, 60], money_cols={4},
     )
     journal = _simple_sheet(
         "Journal",
@@ -455,7 +471,7 @@ def build_sheets(payload: dict) -> list[Sheet]:
         [14, 40, 60, 14, 14, 12, 10, 22], money_cols={4},
     )
     return [portada, cartera, _tesis_sheet(payload), fiscal,
-            operaciones, aportaciones, journal]
+            operaciones, aportaciones, finanzas, journal]
 
 
 def _check_size(content: bytes) -> bytes:
