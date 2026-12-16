@@ -10,6 +10,7 @@ from sqlalchemy import desc, func, select
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from app.api.download_responses import download_responses
 from app.core.database import get_db
 from app.core.local_date import local_today
 from app.core.new_account_quota import enforce_new_account_thesis_quota
@@ -238,7 +239,7 @@ def _epub_citations(db: Session, claims: list[Claim]) -> list[str]:
     return citations
 
 
-@router.get("/{ticker}/epub")
+@router.get("/{ticker}/epub", response_class=Response, responses=download_responses("application/epub+zip"))
 def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
     """Descarga la última tesis como EPUB (e-reader/Kindle).
 
@@ -287,7 +288,7 @@ def thesis_epub(ticker: str, db: Session = Depends(get_db)) -> Response:
     )
 
 
-@router.get("/{ticker}/lean")
+@router.get("/{ticker}/lean", response_class=Response, responses=download_responses("text/plain"))
 def thesis_lean_file(
     ticker: str, db: Session = Depends(get_db), sha256: str | None = None,
 ) -> Response:
@@ -371,7 +372,7 @@ def thesis_lean_file(
     return Response(content=source, media_type="text/plain; charset=utf-8", headers=headers)
 
 
-@router.get("/{ticker}/pdf")
+@router.get("/{ticker}/pdf", response_class=Response, responses=download_responses("application/pdf"))
 def thesis_pdf(ticker: str, db: Session = Depends(get_db)) -> Response:
     """Descarga la última tesis como PDF con diseño profesional y branding GerarAI.
 
@@ -1139,7 +1140,7 @@ def thesis_audio_generate(
     return {"state": state, "key": key}
 
 
-@router.get("/{ticker}/audio")
+@router.get("/{ticker}/audio", response_class=Response, responses=download_responses("audio/mpeg"))
 def thesis_audio(
     ticker: str,
     version: int | None = Query(None, ge=1),
@@ -1459,7 +1460,7 @@ def thesis_change_preview(ticker: str, db: Session = Depends(get_db)) -> dict:
     return change_preview(db, company)
 
 
-@router.get("/{ticker}/versions/{thesis_version_id}/package.zip")
+@router.get("/{ticker}/versions/{thesis_version_id}/package.zip", response_class=Response, responses=download_responses("application/zip"))
 def thesis_version_package(
     ticker: str, thesis_version_id: int, db: Session = Depends(get_db)
 ) -> Response:
