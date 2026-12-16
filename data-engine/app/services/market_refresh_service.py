@@ -227,7 +227,7 @@ class PublicPriceProvider:
                 item = payload[0] if isinstance(payload, list) and payload else None
                 value = Decimal(str(item.get("price"))) if isinstance(item, dict) else None
                 timestamp = int(item.get("timestamp") or 0) if isinstance(item, dict) else 0
-                if value and value > 0:
+                if isinstance(item, dict) and value and value > 0:
                     if timestamp <= 0:
                         # Igual que Finnhub: sin timestamp del proveedor no hay
                         # fecha de quote honesta. Antes se fechaba con campos
@@ -283,6 +283,8 @@ class PublicPriceProvider:
                         observed_date = regular_session_date(timestamp)
                         if observed_date is None:
                             errors.append("Finnhub:quote_outside_regular_session")
+                        elif observed_date > as_of:
+                            errors.append("Finnhub:quote_date_in_future")
                         else:
                             return (
                                 company,
@@ -358,7 +360,10 @@ def fetch_intraday_yahoo(symbols: list[str]) -> dict[str, tuple[Decimal, date] |
             if closes.empty:
                 continue
             value = Decimal(str(round(float(closes.iloc[-1]), 4)))
-            day = Timestamp(closes.index[-1]).date()
+            stamp = Timestamp(closes.index[-1])
+            if not isinstance(stamp, Timestamp):  # NaT: no hay sesión fechada
+                continue
+            day = stamp.date()
             if value > 0:
                 # fast_info is provider metadata for this actual symbol. A
                 # suffix cannot establish that the raw value is in pence.
@@ -391,18 +396,25 @@ class YahooIntradayPriceProvider:
         except Exception as exc:
             return {}, [{"provider": "yahoo", "reason": redact_secrets(f"{type(exc).__name__}:{exc}")}]
         observations: dict[str, PriceObservation] = {}
+        after_cutoff: set[str] = set()
         for symbol, observation in latest.items():
             value, day = observation[:2]
             unit = observation[2] if len(observation) > 2 else None
             ticker = ticker_by_yahoo.get(symbol)
             if ticker is None:
                 continue
+            if day > as_of:
+                after_cutoff.add(ticker)
+                continue
             observations[ticker] = PriceObservation(
                 ticker=ticker, price=value, price_date=day, source="yahoo_finance_intraday",
                 quote_currency=unit
             )
         errors = [
-            {"ticker": company.ticker, "reason": "yahoo_sin_precio_intradia"}
+            {
+                "ticker": company.ticker,
+                "reason": "yahoo_quote_date_in_future" if company.ticker in after_cutoff else "yahoo_sin_precio_intradia",
+            }
             for company in companies
             if company.ticker not in observations
         ]
@@ -481,13 +493,28 @@ class MarketRefreshService:
     ) -> dict:
         if db.info.get("tenant_id") is None:
             raise ValueError("Tenant context is required for market refresh")
-        as_of = as_of or local_today()  # Madrid, no el dia UTC del servidor
+        today = local_today()  # Madrid, no el dia UTC del servidor
+        as_of = as_of or today
+        if as_of > today:
+            raise ValueError("Market refresh cannot use a future date")
         started = datetime.now(UTC)
         rows = db.execute(
             select(Position, Company)
             .join(Company, Position.company_id == Company.id)
             .order_by(Company.ticker)
         ).all()
+        # Este flujo muta la valoración viva: no es un backtest. Aplicar el
+        # corte de una sesión histórica no debe sobrescribir una valoración
+        # posterior confirmada. as_of también tiene un valor por defecto en
+        # posiciones todavía sin valorar; no basta con la fecha por sí sola.
+        if as_of < today and any(
+            as_of < position.as_of <= today
+            and position.market_value_native is not None
+            and position.market_price > 0
+            and not position.valuation_hold_reason
+            for position, _ in rows
+        ):
+            raise ValueError("Market refresh predates an existing position valuation")
         # Prices feed the screener and company alerts as well as the portfolio,
         # so refresh the complete tenant company universe. FX and revaluation
         # remain position-specific in the following stages.
@@ -504,9 +531,17 @@ class MarketRefreshService:
         pollable = [company for company in companies if company.delisted_at is None]
         observations, price_errors = await self.price_provider.fetch(pollable, as_of=as_of)
         # Batch: one query for every (company, price_date) row we may update.
-        observed = [
-            (company, observations[company.ticker]) for company in companies if company.ticker in observations
-        ]
+        observed = []
+        for company in pollable:
+            quote = observations.get(company.ticker)
+            if quote is None:
+                continue
+            # El proveedor se puede sustituir: defender el corte también
+            # aquí, antes de insertar o sobrescribir una sesión posterior.
+            if quote.price_date > as_of:
+                price_errors.append({"ticker": company.ticker, "reason": "quote_date_in_future"})
+                continue
+            observed.append((company, quote))
         existing_prices = {}
         if observed:
             existing_prices = {
@@ -518,6 +553,7 @@ class MarketRefreshService:
                     )
                 ).all()
             }
+        written_prices = 0
         for company, observation in observed:
             market = existing_prices.get((company.id, observation.price_date))
             if market is None:
@@ -584,13 +620,14 @@ class MarketRefreshService:
                 # un None intradia nunca pisa el volumen real de la barra.
                 if observation.volume is not None:
                     market.volume = observation.volume
+            written_prices += 1
         db.commit()
         stages.append(
             {
                 "step": 1,
                 "name": "update_prices",
                 "status": "ok" if not price_errors else "partial",
-                "updated": len(observations),
+                "updated": written_prices,
                 "errors": price_errors,
             }
         )
@@ -700,7 +737,8 @@ class MarketRefreshService:
         revalued = 0
         stale_prices: list[dict] = []
         # Batch: latest price per position company in one bounded query.
-        # El cierre mas reciente de cada empresa es el de MAX(date): la fecha
+        # MAX(date) solo hasta el día solicitado, inclusive: una sesión
+        # posterior ya guardada tampoco puede revalorizar esta foto. La fecha
         # no admite NULL y (company_id, date) es unico
         # (uq_market_price_company_date), asi que es exactamente la fila que
         # daba el antiguo row_number() OVER (date DESC NULLS LAST, id DESC) = 1.
@@ -716,7 +754,7 @@ class MarketRefreshService:
                 select(
                     Company.id.label("company_id"),
                     select(func.max(newer.date))
-                    .where(newer.company_id == Company.id)
+                    .where(newer.company_id == Company.id, newer.date <= as_of)
                     .correlate(Company)
                     .scalar_subquery()
                     .label("date"),
@@ -750,7 +788,7 @@ class MarketRefreshService:
             # apertura el cierre de ayer sigue vigente); fecha pasada: días naturales.
             stale = (
                 close_is_stale(latest.date, company.exchange, max_age, ticker=company.ticker)
-                if as_of == local_today()
+                if as_of == today
                 else market_price_is_stale(age_days, max_age)
             )
             if stale:
