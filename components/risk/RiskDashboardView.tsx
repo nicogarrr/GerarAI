@@ -317,7 +317,7 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
                 {scenarios.map((scenario) => (
                     <p key={String(scenario.shock_pct)}>
                         {t('risk.netRisk.scenario', {
-                            shock: f.formatPercent(scenario.shock_pct as number, { fromRatio: true, digits: 0, signDisplay: 'always' }),
+                            shock: f.formatPercent(Math.abs(scenario.shock_pct as number), { fromRatio: true, digits: 0 }),
                             netChange: f.formatPercent(scenario.net_change_pct as number, { fromRatio: true, digits: 1, signDisplay: 'always' }),
                             netAfter: f.formatMoney(scenario.net_after as number, baseCurrency),
                         })}
@@ -326,7 +326,7 @@ function netRiskCard(t: TFunction, f: Formatters, dashboard: DataRecord | null, 
                 {typeof dashboard.wipeout_shock_pct === 'number' ? (
                     <p className="text-gray-400">
                         {t('risk.netRisk.wipeout', {
-                            shock: f.formatPercent(dashboard.wipeout_shock_pct, { fromRatio: true, digits: 0 }),
+                            shock: f.formatPercent(Math.abs(dashboard.wipeout_shock_pct), { fromRatio: true, digits: 0 }),
                         })}
                     </p>
                 ) : null}

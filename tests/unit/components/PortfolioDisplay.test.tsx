@@ -125,6 +125,29 @@ describe('PortfolioAllocation', () => {
         expect(document.getElementById('portfolio-allocation-legend')?.textContent).toMatch(/AAA.*100,0\s?%/);
     });
 
+    it('un corto entra en el reparto con peso negativo y el wipeout no lleva doble negativo', () => {
+        // Largo 150 (15 acc.) + corto −50 (−5 acc.) + deuda 50:
+        // equity firmado 100, neto 50, bruto 200 (400 % del neto).
+        render(<PortfolioAllocation
+            holdings={[holding('LNG', 150, { quantity: 15 }), holding('SHT', -50, { quantity: -5 })]}
+            cash={-50} baseCurrency="EUR" netValue={50} equityValue={100}
+            grossExposureValue={200} marginDebt={50}
+        />);
+        const legend = document.getElementById('portfolio-allocation-legend')!;
+        expect(legend.textContent).toMatch(/LNG.*75,0\s?%/);
+        expect(legend.textContent).toMatch(/SHT.*[-−]25,0\s?%/);
+        // Peso sobre el neto firmado: 150/50 y −50/50.
+        expect(screen.getByTestId('allocation-net-weight-LNG')).toHaveTextContent(/300,0\s?%/);
+        expect(screen.getByTestId('allocation-net-weight-SHT')).toHaveTextContent(/[-−]100,0\s?%/);
+        const risk = screen.getByTestId('allocation-net-risk');
+        expect(risk).toHaveTextContent(/Exposición bruta: 400\s?%/);
+        // La copy ya dice «caen»/«caída del»: la magnitud va sin signo.
+        expect(risk).toHaveTextContent(/caen 20\s?%/);
+        expect(risk).not.toHaveTextContent(/caen -20/);
+        expect(risk).toHaveTextContent(/caída uniforme del 50\s?%/);
+        expect(risk).not.toHaveTextContent(/del -50/);
+    });
+
     it('caja positiva y caja 0', () => {
         const { unmount } = render(<PortfolioAllocation holdings={[holding('AAA', 100)]} cash={500} />);
         expect(screen.getByText('Caja')).toBeInTheDocument();

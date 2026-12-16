@@ -544,12 +544,15 @@ export default function PortfolioHoldings({ holdings, userId, cash, baseCurrency
     (holding) => !holding.valueMissing && !holding.valuationHold && holding.value !== null,
   );
   const valuedTotal = valuedHoldings.reduce((sum, holding) => sum + (holding.value ?? 0), 0);
-  // Sin total valorado positivo (p. ej. cortos que superan a los largos) el
-  // peso no es 0,0 %: es desconocido y se pinta «—», como el resto de
-  // ausencias. Un 0 falso además agrupaba la fila como «diminuta».
+  // El peso entre posiciones divide por la exposición bruta Σ|posición|,
+  // la misma base del reparto y de Riesgo: por el total firmado un corto
+  // inflaba todos los pesos (150/−50 → 150 %/−50 % en vez de 75 %/−25 %)
+  // y si los cortos superaban a los largos el peso salía «—» pese a
+  // conocerse. Sin bruto (todo a 0) sí es desconocido y se pinta «—».
+  const valuedGross = valuedHoldings.reduce((sum, holding) => sum + Math.abs(holding.value ?? 0), 0);
   const weights = new Map(valuedHoldings.map((holding) => [
     holding,
-    valuedTotal > 0 ? ((holding.value ?? 0) / valuedTotal) * 100 : undefined,
+    valuedGross > 0 ? ((holding.value ?? 0) / valuedGross) * 100 : undefined,
   ]));
   // Dos bases cuando hay deuda (caja negativa) y todas las posiciones
   // están valoradas: el peso entre posiciones (bruto, suma 100 %) y el

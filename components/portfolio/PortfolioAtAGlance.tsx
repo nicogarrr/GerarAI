@@ -83,7 +83,7 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
     // patrimonio neto. Con deuda, ASTS puede ser 61 % de las posiciones y
     // más del 100 % del neto: enseñar solo la primera base esconde el riesgo.
     const largestNetPct = largest && summary.totalValue > 0 ? (largest.value / summary.totalValue) * 100 : null;
-    const concentrationAlert = largest !== null && (largest.percentage >= 25 || (largestNetPct !== null && largestNetPct >= 50));
+    const concentrationAlert = largest !== null && (Math.abs(largest.percentage) >= 25 || (largestNetPct !== null && Math.abs(largestNetPct) >= 50));
     const reconciliationDiff = summary.totalValue - (breakdown.equityValue + breakdown.cashNet);
     const format = (value: number) => Number.isFinite(value)
         ? f.formatMoney(value, summary.baseCurrency, {
@@ -190,15 +190,15 @@ export default function PortfolioAtAGlance({ summary, tearsheet }: { summary: Po
                     {largestNetPct !== null
                         ? ti('portfolio.glance.concentrationAlert', {
                             symbol: largest.symbol,
-                            pctPositions: f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 }),
-                            pctNet: f.formatPercent(largestNetPct, { fromRatio: false, digits: 1 }),
-                            shock: format(largest.value * 0.2),
-                            shockPct: f.formatPercent((largest.value * 0.2 / summary.totalValue) * 100, { fromRatio: false, digits: 1 }),
+                            pctPositions: f.formatPercent(Math.abs(largest.percentage), { fromRatio: false, digits: 1 }),
+                            pctNet: f.formatPercent(Math.abs(largestNetPct), { fromRatio: false, digits: 1 }),
+                            shock: format(Math.abs(largest.value) * 0.2),
+                            shockPct: f.formatPercent((Math.abs(largest.value) * 0.2 / Math.abs(summary.totalValue)) * 100, { fromRatio: false, digits: 1 }),
                         })
                         : ti('portfolio.glance.concentrationAlertNoNet', {
                             symbol: largest.symbol,
-                            pctPositions: f.formatPercent(largest.percentage, { fromRatio: false, digits: 1 }),
-                            shock: format(largest.value * 0.2),
+                            pctPositions: f.formatPercent(Math.abs(largest.percentage), { fromRatio: false, digits: 1 }),
+                            shock: format(Math.abs(largest.value) * 0.2),
                         })}{' '}
                     <Link href="/portfolio/riesgo" className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-2">
                         {ti('portfolio.intelligence.concentrationAction')}

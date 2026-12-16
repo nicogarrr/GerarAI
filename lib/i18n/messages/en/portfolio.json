@@ -204,8 +204,8 @@
   "glance": {
     "title": "At a glance",
     "largestWeight": "Largest weight",
-    "concentrationAlert": "High concentration: {symbol} is {pctPositions} of your positions and {pctNet} of your net worth. A 20% fall in {symbol} would subtract about {shock} ({shockPct} of net worth).",
-    "concentrationAlertNoNet": "High concentration: {symbol} is {pctPositions} of your positions. A 20% fall in {symbol} would subtract about {shock}.",
+    "concentrationAlert": "High concentration: {symbol} is {pctPositions} of your positions and {pctNet} of your net worth. A 20% adverse move in {symbol} would subtract about {shock} ({shockPct} of net worth).",
+    "concentrationAlertNoNet": "High concentration: {symbol} is {pctPositions} of your positions. A 20% adverse move in {symbol} would subtract about {shock}.",
     "risk": "Risk · max drawdown",
     "riskUnavailable": "Risk data could not be loaded",
     "riskInsufficient": "Insufficient history",
