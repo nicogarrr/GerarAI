@@ -846,3 +846,26 @@ def test_corrections_with_duplicate_claims_only_save_one_row(db):
     as_user(db, 1, "author", "luz")
     result = service.check_corrections(db, pub_id)
     assert result["corrections_created"] == 1 and len(result["corrections"]) == 1
+
+
+def test_api_publica_comunidad_respeta_visibilidad_y_acota_texto(db):
+    """Paridad API/MCP/CLI: el payload público no filtra privadas ajenas
+    ni texto de pago sin derecho, y el texto viaja acotado/declarado."""
+    from app.services import public_api
+    from app.services.public_api import PublicApiError
+
+    as_user(db, 2, "reader", "marco")
+    feed = public_api.community_feed_payload(db, limit=50)
+    titles = {item["title"] for item in feed["items"]}
+    assert titles == {"Tesis SAN", "De pago"}  # nunca la privada ajena
+    paid = public_api.community_detail_payload(
+        db, db.info["paid_id"], include_content=True)
+    assert paid["can_read_full"] is False
+    assert paid["content"] is None and "chunks" not in paid
+    public = public_api.community_detail_payload(
+        db, db.info["public_id"], include_content=True)
+    assert "Banco sólido" in public["content"]
+    assert public["content_truncated"] is False
+    with pytest.raises(PublicApiError) as exc:
+        public_api.community_detail_payload(db, db.info["private_id"])
+    assert exc.value.status == 404
