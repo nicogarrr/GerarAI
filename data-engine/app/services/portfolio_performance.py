@@ -26,6 +26,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from datetime import date
+from statistics import fmean, stdev
 from typing import Any
 
 MIN_DAYS_TO_ANNUALIZE = 30
@@ -46,6 +47,59 @@ _FLOW_BLOCKERS = (
     "twr_blocked_by_scope_change",
     "positions_only",
 )
+
+
+TRADING_DAYS_PER_YEAR = 252
+
+
+def _finite_returns(returns: Sequence[float]) -> list[float] | None:
+    values = [float(value) for value in returns]
+    if len(values) < 2 or not all(math.isfinite(value) for value in values):
+        return None
+    return values
+
+
+def annualized_volatility(
+    returns: Sequence[float], *, periods: int = TRADING_DAYS_PER_YEAR
+) -> float | None:
+    """Volatilidad anualizada canónica de una serie de retornos.
+
+    Desviación típica MUESTRAL (ddof=1, ``statistics.stdev``), la misma
+    del tearsheet (``np.std(..., ddof=1)``) y de quantstats/pandas
+    (``Series.std()``). Inteligencia usaba ``pstdev`` (ddof=0): para la
+    misma serie [2 %, 0 %] pintaba volatilidad 15,87 % y Sharpe 15,87
+    donde el tearsheet pintaba 22,45 % y 11,22 (factor sqrt(n/(n-1));
+    con 8 retornos, 16,37 %/5,96 frente a 17,50 %/5,58). Una sola
+    definición aquí; volatilidad, Sharpe y error de seguimiento de
+    todas las superficies salen de esta función. Sin 2 retornos
+    finitos no hay cifra, nunca un 0 disfrazado.
+    """
+    values = _finite_returns(returns)
+    if values is None or periods <= 0:
+        return None
+    return stdev(values) * math.sqrt(periods)
+
+
+def sharpe_ratio(
+    returns: Sequence[float],
+    *,
+    periods: int = TRADING_DAYS_PER_YEAR,
+    risk_free: float = 0.0,
+) -> float | None:
+    """Sharpe anualizado canónico: media del exceso / volatilidad muestral.
+
+    ``risk_free`` es el retorno sin riesgo POR PERIODO. Serie plana
+    (desviación ~0) o con menos de 2 retornos finitos: None, el ratio
+    no está definido y no se inventa.
+    """
+    values = _finite_returns(returns)
+    if values is None or periods <= 0 or not math.isfinite(risk_free):
+        return None
+    excess = [value - risk_free for value in values]
+    deviation = stdev(excess)
+    if deviation <= 1e-12:
+        return None
+    return fmean(excess) / deviation * math.sqrt(periods)
 
 
 def xirr(cashflows: Sequence[tuple[date, float]]) -> float | None:
