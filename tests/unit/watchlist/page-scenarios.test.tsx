@@ -189,8 +189,8 @@ describe('/watchlist escenarios', () => {
     });
     m.monitor.mockResolvedValue({
       items: {
-        AAPL: { next_earnings_date: '2026-12-01', next_earnings_source: 'nasdaq', valuation_rank: { quintile: 1, cheaper_than_pct: 90, peers: 40, evidence: { rest_beat_spy_12m: 1 } }, fair_value_source: 'tesis' },
-        EMPT: { valuation_rank: { quintile: 5, cheaper_than_pct: 5, peers: 40 }, fair_value_source: 'motor' },
+        AAPL: { next_earnings_date: '2026-12-01', next_earnings_source: 'nasdaq', fair_value: 120, fair_value_publishable: true, fair_value_ratio: 1.2, valuation_rank: { quintile: 1, cheaper_than_pct: 90, peers: 40, evidence: { rest_beat_spy_12m: 1 } }, fair_value_source: 'tesis' },
+        EMPT: { fair_value: 80, fair_value_publishable: true, fair_value_ratio: 0.8, valuation_rank: { quintile: 5, cheaper_than_pct: 5, peers: 40 }, fair_value_source: 'motor' },
       },
       earningsStatus: 'partial',
     });
