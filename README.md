@@ -1,6 +1,6 @@
 # GerarAI
 
-**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. La aplicación vive en **[gerarai.es](https://gerarai.es)**; si llegas desde la dirección anterior, redirige a esa. Puedes probarla sin cuenta en la [demo pública](https://gerarai.es/demo), ver la [versión en inglés](https://gerarai.es/en) y consultar el estado del servicio en [/estado](https://gerarai.es/estado).
+**¿Qué ha cambiado desde que decidí seguir esta empresa?** GerarAI ayuda a inversores particulares —operen en intradía, a corto, medio o largo plazo— a responder esa pregunta. Reúne las fuentes, la valoración y las versiones de cada tesis en un mismo lugar. El perfil de plazo solo ajusta valores por defecto (rango de gráfico, tipo de alerta, cadencia de revisión) y no oculta módulos. Los datos llegan con el retraso de cada fuente y licencia, y cada precio muestra su hora. La aplicación vive en **[gerarai.es](https://gerarai.es)**; si llegas desde la dirección anterior, redirige a esa. Puedes probarla sin cuenta en la [demo pública](https://gerarai.es/demo) (ficha de ejemplo de Microsoft, MSFT, con datos públicos de la SEC), ver la [versión en inglés](https://gerarai.es/en) y consultar el estado del servicio en [/estado](https://gerarai.es/estado).
 
 [Qué incluye hoy](#qué-incluye-hoy) · [Comunidad de tesis](#comunidad-de-tesis) · [API, MCP y CLI](#api-pública-mcp-y-cli) · [Arranque rápido](#arranque-rápido) · [Configuración](#configuración) · [Arquitectura](#arquitectura) · [Pruebas](#pruebas) · [English](README.en.md)
 
@@ -26,6 +26,7 @@
 
 - **Inicio y Cartera con la misma cifra**: patrimonio neto reconciliado (posiciones + caja − deuda de margen), multicuenta y multidivisa, importación de Interactive Brokers Flex con conciliación e idempotencia, y exportación que cuadra con lo mostrado.
 - **Riesgo y patrimonio**: concentración, exposiciones, estrés histórico, simulador What-If, dividendos, calendario de catalizadores y fiscalidad española (FIFO, regla de los dos meses, tipos BCE, borrador de IRPF y Modelo 720). Los informes fiscales son borradores sobre los datos importados.
+- **Finanzas personales**: gastos y ahorro en Plan, con el flujo de caja en un diagrama Sankey (ingresos a la izquierda; ramas a gastos, ahorro e inversión) y el historial de movimientos junto a la cartera.
 - **Alertas y seguimiento**: watchlist, alertas sobre cambios materiales, oportunidades DCA, plan de inversión y cartera simulada, conectados con la tesis de cada empresa.
 
 ### Investigación y valoración
@@ -39,7 +40,7 @@
 ### Estrategia, laboratorio y fuentes
 
 - **Herramientas cuantitativas**: análisis factorial, escenarios, VaR, Monte Carlo, backtest, puntuación profesional, optimizador fiscal y detección de anomalías en alertas.
-- **Laboratorio**: superficie visible para los motores diferenciadores (P13), con sus resultados y límites declarados en la propia pantalla.
+- **Laboratorio**: superficie visible para los motores diferenciadores, con sus resultados y límites declarados en la propia pantalla.
 - **Fuentes con derechos claros**: SEC/EDGAR, BCE, Eurostat, Treasury, Frankfurter, Bank of England y Bundesbank, con panel de fuentes, salud de proveedores y catálogo de derechos. Las fuentes sin licencia de visualización verificada no se sirven a terceros; los precios muestran fecha y retraso de cada fuente.
 - **Fuentes personales (claves propias, opcionales)**: en Ajustes → Conexiones → Fuentes personales cada espacio puede guardar cifradas sus claves de nueve fuentes de datos (FRED, EIA, Companies House, OpenFIGI, FMP, Finnhub, Tiingo, Twelve Data y Alpha Vantage), con alta en la web oficial del proveedor y pegado al volver; sin clave propia se mantiene la vía de la plataforma. No todas consumen aún la clave del espacio (FRED y Alpha Vantage hoy solo se guardan; OpenFIGI, Tiingo y Twelve Data dependen de lanzamientos manuales) y la propia pantalla lo declara por fuente: detalle en [docs/fuentes-personales.md](docs/fuentes-personales.md).
 - **Comunidad**: foro por cotizada con autorrelleno de ticker, nombre de usuario elegido al crear la cuenta y cambiable en Ajustes si está libre, seguimiento de inversores y autores, listas compartibles, reputación y moderación. La **cartera pública es opt-in** (solo con tu permiso explícito, solo para miembros con sesión) y muestra **solo pesos**, nunca importes ni posiciones en euros.
@@ -187,7 +188,9 @@ Para comunicar una vulnerabilidad, sigue la [política de seguridad](SECURITY.md
 
 ## Licencia
 
-Copyright © 2025 Nicolás Iglesias García. [GNU Affero General Public License v3.0](LICENSE) · [Avisos de terceros](THIRD_PARTY_NOTICES.md).
+Copyright © 2025 Nicolás Iglesias García. [GNU Affero General Public License v3.0](LICENSE) · [Avisos de terceros](THIRD_PARTY_NOTICES.md). Esa licencia cubre el código publicado hoy en este repositorio.
+
+**Beta y app final**: GerarAI está en beta con acceso aprobado manualmente y **no cobraremos durante la beta** (sin tarjeta; los planes de pago están preparados pero no activos). Cuando salga la app final **tampoco será open source**, y la beta gratuita no promete gratuidad eterna.
 
 Las capturas usan datos ficticios y se enmarcaron siguiendo [Stageshow](https://github.com/benjitaylor/skills/tree/main/stageshow), de Benji Taylor (MIT).
 

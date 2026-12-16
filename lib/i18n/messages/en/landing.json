@@ -81,8 +81,8 @@
         "body": "Your positions, the tax on each sale, cash in each currency, risk and dividends in one view."
       },
       "plan": {
-        "title": "Monthly contribution plan",
-        "body": "Putting in the same amount every month (that is DCA): how much to add, how to split it and how far you are from your goal. No automatic purchases."
+        "title": "Plan and personal finances",
+        "body": "Contributing the same amount every month (that is DCA): how much to contribute, how to split it and how far you drift from your target. Plus your expenses and savings, with cash flow in a Sankey diagram. No automatic purchases."
       },
       "alerts": {
         "title": "Alerts you understand",
@@ -100,7 +100,7 @@
     "transparency": {
       "kicker": "Transparency",
       "title": "Provenance for every figure",
-      "body": "Every figure declares its origin. If data is missing, the app says \"no data\" instead of filling it with an estimate.",
+      "body": "Every figure states its origin: official, calculated or inferred from real data, labelled as such where it drives a decision. With no verifiable data, the field is declared unavailable.",
       "tagOfficial": "Official",
       "tagEstimated": "Estimated",
       "tagMissing": "No data",
@@ -119,7 +119,7 @@
   "whatsNew": {
     "kicker": "What's new",
     "title": "New in GerarAI",
-    "subtitle": "A thesis community, an optional public portfolio, detail levels and developer access, on the same sourced evidence.",
+    "subtitle": "Thesis community, optional public portfolio, personal finances, detail levels and developer access, over the same sourced evidence.",
     "features": {
       "community": {
         "title": "Thesis community",
@@ -145,7 +145,7 @@
       },
       "demo": {
         "title": "Public demo at gerarai.es",
-        "body": "Open a company page built from public data without creating an account, then decide whether to request access.",
+        "body": "Open the Microsoft (MSFT) example page with public SEC data, no account needed, and decide afterwards whether to request access.",
         "cta": "Open the demo"
       }
     }
@@ -240,10 +240,10 @@
       "name": "Free",
       "price": "€0",
       "annualPrice": "",
-      "tagline": "To try the methodology and the public library.",
+      "tagline": "To try the methodology and the community library.",
       "features": {
         "f1": "Company pages showing where every figure comes from: official, estimated or no data",
-        "f2": "Public library of theses and letters",
+        "f2": "Community library of theses and letters",
         "f3": "Demo portfolio, watchlist and in-app alerts",
         "f4": "Daily portfolio summary in the app"
       },
@@ -259,7 +259,7 @@
         "f2": "Living thesis: every result revisits your assumption with the exact quote from the source",
         "f3": "Reconciled portfolio: import your statement and match positions and cash",
         "f4": "Spanish IRPF tax report, Modelo 720 and advisor pack",
-        "f5": "Email and Telegram alerts and up to 3 portfolios"
+        "f5": "In-app alerts and up to 3 portfolios"
       },
       "cta": "I want the Core plan"
     },

@@ -198,4 +198,44 @@ describe('copy de acceso de la landing', () => {
         expect(layout).toContain('inheritedReadingPrefs');
         expect(layout).toContain('<InheritReadingPrefs');
     });
+
+    it('paridad landing/README: finanzas personales, demo MSFT, beta y sin canales apagados', () => {
+        // Finanzas personales (gastos/ahorro/Sankey) en la tarjeta de Plan,
+        // sin tarjeta nueva; la demo de novedades nombra MSFT/SEC.
+        expect(es.product.features.plan.title).toMatch(/finanzas personales/);
+        expect(es.product.features.plan.body).toMatch(/gastos y tu ahorro/);
+        expect(es.product.features.plan.body).toMatch(/Sankey/);
+        expect(en.product.features.plan.body).toMatch(/expenses and savings/);
+        expect(en.product.features.plan.body).toMatch(/Sankey/);
+        expect(es.whatsNew.features.demo.body).toMatch(/Microsoft \(MSFT\).*SEC/);
+        expect(en.whatsNew.features.demo.body).toMatch(/Microsoft \(MSFT\).*SEC/);
+        // Transparencia: la inferencia desde datos reales se rotula; no se
+        // promete «sin datos» en lugar de una estimación declarada.
+        expect(es.product.transparency.body).toMatch(/inferida desde datos reales/);
+        expect(es.product.transparency.body).not.toMatch(/en lugar de rellenarlo/);
+        expect(en.product.transparency.body).toMatch(/inferred from real data/);
+        // Planes previstos sin canal externo apagado (email/Telegram) y sin
+        // «biblioteca pública»: las tesis públicas son para miembros.
+        const precios = JSON.stringify(es.precios) + JSON.stringify(en.precios);
+        expect(precios).not.toMatch(/Telegram|por email|Email and/);
+        expect(es.precios.free.features.f2).toMatch(/de la comunidad/);
+        // README es/en cuentan lo mismo: finanzas, demo MSFT, beta sin
+        // cobro, app final no open source y CLI fuera de npm.
+        const readme = readFileSync('README.md', 'utf8');
+        const readmeEn = readFileSync('README.en.md', 'utf8');
+        for (const doc of [readme, readmeEn]) {
+            expect(doc).toMatch(/Sankey/);
+            expect(doc).toMatch(/MSFT/);
+            expect(doc).toMatch(/39/);
+            expect(doc).not.toMatch(/sin humo|sin inventarse/i);
+        }
+        expect(readme).toMatch(/no cobraremos durante la beta/);
+        expect(readme).toMatch(/tampoco será open source/);
+        expect(readme).toMatch(/no promete gratuidad eterna/);
+        expect(readmeEn).toMatch(/will not charge during the beta/);
+        expect(readmeEn).toMatch(/will not be open source either/);
+        expect(readmeEn).toMatch(/does not promise free access forever/);
+        // Nada tras flag apagada se vende como destacado en el README en.
+        expect(readmeEn).not.toMatch(/behind flags that ship off/);
+    });
 });
