@@ -70,6 +70,32 @@ describe('Temas: flujo de dinero, fundamentales y botones en inglés', () => {
         expect(screen.getAllByText(/cut-off/).length).toBeGreaterThan(0);
     });
 
+    it('fundamentales: el snapshot editorial se lee en inglés con locale en (RM-23)', async () => {
+        mocks.locale = 'en';
+        const fundamentals = await ThemeFundamentals({ themeId: 'nuclear' });
+        expect(fundamentals).not.toBeNull();
+        render(fundamentals!);
+        // Etiquetas editoriales del snapshot traducidas: título de serie, métrica,
+        // nota de alcance y periodo trimestral.
+        expect(screen.getAllByText('Uncontracted requirements · U.S.').length).toBe(1);
+        expect(screen.getAllByText('Uncontracted requirements · cumulative').length).toBe(1);
+        expect(screen.getAllByText(/U.S. utilities only/).length).toBe(1);
+        expect(screen.getAllByText('Q2 2026').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Necesidades sin contratar/)).toBeNull();
+        expect(screen.queryByText(/Solo utilities/)).toBeNull();
+    });
+
+    it('fundamentales: con locale es se sigue leyendo la edición española (RM-23)', async () => {
+        mocks.locale = 'es';
+        const fundamentals = await ThemeFundamentals({ themeId: 'nuclear' });
+        expect(fundamentals).not.toBeNull();
+        render(fundamentals!);
+        expect(screen.getAllByText('Necesidades sin contratar · EE. UU.').length).toBe(1);
+        expect(screen.getAllByText(/Solo utilities de EE. UU./).length).toBe(1);
+        expect(screen.getAllByText('T2 2026').length).toBeGreaterThan(0);
+        expect(screen.queryByText(/Uncontracted requirements/)).toBeNull();
+    });
+
     it('conmutador y botón del cerebro según idioma', () => {
         render(<LocaleProvider locale="en"><ThemeOrderToggle order="ytd" /><ThemeBrainButton question="q" /></LocaleProvider>);
         expect(screen.getByRole('group', { name: 'Sort themes by return' })).toBeTruthy();
