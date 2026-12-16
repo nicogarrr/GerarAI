@@ -11,16 +11,18 @@
  * Ejecución: node --experimental-strip-types --test scripts/fe-libs-golden.test.ts
  */
 import { describe, it } from 'node:test';
+import { register } from 'node:module';
+register('./ts-imports.loader.mjs', import.meta.url);
 import assert from 'node:assert/strict';
 
 // @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
-import { calculateStrategyScore, passesStrategyFilters, getStrategyById, PROPICKS_STRATEGIES } from '../lib/utils/proPicksStrategies.ts';
+const { calculateStrategyScore, passesStrategyFilters, getStrategyById, PROPICKS_STRATEGIES } = await import('../lib/utils/proPicksStrategies.ts');
 // @ts-expect-error TS5097
-import { validateScoreFormula, validateNumbersTraceable, PROPICKS_SCORING_WEIGHTS } from '../lib/utils/propicksValidation.ts';
+const { validateScoreFormula, validateNumbersTraceable, PROPICKS_SCORING_WEIGHTS } = await import('../lib/utils/propicksValidation.ts');
 // @ts-expect-error TS5097
-import { computeManualDemoAccount } from '../lib/paper-trading/accounting.ts';
+const { computeManualDemoAccount } = await import('../lib/paper-trading/accounting.ts');
 // @ts-expect-error TS5097
-import { premiumTotal, optionCashDelta, intrinsicValue } from '../lib/paper-trading/options.ts';
+const { premiumTotal, optionCashDelta, intrinsicValue } = await import('../lib/paper-trading/options.ts');
 // @ts-expect-error TS5097
 import { buildPortfolioInsight } from '../lib/portfolio-insight.ts';
 // @ts-expect-error TS5097
