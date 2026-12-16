@@ -310,7 +310,7 @@ def seed_cuenta(db, company):
 
 
 
-def test_cuenta_con_clave_usuario_scopes_y_37_herramientas(db, monkeypatch):
+def test_cuenta_con_clave_usuario_scopes_y_39_herramientas(db, monkeypatch):
     company = seed(db)
     seed_cuenta(db, company)
     # Operador: cuenta cerrada aunque declare tenant fijo (ya no se usa).
@@ -321,11 +321,13 @@ def test_cuenta_con_clave_usuario_scopes_y_37_herramientas(db, monkeypatch):
     )
     for name in ("consultar_tesis", "consultar_valoracion", "consultar_watchlist"):
         assert tool(c, name, {"ticker": "SAN"}).json()["error"]["code"] == -32602
-    # Clave con todos los scopes: 37 herramientas, datos de su tenant.
+    # Clave con todos los scopes: 39 herramientas, datos de su tenant.
     plain = _user_key(db, ["research:read", "valuation:read", "thesis:read",
-                           "watchlist:read", "screener:read", "portfolio:read"])
+                           "watchlist:read", "screener:read", "portfolio:read",
+                           "community:read"])
     names = [x["name"] for x in call(c, "tools/list", token=plain).json()["result"]["tools"]]
-    assert len(names) == 37, names
+    assert len(names) == 39, names
+    assert {"consultar_comunidad", "consultar_tesis_comunidad"} <= set(names)
     assert "consultar_propicks" in names
     tesis = call(c, "tools/call", {"name": "consultar_tesis",
                                    "arguments": {"ticker": "SAN"}},
