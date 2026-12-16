@@ -58,6 +58,14 @@ describe('FirstRunGuide (primera entrada del principiante)', () => {
         expect(screen.queryByTestId('onboarding-username')).toBeNull();
     });
 
+    it.each([null, 'ya_tiene'])('ofrece saltar al panel al inicio, antes de los formularios (%s)', (username) => {
+        render(<FirstRunGuide username={username} />);
+        const skip = screen.getByRole('link', { name: home.firstRun.skipCta });
+        expect(skip).toHaveAttribute('href', '/inicio?panel=1');
+        expect(skip.compareDocumentPosition(screen.getByText(home.firstRun.riskTitle)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(skip.compareDocumentPosition(screen.getByTestId('experience-mode-form')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
     it('la ruta corta enlaza los tres pasos y la salida al panel', () => {
         const { container } = render(<FirstRunGuide />);
         expect(container.querySelector('a[href="/watchlist?anadir=1"]')).not.toBeNull();
