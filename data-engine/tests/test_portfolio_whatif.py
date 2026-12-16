@@ -190,6 +190,40 @@ def test_paridad_sin_cambios_es_la_cartera_actual(db):
     PortfolioWhatIfOut.model_validate(out)
 
 
+@pytest.mark.parametrize(
+    ("values", "weights", "top_1", "top_5", "herfindahl"),
+    [
+        # Largo 150 + corto -50: sobre el total firmado (100) salian
+        # top_1 150 % y HHI 2,5; en la base canonica Patrimonio/Riesgo
+        # (bruto de largas) la unica larga pesa el 100 %.
+        ([150, -50], {"AAA": 1.0}, 1.0, 1.0, 1.0),
+        ([150, 50, -50], {"AAA": 0.75, "BBB": 0.25}, 0.75, 1.0, 0.625),
+    ],
+)
+def test_concentracion_con_cortos_usa_bruto_de_largas(db, values, weights, top_1, top_5, herfindahl):
+    for ticker, value in zip(("AAA", "BBB", "CCC"), values, strict=False):
+        _position(db, _company(db, ticker), value / 10, value)
+
+    out = PortfolioWhatIfService().simulate(db)
+
+    for snapshot in (out["current"], out["hypothetical"]):
+        concentration = snapshot["concentration"]
+        assert concentration["weights"] == pytest.approx(weights)
+        assert concentration["top_1"] == pytest.approx(top_1)
+        assert concentration["top_5"] == pytest.approx(top_5)
+        assert concentration["herfindahl"] == pytest.approx(herfindahl)
+        # weights reconcilia con top_1 y suma 1; el corto no entra.
+        assert max(concentration["weights"].values()) == pytest.approx(concentration["top_1"])
+        assert sum(concentration["weights"].values()) == pytest.approx(1.0)
+        # El reparto firmado de positions no cambia: el corto sigue
+        # pesando negativo sobre el total firmado.
+        signed = {item["ticker"]: item["weight"] for item in snapshot["positions"]}
+        assert signed == pytest.approx(
+            {ticker: value / sum(values) for ticker, value in zip(("AAA", "BBB", "CCC"), values, strict=False)}
+        )
+    PortfolioWhatIfOut.model_validate(out)
+
+
 def test_sobreventa_y_ticker_ausente_son_error(db):
     _seed(db)
     with pytest.raises(WhatIfError):
