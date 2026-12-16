@@ -5,8 +5,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { CommunityTheses } from '@/components/research/CommunityTheses';
 import { createFormatters } from '@/lib/format';
 
-const { feed, detail, comments, report } = vi.hoisted(() => ({
-  feed: vi.fn(), detail: vi.fn(), comments: vi.fn(), report: vi.fn(),
+const { feed, detail, comments, report, notifications } = vi.hoisted(() => ({
+  feed: vi.fn(), detail: vi.fn(), comments: vi.fn(), report: vi.fn(), notifications: vi.fn(),
 }));
 
 vi.mock('@/lib/actions/community-comment-review.actions', () => ({ reportUploadedComment: report }));
@@ -22,7 +22,7 @@ vi.mock('@/lib/actions/community-theses.actions', () => ({
   getCommunityTheses: feed,
   getCommunityThesisDetail: detail,
   getCommunityThesisComments: comments,
-  getCommunityNotifications: async () => null,
+  getCommunityNotifications: notifications,
   uploadCommunityThesis: vi.fn(),
   toggleCommunityThesisLike: vi.fn(),
   forkCommunityThesis: vi.fn(),
@@ -41,6 +41,7 @@ const full = { ...thesis, corrections: [], chunks: [{ chunk_index: 0, content: '
 beforeEach(() => {
   vi.clearAllMocks();
   feed.mockResolvedValue([]);
+  notifications.mockResolvedValue(null);
   detail.mockResolvedValue(full);
   comments.mockResolvedValue([{ id: 7, author: 'lector', body: 'Mi comentario' }]);
 });
@@ -123,4 +124,26 @@ it('CT-12: reporta en la tesis elegida, sin confundir su id con el del comentari
   expect(await screen.findByText('Reportado, gracias.')).toBeInTheDocument();
   expect(report).toHaveBeenCalledWith(8, 7, 'spam');
   expect(screen.getByText('Opinión ajena')).toBeInTheDocument();
+});
+
+it('cada aviso de actividad enlaza a su tesis y el comentario a la conversación', async () => {
+  notifications.mockResolvedValue({
+    items: [
+      { kind: 'comment', publication_id: 8, publication_title: 'Tesis elegida', actor: 'lector', excerpt: 'Mi comentario', created_at: '2026-03-04T12:00:00Z' },
+      { kind: 'like', publication_id: 9, publication_title: 'Otra tesis', actor: 'ana', created_at: '2026-03-04T13:00:00Z' },
+      { kind: 'fork', publication_id: 10, publication_title: 'Tercera tesis', actor: 'luz', created_at: '2026-03-04T14:00:00Z' },
+    ],
+  });
+  render(await CommunityTheses({ query: 'A & B' }));
+  const links = screen.getAllByTestId('community-thesis-notification-link');
+  expect(links).toHaveLength(3);
+  expect(links[0]).toHaveAttribute(
+    'href', '/comunidad?tesis=A%20%26%20B&leer=8#community-thesis-comments-8',
+  );
+  expect(links[1]).toHaveAttribute(
+    'href', '/comunidad?tesis=A%20%26%20B&leer=9#community-thesis-9',
+  );
+  expect(links[2]).toHaveAttribute(
+    'href', '/comunidad?tesis=A%20%26%20B&leer=10#community-thesis-10',
+  );
 });

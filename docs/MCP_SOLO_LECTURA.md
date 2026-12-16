@@ -12,7 +12,7 @@ Investigación, no asesoramiento financiero.
 
 ## Autoservicio con tu clave API (recomendado)
 
-Crea tu clave en **Ajustes → Claves API** (la misma de la API pública v1,
+Crea tu clave en **Ajustes → Conexiones → API pública** (la misma de la API pública v1,
 `gerar_live_...`) eligiendo scopes, y úsala como `Authorization: Bearer
 <clave>` o `X-API-Key`. La clave manda: solo se anuncian las herramientas
 de tus scopes y solo sobre datos de tu cuenta — `research:read` (maestro,
@@ -94,7 +94,7 @@ Tres niveles de herramientas, cada uno con su permiso:
 | Nivel | Herramientas | Permiso extra |
 | --- | --- | --- |
 | Maestro | 11 | ninguno |
-| Cuenta | 23 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
+| Cuenta | 24 | `MCP_SOLO_LECTURA_CUENTA_ENABLED=true` + `MCP_SOLO_LECTURA_CUENTA_TENANT_ID=<id>` |
 | Cartera | 2 | `MCP_SOLO_LECTURA_CARTERA_ENABLED=true` + `MCP_SOLO_LECTURA_CARTERA_TENANT_ID=<id>` |
 
 Sin el permiso de un nivel, sus herramientas ni se anuncian en `tools/list`
@@ -162,7 +162,7 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_pares` | `ticker` |
 | `consultar_insiders` | `ticker` — Form 4 registrados |
 | `consultar_propicks` | `limit?` (1–100, por defecto 20) — selección ProPicks vigente, mismo payload que `GET /api/v1/propicks` |
-| `consultar_plan_inversion` | — |
+| `consultar_plan_inversion` | — (scope `portfolio:read`, como cartera y efectivo) |
 
 ### Cartera (2, con permiso de cartera)
 
