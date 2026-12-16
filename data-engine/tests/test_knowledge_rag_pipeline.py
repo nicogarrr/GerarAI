@@ -23,6 +23,7 @@ from app.services.knowledge_rag.domain import (
     sha256_hex,
 )
 from app.services.knowledge_rag.ingest import (
+    EMBED_BATCH,
     InboxPathError,
     InsufficientDisk,
     check_disk,
@@ -393,3 +394,41 @@ def test_parent_resolver_cierra_la_transaccion_de_lectura(db) -> None:
     # La busqueda sigue con embeddings/reranker: no puede quedar una lectura
     # abierta durante segundos (IdleInTransactionSessionTimeout).
     assert db.in_transaction() is False
+
+
+def test_ingest_embeds_in_batches_of_sixteen(db, store, tmp_path) -> None:
+    # Drenaje de biblioteca (16-dic-2026): el lote por defecto es 16, el
+    # mismo que la migracion legacy; con 5 la inferencia ONNX quedaba por
+    # debajo del techo CPU del worker y cada lote pagaba sparse + upsert.
+    assert EMBED_BATCH == 16
+
+    class RecordingEmbedder(FakeEmbedder):
+        def __init__(self) -> None:
+            self.batch_sizes: list[int] = []
+
+        def dense_docs(self, texts, batch_size=16):
+            self.batch_sizes.append(len(texts))
+            return super().dense_docs(texts, batch_size=batch_size)
+
+    # ~40 hijos con CFG (50 tokens/hijo): al menos dos lotes llenos.
+    text = " ".join(
+        f"El margen de seguridad protege el capital en el escenario {i}."
+        for i in range(200)
+    )
+    path = tmp_path / "largo.txt"
+    path.write_text(text)
+    reg = register_source(db, path=path, relative_path="largo.txt", meta=_meta(), tenant_id=1)
+    embedder = RecordingEmbedder()
+    result = index_source(
+        db,
+        reg.source.id,
+        path=path,
+        store=store,
+        embedder=embedder,
+        extractor=lambda _p: _doc(text),
+        counter=fake_count,
+        config=CFG,
+    )
+    assert result["chunks"] > EMBED_BATCH
+    assert max(embedder.batch_sizes) == EMBED_BATCH
+    assert sum(embedder.batch_sizes) == result["chunks"]
