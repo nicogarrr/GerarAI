@@ -126,11 +126,22 @@ export function sortCorporateActions<T extends CorporateActionLike>(
     });
 }
 
-/** Pendientes de aplicar de verdad: en cartera, no histórico, no dividendo. */
-export function countPendingCorporateActions(records: readonly CorporateActionLike[]): number {
+/** Igual que el motor: el split anunciado no cambia las unidades hasta su día UTC. */
+export function isFutureSplit(record: CorporateActionLike, today: string): boolean {
+    return (record.action_type === 'split' || record.action_type === 'reverse_split')
+        && typeof record.effective_date === 'string'
+        && record.effective_date.slice(0, 10) > today;
+}
+
+/** Pendientes de aplicar ahora, no el total de eventos anunciados. */
+export function countPendingCorporateActions(
+    records: readonly CorporateActionLike[],
+    today = new Date().toISOString().slice(0, 10),
+): number {
     return records.filter((record) =>
         record.action_type !== 'dividend'
         && record.applied !== true
+        && !isFutureSplit(record, today)
         && !isHistoricalCorporateAction(record)
         && isInPortfolioCorporateAction(record)).length;
 }

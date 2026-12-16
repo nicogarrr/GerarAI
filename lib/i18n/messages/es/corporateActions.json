@@ -51,6 +51,7 @@
     "fromProvider": "Del proveedor",
     "applied": "Aplicada",
     "historical": "Histórico, ya reflejado",
+    "upcoming": "Programado",
     "noPosition": "Sin posición: nada que ajustar"
   },
   "emptyState": {

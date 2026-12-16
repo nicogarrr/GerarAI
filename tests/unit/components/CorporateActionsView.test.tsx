@@ -8,6 +8,7 @@ vi.mock('@/lib/actions/corporate-actions.actions', () => ({
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import CorporateActionsView from '@/components/corporate-actions/CorporateActionsView';
+import { LocaleProvider } from '@/lib/i18n/client';
 import type { DataRecord } from '@/components/data/RecordViews';
 
 const dividend = (id: number, source: string): DataRecord => ({
@@ -23,6 +24,37 @@ const dividend = (id: number, source: string): DataRecord => ({
 });
 
 describe('CorporateActionsView', () => {
+    it.each([
+        ['es', 'Programado', 'Nada pendiente de aplicar.', 'Aplicar'],
+        ['en', 'Scheduled', 'Nothing pending application.', 'Apply'],
+    ] as const)('los splits futuros se ven pero no se pueden aplicar (%s)', (locale, label, none, apply) => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        try {
+            vi.setSystemTime(new Date('2026-03-31T23:59:59Z'));
+            const rows = ['split', 'reverse_split'].map((action_type, id) => ({
+                ticker: 'AAA', id: id + 1, action_type, ratio: id ? 0.5 : 2,
+                effective_date: '2026-04-01', applied: false, in_portfolio: true,
+            }));
+            const view = () => (
+                <LocaleProvider locale={locale}>
+                    <CorporateActionsView initialActions={rows} />
+                </LocaleProvider>
+            );
+            const { rerender } = render(view());
+            expect(screen.queryByRole('button', { name: apply })).not.toBeInTheDocument();
+            expect(screen.getAllByText(label)).toHaveLength(4); // dos filas × móvil y escritorio
+            expect(screen.getByText(none)).toBeInTheDocument();
+
+            vi.setSystemTime(new Date('2026-04-01T00:00:00Z'));
+            rerender(view());
+            expect(screen.getAllByRole('button', { name: apply })).toHaveLength(4);
+            expect(screen.queryByText(label)).not.toBeInTheDocument();
+            expect(screen.queryByText(none)).not.toBeInTheDocument();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
     it('no pinta el proveedor en crudo; conserva el matiz de ajuste por splits', () => {
         render(<CorporateActionsView initialActions={[dividend(1, 'yahoo_finance')]} />);
         expect(document.body.textContent).not.toContain('yahoo_finance');
@@ -91,12 +123,15 @@ describe('CorporateActionsView', () => {
         expect(screen.getByText(/Sin eventos accionables\. Hay 1 históricos/)).toBeInTheDocument();
     });
     it('con ticker, el desglose cuenta solo esa empresa y dice qué requiere acción', () => {
-        const mine = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2026-10-01', ratio: 2, in_portfolio: true };
+        const mine = { id: 1, ticker: 'AAA', action_type: 'split', effective_date: '2020-10-01', ratio: 2, in_portfolio: true };
         const other = { id: 2, ticker: 'BBB', action_type: 'split', effective_date: '2026-10-01', ratio: 2, in_portfolio: true };
         render(<CorporateActionsView initialActions={[mine, other]} ticker="AAA" />);
         expect(screen.getByText(/1 visibles · 0 ocultos por filtro · 0 históricos ocultos · 1 en total/)).toBeInTheDocument();
         expect(screen.getByText(/Qué requiere acción: 1 pendiente de aplicar/)).toBeInTheDocument();
-        expect(screen.getByRole('button', { name: /Aplicar/ }).className).toContain('min-h-11');
+        // Sin matchMedia, jsdom conserva tanto la tarjeta como la tabla.
+        const buttons = screen.getAllByRole('button', { name: /Aplicar/ });
+        expect(buttons).toHaveLength(2);
+        for (const button of buttons) expect(button.className).toContain('min-h-11');
     });
     it('pagina la lista (25 eventos por página)', () => {
         const many = Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticker: `T${i + 1}`, action_type: 'split', effective_date: '2026-10-01', ratio: 2 }));

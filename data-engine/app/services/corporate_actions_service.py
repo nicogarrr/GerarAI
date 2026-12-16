@@ -267,7 +267,11 @@ class CorporateActionService:
         rebuild_company_id: int | None = None
         hold_old_as_of: date | None = None
 
-        if action.action_type in {"split", "reverse_split"}:
+        if action.action_type in SPLIT_TYPES:
+            # Tanto el alta inmediata como /apply pasan por aquí. Un anuncio
+            # futuro puede guardarse, pero aún no cambia las unidades del libro.
+            if action.effective_date > _today():
+                raise ValueError("Split rejected: the effective date is in the future")
             _validate_verified_price(
                 post_split_price, post_split_price_as_of, action.effective_date
             )
