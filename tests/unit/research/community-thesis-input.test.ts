@@ -106,8 +106,11 @@ describe('ticker, título y archivo', () => {
     expect(validateThesisFile({ name: 'tesis.zip', size: 10 })).toMatchObject({
       ok: false, error: expect.stringContaining('PDF'),
     });
+    // 10 MB entra: el límite alineado con el backend es 15 MB, no 4.
     expect(validateThesisFile({ name: 'tesis.pdf', size: 10 * 1024 * 1024 }))
-      .toMatchObject({ ok: false, error: expect.stringContaining('máximo es 4 MB') });
+      .toEqual({ ok: true, value: true });
+    expect(validateThesisFile({ name: 'tesis.pdf', size: 16 * 1024 * 1024 }))
+      .toMatchObject({ ok: false, error: expect.stringContaining('máximo es 15 MB') });
     expect(validateThesisFile({ name: 'tesis.PDF', size: 10 })).toEqual({
       ok: true, value: true,
     });
