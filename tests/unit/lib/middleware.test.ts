@@ -20,6 +20,28 @@ describe('middleware de sesión', () => {
         vi.unstubAllEnvs();
     });
 
+    it('demo con ES guardado redirige temporalmente al ejemplo sin escribir cookies', () => {
+        const res = middleware(request('/demo?vista=faq', { gerarai_locale: 'es' }));
+        expect(res.status).toBe(307);
+        expect(res.headers.get('location')).toBe('https://gerarai.test/ejemplo?vista=faq');
+        expect(res.headers.get('cache-control')).toBe('private, no-store');
+        expect(res.headers.get('set-cookie')).toBeNull();
+        expect(res.headers.get('content-security-policy')).toBeTruthy();
+    });
+
+    it('conserva la demo canónica sin preferencia y respeta EN explícito con cookie ES', () => {
+        expect(middleware(request('/demo')).headers.get('location')).toBeNull();
+        expect(middleware(request('/demo?lang=en', { gerarai_locale: 'es' })).headers.get('location')).toBeNull();
+    });
+
+    it('respeta ES explícito sobre cookie EN sin afectar otras páginas', () => {
+        const res = middleware(request('/demo?lang=es&vista=faq', { gerarai_locale: 'en' }));
+        expect(res.headers.get('location')).toBe('https://gerarai.test/ejemplo?lang=es&vista=faq');
+        expect(res.headers.get('set-cookie')).toBeNull();
+        expect(middleware(request('/en', { gerarai_locale: 'es' })).headers.get('location')).toBeNull();
+        expect(middleware(request('/comunidad-de-tesis', { gerarai_locale: 'es' })).headers.get('location')).toBeNull();
+    });
+
     it('sin cookie de sesión redirige a /sign-in', () => {
         const res = middleware(request('/portfolio'));
         expect(res.status).toBe(307);

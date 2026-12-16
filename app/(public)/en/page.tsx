@@ -109,7 +109,7 @@ export default function EnglishLandingPage() {
                     <div className="mt-6 flex flex-wrap items-center gap-3">
                         <LocaleBoundaryLink
                             className={cn(buttonVariants({ size: 'lg' }), 'h-auto min-h-11 max-w-full whitespace-normal py-2 text-center')}
-                            href="/demo"
+                            href="/demo?lang=en"
                         >
                             <span className="min-w-0">Try the demo — no account needed</span>
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
@@ -176,7 +176,7 @@ export default function EnglishLandingPage() {
                         account honestly marked as not included.
                     </p>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                        <LocaleBoundaryLink className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
+                        <LocaleBoundaryLink className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo?lang=en">
                             Open the demo
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </LocaleBoundaryLink>

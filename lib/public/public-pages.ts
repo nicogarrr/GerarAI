@@ -164,8 +164,8 @@ export function publicPageMetadata({
  * 2026-12-16). Un solo sitio decide la ruta, como el resto de listas
  * públicas de este módulo.
  */
-export function publicDemoPath(locale: string): '/ejemplo' | '/demo' {
-    return locale === 'en' ? '/demo' : '/ejemplo';
+export function publicDemoPath(locale: string): '/ejemplo' | '/demo?lang=en' {
+    return locale === 'en' ? '/demo?lang=en' : '/ejemplo';
 }
 
 /**

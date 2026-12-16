@@ -78,7 +78,7 @@ describe('descubrimiento público: /en, /demo y ficheros para agentes', () => {
         expect(demoMetadata.alternates?.canonical).toBe('/demo');
 
         const en = renderToString(EnPage());
-        expect(en).toContain('href="/demo"');
+        expect(en).toContain('href="/demo?lang=en"');
         expect(en.toLowerCase()).toContain('free beta');
         expect(en.toLowerCase()).toContain('not financial advice');
         expect(en.toLowerCase()).toContain('no promise of returns');
