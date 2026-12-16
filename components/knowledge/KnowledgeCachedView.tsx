@@ -140,7 +140,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
           ) : null}
         </div>
         {snapshot.scope === 'shared' ? (
-          <p className="mb-4 text-xs text-teal-200/80">{t('knowledge.sharedLibraryHint')}</p>
+          <p className="mb-4 text-sm text-teal-200/80">{t('knowledge.sharedLibraryHint')}</p>
         ) : null}
         <p className="mb-4 text-sm text-gray-400">
           {snapshot.documents.length
@@ -195,7 +195,7 @@ export function KnowledgeCachedView({ userId, fallback }: { userId: string | nul
               </li>
             ))}
           </ul>
-        ) : <p className="text-sm text-gray-500">{t(empty.length ? 'knowledge.noCollectionsWithDocs' : 'knowledge.noCollections')}</p>}
+        ) : empty.length ? null : <p className="text-sm text-gray-500">{t('knowledge.noCollections')}</p>}
         {empty.length ? (
           <details className="mt-3">
             <summary className="min-h-12 cursor-pointer break-words py-3 text-base text-gray-400">
