@@ -14,18 +14,27 @@ import { useT } from '@/lib/i18n/client';
  * aquí») por una ruta corta en lenguaje llano:
  *
  * 1. Qué es esto, en dos frases.
- * 2. Riesgo y diversificación antes que cualquier cifra: invertir
+ * 2. Paso 1 de 2, la única acción principal: elección de nivel
+ *    (Simple / Intermedio / Experto) SIN ninguna opción
+ *    preseleccionada. Al elegir, la guía se queda (`?guia=1`) con el
+ *    nivel guardado: no expulsa al panel completo.
+ * 3. Riesgo y diversificación antes que cualquier cifra: invertir
  *    puede hacer perder dinero y repartir entre varias empresas
  *    reduce el daño si una va mal.
- * 3. Elección de nivel (Simple / Intermedio / Experto) SIN ninguna
- *    opción preseleccionada: el selector nace con `initial={null}` y
- *    al elegir, Inicio pasa a ser el panel con esa densidad.
- * 4. Tres pasos cortos con enlace directo.
+ * 4. Paso 2 de 2: tres pasos cortos con enlace directo y, al final,
+ *    la entrada al panel cuando la persona quiera.
  *
  * Quien ya conoce la app puede saltar al panel con «Ver el panel
  * completo» (`/inicio?panel=1`), que no guarda ningún nivel por él.
  */
-export default function FirstRunGuide({ username = null }: { username?: string | null } = {}) {
+export default function FirstRunGuide({
+    username = null,
+    experienceMode = null,
+}: {
+    username?: string | null;
+    /** Nivel ya elegido (cuenta o cookie) al seguir en la guía con ?guia=1. */
+    experienceMode?: string | null;
+} = {}) {
     const t = useT();
     return (
         <section aria-labelledby="first-run-title" className="mx-auto w-full max-w-3xl min-w-0">
@@ -47,6 +56,13 @@ export default function FirstRunGuide({ username = null }: { username?: string |
                 </Link>
             </p>
 
+            <p className="mt-6 text-sm font-semibold uppercase tracking-wide text-teal-300">
+                {t('home.firstRun.progressLevel')}
+            </p>
+            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
+                <ExperienceModeForm initial={experienceMode} variant="onboarding" />
+            </div>
+
             <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
                 <h2 className="text-base font-semibold leading-7 text-gray-100">
                     {t('home.firstRun.riskTitle')}
@@ -56,10 +72,6 @@ export default function FirstRunGuide({ username = null }: { username?: string |
                     <li>{t('home.firstRun.riskDiversify')}</li>
                     <li>{t('home.firstRun.riskResearch')}</li>
                 </ul>
-            </div>
-
-            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
-                <ExperienceModeForm initial={null} variant="onboarding" />
             </div>
 
             {/* Cuentas sin username (antiguas u OAuth, que no pasan por el
@@ -72,7 +84,10 @@ export default function FirstRunGuide({ username = null }: { username?: string |
                 </div>
             )}
 
-            <h2 className="mt-8 text-base font-semibold leading-7 text-gray-100">
+            <p className="mt-8 text-sm font-semibold uppercase tracking-wide text-teal-300">
+                {t('home.firstRun.progressRoute')}
+            </p>
+            <h2 className="mt-2 text-base font-semibold leading-7 text-gray-100">
                 {t('home.firstRun.routeTitle')}
             </h2>
             <ol className="mt-3 space-y-2">
@@ -105,6 +120,15 @@ export default function FirstRunGuide({ username = null }: { username?: string |
                 ))}
             </ol>
 
+            <div className="mt-6 rounded-lg border border-teal-500/30 bg-teal-500/5 p-4">
+                <p className="text-base leading-7 text-gray-300">{t('home.firstRun.panelBody')}</p>
+                <Link
+                    href="/inicio?panel=1"
+                    className="mt-2 inline-flex min-h-11 items-center rounded-lg border border-teal-400/60 px-4 py-2 text-base font-medium text-teal-200 hover:border-teal-300"
+                >
+                    {t('home.firstRun.skipCta')}
+                </Link>
+            </div>
         </section>
     );
 }
