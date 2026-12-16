@@ -14,7 +14,8 @@ vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollecti
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
 vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
-  getKnowledgeLibrary: library, searchResearchLibrary: vi.fn(async () => ({ results: [], total: 0 })), getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []),
+  getKnowledgeLibrary: library, searchResearchLibrary: vi.fn(async () => ({ results: [], total: 0 })), getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []), getKnowledgeDocumentChunkPage: vi.fn(async () => null),
+  reviewUploadedThesis: vi.fn(), syncAdoptedThesis: vi.fn(),
   // La página importa las variantes *Result de las mutaciones: nombrarlas
   // en el mock o el render falla con «No "..." export is defined».
   createKnowledgeCollectionResult: vi.fn(), decideKnowledgePrinciple: vi.fn(), extractKnowledgePrinciples: vi.fn(), installKnowledgeDefaults: vi.fn(),

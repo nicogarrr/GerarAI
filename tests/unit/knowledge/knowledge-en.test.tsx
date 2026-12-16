@@ -14,9 +14,10 @@ vi.mock('@/components/knowledge/DeleteCollectionButton', () => ({ DeleteCollecti
 vi.mock('@/app/(root)/inversores/_components/LibraryChat', () => ({ LibraryChat: () => null }));
 vi.mock('@/components/research/MarkdownComponents', () => ({ markdownComponents: {} }));
 vi.mock('@/lib/actions/research-tools.actions', () => ({
-  getKnowledgeLibrary: library, getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []),
+  getKnowledgeLibrary: library, getKnowledgeDocument: vi.fn(async () => null), getKnowledgeDocumentChunks: vi.fn(async () => []), getKnowledgeDocumentChunkPage: vi.fn(async () => null),
+  searchResearchLibrary: vi.fn(async () => ({ query: '', total: 0, retrieval: {}, results: [] })),
   createKnowledgeCollectionResult: vi.fn(), decideKnowledgePrinciple: vi.fn(), extractKnowledgePrinciples: vi.fn(), installKnowledgeDefaults: vi.fn(),
-  mergeKnowledgePrinciple: vi.fn(), reviseKnowledgePrincipleResult: vi.fn(), setKnowledgeDocumentTicker: vi.fn(), uploadKnowledgeDocumentResult: vi.fn(),
+  mergeKnowledgePrinciple: vi.fn(), reviseKnowledgePrincipleResult: vi.fn(), reviewUploadedThesis: vi.fn(), setKnowledgeDocumentTicker: vi.fn(), syncAdoptedThesis: vi.fn(), uploadKnowledgeDocumentResult: vi.fn(),
 }));
 
 import Knowledge from '@/app/(root)/knowledge/page';
