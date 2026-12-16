@@ -133,10 +133,20 @@ def _chunks(db: Session, document_id: int) -> list[KnowledgeChunk]:
     ).all())
 
 
+def _shared_correction_conditions():
+    # Históricamente un lector podía guardar su corrección en una publicación
+    # ajena. No compartir filas anteriores sin esta marca de procedencia.
+    return (
+        CommunityThesisCorrection.tenant_id == CommunityThesisPublication.tenant_id,
+        CommunityThesisCorrection.citation["evidence_scope"].as_string() == "community_public_v1",
+    )
+
+
 def _corrections(db: Session, pub_id: int) -> list[CommunityThesisCorrection]:
     return list(db.scalars(
         select(CommunityThesisCorrection)
-        .where(CommunityThesisCorrection.publication_id == pub_id)
+        .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
+        .where(CommunityThesisCorrection.publication_id == pub_id, *_shared_correction_conditions())
         .order_by(CommunityThesisCorrection.created_at, CommunityThesisCorrection.id)
         .execution_options(include_all_tenants=True)
     ).all())
@@ -410,8 +420,12 @@ def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,
         CommunityThesisComment.publication_id, CommunityThesisComment.status == "visible")
     empty["fork_counts"] = counts(
         CommunityThesisPublication.forked_from_publication_id)
-    empty["correction_counts"] = counts(
-        CommunityThesisCorrection.publication_id)
+    empty["correction_counts"] = dict(db.execute(
+        select(CommunityThesisCorrection.publication_id, func.count())
+        .join(CommunityThesisPublication, CommunityThesisPublication.id == CommunityThesisCorrection.publication_id)
+        .where(CommunityThesisCorrection.publication_id.in_(pub_ids), *_shared_correction_conditions())
+        .group_by(CommunityThesisCorrection.publication_id)
+        .execution_options(include_all_tenants=True)).all())
     empty["my_likes"] = set(db.scalars(
         select(CommunityThesisLike.publication_id).where(
             CommunityThesisLike.publication_id.in_(pub_ids),
@@ -782,7 +796,7 @@ def unadopt(db: Session, publication_id: int) -> dict[str, Any]:
     return {"adopted": False}
 
 
-def _actual_per(db: Session, ticker: str, tenant_id: int | None) -> tuple[float | None, dict[str, Any]]:
+def _actual_per(db: Session, ticker: str) -> tuple[float | None, dict[str, Any]]:
     company = db.scalar(select(Company).where(func.upper(Company.ticker) == ticker.upper()))
     if company is None:
         return None, {}
@@ -792,9 +806,9 @@ def _actual_per(db: Session, ticker: str, tenant_id: int | None) -> tuple[float 
                CalculatedMetric.metric.in_(_PER_METRIC_NAMES),
                CalculatedMetric.status == "ok",
                CalculatedMetric.value.is_not(None),
-               or_(CalculatedMetric.tenant_id == tenant_id,
-                   CalculatedMetric.tenant_id.is_(None)))
+               CalculatedMetric.tenant_id.is_(None))
         .order_by(CalculatedMetric.updated_at.desc(), CalculatedMetric.id.desc())
+        .limit(1)
         .execution_options(include_all_tenants=True)
     )
     if row is None or row.value is None:
@@ -802,10 +816,13 @@ def _actual_per(db: Session, ticker: str, tenant_id: int | None) -> tuple[float 
     # Una métrica del catálogo solo es cita comunitaria si TODOS sus
     # antecedentes pasan el filtro público ya usado para compartir fundamentales;
     # sin eso, la fórmula/ID podría filtrar un hecho manual o privado.
-    if row not in _filter_private_calculated_metrics(db, [row]):
+    fact_ids = row.source_fact_ids
+    if (not isinstance(fact_ids, list) or not fact_ids
+            or any(type(fid) is not int or fid < 1 for fid in fact_ids)
+            or row not in _filter_private_calculated_metrics(db, [row])):
         return None, {}
     return float(row.value), {
-        "metric": row.metric, "period": row.period, "formula": row.formula,
+        "metric": row.metric, "period": row.period,
         "source_fact_ids": row.source_fact_ids,
         "updated_at": row.updated_at.isoformat() if row.updated_at else None,
     }
@@ -820,6 +837,10 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     pub = _publication(db, publication_id)
     owner = _is_owner(pub, tenant_id, user_id)
+    if owner:
+        # Serializa dos revisiones del autor sin bloquear vistas previas.
+        pub = _publication(db, publication_id, for_update=True)
+        owner = _is_owner(pub, tenant_id, user_id)
     if not can_see_in_feed(pub.visibility, is_owner=owner):
         raise CommunityThesisError(404, "Tesis no encontrada.")
     if not can_read_full(pub.visibility, is_owner=owner,
@@ -829,12 +850,26 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
         raise CommunityThesisError(403, "Esta tesis es de pago y aún no tienes acceso.")
     chunks = _chunks(db, pub.document_id)
     created = 0
+    preview: dict[str, dict[str, Any]] = {}
+    seen: set[str] = set()
 
     def add(kind: str, key: str, claim: str, correction: str, citation: dict) -> None:
         nonlocal created
-        fingerprint = correction_fingerprint(pub.id, kind, key)
+        fingerprint = correction_fingerprint(pub.id, kind, f"public-v1:{tenant_id}:{key}")
+        if fingerprint in seen:
+            return
+        seen.add(fingerprint)
+        citation = {**citation, "evidence_scope": "community_public_v1"}
+        if not owner:
+            preview[fingerprint] = {
+                "id": -len(preview) - 1, "kind": kind, "claim_excerpt": excerpt(claim),
+                "correction": correction, "citation": citation, "status": "open", "created_at": None,
+            }
+            return
         existing = db.scalar(select(CommunityThesisCorrection).where(
-            CommunityThesisCorrection.fingerprint == fingerprint
+            CommunityThesisCorrection.fingerprint == fingerprint,
+            CommunityThesisCorrection.publication_id == pub.id,
+            CommunityThesisCorrection.tenant_id == tenant_id,
         ).execution_options(include_all_tenants=True))
         if existing is not None:
             # La misma afirmación con el dato bueno actualizado (el PER
@@ -853,7 +888,7 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
         created += 1
 
     if pub.ticker:
-        actual_per, per_citation = _actual_per(db, pub.ticker, pub.tenant_id)
+        actual_per, per_citation = _actual_per(db, pub.ticker)
         if actual_per is not None:
             for chunk in chunks:
                 for claimed, claim_sentence in extract_per_claim_excerpts(chunk.content):
@@ -879,20 +914,23 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                 .where(NewsEvent.company_id == company.id,
                        NewsEvent.date > since,
                        NewsEvent.source.not_in(_PRIVATE_NEWS_SOURCES),
-                       # La corrección es visible para lectores de otros
-                       # tenants: solo noticias del tenant del autor o
-                       # globales, nunca las privadas de quien chequea.
-                       or_(NewsEvent.tenant_id == pub.tenant_id,
-                           NewsEvent.tenant_id.is_(None)),
+                       or_(NewsEvent.tenant_id == pub.tenant_id, NewsEvent.tenant_id.is_(None)),
                        or_(NewsEvent.affected_thesis.is_(True),
                            NewsEvent.requires_update.is_(True),
                            NewsEvent.materiality_score >= 70))
                 .order_by(NewsEvent.date.desc())
-                .limit(5)
+                .limit(100)
                 .execution_options(include_all_tenants=True)
             ).all())
             thesis_excerpt = excerpt(chunks[0].content) if chunks else pub.summary
+            accepted = 0
             for item in news:
+                meta = item.metadata_ if isinstance(item.metadata_, dict) else {}
+                if ((item.source or "").strip().lower() in _PRIVATE_NEWS_SOURCES
+                        or (item.tenant_id is not None and meta.get("public") is not True)
+                        or meta.get("public") is False
+                        or str(meta.get("visibility") or "").strip().lower() == "tenant_private"):
+                    continue
                 add(
                     "news_invalidation", f"news:{item.id}",
                     thesis_excerpt,
@@ -904,10 +942,17 @@ def check_corrections(db: Session, publication_id: int) -> dict[str, Any]:
                      "news_url": item.url, "news_source": item.source,
                      "news_date": item.date.isoformat() if item.date else None},
                 )
-    # Commit también si solo se refrescaron correcciones existentes.
-    db.commit()
+                accepted += 1
+                if accepted >= 5:
+                    break
+    if owner:
+        db.commit()
     data = _serialize(db, pub, tenant_id, user_id, full=True)
+    if not owner:
+        data["corrections"] = list(preview.values())
+        data["corrections_count"] = len(preview)
     data["corrections_created"] = created
+    data["preview_only"] = not owner
     return data
 
 

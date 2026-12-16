@@ -12305,6 +12305,8 @@ export interface components {
             my_like: boolean;
             /** Paywall Status */
             paywall_status: string | null;
+            /** Preview Only */
+            preview_only: boolean;
             /** Price Cents */
             price_cents: number | null;
             /** Summary */
