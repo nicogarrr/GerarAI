@@ -113,8 +113,8 @@ contra servicios de desarrollo.
 | `news` | `GET /api/companies/<ticker>/novedades?days=…` |
 | `screens` / `screen <id>` | `GET /api/v1/screener/screens` y `GET /api/v1/screener/screens/<id>/matches?limit=…&offset=…` (clave con `screener:read`) |
 | `watchlist` | Con clave `GET /api/v1/watchlist?limit=…&offset=…` (avisa si `has_more`); sin clave, vista previa `GET /api/home/watchlist?limit=…` (máx. 24) |
-| `propicks` | `GET /api/v1/propicks?limit=…` (clave con `research:read`) |
-| `community [texto]` / `community-thesis <id> [--content]` | `GET /api/v1/community/theses` y `…/theses/<id>` (clave con `community:read`) |
+| `propicks` | `GET /api/v1/propicks?limit=…&offset=…` (clave con `research:read`; avisa si `has_more`) |
+| `community [texto]` / `community-thesis <id> [--content]` | `GET /api/v1/community/theses?limit=…&offset=…` (avisa si `has_more`) y `…/theses/<id>` (clave con `community:read`) |
 | `portfolio` | Con clave `GET /api/v1/portfolio` (scope `portfolio:read`); sin clave, `GET /api/home/portfolio` |
 | `alerts` | `GET /api/alerts/overview` |
 

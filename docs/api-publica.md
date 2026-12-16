@@ -67,11 +67,11 @@ indicados antes de reintentar.
 | `GET /api/v1/companies/{ticker}/valuation` | `valuation:read` | Escenarios de tu tesis publicada y salidas del modelo |
 | `GET /api/v1/companies/{ticker}/thesis?include_markdown=false` | `thesis:read` | Tu última tesis publicada: resumen, hipótesis, catalizadores, invalidación, probabilidades y notas |
 | `GET /api/v1/portfolio` | `portfolio:read` | Tu cartera: posiciones y valor en EUR (sin totales parciales) |
-| `GET /api/v1/propicks?limit=20` | `research:read` | Selección ProPicks vigente: run (fecha, universo, aptas) y picks por rank con score/métricas; `shared: true` si es la selección pública de otro workspace porque tu cuenta aún no tiene run utilizable; sin run, `run: null` y lista vacía |
+| `GET /api/v1/propicks?limit=20&offset=0` | `research:read` | Selección ProPicks vigente: run (fecha, universo, aptas) y picks por rank con score/métricas; `shared: true` si es la selección pública de otro workspace porque tu cuenta aún no tiene run utilizable; sin run, `run: null` y lista vacía |
 | `GET /api/v1/watchlist?limit=500&offset=0` | `watchlist:read` | Tu watchlist ordenada por símbolo |
 | `GET /api/v1/screener/screens` | `screener:read` | Tus screeners guardados y sus criterios |
 | `GET /api/v1/screener/screens/{id}/matches?limit=100&offset=0` | `screener:read` | Coincidencias activas por ticker; `total` cuenta todas, `returned` solo esta página. Si `has_more`, continúa con `next_offset` mientras no cambien las coincidencias. |
-| `GET /api/v1/community/theses?query=&limit=50` | `community:read` | Feed de tesis de la comunidad visible para tu cuenta: públicas/de pago y las tuyas, nunca privadas ajenas |
+| `GET /api/v1/community/theses?query=&limit=50&offset=0` | `community:read` | Feed de tesis de la comunidad visible para tu cuenta: públicas/de pago y las tuyas, nunca privadas ajenas |
 | `GET /api/v1/community/theses/{id}?include_content=false` | `community:read` | Detalle y correcciones; con `include_content=true`, texto acotado a 20.000 caracteres solo si puedes leerla entera (`content_truncated` declara el corte) |
 
 Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
@@ -79,6 +79,13 @@ Cada payload lleva `source: "GerarAI"` y su `api_path` para citarlo.
 En `companies`, `total` cuenta todas las coincidencias y `returned` solo
 esta página. Si `has_more` es `true`, pasa `next_offset` como `offset`
 para leer la siguiente; si no, `next_offset` es `null`.
+
+En ProPicks y en el feed de comunidad, `total` cuenta todas las
+coincidencias y `returned` solo esta página. Si `has_more` es `true`, pasa
+`next_offset` como `offset` para leer la siguiente; si no, `next_offset` es
+`null`. El orden de ProPicks es por rank; el del feed, por actualización
+descendente (con búsqueda, primero el ticker exacto): si el feed cambia
+entre peticiones, vuelve a empezar para evitar desplazamientos.
 
 En la watchlist, `total` sigue siendo el número de filas **de la respuesta**.
 `limit` admite de 1 a 500 y `offset` empieza en 0. Si `has_more` es `true`,

@@ -31,8 +31,8 @@ Datos (API key o sesión)
   news <ticker> [--days 1-30]   Novedades de la empresa
   watchlist [--limit N] [--offset N]         Tu watchlist
   portfolio                     Resumen de tu cartera
-  propicks [--limit N]          Selección ProPicks vigente (API key, research:read)
-  community [texto] [--limit N] Feed de tesis de la comunidad (API key, community:read)
+  propicks [--limit N] [--offset N]  Selección ProPicks vigente (API key, research:read)
+  community [texto] [--limit N] [--offset N]  Feed de tesis de la comunidad (API key, community:read)
   community-thesis <id> [--content]  Detalle de una tesis de la comunidad
   alerts                        Alertas y canales de entrega
 

@@ -118,9 +118,10 @@ async def portfolio(request: Request):
 async def propicks(
     request: Request,
     limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     return await _serve(request, "research:read", lambda db, key:
-                        service.propicks_payload(db, key.tenant_id, limit))
+                        service.propicks_payload(db, key.tenant_id, limit, offset=offset))
 
 
 @public_router.get("/api/v1/watchlist")
@@ -155,9 +156,10 @@ async def community_theses(
     request: Request,
     query: str = Query(default="", max_length=120),
     limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ):
     return await _serve(request, "community:read", lambda db, key:
-                        service.community_feed_payload(db, limit=limit, query=query))
+                        service.community_feed_payload(db, limit=limit, offset=offset, query=query))
 
 
 @public_router.get("/api/v1/community/theses/{publication_id}")

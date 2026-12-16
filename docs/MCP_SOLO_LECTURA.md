@@ -162,9 +162,9 @@ de ninguna herramienta y cada consulta filtra por el declarado en servidor.
 | `consultar_seguimiento_tesis` | `ticker` — cuellos de botella e hitos |
 | `consultar_pares` | `ticker` |
 | `consultar_insiders` | `ticker` — Form 4 registrados |
-| `consultar_propicks` | `limit?` (1–100, por defecto 20) — selección ProPicks vigente, mismo payload que `GET /api/v1/propicks` |
+| `consultar_propicks` | `limit?` (1–100, por defecto 20) y `offset?` (por defecto 0) — selección ProPicks vigente, mismo payload que `GET /api/v1/propicks`; si `has_more`, continúa con `next_offset` |
 | `consultar_plan_inversion` | — (scope `portfolio:read`, como cartera y efectivo) |
-| `consultar_comunidad` | `query?`, `limit?` (scope `community:read`) — feed visible para tu cuenta |
+| `consultar_comunidad` | `query?`, `limit?` (1–100, por defecto 20) y `offset?` (por defecto 0) (scope `community:read`) — feed visible para tu cuenta; si `has_more`, continúa con `next_offset` |
 | `consultar_tesis_comunidad` | `publication_id`, `include_content?` (scope `community:read`) |
 
 ### Cartera (2, con permiso de cartera)

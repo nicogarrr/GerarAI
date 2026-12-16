@@ -331,7 +331,7 @@ def _delete_copy_points(db: Session, tenant_id: int, document_id: int) -> None:
         logger.warning("community thesis copy %s points not deleted", document_id)
 
 
-def feed(db: Session, *, limit: int = 50,
+def feed(db: Session, *, limit: int = 50, offset: int = 0,
          query: str | None = None) -> dict[str, Any]:
     tenant_id, user_id, _ = _identity(db)
     stmt = select(CommunityThesisPublication).where(or_(
@@ -375,14 +375,25 @@ def feed(db: Session, *, limit: int = 50,
               == needle.upper(), 0), else_=1)
         if needle else CommunityThesisPublication.id.desc()
     )
+    # Paginación como el resto de listas v1 (empresas/watchlist/screen):
+    # total real + has_more/next_offset, sin truncar en silencio a 100.
+    # El conteo usa el mismo stmt visible; can_see_in_feed no recorta nada
+    # que el stmt no haya restringido ya (públicas/de pago + propias).
+    page_limit = max(1, min(limit, 100))
+    total = db.scalar(
+        select(func.count()).select_from(stmt.subquery())
+        .execution_options(include_all_tenants=True)
+    ) or 0
+    # Offset más allá del entero SQL: página vacía, no error de BD.
     rows = list(db.scalars(
         stmt
         .order_by(exact_ticker,
                   CommunityThesisPublication.updated_at.desc(),
                   CommunityThesisPublication.id.desc())
-        .limit(max(1, min(limit, 100)))
+        .limit(page_limit)
+        .offset(offset)
         .execution_options(include_all_tenants=True)
-    ).all())
+    ).all()) if offset <= 2**63 - 1 else []
     rows = [pub for pub in rows
             if can_see_in_feed(pub.visibility,
                                is_owner=_is_owner(pub, tenant_id, user_id))]
@@ -392,7 +403,14 @@ def feed(db: Session, *, limit: int = 50,
     )
     items = [_serialize(db, pub, tenant_id, user_id, stats=stats)
              for pub in rows]
-    return {"items": items, "paywall_status": PAYWALL_PREPARED}
+    has_more = offset + len(items) < total
+    return {
+        "items": items, "paywall_status": PAYWALL_PREPARED,
+        "total": total, "returned": len(items),
+        "limit": page_limit, "offset": offset,
+        "has_more": has_more,
+        "next_offset": offset + len(items) if has_more else None,
+    }
 
 
 def _feed_stats(db: Session, pub_ids: list[int], tenant_id: int,

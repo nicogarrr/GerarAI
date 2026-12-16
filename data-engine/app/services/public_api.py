@@ -617,7 +617,7 @@ def screener_matches_payload(db: Session, tenant_id: int, screen_id: int, limit:
         "api_path": f"/api/v1/screener/screens/{screen_id}/matches",
     }
 
-def propicks_payload(db: Session, tenant_id: int, limit: int = 20) -> dict:
+def propicks_payload(db: Session, tenant_id: int, limit: int = 20, *, offset: int = 0) -> dict:
     """Selección ProPicks vigente, con la misma regla que la página web.
 
     Primero el último run utilizable (completed con aptos) del dueño de la
@@ -648,7 +648,8 @@ def propicks_payload(db: Session, tenant_id: int, limit: int = 20) -> dict:
     if run is None:
         return {
             "run": None, "picks": [], "total": 0, "returned": 0,
-            "limit": limit, "shared": False,
+            "limit": limit, "offset": offset,
+            "has_more": False, "next_offset": None, "shared": False,
             "note": "Todavía no hay una selección ProPicks utilizable.",
             "source": "GerarAI", "api_path": "/api/v1/propicks",
         }
@@ -670,8 +671,8 @@ def propicks_payload(db: Session, tenant_id: int, limit: int = 20) -> dict:
             ProPickCandidate.rank.asc().nulls_last(),
             ProPickCandidate.score.desc().nulls_last(),
             Company.ticker,
-        ).limit(limit)
-    ).all()
+        ).limit(limit).offset(offset)
+    ).all() if offset <= 2**63 - 1 else []
     return {
         "run": {
             "id": run.id, "as_of": _iso(run.as_of), "status": run.status,
@@ -693,6 +694,9 @@ def propicks_payload(db: Session, tenant_id: int, limit: int = 20) -> dict:
             for cand, company in rows
         ],
         "total": total, "returned": len(rows), "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(rows) < total,
+        "next_offset": offset + len(rows) if offset + len(rows) < total else None,
         "shared": shared,
         "note": (
             "Selección pública compartida en solo lectura; tu cuenta aún no "
@@ -728,14 +732,14 @@ _ERROR_SCHEMA = {
 COMMUNITY_CONTENT_MAX_CHARS = 20_000
 
 
-def community_feed_payload(db: Session, *, limit: int = 50, query: str = "") -> dict:
+def community_feed_payload(db: Session, *, limit: int = 50, offset: int = 0, query: str = "") -> dict:
     """Feed de comunidad visible para el dueño de la clave (misma
     visibilidad que la web: públicas/de pago + las suyas; nunca privadas
     ajenas ni texto tras paywall sin derecho)."""
     from app.services import community_thesis_service as community
 
     try:
-        data = community.feed(db, limit=limit, query=query or None)
+        data = community.feed(db, limit=limit, offset=offset, query=query or None)
     except community.CommunityThesisError as exc:
         raise PublicApiError(exc.status, "not_found" if exc.status == 404 else "validation_error", exc.message) from exc
     return {**data, "source": "GerarAI", "api_path": "/api/v1/community/theses"}
@@ -869,7 +873,9 @@ def openapi_document() -> dict:
                 "research:read",
                 [{"name": "limit", "in": "query",
                   "schema": {"type": "integer", "minimum": 1, "maximum": 100,
-                             "default": 20}}])},
+                             "default": 20}},
+                 {"name": "offset", "in": "query",
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
             "/api/v1/watchlist": {"get": _op(
                 "Watchlist del dueño de la clave, ordenada por símbolo", "watchlist:read",
                 [
@@ -893,7 +899,9 @@ def openapi_document() -> dict:
                 "community:read",
                 [{"name": "query", "in": "query", "schema": {"type": "string"}},
                  {"name": "limit", "in": "query",
-                  "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}}])},
+                  "schema": {"type": "integer", "minimum": 1, "maximum": 100, "default": 50}},
+                 {"name": "offset", "in": "query",
+                  "schema": {"type": "integer", "minimum": 0, "default": 0}}])},
             "/api/v1/community/theses/{publication_id}": {"get": _op(
                 "Detalle de una tesis de la comunidad (texto opcional acotado si puedes leerla)",
                 "community:read",

@@ -173,6 +173,7 @@ def test_propicks_propio_compartido_y_vacio(db):
     # Sin run utilizable en ningún sitio: vacío honesto, no 404.
     empty = service.propicks_payload(db, 1)
     assert empty["run"] is None and empty["picks"] == [] and empty["total"] == 0
+    assert (empty["offset"], empty["has_more"], empty["next_offset"]) == (0, False, None)
 
     now = datetime.now(UTC)
     db.add(Company(id=2, ticker="BETA", name="Beta SA", exchange="BME",
@@ -195,7 +196,16 @@ def test_propicks_propio_compartido_y_vacio(db):
     shared = service.propicks_payload(db, 1, limit=1)
     assert shared["shared"] is True and shared["run"]["shared"] is True
     assert shared["total"] == 2 and shared["returned"] == 1
+    assert (shared["offset"], shared["has_more"], shared["next_offset"]) == (0, True, 1)
     assert [p["ticker"] for p in shared["picks"]] == ["BETA"]  # rank manda
+    # Segunda página con el mismo orden: sin repetir ni perder aptas.
+    page2 = service.propicks_payload(db, 1, limit=1, offset=shared["next_offset"])
+    assert [p["ticker"] for p in page2["picks"]] == ["ACME"]
+    assert (page2["total"], page2["returned"], page2["has_more"],
+            page2["next_offset"]) == (2, 1, False, None)
+    beyond = service.propicks_payload(db, 1, limit=1, offset=2**63)
+    assert beyond["picks"] == [] and beyond["has_more"] is False
+    assert beyond["next_offset"] is None and beyond["total"] == 2
     assert shared["picks"][0]["thesis_api_path"] == "/api/v1/companies/BETA/thesis"
 
     # En cuanto tenant 1 tiene run propio utilizable, manda el suyo aunque
@@ -227,6 +237,12 @@ def test_openapi_documenta_todas_las_rutas_v1():
             continue
         assert operations["get"].get("x-required-scope") in service.SCOPES or path == "/api/v1/me"
     assert doc["x-scopes"] == list(service.SCOPES)
+    # Toda lista v1 pagina igual: limit + offset en el contrato importable.
+    for path in ("/api/v1/companies", "/api/v1/propicks", "/api/v1/watchlist",
+                 "/api/v1/screener/screens/{screen_id}/matches",
+                 "/api/v1/community/theses"):
+        params = {p["name"] for p in doc["paths"][path]["get"]["parameters"]}
+        assert {"limit", "offset"} <= params, path
 
 
 def test_companies_pagina_con_has_more_y_next_offset(db):

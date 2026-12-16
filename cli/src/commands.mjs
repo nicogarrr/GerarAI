@@ -334,9 +334,10 @@ export const COMMANDS = {
     async community(ctx, args, flags) {
         needKey(ctx, 'community', 'community:read');
         const limit = intFlag(flags, 'limit', 20, { max: 100 });
+        const offset = offsetFlag(flags);
         const query = args.join(' ').trim();
         const data = await ctx.client.getJson(
-            `/api/v1/community/theses?limit=${limit}${query ? `&query=${enc(query)}` : ''}`,
+            `/api/v1/community/theses?limit=${limit}&offset=${offset}${query ? `&query=${enc(query)}` : ''}`,
         );
         if (ctx.json) return printData(data, ctx);
         const rows = (data?.items ?? []).map((item) => ({
@@ -345,6 +346,9 @@ export const COMMANDS = {
             me_gusta: item.like_count, comentarios: item.comment_count,
         }));
         ctx.out(renderTable(rows));
+        if (data?.has_more) {
+            ctx.out(`Hay más tesis: continúa con «gerarai community${query ? ` ${query}` : ''} --limit ${limit} --offset ${data.next_offset}».`);
+        }
         ctx.out('Detalle: «gerarai community-thesis <id> [--content]».');
     },
 
@@ -367,7 +371,8 @@ export const COMMANDS = {
     async propicks(ctx, _args, flags) {
         needKey(ctx, 'propicks', 'research:read');
         const limit = intFlag(flags, 'limit', 20, { max: 100 });
-        const data = await ctx.client.getJson(`/api/v1/propicks?limit=${limit}`);
+        const offset = offsetFlag(flags);
+        const data = await ctx.client.getJson(`/api/v1/propicks?limit=${limit}&offset=${offset}`);
         if (ctx.json) return printData(data, ctx);
         if (!data?.run) {
             ctx.out(data?.note ?? '(sin selección ProPicks utilizable todavía)');
@@ -382,6 +387,9 @@ export const COMMANDS = {
             rank: p.rank, ticker: p.ticker, nombre: p.name,
             sector: p.sector, score: p.score,
         }))));
+        if (data?.has_more) {
+            ctx.out(`Hay más aptas: continúa con «gerarai propicks --limit ${limit} --offset ${data.next_offset}».`);
+        }
     },
 
     async news(ctx, args, flags) {
