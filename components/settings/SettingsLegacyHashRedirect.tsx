@@ -17,6 +17,16 @@ const HASH_TO_PAGE: Record<string, string> = {
   dca: '/settings/dca-alertas',
   llm: '/settings/ia',
   fiscal: '/settings/fiscalidad',
+  nivel: '/settings/perfil#nivel',
+  letra: '/settings/perfil#letra',
+  username: '/settings/perfil#username',
+  'perfil-inversor': '/settings/perfil#perfil-inversor',
+  api: '/settings/conexiones#api',
+  fuentes: '/settings/conexiones#fuentes',
+  'fuentes-personales': '/settings/conexiones#fuentes',
+  'salud-fuentes': '/settings/conexiones#salud-fuentes',
+  seguridad: '/security',
+  ayuda: '/help',
 };
 
 export default function SettingsLegacyHashRedirect() {
