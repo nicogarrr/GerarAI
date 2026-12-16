@@ -605,9 +605,15 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
         try:
             peers = engine_peer_ratios(db)
         except SQLAlchemyError:
-            # Sin comparables legibles no hay puesto; el resto del monitor sigue.
+            # Un fallo transitorio al leer comparables no puede servirse como
+            # lectura fresca sin puestos: ese payload degradado quedaba
+            # cacheado 120 s y la cabecera caía (p. ej. 26/55 -> 21/55, un
+            # lote entero) entre refrescos sin cambiar ninguna cifra ni el
+            # orden. Se reintenta una vez tras rollback; si persiste, el lote
+            # falla y el front rescata la última lectura buena DECLARADA
+            # anterior (o declara el hueco), nunca un «sin puesto» fresco.
             db.rollback()
-            peers = {}
+            peers = engine_peer_ratios(db)
         for ticker, rank in relative_ranks(target_ratios, peers).items():
             items[ticker]["valuation_rank"] = rank
 

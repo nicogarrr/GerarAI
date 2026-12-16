@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contextualTags, daysUntil, extremeRatioSide, fairValueReading, humanFairValueReason, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { canonicalValueRank, contextualTags, daysUntil, extremeRatioSide, fairValueReading, humanFairValueReason, valuationBreakdown, valueRankCoverage, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 
 const rated = (side: 'infravalorada' | 'sobrevalorada', source: 'tesis' | 'motor' = 'motor', label = 'INFERIDO'): ValuationMonitorLike => ({
     fair_value: 120,
@@ -70,6 +70,52 @@ describe('valuationBreakdown cobertura', () => {
         expect(breakdown.covered).toBe(29);
         expect(breakdown.unrated).toBe(26);
         expect(breakdown.covered + breakdown.unrated).toBe(breakdown.total);
+    });
+});
+
+describe('puesto canónico único (cabecera = filas)', () => {
+    const rank = (quintile: number) => ({ quintile, cheaper_than_pct: 50, peers: 300 });
+    const publishable = (quintile: number | null): ValuationMonitorLike => ({
+        fair_value: 120, fair_value_publishable: true, fair_value_source: 'motor',
+        fair_value_label: 'INFERIDO', valuation_side: 'infravalorada', fair_value_ratio: 1.2,
+        valuation_rank: quintile === null ? null : rank(quintile),
+    });
+    const indicative = (quintile: number | null): ValuationMonitorLike => ({
+        fair_value: 90, fair_value_publishable: false, fair_value_source: 'motor_orientativo',
+        fair_value_label: 'INFERIDO', valuation_side: null, fair_value_ratio: 0.9,
+        valuation_rank: quintile === null ? null : rank(quintile),
+    });
+
+    it('un rank sin cifra visible, caducado o fuera de banda no cuenta ni se pinta', () => {
+        // Sin cifra: la fila dice «sin valoración»; su rank no puede inflar la cabecera.
+        expect(canonicalValueRank({ fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_label: 'Sin valor justo', valuation_side: null, valuation_rank: rank(1) })).toBeNull();
+        // Caducada: cifra visible con fecha, sin puesto vigente.
+        expect(canonicalValueRank({ ...publishable(1), fair_value_stale: true })).toBeNull();
+        // Extremo publicable (27x): orientación con aviso, sin puesto.
+        expect(canonicalValueRank({ ...publishable(1), fair_value_ratio: 27 })).toBeNull();
+        // Extremo orientativo en cuarentena: ni cifra ni puesto.
+        expect(canonicalValueRank({ ...indicative(5), fair_value_ratio: 27 })).toBeNull();
+        expect(canonicalValueRank(publishable(1))).toEqual(rank(1));
+        expect(canonicalValueRank(indicative(5))).toEqual(rank(5));
+    });
+
+    it('ranked nunca supera a covered: 21/55 (8 orientativos), no 26/55', () => {
+        const monitors: ValuationMonitorLike[] = [
+            ...Array.from({ length: 13 }, () => publishable(1)),
+            ...Array.from({ length: 8 }, () => indicative(5)),
+            ...Array.from({ length: 2 }, () => indicative(null)),
+            // Ranks huérfanos de filas sin cifra: antes sumaban 26 con puesto
+            // frente a 23 con cifra; ahora no entran en ningún conteo.
+            ...Array.from({ length: 3 }, () => ({ fair_value: null, fair_value_publishable: false, fair_value_source: null, fair_value_label: 'Sin valor justo', valuation_side: null, valuation_rank: rank(1) }) as ValuationMonitorLike),
+            ...Array.from({ length: 29 }, () => null),
+        ];
+        expect(monitors).toHaveLength(55);
+        expect(valueRankCoverage(monitors)).toEqual({
+            ranked: 21, cheap: 13, dear: 8, peers: 300, indicative: 8, covered: 23, unranked: 2,
+        });
+        const breakdown = valuationBreakdown(monitors);
+        expect(breakdown.covered).toBe(23);
+        expect(breakdown.unrated).toBe(32);
     });
 });
 

@@ -15,7 +15,7 @@ import { getWatchlistState, getWatchlistThesisCoverage, getWatchlistEntryData, g
 import { getResearchCompaniesBasics, getResearchCompanyBasics, type ResearchCompanyBasics } from '@/lib/actions/market-workspace.actions';
 import { getProfile } from '@/lib/actions/finnhub.actions';
 import { isTickerNotFound } from '@/lib/watchlist/lookup-status';
-import { type ValueRank, valueRankEvidenceParams, valueRankKey, valueRankSummary } from '@/lib/watchlist/value-rank';
+import { type ValueRank, valueRankEvidenceParams, valueRankKey } from '@/lib/watchlist/value-rank';
 import { selectDatedClose } from '@/lib/market/quote-freshness';
 import { fetchDatedChanges, type DatedChange } from '@/lib/market/dated-change';
 import { BarChart3, Eye, LayoutList, Newspaper, TrendingUp, TrendingDown } from 'lucide-react';
@@ -33,7 +33,7 @@ import ExportCsvButton from '@/components/ui/ExportCsvButton';
 import { toCsvTable } from '@/lib/export/download-csv';
 import DcaLevelBadge from '@/components/watchlist/DcaLevelBadge';
 import PortfolioWeightBadge from '@/components/watchlist/PortfolioWeightBadge';
-import { contextualTags, extremeRatioSide, fairValueReading, valuationBreakdown, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
+import { canonicalValueRank, contextualTags, extremeRatioSide, fairValueReading, valuationBreakdown, valueRankCoverage, type ValuationMonitorLike } from '@/lib/watchlist/list-overview';
 import { boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { formatPriceProvenance } from '@/lib/market/price-provenance';
 import { partitionWatchlistByData, sortWatchlistRows } from '@/lib/watchlist/sort-rows';
@@ -595,15 +595,16 @@ export default async function WatchlistPage({
     const rankSummaryEl = (data: MonitorData) => {
         // Ambos resúmenes cubren toda la lista, pero miden cosas distintas.
         // El motor puede dar puesto a una cifra orientativa comparable.
+        // UNA definición canónica (valueRankCoverage/canonicalValueRank):
+        // la cabecera cuenta exactamente los puestos que las filas pintan,
+        // derivados de la misma lectura visible; ranked nunca supera a las
+        // filas con cifra ni incluye puestos de filas sin valoración,
+        // caducadas o fuera de banda.
         const monitors = watchlistItems.map((item) => data.items[item.symbol.trim().toUpperCase()] ?? null);
-        const rankSummary = valueRankSummary(monitors.map((monitor) => monitor?.valuation_rank));
+        const rankSummary = valueRankCoverage(monitors, locale);
         if (rankSummary.ranked === 0) return rankSummarySlot;
-        // Sin puesto se cuenta por fila, no restando dos conjuntos que no son idénticos.
-        const covered = monitors.map((monitor) => ({ kind: fairValueReading(monitor, null, null, locale).kind, ranked: Boolean(valueRankKey(monitor?.valuation_rank)) }))
-            .filter((row) => row.kind !== 'none');
-        const unranked = covered.filter((row) => !row.ranked).length;
-        const rankedIndicative = covered.filter((row) => row.ranked && row.kind === 'indicative').length;
-        const summaryParams = { ...rankSummary, total: watchlistItems.length, covered: covered.length, unranked };
+        const { unranked, indicative: rankedIndicative } = rankSummary;
+        const summaryParams = { ...rankSummary, total: watchlistItems.length };
         return (
             <p className={`${rankSummarySlotClass} font-medium text-gray-400`}>
                 {t('watchlist.page.fairValue.rankScope', { ranked: rankSummary.ranked, total: watchlistItems.length })}{' '}
@@ -797,7 +798,9 @@ export default async function WatchlistPage({
         return evidence ? `${base} ${t('watchlist.page.fairValue.rankEvidence', evidence)}` : base;
     };
     const valueRankNote = (stock: WatchlistStock) => {
-        const rank = stock.monitor?.valuation_rank;
+        // El mismo puesto canónico que cuenta la cabecera: sin cifra visible
+        // vigente y en banda no hay nota de puesto en la fila.
+        const rank = canonicalValueRank(stock.monitor, locale);
         const key = valueRankKey(rank);
         if (!rank || !key) return null;
         return (
