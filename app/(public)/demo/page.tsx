@@ -129,7 +129,7 @@ export default function PublicDemoPage() {
                     href="/en"
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-                    GerarAI in English
+                    Back to the English landing
                 </LocaleBoundaryLink>
 
                 <header className="mt-6 border-b border-gray-800 pb-6">

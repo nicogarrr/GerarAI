@@ -7,7 +7,9 @@
     "privacy": "Privacy",
     "terms": "Terms",
     "ariaLabel": "GerarAI pages",
-    "cookies": "Cookies"
+    "cookies": "Cookies",
+    "languageSwitchLabel": "Español",
+    "languageSwitchAria": "Switch the language to Spanish"
   },
   "shell": {
     "skipLink": "Skip to content",

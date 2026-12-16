@@ -169,6 +169,16 @@ export function publicDemoPath(locale: string): '/ejemplo' | '/demo' {
 }
 
 /**
+ * Enlace del shell público conservando el idioma inglés por navegación:
+ * con la página en inglés, los enlaces de cabecera/pie llevan `?lang=en`
+ * para que las páginas neutras concuerden (lo lee getLocale, sin tocar la
+ * cookie). En español quedan limpios, que es el idioma por defecto.
+ */
+export function publicNavHref(href: string, locale: string): string {
+    return locale === 'en' ? `${href}?lang=en` : href;
+}
+
+/**
  * CTA principal de una página pública según sesión y alta abierta.
  *
  * Con sesión nunca se invita a crear la cuenta que ya existe: el destino es

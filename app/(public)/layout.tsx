@@ -11,9 +11,10 @@ import { Button } from '@/components/ui/button';
 import { AppVersion } from '@/components/layout/AppVersion';
 import PublicMobileNav from '@/components/PublicMobileNav';
 import { isPublicSignUpOpen } from '@/lib/config/product';
-import { getT } from '@/lib/i18n/server';
+import PublicLanguageSwitcher from '@/components/layout/PublicLanguageSwitcher';
+import { getLocale, getT } from '@/lib/i18n/server';
 import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
-import { showPublicFooterDisclaimer } from '@/lib/public/public-pages';
+import { publicNavHref, showPublicFooterDisclaimer } from '@/lib/public/public-pages';
 import { InfoTip } from '@/components/ui/info-tip';
 
 /**
@@ -51,9 +52,10 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // Sesión, i18n y cabeceras son independientes: en serie sumaban al
     // TTFB en frío de cada página pública. La sesión además se comparte
     // con la página (getPublicSession memoiza por petición).
-    const [signedIn, t, requestHeaders] = await Promise.all([
+    const [signedIn, t, locale, requestHeaders] = await Promise.all([
         isPublicSignedIn(),
         getT(),
+        getLocale(),
         headers(),
     ]);
     // La landing (hero), /ejemplo y /precios ya llevan su aviso legal junto
@@ -62,22 +64,24 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     // único sitio donde va.
     const requestedPath = requestHeaders.get(REQUESTED_PATH_HEADER) ?? '';
     const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
+    // Con la página en inglés (fija /en|/demo, cookie o ?lang=en), los
+    // enlaces conservan el idioma por navegación (QA 2026-12-16).
     const legalLinks = [
-        { href: '/precios', label: t('landing.nav.pricing') },
-        { href: '/metodologia', label: t('landing.nav.methodology') },
-        { href: '/comunidad-de-tesis', label: t('landing.nav.community') },
-        { href: '/help', label: t('landing.nav.help') },
-        { href: '/privacidad', label: t('landing.nav.privacy') },
-        { href: '/terminos', label: t('landing.nav.terms') },
+        { href: publicNavHref('/precios', locale), label: t('landing.nav.pricing') },
+        { href: publicNavHref('/metodologia', locale), label: t('landing.nav.methodology') },
+        { href: publicNavHref('/comunidad-de-tesis', locale), label: t('landing.nav.community') },
+        { href: publicNavHref('/help', locale), label: t('landing.nav.help') },
+        { href: publicNavHref('/privacidad', locale), label: t('landing.nav.privacy') },
+        { href: publicNavHref('/terminos', locale), label: t('landing.nav.terms') },
     ];
 
     // Pie mínimo (orden de Nicolás 15-dic-2026): fuera Precios/Metodología/
     // Ayuda/Estado/English/Demo/correo, ya están en la cabecera o el menú.
     // Solo quedan los legales y el código fuente (AGPL).
     const footerLinks = [
-        { href: '/privacidad', label: t('landing.nav.privacy') },
-        { href: '/terminos', label: t('landing.nav.terms') },
-        { href: '/cookies', label: t('landing.nav.cookies') },
+        { href: publicNavHref('/privacidad', locale), label: t('landing.nav.privacy') },
+        { href: publicNavHref('/terminos', locale), label: t('landing.nav.terms') },
+        { href: publicNavHref('/cookies', locale), label: t('landing.nav.cookies') },
     ];
 
     const signUpOpen = isPublicSignUpOpen() && !signedIn;
@@ -103,6 +107,14 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         ))}
                     </nav>
                     <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+                        {/* Selector ES/EN visible (QA 2026-12-16): en móvil
+                            vive en el drawer para no romper la fila a 320px. */}
+                        <PublicLanguageSwitcher
+                            locale={locale}
+                            label={t('landing.nav.languageSwitchLabel')}
+                            ariaLabel={t('landing.nav.languageSwitchAria')}
+                            className="hidden min-h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-700/50 hover:text-white lg:inline-flex"
+                        />
                         {signedIn ? (
                             <Button asChild className="h-11" size="sm">
                                 <LocaleBoundaryLink href="/inicio">{t('landing.header.dashboard')}</LocaleBoundaryLink>
@@ -122,6 +134,14 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         <PublicMobileNav
                             links={legalLinks}
                             cta={signUpOpen ? { href: '/sign-up', label: t('landing.header.signUp') } : undefined}
+                            languageSwitch={
+                                <PublicLanguageSwitcher
+                                    locale={locale}
+                                    label={t('landing.nav.languageSwitchLabel')}
+                                    ariaLabel={t('landing.nav.languageSwitchAria')}
+                                    className="flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-gray-300 transition-colors hover:bg-gray-700/30 hover:text-white"
+                                />
+                            }
                         />
                     </div>
                     </div>
