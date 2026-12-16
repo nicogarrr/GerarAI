@@ -1196,7 +1196,7 @@ def _channel_opt_ins(db: Session, tenant_id: int, user_id: str) -> dict[str, boo
 
 
 def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
-    """Bandeja del autor: actividad ajena sobre mis tesis, derivada.
+    """Bandeja: actividad ajena sobre mis tesis y correcciones en adoptadas.
 
     Sin filas de notificación que sincronizar: se lee la actividad social
     sobre mis publicaciones. ``channels`` dice si además saldría correo o
@@ -1229,6 +1229,45 @@ def notifications(db: Session, *, limit: int = 50) -> dict[str, Any]:
                 "excerpt": excerpt(row.body, 160) if kind == "comment" else None,
                 "created_at": row.created_at.isoformat() if row.created_at else None,
             })
+    # Correcciones nuevas sobre tesis que adopté: aviso interno derivado
+    # (sin escrituras cross-tenant ni correo/push). Sin esto, una
+    # corrección no llegaba al adoptante hasta que sincronizaba a ciegas:
+    # la copia de su Cerebro seguía citando el dato corregido. El aviso
+    # vive mientras la corrección sea posterior a la última sincronización
+    # y desaparece al sincronizar (last_synced_at avanza).
+    correction_rows = db.execute(
+        select(CommunityThesisCorrection, origin.title, origin.author_username)
+        .join(origin, origin.id == CommunityThesisCorrection.publication_id)
+        .join(CommunityThesisAdoption,
+              CommunityThesisAdoption.publication_id == origin.id)
+        .where(
+            CommunityThesisAdoption.tenant_id == tenant_id,
+            CommunityThesisAdoption.user_id == user_id,
+            CommunityThesisAdoption.updates_enabled.is_(True),
+            CommunityThesisCorrection.status == "open",
+            # Misma procedencia compartida que _corrections, sobre el alias.
+            CommunityThesisCorrection.tenant_id == origin.tenant_id,
+            CommunityThesisCorrection.citation["evidence_scope"].as_string()
+            == "community_public_v1",
+            func.coalesce(CommunityThesisCorrection.updated_at,
+                          CommunityThesisCorrection.created_at)
+            > func.coalesce(CommunityThesisAdoption.last_synced_at,
+                            CommunityThesisAdoption.created_at),
+        )
+        .order_by(CommunityThesisCorrection.created_at.desc(),
+                  CommunityThesisCorrection.id.desc())
+        .limit(cap)
+        .execution_options(include_all_tenants=True)
+    )
+    for row, title, author in correction_rows:
+        items.append({
+            "kind": "correction", "actor": author,
+            "publication_id": row.publication_id,
+            "publication_title": title,
+            "excerpt": excerpt(row.correction, 160),
+            "created_at": (row.updated_at or row.created_at).isoformat()
+            if (row.updated_at or row.created_at) else None,
+        })
     items.sort(key=lambda item: item["created_at"] or "", reverse=True)
     return {"items": items[:cap], "channels": _channel_opt_ins(db, tenant_id, user_id)}
 
