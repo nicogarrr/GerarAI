@@ -246,7 +246,7 @@ Producción usa `docker-compose.prod.yml` con `.env.production` en la VM
 | `WORKERS_ENABLED` | sí | el compose la fuerza a `"false"` en el servicio backend: workers y scheduler corren en servicios separados |
 | `RETENTION_JOB_ENABLED`, `RETENTION_DRY_RUN`, `ACCESS_REQUEST_RETENTION_DAYS` | recomendadas | retención de datos (privacidad) |
 
-### Dos workers de API y límites
+### Dos workers de API: límites HTTP y cooldowns de proveedor
 
 El compose usa dos procesos Uvicorn por defecto. Con Redis disponible, los
 límites HTTP de producción usan el mismo contador por identidad, IP y tipo de
@@ -256,6 +256,14 @@ pueden seguir con un contador **por proceso**: el máximo agregado de ese
 fallback es de hasta N veces el cupo, con N procesos (hasta 2× con el valor
 por defecto). El log `rate_limit_degraded_local` indica ese caso. No contar
 ese fallback como cuota global ni como prueba de funcionamiento normal.
+
+**Cooldowns de proveedor LLM** (`llm/base.py`, `llm/chat_provider.py`): los
+breakers de cuota/402/429 viven en memoria de cada proceso, a propósito: son
+protección contra re-sondeos, no cuotas. No hay exclusión entre procesos ni
+entre solicitudes concurrentes del mismo proceso: cada proceso puede volver a
+sondear al proveedor de forma independiente al expirar su cooldown, y varias
+peticiones pueden coincidir. Ninguna escritura ni límite de seguridad depende
+de ellos. Verificado en main (16-dic-2026).
 
 ### Servidor propio (docker compose)
 
