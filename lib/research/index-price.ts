@@ -35,6 +35,7 @@ export function fresherIndexPrice(
         changePercent: comparable ? ((price - prev) / prev) * 100 : null,
         previousClose: comparable ? prev : null,
         date: day,
+        previousDate: comparable ? prevDay : null,
         source: typeof quote.source === 'string' ? quote.source : null,
         registeredAt: null,
     };
