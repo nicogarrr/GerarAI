@@ -55,6 +55,23 @@ export function isExtremeNonPublishable(
   return publishable !== true && ratioOutsideBand(ratio);
 }
 
+/**
+ * La misma cuarentena en la raíz que lee `/fair-value`: el backend marca
+ * el extremo con `plausibility_warning`, pero una respuesta de caché o de
+ * un backend anterior puede traer la cifra sin retener. Sin ratio legible
+ * el aviso manda igual (no se puede demostrar que esté dentro de banda);
+ * con ratio dentro de banda, o con cifra publicable revisada, la lectura
+ * sigue visible etiquetada y sin porcentaje derivado.
+ */
+export function isQuarantinedFairValue(
+  publishable: boolean | null | undefined,
+  plausibilityWarning: { ratio_to_price?: number | null } | null | undefined,
+): boolean {
+  if (publishable === true || !plausibilityWarning) return false;
+  const ratio = plausibilityWarning.ratio_to_price;
+  return typeof ratio !== 'number' || !Number.isFinite(ratio) || ratioOutsideBand(ratio);
+}
+
 export type DcfReverseAgreement = {
   state: 'aligned' | 'in_line' | 'partial' | 'conflict' | 'unknown';
   /** Dirección conjunta cuando hay acuerdo; null si no la hay. */

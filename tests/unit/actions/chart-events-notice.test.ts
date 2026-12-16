@@ -129,3 +129,46 @@ describe('getChartEvents: aviso de recorte del timeline (#6009)', () => {
         expect((await getChartEvents('AAPL', '2026-01-01', '2026-02-01')).eventsNotice).toBeNull();
     });
 });
+
+describe('getChartEvents: cuarentena del valor justo en el gráfico', () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        user.mockResolvedValue({ id: 'tenant-one' });
+        translate.mockImplementation((key: string) => `<${key}>`);
+    });
+
+    const withFair = (fair: Record<string, unknown>) => {
+        request.mockImplementation(async (url: string) => {
+            if (url.includes('/events/timeline')) return { events: [], holding: null };
+            if (url.includes('/fair-value')) return fair;
+            return { currency: 'USD', consensus: { mean: 210 } };
+        });
+    };
+    const base = { value: 2684, currency: 'USD', label: 'Motor orientativo', source: 'motor_orientativo', publishable: false, stale: false };
+
+    it('extremo no publicable (26,84x) no llega como línea: la tarjeta vecina lo retiene', async () => {
+        withFair({ ...base, plausibility_warning: { ratio_to_price: 26.84, band: [0.2, 5] } });
+        const result = await getChartEvents('PRM', '2026-01-01', '2026-02-01');
+        expect(result.fairValue).toBeNull();
+        expect(result.target).toBe(210);
+    });
+
+    it('extremo por debajo (0,11x) y aviso sin ratio legible también se retienen', async () => {
+        withFair({ ...base, value: 11, plausibility_warning: { ratio_to_price: 0.11, band: [0.2, 5] } });
+        expect((await getChartEvents('AMD', '2026-01-01', '2026-02-01')).fairValue).toBeNull();
+        withFair({ ...base, plausibility_warning: { band: [0.2, 5] } });
+        expect((await getChartEvents('AMD', '2026-01-01', '2026-02-01')).fairValue).toBeNull();
+    });
+
+    it('orientativo dentro de banda y publicable revisado siguen visibles', async () => {
+        withFair({ ...base, value: 150, plausibility_warning: { ratio_to_price: 1.5, band: [0.2, 5] } });
+        expect((await getChartEvents('AAPL', '2026-01-01', '2026-02-01')).fairValue)
+            .toMatchObject({ value: 150, publishable: false });
+        withFair({ ...base, publishable: true, plausibility_warning: { ratio_to_price: 26.84, band: [0.2, 5] } });
+        expect((await getChartEvents('PRM', '2026-01-01', '2026-02-01')).fairValue)
+            .toMatchObject({ value: 2684, publishable: true });
+        withFair({ ...base, value: 150, publishable: true });
+        expect((await getChartEvents('AAPL', '2026-01-01', '2026-02-01')).fairValue)
+            .toMatchObject({ value: 150, currency: 'USD', publishable: true, stale: false });
+    });
+});

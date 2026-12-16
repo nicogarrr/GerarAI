@@ -2,6 +2,7 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { getT } from '@/lib/i18n/server';
 import { researchRequest } from '@/lib/research/client';
+import { isQuarantinedFairValue } from '@/lib/research/valuation-calibration';
 import type { PriceEvent } from '@/lib/market/price-events';
 
 export type ChartEvents = {
@@ -40,7 +41,7 @@ const BACKEND_TIMELINE_NOTICE = 'Se muestran solo los eventos más recientes del
 // desde research.chart.holdingNotice y un aviso desconocido pasa tal cual (precedente: split-text).
 const BACKEND_HOLDING_NOTICE = 'Coste medio no comparable: faltan cantidades/costes válidos o las divisas no coinciden. No se ha inferido un tipo de cambio.';
 type TargetsOut = { currency?: string | null; consensus?: { mean?: number | null } | null };
-type FairValueOut = { value?: number | null; currency?: string | null; label?: string | null; source?: string | null; publishable?: boolean; stale?: boolean };
+type FairValueOut = { value?: number | null; currency?: string | null; label?: string | null; source?: string | null; publishable?: boolean; stale?: boolean; plausibility_warning?: { ratio_to_price?: number | null } | null };
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -81,7 +82,13 @@ export async function getChartEvents(ticker: string, desde: string, hasta: strin
         eventsNotice,
         target: typeof mean === 'number' && Number.isFinite(mean) && mean > 0 ? mean : null,
         targetCurrency: targets?.currency ?? null,
+        // Cuarentena general también en el gráfico: la tarjeta de valor
+        // justo, Inicio/Cartera y el screener retienen el extremo no
+        // publicable, pero esta raíz descartaba `plausibility_warning` y
+        // la línea se dibujaba igual (sin %, pero estirando la escala
+        // hasta una cifra que la ficha vecina declara no publicable).
         fairValue: typeof fair?.value === 'number' && Number.isFinite(fair.value) && fair.value > 0 && fair.source
+            && !isQuarantinedFairValue(fair.publishable, fair.plausibility_warning)
             ? {
                 value: fair.value,
                 currency: typeof fair.currency === 'string' && fair.currency.trim() ? fair.currency.trim() : null,
