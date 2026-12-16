@@ -56,15 +56,17 @@ describe('AnalystReportView (ASTS)', () => {
     const market = screen.getByTestId('informe-market');
     expect(market.textContent).toContain('Con acciones diluidas');
     expect(market.textContent).toContain('Media de 63 sesiones');
-    expect(market.textContent).toContain('Capitalización + deuda − caja');
+    expect(market.textContent).toContain('Capitalización + deuda (sin arrendamientos) − caja e inversiones a corto del mismo cierre');
     expect(market.textContent).toMatch(/30,20.*133,09/);
     const quarterly = screen.getByRole('region', { name: 'Por trimestre (reales)' });
     expect(within(quarterly).getByText(/^Q4 · /)).toBeTruthy();
     expect(quarterly.textContent).toContain('¹');
-    const mine = screen.getByTestId('informe-user-estimates');
-    expect(mine.textContent).toContain('Estimaciones de Nico');
-    expect(mine.textContent).toContain('2030E: ingresos 6.320 M, EBITDA 5.722 M');
-    expect(mine.textContent).toContain('Supuestos del usuario, no validados contra histórico.');
+    // El desglose del fixture es la variante 'example' (horneada, de otro
+    // autor): el Informe no la presenta como «tus estimaciones».
+    expect(screen.queryByTestId('informe-user-estimates')).toBeNull();
+    expect(screen.getByTestId('analyst-report').textContent).not.toContain('Estimaciones de Nico');
+    // La nota de acciones diluidas tampoco cita «tu desglose» con datos ajenos.
+    expect(market.textContent).not.toContain('totalmente diluidas en tu desglose');
   });
 
   it('FICHA-15: puntos clave solo con catalizadores próximos (los pasados son historia)', () => {
@@ -101,7 +103,8 @@ describe('AnalystReportView (ASTS)', () => {
   it('sin datos, cada caja lo dice y el informe se pinta igual', () => {
     view('es', { report: null, card: null, fair: null, thesis: null, sotp: null, keyStats: null, honesty: { trackRecord: null, sbc: null, baseRate: null, impliedGrowth: null } });
     expect(screen.getByText('No hay tesis publicada para esta empresa.')).toBeTruthy();
-    expect(screen.getByText('Aún no hay estimaciones tuyas: añádelas en el desglose por partes.')).toBeTruthy();
+    // Sin modelo propio el bloque no se pinta (el alta de estimaciones vive en Valoración).
+    expect(screen.queryByTestId('informe-user-estimates')).toBeNull();
     expect(screen.getByTestId('informe-fair').textContent).toBe('Sin valor justo fiable');
   });
 
@@ -302,10 +305,33 @@ describe('EBITDA derivado de emisores IFRS', () => {
 });
 
 
+describe('informe: el bloque de estimaciones es solo el desglose PROPIO', () => {
+  it.each(['example', 'agents', undefined] as const)('origin %s no se pinta (no es del visitante)', (origin) => {
+    const sotp = structuredClone(data.sotp!);
+    sotp.origin = origin;
+    view('es', { sotp });
+    expect(screen.queryByTestId('informe-user-estimates')).toBeNull();
+    expect(screen.getByTestId('analyst-report')).not.toHaveTextContent(/Estimaciones de Nico|totalmente diluidas en tu desglose/);
+  });
+
+  it('origin saved se pinta como «Tus estimaciones», sin nombre de autor ajeno', () => {
+    const sotp = structuredClone(data.sotp!);
+    sotp.origin = 'saved';
+    view('es', { sotp });
+    const box = screen.getByTestId('informe-user-estimates');
+    expect(box).toHaveTextContent('Tus estimaciones');
+    expect(box).toHaveTextContent('2030E: ingresos 6.320 M, EBITDA 5.722 M');
+    expect(box).toHaveTextContent('Supuestos del usuario, no validados contra histórico.');
+    expect(box.textContent).not.toContain('Estimaciones de Nico');
+    expect(screen.getByTestId('informe-market')).toHaveTextContent('445 M totalmente diluidas en tu desglose');
+  });
+});
+
 describe('informe: estimaciones ausentes no son cero', () => {
   it.each(['es', 'en'] as const)('ausencia y número no finito se declaran N/D (%s)', (locale) => {
     const sotp = structuredClone(data.sotp!);
     Object.assign(sotp.result!, { total_revenue: null, total_ebitda: Infinity });
+    sotp.origin = 'saved';
     view(locale, { sotp });
     const box = screen.getByTestId('informe-user-estimates');
     const na = locale === 'es' ? 'N/D' : 'N/A';
@@ -317,6 +343,7 @@ describe('informe: estimaciones ausentes no son cero', () => {
   it('cero publicado conserva su magnitud, sin confundirse con ausencia', () => {
     const sotp = structuredClone(data.sotp!);
     Object.assign(sotp.result!, { total_revenue: 0, total_ebitda: 0 });
+    sotp.origin = 'saved';
     view('es', { sotp });
     expect(screen.getByTestId('informe-user-estimates')).toHaveTextContent('ingresos 0 M, EBITDA 0 M');
   });

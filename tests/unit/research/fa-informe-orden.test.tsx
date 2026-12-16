@@ -23,7 +23,7 @@ describe('orden de lectura del Informe', () => {
   });
   it('sin estimaciones propias no se repite el aviso «Supuestos del usuario…»', () => {
     view({ sotp: null });
-    expect(screen.getByTestId('informe-user-estimates').textContent).not.toContain('no validados contra histórico');
+    expect(screen.queryByTestId('informe-user-estimates')).toBeNull();
   });
 });
 
