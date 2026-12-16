@@ -7,7 +7,7 @@ import { PieChart as PieChartIcon } from 'lucide-react';
 import { useT, useFormat } from '@/lib/i18n/client';
 import { useChartColors } from '@/lib/charts/chart-colors';
 import { COLOR_KEYS } from './allocation-colors';
-import { buildAllocationSlices, CASH_SLICE_SYMBOL } from '@/lib/portfolio-allocation';
+import { buildAllocationSlices, CASH_SLICE_SYMBOL, valuedOpenHoldings } from '@/lib/portfolio-allocation';
 import { netRisk, weightOnNet } from '@/lib/portfolio/net-risk';
 
 type Props = {
@@ -66,7 +66,7 @@ export default function PortfolioAllocation({ holdings, cash, baseCurrency, netV
     // Un corto (cantidad < 0) es posición abierta: entra en el reparto
     // con peso negativo, igual que entra en el neto y en el bruto.
     // Solo cantidad 0 (posición cerrada con fila rancia) queda fuera.
-    const knownHoldings = holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && holding.quantity !== 0);
+    const knownHoldings = valuedOpenHoldings(holdings);
     const missingCount = holdings.filter((holding) => holding.quantity !== 0).length - knownHoldings.length;
     const slices = buildAllocationSlices(knownHoldings);
     const topSlice = slices[0] ?? null;
