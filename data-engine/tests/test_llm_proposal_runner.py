@@ -155,7 +155,7 @@ def test_endpoint_creates_and_maps_rejections(db, monkeypatch):
     app.dependency_overrides[get_db] = lambda: db
     db.get(NewsEvent, 1).date = datetime.now(UTC) - timedelta(days=1)
     db.commit()
-    monkeypatch.setattr(runner, "create_llm_provider", lambda: Provider(good()))
+    monkeypatch.setattr(runner, "create_background_llm_provider", lambda: Provider(good()))
     monkeypatch.setattr(
         "app.api.routes.market.market_quote",
         lambda t: {"live_c": 100.0, "live_t": datetime.now(UTC).timestamp() - 60, "currency": "USD"},
@@ -270,7 +270,7 @@ def test_retry_budget_denial_keeps_first_cost_and_endpoint_returns_503(db, monke
     app.dependency_overrides[get_db] = lambda: db
     db.get(NewsEvent, 1).date = datetime.now(UTC) - timedelta(days=1)
     db.commit()
-    monkeypatch.setattr(runner, "create_llm_provider", lambda: provider)
+    monkeypatch.setattr(runner, "create_background_llm_provider", lambda: provider)
     monkeypatch.setattr(
         "app.api.routes.market.market_quote",
         lambda t: {"live_c": 100.0, "live_t": datetime.now(UTC).timestamp() - 60, "currency": "USD"},
