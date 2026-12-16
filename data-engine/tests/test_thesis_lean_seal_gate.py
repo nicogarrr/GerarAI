@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import sys
+from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -150,7 +151,7 @@ def test_sello_compila_se_persiste_y_publica(db, monkeypatch):
     seal = lean_seal_of(result)
     assert seal is not None and seal["sha256"] == SHA
     # El resto de valuation_basis no se pierde al sellar.
-    assert result.valuation_basis["engine_version"] == "x"
+    assert result.valuation_basis is not None and result.valuation_basis["engine_version"] == "x"
     assert out["lean_seal"]["status"] == "sealed"
 
 
@@ -229,7 +230,7 @@ def test_endpoint_lean_404_sin_sello_y_descarga_con_sello(db):
     db.commit()
     response = thesis_lean_file(company.ticker, db=db)
     assert response.status_code == 200
-    assert response.body.decode("utf-8") == SOURCE
+    assert bytes(response.body).decode("utf-8") == SOURCE
     assert response.headers["x-lean-sha256"] == SHA
     assert ".lean" in response.headers["content-disposition"]
 
@@ -323,12 +324,13 @@ def test_real_approval_and_download_vs_python_consistency(
     row = approval.apply_approval_decision(db, thesis.id, approval.DECISION_APPROVE, via="api", out=out)
     seal = lean_seal_of(row)
     assert seal and row.status == "published"
-    assert ThesisOut.model_validate(row).valuation_basis["lean_seal"] == seal
+    visible = ThesisOut.model_validate(row).valuation_basis
+    assert visible is not None and visible["lean_seal"] == seal
     response = thesis_lean_file(company.ticker, db=db, sha256=seal["sha256"])
     assert hashlib.sha256(response.body).hexdigest() == seal["sha256"]
     assert response.headers["x-lean-sha256"] == seal["sha256"]
-    assert "theorem escenarios_ordenados" in response.body.decode()
-    assert "theorem invalidacion_" not in response.body.decode()
+    assert "theorem escenarios_ordenados" in bytes(response.body).decode()
+    assert "theorem invalidacion_" not in bytes(response.body).decode()
     assert "activado una invalidación" in build_memo_markdown(db, company, row)
     with pytest.raises(HTTPException) as exc:
         thesis_lean_file(company.ticker, db=db, sha256="0" * 64)
@@ -336,9 +338,67 @@ def test_real_approval_and_download_vs_python_consistency(
     row.expected_value = target + 1
     db.commit()
     assert lean_seal_of(row) is None
-    assert "lean_seal" not in ThesisOut.model_validate(row).valuation_basis
-    assert "lean_seal" in row.valuation_basis  # leer no modifica la versión guardada
+    visible = ThesisOut.model_validate(row).valuation_basis
+    assert visible is not None and "lean_seal" not in visible
+    assert row.valuation_basis is not None and "lean_seal" in row.valuation_basis
     assert "## Sello Lean 4" not in build_memo_markdown(db, company, row)
     with pytest.raises(HTTPException) as exc:
         thesis_lean_file(company.ticker, db=db, sha256=seal["sha256"])
     assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize(
+    ("weights", "expected", "compiler", "sealed"),
+    [
+        ((.2504, .4992, .2504), 50, True, True),
+        ((.2504, .50, .2504), 50, True, False),
+        ((.25, .50, .25), 50.02, True, False),
+        ((.25, .50, .25), 50, False, False),
+    ],
+)
+def test_optional_approval_keeps_publication_and_only_valid_downloads(
+    db, monkeypatch, tmp_path, weights, expected, compiler, sealed,
+):
+    from pydantic_settings import SettingsConfigDict
+
+    from app.api.routes.thesis import thesis_lean_file
+    from app.core.config import Settings
+    from app.services.thesis_lean import lean_binary
+
+    if compiler and not lean_binary():
+        pytest.skip("Lean no instalado")
+    if not compiler:
+        monkeypatch.setenv("THESIS_LEAN_BIN", str(tmp_path / "no-lean"))
+    monkeypatch.setenv("THESIS_LEAN_SEAL_ENABLED", "true")
+    monkeypatch.setenv("THESIS_LEAN_GATE_ENABLED", "false")
+
+    class OfflineSettings(Settings):
+        model_config = SettingsConfigDict(env_file=None)
+
+    settings = OfflineSettings()
+    assert settings.thesis_lean_seal_enabled and not settings.thesis_lean_gate_enabled
+    monkeypatch.setattr(approval, "get_settings", lambda: settings)
+
+    company, thesis = _thesis(db, valuation_basis={"currency": "EUR"})
+    thesis.bear_value, thesis.base_value, thesis.bull_value = Decimal(40), Decimal(50), Decimal(60)
+    thesis.scenario_probabilities = dict(zip(("bear", "base", "bull"), weights, strict=True))
+    thesis.expected_value = expected
+    db.commit()
+    db.refresh(thesis)
+    out = {}
+    row = approval.apply_approval_decision(db, thesis.id, approval.DECISION_APPROVE, via="api", out=out)
+    assert row.status == "published"
+    assert row.valuation_basis is not None and row.valuation_basis["currency"] == "EUR"
+    seal = lean_seal_of(row)
+    if sealed:
+        assert seal and out["lean_seal"]["status"] == "sealed"
+        response = thesis_lean_file(company.ticker, db=db, sha256=seal["sha256"])
+        assert hashlib.sha256(response.body).hexdigest() == seal["sha256"]
+    else:
+        assert seal is None and out["lean_seal"]["status"] == "not_sealed"
+        assert out["lean_seal"]["reason"]
+        if compiler:
+            assert "decide" in out["lean_seal"]["reason"]
+        with pytest.raises(HTTPException) as exc:
+            thesis_lean_file(company.ticker, db=db)
+        assert exc.value.status_code == 404

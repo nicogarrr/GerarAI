@@ -1,10 +1,16 @@
-# Sello opcional de Lean 4 en ARM64
+# Sello de Lean 4 en ARM64: comprobar y revertir
 
-El overlay `infra/lean/compose.seal.arm64.yml` **no se carga solo**. No modifica
-el Compose de producción, no activa la puerta y no publica tesis. Añade el
-sello no bloqueante **ante fallo** a `backend` y `worker-thesis`. Aunque la
-publicación continúa si falla el compilador, la comprobación sigue siendo
-**síncrona** cuando se usa: no activar sin medir el coste.
+**Ruta normal: imagen integrada, sin overlay.** `data-engine/Dockerfile.prod`
+incluye Lean 4.36.0 en `/opt/lean/bin/lean`. El Compose de producción pone
+el sello en `true` y la puerta en `false` por defecto. Los procesos con
+`x-app-env` heredan esos parámetros; eso no significa que cada uno compile
+tesis. La comprobación ocurre al aprobar, no al leer. El sello es opcional:
+si falla, la publicación sigue, pero el tiempo de compilación sí se suma al
+de aprobación. [Qué demuestra el sello](../TESIS_LEAN.md).
+
+**Ruta de contingencia: árbol externo de solo lectura.** Solo si la imagen
+no incluye un compilador válido y sí contiene el generador v2 y el piloto.
+No añadir un segundo Lean a una imagen que ya supera los controles.
 
 ## 1. Identificar el despliegue correcto
 
@@ -21,7 +27,51 @@ publicación continúa si falla el compilador, la comprobación sigue siendo
   el estado previo de `/health/ready`, latencia de aprobación, colas, memoria
   y reinicios. Si el estado esperado es 16/16 exigirlo antes y después.
 
-## 2. Preparar únicamente el paquete
+## 2. Piloto de la imagen integrada, sin red ni credenciales
+
+Confirmar primero que `IMAGEN_CANDIDATA` es un ID local Linux ARM64
+inmutable, incluye el generador v2 y el [piloto](../PILOTO_LEAN.md), y usa
+el usuario no privilegiado previsto. Probar cada imagen distinta. Desde
+una máquina ARM64, fuera del proyecto Compose y sin montar la BD:
+
+```bash
+docker run --rm --pull=never --network=none --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges --pids-limit=64 --cpus=1 --memory=768m \
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
+  -e PYTHONDONTWRITEBYTECODE=1 -e THESIS_LEAN_BIN=/opt/lean/bin/lean \
+  -e THESIS_LEAN_GATE_ENABLED=false -e THESIS_LEAN_SEAL_ENABLED=false \
+  --entrypoint python "$IMAGEN_CANDIDATA" -m scripts.benchmark_thesis_lean
+```
+
+Exigir dos controles compilados y cuatro rechazos aritméticos esperados,
+sin timeout ni error de carga. Revisar p95, consumo y cobertura de una
+muestra representativa. Una pasada sintética no garantiza rendimiento bajo
+concurrencia ni calidad de las hipótesis.
+
+## 3. Activar y revertir con el pipeline verificado
+
+Para la imagen integrada, conservar `THESIS_LEAN_BIN=/opt/lean/bin/lean`,
+`THESIS_LEAN_SEAL_ENABLED=true` y `THESIS_LEAN_GATE_ENABLED=false`, sin
+ficheros adicionales. Comprobar el plan resultante del generador y aplicar
+por etapas con la operación de despliegue habitual. Repetir el piloto y
+contrastar la siguiente aprobación legítima mediante el sello, su enlace
+y SHA-256, sin crear una tesis de prueba en producción.
+
+**Reversión:** si cae readiness, hay OOM, reinicios, retrasos o un control
+no pasa, retirar cualquier overlay de Lean y fijar explícitamente en la
+configuración del pipeline:
+
+```text
+THESIS_LEAN_SEAL_ENABLED=false
+THESIS_LEAN_GATE_ENABLED=false
+```
+
+No basta con borrar variables o retirar el overlay: el Compose base
+volvería a activar el sello por defecto. Restaurar las imágenes previas si
+procede, verificar ambos valores en el plan efectivo y comprobar inventario
+y readiness. No borrar sellos ni tesis.
+
+## 4. Solo para contingencia: paquete y montaje alternativos
 
 Usar la [release oficial de Lean 4.36.0 para Linux ARM64](https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux_aarch64.tar.zst).
 Tamaño 609060873 bytes, SHA-256
@@ -37,54 +87,24 @@ export GERARAI_LEAN_ROOT="$DIRECTORIO_ABSOLUTO/lean-4.36.0-linux_aarch64"
 ```
 
 El directorio padre debe existir y ser de confianza. No sobrescribe otra
-instalación. Se monta **todo** el árbol, no solo `bin/lean`. Las bibliotecas,
-`.olean`, `.olean.server`, `.olean.private` y `.ir` se necesitan en el destino.
-La inspección de ELF no equivale a haber ejecutado Lean en la máquina.
-
-## 3. Piloto previo, sin red ni credenciales
-
-Confirmar primero que `IMAGEN_CANDIDATA` es un ID local Linux ARM64
-inmutable, incluye el generador v2 y el [piloto](../PILOTO_LEAN.md), y usa
-el usuario no privilegiado previsto. Probar cada imagen distinta. Desde
-una máquina ARM64, fuera del proyecto Compose y sin montar la BD:
+instalación. Este método verifica y monta la **distribución completa**, no
+solo el binario. La imagen integrada, en cambio, utiliza una selección
+menor de bibliotecas y módulos de Init. La inspección del ELF no equivale
+a ejecutar Lean. Para repetir el piloto del paso 2, sustituir el valor de
+`THESIS_LEAN_BIN` por `/opt/gerarai-lean/bin/lean` y pasar además al
+contenedor de prueba:
 
 ```bash
-docker run --rm --pull=never --network=none --read-only --cap-drop=ALL \
-  --security-opt=no-new-privileges --pids-limit=64 --cpus=1 --memory=768m \
-  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m \
-  --mount "type=bind,src=$GERARAI_LEAN_ROOT,dst=/opt/gerarai-lean,readonly" \
-  -e PYTHONDONTWRITEBYTECODE=1 -e THESIS_LEAN_BIN=/opt/gerarai-lean/bin/lean \
-  -e THESIS_LEAN_GATE_ENABLED=false -e THESIS_LEAN_SEAL_ENABLED=false \
-  --entrypoint python "$IMAGEN_CANDIDATA" -m scripts.benchmark_thesis_lean
+--mount "type=bind,src=$GERARAI_LEAN_ROOT,dst=/opt/gerarai-lean,readonly"
 ```
 
-Exigir dos controles compilados y cuatro rechazos aritméticos esperados,
-sin timeout ni error de carga. Revisar p95, consumo y cobertura de una
-muestra representativa antes de activar. Una pasada sintética no garantiza
-rendimiento bajo concurrencia ni calidad de las hipótesis.
-
-## 4. Activar y revertir con el pipeline verificado
-
-Añadir **solo como último fichero** de la cadena correcta
-`-f /ruta/absoluta/infra/lean/compose.seal.arm64.yml`. El generador debe
-conservar esta opción y la ruta absoluta de `GERARAI_LEAN_ROOT` entre
-despliegues. No editar el Compose efímero. Si no admite el overlay, no
-recrear servicios: integrar primero el cambio en el generador.
-
-Antes de aplicar, comprobar el plan: únicamente `backend` y `worker-thesis`
-pueden cambiar, y solo su montaje de lectura y tres variables. La puerta
-ha de estar apagada también en la configuración base; el overlay solo fija
-`THESIS_LEAN_GATE_ENABLED=false` en esos dos servicios. No incluye pollers
-de Telegram ni otros procesos externos al contrato. Aplicar por etapas con
-la operación de despliegue habitual, sin cambiar las decisiones de publicación.
-Repetir el piloto en ambos contextos y contrastar la siguiente aprobación
-legítima mediante el sello, su enlace y SHA-256, sin crear una tesis de prueba
-en producción.
-
-Si cae readiness, hay OOM, reinicios, retrasos o un control no pasa, retirar
-la opción adicional del pipeline y restaurar el plan anterior con los dos
-indicadores apagados. Revalidar el inventario y readiness. No retirar el
-árbol mientras un proceso lo tenga montado. No borrar sellos ni tesis.
+Para limitar el piloto a la API y a la cola de tesis, fijar ambos indicadores
+a `false` en la base. Añadir **solo como último fichero** de la cadena
+correcta `-f /ruta/absoluta/infra/lean/compose.seal.arm64.yml`. El overlay
+fija sello activo, puerta apagada y montaje de lectura exclusivamente para
+`backend` y `worker-thesis`. Si el generador no conserva la opción y la
+ruta absoluta, no recrear servicios ni editar el Compose efímero. Comprobar
+el plan y seguir los pasos 2 y 3. No retirar el árbol mientras siga montado.
 
 ## Contrato reproducible sin daemon
 

@@ -97,7 +97,10 @@ def test_overlay_is_explicit_and_never_extends_global_app_environment():
         assert mount["source"].startswith("${GERARAI_LEAN_ROOT:?")
 
 
-def _render(tmp_path: Path, *, overlay: bool, host: str | None, gate: str):
+def _render(
+    tmp_path: Path, *, overlay: bool, host: str | None,
+    gate: str | None = None, seal: str | None = None,
+):
     binary = os.environ.get("GERARAI_COMPOSE_BIN") or shutil.which("docker-compose")
     if not binary:
         pytest.skip("Set GERARAI_COMPOSE_BIN to a standalone Docker Compose binary")
@@ -107,7 +110,10 @@ def _render(tmp_path: Path, *, overlay: bool, host: str | None, gate: str):
            "COMPOSE_DISABLE_ENV_FILE": "1"}
     for key in re.findall(r"\$\{(\w+):?\?", BASE.read_text()):
         env[key] = "offline-fixture"
-    env["THESIS_LEAN_GATE_ENABLED"] = gate
+    if gate is not None:
+        env["THESIS_LEAN_GATE_ENABLED"] = gate
+    if seal is not None:
+        env["THESIS_LEAN_SEAL_ENABLED"] = seal
     if host is not None:
         env["GERARAI_LEAN_ROOT"] = host
     cmd = [
@@ -149,3 +155,32 @@ def test_real_compose_renders_only_expected_deltas(tmp_path, gate):
 def test_real_compose_rejects_missing_runtime(tmp_path):
     result = _render(tmp_path, overlay=True, host=None, gate="false")
     assert result.returncode != 0 and b"GERARAI_LEAN_ROOT" in result.stderr
+
+
+def test_integrated_defaults_and_explicit_rollback(tmp_path):
+    """Removing the overlay alone is not rollback: the base now opts in."""
+    base = _render(tmp_path, overlay=False, host=None)
+    off = _render(tmp_path, overlay=False, host=None, seal="false", gate="false")
+    canary = _render(
+        tmp_path, overlay=True, host="/qa/lean-4.36.0-linux_aarch64", seal="false", gate="false",
+    )
+    assert base.returncode == off.returncode == canary.returncode == 0
+    original, disabled, staged = [json.loads(p.stdout)["services"] for p in (base, off, canary)]
+    assert original.keys() == disabled.keys() == staged.keys()
+    for name in SERVICES:
+        env = original[name]["environment"]
+        assert env["THESIS_LEAN_SEAL_ENABLED"] == "true"
+        assert env["THESIS_LEAN_GATE_ENABLED"] == "false"
+        assert env["THESIS_LEAN_BIN"] == "/opt/lean/bin/lean"
+        assert all(mount["target"] != TARGET for mount in original[name]["volumes"])
+    for name, service in disabled.items():
+        env = service.get("environment", {})
+        for flag in ("THESIS_LEAN_SEAL_ENABLED", "THESIS_LEAN_GATE_ENABLED"):
+            if flag in original[name].get("environment", {}):
+                assert env[flag] == "false"
+        if name not in SERVICES:
+            assert staged[name] == service
+    assert {
+        name for name, entry in staged.items()
+        if entry.get("environment", {}).get("THESIS_LEAN_SEAL_ENABLED") == "true"
+    } == SERVICES

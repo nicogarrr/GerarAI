@@ -50,7 +50,8 @@ memoria, errores, cobertura y disponibilidad. Para no bloquear publicaciones se 
 best-effort dentro de la aprobación. Si se introduce una
 cola, fijar empresa, versión y hash de entrada y no adjuntar un resultado
 a otra versión o a datos que hayan cambiado. Desactivar los dos indicadores
-restaura el camino habitual sin borrar los sellos existentes.
+restaura el camino habitual sin borrar los sellos existentes. Si se usa un
+overlay que los fija, retirarlo también. Ver [piloto y reversión en ARM64](ops/lean-arm64.md).
 
 ## Verificación reproducible
 
@@ -61,7 +62,7 @@ estar preparado antes de la prueba.
 
 ```bash
 cd data-engine
-export THESIS_LEAN_BIN="$(command -v lean)"
+export THESIS_LEAN_BIN="${THESIS_LEAN_BIN:-$(command -v lean)}"
 "$THESIS_LEAN_BIN" --version
 python -m pytest -q -rs tests/test_thesis_lean.py tests/test_thesis_lean_seal_gate.py
 ```
