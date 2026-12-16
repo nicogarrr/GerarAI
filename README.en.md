@@ -6,7 +6,7 @@
 
 The full documentation is in Spanish: [README.md](README.md). The app interface is Spanish (es-ES) with English (en) at translation-key parity; code and APIs are in English.
 
-> **Status:** v0.7.0 in production at [gerarai.es](https://gerarai.es) (access by request). Last updated: 15 December 2026. Try it without an account in the [public demo](https://gerarai.es/demo), see the [English landing](https://gerarai.es/en) or check [service status](https://gerarai.es/estado).
+> **Status:** v0.7.0 in production at [gerarai.es](https://gerarai.es) (access by request). Last updated: 16 December 2026. Try it without an account in the [public demo](https://gerarai.es/demo) (a Microsoft, MSFT, example page built from public SEC data), see the [English landing](https://gerarai.es/en) or check [service status](https://gerarai.es/estado).
 > **Not financial advice.**
 
 ## What it is
@@ -18,10 +18,11 @@ Principles: every figure carries provenance (official, inferred or unavailable),
 ## Highlights
 
 - **Portfolio that reconciles**: broker-statement and screenshot import with preview, reconciliation and idempotent confirmation; Excel/CSV/JSON export that ties to the cent.
+- **Personal finances**: expenses and savings under Plan, with cash flow as a Sankey diagram (income on the left; branches to expenses, savings and investing) and the movement history next to the portfolio.
 - **Living theses**: narrative, complete theses (company introduction, history, management, current situation with news woven in, scenarios, risks, decision) as PDFs with exact citations; milestones tracked automatically against news and filings.
 - **Cerebro copilot**: cited answers grounded in your portfolio, theses and knowledge library, deterministic tools, an expert panel whose verdict persists, and honest degradation when the LLM provider quota runs out. In production Cerebro uses **OpenCode Go with DeepSeek V4.1 Flash** as its primary (chat, background, experts and theses), with OpenCode free and Gemini as free-tier backups for chat, background work, experts and narratives; if the whole chain fails the narrative is omitted and the deterministic summary remains, never a model switch without a record (the backup that answers is named in the trace); bring your own key when self-hosting, and in the app **one-click "Connect OpenRouter"** (official OAuth, no pasting a key by hand) under Settings → AI.
 - **Valuation**: deterministic engines per company type with calculation traces and publishable-fair-value gates; plain-language company pages with a glossary.
-- **Watchlist, screener, alerts, DCA signals**, options education and Public Deals (merger-arbitrage cash deals from EDGAR) behind flags that ship off by default.
+- **Watchlist, screener, alerts and DCA signals**, connected to each company thesis.
 - **Validated recommendations**: tracking versus SPY with 95% confidence intervals and a historical accuracy panel (sample size, distinct companies, calibration); screener prices are dated, sourced and shown on compact valuation cards. Insider Form 4 rows are deduplicated before totals and signals.
 - **Quant tools and Lab**: factor analysis, scenarios, VaR, Monte Carlo, backtesting, professional score, tax optimiser and alert anomaly detection, plus a visible Lab surface for the differentiating engines with their limits stated on screen.
 - **Sources with clear rights**: SEC/EDGAR, ECB, Eurostat, Treasury, Frankfurter, Bank of England and Bundesbank, with a sources panel, provider health and a rights catalogue. Sources without a verified display licence are not served to third parties.
@@ -60,11 +61,11 @@ For monthly income, expenses and contributions from your own CSVs, use the [stan
 
 ## Declared limits
 
-LLM answers depend on provider quota; several features ship behind flags that are off by default; Yahoo data is unofficial and personal-use only, and showing live quotes or option chains to third parties needs a verified display licence; tax outputs are drafts over imported data only. No billing is enabled.
+LLM answers depend on provider quota; several features ship behind flags that are off by default; Yahoo data is unofficial and personal-use only, and showing live quotes or option chains to third parties needs a verified display licence; tax outputs are drafts over imported data only. **Beta and final app**: access is approved manually and **we will not charge during the beta** (no card; paid plans are prepared but not active). When the final app launches **it will not be open source either**, and the free beta does not promise free access forever.
 
 ## Contributing, security, licence
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) (report vulnerabilities privately). Copyright © 2025 Nicolás Iglesias García, licensed under the [GNU Affero General Public License v3.0](LICENSE).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md) (report vulnerabilities privately). Copyright © 2025 Nicolás Iglesias García, licensed under the [GNU Affero General Public License v3.0](LICENSE). That licence covers the code published in this repository today.
 
 ## Disclaimer
 
