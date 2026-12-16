@@ -32,9 +32,16 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-SEAL_LABEL_ES = "Aritmética de escenarios verificada con Lean 4"
-SEAL_LABEL_EN = "Scenario arithmetic verified with Lean 4"
-LEAN_TIMEOUT_SECONDS = 120
+SEAL_LABEL_ES = "Aritmética y lógica verificadas, supuestos a la vista (Lean 4)"
+SEAL_LABEL_EN = "Arithmetic and logic verified, assumptions in plain sight (Lean 4)"
+# Presupuesto TOTAL (sonda --version + compilación) del sello opcional.
+# Antes eran 120 s de compilación más 10 s de sonda en el camino síncrono
+# de aprobación: en la VM ARM64 bajo carga eso retenía la publicación
+# aunque el sello no bloquea. Medido: la plantilla v2 compila en ~0,4 s;
+# 15 s deja margen amplio y el techo duro impide reabrir el bloqueo por env.
+LEAN_TIMEOUT_SECONDS = 15.0
+LEAN_MAX_TIMEOUT_SECONDS = 30.0
+LEAN_PROBE_TIMEOUT_SECONDS = 5.0
 PROOF_SCHEMA = 2
 _WEIGHT_SCALE = 10**18  # denominador común; no se renormaliza ni se redondea
 _MONEY_SCALE = 10_000  # Numeric(20, 4) de ThesisVersion
@@ -476,32 +483,109 @@ def lean_binary() -> str | None:
     return str(elan) if elan.exists() else None
 
 
-def verify_lean_source(source: str, timeout: int = LEAN_TIMEOUT_SECONDS) -> LeanVerification:
-    """Compila con el nucleo de Lean; sin binario, fail-closed sin sello."""
+def bounded_timeout(timeout: object) -> float:
+    """Presupuesto total saneado: nunca 0/negativo/NaN ni por encima del techo."""
+    try:
+        value = float(timeout)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return LEAN_TIMEOUT_SECONDS
+    if value != value or value in (float("inf"), float("-inf")) or value <= 0:
+        return LEAN_TIMEOUT_SECONDS
+    return min(value, LEAN_MAX_TIMEOUT_SECONDS)
+
+
+def _lean_env(tmp: str) -> dict[str, str]:
+    """Entorno mínimo para el subproceso: sin claves ni secretos del proceso.
+
+    El fichero .lean se genera desde cifras persistidas, pero heredar todo
+    el entorno (tokens LLM, BD) no aporta nada a compilar aritmética.
+    Lean localiza sus librerías junto al binario; solo se conservan las
+    variables de ruta que una instalación no estándar puede necesitar.
+    """
+    env = {
+        "PATH": os.environ.get("PATH") or "/usr/local/bin:/usr/bin:/bin",
+        "HOME": tmp,
+        "TMPDIR": tmp,
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+    }
+    for key in ("LEAN_PATH", "LEAN_SRC_PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
+        if os.environ.get(key):
+            env[key] = os.environ[key]
+    return env
+
+
+# Versión ya identificada por binario (ruta+mtime+tamaño): la sonda
+# --version no se repite en cada aprobación. Solo se cachea un éxito
+# Lean 4; un binario sustituido cambia la clave y se vuelve a sondear.
+_VERSION_CACHE: dict[tuple[str, int, int], str] = {}
+
+
+def _lean_version(binary: str, deadline: float, env: dict[str, str]) -> str:
+    try:
+        stat = Path(binary).stat()
+        key = (binary, stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        key = None
+    if key is not None and key in _VERSION_CACHE:
+        return _VERSION_CACHE[key]
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        return ""
+    try:
+        probe = subprocess.run(
+            [binary, "--version"], capture_output=True, text=True,
+            timeout=min(LEAN_PROBE_TIMEOUT_SECONDS, remaining),
+            check=False, env=env,
+        )
+        version = probe.stdout.strip().splitlines()[0] if probe.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        version = ""
+    if key is not None and version.startswith("Lean (version 4."):
+        _VERSION_CACHE.clear()
+        _VERSION_CACHE[key] = version
+    return version
+
+
+def verify_lean_source(
+    source: str, timeout: float = LEAN_TIMEOUT_SECONDS
+) -> LeanVerification:
+    """Compila con el nucleo de Lean; sin binario, fail-closed sin sello.
+
+    ``timeout`` es el presupuesto total (sonda + compilación), acotado por
+    ``bounded_timeout``: al vencer se devuelve compiled=False con el motivo
+    y quien publica sin puerta sigue sin sello, sin esperar más.
+    """
+    budget = bounded_timeout(timeout)
     digest = hashlib.sha256(source.encode()).hexdigest()
     binary = lean_binary()
     if binary is None:
         return LeanVerification(False, digest, "Lean no instalado en este entorno (sin sello).")
     start = time.monotonic()
-    try:
-        probe = subprocess.run(
-            [binary, "--version"], capture_output=True, text=True, timeout=10, check=False,
-        )
-        version = probe.stdout.strip().splitlines()[0] if probe.returncode == 0 else ""
-    except (OSError, subprocess.TimeoutExpired, IndexError):
-        version = ""
-    if not version.startswith("Lean (version 4."):
-        return LeanVerification(False, digest, "No se pudo identificar el compilador Lean 4.")
+    deadline = start + budget
     with tempfile.TemporaryDirectory(prefix="gerarai-lean-") as tmp:
+        env = _lean_env(tmp)
+        version = _lean_version(binary, deadline, env)
+        if not version.startswith("Lean (version 4."):
+            return LeanVerification(
+                False, digest, "No se pudo identificar el compilador Lean 4.",
+                int((time.monotonic() - start) * 1000),
+            )
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return LeanVerification(
+                False, digest, f"Lean supero {budget:g} s (sin sello).",
+                int((time.monotonic() - start) * 1000), version,
+            )
         path = Path(tmp) / "Tesis.lean"
         path.write_text(source, encoding="utf-8")
         try:
             proc = subprocess.run(
                 [binary, str(path)], capture_output=True, text=True,
-                timeout=timeout, check=False, cwd=tmp,
+                timeout=remaining, check=False, cwd=tmp, env=env,
             )
         except subprocess.TimeoutExpired:
-            return LeanVerification(False, digest, f"Lean supero {timeout} s.",
+            return LeanVerification(False, digest, f"Lean supero {budget:g} s (sin sello).",
                                     int((time.monotonic() - start) * 1000), version)
         except OSError as exc:
             return LeanVerification(False, digest, f"No se pudo ejecutar Lean: {exc}",

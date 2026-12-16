@@ -32,7 +32,9 @@ SHA = hashlib.sha256(SOURCE.encode("utf-8")).hexdigest()
 
 
 def _fake_core(*, compiled: bool):
-    def verify(source: str):
+    def verify(source: str, timeout=None):
+        # La aprobación pasa el presupuesto acotado, no espera sin límite.
+        assert timeout is not None and 0 < timeout <= 30
         return SimpleNamespace(
             compiled=compiled,
             sha256=hashlib.sha256(source.encode("utf-8")).hexdigest(),

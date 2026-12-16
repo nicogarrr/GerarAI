@@ -68,7 +68,7 @@ def test_dorada_compila_y_sella():
     assert verification.compiled, verification.error
     seal = seal_payload(inp, verification)
     assert seal is not None
-    assert seal["label_es"] == "Aritmética de escenarios verificada con Lean 4"
+    assert seal["label_es"] == "Aritmética y lógica verificadas, supuestos a la vista (Lean 4)"
     assert seal["proof_schema"] == 2
     assert seal["proof_url"] == f"/api/thesis/ITX.MC/lean?sha256={verification.sha256}"
     assert seal["evidence_identity"] == inp.evidence_identity
@@ -255,3 +255,52 @@ def test_explicit_missing_lean_does_not_fall_back_to_another_install(monkeypatch
     assert lean_binary() is None
     outcome = verify_lean_source("theorem test : True := trivial")
     assert not outcome.compiled and "sin sello" in outcome.error
+
+
+def test_timeout_total_acotado_y_etiqueta_exacta():
+    from app.services import thesis_lean
+
+    assert thesis_lean.bounded_timeout(120) == thesis_lean.LEAN_MAX_TIMEOUT_SECONDS
+    assert thesis_lean.bounded_timeout(0) == thesis_lean.LEAN_TIMEOUT_SECONDS
+    assert thesis_lean.bounded_timeout(-5) == thesis_lean.LEAN_TIMEOUT_SECONDS
+    assert thesis_lean.bounded_timeout(float("nan")) == thesis_lean.LEAN_TIMEOUT_SECONDS
+    assert thesis_lean.bounded_timeout("no-es-numero") == thesis_lean.LEAN_TIMEOUT_SECONDS
+    assert thesis_lean.bounded_timeout(7.5) == 7.5
+    # Orden del dueño: el sello dice esto y nunca «tesis verdadera».
+    assert thesis_lean.SEAL_LABEL_ES == (
+        "Aritmética y lógica verificadas, supuestos a la vista (Lean 4)"
+    )
+    assert "verdadera" not in thesis_lean.SEAL_LABEL_ES
+
+
+def test_compilacion_vencida_no_sella_y_no_hereda_secretos(monkeypatch):
+    """Sonda ok + compilación que vence: compiled=False, sin sello, y el
+    subproceso no recibe el entorno del proceso (claves LLM/BD fuera)."""
+    from app.services import thesis_lean
+
+    monkeypatch.setenv("OPENCODE_GO_API_KEY", "no-debe-viajar")
+    monkeypatch.setattr(thesis_lean, "lean_binary", lambda: "/opt/lean/bin/lean")
+    thesis_lean._VERSION_CACHE.clear()
+    seen = []
+
+    def fake_run(argv, **kwargs):
+        seen.append((argv, kwargs))
+        if argv[1] == "--version":
+            return SimpleNamespace(
+                returncode=0, stdout="Lean (version 4.36.0, x86_64)\n", stderr=""
+            )
+        raise thesis_lean.subprocess.TimeoutExpired(argv, kwargs["timeout"])
+
+    monkeypatch.setattr(thesis_lean.subprocess, "run", fake_run)
+    result = verify_lean_source("theorem t : True := trivial", timeout=120)
+    assert not result.compiled
+    assert "sin sello" in result.error and "30" in result.error
+    # Presupuesto total con techo: ningún timeout supera 30 s.
+    assert all(kwargs["timeout"] <= 30 for _argv, kwargs in seen)
+    for _argv, kwargs in seen:
+        assert "OPENCODE_GO_API_KEY" not in kwargs["env"]
+        assert set(kwargs["env"]) <= {
+            "PATH", "HOME", "TMPDIR", "LANG", "LC_ALL",
+            "LEAN_PATH", "LEAN_SRC_PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
+        }
+    thesis_lean._VERSION_CACHE.clear()

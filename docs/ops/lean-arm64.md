@@ -6,7 +6,11 @@ el sello en `true` y la puerta en `false` por defecto. Los procesos con
 `x-app-env` heredan esos parámetros; eso no significa que cada uno compile
 tesis. La comprobación ocurre al aprobar, no al leer. El sello es opcional:
 si falla, la publicación sigue, pero el tiempo de compilación sí se suma al
-de aprobación. [Qué demuestra el sello](../TESIS_LEAN.md).
+de aprobación, con presupuesto total acotado: `THESIS_LEAN_TIMEOUT_SECONDS`
+(defecto 15 s, techo duro 30 s sonda `--version` incluida; la sonda se
+cachea por binario). Al vencer se publica sin sello y el motivo queda en el
+log/`out["lean_seal"]`. El subproceso Lean recibe un entorno mínimo, sin
+claves del proceso. [Qué demuestra el sello](../TESIS_LEAN.md).
 
 **Ruta de contingencia: árbol externo de solo lectura.** Solo si la imagen
 no incluye un compilador válido y sí contiene el generador v2 y el piloto.

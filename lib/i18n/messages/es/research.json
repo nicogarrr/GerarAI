@@ -2808,7 +2808,7 @@
     "draftPlain": "En llano: la tesis v{version} es un borrador sin publicar. Puedes leerla para orientarte, pero todavía no hay valor justo publicable y no se publicará sola. Siguiente paso: revísala y apruébala solo si la valoración pasa la puerta; si no, habrá que regenerarla cuando el Cerebro vuelva a estar disponible."
   },
   "leanSeal": {
-    "title": "Lean 4 · Aritmética de escenarios",
+    "title": "Aritmética y lógica verificadas, supuestos a la vista (Lean 4)",
     "hash": "Prueba Lean · SHA-256",
     "verifiedAt": "Verificada el {date}",
     "proofLink": "Ver la prueba (.lean)",
