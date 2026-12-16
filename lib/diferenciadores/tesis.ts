@@ -1,3 +1,4 @@
+import { createTranslator } from '@/lib/i18n/translate';
 /**
  * Diferenciadores P13 de tesis: diario de decisiones, analista crítico,
  * detector de expectativas e historial verificable.
@@ -114,47 +115,48 @@ export interface CriticaTesis {
  * Analista crítico: revisión estructural determinista de una tesis. No
  * opina si la empresa es buena; señala lo que falta para poder defenderla.
  */
-export function analistaCritico(tesis: TesisParaCritica, hoy: string): CriticaTesis {
+export function analistaCritico(tesis: TesisParaCritica, hoy: string, locale: 'es' | 'en' = 'es'): CriticaTesis {
+    const t = createTranslator(locale);
     if (tesis.supuestos.length === 0 && tesis.riesgos.length === 0) {
         return { estado: 'sin_datos', hallazgos: [], completitud: null };
     }
     const hallazgos: HallazgoCritico[] = [];
     const sinFuente = tesis.supuestos.filter((s) => !s.conFuente);
     if (tesis.supuestos.length === 0) {
-        hallazgos.push({ nivel: 'alto', codigo: 'sin_supuestos', detalle: 'La tesis no declara supuestos clave.' });
+        hallazgos.push({ nivel: 'alto', codigo: 'sin_supuestos', detalle: t('portfolio.laboratorio.critica.sinSupuestos') });
     } else if (sinFuente.length > 0) {
         hallazgos.push({
             nivel: sinFuente.length === tesis.supuestos.length ? 'alto' : 'medio',
             codigo: 'supuestos_sin_fuente',
-            detalle: `${sinFuente.length} de ${tesis.supuestos.length} supuestos sin fuente citada.`,
+            detalle: t('portfolio.laboratorio.critica.supuestosSinFuente', { count: sinFuente.length, total: tesis.supuestos.length }),
         });
     }
     if (tesis.valorEstimado !== undefined && tesis.precio !== undefined && tesis.precio > 0) {
         const margen = tesis.valorEstimado / tesis.precio - 1;
         if (margen < 0) {
-            hallazgos.push({ nivel: 'alto', codigo: 'precio_sobre_valor', detalle: 'El precio supera el valor estimado de la propia tesis.' });
+            hallazgos.push({ nivel: 'alto', codigo: 'precio_sobre_valor', detalle: t('portfolio.laboratorio.critica.precioSobreValor') });
         } else if (margen < 0.15) {
-            hallazgos.push({ nivel: 'medio', codigo: 'margen_estrecho', detalle: 'Margen de seguridad inferior al 15 %.' });
+            hallazgos.push({ nivel: 'medio', codigo: 'margen_estrecho', detalle: t('portfolio.laboratorio.critica.margenEstrecho') });
         }
     } else {
-        hallazgos.push({ nivel: 'medio', codigo: 'sin_valoracion', detalle: 'Sin valor estimado o precio: no hay margen de seguridad calculable.' });
+        hallazgos.push({ nivel: 'medio', codigo: 'sin_valoracion', detalle: t('portfolio.laboratorio.critica.sinValoracion') });
     }
     if (tesis.riesgos.length === 0) {
-        hallazgos.push({ nivel: 'alto', codigo: 'sin_riesgos', detalle: 'La tesis no escribe ningún riesgo.' });
+        hallazgos.push({ nivel: 'alto', codigo: 'sin_riesgos', detalle: t('portfolio.laboratorio.critica.sinRiesgos') });
     }
     if (!tesis.condicionSalida) {
-        hallazgos.push({ nivel: 'medio', codigo: 'sin_condicion_salida', detalle: 'Sin condición que haría cambiar de opinión.' });
+        hallazgos.push({ nivel: 'medio', codigo: 'sin_condicion_salida', detalle: t('portfolio.laboratorio.critica.sinCondicion') });
     }
     if (tesis.pesoEnCartera !== undefined && tesis.pesoEnCartera > 0.2) {
-        hallazgos.push({ nivel: 'medio', codigo: 'concentracion', detalle: 'Peso en cartera superior al 20 %.' });
+        hallazgos.push({ nivel: 'medio', codigo: 'concentracion', detalle: t('portfolio.laboratorio.critica.concentracion') });
     }
     if (tesis.ultimaRevision) {
         const dias = (Date.parse(hoy) - Date.parse(tesis.ultimaRevision)) / 86_400_000;
         if (dias > 180) {
-            hallazgos.push({ nivel: 'bajo', codigo: 'revision_antigua', detalle: 'Última revisión hace más de 6 meses.' });
+            hallazgos.push({ nivel: 'bajo', codigo: 'revision_antigua', detalle: t('portfolio.laboratorio.critica.revisionAntigua') });
         }
     } else {
-        hallazgos.push({ nivel: 'bajo', codigo: 'sin_fecha_revision', detalle: 'Sin fecha de última revisión.' });
+        hallazgos.push({ nivel: 'bajo', codigo: 'sin_fecha_revision', detalle: t('portfolio.laboratorio.critica.sinFecha') });
     }
     const penalizacion = hallazgos.reduce(
         (s, h) => s + (h.nivel === 'alto' ? 25 : h.nivel === 'medio' ? 12 : 5), 0,
@@ -201,14 +203,15 @@ function valorDcf(fcf: number, crecimiento: number, descuento: number, anios: nu
  * bisección el crecimiento del FCF que el mercado ya está pagando y lo
  * contrasta con el histórico si se aporta. Investigación, no recomendación.
  */
-export function detectorExpectativas(entrada: EntradaExpectativas): ResultadoExpectativas {
+export function detectorExpectativas(entrada: EntradaExpectativas, locale: 'es' | 'en' = 'es'): ResultadoExpectativas {
+    const t = createTranslator(locale);
     const anios = entrada.anios ?? 10;
     const terminal = entrada.crecimientoTerminal ?? 0.025;
     if (!(entrada.valorMercado > 0) || !(entrada.fcfActual > 0)
         || !(entrada.tasaDescuento > terminal) || anios < 1) {
         return {
             estado: 'sin_datos', crecimientoImplicito: null, veredicto: 'sin_datos',
-            detalle: 'Faltan valor de mercado, FCF positivo o una tasa de descuento válida.',
+            detalle: t('portfolio.laboratorio.critica.faltanDatos'),
         };
     }
     let bajo = -0.5;
@@ -232,7 +235,7 @@ export function detectorExpectativas(entrada: EntradaExpectativas): ResultadoExp
         estado: 'ok',
         crecimientoImplicito: implicito,
         veredicto,
-        detalle: `El precio descuenta un crecimiento del FCF del ${(implicito * 100).toFixed(1).replace('.', ',')} % anual durante ${anios} años.`,
+        detalle: t('portfolio.laboratorio.critica.descuenta', { pct: locale === 'en' ? (implicito * 100).toFixed(1) : (implicito * 100).toFixed(1).replace('.', ','), years: anios }),
     };
 }
 

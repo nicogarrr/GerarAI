@@ -1,3 +1,4 @@
+import { createTranslator } from '@/lib/i18n/translate';
 /**
  * Adaptadores P13: traducen datos que la app ya tiene (cartera,
  * transacciones, series, TTM, biblioteca, diario del backend, tesis) a la
@@ -47,15 +48,16 @@ export function posicionesDesdeHoldings(
 }
 
 /** Escenarios estándar del gemelo: caída general y golpe a la mayor posición. */
-export function escenariosGemelo(posiciones: PosicionGemelo[]): EscenarioGemelo[] {
+export function escenariosGemelo(posiciones: PosicionGemelo[], locale: 'es' | 'en' = 'es'): EscenarioGemelo[] {
+    const t = createTranslator(locale);
     const escenarios: EscenarioGemelo[] = [
-        { nombre: 'Caída general del 10 %', choqueGeneral: -0.1 },
-        { nombre: 'Caída general del 20 %', choqueGeneral: -0.2 },
+        { nombre: t('portfolio.laboratorio.escenarios.shock10'), choqueGeneral: -0.1 },
+        { nombre: t('portfolio.laboratorio.escenarios.shock20'), choqueGeneral: -0.2 },
     ];
     const mayor = [...posiciones].sort((a, b) => b.valor - a.valor)[0];
     if (mayor) {
         escenarios.push({
-            nombre: `${mayor.ticker} cae un 30 % y el resto aguanta`,
+            nombre: t('portfolio.laboratorio.escenarios.single', { ticker: mayor.ticker }),
             choquesPorTicker: { [mayor.ticker]: -0.3 },
         });
     }
