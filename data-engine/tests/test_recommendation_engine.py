@@ -411,3 +411,28 @@ def test_repeated_claims_news_and_screens_are_deduped():
     assert sum("Fuente documental" in w for w in rec.why) == 1
     assert len([s for s in rec.sources if s.kind == "rag"]) == 1
     assert len(rec.why) == len({w.lower() for w in rec.why})
+
+
+def test_screener_dca_and_alert_citations_carry_their_real_dates():
+    """Citas exactas: screener/DCA/alerta traían nombre sin fecha aunque
+    la fuente la guarda (last_matched_at, signal_date, last_triggered_at)."""
+    rec = build_recommendation(
+        _full_inputs(
+            screener_match_dates={"Calidad barata": "2026-12-10"},
+            dca_as_of="2026-12-09",
+            dca_period="semanal",
+            entry_alerts=["Nivel 90"],
+            entry_alert_dates={"Nivel 90": "2026-12-11"},
+        )
+    )
+    by_kind = {s.kind: s for s in rec.sources}
+    assert by_kind["screener"].as_of == "2026-12-10"
+    assert "2026-12-10" in by_kind["screener"].detail
+    assert by_kind["dca"].as_of == "2026-12-09"
+    assert by_kind["dca"].period == "semanal"
+    assert by_kind["alerta"].as_of == "2026-12-11"
+    # Sin fecha en la fuente, la cita lo declara en vez de omitirlo.
+    bare = build_recommendation(_full_inputs())
+    bare_screener = [s for s in bare.sources if s.kind == "screener"][0]
+    assert bare_screener.as_of is None
+    assert "sin fecha de match declarada" in bare_screener.detail

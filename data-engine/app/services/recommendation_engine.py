@@ -275,6 +275,9 @@ class RecommendationInputs:
     reference_date: str | None = None
     # Screener: nombres de los screens guardados que casa el ticker.
     screener_matches: list[str] = field(default_factory=list)
+    # Último match activo por nombre de screen (ISO): la cita del screener
+    # llevaba nombre sin fecha y no se podía contrastar cuándo casó.
+    screener_match_dates: dict[str, str] = field(default_factory=dict)
     # Catalizadores próximos (catalyst_calendar_service.build_catalysts,
     # alimentado solo con tablas guardadas: EarningsDate, DividendRecord y
     # CorporateAction; nunca con llamadas a proveedores).
@@ -290,6 +293,10 @@ class RecommendationInputs:
     dca_level: int | None = None
     dca_status: str | None = None
     dca_source: str | None = None
+    # Fecha de la señal DCA (signal_date/evaluated_at) y periodo del motor:
+    # la lectura los trae y la cita los perdía.
+    dca_as_of: str | None = None
+    dca_period: str | None = None
     # Cartera (PortfolioIntelligenceService / cached_portfolio_valuation).
     held: bool | None = None
     portfolio_weight_pct: float | None = None
@@ -297,6 +304,8 @@ class RecommendationInputs:
     rag_sources: list[SourceCitation] = field(default_factory=list)
     # Alertas de nivel de entrada (entry_level_alerts / ResearchAlert).
     entry_alerts: list[str] = field(default_factory=list)
+    # Último disparo por etiqueta de alerta (ISO), para citar con fecha.
+    entry_alert_dates: dict[str, str] = field(default_factory=dict)
     # Veredicto YA persistido del panel de expertos (A22): dict con label,
     # rationale, finished_at, answered, conflicts, judge_timed_out y
     # stances {experto: postura}. Solo lectura; nunca se dispara el panel
@@ -1137,7 +1146,17 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
         why.append(detail)
 
     for name in _unique_names(inp.screener_matches):
-        sources.append(SourceCitation(kind="screener", label="SavedScreenMatch", detail=f"El ticker casa el screen guardado «{name}»." if not english else f"The ticker matches the saved screen “{name}”."))
+        matched_day = _parse_day({ _norm_text(k): v for k, v in inp.screener_match_dates.items() }.get(_norm_text(name)))
+        matched_when = matched_day.isoformat() if matched_day else None
+        sources.append(SourceCitation(
+            kind="screener", label="SavedScreenMatch",
+            detail=(f"El ticker casa el screen guardado «{name}»"
+                    + (f" (último match: {matched_when})." if matched_when else " (sin fecha de match declarada)."))
+            if not english else
+            (f"The ticker matches the saved screen “{name}”"
+             + (f" (last match: {matched_when})." if matched_when else " (no declared match date).")),
+            as_of=matched_when,
+        ))
         why.append(f"Casa el screen guardado «{name}»." if not english else f"Matches the saved screen “{name}”.")
     upcoming, dropped_catalysts = _upcoming_catalysts(inp)
     for cat in upcoming:
@@ -1191,7 +1210,11 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
             else "The analyst recommendation is to sell or reduce."
         )
     for entry in _unique_names(inp.entry_alerts):
-        sources.append(SourceCitation(kind="alerta", label="entry_level_alerts / ResearchAlert", detail=entry))
+        alert_day = _parse_day({ _norm_text(k): v for k, v in inp.entry_alert_dates.items() }.get(_norm_text(entry)))
+        sources.append(SourceCitation(
+            kind="alerta", label="entry_level_alerts / ResearchAlert", detail=entry,
+            as_of=alert_day.isoformat() if alert_day else None,
+        ))
         why.append(f"Alerta: {entry}." if not english else f"Alert: {entry}.")
 
     if inp.insider_buys is not None or inp.insider_sells is not None:
@@ -1227,7 +1250,12 @@ def build_recommendation(inp: RecommendationInputs) -> Recommendation:
                 detail += f" ({inp.dca_status})"
             if inp.dca_source:
                 detail += f", fuente: {inp.dca_source}"
-        sources.append(SourceCitation(kind="dca", label="dca_level_reader.read_dca_levels", detail=detail))
+        dca_day = _parse_day(inp.dca_as_of)
+        sources.append(SourceCitation(
+            kind="dca", label="dca_level_reader.read_dca_levels", detail=detail,
+            as_of=dca_day.isoformat() if dca_day else None,
+            period=inp.dca_period or None,
+        ))
         why.append(detail)
         if inp.dca_level < 1:
             risks.append(
@@ -1776,6 +1804,9 @@ def build_inputs(
 
         if "screen_matches" in shared:
             inp.screener_matches = list(shared["screen_matches"].get(int(company.id), []))
+            inp.screener_match_dates = dict(
+                (shared.get("screen_match_dates") or {}).get(int(company.id), {})
+            )
         else:
             rows = db.scalars(
                 select(SavedScreenMatch).where(
@@ -1791,6 +1822,13 @@ def build_inputs(
                     ).all()
                 }
                 inp.screener_matches = [screens[int(r.saved_screen_id)] for r in rows if int(r.saved_screen_id) in screens]
+                for r in rows:
+                    name = screens.get(int(r.saved_screen_id))
+                    matched = getattr(r, "last_matched_at", None)
+                    if name and matched is not None:
+                        day = str(matched)[:10]
+                        if day > inp.screener_match_dates.get(name, ""):
+                            inp.screener_match_dates[name] = day
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: screener no disponible para %s", ticker, exc_info=True)
 
@@ -1887,6 +1925,13 @@ def build_inputs(
             counts = insider_counts(db, [ticker])
         if ticker in counts:
             inp.insider_buys, inp.insider_sells = counts[ticker]
+        periods = shared.get("insider_periods")
+        if periods is None and "insider_counts" not in shared:
+            from app.services.recommendation_batch_reads import insider_periods
+
+            periods = insider_periods(db, [ticker])
+        if periods and periods.get(ticker):
+            inp.insider_period = str(periods[ticker])
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: insider no disponible para %s", ticker, exc_info=True)
 
@@ -1905,6 +1950,11 @@ def build_inputs(
                 inp.dca_level = int(reading.level)
                 inp.dca_status = str(reading.status)
                 inp.dca_source = "dca_signal_engine (persistido)"
+                signal_day = getattr(reading, "signal_date", None) or getattr(
+                    reading, "evaluated_at", None
+                )
+                inp.dca_as_of = str(signal_day)[:10] if signal_day else None
+                inp.dca_period = str(getattr(reading, "period", "") or "") or None
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: nivel DCA no disponible para %s", ticker, exc_info=True)
 
@@ -1948,6 +1998,9 @@ def build_inputs(
 
         if "entry_alerts" in shared:
             inp.entry_alerts = list(shared["entry_alerts"].get(int(company.id), []))
+            inp.entry_alert_dates = dict(
+                (shared.get("entry_alert_dates") or {}).get(int(company.id), {})
+            )
         else:
             rows = db.scalars(
                 select(ResearchAlert).where(
@@ -1958,6 +2011,13 @@ def build_inputs(
             for row in rows:
                 label = str(getattr(row, "title", "") or getattr(row, "name", "") or f"alerta {row.id}")
                 inp.entry_alerts.append(label)
+                fired = getattr(row, "last_triggered_at", None) or getattr(
+                    row, "created_at", None
+                )
+                if fired is not None:
+                    day = str(fired)[:10]
+                    if day > inp.entry_alert_dates.get(label, ""):
+                        inp.entry_alert_dates[label] = day
     except Exception:  # noqa: BLE001
         logger.warning("recommendations: alertas no disponibles para %s", ticker, exc_info=True)
 

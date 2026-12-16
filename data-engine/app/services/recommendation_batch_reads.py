@@ -25,22 +25,61 @@ logger = logging.getLogger(__name__)
 ENTRY_STATUSES = ("triggered", "active", "firing")
 
 
-def insider_counts(db: Session, tickers: list[str]) -> dict[str, tuple[int, int]]:
-    """Una clave si hay filas, incluso si son todas derivadas (0/0 no es ausencia)."""
+def _insider_counts_and_periods(
+    db: Session, tickers: list[str]
+) -> tuple[dict[str, tuple[int, int]], dict[str, str]]:
+    """Conteos y rango de fechas de las filas CONTADAS, en una consulta.
+
+    La cita insider decía siempre «sin periodo declarado» porque el
+    adaptador nunca poblaba ``insider_period``: un conteo de Form 4 sin
+    rango no se puede contrastar. El rango sale de ``tx_date`` de las
+    mismas filas no derivadas A/D que suman los conteos; fechas no ISO
+    se descartan (no se inventa un periodo).
+    """
     form = InsiderTransaction
 
     def count_code(code: str):
         matched = form.is_derivative.is_not(True) & (func.upper(form.acquired_disposed) == code)
         return func.sum(case((matched, 1), else_=0))
 
+    counted = form.is_derivative.is_not(True) & func.upper(
+        form.acquired_disposed
+    ).in_(("A", "D"))
     query = (
-        select(form.issuer_ticker, count_code("A"), count_code("D"))
+        select(
+            form.issuer_ticker,
+            count_code("A"),
+            count_code("D"),
+            func.min(case((counted, form.tx_date))),
+            func.max(case((counted, form.tx_date))),
+        )
         .where(form.issuer_ticker.in_(tickers), *tenant_filters(db, form))
         .group_by(form.issuer_ticker)
     )
-    return {
-        ticker: (int(buys), int(sells)) for ticker, buys, sells in db.execute(query) if ticker is not None
-    }
+    counts: dict[str, tuple[int, int]] = {}
+    periods: dict[str, str] = {}
+    for ticker, buys, sells, first, last in db.execute(query):
+        if ticker is None:
+            continue
+        counts[ticker] = (int(buys), int(sells))
+        days = [
+            str(value)[:10]
+            for value in (first, last)
+            if value and len(str(value)) >= 10 and str(value)[4] == "-"
+        ]
+        if len(days) == 2:
+            periods[ticker] = days[0] if days[0] == days[1] else f"{days[0]}–{days[1]}"
+    return counts, periods
+
+
+def insider_counts(db: Session, tickers: list[str]) -> dict[str, tuple[int, int]]:
+    """Una clave si hay filas, incluso si son todas derivadas (0/0 no es ausencia)."""
+    return _insider_counts_and_periods(db, tickers)[0]
+
+
+def insider_periods(db: Session, tickers: list[str]) -> dict[str, str]:
+    """Rango ISO de ``tx_date`` de las filas insider contadas por ticker."""
+    return _insider_counts_and_periods(db, tickers)[1]
 
 
 def _theses(db: Session, ids: list[int]) -> dict[int, ThesisVersion]:
@@ -85,12 +124,20 @@ def _news(db: Session, ids: list[int]) -> dict[int, list[Any]]:
     return grouped
 
 
-def _screens(db: Session, ids: list[int]) -> dict[int, list[str]]:
-    """Nombres de screens activos por empresa en UNA consulta (antes:
-    presencia en lote + 2 consultas por empresa presente). Mismo orden de
-    filas que la lectura individual: sin ORDER BY en ninguna de las dos."""
+def _screens(
+    db: Session, ids: list[int]
+) -> tuple[dict[int, list[str]], dict[int, dict[str, str]]]:
+    """Nombres y último match de screens activos por empresa en UNA
+    consulta (antes: presencia en lote + 2 consultas por empresa
+    presente). Mismo orden de filas que la lectura individual: sin
+    ORDER BY en ninguna de las dos. La fecha viaja en la misma consulta
+    para que la cita del screener no quede sin fecha en lote."""
     rows = db.execute(
-        select(SavedScreenMatch.company_id, SavedScreen.name)
+        select(
+            SavedScreenMatch.company_id,
+            SavedScreen.name,
+            SavedScreenMatch.last_matched_at,
+        )
         .join(SavedScreen, SavedScreen.id == SavedScreenMatch.saved_screen_id)
         .where(
             SavedScreenMatch.company_id.in_(ids),
@@ -100,16 +147,31 @@ def _screens(db: Session, ids: list[int]) -> dict[int, list[str]]:
         )
     )
     grouped: dict[int, list[str]] = {}
-    for company_id, name in rows:
+    dates: dict[int, dict[str, str]] = {}
+    for company_id, name, last_matched_at in rows:
         grouped.setdefault(int(company_id), []).append(str(name))
-    return grouped
+        if last_matched_at is not None:
+            day = str(last_matched_at)[:10]
+            per_name = dates.setdefault(int(company_id), {})
+            if day > per_name.get(str(name), ""):
+                per_name[str(name)] = day
+    return grouped, dates
 
 
-def _alerts(db: Session, ids: list[int]) -> dict[int, list[str]]:
-    """Etiquetas de alertas de entrada por empresa en UNA consulta, con la
-    misma etiqueta que construía build_inputs fila a fila."""
+def _alerts(
+    db: Session, ids: list[int]
+) -> tuple[dict[int, list[str]], dict[int, dict[str, str]]]:
+    """Etiquetas y último disparo de alertas de entrada por empresa en
+    UNA consulta, con la misma etiqueta que construía build_inputs fila
+    a fila."""
     rows = db.execute(
-        select(ResearchAlert.company_id, ResearchAlert.id, ResearchAlert.title)
+        select(
+            ResearchAlert.company_id,
+            ResearchAlert.id,
+            ResearchAlert.title,
+            ResearchAlert.last_triggered_at,
+            ResearchAlert.created_at,
+        )
         .where(
             ResearchAlert.company_id.in_(ids),
             ResearchAlert.status.in_(ENTRY_STATUSES),
@@ -117,9 +179,17 @@ def _alerts(db: Session, ids: list[int]) -> dict[int, list[str]]:
         )
     )
     grouped: dict[int, list[str]] = {}
-    for company_id, alert_id, title in rows:
-        grouped.setdefault(int(company_id), []).append(str(title or f"alerta {alert_id}"))
-    return grouped
+    dates: dict[int, dict[str, str]] = {}
+    for company_id, alert_id, title, last_triggered_at, created_at in rows:
+        label = str(title or f"alerta {alert_id}")
+        grouped.setdefault(int(company_id), []).append(label)
+        fired = last_triggered_at or created_at
+        if fired is not None:
+            day = str(fired)[:10]
+            per_label = dates.setdefault(int(company_id), {})
+            if day > per_label.get(label, ""):
+                per_label[label] = day
+    return grouped, dates
 
 
 def _earnings(db: Session, tickers: list[str], today: date) -> dict[str, list[dict[str, str]]]:
@@ -148,12 +218,16 @@ def batch_reads(db: Session, ids: list[int], tickers: list[str]) -> dict[str, An
     if not 2 <= len(ids) <= 60 or session_tenant_id(db) is None:
         return {}
     today = date.today()
+    # Pares (valor, fechas) de una misma consulta: las fechas de cita no
+    # añaden consultas al lote (presupuesto de consultas intacto).
+    paired = {
+        ("insider_counts", "insider_periods"): lambda: _insider_counts_and_periods(db, tickers),
+        ("screen_matches", "screen_match_dates"): lambda: _screens(db, ids),
+        ("entry_alerts", "entry_alert_dates"): lambda: _alerts(db, ids),
+    }
     sources = {
         "latest_theses": lambda: _theses(db, ids),
         "latest_news": lambda: _news(db, ids),
-        "insider_counts": lambda: insider_counts(db, tickers),
-        "screen_matches": lambda: _screens(db, ids),
-        "entry_alerts": lambda: _alerts(db, ids),
         "earnings_by_ticker": lambda: _earnings(db, tickers, today),
     }
     out: dict[str, Any] = {}
@@ -162,4 +236,9 @@ def batch_reads(db: Session, ids: list[int], tickers: list[str]) -> dict[str, An
             out[name] = read()
         except Exception:  # noqa: BLE001 - igual que las demás fuentes de recommend_for_companies
             logger.warning("recommendations lote: lectura %s no disponible", name, exc_info=True)
+    for (value_name, dates_name), read in paired.items():
+        try:
+            out[value_name], out[dates_name] = read()
+        except Exception:  # noqa: BLE001 - igual que las demás fuentes de recommend_for_companies
+            logger.warning("recommendations lote: lectura %s no disponible", value_name, exc_info=True)
     return out
