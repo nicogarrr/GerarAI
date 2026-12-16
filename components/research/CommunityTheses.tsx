@@ -179,7 +179,9 @@ export async function CommunityTheses(
                       ? t('research.communityTheses.notificationComment', { actor: item.actor ?? '', title: item.publication_title })
                       : item.kind === 'fork'
                         ? t('research.communityTheses.notificationFork', { actor: item.actor ?? '', title: item.publication_title })
-                        : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
+                        : item.kind === 'correction'
+                          ? t('research.communityTheses.notificationCorrection', { title: item.publication_title })
+                          : t('research.communityTheses.notificationLike', { actor: item.actor ?? '', title: item.publication_title })}
                     {item.excerpt ? <span className="text-gray-400"> — {item.excerpt}</span> : null}
                   </span>
                 </Link>
