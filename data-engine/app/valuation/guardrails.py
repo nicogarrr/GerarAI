@@ -30,6 +30,15 @@ los motores (``apply_publication_blockers``):
    sin aviso; P0-3). Solo se renormaliza dentro de la tolerancia de
    redondeo; fuera, o con alguna probabilidad fuera de [0, 1], hay
    bloqueo de publicación y aviso con la suma declarada.
+5. Escenarios que no cuadran entre sí (auditoría 2026-12-16): el
+   reparto sumaba 1 pero Σ p·valor no reproducía el esperado
+   publicado (probabilidades de otro modelo junto a valores de este,
+   el caso UBER 144,16 frente a 160,54 que la tesis ya omitía al
+   pintar), o el «bajista» valía más que el base / el «alcista» menos
+   que el base. La tesis y la ficha ya escondían esas probabilidades;
+   el motor, en cambio, seguía publicando la cifra como firme. Ahora
+   el punto común de salida lo bloquea: una sola tabla, cifra a cifra,
+   en la base ordinaria y en la cotizada (ADR) si ambas viajan.
 
 Nada de esto cambia el valor calculado: cambia la etiqueta y la
 declaración, que es lo que los consumidores (tesis, ficha, snapshot)
@@ -480,6 +489,86 @@ def _explicit_growth_vs_wacc(result: Mapping[str, Any]) -> tuple[float, float] |
     return growth, wacc
 
 
+#: Tolerancia de cuadre Σ p·valor frente al esperado publicado: la misma
+#: del estándar profesional y de ``probabilities_foot_to_expected``
+#: (1 % relativo, suelo de 0,05 por acción por redondeo a céntimos).
+EXPECTED_FOOTING_TOLERANCE = 0.01
+
+
+def _scenario_integrity_issue(
+    result: Mapping[str, Any],
+    probabilities: Mapping[str, float] | None,
+) -> dict[str, Any] | None:
+    """Escenarios que no cuadran entre sí, o ``None`` si la tabla es firme.
+
+    Dos comprobaciones generales (ningún motor, ningún ticker) sobre cada
+    base completa que viaje en el resultado —ordinaria
+    (``bear/base/bull/expected_value``) y cotizada
+    (``listed_share_values``, el ADR)— porque la ficha pinta la cotizada
+    y la tesis persiste la ordinaria: si una cuadra y la otra no, hay dos
+    versiones del valor justo conviviendo.
+
+    - Orden: bajista <= base <= alcista. Un «bajista» por encima del base
+      es una etiqueta falsa aunque el ponderado cuadre.
+    - Cuadre: con probabilidades utilizables, Σ p·valor reproduce el
+      esperado publicado dentro de ``EXPECTED_FOOTING_TOLERANCE``. El
+      esperado oficial ES el ponderado (regla declarada de la
+      reconciliación); si no cuadra, las probabilidades o los valores
+      son de otra corrida/modelo y no se publican como una sola tabla.
+
+    Conjuntos incompletos (un escenario N/D retenido) no se juzgan: sin
+    las tres cifras no hay tabla que cuadrar y el N/D ya viaja declarado.
+    Sin probabilidades utilizables solo se juzga el orden: el cuadre ya
+    lo bloquea ``scenario_probabilities_invalid`` y un esperado que es
+    mediana declarada (respaldo sectorial) no lleva probabilidades.
+    """
+    bases: list[tuple[str, dict[str, float | None]]] = [
+        (
+            "ordinaria",
+            {
+                **{key: _finite(result.get(f"{key}_value")) for key in SCENARIO_KEYS},
+                "expected": _finite(result.get("expected_value")),
+            },
+        )
+    ]
+    listed = result.get("listed_share_values")
+    if isinstance(listed, Mapping):
+        bases.append(
+            (
+                "cotizada",
+                {key: _finite(listed.get(key)) for key in (*SCENARIO_KEYS, "expected")},
+            )
+        )
+    for basis, values in bases:
+        bear, base, bull = (values[key] for key in SCENARIO_KEYS)
+        if bear is None or base is None or bull is None:
+            continue
+        # Inversión real, no redondeo a céntimos entre bases escaladas.
+        slack = max(0.01, abs(base) * 0.001)
+        if bear > base + slack or bull < base - slack:
+            return {
+                "code": "scenario_order_inverted",
+                "basis": basis,
+                "bear": bear,
+                "base": base,
+                "bull": bull,
+            }
+        expected = values["expected"]
+        if probabilities is None or expected is None:
+            continue
+        weighted = sum(probabilities[key] * (values[key] or 0.0) for key in SCENARIO_KEYS)
+        if abs(weighted - expected) > max(
+            abs(expected) * EXPECTED_FOOTING_TOLERANCE, 0.05
+        ):
+            return {
+                "code": "scenario_probabilities_do_not_foot",
+                "basis": basis,
+                "weighted": weighted,
+                "expected": expected,
+            }
+    return None
+
+
 def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
     """Diagnóstico de guardarraíles de un resultado de motor. No muta."""
     price, values = _price_and_values(result)
@@ -497,6 +586,12 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
     probabilities = normalize_probabilities(raw_probabilities)
     probabilities_issue = scenario_probabilities_issue(raw_probabilities)
     strong, evidence = _strong_evidence(result)
+    integrity_issue = _scenario_integrity_issue(result, probabilities)
+    if integrity_issue:
+        # Una tabla que no cuadra consigo misma tampoco sostiene un
+        # potencial extremo como evidencia fuerte.
+        strong = False
+        evidence = {**evidence, "scenario_integrity_issue": integrity_issue}
     if probabilities_issue:
         # Un reparto inválido contamina el ponderado: tampoco sostiene
         # un potencial extremo (y así la segunda pasada es idempotente).
@@ -515,7 +610,7 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
         if price is not None and bull is not None and bull > 0
         else None
     )
-    return {
+    guard: dict[str, Any] = {
         "price_basis_value": price,
         "upside": upside,
         "bear_vs_price": bear_vs_price,
@@ -546,6 +641,12 @@ def valuation_guardrails(result: Mapping[str, Any]) -> dict[str, Any]:
             else None
         ),
     }
+    if integrity_issue:
+        # Solo cuando dispara: una tabla que cuadra no cambia de forma
+        # (los dorados de motor quedan intactos) y el diagnóstico viaja
+        # con las cifras que no cuadran, no como un None más.
+        guard["scenario_integrity_issue"] = integrity_issue
+    return guard
 
 
 def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
@@ -571,6 +672,7 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
         and not guard["bear_above_price"]
         and guard["expected_withheld_non_positive"] is None
         and guard["explicit_growth_above_wacc"] is None
+        and not guard.get("scenario_integrity_issue")
     ):
         return result
     result["guardrails"] = guard
@@ -624,6 +726,35 @@ def apply_valuation_guardrails(result: dict[str, Any]) -> dict[str, Any]:
             "revisión, no como valoración firme.",
         )
         block("scenario_probabilities_invalid")
+
+    integrity_issue = guard.get("scenario_integrity_issue")
+    if integrity_issue:
+        if integrity_issue["code"] == "scenario_order_inverted":
+            warn(
+                "scenario_order_inverted",
+                "Los escenarios no están ordenados en la base "
+                f"{integrity_issue['basis']}: bajista "
+                f"{integrity_issue['bear']:.2f}, base "
+                f"{integrity_issue['base']:.2f}, alcista "
+                f"{integrity_issue['bull']:.2f} por acción. Un bajista por "
+                "encima del base (o un alcista por debajo) es una etiqueta "
+                "falsa: se muestra como orientación en revisión, no como "
+                "valoración firme, hasta recalcular los escenarios.",
+            )
+            block("scenario_order_inverted")
+        else:
+            warn(
+                "scenario_probabilities_do_not_foot",
+                "Las probabilidades de escenario ponderan "
+                f"{integrity_issue['weighted']:.2f} por acción en la base "
+                f"{integrity_issue['basis']}, pero el valor esperado "
+                f"publicado es {integrity_issue['expected']:.2f}: no son la "
+                "misma tabla (probabilidades o valores de otra corrida o "
+                "modelo). Se muestra como orientación en revisión, no como "
+                "valoración firme, hasta que una sola corrida dé "
+                "probabilidades, escenarios y esperado que cuadren.",
+            )
+            block("scenario_probabilities_do_not_foot")
 
     if guard["expected_withheld_non_positive"] is not None:
         raw = guard["expected_withheld_non_positive"]
