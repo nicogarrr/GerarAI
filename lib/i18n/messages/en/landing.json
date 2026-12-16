@@ -136,7 +136,7 @@
       },
       "brain": {
         "title": "Brain with sources",
-        "body": "Ask about your portfolio, your theses and your library and get the answer with the sources behind it, ready to open and check."
+        "body": "Ask about your portfolio, your theses and your library and get the answer with the sources behind it, ready to open and check. If you like, connect OpenRouter in one click or store your own data-source keys under Settings → Connections; it is optional and without them the platform setup is used."
       },
       "developers": {
         "title": "API, MCP and CLI",
