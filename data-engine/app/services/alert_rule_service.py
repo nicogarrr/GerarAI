@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.i18n import generation_language
 from app.core.local_date import local_today
+from app.core.sql_chunks import sql_in_chunks
 from app.models import (
     AlertRule,
     Company,
@@ -347,12 +348,17 @@ class AlertRuleService:
             and rule.company_id is not None
         }
         prices_by_company: dict[int, list[MarketPrice]] = {}
-        if price_company_ids:
+        companies: dict[int, Company | None] = {}
+        for batch in sql_in_chunks(sorted(price_company_ids)):
+            # Retener las fichas para que evaluate / _listing las encuentren
+            # en la sesión: un SELECT por lote, no por empresa con regla.
+            for company in db.scalars(select(Company).where(Company.id.in_(batch))):
+                companies[company.id] = company
             rn = func.row_number().over(
                 partition_by=MarketPrice.company_id, order_by=desc(MarketPrice.date)
             ).label("rn")
             sub = select(MarketPrice.id.label("pid"), rn).where(
-                MarketPrice.company_id.in_(price_company_ids)
+                MarketPrice.company_id.in_(batch)
             ).subquery()
             for price in db.scalars(
                 select(MarketPrice)
@@ -360,9 +366,8 @@ class AlertRuleService:
                 .order_by(MarketPrice.company_id, desc(MarketPrice.date))
             ).all():
                 prices_by_company.setdefault(price.company_id, []).append(price)
-            for company_id in price_company_ids:
+            for company_id in batch:
                 prices_by_company.setdefault(company_id, [])
-        companies: dict[int, Company | None] = {}
         results: list[dict[str, Any]] = []
         for rule in rules:
             kind = str((rule.target or {}).get("kind") or "")

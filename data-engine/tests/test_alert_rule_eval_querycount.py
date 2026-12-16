@@ -105,17 +105,21 @@ def test_evaluate_all_statement_budget(db, freshness_clock):
 
     _seed(db, latest=_latest_fresh_date(freshness_clock))
     statements = 0
+    company_reads = 0
 
     @event.listens_for(db.get_bind(), "before_cursor_execute")
     def _count(conn, cursor, statement, parameters, context, executemany):
-        nonlocal statements
+        nonlocal statements, company_reads
         statements += 1
+        if "FROM companies" in statement:
+            company_reads += 1
 
     results = AlertRuleService().evaluate_all(db, skip_closed_markets=False)
     assert len(results) == N_RULES
     assert all(r["status"] == "evaluated" for r in results)
-    # ANTES: 34 (un SELECT de cierres por regla). DESPUES: ~5 (precarga en
-    # una consulta + lecturas fijas de la pasada).
+    # La precarga de cierres no basta si el primer db.get por empresa
+    # sigue consultando la ficha individualmente. No subir el techo global.
+    assert company_reads <= 1, f"{company_reads} lecturas de empresas en {statements} sentencias"
     assert statements <= 20, f"N+1 por regla: {statements} sentencias"
 
 
