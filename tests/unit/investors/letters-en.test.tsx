@@ -107,7 +107,8 @@ describe('Cartas de inversores en inglés', () => {
         mocks.chunks.mockResolvedValue([{ id: 5, chunk_index: 0, page_number: 3, content: 'Texto' }]);
         render(await LetterReaderPage({ params: Promise.resolve({ id: '987' }), searchParams: Promise.resolve({}) }));
         expect(screen.getByText("Back to Warren Buffett's letters")).toBeTruthy();
-        expect(screen.getByText(/Published 2031-02-27/)).toBeTruthy();
+        // RM-22: la fecha de publicación sigue el idioma elegido, nunca ISO crudo.
+        expect(screen.getByText(/Published Feb 27, 2031/)).toBeTruthy();
         expect(screen.getByText('Ask about this letter')).toBeTruthy();
         expect(screen.getByRole('region', { name: 'Letter text' })).toBeTruthy();
         expect(screen.getByText(/Excerpt 1/).textContent).toBe('Excerpt 1 · page 3');

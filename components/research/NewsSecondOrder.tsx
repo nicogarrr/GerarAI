@@ -48,6 +48,8 @@ const GRAPH_COMPANY_LINK = 'inline-flex min-h-11 min-w-11 max-w-full items-cente
 export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: { eventId: number; summary: string; subjectTicker?: string | null; children?: ReactNode }) {
   const t = useT();
   const fmt = useFormat();
+  // RM-22: fechas completas con el formateador del locale; parciales, tal cual.
+  const dateOf = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? fmt.formatMarketDate(value, undefined, value) : value);
   const [load, setLoad] = useState<Load>({ state: 'idle' });
   const [llmState, setLlmState] = useState<'idle' | 'loading' | 'error'>('idle');
 
@@ -162,8 +164,8 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                         <span className="block text-gray-500" key={stake.accession_number}>
                           {stake.percent_of_class != null ? fmt.formatPercent(stake.percent_of_class, { fromRatio: false, digits: 2 }) : fmt.na}
                           {stake.securities_class_title ? ` · ${stake.securities_class_title}` : ''}
-                          {stake.filing_date ? ` · filing ${stake.filing_date}` : ''}
-                          {stake.report_date ? ` · report ${stake.report_date}` : ''}
+                          {stake.filing_date ? ` · filing ${dateOf(stake.filing_date)}` : ''}
+                          {stake.report_date ? ` · report ${dateOf(stake.report_date)}` : ''}
                           <span className="mt-1 block sm:mt-0 sm:inline">
                             <span className="hidden sm:inline">{' · '}</span>
                             {sourceHref
@@ -192,7 +194,7 @@ export function NewsSecondOrder({ eventId, summary, subjectTicker, children }: {
                       : step.provenance === 'automatic'
                         ? t('research.flow.second.graphPeerInferred')
                         : t('research.flow.second.graphPeerOther');
-                    return step.date ? `${label} · ${step.date}` : label;
+                    return step.date ? `${label} · ${dateOf(step.date)}` : label;
                   });
                   return (
                     <li className="break-words" key={`disc-${item.node_key ?? item.company_id}`}>
