@@ -63,6 +63,12 @@ describe('registro de rutas conocidas (404 real, no 307 a sign-in)', () => {
         expect(requiresSession('/screener/backtest')).toBe(true);
     });
 
+    it('la puerta pública de la comunidad no exige sesión; el hub sí', () => {
+        expect(isKnownRoute('/comunidad-de-tesis')).toBe(true);
+        expect(requiresSession('/comunidad-de-tesis')).toBe(false);
+        expect(requiresSession('/comunidad')).toBe(true);
+    });
+
     it('barra final: la misma decisión que sin ella', () => {
         expect(requiresSession('/portfolio/')).toBe(true);
         expect(requiresSession('/no-existe/')).toBe(false);

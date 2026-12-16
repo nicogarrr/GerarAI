@@ -647,6 +647,20 @@ app.include_router(
     dependencies=[Depends(enforce_public_thesis_rate_limit)],
 )
 
+# Conteos publicos de la comunidad (pagina /comunidad-de-tesis): solo
+# cifras agregadas sin identidad, con limite por IP en cubo propio. Va
+# antes del router privado para que /public-summary no caiga en
+# /api/community-theses/{publication_id}.
+from app.api.routes.community_theses import public_router as community_public_router  # noqa: E402
+from app.core.rate_limit import enforce_public_community_rate_limit  # noqa: E402
+
+app.include_router(
+    community_public_router,
+    prefix="/api/community-theses",
+    tags=["community"],
+    dependencies=[Depends(enforce_public_community_rate_limit)],
+)
+
 # Diagnostico de memoria: fuera de la firma Research OS (lo invoca el operador
 # dentro del contenedor) pero con flag apagada = 404, token propio y limite por IP.
 from app.api.routes.memory_diagnostics import router as memory_diagnostics_router  # noqa: E402

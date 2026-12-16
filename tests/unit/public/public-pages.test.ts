@@ -24,6 +24,8 @@ describe('páginas públicas: SEO coherente', () => {
         // /precios (beta gratuita) solo entraba con el cobro encendido.
         expect(urls).toContain('/developers');
         expect(urls).toContain('/precios');
+        // Puerta pública de la comunidad (normas y conteos agregados).
+        expect(urls).toContain('/comunidad-de-tesis');
     });
 
     it('robots permite las públicas indexables y bloquea privadas y tokens', () => {
