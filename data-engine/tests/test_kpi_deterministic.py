@@ -119,7 +119,7 @@ def test_zero_euro_mode_never_builds_provider_or_calls_gate_budget_quota(db, mon
     session, doc, _ = db
     def forbidden(*a, **k):
         raise AssertionError("paid/gated path called")
-    monkeypatch.setattr(service, "create_llm_provider", forbidden)
+    monkeypatch.setattr(service, "create_background_llm_provider", forbidden)
     monkeypatch.setattr(service, "BudgetController", forbidden)
     monkeypatch.setattr("app.services.jev_gates.kpi_chunk_keep_flags", forbidden)
     monkeypatch.setattr("app.services.kpi_call_quota.reserve", forbidden)
@@ -141,7 +141,7 @@ def test_zero_euro_unresolved_stays_visible_without_llm(db, monkeypatch):
     session, doc, registry = db
     registry.append(CompanyKPI(company_id=doc.company_id, metric_key="aum", display_name="Aum", canonical_unit="USD", active=True))
     session.add(registry[-1]); session.commit()
-    monkeypatch.setattr(service, "create_llm_provider", lambda: pytest.fail("provider created"))
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: pytest.fail("provider created"))
     out = asyncio.run(service.KPIExtractionService().extract_document(session, doc, mode="deterministic-only"))
     assert len(out) == 1
     assert doc.metadata_["kpi_deterministic"]["unresolved_metrics"] == ["aum"]
@@ -188,7 +188,7 @@ def test_zero_euro_no_observations_reports_all_unresolved(db, monkeypatch):
     session, doc, _ = db
     session.scalar(select(DocumentChunk)).text = "Revenue grew 25% to $3 million last year"
     session.commit()
-    monkeypatch.setattr(service, "create_llm_provider", lambda: pytest.fail("provider created"))
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: pytest.fail("provider created"))
     assert asyncio.run(service.KPIExtractionService().extract_document(session, doc, mode="deterministic-only")) == []
     assert doc.metadata_["kpi_deterministic"]["unresolved_metrics"] == ["revenue"]
 
@@ -205,7 +205,7 @@ def test_measurement_uses_document_registry_denominator():
 
 def test_auto_with_registry_covered_never_constructs_provider(db, monkeypatch):
     session, doc, _ = db
-    monkeypatch.setattr(service, "create_llm_provider", lambda: pytest.fail("provider created"))
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: pytest.fail("provider created"))
     assert len(asyncio.run(service.KPIExtractionService().extract_document(session, doc))) == 1
 
 
@@ -227,7 +227,7 @@ def test_deterministic_candidates_survive_fallback_failure(db, monkeypatch):
 def test_lazy_provider_is_only_created_when_accessed(monkeypatch):
     calls = []
     provider = object()
-    monkeypatch.setattr(service, "create_llm_provider", lambda: calls.append(True) or provider)
+    monkeypatch.setattr(service, "create_background_llm_provider", lambda: calls.append(True) or provider)
     instance = service.KPIExtractionService()
     assert calls == []
     assert instance.provider is provider
