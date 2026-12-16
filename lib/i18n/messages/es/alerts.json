@@ -406,7 +406,6 @@
     "bulkProgress": "Procesando {done} de {total}…"
   },
   "retryAll": "Reintentar todo",
-  "helpJourney": "Cómo funcionan las alertas",
   "compound": {
     "title": "Alertas combinadas y por cruce de medias",
     "info": "El motor evalúa los cierres diarios guardados cada 5 minutos. Un cruce avisa solo en la sesión en que la media corta pasa al otro lado de la larga; si no hay sesiones suficientes, la alerta espera a tener sesiones suficientes. En una combinada eliges si deben cumplirse todas las condiciones o alguna de ellas.",
