@@ -17,7 +17,7 @@ from sqlalchemy import select
 import main
 from app.core.config import get_settings
 from app.core.database import SessionLocal, init_db
-from app.models import Company, FinancialFact, WorkflowRun
+from app.models import Company, FinancialFact, ThesisVersion, WorkflowRun
 from app.services.expert_team import job as expert_job
 from tests.auth_helpers import csrf_client
 
@@ -84,6 +84,7 @@ def test_enqueue_reuses_active_run(flag_on, monkeypatch):
     db = SessionLocal()
     try:
         run = db.get(WorkflowRun, job["id"])
+        assert run is not None
         run.status = "failed"
         db.commit()
     finally:
@@ -105,11 +106,16 @@ def test_run_job_completes_where_the_view_reads(flag_on, monkeypatch):
     db = SessionLocal()
     try:
         run = db.get(WorkflowRun, run_id)
-        assert run.status == "completed"
+        assert run is not None and run.status == "completed"
         result = (run.result_payload or {})["result"]
         assert "fundamental" in result["plan"]
         fundamental = next(r for r in result["reports"] if r["expert"] == "fundamental")
         assert any(not c["reason"] for c in fundamental["claims"])
+        draft_id = (run.result_payload or {}).get("thesis_version_id")
+        assert draft_id is not None
+        draft = db.get(ThesisVersion, draft_id)
+        assert draft is not None and draft.status == "draft"
+        assert "dato leído [" in draft.thesis_markdown
     finally:
         db.close()
     # Y la vista del panel ya lo sirve con confianza derivada.
@@ -137,7 +143,7 @@ def test_run_without_answers_fails_and_keeps_previous_verdict(flag_on, monkeypat
     db = SessionLocal()
     try:
         run = db.get(WorkflowRun, bad_id)
-        assert run.status == "failed"
+        assert run is not None and run.status == "failed"
         assert run.error_class == "NoExpertAnswered"
     finally:
         db.close()

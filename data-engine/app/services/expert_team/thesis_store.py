@@ -55,25 +55,49 @@ DISCLAIMER_ES = (
 
 
 def _reports(result: Mapping[str, Any]) -> list[dict[str, Any]]:
-    return [r for r in result.get("reports") or [] if isinstance(r, dict)]
+    # TeamResult.to_dict() conserva las tuplas de Claim.citations; después de
+    # JSON son listas. Resolverlas igual sin mutar el resultado ni su huella.
+    sources: dict[str, dict[str, Any] | None] = {}
+    for source in _sources(result):
+        cid = source["id"]
+        if isinstance(cid, str) and cid.strip():
+            # Un id repetido no identifica una fuente de forma inequívoca.
+            sources[cid] = source if cid not in sources else None
+    reports = []
+    for report in result.get("reports") or []:
+        if not isinstance(report, dict):
+            continue
+        claims = []
+        for claim in report.get("claims") or []:
+            if not isinstance(claim, dict):
+                continue
+            if not claim.get("reason") and not _has_citations(claim, report.get("expert"), sources):
+                claim = {**claim, "reason": "uncited"}
+            claims.append(claim)
+        reports.append({**report, "claims": claims})
+    return reports
 
 
-def _has_citations(claim: Mapping[str, Any]) -> bool:
-    citations = claim.get("citations")
-    return isinstance(citations, list) and any(str(cid).strip() for cid in citations)
+def _has_citations(
+    claim: Mapping[str, Any], expert: str | None, sources: Mapping[str, dict[str, Any] | None]
+) -> bool:
+    refs = claim.get("citations")
+    if not isinstance(refs, (list, tuple)) or not refs:
+        return False
+    for cid in refs:
+        source = sources.get(cid) if isinstance(cid, str) else None
+        # Informes antiguos sin dueño en la fuente: basta su id en esta corrida.
+        if source is None or source.get("expert") not in (None, expert):
+            return False
+    return True
 
 
 def _valid_claims(report: Mapping[str, Any]) -> list[dict[str, Any]]:
-    # Fail-closed: el borrador promete «solo afirmaciones con cita
-    # verificada». Una afirmacion sin citas no entra aunque no traiga
-    # reason (antes bastaba la ausencia de reason: fail-open si una via
-    # nueva olvida marcarla).
     return [
         c
         for c in report.get("claims") or []
         if isinstance(c, dict)
         and not c.get("reason")
-        and _has_citations(c)
         and str(c.get("text") or "").strip()
     ]
 
@@ -83,7 +107,7 @@ def _dropped_claims(report: Mapping[str, Any]) -> list[dict[str, Any]]:
         c
         for c in report.get("claims") or []
         if isinstance(c, dict)
-        and (c.get("reason") or not _has_citations(c))
+        and c.get("reason")
         and str(c.get("text") or "").strip()
     ]
 

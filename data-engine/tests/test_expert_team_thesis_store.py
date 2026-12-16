@@ -28,6 +28,7 @@ from app.core.database import SessionLocal, init_db
 from app.llm import LLMResponse, Message, Usage
 from app.models import Company, FinancialFact, Tenant, ThesisSection, ThesisVersion
 from app.models.entities import Base
+from app.services.expert_team.models import Claim, ExpertReport, RunContext, TeamResult
 from app.services.expert_team.thesis_store import (
     EXPERT_TEAM_SECTION_KEY,
     store_team_verdict,
@@ -119,11 +120,11 @@ def db():
 
 
 def _company(db: Session) -> Company:
-    return db.scalar(select(Company).where(Company.ticker == "MSFT"))
+    return db.scalars(select(Company).where(Company.ticker == "MSFT")).one()
 
 
 def _versions(db: Session) -> list[ThesisVersion]:
-    return db.scalars(select(ThesisVersion).order_by(ThesisVersion.version)).all()
+    return list(db.scalars(select(ThesisVersion).order_by(ThesisVersion.version)))
 
 
 def test_store_creates_draft_never_published(db):
@@ -172,7 +173,55 @@ def test_store_creates_draft_never_published(db):
     assert fundamental["dropped"] == [{"text": "Cifra sin fuente", "reason": "uncited"}]
     assert trace["sources"][0]["id"] == "ev-1"
     assert trace["conflicts"] == [{"type": "stance", "positive": ["fundamental"], "negative": ["risk"]}]
+    assert thesis.valuation_basis is not None
     assert thesis.valuation_basis["expert_team"]["fingerprint"] == thesis.input_fingerprint
+
+
+def test_live_team_result_and_json_roundtrip_share_one_cited_draft(db):
+    result = TeamResult(
+        context=RunContext(tenant_id=1, ticker="MSFT"),
+        plan=["fundamental"],
+        reports=[ExpertReport(
+            expert="fundamental", status="ok",
+            claims=[
+                Claim(text="Ingresos 245", citations=("ev-1",)),
+                Claim(text="Dato ajeno", citations=("ev-2",)),
+                Claim(text="Dato marcado", citations=("ev-1",), reason="mark:unsupported"),
+            ],
+        )],
+        sources=[
+            {"id": "ev-1", "expert": "fundamental", "table": "financial_facts"},
+            {"id": "ev-2", "expert": "risk", "table": "risk_events"},
+        ],
+    ).to_dict()
+    serialized = json.dumps(result)
+    company = _company(db)
+    live = store_team_verdict(db, company, result, workflow_run_id=42)
+    assert live is not None and live.status == "draft"
+    assert "Ingresos 245 [1]" in live.thesis_markdown
+    assert "Dato ajeno" not in live.thesis_markdown and "Dato marcado" not in live.thesis_markdown
+    assert live.valuation_basis is not None
+    trace = live.valuation_basis["expert_team"]
+    assert trace["validated_claims"] == 1 and trace["dropped_claims"] == 2
+    assert trace["experts"][0]["claims"][0]["citations"] == ["ev-1"]
+    assert json.dumps(result) == serialized  # no mutar los informes que se devuelven al cliente
+    replayed = store_team_verdict(db, company, json.loads(serialized), workflow_run_id=43)
+    assert replayed is not None and replayed.id == live.id
+    assert len(_versions(db)) == 1
+
+
+@pytest.mark.parametrize("citations", [None, "ev-1", (), (" ",), [None], [1], ["ev-404"], ["ev-1", "ev-404"]])
+def test_bad_or_unresolved_citations_are_not_evidence(db, citations):
+    result = _result(claims=[{"text": "No hay respaldo", "citations": citations}])
+    assert store_team_verdict(db, _company(db), result, workflow_run_id=42) is None
+    assert _versions(db) == []
+
+
+def test_ambiguous_source_id_never_proves_a_claim(db):
+    result = _result()
+    result["sources"].append({"id": "ev-1", "table": "risk_events"})
+    assert store_team_verdict(db, _company(db), result, workflow_run_id=42) is None
+    assert _versions(db) == []
 
 
 def test_store_is_idempotent_for_the_same_result(db):
@@ -296,10 +345,11 @@ def test_route_run_persists_the_verdict_as_a_draft(monkeypatch, flag_on):
     init_db()
     _seed_route_company("XSTORE")
     fake = _FakeProvider()
-    monkeypatch.setattr("app.llm.factory.create_llm_provider", lambda *a, **k: fake)
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: fake)
     response = client.post("/api/workflows/ExpertTeamThesisWorkflow/run", json={"ticker": "xstore"})
     assert response.status_code == 200, response.text
     thesis_version_id = response.json()["thesis_version_id"]
+    assert "expert_team.fundamental" in fake.tasks
     assert thesis_version_id is not None
 
     db = SessionLocal()
@@ -333,7 +383,7 @@ def test_route_run_without_valid_claims_persists_no_thesis(monkeypatch, flag_on)
     init_db()
     _seed_route_company("XNODATA", with_fact=False)
     fake = _FakeProvider()
-    monkeypatch.setattr("app.llm.factory.create_llm_provider", lambda *a, **k: fake)
+    monkeypatch.setattr("app.llm.chat_provider.create_background_llm_provider", lambda *a, **k: fake)
     def _valuation_down(*args, **kwargs):
         raise RuntimeError("motor de valoración caído")
 
@@ -347,6 +397,7 @@ def test_route_run_without_valid_claims_persists_no_thesis(monkeypatch, flag_on)
     db = SessionLocal()
     try:
         company = db.scalar(select(Company).where(Company.ticker == "XNODATA"))
+        assert company is not None
         assert db.scalars(select(ThesisVersion).where(ThesisVersion.company_id == company.id)).all() == []
     finally:
         db.close()
