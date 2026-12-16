@@ -11,16 +11,20 @@ export type SnapshotBatch<S> = {
     missing?: ReadonlyArray<string | null | undefined>;
 };
 
-export function mergeSnapshotBatches<S>(
-    unique: readonly string[],
-    batchSize: number,
-    batches: ReadonlyArray<SnapshotBatch<S> | null>,
+export type SnapshotPart<S> = {
+    tickers: readonly string[];
+    part: SnapshotBatch<S> | null;
+};
+
+/** Como mergeSnapshotBatches, pero cada parte declara SUS tickers: un lote
+ * reintentado en mitades ya no ocupa un único hueco de batchSize. */
+export function mergeSnapshotParts<S>(
+    parts: ReadonlyArray<SnapshotPart<S>>,
     normalize: (ticker: string) => string,
 ): { snapshots: Record<string, S>; unreadable: Set<string> } {
     const snapshots: Record<string, S> = {};
     const unreadable = new Set<string>();
-    batches.forEach((part, index) => {
-        const batchTickers = unique.slice(index * batchSize, (index + 1) * batchSize);
+    parts.forEach(({ tickers: batchTickers, part }) => {
         if (part === null) {
             batchTickers.forEach((ticker) => unreadable.add(ticker));
             return;
@@ -42,6 +46,21 @@ export function mergeSnapshotBatches<S>(
     return { snapshots, unreadable };
 }
 
+export function mergeSnapshotBatches<S>(
+    unique: readonly string[],
+    batchSize: number,
+    batches: ReadonlyArray<SnapshotBatch<S> | null>,
+    normalize: (ticker: string) => string,
+): { snapshots: Record<string, S>; unreadable: Set<string> } {
+    return mergeSnapshotParts(
+        batches.map((part, index) => ({
+            tickers: unique.slice(index * batchSize, (index + 1) * batchSize),
+            part,
+        })),
+        normalize,
+    );
+}
+
 export type SnapshotPressure = { status: 429 | 503; retryAfter: string | null; retryAfterSeconds: number | null };
 
 export type SnapshotRead<S> = { snapshots: Record<string, S>; unreadable: Set<string>; pressure: SnapshotPressure | null };
@@ -57,6 +76,18 @@ export function snapshotPressure(error: unknown): SnapshotPressure | null {
         ? { status, retryAfter: typeof raw === 'string' ? raw : null, retryAfterSeconds } : null;
 }
 
+/**
+ * Un lote grande que agota su presupuesto (timeout de 8 s sin reintento en
+ * el cliente) marcaba NO legibles sus 50 empresas de golpe: el contador de
+ * «Valorables» salía parcial aunque la mitad del lote cupiera de sobra en
+ * el presupuesto. Reintento único partido en mitades SECUENCIALES dentro
+ * del mismo hueco de concurrencia (nunca más lotes en vuelo que los que
+ * ya había: el limitador del backend admite 4 y el front ya lanza 3).
+ * Ante presión (429/503 con Retry-After) no se reintenta nada, y un lote
+ * ya pequeño (la página visible, 20) no se parte: su fallback es otro.
+ */
+export const SNAPSHOT_SPLIT_MIN_TICKERS = 26;
+
 /** Leave already-dispatched batches alone, but never dispatch queued ones after pressure. */
 export async function readSnapshotBatches<S>(
     tickers: readonly string[], batchSize: number,
@@ -71,7 +102,27 @@ export async function readSnapshotBatches<S>(
             return await load(batch);
         } catch (error) {
             pressure ??= snapshotPressure(error);
-            return null;
+            if (pressure || batch.length < SNAPSHOT_SPLIT_MIN_TICKERS) return null;
+            const mid = Math.ceil(batch.length / 2);
+            const snapshots: Record<string, S> = {};
+            const missing: string[] = [];
+            for (const half of [batch.slice(0, mid), batch.slice(mid)]) {
+                if (pressure) {
+                    missing.push(...half);
+                    continue;
+                }
+                try {
+                    const part = await load(half);
+                    Object.assign(snapshots, part.snapshots);
+                    for (const ticker of part.missing ?? []) {
+                        if (ticker) missing.push(ticker);
+                    }
+                } catch (halfError) {
+                    pressure ??= snapshotPressure(halfError);
+                    missing.push(...half);
+                }
+            }
+            return { snapshots, missing };
         }
     });
     return { ...mergeSnapshotBatches(tickers, batchSize, batches, normalize), pressure };
