@@ -748,18 +748,25 @@ describe('DiscoverRecommendations', () => {
     });
 
     it.each([
-        ['es', 'Fuerza de la señal (0-100, no es una probabilidad): N/D', 'Fuerza de la señal (0-100, no es una probabilidad): Alta (90/100)'],
-        ['en', 'Signal strength (0-100, not a probability): N/A', 'Signal strength (0-100, not a probability): High (90/100)'],
-    ] as const)('muestra confianza disponible y cobertura incompleta en %s', async (locale, absent, known) => {
+        ['es', 'Fuerza de la señal', 'Puntuación 0-100', 'Alta (90/100)'],
+        ['en', 'Signal strength', 'Score 0-100', 'High (90/100)'],
+    ] as const)('conserva puntuación y letra sin pintar una fila vacía de fuerza de señal en %s', async (locale, strength, scoreLabel, known) => {
         mocks.locale = locale;
         mocks.propicks = propicksResult([
             { ...topPick('ASTS', 96, null), confidence: null, confidenceReasons: [] },
+            { ...topPick('AAPL', 94), confidence: null, confidenceReasons: [] },
+            { ...topPick('AMZN', 92, null), confidenceReasons: [] },
+            { ...topPick('NVDA', 90), confidence: Number.NaN, confidenceReasons: [] },
             topPick('MSFT', 86),
         ]);
         render(await DiscoverRecommendations());
 
-        expect(screen.getByRole('link', { name: /ASTS Corp/ })).toHaveTextContent(absent);
-        expect(screen.getByRole('link', { name: /ASTS Corp/ })).not.toHaveTextContent(/\b0\/100|Alta|High|undefined/);
+        const missing = screen.getByRole('link', { name: /ASTS Corp/ });
+        expect(missing).toHaveTextContent('96');
+        expect(missing).toHaveTextContent(`${scoreLabel} · A+`);
+        for (const symbol of ['ASTS', 'AAPL', 'AMZN', 'NVDA']) {
+            expect(screen.getByRole('link', { name: new RegExp(`${symbol} Corp`) })).not.toHaveTextContent(strength);
+        }
         expect(screen.getByRole('link', { name: /MSFT Corp/ })).toHaveTextContent(known);
     });
 
