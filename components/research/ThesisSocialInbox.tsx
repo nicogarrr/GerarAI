@@ -120,6 +120,14 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
   const notifications = overview.notifications;
   const collections = overview.collections.filter((row) => !current.removed.includes(row.id));
   const { pending, error, setError, run } = useThesisMutation();
+  // Bandeja vacia del todo (sin notificaciones, tesis seguidas ni
+  // colecciones): no se pinta. «Notificaciones / Sin notificaciones
+  // todavia» era una seccion entera de ruido en la Comunidad nueva;
+  // el fallo de lectura sigue visible arriba (unavailable).
+  if (!error && notifications.length === 0 && overview.subscriptions.length === 0
+    && collections.length === 0 && overview.public_collections.length === 0) {
+    return null;
+  }
 
   const markRead = () => run(async () => {
     setChanges(current);
@@ -206,9 +214,7 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
         ) : null}
       </div>
       {error && changes?.source === overview ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
-      {notifications.length === 0 ? (
-        <p className="mt-3 text-sm text-gray-400">{t('ui.thesisSocial.noNotifications')}</p>
-      ) : (
+      {notifications.length === 0 ? null : (
         <ul className="mt-3 flex flex-col gap-3">
           {notifications.map((notification) => (
             <li key={notification.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-notification-${notification.id}`}>
