@@ -106,6 +106,7 @@ export default function ApiKeysForm() {
         'portfolio:read': t('settings.apiKeys.scopes.portfolio'),
         'watchlist:read': t('settings.apiKeys.scopes.watchlist'),
         'screener:read': t('settings.apiKeys.scopes.screener'),
+        'community:read': t('settings.apiKeys.scopes.community'),
     };
 
     return (
