@@ -100,7 +100,7 @@ export default async function PublicLanding() {
 
     return (
         <main id="content" tabIndex={-1} className="w-full overflow-x-clip">
-            <section className="container pb-16 pt-10 text-left sm:pb-28 sm:pt-20 sm:text-center">
+            <section className="container pb-10 pt-8 text-left sm:pb-28 sm:pt-20 sm:text-center">
                 <p className="inline-flex max-w-full items-center gap-2 rounded-full border border-teal-400/30 bg-teal-400/10 px-4 py-2 text-sm font-semibold leading-6 text-teal-300">
                     {t('landing.hero.kicker')}
                 </p>
@@ -116,13 +116,13 @@ export default async function PublicLanding() {
                     por el alta. API/MCP/CLI quedan en Novedades, fuera
                     del primer pantallazo. */}
                 <div className="mx-auto mt-8 grid max-w-3xl gap-3 text-left sm:grid-cols-2">
-                    <Link href="/ejemplo" className="rounded-2xl border border-teal-400/40 bg-teal-400/10 p-5 transition-colors hover:border-teal-300/60">
+                    <LocaleBoundaryLink href={demoPath} className="rounded-2xl border border-teal-400/40 bg-teal-400/10 p-5 transition-colors hover:border-teal-300/60">
                         <span className="block text-lg font-semibold text-gray-100">{t('landing.hero.paths.beginner.title')}</span>
                         <span className="mt-2 block text-base leading-7 text-gray-300">{t('landing.hero.paths.beginner.body')}</span>
                         <span className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-semibold text-teal-200">
                             {t('landing.hero.paths.beginner.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         </span>
-                    </Link>
+                    </LocaleBoundaryLink>
                     <Link href="/sign-up" className="rounded-2xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-500">
                         <span className="block text-lg font-semibold text-gray-100">{t('landing.hero.paths.investor.title')}</span>
                         <span className="mt-2 block text-base leading-7 text-gray-300">{t('landing.hero.paths.investor.body')}</span>
@@ -134,7 +134,6 @@ export default async function PublicLanding() {
                 <PublicReadingPrefs initialMode={initialMode} initialTextSize={initialTextSize} className="mx-auto mt-4 max-w-3xl" />
                 <div className="mt-5 flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
                     <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
-                    <LocaleBoundaryLink className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={demoPath}>{t('landing.hero.ctaDemo')}</LocaleBoundaryLink>
                 </div>
                 <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
@@ -146,19 +145,19 @@ export default async function PublicLanding() {
                 <LandingResearchPreview />
                 <LandingMockup />
 
-                <p className="mx-auto mt-16 max-w-xl text-base leading-7 text-gray-300">
+                <p className="mx-auto mt-8 max-w-xl sm:mt-16 text-base leading-7 text-gray-300">
                     {t('landing.hero.caption')}
                 </p>
             </section>
 
-            <section id="landing-product" className="scroll-mt-24 border-y border-gray-800/60 bg-surface-1/40 py-16 sm:py-24">
+            <section id="landing-product" className="scroll-mt-24 border-y border-gray-800/60 bg-surface-1/40 py-10 sm:py-24">
                 <div className="container">
                     <p className="text-base font-semibold text-teal-300">{t('landing.product.kicker')}</p>
                     <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
                         {t('landing.product.title')}
                     </h2>
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.subtitle')}</p>
-                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-6 grid gap-4 sm:mt-10 sm:grid-cols-2 lg:grid-cols-3">
                         {features.map(({ icon: Icon, title, body }) => (
                             <LandingGlassCard className="rounded-2xl border-gray-800 bg-black/20 p-6" key={title} material="tinted">
                                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
@@ -172,14 +171,14 @@ export default async function PublicLanding() {
                 </div>
             </section>
 
-            <section id="landing-whats-new" className="scroll-mt-24 py-16 sm:py-24">
+            <section id="landing-whats-new" className="scroll-mt-24 py-10 sm:py-24">
                 <div className="container">
                     <p className="text-base font-semibold text-teal-300">{t('landing.whatsNew.kicker')}</p>
                     <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
                         {t('landing.whatsNew.title')}
                     </h2>
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.whatsNew.subtitle')}</p>
-                    <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="mt-6 grid gap-4 sm:mt-10 sm:grid-cols-2 lg:grid-cols-3">
                         {newFeatures.map(({ icon: Icon, title, body, href, cta }) => (
                             <LandingGlassCard className="rounded-2xl border-gray-800 bg-black/20 p-6" key={title} material="tinted">
                                 <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/20 bg-teal-400/10 text-teal-300">
@@ -198,14 +197,14 @@ export default async function PublicLanding() {
                 </div>
             </section>
 
-            <section id="landing-journey" className="scroll-mt-24 py-16 sm:py-24">
+            <section id="landing-journey" className="scroll-mt-24 py-10 sm:py-24">
                 <div className="container">
                     <p className="text-base font-semibold text-teal-300">{t('landing.journey.kicker')}</p>
                     <h2 className="mt-3 max-w-3xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">
                         {t('landing.journey.title')}
                     </h2>
                     <p className="mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.journey.subtitle')}</p>
-                    <ol className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <ol className="mt-6 grid gap-4 sm:mt-10 sm:grid-cols-2 lg:grid-cols-4">
                         {journeySteps.map(({ title, body }, index) => (
                             <li key={title}>
                                 <LandingGlassCard className="h-full rounded-2xl border-gray-800 bg-black/20 p-6" material="tinted">
@@ -223,7 +222,7 @@ export default async function PublicLanding() {
                 </div>
             </section>
 
-            <section id="landing-transparency" className="scroll-mt-24 py-16 sm:py-24">
+            <section id="landing-transparency" className="scroll-mt-24 py-10 sm:py-24">
                 <div className="container grid gap-8 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start">
                     <div>
                         <p className="text-base font-semibold text-teal-300">{t('landing.product.transparency.kicker')}</p>
@@ -244,7 +243,7 @@ export default async function PublicLanding() {
                 </div>
                 {/* Acceso dentro de la misma sección: la landing se queda en
                     cinco secciones (hero, producto, novedades, recorrido, transparencia). */}
-                <div className="container mt-16 rounded-3xl border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
+                <div className="container mt-10 rounded-3xl sm:mt-16 border border-teal-400/20 bg-teal-400/5 p-6 text-center sm:p-10">
                     <p className="text-base font-semibold text-teal-300">{t('landing.product.access.kicker')}</p>
                     <h3 className="mx-auto mt-3 max-w-2xl text-balance text-3xl font-semibold tracking-tight text-gray-100 sm:text-4xl">{t('landing.product.access.title')}</h3>
                     <p className="mx-auto mt-4 max-w-2xl text-base leading-7 text-gray-400">{t('landing.product.access.body')}</p>

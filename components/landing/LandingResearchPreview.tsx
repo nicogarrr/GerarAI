@@ -1,7 +1,8 @@
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import { ArrowRight } from 'lucide-react';
 
-import { getFormat, getT } from '@/lib/i18n/server';
+import { getFormat, getLocale, getT } from '@/lib/i18n/server';
+import { publicDemoPath } from '@/lib/public/public-pages';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { MSFT_DEMO_COMPANY, MSFT_DEMO_FIGURES } from '@/lib/demo/msft-example';
 
@@ -26,7 +27,7 @@ const PREVIEW_LABEL_KEYS: Record<string, TranslationKey> = {
  * el 2026-12-15): aquí no se hardcodea ningún número.
  */
 export default async function LandingResearchPreview() {
-    const [t, f] = await Promise.all([getT(), getFormat()]);
+    const [t, f, locale] = await Promise.all([getT(), getFormat(), getLocale()]);
     const company = MSFT_DEMO_COMPANY;
     const headline = MSFT_DEMO_FIGURES.filter((figure) =>
         ['revenue', 'netIncome', 'operatingCashFlow'].includes(figure.labelKey),
@@ -48,13 +49,13 @@ export default async function LandingResearchPreview() {
                     {t('landing.demoExample.previewBody')}
                 </p>
 
-                <Link
+                <LocaleBoundaryLink
                     className="mt-2 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                    href="/ejemplo"
+                    href={publicDemoPath(locale)}
                 >
                     {t('landing.demoExample.previewCta')}
                     <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                </Link>
+                </LocaleBoundaryLink>
 
                 <div className="mt-3 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
                     <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -76,7 +77,7 @@ export default async function LandingResearchPreview() {
                         ))}
                     </dl>
                     <p className="mt-3 text-sm leading-6 text-gray-400">
-                        <span className="mr-2 inline-flex items-center rounded-full border border-gray-700 bg-surface-2/80 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-gray-400">
+                        <span className="mr-2 inline-flex items-center rounded-full border border-gray-700 bg-surface-2/80 px-2 py-0.5 text-sm font-semibold text-gray-400">
                             {t('landing.demoExample.noDataTag')}
                         </span>
                         {t('landing.demoExample.previewNoData')}

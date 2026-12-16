@@ -80,12 +80,12 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
 
 export default async function DevelopersPage() {
     const t = await getT();
-    const section = 'rounded-2xl border border-gray-700/70 bg-surface-1/80 p-5 sm:p-6';
-    const heading = 'text-2xl font-bold tracking-tight text-gray-100';
+    const section = 'rounded-2xl border border-gray-700/70 bg-surface-1/80 p-4 sm:p-6';
+    const heading = 'text-xl font-bold tracking-tight text-gray-100 sm:text-2xl';
     const body = 'mt-2 text-base leading-relaxed text-gray-400';
 
     return (
-        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-6 pb-10">
+        <main id="content" tabIndex={-1} className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-8 sm:gap-6 sm:py-12">
             <header>
                 <h1 className="text-4xl font-bold tracking-tight text-gray-100">
                     {t('settings.developers.title')}
@@ -118,7 +118,7 @@ export default async function DevelopersPage() {
                 <ul className="mt-4 flex flex-col divide-y divide-gray-800">
                     {ENDPOINTS.map(([endpoint, scope]) => (
                         <li key={endpoint} className="flex flex-wrap items-baseline justify-between gap-2 py-2.5">
-                            <code className="text-sm text-gray-100">{endpoint}</code>
+                            <code className="min-w-0 break-all text-sm text-gray-100">{endpoint}</code>
                             <code className="text-sm text-teal-300">{scope}</code>
                         </li>
                     ))}
@@ -162,7 +162,7 @@ export default async function DevelopersPage() {
             <section className={section}>
                 <h2 className={heading}>{t('settings.developers.blocksTitle')}</h2>
                 <p className={body}>{t('settings.developers.blocksText')}</p>
-                <p className="mt-3 text-sm text-gray-500">{t('settings.developers.note')}</p>
+                <p className="mt-3 text-base leading-7 text-gray-400">{t('settings.developers.note')}</p>
             </section>
         </main>
     );

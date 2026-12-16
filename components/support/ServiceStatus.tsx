@@ -315,13 +315,13 @@ export default function ServiceStatus({
                                 >
                                     <span className="text-gray-200">
                                         {componentLabel(t, component)}
-                                        <span className="block text-xs text-gray-500">
+                                        <span className="block text-sm text-gray-400">
                                             {t(components[component] === 'unknown'
                                                 ? 'help.status.affectedUnknown'
                                                 : 'help.status.affectedLabel', { screens: componentAffected(t, component) })}
                                         </span>
                                         {lastRunAt ? (
-                                            <span className="block text-xs text-gray-500">
+                                            <span className="block text-sm text-gray-400">
                                                 {t('help.status.lastRunAt', { when: formatWhen(lastRunAt) })}
                                             </span>
                                         ) : null}

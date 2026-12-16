@@ -165,7 +165,7 @@ export default async function MetodologiaPage() {
         <div className="min-w-0">
           <p className="text-sm font-semibold uppercase text-teal-300">{t('landing.metodologia.kicker')}</p>
           <h1 className="mt-1 break-words text-2xl font-bold text-gray-100 sm:text-3xl">{t('landing.metodologia.h1')}</h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-gray-400">
+          <p className="mt-2 max-w-3xl text-base leading-7 text-gray-400">
             {t('landing.metodologia.intro')}
           </p>
         </div>
@@ -193,7 +193,7 @@ export default async function MetodologiaPage() {
 
       <section id="capas" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.layers.title')}</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.layers.intro')}</p>
+        <p className="mt-2 text-base leading-7 text-gray-400">{t('landing.metodologia.layers.intro')}</p>
         <div className="mt-4 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
           {[
             [t('landing.metodologia.layers.evidenceTitle'), t('landing.metodologia.layers.evidenceText')],
@@ -202,7 +202,7 @@ export default async function MetodologiaPage() {
           ].map(([title, text]) => (
             <article className="min-w-0 rounded-lg border border-gray-800 bg-black/30 p-4 break-words" key={title}>
               <h3 className="font-semibold text-teal-300">{title}</h3>
-              <p className="mt-1 text-sm leading-6 text-gray-400">{text}</p>
+              <p className="mt-1 text-base leading-7 text-gray-400">{text}</p>
             </article>
           ))}
         </div>
@@ -223,11 +223,11 @@ export default async function MetodologiaPage() {
                 <source.icon className="h-5 w-5 shrink-0 text-teal-300" />
                 <h3 className="font-semibold text-gray-100">{source.title}</h3>
               </div>
-              <p className="mt-2 text-sm leading-6 text-gray-400">{source.text}</p>
+              <p className="mt-2 text-base leading-7 text-gray-400">{source.text}</p>
             </article>
           ))}
         </div>
-        <p className="mt-4 rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-sm leading-6 text-gray-300">
+        <p className="mt-4 rounded-xl border border-gray-700/60 bg-gray-800/20 p-4 text-base leading-7 text-gray-300">
           <strong>{t('landing.metodologia.fmpNotice.lead')}</strong> {t('landing.metodologia.fmpNotice.body')}
         </p>
       </section>
@@ -237,7 +237,7 @@ export default async function MetodologiaPage() {
           <Calculator className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.engines.title')}</h2>
         </div>
-        <p className="mb-4 text-sm leading-6 text-gray-400">
+        <p className="mb-4 text-base leading-7 text-gray-400">
           {t('landing.metodologia.engines.intro')}
         </p>
         <ol className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
@@ -251,12 +251,12 @@ export default async function MetodologiaPage() {
               </span>
               <div className="min-w-0">
                 <h3 className="font-semibold text-gray-100">{engine.title}</h3>
-                <p className="mt-1 text-sm leading-6 text-gray-400">{engine.text}</p>
+                <p className="mt-1 text-base leading-7 text-gray-400">{engine.text}</p>
               </div>
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-sm leading-6 text-gray-400">
+        <p className="mt-4 text-base leading-7 text-gray-400">
           {t('landing.metodologia.engines.footnote')}
         </p>
       </section>
@@ -277,12 +277,12 @@ export default async function MetodologiaPage() {
               </span>
               <div className="min-w-0">
                 <h3 className="font-semibold text-gray-100">{step.title}</h3>
-                <p className="mt-1 text-sm leading-6 text-gray-400">{step.text}</p>
+                <p className="mt-1 text-base leading-7 text-gray-400">{step.text}</p>
               </div>
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-sm leading-6 text-gray-400">
+        <p className="mt-4 text-base leading-7 text-gray-400">
           {t('landing.metodologia.propicks.footnote')}
         </p>
       </section>
@@ -294,7 +294,7 @@ export default async function MetodologiaPage() {
             {t('landing.metodologia.funnel.title')}
           </h2>
         </div>
-        <div className="space-y-3 text-sm leading-6 text-gray-400">
+        <div className="space-y-3 text-base leading-7 text-gray-400">
           <p>
             {t('landing.metodologia.funnel.introPre')}{' '}
             <strong className="text-gray-200">{t('landing.metodologia.funnel.introStrong')}</strong>{' '}
@@ -338,7 +338,7 @@ export default async function MetodologiaPage() {
           <ShieldCheck className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.moat.title')}</h2>
         </div>
-        <p className="mb-4 text-sm leading-6 text-gray-400">
+        <p className="mb-4 text-base leading-7 text-gray-400">
           {t('landing.metodologia.moat.intro')}
         </p>
         <ul className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2">
@@ -347,21 +347,21 @@ export default async function MetodologiaPage() {
               className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-gray-800 bg-black/30 p-4 break-words"
               key={check}
             >
-              <span className="text-sm text-gray-200">{check}</span>
+              <span className="text-base text-gray-200">{check}</span>
               <span className="shrink-0 text-sm font-semibold text-teal-300">{threshold}</span>
             </li>
           ))}
         </ul>
-        <p className="mt-4 rounded-xl border border-teal-900/60 bg-teal-950/20 p-4 text-sm leading-6 text-teal-100">
+        <p className="mt-4 rounded-xl border border-teal-900/60 bg-teal-950/20 p-4 text-base leading-7 text-teal-100">
           {t('landing.metodologia.moat.noteOwner')}
         </p>
-        <p className="mt-4 rounded-xl border border-gray-800 bg-black/30 p-4 text-sm leading-6 text-gray-400">
+        <p className="mt-4 rounded-xl border border-gray-800 bg-black/30 p-4 text-base leading-7 text-gray-400">
           {t('landing.metodologia.moat.noteEsef')}
         </p>
         <div id="moat-evidencia" className="mt-4 scroll-mt-24 rounded-xl border border-gray-800 bg-black/30 p-4">
-          <h3 className="text-sm font-semibold text-gray-100">{t('landing.metodologia.moatEvidence.title')}</h3>
-          <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.moatEvidence.intro')}</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-6 text-gray-400">
+          <h3 className="text-base font-semibold text-gray-100">{t('landing.metodologia.moatEvidence.title')}</h3>
+          <p className="mt-2 text-base leading-7 text-gray-400">{t('landing.metodologia.moatEvidence.intro')}</p>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-base leading-7 text-gray-400">
             <li>{t('landing.metodologia.moatEvidence.tier1')}</li>
             <li>{t('landing.metodologia.moatEvidence.tier2')}</li>
             <li>{t('landing.metodologia.moatEvidence.ruleContradict')}</li>
@@ -387,7 +387,7 @@ export default async function MetodologiaPage() {
                 <limit.icon className="h-5 w-5 shrink-0 text-gray-400" />
                 <h3 className="font-semibold text-gray-100">{limit.title}</h3>
               </div>
-              <p className="mt-2 text-sm leading-6 text-gray-400">{limit.text}</p>
+              <p className="mt-2 text-base leading-7 text-gray-400">{limit.text}</p>
             </article>
           ))}
         </div>
@@ -395,21 +395,21 @@ export default async function MetodologiaPage() {
 
       <section id="ejemplo" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t('landing.metodologia.example.title')}</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.metodologia.example.intro')}</p>
-        <ol className="mt-4 list-decimal space-y-2 pl-5 text-sm leading-6 text-gray-300">
+        <p className="mt-2 text-base leading-7 text-gray-400">{t('landing.metodologia.example.intro')}</p>
+        <ol className="mt-4 list-decimal space-y-2 pl-5 text-base leading-7 text-gray-300">
           <li>{t('landing.metodologia.example.step1')}</li>
           <li>{t('landing.metodologia.example.step2')}</li>
           <li>{t('landing.metodologia.example.step3')}</li>
           <li>{t('landing.metodologia.example.step4')}</li>
         </ol>
-        <p className="mt-4 text-sm leading-6 text-gray-400">{t('landing.metodologia.example.note')}</p>
+        <p className="mt-4 text-base leading-7 text-gray-400">{t('landing.metodologia.example.note')}</p>
       </section>
 
       <details id="anexo" className="min-w-0 scroll-mt-32 rounded-xl border border-gray-800 bg-surface-1 p-4 sm:p-5">
         <summary className="inline-flex min-h-11 cursor-pointer items-center text-base font-semibold text-gray-100">
           {t('landing.metodologia.annex.title')}
         </summary>
-        <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-gray-400">
+        <ul className="mt-3 list-disc space-y-2 pl-5 text-base leading-7 text-gray-400">
           <li>{t('landing.metodologia.annex.dcf')}</li>
           <li>{t('landing.metodologia.annex.reverse')}</li>
         </ul>
@@ -417,7 +417,7 @@ export default async function MetodologiaPage() {
 
       <section className="min-w-0 rounded-xl border border-teal-900/60 bg-teal-950/20 p-4 sm:p-5">
         <h2 className="text-lg font-semibold text-gray-100">{t(signedIn ? 'landing.metodologia.cta.signedInTitle' : 'landing.metodologia.cta.title')}</h2>
-        <p className="mt-2 text-sm leading-6 text-gray-300">{t(signedIn ? 'landing.metodologia.cta.signedInText' : 'landing.metodologia.cta.text')}</p>
+        <p className="mt-2 text-base leading-7 text-gray-300">{t(signedIn ? 'landing.metodologia.cta.signedInText' : 'landing.metodologia.cta.text')}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button asChild className="h-11">
             {signedIn ? (

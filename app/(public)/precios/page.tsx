@@ -61,7 +61,7 @@ export async function generateMetadata(): Promise<Metadata> {
 async function BetaPricingPage() {
     const [t, locale] = await Promise.all([getT(), getLocale()]);
     return (
-        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12 sm:py-16">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-8 sm:py-12">
             {/* Sin pastilla «Beta gratuita»: repetía el H1 palabra por palabra. */}
             <h1 className="text-4xl font-bold text-gray-100 sm:text-5xl">
                 {t('landing.precios.beta.h1')}
@@ -100,7 +100,7 @@ async function BetaPricingPage() {
                 </div>
             </section>
 
-            <p className="mt-6 rounded-xl border border-gray-700/60 bg-surface-1 px-5 py-4 text-base leading-7 text-gray-200">
+            <p className="mt-6 text-base leading-7 text-gray-400">
                 {t('landing.precios.disclaimer')}
             </p>
         </main>
