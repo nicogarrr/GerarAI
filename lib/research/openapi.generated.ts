@@ -13111,6 +13111,36 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** CreatedSharedListOut */
+        CreatedSharedListOut: {
+            /** Author */
+            author: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Items */
+            items: components["schemas"]["SharedListItem"][];
+            /** Items Total */
+            items_total?: number | null;
+            /** Kind */
+            kind: string;
+            /** Mine */
+            mine: boolean;
+            /** Revoked */
+            revoked: boolean;
+            /** Title */
+            title: string;
+            /** Token */
+            token: string;
+            /** Visibility */
+            visibility: string;
+        };
         /** Criterion */
         Criterion: {
             /** Left */
@@ -20684,8 +20714,6 @@ export interface components {
             revoked: boolean;
             /** Title */
             title: string;
-            /** Token */
-            token?: string | null;
             /** Visibility */
             visibility: string;
         };
@@ -26977,7 +27005,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SharedListOut"];
+                    "application/json": components["schemas"]["CreatedSharedListOut"];
                 };
             };
             /** @description Validation Error */
