@@ -855,7 +855,11 @@
     "contributionValue": "{contribution} (own {own})",
     "contributionNoData": "No data",
     "contributionsSum": "Contributions add up to {sum}, the portfolio return above.",
-    "contributionsIncomplete": "Incomplete attribution: no data for {tickers}; not renormalized."
+    "contributionsIncomplete": "Incomplete attribution: no data for {tickers}; not renormalized.",
+    "weightsUnavailable": "Equity weights and the portfolio scenario cannot be calculated.",
+    "shortPositions": "Short positions not supported: {tickers}",
+    "missingValuations": "Missing valuation: {tickers}",
+    "mixedBases": "Different base currencies: {tickers}"
   },
   "report": {
     "aria": "Download portfolio report as PDF",

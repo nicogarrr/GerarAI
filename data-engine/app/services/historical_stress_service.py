@@ -231,7 +231,9 @@ class HistoricalStressService:
         self, db: Session, *, ticker: str | None = None, budget_seconds: float = BUDGET_SECONDS
     ) -> dict[str, Any]:
         weights: dict[str, float] = {}
-        missing_values: list[str] = []
+        missing_values: set[str] = set()
+        shorts: set[str] = set()
+        weight_issues: dict[str, list[str]] = {}
         weight_dates: dict[str, str | None] = {}
         # Instrumento REAL por ticker: Yahoo resuelve el ticker pelado en la linea US
         # (ADR/gemelo); se pide yahoo_symbol(company) y se exige divisa coincidente.
@@ -256,29 +258,42 @@ class HistoricalStressService:
                 if not position.quantity:
                     continue
                 if position.quantity < 0:
-                    missing_values.append(company.ticker)
+                    shorts.add(company.ticker)
                     continue
                 tick = company.ticker
                 instruments[tick] = {
                     "symbol": yahoo_symbol(company),
                     "currency": (company.currency or "").strip().upper() or None,
                 }
-                weight_dates[tick] = position.as_of.isoformat() if position.as_of else None
+                # Varios lotes del mismo ticker pueden tener fechas distintas.
+                # No atribuir al total la fecha de la última fila devuelta por SQL.
+                as_of = position.as_of.isoformat() if position.as_of else None
+                weight_dates[tick] = as_of if weight_dates.get(tick, as_of) == as_of else None
                 # Canonico en la divisa principal de su base: derivable
                 # GBp/eur sin ledger pesa, suspendida no, y eur+EUR es la
                 # misma divisa (antes el texto tal cual echaba a todas).
                 base_major = normalize_currency(position.base_currency)[0]
                 value = position_base_value(position, base_major) if base_major else None
-                if value is None or not math.isfinite(float(value)) or value <= 0:
-                    missing_values.append(tick)
+                if not base_major or value is None or not math.isfinite(float(value)) or value <= 0:
+                    missing_values.add(tick)
                 else:
                     values[tick] = values.get(tick, 0.0) + float(value)
                     currencies.add(base_major)
+            if shorts:
+                weight_issues["short_positions"] = sorted(shorts)
+            if missing_values:
+                weight_issues["missing_valuations"] = sorted(missing_values)
             if len(currencies) > 1:
-                missing_values.extend(values)
-            total = sum(values.values())
-            weights = {tick: value / total for tick, value in values.items()} if total else {}
-            tickers = sorted(set(values) | set(missing_values))
+                weight_issues["mixed_bases"] = sorted(values)
+                missing_values.update(values)
+            missing_values.update(shorts)
+            # Falta el denominador de la cartera completa. Tampoco en la ficha
+            # individual se puede presentar el subtotal valorado como el 100 %.
+            # Un histórico incompleto, en cambio, no invalida los pesos actuales.
+            if values and not weight_issues:
+                total = sum(values.values())
+                weights = {tick: value / total for tick, value in values.items()}
+            tickers = sorted(set(values) | missing_values)
         semaphore = asyncio.Semaphore(4)
 
         async def fetch(tick: str) -> tuple[str, dict[str, Any]]:
@@ -294,6 +309,8 @@ class HistoricalStressService:
                 "symbol": instrument["symbol"],
                 "failure": None,
             }
+            if tick in shorts and tick not in instruments:
+                return tick, {**empty, "failure": "short_position"}
             if instrument["symbol"] is None:
                 return tick, {**empty, "failure": "no_safe_symbol"}
             if _FAILED_UNTIL.get(instrument["symbol"], 0.0) > time.monotonic():
@@ -346,7 +363,7 @@ class HistoricalStressService:
             {
                 "ticker": tick,
                 "weight": weights.get(tick),
-                "weight_as_of": weight_dates.get(tick),
+                "weight_as_of": weight_dates.get(tick) if tick in weights else None,
                 **{k: v for k, v in histories[tick].items() if k not in ("prices", "failure")},
                 "history_failure": histories[tick]["failure"],
                 "windows": (
@@ -370,7 +387,7 @@ class HistoricalStressService:
                         "year": year,
                         "status": "SIN_DATOS",
                         "reason": "incomplete_portfolio",
-                        "missing_tickers": sorted(set(missing + missing_values)),
+                        "missing_tickers": sorted(missing_values.union(missing)),
                     }
                 )
                 continue
@@ -409,5 +426,6 @@ class HistoricalStressService:
             "companies": companies,
             "portfolio": portfolio if not ticker else [],
             "methodology": "adjusted_close_calendar_year;current_equity_weights_buy_and_hold;local_currency;no_fx;no_cash;no_proxies",
+            **({"weight_issues": weight_issues} if weight_issues else {}),
             "weight_sources": "positions.position_base_value" if not ticker else None,
         }

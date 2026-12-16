@@ -78,22 +78,40 @@ export default function HistoricalStressView({ report }: { report: HistoricalStr
     const day = (value?: string | null) => (value ? f.formatMarketDate(value) : ti('portfolio.stress.noData'));
     const [requestedPage, setPage] = useState(0);
     const size = 5;
-    const pages = Math.ceil(report.companies.length / size);
+    const issues = report.mode === 'portfolio' ? report.weight_issues : undefined;
+    const weightsBlocked = Boolean(issues?.short_positions?.length || issues?.missing_valuations?.length || issues?.mixed_bases?.length);
+    // Un corto sin tramo largo no tiene una serie que mostrar en este escenario.
+    // Ya figura con su causa arriba: no atribuirlo a un fallo del proveedor.
+    const companies = issues?.short_positions?.length
+        ? report.companies.filter(company => !company.windows.length || !company.windows.every(window => window.reason === 'short_position'))
+        : report.companies;
+    const pages = Math.ceil(companies.length / size);
     // El filtro puede reducir el informe sin desmontar esta vista.
     const page = Math.min(requestedPage, Math.max(0, pages - 1));
     return <div className="min-w-0 space-y-6">
         {report.mode === 'portfolio' && <section aria-label={ti('portfolio.stress.portfolioLabel')}>
             <h2 className="mb-3 font-semibold text-gray-100">{ti('portfolio.stress.currentPortfolio')}</h2>
             <p className="mb-4 text-sm text-gray-400">{ti('portfolio.stress.portfolioNote')}</p>
-            <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map((window, index) => <WindowCard key={window.year} window={window} ti={ti} f={f} wide={report.portfolio.length % 2 === 1 && index === report.portfolio.length - 1} />)}</div>
+            {weightsBlocked ? (
+                <div className="break-words rounded-xl border border-gray-800 p-4 text-sm">
+                    <p className="font-medium text-gray-100">{ti('portfolio.stress.weightsUnavailable')}</p>
+                    <ul className="mt-2 space-y-1 text-gray-400">
+                        {issues?.short_positions?.length ? <li>{ti('portfolio.stress.shortPositions', { tickers: issues.short_positions.join(', ') })}</li> : null}
+                        {issues?.missing_valuations?.length ? <li>{ti('portfolio.stress.missingValuations', { tickers: issues.missing_valuations.join(', ') })}</li> : null}
+                        {issues?.mixed_bases?.length ? <li>{ti('portfolio.stress.mixedBases', { tickers: issues.mixed_bases.join(', ') })}</li> : null}
+                    </ul>
+                </div>
+            ) : (
+                <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{report.portfolio.map((window, index) => <WindowCard key={window.year} window={window} ti={ti} f={f} wide={report.portfolio.length % 2 === 1 && index === report.portfolio.length - 1} />)}</div>
+            )}
         </section>}
         {report.companies.length === 0 && <p className="rounded-xl border border-gray-800 p-5 text-gray-400">{ti('portfolio.stress.noPositions')}</p>}
-        {report.companies.slice(page * size, (page + 1) * size).map(company => <section key={company.ticker} aria-label={company.ticker}>
-            <h2 className="mb-3 font-semibold text-teal-300">{company.ticker}{company.weight !== null ? ti('portfolio.stress.weightSuffix', { weight: f.formatPercent(company.weight) }) : ''}</h2>
+        {companies.slice(page * size, (page + 1) * size).map(company => <section key={company.ticker} aria-label={company.ticker}>
+            <h2 className="mb-3 font-semibold text-teal-300">{company.ticker}{!weightsBlocked && company.weight !== null ? ti('portfolio.stress.weightSuffix', { weight: f.formatPercent(company.weight) }) : ''}</h2>
             <div className="grid min-w-0 gap-3 md:grid-cols-2 xl:grid-cols-3">{company.windows.map((window, index) => <WindowCard key={window.year} window={window} ti={ti} f={f} wide={company.windows.length % 2 === 1 && index === company.windows.length - 1} />)}</div>
             <p className="mt-2 text-xs text-gray-500">
                 {company.source_url ? <a className="inline-flex min-h-11 min-w-11 items-center text-teal-300 underline" href={company.source_url} target="_blank" rel="noopener noreferrer">{company.source}</a> : company.source} · {ti('portfolio.stress.adjustedClose')} · {company.currency ?? ti('portfolio.stress.currencyNoData')} · {ti('portfolio.stress.fetched', { date: day(company.fetched_at) })}
-                {company.weight_as_of ? ti('portfolio.stress.weightAsOf', { date: day(company.weight_as_of) }) : ''}
+                {!weightsBlocked && company.weight !== null && company.weight_as_of ? ti('portfolio.stress.weightAsOf', { date: day(company.weight_as_of) }) : ''}
             </p>
         </section>)}
         {pages > 1 && <nav aria-label={ti('portfolio.stress.paginationLabel')} className="flex flex-wrap items-center justify-between gap-3 text-sm">
