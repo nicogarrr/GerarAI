@@ -44,7 +44,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
     if (result.status === 'not_found') notFound();
     if (result.status === 'unavailable') {
         return (
-            <main className="mx-auto w-full max-w-3xl">
+            <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
                 <Link href="/deals" className="inline-flex min-h-11 items-center text-sm text-gray-300 underline focus-visible:outline-2">
                     {t('discover.deals.back')}
                 </Link>
@@ -65,7 +65,7 @@ export default async function DealPage({ params }: { params: Promise<{ id: strin
             ? t('discover.deals.financingNo')
             : `${t(CONDITION_KEYS[condition.kind])} (${t(CONDITION_STATUS_KEYS[condition.status])})`;
     return (
-        <main className="mx-auto w-full max-w-3xl">
+        <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <Link href="/deals" className="text-sm text-gray-300 underline focus-visible:outline-2">
                 {t('discover.deals.back')}
             </Link>
