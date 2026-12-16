@@ -1,0 +1,129 @@
+/**
+ * Frescura/reconciliación de la ficha (auditoría 2026-12-16): cabecera en
+ * premercado del 16-dic, gráfico hasta el 14-dic y OHLC en N/D. La regla
+ * es general: métricas fechadas de la cotización o, si no, OHLC de la
+ * última vela con su fecha y el desfase de la serie declarado.
+ * Ejecución: node --experimental-strip-types --test scripts/header-metrics.test.ts
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+// @ts-expect-error TS5097: la extensión explícita la exige node --experimental-strip-types.
+import { reconcileHeaderMetrics } from '../lib/market/header-metrics.ts';
+
+const bar = (date: string, close: number) => ({
+    date, open: close - 1, high: close + 2, low: close - 2, close,
+});
+
+void test('UBER: premercado 16-dic sin métricas fechadas usa el OHLC de la vela del 14 y declara el desfase', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: {
+            open: 88, high: 90, low: 87, // sin fechar: no se pintan como de hoy
+            previousClose: 89.5, previousCloseDate: '2026-12-15',
+            tradingDate: '2026-12-16', priceSession: 'pre', currency: 'USD',
+        },
+        history: [bar('2026-12-11', 85), bar('2026-12-14', 86)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-14');
+    assert.deepEqual([metrics.open, metrics.high, metrics.low], [85, 88, 84]);
+    // El cierre anterior fechado de la cotización (15-dic) manda sobre el del gráfico.
+    assert.equal(metrics.previousClose, 89.5);
+    assert.equal(metrics.previousDate, '2026-12-15');
+    assert.deepEqual(metrics.chartLag, { chartDate: '2026-12-14', quoteDate: '2026-12-16' });
+});
+
+void test('ASTS: premercado normal con serie hasta ayer no genera línea de desfase', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'pre', currency: 'USD' },
+        history: [bar('2026-12-14', 70), bar('2026-12-15', 72)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-15');
+    assert.equal(metrics.previousClose, 70);
+    assert.equal(metrics.previousDate, '2026-12-14');
+    assert.equal(metrics.chartLag, null);
+});
+
+void test('MSFT: métricas fechadas de la cotización mandan y llevan su sesión', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: {
+            open: 500, high: 512, low: 498,
+            metricsSession: '2026-12-15', metricsTimestamp: 1765833600,
+            previousClose: 495, previousCloseDate: '2026-12-14',
+            tradingDate: '2026-12-16', priceSession: 'pre', currency: 'USD',
+        },
+        history: [bar('2026-12-14', 490)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.source, 'quote');
+    assert.equal(metrics.sessionDate, '2026-12-15');
+    assert.deepEqual([metrics.open, metrics.high, metrics.low], [500, 512, 498]);
+    // La serie sigue por detrás: se declara aunque el OHLC sea de la cotización.
+    assert.deepEqual(metrics.chartLag, { chartDate: '2026-12-14', quoteDate: '2026-12-16' });
+});
+
+void test('SAN.MC: postmercado sin la vela de hoy declara desfase; en EUR sin mezclar divisas', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'post', currency: 'EUR' },
+        history: [bar('2026-12-15', 9.4)],
+        chartCurrency: 'EUR',
+    });
+    assert.equal(metrics.source, 'chart');
+    assert.deepEqual(metrics.chartLag, { chartDate: '2026-12-15', quoteDate: '2026-12-16' });
+    // Velas en otra divisa que la cabecera: ni OHLC ni cierre anterior del gráfico.
+    const mixed = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'post', currency: 'EUR' },
+        history: [bar('2026-12-14', 9.1), bar('2026-12-15', 9.4)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(mixed.source, 'none');
+    assert.equal(mixed.previousClose, null);
+});
+
+void test('CGEO.L: peniques GBp del gráfico casan con GBX; con GBP no se pinta x100', () => {
+    const history = [bar('2026-12-15', 4215)];
+    const pence = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'pre', currency: 'GBX' },
+        history, chartCurrency: 'GBp',
+    });
+    assert.equal(pence.source, 'chart');
+    assert.equal(pence.high, 4217);
+    const pounds = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'pre', currency: 'GBP' },
+        history, chartCurrency: 'GBX',
+    });
+    assert.equal(pounds.source, 'none');
+    assert.equal(pounds.open, null);
+});
+
+void test('sin cotización (fallback al cierre del gráfico): OHLC de la vela con su fecha', () => {
+    const metrics = reconcileHeaderMetrics({
+        quote: null,
+        history: [bar('2026-12-14', 86), bar('2026-12-15', 89)],
+        chartCurrency: 'USD',
+    });
+    assert.equal(metrics.source, 'chart');
+    assert.equal(metrics.sessionDate, '2026-12-15');
+    assert.equal(metrics.previousClose, 86);
+    assert.equal(metrics.chartLag, null);
+});
+
+void test('OHLC incoherente o sin escala probada: N/D honesto, sin inventar', () => {
+    const incoherent = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'regular', currency: 'USD' },
+        history: [{ date: '2026-12-15', open: 10, high: 9, low: 11, close: 10 }],
+        chartCurrency: 'USD',
+    });
+    assert.equal(incoherent.high, null);
+    assert.equal(incoherent.low, null);
+    const unproven = reconcileHeaderMetrics({
+        quote: { tradingDate: '2026-12-16', priceSession: 'regular', currency: 'USD' },
+        history: [bar('2026-12-15', 10)],
+        chartCurrency: null,
+    });
+    assert.equal(unproven.source, 'none');
+    assert.deepEqual([unproven.open, unproven.high, unproven.low, unproven.previousClose], [null, null, null, null]);
+});
