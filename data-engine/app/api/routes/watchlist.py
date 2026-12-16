@@ -474,7 +474,7 @@ def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) ->
         base_close, base_day, base_unit = base
         # Misma unidad de cotización en los dos extremos (GBp ≠ GBP); con una
         # divisa sin declarar en alguno, el cociente no es verificable.
-        if last.quote_currency != base_unit:
+        if not base_unit or not base_unit.strip() or last.quote_currency != base_unit:
             return None
         # Split entre el cierre base y hoy: la base está en otra escala de
         # acciones. Se publica N/D, no un porcentaje fabricado.

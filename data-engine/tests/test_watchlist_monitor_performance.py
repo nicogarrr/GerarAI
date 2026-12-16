@@ -7,6 +7,7 @@ Nunca se rellena con otra fuente ni con un tramo de otro periodo.
 from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
@@ -24,7 +25,7 @@ def _session() -> Session:
 def _company(
     db: Session,
     ticker: str,
-    prices: list[tuple[int, Decimal | int, str]],
+    prices: list[tuple[int, Decimal | int, str | None]],
     splits: list[tuple[int, Decimal]] = (),
 ) -> None:
     today = date.today()
@@ -113,6 +114,17 @@ def test_quote_unit_change_hides_returns():
         assert row["high_52w"] == 100.0
     finally:
         db.close()
+
+
+@pytest.mark.parametrize("unknown_unit", [None, "", " "])
+def test_unknown_quote_units_on_both_ends_hide_returns(unknown_unit: str | None):
+    with _session() as db:
+        _company(db, "UNKNOWN", [
+            (365, 50, unknown_unit), (30, 80, unknown_unit), (0, 100, unknown_unit),
+        ])
+        row = _row(db, "UNKNOWN")
+        assert row["last_close"] == 100
+        assert (row["change_1m_pct"], row["change_1y_pct"]) == (None, None)
 
 
 # --- veracidad de las bases: holgura 10/14 dias, hueco de meses --------------------
