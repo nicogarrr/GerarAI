@@ -25,6 +25,24 @@ export function CommunityThesisVisibilityFields({
   initialPrice?: string;
   compact?: boolean;
 }) {
+  // Una nueva lectura del servidor puede cambiar la visibilidad o el
+  // precio sin desmontar la tarjeta. No arrastres entonces el borrador
+  // anterior ni su confirmación. Un render sin cambios sí los conserva.
+  return (
+    <VisibilityEditor
+      key={`${initialVisibility}:${initialPrice}`}
+      initialVisibility={initialVisibility}
+      initialPrice={initialPrice}
+      compact={compact}
+    />
+  );
+}
+
+function VisibilityEditor({ initialVisibility, initialPrice, compact }: {
+  initialVisibility: CommunityThesisVisibility;
+  initialPrice: string;
+  compact: boolean;
+}) {
   const t = useT();
   const [visibility, setVisibility] = useState<CommunityThesisVisibility>(initialVisibility);
   const [price, setPrice] = useState(initialPrice);
@@ -81,7 +99,11 @@ export function CommunityThesisVisibilityFields({
       ) : null}
       {visibility !== 'private' ? (
         <label className={`flex min-h-11 items-center gap-2 text-sm leading-5 text-gray-300 ${compact ? 'min-w-0 flex-1 basis-64' : 'sm:col-span-2'}`}>
-          <input className="size-5 shrink-0" name="share_confirm" required type="checkbox" value="1" />
+          {/* Solo se confirma la pareja elegida, no el siguiente precio o audiencia. */}
+          <input
+            key={`${visibility}:${price}`}
+            className="size-5 shrink-0" name="share_confirm" required type="checkbox" value="1"
+          />
           <span>{t('research.communityTheses.shareConfirm')}</span>
         </label>
       ) : null}
