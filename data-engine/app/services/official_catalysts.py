@@ -25,6 +25,8 @@ import re
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, date, datetime, timedelta
+from itertools import groupby
+from operator import itemgetter
 from typing import Any
 from urllib.parse import quote, urlsplit
 
@@ -320,6 +322,7 @@ def catalysts_for(db: Any, company: Any, *, today: date | None = None) -> list[d
     """Catalizadores de los documentos oficiales ya guardados de la empresa (más reciente primero). Nunca lanza."""
     from sqlalchemy import select
 
+    from app.core.tenancy import tenant_filters
     from app.models.entities import Document, DocumentChunk
 
     today = today or datetime.now(UTC).date()
@@ -329,23 +332,38 @@ def catalysts_for(db: Any, company: Any, *, today: date | None = None) -> list[d
     until = datetime.combine(today + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
     try:
         docs = db.scalars(
-            select(Document).where(Document.company_id == company.id, Document.retention_tombstoned_at.is_(None),
-                                   Document.published_at >= since, Document.published_at < until,
-                                   Document.source_url.is_not(None))
-            .order_by(Document.published_at.desc(), Document.id.desc()).limit(200)).all()
+            select(Document)
+            .where(
+                *tenant_filters(db, Document), Document.company_id == company.id,
+                Document.retention_tombstoned_at.is_(None), Document.published_at >= since,
+                Document.published_at < until, Document.source_url.is_not(None),
+            )
+            .order_by(Document.published_at.desc(), Document.id.desc())
+            .limit(200)
+        ).all()
     except Exception as exc:  # noqa: BLE001 - sin documentos, sin catalizadores
         logger.info("catalizadores %s: %s", getattr(company, "ticker", "?"), type(exc).__name__)
         db.rollback()
         return []
+    if not docs:
+        return []
+
+    # Una sola lectura de fragmentos por (document_id, chunk_index), sin cargar el
+    # corpus entero en memoria. Cada documento aporta a lo sumo una fila por tipo.
     terms, irs = company_terms(company), _ir_hosts(company)
-    rows: list[Catalyst] = []
-    seen: set[str] = set()
-    for doc in docs:
+    by_id = {doc.id: doc for doc in docs}
+    chunks = db.execute(
+        select(DocumentChunk.document_id, DocumentChunk.text)
+        .where(*tenant_filters(db, DocumentChunk), DocumentChunk.document_id.in_(list(by_id)))
+        .order_by(DocumentChunk.document_id, DocumentChunk.chunk_index)
+        .execution_options(yield_per=128)
+    )
+    candidates: dict[int, list[Catalyst]] = {}
+    for doc_id, group in groupby(chunks, key=itemgetter(0)):
+        doc = by_id[doc_id]
         url = str(doc.source_url or "")
         meta = doc.metadata_ or {}
-        chunks = db.scalars(select(DocumentChunk.text).where(DocumentChunk.document_id == doc.id)
-                            .order_by(DocumentChunk.chunk_index)).all()
-        text = " ".join(c or "" for c in chunks)
+        text = " ".join(chunk or "" for _, chunk in group)
         if not text:
             continue
         kind = official_kind(url, text=text, ir_hosts=irs)
@@ -354,8 +372,16 @@ def catalysts_for(db: Any, company: Any, *, today: date | None = None) -> list[d
             continue  # 10-K/10-Q/20-F: informes periódicos, no anuncios de catalizadores
         if kind is None:
             continue
-        for cat in extract(text, terms=terms, published=_published(doc), url=url, publisher=_host(url),
-                           source_kind=kind, document_id=doc.id, title=doc.title):
+        candidates[doc_id] = extract(
+            text, terms=terms, published=_published(doc), url=url, publisher=_host(url),
+            source_kind=kind, document_id=doc_id, title=doc.title,
+        )
+
+    # La deduplicación conserva el anuncio más reciente, no el primer id del lote.
+    rows: list[Catalyst] = []
+    seen: set[str] = set()
+    for doc in docs:
+        for cat in candidates.get(doc.id, []):
             # Clave de dedup, no frontera criptografica: usedforsecurity=False
             # (misma pauta que sec_edgar; ademas corre bajo Python en modo FIPS).
             # nosemgrep: python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1 -- hash sin uso de seguridad (clave de deduplicacion), usedforsecurity=False ya puesto; no se migra a sha256 para no cambiar las claves.
