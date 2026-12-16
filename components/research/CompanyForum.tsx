@@ -12,6 +12,7 @@ import type { CommunityWrite, ThesisReportReason } from '@/lib/actions/thesis-co
 import { useFormat, useT } from '@/lib/i18n/client';
 import { EmptyState } from '@/components/ui/empty-state';
 import UsernameForm from '@/components/settings/UsernameForm';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 const action = 'inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-sm text-gray-300 hover:bg-surface-2 hover:text-teal-200 disabled:opacity-50';
 const primary = 'inline-flex min-h-11 items-center justify-center rounded-lg bg-teal-800 px-4 text-sm font-medium text-white hover:bg-teal-700 disabled:opacity-50';
@@ -403,7 +404,7 @@ function PostList({ posts, inThread, busy, prompt, setPrompt, reply, load, remov
                 )}
                 {post.evidence_url && (
                   <a className="inline-flex min-h-11 items-center text-teal-300 underline hover:text-teal-200"
-                    href={post.evidence_url} target="_blank" rel="noopener noreferrer nofollow">
+                    href={safeHttpUrl(post.evidence_url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow">
                     {t('research.forum.evidence')}
                   </a>
                 )}
