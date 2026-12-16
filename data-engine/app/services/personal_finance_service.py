@@ -21,14 +21,17 @@ tipo, el total afectado queda ``None`` en vez de sumarse a la par.
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.local_date import local_today
-from app.core.tenancy import tenant_filters
+from app.core.tenancy import session_tenant_id, tenant_filters
 from app.models import PersonalFinanceEntry, PersonalFinanceSettings, PlanContribution
 from app.services.investment_plan_service import InvestmentPlanService
 from app.services.portfolio_fx_service import MAX_FX_AGE_DAYS, PortfolioFXService
@@ -80,23 +83,53 @@ class PersonalFinanceService:
             raise ValueError("Los meses de colchón deben estar entre 0 y 24.")
         if balance_date > local_today() + timedelta(days=1):
             raise ValueError("La fecha del saldo no puede ser futura.")
+        values = {
+            "outside_broker_balance": outside_broker_balance,
+            "currency": currency.upper(),
+            "balance_date": balance_date,
+            "essential_monthly": essential_monthly,
+            "cushion_months": cushion_months,
+        }
+        tenant_id = session_tenant_id(db)
+        dialect = db.bind.dialect.name if db.bind is not None else ""
+        if tenant_id is not None and dialect in ("postgresql", "sqlite"):
+            # Upsert atómico sobre UNIQUE(tenant_id): dos PUT simultáneos del
+            # mismo tenant se serializan en la BD, sin 500 por el constraint.
+            insert = pg_insert if dialect == "postgresql" else sqlite_insert
+            now = datetime.now(UTC)
+            stmt = insert(PersonalFinanceSettings).values(
+                tenant_id=tenant_id, created_at=now, updated_at=now, **values
+            )
+            stmt = stmt.on_conflict_do_update(
+                index_elements=[PersonalFinanceSettings.tenant_id],
+                set_={**values, "updated_at": now},
+            )
+            db.execute(stmt)
+            db.commit()
+            settings = self.get_settings(db)
+            assert settings is not None  # recién upsertado en esta sesión
+            db.refresh(settings)
+            return settings
+        # Sin tenant (dev/test legacy): UNIQUE no arbitra NULLs; get-or-create
+        # con reintento si otro escritor ganó la carrera.
         settings = self.get_settings(db)
         if settings is None:
-            settings = PersonalFinanceSettings(
-                outside_broker_balance=outside_broker_balance,
-                currency=currency.upper(),
-                balance_date=balance_date,
-                essential_monthly=essential_monthly,
-                cushion_months=cushion_months,
-            )
+            settings = PersonalFinanceSettings(**values)
             db.add(settings)
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()
+                settings = self.get_settings(db)
+                if settings is None:
+                    raise
+                for key, value in values.items():
+                    setattr(settings, key, value)
+                db.commit()
         else:
-            settings.outside_broker_balance = outside_broker_balance
-            settings.currency = currency.upper()
-            settings.balance_date = balance_date
-            settings.essential_monthly = essential_monthly
-            settings.cushion_months = cushion_months
-        db.commit()
+            for key, value in values.items():
+                setattr(settings, key, value)
+            db.commit()
         db.refresh(settings)
         return settings
 
