@@ -1,9 +1,13 @@
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import type { Metadata } from 'next';
 import { ArrowRight, BellRing, Brain, Briefcase, Compass, Eye, FileSearch, Library, SlidersHorizontal, Target, Terminal, Users, Wallet, type LucideIcon } from 'lucide-react';
 
 import LandingMockup from '@/components/landing/LandingMockup';
+import PublicReadingPrefs from '@/components/landing/PublicReadingPrefs';
+import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { resolveTextSize, TEXT_SIZE_COOKIE } from '@/lib/ui/text-size';
 import LandingResearchPreview from '@/components/landing/LandingResearchPreview';
 import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
@@ -55,6 +59,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function PublicLanding() {
     const t = await getT();
     const signUpOpen = isPublicSignUpOpen();
+    // Nivel y letra elegidos sin cuenta (cookies de este navegador): el
+    // selector del hero nace marcado con lo que ya se está pintando.
+    const jar = await cookies();
+    const initialMode = resolveExperienceMode(null, jar.get(EXPERIENCE_MODE_COOKIE)?.value);
+    const initialTextSize = resolveTextSize(null, jar.get(TEXT_SIZE_COOKIE)?.value);
     const features = [
         { icon: FileSearch, title: t('landing.product.features.research.title'), body: t('landing.product.features.research.body') },
         { icon: Briefcase, title: t('landing.product.features.portfolio.title'), body: t('landing.product.features.portfolio.body') },
@@ -96,10 +105,29 @@ export default async function PublicLanding() {
                 <p className="mx-auto mt-6 max-w-2xl text-lg leading-8 text-gray-300 sm:mt-7 sm:text-balance sm:text-xl sm:leading-9">
                     {t('landing.hero.subtitle')}
                 </p>
-                <div className="mt-7 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
-                    <LandingGlassButton asChild className="bg-primary text-primary-foreground hover:bg-primary/90" icon={<ArrowRight aria-hidden="true" />} material="tinted" size="lg">
-                        <Link href="/sign-up">{ctaLabel}</Link>
-                    </LandingGlassButton>
+                {/* Dos caminos según el punto de partida (auditoría
+                    principiante/50 años): quien nunca ha invertido entra
+                    por el ejemplo guiado sin cuenta; quien ya invierte,
+                    por el alta. API/MCP/CLI quedan en Novedades, fuera
+                    del primer pantallazo. */}
+                <div className="mx-auto mt-8 grid max-w-3xl gap-3 text-left sm:grid-cols-2">
+                    <Link href="/ejemplo" className="rounded-2xl border border-teal-400/40 bg-teal-400/10 p-5 transition-colors hover:border-teal-300/60">
+                        <span className="block text-lg font-semibold text-gray-100">{t('landing.hero.paths.beginner.title')}</span>
+                        <span className="mt-2 block text-base leading-7 text-gray-300">{t('landing.hero.paths.beginner.body')}</span>
+                        <span className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-semibold text-teal-200">
+                            {t('landing.hero.paths.beginner.cta')} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                        </span>
+                    </Link>
+                    <Link href="/sign-up" className="rounded-2xl border border-gray-700/60 bg-surface-1 p-5 transition-colors hover:border-gray-500">
+                        <span className="block text-lg font-semibold text-gray-100">{t('landing.hero.paths.investor.title')}</span>
+                        <span className="mt-2 block text-base leading-7 text-gray-300">{t('landing.hero.paths.investor.body')}</span>
+                        <span className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-semibold text-teal-200">
+                            {ctaLabel} <ArrowRight aria-hidden="true" className="h-4 w-4" />
+                        </span>
+                    </Link>
+                </div>
+                <PublicReadingPrefs initialMode={initialMode} initialTextSize={initialTextSize} className="mx-auto mt-4 max-w-3xl" />
+                <div className="mt-5 flex flex-col items-stretch gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center">
                     <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
                     <LocaleBoundaryLink className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/demo">{t('landing.hero.ctaDemo')}</LocaleBoundaryLink>
                 </div>
