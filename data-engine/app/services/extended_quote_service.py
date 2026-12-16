@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import time
 from datetime import datetime, timedelta
@@ -11,10 +12,28 @@ from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
+from app.core.redis_client import redis_client_with_backoff, redis_down
 from app.services.connectors.yahoo import YahooFinanceClient, yahoo_chart_symbol
 
 SessionName = Literal["pre", "regular", "post", "cerrado", "overnight"]
 SOURCE = "Yahoo Finance (no oficial), retraso posible"
+# Frescura de la cotización extendida: 60 s, sin servir copias más viejas.
+CACHE_TTL_SECONDS = 60
+# La copia se comparte por Redis con el MISMO TTL (precedente A23 de
+# analyst_targets): la caché en memoria es por proceso y hay dos workers
+# uvicorn, así que la cotización calentada por uno no existía para el otro
+# y cada despliegue dejaba todas las filas en frío (medido en prod
+# 2026-12-16: /api/market/extended-quotes mediana 2,59 s, p95 7,18 s en
+# 24 h de Caddy; en frío un lote de 12 tarda 1,34 s en paralelo). Compartir
+# no alarga la frescura: fetched_at viaja con la copia y pasados 60 s se
+# vuelve a Yahoo, igual que antes. Fail-open: sin Redis, solo memoria.
+_redis_state: dict[str, Any] = {"client": None, "down_until": 0.0}
+
+
+def _redis():
+    return redis_client_with_backoff(
+        _redis_state, connect_timeout=0.25, socket_timeout=0.25,
+    )
 
 # Subunidades que Yahoo distingue solo por mayusculas/minusculas (mismo
 # mapa que analyst_targets_service). Sin normalizar, "GBp" no pasa la
@@ -474,13 +493,56 @@ class ExtendedQuoteService:
         self.client = YahooFinanceClient()
         self.cache: dict[str, tuple[float, dict[str, Any], int, dict[str, Any] | None]] = {}
 
+    def _shared_read(self, ticker: str) -> tuple[dict[str, Any], dict[str, Any] | None, int] | None:
+        """Copia de otro worker si sigue dentro de los 60 s; si no, None."""
+        client = _redis()
+        if client is None:
+            return None
+        try:
+            raw = client.get(f"extended_quote:{ticker}")
+        except Exception:  # noqa: BLE001 - caché compartida fail-open
+            redis_down(_redis_state)
+            return None
+        if not raw:
+            return None
+        try:
+            payload = json.loads(raw)
+            fetched_at = int(payload["fetched_at"])
+            node = payload["node"]
+            daily = payload.get("daily")
+            if not isinstance(node, dict) or time.time() - fetched_at >= CACHE_TTL_SECONDS:
+                return None
+        except (KeyError, TypeError, ValueError):
+            return None
+        return node, daily if isinstance(daily, dict) else None, fetched_at
+
+    def _shared_store(self, ticker: str, node: dict[str, Any],
+                      daily: dict[str, Any] | None, fetched_at: int) -> None:
+        client = _redis()
+        if client is None:
+            return
+        try:
+            client.setex(
+                f"extended_quote:{ticker}",
+                CACHE_TTL_SECONDS,
+                json.dumps({"fetched_at": fetched_at, "node": node, "daily": daily}),
+            )
+        except Exception:  # noqa: BLE001 - caché compartida fail-open
+            redis_down(_redis_state)
+
     async def get(self, ticker: str) -> ExtendedQuote:
         ticker = ticker.strip().upper()
         now = int(time.time())
         try:
             cached = self.cache.get(ticker)
-            if cached and time.monotonic() - cached[0] < 60:
+            if cached and time.monotonic() - cached[0] < CACHE_TTL_SECONDS:
                 node, daily = cached[1], cached[3]
+            elif (shared := self._shared_read(ticker)) is not None:
+                node, daily, fetched_at = shared
+                # La edad real manda: la copia local caduca cuando caduca
+                # la compartida, no 60 s después de adoptarla.
+                age = max(0.0, time.time() - fetched_at)
+                self.cache[ticker] = (time.monotonic() - age, node, fetched_at, daily)
             else:
                 intraday, daily_result = await asyncio.gather(
                     self.client.extended_chart(ticker),
@@ -491,8 +553,10 @@ class ExtendedQuoteService:
                     raise intraday
                 node = intraday
                 daily = daily_result if isinstance(daily_result, dict) else None
-                self.cache = {k: v for k, v in self.cache.items() if time.monotonic() - v[0] < 60}
-                self.cache[ticker] = (time.monotonic(), node, int(time.time()), daily)
+                fetched_at = int(time.time())
+                self.cache = {k: v for k, v in self.cache.items() if time.monotonic() - v[0] < CACHE_TTL_SECONDS}
+                self.cache[ticker] = (time.monotonic(), node, fetched_at, daily)
+                self._shared_store(ticker, node, daily, fetched_at)
             # Reclassify each read: cached candles can cross sessions/stale limit.
             return parse_extended_chart(ticker, node, int(time.time()), daily).model_copy(
                 update={"fetched_at": self.cache[ticker][2]}
