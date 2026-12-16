@@ -745,13 +745,32 @@
     "dilutedSharesValue": "{value} millones de acciones",
     "dilutedSharesNote": "Según la cuenta de resultados del 10-K presentado el {date}, ejercicio {start} – {end}. El 10-K las publica en millones; es la cifra que corresponde a un valor por acción.",
     "sharesValue": "{value} acciones",
-    "dcfNote": "Valorar la empresa exigiría además supuestos de crecimiento futuro y de coste del capital. Este ejemplo no los incluye, así que no muestra un precio objetivo."
+    "dcfNote": "Valorar la empresa exigiría además supuestos de crecimiento futuro y de coste del capital. Este ejemplo no los incluye, así que no muestra un precio objetivo.",
+    "simple": {
+      "title": "Microsoft en llano",
+      "sellsTitle": "Qué vende",
+      "sellsBody": "Nube Azure para empresas, suscripciones Microsoft 365 (Word, Excel, Teams), Windows y seguridad, LinkedIn, videojuegos Xbox y publicidad en Bing.",
+      "earnsTitle": "Cómo gana dinero",
+      "earnsBody": "Sobre todo cobrando cada mes o cada año: suscripciones de software y consumo de nube. Eso hace los ingresos más repetibles que vender un producto una sola vez, aunque la nube exige invertir mucho en centros de datos.",
+      "freshness": "Foto fija, no cotización de hoy: ejercicio cerrado el {end}, presentado ante la SEC el {filed}. Sirve para aprender a leer la ficha; el precio de hoy no está en esta página.",
+      "readingTitle": "Cómo leer estas cifras",
+      "readingBody": "De cada 100 USD que vendió, le quedaron {net} USD de beneficio neto y {fcf} USD de dinero libre tras invertir {capex} USD en infraestructura. Gana mucho por cada venta, pero también está gastando mucho para crecer en nube e inteligencia artificial.",
+      "chartTitle": "De lo que vende a lo que le queda",
+      "chartNote": "Cada barra compara la cifra del ejercicio con los ingresos (100 %).",
+      "billions": "{value} mil M USD",
+      "scenarioTitle": "Escenarios de dinero libre",
+      "scenarioIntro": "Qué habría pasado con el dinero libre por acción si el dinero libre del ejercicio hubiera sido un 20 % menor o mayor, con las mismas acciones. Es aritmética de sensibilidad, no una previsión ni una estimación de lo que vale la acción.",
+      "scenarioDown": "20 % menos de dinero libre",
+      "scenarioBase": "El del ejercicio",
+      "scenarioUp": "20 % más de dinero libre",
+      "valuationInfo": "Precio y valor justo no van aquí: sin una cotización con licencia para redistribuir y sin supuestos de crecimiento y coste del capital a la vista, cualquier cifra sería inventada. En la ficha con cuenta, la valoración por escenarios muestra esos supuestos junto al precio y su hora."
+    }
   },
   "publicCompany": {
     "metaTitle": "{name} ({ticker}): ventaja competitiva y valoración",
-    "metaDescription": "Ficha pública de {name} ({ticker}) en GerarAI: qué analiza la plataforma sobre su ventaja competitiva, la valoración por escenarios, las fuentes y los riesgos, sin cifras sin fuente.",
+    "metaDescription": "{name} ({ticker}): {sells} Qué analiza GerarAI: ventaja competitiva, valoración por escenarios, fuentes y riesgos.",
     "badge": "Ficha pública",
-    "intro": "Esta es la ficha pública de {name} ({ticker}). Resume qué analiza GerarAI de la compañía y dónde verlo con fuentes; la ficha completa de investigación, con datos y tesis, vive en el espacio de trabajo con cuenta.",
+    "intro": "{sells}",
     "scopeTitle": "Qué no muestra esta página",
     "scopeBody": "Sin cuenta no publicamos cotización en tiempo real, valoración ni tesis de {ticker}: son datos que exigen fuente, fecha y supuestos a la vista. Antes que una cifra sin respaldo, esta página declara ese límite.",
     "analysisTitle": "Qué analiza GerarAI",
@@ -769,6 +788,44 @@
     "exampleCta": "Ver el ejemplo público",
     "othersTitle": "Otras fichas públicas",
     "ctaBody": "Con cuenta, la ficha completa de {ticker} reúne datos, valoración, tesis y fuentes en un solo sitio.",
-    "disclaimer": "Página informativa sobre el análisis de GerarAI. No es una recomendación de inversión."
+    "disclaimer": "Página informativa sobre el análisis de GerarAI. No es una recomendación de inversión.",
+    "businessTitle": "Qué hace {name}",
+    "sellsTitle": "Qué vende",
+    "earnsTitle": "Cómo gana dinero",
+    "watchTitle": "Qué hay que vigilar",
+    "figuresTitle": "Cifras públicas del ejemplo (SEC)",
+    "figuresBody": "Ejercicio cerrado el {end}, presentado el {filed}. Foto fija con fuente, no cotización de hoy.",
+    "figureRevenue": "Ingresos",
+    "figureNet": "Beneficio neto",
+    "figureFcf": "Dinero libre tras invertir",
+    "figureFcfPerShare": "Dinero libre por acción",
+    "billions": "{value} mil M USD",
+    "companies": {
+      "MSFT": {
+        "sells": "Nube Azure para empresas, suscripciones Microsoft 365 (Word, Excel, Teams), Windows y seguridad, LinkedIn, videojuegos Xbox y publicidad en Bing.",
+        "earns": "Sobre todo cobrando cada mes o cada año: suscripciones de software y consumo de nube. Ingresos repetibles, a cambio de invertir mucho en centros de datos.",
+        "watch": "Si la inversión en centros de datos se convierte en ingresos de Azure e inteligencia artificial y si los márgenes aguantan ese gasto; también la regulación de la nube y de la IA."
+      },
+      "UBER": {
+        "sells": "Viajes en coche con conductor, comida a domicilio (Uber Eats) y transporte de mercancías (Uber Freight) en decenas de países.",
+        "earns": "No se queda el importe entero del viaje: cobra una comisión por viaje y pedido y paga incentivos a conductores y repartidores. Gana cuando hay muchos viajes y la comisión supera incentivos y costes de la plataforma.",
+        "watch": "Regulación laboral de los conductores, competencia en precio, coste de los seguros y si el crecimiento llega con margen o comprado con incentivos."
+      },
+      "ASTS": {
+        "sells": "Cobertura móvil por satélite: que un teléfono normal se conecte a sus satélites donde no hay antenas terrestres, de la mano de operadoras.",
+        "earns": "Empresa en construcción: el modelo previsto es repartir ingresos con las operadoras socias por ese servicio. Hasta desplegar la constelación, lo decisivo es la financiación y el calendario, no las ventas.",
+        "watch": "Lanzamientos y despliegue de satélites, acuerdos con operadoras, caja y dilución para financiar la constelación, y permisos de espectro."
+      },
+      "NVDA": {
+        "sells": "Chips y sistemas para inteligencia artificial (GPU y redes de centros de datos), tarjetas gráficas para videojuegos y el software CUDA.",
+        "earns": "Vende el hardware que entrena y ejecuta modelos de IA a las grandes tecnológicas; CUDA hace que cambiar de proveedor sea costoso para el cliente.",
+        "watch": "Si se mantiene el gasto en IA de sus pocos grandes clientes, los chips propios de esos clientes, el suministro y los controles de exportación."
+      },
+      "BN": {
+        "sells": "Gestor de activos reales: infraestructuras, energía renovable, inmuebles, crédito y capital privado, con dinero de terceros y propio.",
+        "earns": "Cobra comisiones por gestionar dinero de fondos e inversores y gana con la revalorización y venta de los activos que controla. Conviene separar la comisión recurrente del resultado de vender activos.",
+        "watch": "Tipos de interés (afectan a inmuebles e infraestructuras), captación de fondos, deuda de los vehículos y valoración de activos que no cotizan."
+      }
+    }
   }
 }
