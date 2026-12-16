@@ -7,6 +7,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
 import { CensusSection } from '@/components/calendar/CensusIndicators';
 import type { CensusIndicator, CensusIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t } from '@/lib/i18n/t';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const DISCLAIMER = 'This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.';
 const base = {
@@ -24,13 +25,31 @@ const ingreso = (over: Partial<CensusIndicator> = {}): CensusIndicator => ({
     ...base, id: 'ingreso_mediano_hogar_usa', nombre: 'x', valor: 84780, periodo: '2025', periodo_texto: 'x', estado: 'ok', ...over,
 });
 const data = (...indicators: CensusIndicator[]): CensusIndicatorsResult => ({ status: 'ok', disclaimer: DISCLAIMER, indicators });
-const view = (d: CensusIndicatorsResult | null) =>
-    render(<CensusSection data={d}
+const view = (d: CensusIndicatorsResult | null, locale: 'es' | 'en' = 'es') =>
+    render(<CensusSection data={d} ti={createTranslator(locale)}
         formatNumber={(v) => v.toLocaleString('es-ES')}
         formatMoneyUsd={(v) => `${v.toLocaleString('es-ES')} US$`}
         formatDate={(iso) => `FECHA ${iso}`} />);
 
 describe('CensusSection', () => {
+    it.each([
+        ['es', 'GerarAI aún no ha configurado la conexión con esta fuente. No se muestra ninguna cifra.'],
+        ['en', 'GerarAI has not set up the connection to this source yet. No figure is shown.'],
+    ] as const)('avisa del motivo tipado sin renderizar el aviso del servidor (%s)', (locale, expected) => {
+        const missing = poblacion({ estado: 'no_disponible', valor: null, periodo: null, aviso: 'RAW_INTERNAL_DETAIL' });
+        const { container } = view({ ...data(missing), status: 'unavailable', reason_code: 'source_not_configured' }, locale);
+        expect(screen.getByRole('status')).toHaveTextContent(expected);
+        expect(screen.queryByRole('list')).toBeNull();
+        expect(container).not.toHaveTextContent('RAW_INTERNAL_DETAIL');
+    });
+
+    it('un código desconocido no inventa la causa ni muestra el aviso del servidor', () => {
+        const missing = poblacion({ estado: 'no_disponible', valor: null, periodo: null, aviso: 'RAW_INTERNAL_DETAIL' });
+        const { container } = view({ ...data(missing), status: 'unavailable', reason_code: 'unexpected' });
+        expect(screen.getByRole('status')).toHaveTextContent(t('calendar.macro.censusUnavailable'));
+        expect(container).not.toHaveTextContent('RAW_INTERNAL_DETAIL');
+    });
+
     it('cifras con unidad, año, fuente y fecha del dataset visibles en español', () => {
         const { container } = view(data(poblacion(), ingreso()));
         expect(screen.getByText('341.784.859')).toBeInTheDocument();

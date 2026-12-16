@@ -215,6 +215,7 @@ export type BeaIndicator = {
 
 export type BeaIndicatorsResult = {
     status: 'ok' | 'partial' | 'unavailable';
+    reason_code?: string;
     indicators: BeaIndicator[];
 };
 
@@ -243,6 +244,7 @@ export type CensusIndicator = {
 
 export type CensusIndicatorsResult = {
     status: 'ok' | 'partial' | 'unavailable';
+    reason_code?: string;
     /** Aviso verbatim exigido por los términos de la API del Census (siempre en inglés). */
     disclaimer: string;
     indicators: CensusIndicator[];

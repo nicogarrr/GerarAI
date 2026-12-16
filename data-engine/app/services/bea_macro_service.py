@@ -219,6 +219,7 @@ async def get_bea_indicators(
         if not api_key:
             return {
                 "status": "unavailable",
+                "reason_code": "source_not_configured",
                 "indicators": [
                     _unavailable(spec, "Sin clave de la BEA configurada en el servidor. No se muestra ninguna cifra.")
                     for spec in SPECS

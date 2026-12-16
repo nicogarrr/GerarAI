@@ -216,12 +216,15 @@ def test_servicio_con_clave_vacia_la_api_responde_vacio_y_es_unavailable():
         svc.get_bea_indicators(_client(lambda r: httpx.Response(200, content=b"")), TODAY)
     )
     assert out["status"] == "unavailable" and all(i["valor"] is None for i in out["indicators"])
+    assert "reason_code" not in out
 
 
 def test_servicio_sin_cliente_y_sin_clave_no_disponible(monkeypatch):
     monkeypatch.delenv("BEA_API_KEY", raising=False)
     out = asyncio.run(svc.get_bea_indicators(None, TODAY))
     assert out["status"] == "unavailable"
+    assert out["reason_code"] == "source_not_configured"
+    assert all(i["valor"] is None and i["estado"] == "no_disponible" for i in out["indicators"])
     assert all("Sin clave de la BEA" in i["aviso"] for i in out["indicators"])
 
 

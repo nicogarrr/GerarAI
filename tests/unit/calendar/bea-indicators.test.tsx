@@ -7,6 +7,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => '/macro-calendar' }));
 import { BeaSection, beaPeriodLabel } from '@/components/calendar/BeaIndicators';
 import type { BeaIndicator, BeaIndicatorsResult } from '@/lib/actions/macro-calendar.actions';
 import { t } from '@/lib/i18n/t';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const base = {
     fuente: 'BEA' as const,
@@ -23,13 +24,31 @@ const nivelPib = (over: Partial<BeaIndicator> = {}): BeaIndicator => ({
     ...base, id: 'pib_usa_nivel', nombre: 'x', valor: 33056203, periodo: '2026-Q3', periodo_texto: 'x', estado: 'ok', ...over,
 });
 const data = (...indicators: BeaIndicator[]): BeaIndicatorsResult => ({ status: 'ok', indicators });
-const view = (d: BeaIndicatorsResult | null) =>
-    render(<BeaSection data={d}
+const view = (d: BeaIndicatorsResult | null, locale: 'es' | 'en' = 'es') =>
+    render(<BeaSection data={d} ti={createTranslator(locale)}
         formatValue={(v) => v.toFixed(1).replace('.', ',')}
         formatLevel={(v) => v.toLocaleString('es-ES')}
         formatDate={(iso) => `FECHA ${iso}`} />);
 
 describe('BeaSection', () => {
+    it.each([
+        ['es', 'GerarAI aún no ha configurado la conexión con esta fuente. No se muestra ninguna cifra.'],
+        ['en', 'GerarAI has not set up the connection to this source yet. No figure is shown.'],
+    ] as const)('avisa del motivo tipado sin renderizar el aviso del servidor (%s)', (locale, expected) => {
+        const missing = varPib({ estado: 'no_disponible', valor: null, periodo: null, aviso: 'RAW_INTERNAL_DETAIL' });
+        const { container } = view({ ...data(missing), status: 'unavailable', reason_code: 'source_not_configured' }, locale);
+        expect(screen.getByRole('status')).toHaveTextContent(expected);
+        expect(screen.queryByRole('list')).toBeNull();
+        expect(container).not.toHaveTextContent('RAW_INTERNAL_DETAIL');
+    });
+
+    it('un código desconocido no inventa la causa ni muestra el aviso del servidor', () => {
+        const missing = varPib({ estado: 'no_disponible', valor: null, periodo: null, aviso: 'RAW_INTERNAL_DETAIL' });
+        const { container } = view({ ...data(missing), status: 'unavailable', reason_code: 'unexpected' });
+        expect(screen.getByRole('status')).toHaveTextContent(t('calendar.macro.beaUnavailable'));
+        expect(container).not.toHaveTextContent('RAW_INTERNAL_DETAIL');
+    });
+
     it('cifras con unidad, periodo, fuente y fecha de revision visibles en español', () => {
         const { container } = view(data(varPib(), nivelPib()));
         expect(screen.getByText('4,3 %')).toBeInTheDocument();
