@@ -24,8 +24,9 @@ function persistCookie(name: string, value: string) {
   }
 }
 
+// Let a whole option move to the next row before squeezing its label.
 const OPTION_BASE =
-  'min-h-12 flex-1 rounded-lg border px-3 py-2 text-base break-words';
+  'min-h-12 max-w-full flex-auto whitespace-normal rounded-lg border px-3 py-2 text-base';
 const OPTION_ON = 'border-teal-400 bg-teal-400/10 font-medium text-teal-200';
 const OPTION_OFF = 'border-gray-700 text-gray-200 hover:border-gray-500';
 
