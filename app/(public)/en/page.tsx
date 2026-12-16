@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import { ArrowRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -106,16 +106,16 @@ export default function EnglishLandingPage() {
                         Built in Spain, with a full English interface.
                     </p>
                     <div className="mt-6 flex flex-wrap items-center gap-3">
-                        <Link className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
+                        <LocaleBoundaryLink className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
                             Try the demo — no account needed
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), 'h-11')}
                             href="/sign-up"
                         >
                             Request free beta access
-                        </Link>
+                        </LocaleBoundaryLink>
                     </div>
                     <p className="mt-3 text-sm text-gray-400">
                         Accounts are approved manually, in batches. The demo uses public
@@ -172,28 +172,28 @@ export default function EnglishLandingPage() {
                         account honestly marked as not included.
                     </p>
                     <div className="mt-4 flex flex-wrap items-center gap-3">
-                        <Link className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
+                        <LocaleBoundaryLink className={cn(buttonVariants({ size: 'lg' }), 'h-11')} href="/demo">
                             Open the demo
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/metodologia"
                         >
                             Read the methodology
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/developers"
                         >
                             API, MCP and CLI documentation
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/"
                         >
                             Versión en español
-                        </Link>
+                        </LocaleBoundaryLink>
                     </div>
                     <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
                         GerarAI is a research tool, not a broker and not financial advice:

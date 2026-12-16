@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import { Menu, X } from 'lucide-react';
 import { GerarAIWordmark } from '@/components/GerarAIWordmark';
 import { useT } from '@/lib/i18n/client';
@@ -104,23 +104,23 @@ export default function PublicMobileNav({ links, cta }: { links: PublicNavLinkIt
                                 la fila (<640px): ocultarla sin copia seria
                                 perderla en los moviles mas estrechos. */}
                             {cta ? (
-                                <Link
+                                <LocaleBoundaryLink
                                     href={cta.href}
                                     onClick={close}
                                     className="mb-3 flex min-h-11 items-center justify-center rounded-lg bg-teal-500 px-3 text-sm font-semibold text-gray-950 transition-colors hover:bg-teal-400 sm:hidden"
                                 >
                                     {cta.label}
-                                </Link>
+                                </LocaleBoundaryLink>
                             ) : null}
                             <ul className="flex flex-col gap-1">
                                 {links.map((link) => (
                                     <li key={link.href}>
-                                        <Link
+                                        <LocaleBoundaryLink
                                             href={link.href}
                                             className="flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700/30 hover:text-white"
                                         >
                                             {link.label}
-                                        </Link>
+                                        </LocaleBoundaryLink>
                                     </li>
                                 ))}
                             </ul>

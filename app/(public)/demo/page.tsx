@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import { ArrowLeft, ArrowRight, ExternalLink } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -104,13 +104,13 @@ export default function PublicDemoPage() {
     return (
         <main id="content" tabIndex={-1} className="w-full">
             <article className="container mx-auto py-8 sm:py-12">
-                <Link
+                <LocaleBoundaryLink
                     className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-gray-400 hover:text-gray-200"
                     href="/en"
                 >
                     <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                     GerarAI in English
-                </Link>
+                </LocaleBoundaryLink>
 
                 <header className="mt-6 border-b border-gray-800 pb-6">
                     <div className="flex flex-wrap items-center gap-2">
@@ -238,25 +238,25 @@ export default function PublicDemoPage() {
 
                 <section aria-label="Next steps" className="mt-12 border-t border-gray-800 pt-8">
                     <div className="flex flex-wrap items-center gap-3">
-                        <Link
+                        <LocaleBoundaryLink
                             className={cn(buttonVariants({ size: 'lg' }), 'h-11')}
                             href="/sign-up"
                         >
                             Request free beta access
                             <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/ejemplo"
                         >
                             Full example page (shares, sources, DCF inputs)
-                        </Link>
-                        <Link
+                        </LocaleBoundaryLink>
+                        <LocaleBoundaryLink
                             className="inline-flex min-h-11 items-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
                             href="/metodologia"
                         >
                             Methodology
-                        </Link>
+                        </LocaleBoundaryLink>
                     </div>
                     <p className="mt-6 max-w-2xl text-sm leading-6 text-gray-400">
                         Sample data from public SEC filings. Not investment advice.

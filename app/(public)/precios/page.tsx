@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 
 import AccessRequestForm from '@/components/forms/AccessRequestForm';
 import { isPricingPageEnabled, parsePricingPlanParam, type PricingPlanId } from '@/lib/config/pricing';
@@ -94,12 +95,12 @@ async function BetaPricingPage() {
                     >
                         {t('landing.hero.ctaAccess')}
                     </Link>
-                    <Link
+                    <LocaleBoundaryLink
                         href="/demo"
                         className="inline-flex min-h-12 items-center justify-center rounded-xl border border-gray-700 px-5 text-base font-semibold text-gray-100 hover:border-gray-500"
                     >
                         {t('landing.hero.ctaDemo')}
-                    </Link>
+                    </LocaleBoundaryLink>
                 </div>
             </section>
 

@@ -17,6 +17,8 @@ import { cookies, headers } from 'next/headers';
 import { createFormatters, type Formatters } from '../format.ts';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { LOCALE_COOKIE, negotiateLocale, type Locale } from './locale.ts';
+import { REQUESTED_PATH_HEADER } from '@/lib/auth/safe-redirect';
+import { isFixedEnglishPath } from '@/lib/public/fixed-english';
 // @ts-expect-error TS5097: node --experimental-strip-types necesita la extensión.
 import { createTranslator, type TranslateFn } from './translate.ts';
 
@@ -24,11 +26,15 @@ import { createTranslator, type TranslateFn } from './translate.ts';
  * Locale de la request actual: cookie `gerarai_locale` si existe; si no,
  * negociacion con `Accept-Language`; por defecto `es`.
  */
+// Rutas de idioma fijo inglés: `<html lang>` y el shell concuerdan con su
+// cuerpo aunque el visitante traiga la cookie en español (PAS-13/UI-08).
 export const getLocale = cache(async (): Promise<Locale> => {
+  const requestHeaders = await headers();
+  if (isFixedEnglishPath(requestHeaders.get(REQUESTED_PATH_HEADER))) return 'en';
   const store = await cookies();
   const cookieValue = store.get(LOCALE_COOKIE)?.value;
   if (cookieValue) return negotiateLocale(cookieValue, null);
-  return negotiateLocale(null, (await headers()).get('accept-language'));
+  return negotiateLocale(null, requestHeaders.get('accept-language'));
 });
 
 /** t() ligada al locale de la request. */

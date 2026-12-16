@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { LocaleBoundaryLink } from '@/components/layout/LocaleBoundaryLink';
 import type { Metadata } from 'next';
 import { ArrowRight, BellRing, Brain, Briefcase, Compass, Eye, FileSearch, Library, SlidersHorizontal, Target, Terminal, Users, Wallet, type LucideIcon } from 'lucide-react';
 
@@ -100,7 +101,7 @@ export default async function PublicLanding() {
                         <Link href="/sign-up">{ctaLabel}</Link>
                     </LandingGlassButton>
                     <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
-                    <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/demo">{t('landing.hero.ctaDemo')}</Link>
+                    <LocaleBoundaryLink className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/demo">{t('landing.hero.ctaDemo')}</LocaleBoundaryLink>
                 </div>
                 <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
@@ -154,9 +155,9 @@ export default async function PublicLanding() {
                                 <h3 className="mt-4 text-lg font-semibold text-gray-100">{title}</h3>
                                 <p className="mt-2 text-base leading-7 text-gray-400">{body}</p>
                                 {href && cta ? (
-                                    <Link className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={href}>
+                                    <LocaleBoundaryLink className="mt-3 inline-flex min-h-11 items-center gap-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={href}>
                                         {cta} <ArrowRight aria-hidden="true" className="h-4 w-4" />
-                                    </Link>
+                                    </LocaleBoundaryLink>
                                 ) : null}
                             </LandingGlassCard>
                         ))}
