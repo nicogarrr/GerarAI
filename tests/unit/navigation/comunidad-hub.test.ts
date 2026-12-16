@@ -158,6 +158,21 @@ describe('hub de Comunidad', () => {
     expect(estrategia).not.toContain('min-w-[640px]');
   });
 
+  it('Comunidad vacia: sin secciones de vacio duplicadas', () => {
+    const comunidad = readFileSync(join(process.cwd(), 'app/(root)/comunidad/page.tsx'), 'utf8');
+    // Sin actividad, las seguidas no se repiten bajo la seccion tranquila
+    // y la segunda lista de tesis vacia no pinta otra tarjeta con su alta.
+    expect(comunidad).toContain('noActivityAnywhere && !watchlist.unavailable ? null');
+    expect(comunidad).toContain('communityTheses?.length === 0 ? null');
+    const inbox = readFileSync(join(process.cwd(), 'components/research/ThesisSocialInbox.tsx'), 'utf8');
+    expect(inbox).not.toContain('noNotifications');
+    const lists = readFileSync(join(process.cwd(), 'components/research/SharedListsPanel.tsx'), 'utf8');
+    expect(lists).toContain('shared-lists-empty-collapsed');
+    const theses = readFileSync(join(process.cwd(), 'components/research/CommunityTheses.tsx'), 'utf8');
+    expect(theses).not.toContain('emptyHint');
+    expect(theses).not.toContain('emptyFindCompany');
+  });
+
   it('tiene etiqueta y textos del hub en es y en', () => {
     expect(navEs.items.comunidad).toBe('Comunidad');
     expect(navEn.items.comunidad).toBe('Community');

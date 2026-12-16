@@ -169,8 +169,6 @@
     "notificationFork": "@{actor} ha creado una copia de «{title}»",
     "notificationsChannels": "Además de esta bandeja, el aviso por correo o push solo sale si activas «Comentarios, me gusta y copias» en tus avisos.",
     "shareConfirm": "Confirmo la visibilidad y el precio elegidos: pública se puede leer y adoptar en Comunidad; de pago solo se ve el resumen y el precio, aún sin cobrar nada.",
-    "emptyHint": "La primera tesis puede ser la tuya: sube un documento que ya tengas o busca una empresa, genera su tesis en su ficha y compártela aquí solo si quieres (nace privada).",
-    "emptyFindCompany": "Buscar una empresa",
     "debateTicker": "Debatir {ticker} en su foro",
     "viewAuthorProfile": "Ver el perfil de @{author} y seguirle"
   },

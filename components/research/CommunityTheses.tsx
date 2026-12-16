@@ -23,6 +23,7 @@ import {
   type CommunityThesis,
 } from '@/lib/actions/community-theses.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
+import { InfoTip } from '@/components/ui/info-tip';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
@@ -123,10 +124,10 @@ export async function CommunityTheses(
 
   return (
     <section aria-labelledby="community-theses-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
-      <h2 className="text-base font-semibold text-gray-100" id="community-theses-title">
+      <h2 className="flex items-center gap-1 text-base font-semibold text-gray-100" id="community-theses-title">
         {t('research.communityTheses.title')}
+        <InfoTip label={t('research.communityTheses.title')}><p>{t('research.communityTheses.description')}</p></InfoTip>
       </h2>
-      <p className="mt-1 text-sm text-gray-400">{t('research.communityTheses.description')}</p>
 
       <form action="/comunidad#community-theses-title" className="mt-3 flex flex-wrap gap-2" method="get">
         <label className="sr-only" htmlFor="community-theses-search">
@@ -241,18 +242,12 @@ export async function CommunityTheses(
           </Link>
         </div>
       ) : !rows.length ? (
-        <div className="mt-4" data-testid="community-theses-empty">
-          <p className="text-sm text-gray-400">{t('research.communityTheses.empty')}</p>
-          <p className="mt-1 text-sm leading-6 text-gray-400">{t('research.communityTheses.emptyHint')}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Link className={BUTTON} href="#community-theses-upload">
-              {t('research.communityTheses.upload')}
-            </Link>
-            <Link className={QUIET} href="/screener" prefetch={false}>
-              {t('research.communityTheses.emptyFindCompany')}
-            </Link>
-          </div>
-        </div>
+        /* Vacio en una linea: el alta ya va plegada justo encima y
+           Screener tiene su salida en la seccion tranquila; el hint y
+           los dos botones repetian ambas acciones. */
+        <p className="mt-4 text-sm text-gray-400" data-testid="community-theses-empty" role="status">
+          {t('research.communityTheses.empty')}
+        </p>
       ) : null}
 
       {rows.length ? (

@@ -295,6 +295,10 @@ export function InvestorDiscoverPanel() {
           </ul>
         )}
       </div>
+      {/* Descubrir y Seguidos vacios a la vez: basta la linea de
+          Descubrir; la subseccion Seguidos repetia el vacio. */}
+      {Array.isArray(discover) && discover.length === 0
+        && Array.isArray(following) && following.length === 0 ? null : (
       <div>
         <h3 className="text-sm font-semibold text-gray-100">
           {t('research.investorProfile.followingTitle')}
@@ -318,6 +322,7 @@ export function InvestorDiscoverPanel() {
           </ul>
         )}
       </div>
+      )}
     </section>
   );
 }
