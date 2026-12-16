@@ -225,7 +225,21 @@ def _sources_block(db: Session, thesis: ThesisVersion) -> CompletenessBlock:
             *tenant_filters(db, Claim, ClaimEvidence),
         )
     ) or 0
-    present = total > 0 and sourced >= total
+    # Cita exacta por afirmación: un enlace sin cita literal no respalda
+    # la afirmación (antes bastaba el enlace y las citas solo se contaban).
+    quoted_claims = db.scalar(
+        select(func.count(func.distinct(Claim.id)))
+        .select_from(Claim)
+        .join(ClaimEvidence, ClaimEvidence.claim_id == Claim.id)
+        .where(
+            Claim.thesis_version_id == thesis.id,
+            (ClaimEvidence.source_url.is_not(None)) | (ClaimEvidence.document_id.is_not(None)),
+            ClaimEvidence.quote.is_not(None),
+            func.length(func.trim(ClaimEvidence.quote)) > 0,
+            *tenant_filters(db, Claim, ClaimEvidence),
+        )
+    ) or 0
+    present = total > 0 and sourced >= total and quoted_claims >= total
     return CompletenessBlock(
         key="sources",
         label_es="Fuentes por afirmación y bibliografía",
@@ -234,12 +248,14 @@ def _sources_block(db: Session, thesis: ThesisVersion) -> CompletenessBlock:
         applicable=True,
         detail_es=(
             f"{sourced}/{total} afirmaciones con fuente enlazable; "
-            f"{quotes} citas exactas registradas"
+            f"{quoted_claims}/{total} con cita exacta de su fuente "
+            f"({quotes} citas registradas)"
             + ("" if present else "; la bibliografía no respalda cada afirmación")
         ),
         detail_en=(
             f"{sourced}/{total} claims with a linkable source; "
-            f"{quotes} exact quotes stored"
+            f"{quoted_claims}/{total} with an exact quote from their source "
+            f"({quotes} quotes stored)"
             + ("" if present else "; the bibliography does not back every claim")
         ),
         searched_es="afirmaciones y evidencias (enlace o documento) de la versión",
@@ -527,7 +543,10 @@ def completeness_lines(report: CompletenessReport, *, en: bool = False) -> list[
         out.append(tr(
             ("Bloques núcleo y de calidad del estándar profesional presentes "
              "en esta versión (tarjeta de decisión, dos preguntas, puente "
-             "EV→equity y dilución, citas inline, kill switches, foso "
+             "EV→equity y dilución, producto/clientes/competencia, "
+             "situación actual con noticias fechadas, finanzas con caja, "
+             "deuda y guía, cuellos e hitos con estado, citas exactas "
+             "inline, kill switches, foso "
              "falsable, pre-mortem, bandas, sensibilidad, revisión/caducidad, "
              "regla de cartera, una cifra por métrica y aritmética sellada). "
              "Completitud no es acierto: sigue siendo investigación, no "
