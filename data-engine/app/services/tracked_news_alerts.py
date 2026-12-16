@@ -18,7 +18,11 @@ from app.core.i18n import generation_language
 from app.core.local_date import local_today
 from app.models import AlertAnalysis, Company, NewsEvent, Position, ResearchAlert, WatchItem
 from app.services.date_format import readable_date
-from app.services.news_relevance import distinctive_terms, is_promotional_noise
+from app.services.news_relevance import (
+    distinctive_terms,
+    is_promotional_noise,
+    opinion_list_rumor_reason,
+)
 from app.services.notification_service import NotificationService
 from app.services.ticker_news_lane import VERIFIED_ALIASES
 
@@ -244,6 +248,18 @@ def evaluate(db: Session, *, now: datetime | None = None, limit: int = 500) -> d
                 headline=provenance["source_headline"],
                 text=event.summary or "",
                 source=event.source,
+            ):
+                stats["unverified_skips"] += 1
+                continue
+            # Opinión/lista tampoco crea aviso (auditoría 2026-12-16):
+            # cada artículo editorial sobre una empresa en cartera era
+            # un hecho abierto «medium» más en el backlog. El rumor sí
+            # avisa como puntero a la fuente (severity medium, nunca
+            # crítica: eso lo capa el triaje), porque puede confirmarse.
+            genre = opinion_list_rumor_reason(provenance["source_headline"])
+            if (
+                provenance.get("connector") not in {"sec", "ir", "cnmv"}
+                and genre is not None and genre[0] in ("opinion", "list")
             ):
                 stats["unverified_skips"] += 1
                 continue
