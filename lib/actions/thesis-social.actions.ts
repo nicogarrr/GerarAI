@@ -3,7 +3,7 @@
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
-import { checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
+import { ThesisInputError, checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
 import { AppError } from '@/lib/types/errors';
 import type { CommunityWrite } from '@/lib/actions/thesis-community.actions';
 
@@ -94,6 +94,9 @@ export type ThesisSocialOverview = {
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
 async function writeError<T>(error: unknown): Promise<CommunityWrite<T>> {
+  if (error instanceof ThesisInputError) {
+    return { ok: false, status: error.statusCode, message: await error.localized() };
+  }
   if (error instanceof AppError) {
     if (error.statusCode >= 500 || error.code === 'EXTERNAL_API_ERROR') {
       return { ok: false, status: error.statusCode, message: GENERIC_ERROR };

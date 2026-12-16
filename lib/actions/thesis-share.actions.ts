@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { researchRequest } from '@/lib/research/client';
-import { checkedTicker } from '@/lib/research/thesis-social-input';
+import { ThesisInputError, checkedTicker } from '@/lib/research/thesis-social-input';
 import { AppError } from '@/lib/types/errors';
 
 export type ThesisShareState = {
@@ -23,6 +23,7 @@ const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.'
 const uncertain = { ok: false, message: GENERIC_ERROR, uncertain: true } as const;
 
 async function writeFailure(error: unknown): Promise<ThesisShareCreate> {
+  if (error instanceof ThesisInputError) return { ok: false, message: await error.localized() };
   if (
     error instanceof AppError && error.statusCode >= 400 && error.statusCode < 500
     && error.statusCode !== 408 && error.code !== 'EXTERNAL_API_ERROR'

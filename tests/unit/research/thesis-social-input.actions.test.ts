@@ -21,7 +21,7 @@ const { request, auth, refresh } = vi.hoisted(() => ({
 vi.mock('@/lib/research/client', () => ({ researchRequest: request, jsonBody: JSON.stringify }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: auth }));
 vi.mock('@/lib/i18n/server', () => ({ getT: async () => (key: string) => key }));
-vi.mock('@/lib/research/backend-error-locale', () => ({ backendMessageForRequest: async (s: string) => s }));
+vi.mock('@/lib/research/backend-error-locale', () => ({ requestLocale: async () => 'es', backendMessageForRequest: async (s: string) => s }));
 vi.mock('next/cache', () => ({ revalidatePath: refresh }));
 
 beforeEach(() => {

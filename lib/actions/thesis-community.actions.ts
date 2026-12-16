@@ -5,7 +5,7 @@ import { USERNAME_REQUIRED_CODE } from '@/lib/auth/username-policy';
 import { getT } from '@/lib/i18n/server';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
-import { checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
+import { ThesisInputError, checkedChoice, checkedText, positiveId, thesisPath as path } from '@/lib/research/thesis-social-input';
 import { AppError } from '@/lib/types/errors';
 
 /**
@@ -62,6 +62,9 @@ export type CommunityWrite<T> =
 const GENERIC_ERROR = 'No se pudo completar la operación. Inténtalo de nuevo.';
 
 async function writeError<T>(error: unknown): Promise<CommunityWrite<T>> {
+  if (error instanceof ThesisInputError) {
+    return { ok: false, status: error.statusCode, message: await error.localized() };
+  }
   if (error instanceof AppError) {
     // 5xx y caídas del motor llevan ruta interna y texto en inglés: al
     // usuario solo le sirve el mensaje genérico, nunca ese detalle.

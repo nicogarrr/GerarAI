@@ -113,3 +113,7 @@ describe('ticker, título y archivo', () => {
     });
   });
 });
+
+it.each(['A%41PL', 'ß', 'ſAN', 'ıBM'])('no cambia la identidad del símbolo introducido: %s', (raw) => {
+  expect(normalizeCommunityTicker(raw)).toMatchObject({ ok: false });
+});

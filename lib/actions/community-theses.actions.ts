@@ -3,7 +3,9 @@
 import { revalidatePath } from 'next/cache';
 
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
-import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
+import { createTranslator } from '@/lib/i18n/translate';
+import { ThesisInputError } from '@/lib/research/thesis-social-input';
+import { backendMessageForRequest, requestLocale } from '@/lib/research/backend-error-locale';
 import {
   normalizeCommunityTicker,
   resolveVisibilityPrice,
@@ -61,7 +63,7 @@ const BASE = '/api/community-theses';
 // La anotación number no es una validación de las entradas de Server Action.
 function pathId(id: number, entity: 'tesis' | 'comentario'): number {
   if (!Number.isSafeInteger(id) || id < 1 || id > 2_147_483_647) {
-    throw new AppError(`El identificador de ${entity === 'tesis' ? 'la tesis' : 'comentario'} no es válido.`, 'INPUT', 422);
+    throw new ThesisInputError(entity === 'tesis' ? 'errors.thesisInput.thesisId' : 'errors.thesisInput.commentId');
   }
   return id;
 }
@@ -96,6 +98,7 @@ async function run(task: () => Promise<string | undefined | { correctionsPreview
     revalidatePath('/comunidad');
     return response ? { ok: true, message: response } : { ok: true };
   } catch (error) {
+    if (error instanceof ThesisInputError) return { ok: false, message: await error.localized() };
     if (error instanceof AppError && error.statusCode < 500) {
       return { ok: false, message: await backendMessageForRequest(error.message) };
     }
@@ -107,28 +110,29 @@ export async function uploadCommunityThesis(
   formData: FormData,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
+    const locale = await requestLocale();
     // Todo se valida aquí, con el motivo exacto, antes de subir el
     // archivo: sin archivo, ticker inventado, de pago sin precio o
     // precio «1.000,50» no pueden fallar tras el viaje al motor.
     const file = formData.get('file');
-    const fileCheck = validateThesisFile(file instanceof File ? file : null);
+    const fileCheck = validateThesisFile(file instanceof File ? file : null, undefined, locale);
     if (!fileCheck.ok) throw new AppError(fileCheck.error, 'INPUT', 422);
-    const title = validateThesisTitle(String(formData.get('title') ?? ''));
+    const title = validateThesisTitle(String(formData.get('title') ?? ''), locale);
     if (!title.ok) throw new AppError(title.error, 'INPUT', 422);
     formData.set('title', title.value);
-    const ticker = normalizeCommunityTicker(String(formData.get('ticker') ?? ''));
+    const ticker = normalizeCommunityTicker(String(formData.get('ticker') ?? ''), locale);
     if (!ticker.ok) throw new AppError(ticker.error, 'INPUT', 422);
     if (ticker.value) formData.set('ticker', ticker.value);
     else formData.delete('ticker');
     const visibility = resolveVisibilityPrice(
       String(formData.get('visibility') ?? 'private'),
       String(formData.get('price_eur') ?? ''),
-      { strictPrice: true },
+      { strictPrice: true, locale },
     );
     if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
     if (visibility.value.visibility !== 'private'
         && String(formData.get('share_confirm') ?? '') !== '1') {
-      throw new AppError('Confirma que quieres compartirla con la comunidad.', 'INPUT', 422);
+      throw new ThesisInputError('errors.thesisInput.confirm');
     }
     formData.delete('share_confirm');
     formData.set('visibility', visibility.value.visibility);
@@ -149,10 +153,12 @@ export async function uploadCommunityThesisVersion(
   formData: FormData,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
+    const locale = await requestLocale();
     const file = formData.get('file');
     const fileCheck = validateThesisFile(
       file instanceof File ? file : null,
-      'Elige el archivo de la nueva versión.',
+      createTranslator(locale)('errors.thesisInput.chooseVersion'),
+      locale,
     );
     if (!fileCheck.ok) throw new AppError(fileCheck.error, 'INPUT', 422);
     await researchRequest(
@@ -214,16 +220,18 @@ export async function updateCommunityThesisVisibility(
   formData: FormData,
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
+    const locale = await requestLocale();
     // Misma validación que al subir: antes «abc» viajaba como NaN y
     // el motor respondía que faltaba el precio que sí habías escrito.
     const visibility = resolveVisibilityPrice(
       String(formData.get('visibility') ?? 'private'),
       String(formData.get('price_eur') ?? ''),
+      { locale },
     );
     if (!visibility.ok) throw new AppError(visibility.error, 'INPUT', 422);
     if (visibility.value.visibility !== 'private'
         && String(formData.get('share_confirm') ?? '') !== '1') {
-      throw new AppError('Confirma que quieres compartirla con la comunidad.', 'INPUT', 422);
+      throw new ThesisInputError('errors.thesisInput.confirm');
     }
     await researchRequest(`${BASE}/${pathId(id, 'tesis')}/visibility`, {
       method: 'PATCH',
@@ -267,7 +275,7 @@ export async function commentCommunityThesis(
 ): Promise<CommunityThesisActionResult> {
   return run(async () => {
     const body = String(formData.get('body') ?? '').trim();
-    if (!body) throw new AppError('Escribe un comentario.', 'INPUT', 422);
+    if (!body) throw new ThesisInputError('errors.thesisInput.comment');
     await researchRequest(`${BASE}/${pathId(id, 'tesis')}/comments`, {
       method: 'POST',
       body: jsonBody({ body }),
