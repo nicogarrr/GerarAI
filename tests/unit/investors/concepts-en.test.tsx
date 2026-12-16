@@ -51,7 +51,9 @@ describe('Conceptos de inversión en inglés', () => {
         mocks.locale = 'en';
         withLocale(await ConceptsPage({ searchParams: Promise.resolve({}) }));
         expect(screen.getByRole('heading', { level: 1, name: 'Concepts' })).toBeTruthy();
-        expect(screen.getByRole('heading', { name: 'Circle of competence' })).toBeTruthy();
+        // La rampa principiante prefija el paso dentro del heading («1 ·»).
+        const circleHeading = screen.getByRole('heading', { name: /Circle of competence/ });
+        expect(circleHeading.textContent).toContain('1 ·');
         expect(screen.getAllByText('Berkshire Hathaway · 1996 letter').length).toBeGreaterThan(0);
     });
 
@@ -64,7 +66,10 @@ describe('Conceptos de inversión en inglés', () => {
         expect(back).toHaveAttribute('data-prefetch', 'false');
     });
 
-    it.each(['mouseEnter', 'focus', 'touchStart'] as const)('solo precarga la ficha elegida con %s', async (event) => {
+    // Contrato de intención (#9413): precarga con pointerenter de ratón o
+    // foco visible de teclado; el tacto NO precarga (su touchstart llega
+    // justo antes del clic y competiría con la propia navegación).
+    async function renderCards() {
         mocks.locale = 'en';
         withLocale(await ConceptsPage({ searchParams: Promise.resolve({}) }));
         const cards = screen.getAllByRole('link').filter((link) =>
@@ -72,8 +77,31 @@ describe('Conceptos de inversión en inglés', () => {
         );
         expect(cards).toHaveLength(12);
         for (const card of cards) expect(card).toHaveAttribute('data-prefetch', 'false');
-        fireEvent[event](cards[1]);
+        return cards;
+    }
+
+    it('solo precarga la ficha elegida con el puntero del ratón', async () => {
+        const cards = await renderCards();
+        fireEvent(cards[1], new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }));
         expect(cards.filter((card) => card.dataset.prefetch === 'true')).toEqual([cards[1]]);
+    });
+
+    it('solo precarga la ficha elegida con el foco visible del teclado', async () => {
+        const cards = await renderCards();
+        const matches = vi.spyOn(cards[1], 'matches').mockImplementation((selector) => selector === ':focus-visible');
+        fireEvent.focus(cards[1]);
+        expect(cards.filter((card) => card.dataset.prefetch === 'true')).toEqual([cards[1]]);
+        matches.mockRestore();
+    });
+
+    it('un toque no precarga la ficha (#9413)', async () => {
+        const cards = await renderCards();
+        fireEvent.pointerOver(cards[1], { pointerType: 'touch' });
+        fireEvent.mouseOver(cards[1]);
+        const matches = vi.spyOn(cards[1], 'matches').mockReturnValue(false);
+        fireEvent.focus(cards[1]);
+        expect(cards.every((card) => card.dataset.prefetch === 'false')).toBe(true);
+        matches.mockRestore();
     });
 
     it('la ficha de un concepto y el gráfico de opciones salen en inglés', async () => {

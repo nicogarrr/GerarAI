@@ -71,13 +71,17 @@ def test_oportunidad_nunca_alimenta_el_badge():
 
 
 def test_alta_exige_titular_fuente_y_quincena():
+    # Contrato de NOTICIA (la tesis se auto-evidencia desde 2026-12-16 y
+    # tiene su propio test en test_alert_triage_news_relevance.py).
     rows = triage([
-        _row(1, severity="high", source_url=None, source_name=None),
-        _row(2, severity="high", headline=None, title="Alerta"),
-        _row(3, severity="high",
+        _row(1, severity="high", source_url=None, source_name=None,
+             alert_type="tracked_news"),
+        _row(2, severity="high", headline=None, title="Alerta",
+             alert_type="tracked_news"),
+        _row(3, severity="high", alert_type="tracked_news",
              triggered_at=NOW - timedelta(days=20),
              created_at=NOW - timedelta(days=20)),
-        _row(4, severity="high"),
+        _row(4, severity="high", alert_type="tracked_news"),
     ], NOW)
     assert _by_id(rows) == {1: "medium", 2: "medium", 3: "medium", 4: "high"}
 

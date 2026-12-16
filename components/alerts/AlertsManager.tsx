@@ -1068,7 +1068,11 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
     });
 
     const handleTriage = async (item: TriggeredAlertDelivery, action: 'acknowledge' | 'resolve') => {
-        if (!mayMutate()) return;
+        // La muestra provisional (total aún calculando, caché o error de
+        // lectura) no admite triaje: actOnTriggeredAlert obraría sobre
+        // datos que aún no son la bandeja real. Solo se bloquea la
+        // mutación; las lecturas que sacan de la muestra siguen libres.
+        if (!mayMutate() || previewOnly) return;
         const actFn = optionalAction(() => actOnTriggeredAlert);
         if (triaging.has(item.id) || !actFn) return;
         if (pageBusy && !page) pendingInboxInvalidated.current = true;
@@ -1684,7 +1688,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'acknowledge')}
-                                            disabled={triaging.has(item.id)}
+                                            disabled={previewOnly || triaging.has(item.id)}
                                             title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"
@@ -1699,7 +1703,7 @@ function AlertsManager({ userId, deliveryChannels, defaultAlertType = 'price_abo
                                             variant="outline"
                                             size="sm"
                                             onClick={() => void handleTriage(item, 'resolve')}
-                                            disabled={triaging.has(item.id)}
+                                            disabled={previewOnly || triaging.has(item.id)}
                                             title={triaging.has(item.id) ? ti('alerts.triggered.busyReason') : undefined}
                                             aria-busy={triaging.has(item.id)}
                                             className="min-h-[44px] gap-1.5 px-3 text-sm sm:min-h-11"

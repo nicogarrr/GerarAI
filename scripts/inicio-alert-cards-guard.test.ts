@@ -29,6 +29,17 @@ test('ni la URL ni el nombre del medio confirman el titular en Inicio', () => {
     assert.equal(displaySeverity({ ...news, publicSourceHeadline: 'Hecho relevante sobre resultados', triggeredAt: '2026-12-14T10:00:00Z' }), 'critical');
 });
 
+test('una invalidación de tesis se auto-evidencia como las reglas de precio', () => {
+    // Espejo de alert_triage.effective_severity: la regla disparada es la
+    // evidencia; sin ella la campana y la bandeja pintarían severidades
+    // distintas para la misma tesis.
+    const thesis = { id: 1, alert_type: 'thesis_invalidation', ticker: 'AAA',
+        title: 'Revisión de tesis AAA', severity: 'high', sourceUrl: null,
+        triggeredAt: '2026-12-14T10:00:00Z', createdAt: '2026-12-14T09:00:00Z' };
+    assert.equal(displaySeverity(thesis), 'high');
+    assert.equal(displaySeverity({ ...thesis, severity: 'critical', title: 'Revisión necesaria: cambio de tesis' }), 'medium');
+});
+
 test('las noticias no llevan el desplegable de aviso original', () => {
     assert.ok(SRC.includes("!item.alert_type.includes('news') && <details"));
 });

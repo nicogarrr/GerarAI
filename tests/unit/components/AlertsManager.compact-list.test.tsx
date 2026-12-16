@@ -134,14 +134,15 @@ describe('lista compacta de alertas', () => {
     it('el aviso de canales sale una sola vez, no por tarjeta', async () => {
         api.getTelegramStatus.mockResolvedValueOnce({ configured: false });
         await load();
+        // Un aviso, una sola vez: el canal apagado en el servidor no se
+        // anuncia (#9703); queda solo la acción realizable (registrar el
+        // dispositivo), que enlaza al panel de canales de esta página.
         expect(screen.getAllByTestId('alerts-channels-once')).toHaveLength(1);
         const notice = screen.getByTestId('alerts-channels-once');
-        expect(notice).toHaveAttribute('role', 'alert');
-        expect(notice).toHaveTextContent('ningún aviso fuera de la app está activado');
-        expect(notice).toHaveTextContent('Telegram aún no está activado');
+        expect(notice).not.toHaveTextContent(/Telegram/);
+        expect(notice).not.toHaveTextContent(/no está activado/);
         expect(within(notice).getByRole('link', { name: 'Activar avisos en este dispositivo' }))
             .toHaveAttribute('href', '#canales-entrega');
-        expect(notice).not.toHaveTextContent('En la app · Telegram');
     });
 
     it('solo muestra Telegram como canal de precio si está activo y suscrito', async () => {
