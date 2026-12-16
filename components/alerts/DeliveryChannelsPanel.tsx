@@ -7,6 +7,7 @@ import { lazyToast as toast } from '@/lib/lazy-toast';
 import EmailNotifications from '@/components/alerts/EmailNotifications';
 import PushNotifications from '@/components/alerts/PushNotifications';
 import { Button } from '@/components/ui/button';
+import { InfoTip } from '@/components/ui/info-tip';
 import { setEmailAlertPreference } from '@/lib/actions/email-alerts.actions';
 import { setPushPreference } from '@/lib/actions/push.actions';
 import { sendDeliveryTest, type DeliveryTestChannel, type DeliveryTestResult } from '@/lib/actions/delivery-test.actions';
@@ -145,8 +146,9 @@ export default function DeliveryChannelsPanel() {
     const presetDisabled = presetBusy || !telegramLoaded || telegramLoadError || telegramReading || telegramBusy
         || (channelsData !== null && !anyChannelReady);
     // Canales que el servidor sí puede enviar: solo esos se enseñan
-    // (chips, prueba de entrega y secciones). Sin ninguno, el panel
-    // entero desaparece en vez de anunciar «no activado» tres veces.
+    // (chips, prueba de entrega y secciones). Sin ninguno, el panel deja
+    // un estado final compacto (En la app + una línea) en vez de
+    // desaparecer tras cargar o anunciar «no activado» tres veces.
     const testChannels: DeliveryTestChannel[] = [
         ...(telegramConfigured && telegramChatId ? ['telegram' as const] : []),
         ...(channelsData?.emailStatus?.smtp ? ['email' as const] : []),
@@ -234,7 +236,26 @@ export default function DeliveryChannelsPanel() {
     const hasWithdrawable = Boolean(telegramChatId)
         || channelsData?.emailStatus?.preferences.some((pref) => pref.enabled)
         || channelsData?.pushStatus?.preferences.some((pref) => pref.enabled);
-    if (allServerOff && !hasWithdrawable) return null;
+    if (allServerOff && !hasWithdrawable) {
+        return (
+            <section
+                id="canales-entrega"
+                aria-label={ti('alerts.deliveryChannels.title')}
+                className="surface-card rounded-lg border border-gray-700/60 bg-surface-1 p-3 sm:p-4 space-y-2"
+            >
+                <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-base font-semibold text-gray-100">
+                        {ti('alerts.deliveryChannels.title')}
+                    </h2>
+                    <InfoTip label={ti('alerts.deliveryChannels.title')}>{ti('alerts.deliveryChannels.info')}</InfoTip>
+                    <span className="inline-flex items-center rounded-full border border-gray-700 px-2.5 py-0.5 text-sm text-gray-300">
+                        {ti('alerts.deliveryLabels.channel.inApp')}: {ti('alerts.deliveryChannels.statusReady')}
+                    </span>
+                </div>
+                <p role="status" className="text-sm text-gray-300">{ti('alerts.deliveryChannels.inAppOnly')}</p>
+            </section>
+        );
+    }
 
     return (
         <section
