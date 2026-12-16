@@ -250,6 +250,86 @@ def is_promotional_noise(
     return None
 
 
+# Género editorial sin hecho primario: opinión, lista o rumor. Auditoría
+# 2026-12-16 (nota alertas 4,5/10): artículos de opinión/listas salían
+# «críticos» porque la materialidad suma familias de keywords del texto
+# (earnings+dividend+contract = 9) y un término negativo («overvalued»)
+# convertía ese 9 en crítica, sin que hubiera filing, guidance ni evento
+# corporativo que revisar hoy. El género manda sobre las keywords:
+# opinión/lista => materialidad máxima 2 y sin revisión de tesis (como el
+# ruido promocional); rumor => máximo 6, por debajo del umbral de
+# revisión (7), hasta que una fuente primaria lo confirme. Las fuentes
+# primarias (SEC/IR/CNMV) quedan exentas en el llamador: un 8-K no es
+# opinión aunque su titular contenga «reportedly» en una cita.
+RUMOR_MAX_MATERIALITY = 6
+
+_GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
+    ("opinion", "opinion_section", re.compile(
+        r"^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]",
+        re.IGNORECASE)),
+    ("opinion", "first_person_verdict", re.compile(
+        r"\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b"
+        r"|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b"
+        r"|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b"
+        r"|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b"
+        r"|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b"
+        r"|\ben\s+mi\s+opini[oó]n\b",
+        re.IGNORECASE)),
+    ("opinion", "valuation_verdict", re.compile(
+        r"\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b"
+        r"|\b(?:overvalued|undervalued)\s+stock\b"
+        r"|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b",
+        re.IGNORECASE)),
+    ("opinion", "buy_sell_verdict", re.compile(
+        r"\btime\s+to\s+(?:sell|buy|trim|exit)\b"
+        r"|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b"
+        r"|\bes\s+momento\s+de\s+vender\b"
+        r"|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b"
+        r"|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b"
+        r"|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b",
+        re.IGNORECASE)),
+    ("list", "numbered_stock_list", re.compile(
+        r"^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"
+        r"|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b"
+        r"|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b",
+        re.IGNORECASE)),
+    ("list", "lista_acciones", re.compile(
+        r"^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b"
+        r"|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b",
+        re.IGNORECASE)),
+    ("rumor", "reportedly_rumor", re.compile(
+        r"\breportedly\b|\brumou?red\b|\brumou?rs?\b"
+        r"|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b"
+        r"|\bespeculaci[oó]n\b",
+        re.IGNORECASE)),
+    ("rumor", "unnamed_sources", re.compile(
+        r"\baccording\s+to\s+(?:sources|people\s+familiar)\b"
+        r"|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b"
+        r"|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b",
+        re.IGNORECASE)),
+    ("rumor", "may_consider", re.compile(
+        r"\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b"
+        r"|\bpodr[ií]a\s+estar\s+considerando\b",
+        re.IGNORECASE)),
+)
+
+
+def opinion_list_rumor_reason(headline: str | None) -> tuple[str, str] | None:
+    """(género, patrón) si el titular es opinión/lista/rumor, o None.
+
+    Solo el titular: el género lo declara el titular, y buscar en el
+    cuerpo marcaría crónicas que citan una opinión ajena. Un hecho duro
+    («X cuts guidance», «X files 8-K») no casa ningún patrón.
+    """
+    text = (headline or "").strip()
+    if not text:
+        return None
+    for genre, name, pattern in _GENRE_PATTERNS:
+        if pattern.search(text):
+            return genre, name
+    return None
+
+
 def _company_terms(ticker: str | None, name: str | None) -> list[str]:
     terms = [(ticker or "").upper()]
     terms += [w for w in re.split(r"\W+", name or "") if len(w) >= 4 and w.lower() not in _NAME_NOISE]
