@@ -714,3 +714,105 @@ def test_market_cap_uses_latest_price_at_or_before_requested_date(db):
     _price(db, company, 100, TODAY + timedelta(days=1))
     db.flush()
     assert _latest_price(db, company, today=TODAY).close == Decimal("50")
+
+
+def _dated_fact(db, company, *, metric, value, period, filed=None):
+    fact = FinancialFact(
+        company_id=company.id, metric=metric, value=Decimal(value),
+        unit="shares" if metric == "shares_outstanding" else "EUR",
+        period=period.isoformat(), filed=filed, source_type="SEC",
+        is_reported=True, tenant_id=1,
+    )
+    db.add(fact)
+    return fact
+
+
+@pytest.mark.parametrize("future_field", ["filed", "period"])
+def test_derived_cap_uses_last_available_share_count_before_limit(db, future_field):
+    company = _company(db)
+    # Explicit historical cutoff: the report is available now but not as of D.
+    cutoff = TODAY - timedelta(days=30)
+    _price(db, company, Decimal("10"), cutoff)
+    prior = _dated_fact(db, company, metric="shares_outstanding", value="100",
+                        period=cutoff - timedelta(days=4), filed=cutoff)
+    later = _dated_fact(
+        db, company, metric="shares_outstanding", value="900",
+        period=cutoff + timedelta(days=1) if future_field == "period" else cutoff - timedelta(days=1),
+        filed=cutoff + timedelta(days=1) if future_field == "filed" else None,
+    )
+    db.commit()
+
+    result = refresh_derived_market_cap(db, company, today=cutoff)
+    assert result["market_cap"] == 1000
+    assert prior.value == 100 and later.value == 900
+    # Inclusive boundary: with the same quote the once-future evidence is now available.
+    next_result = refresh_derived_market_cap(db, company, today=cutoff + timedelta(days=1))
+    assert next_result["market_cap"] == 9000
+
+
+def test_future_shares_alone_do_not_create_a_cap(db):
+    company = _company(db)
+    _price(db, company, Decimal("10"), TODAY)
+    _dated_fact(db, company, metric="shares_outstanding", value="900",
+                period=TODAY, filed=TODAY + timedelta(days=1))
+    db.commit()
+    assert refresh_derived_market_cap(db, company, today=TODAY) == {
+        "status": "unavailable", "reason": "no_shares",
+    }
+    assert db.scalar(select(FinancialFact).where(FinancialFact.metric == "market_cap")) is None
+
+
+@pytest.mark.parametrize("metric", ["net_income", "eps_diluted"])
+def test_future_eps_or_income_cannot_derive_shares(db, metric):
+    company = _company(db)
+    _price(db, company, Decimal("10"), TODAY)
+    for name, value in [("net_income", "500"), ("eps_diluted", "5")]:
+        row = _dated_fact(db, company, metric=name, value=value,
+                          period=date(TODAY.year - 1, 12, 31),
+                          filed=TODAY + timedelta(days=int(name == metric)))
+        row.fiscal_year = TODAY.year - 1
+    db.commit()
+    assert refresh_derived_market_cap(db, company, today=TODAY) == {
+        "status": "unavailable", "reason": "no_shares",
+    }
+
+
+@pytest.mark.parametrize("future_field", ["filed", "period"])
+def test_vendor_cap_not_available_yet_cannot_suppress_or_replace_derived_cap(db, future_field):
+    from app.services.derived_market_cap_service import (
+        canonical_cap_fact_readonly,
+        canonical_market_cap,
+        select_canonical_cap_fact,
+    )
+
+    company = _company(db)
+    _price(db, company, Decimal("10"), TODAY)
+    _dated_fact(db, company, metric="shares_outstanding", value="100", period=TODAY, filed=TODAY)
+    later = _dated_fact(
+        db, company, metric="market_cap", value="9000",
+        period=TODAY + timedelta(days=1) if future_field == "period" else TODAY,
+        filed=TODAY + timedelta(days=1) if future_field == "filed" else None,
+    )
+    db.commit()
+    assert select_canonical_cap_fact([later], today=TODAY) is None
+    assert select_canonical_cap_fact([later], today=TODAY + timedelta(days=1)) is later
+    assert refresh_derived_market_cap(db, company, today=TODAY)["market_cap"] == 1000
+    cap = canonical_market_cap(db, company)
+    assert cap is not None and cap["value"] == 1000 and cap["shares"] == 100
+    read_only = canonical_cap_fact_readonly(db, company)
+    assert read_only is not None and read_only.value == 1000
+    assert later.is_reported and later.value == 9000
+
+
+def test_earlier_reported_cap_remains_available_before_new_filing(db):
+    from app.services.derived_market_cap_service import canonical_cap_fact_readonly, canonical_market_cap
+
+    company = _company(db)
+    prior = _dated_fact(db, company, metric="market_cap", value="1200",
+                        period=TODAY - timedelta(days=1), filed=TODAY)
+    _dated_fact(db, company, metric="market_cap", value="9000", period=TODAY,
+                filed=TODAY + timedelta(days=1))
+    db.commit()
+    assert canonical_cap_fact_readonly(db, company) is prior
+    cap = canonical_market_cap(db, company)
+    assert cap is not None and cap["value"] == 1200 and not cap["derived"]

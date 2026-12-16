@@ -46,7 +46,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import FinancialFact, MarketPrice
@@ -99,13 +99,39 @@ def _latest_price(db: Session, company: Company, *, today: date) -> MarketPrice 
     ).first()
 
 
-def _latest_fact(db: Session, company: Company, metric: str) -> FinancialFact | None:
+def _available_on(day: date):
+    """No adelantar un dato ni su publicación (también periodos ISO con :FY).
+
+    Un dato heredado sin fecha de filing conserva la regla por periodo.
+    La condición se aplica antes del LIMIT para no ocultar la fila anterior.
+    """
+    return (
+        or_(FinancialFact.filed.is_(None), FinancialFact.filed <= day),
+        or_(~FinancialFact.period.like("____-__-__%"),
+            func.substr(FinancialFact.period, 1, 10) <= day.isoformat()),
+    )
+
+
+def _available_cap_row(row: FinancialFact, day: date) -> bool:
+    """Mismo corte para los lectores que reciben el lote ya cargado."""
+    filed = getattr(row, "filed", None)
+    if filed is not None and filed > day:
+        return False
+    period = str(row.period or "")[:10]
+    return not (len(period) == 10 and period[4] == period[7] == "-" and period > day.isoformat())
+
+
+def _latest_fact(
+    db: Session, company: Company, metric: str, *, today: date | None = None,
+) -> FinancialFact | None:
+    today = today or datetime.now(UTC).date()
     row = db.scalars(
         select(FinancialFact).options(selectinload(FinancialFact.source))
         .where(
             FinancialFact.company_id == company.id,
             FinancialFact.metric == metric,
             FinancialFact.is_reported.is_(True),
+            *_available_on(today),
         )
         .order_by(FinancialFact.period.desc(), FinancialFact.id.desc())
         .limit(1)
@@ -116,7 +142,7 @@ def _latest_fact(db: Session, company: Company, metric: str) -> FinancialFact | 
     return row if row is None or not fact_quarantine_reason(row) else None
 
 
-def _vendor_market_cap_fresh(db: Session, company: Company, price_date: date) -> bool:
+def _vendor_market_cap_fresh(db: Session, company: Company, price_date: date, *, today: date) -> bool:
     """Hay market_cap de proveedor igual o mas reciente que nuestro precio."""
     vendor = db.scalars(
         select(FinancialFact)
@@ -125,6 +151,7 @@ def _vendor_market_cap_fresh(db: Session, company: Company, price_date: date) ->
             FinancialFact.metric == "market_cap",
             FinancialFact.is_reported.is_(True),
             FinancialFact.source_type != DERIVED_SOURCE,
+            *_available_on(today),
         )
         .order_by(FinancialFact.period.desc(), FinancialFact.id.desc())
         .limit(1)
@@ -147,6 +174,7 @@ def _shares_outstanding(
     *,
     events: list[tuple[date, Decimal]] | None = None,
     cutoff: date | None = None,
+    today: date | None = None,
 ) -> tuple[Decimal, str, Decimal] | None:
     """(acciones actuales, base, factor split): reported SEC dei o derivado
     net_income/eps ESEF. El recuento se expresa en acciones ACTUALES: se
@@ -154,10 +182,12 @@ def _shares_outstanding(
     del periodo del hecho (misma regla que long_term_model_service y que
     el ajuste de EPS del PER). Un 10-K publicado tras el split ya viene
     reexpresado: regla unica fact_split_factor (consciente del `filed`).
-    ``cutoff`` = fecha del cierre: un split posterior al precio no entra."""
+    ``cutoff`` = fecha del cierre: un split posterior al precio no entra.
+    ``today`` = fecha de información disponible, no la fecha del split."""
+    today = today or datetime.now(UTC).date()
     if events is None:
         events = split_events_by_company(db, [company.id]).get(company.id, [])
-    shares = _latest_fact(db, company, "shares_outstanding")
+    shares = _latest_fact(db, company, "shares_outstanding", today=today)
     if shares is not None and shares.value and Decimal(shares.value) > 0:
         factor = fact_split_factor(
             events, period=shares.period, filed=shares.filed, cutoff=cutoff
@@ -165,8 +195,8 @@ def _shares_outstanding(
         return Decimal(shares.value) * factor, (
             "reported_shares_outstanding" + _split_note(factor)
         ), factor
-    eps = _latest_fact(db, company, "eps_diluted")
-    income = _latest_fact(db, company, "net_income")
+    eps = _latest_fact(db, company, "eps_diluted", today=today)
+    income = _latest_fact(db, company, "net_income", today=today)
     if (
         eps is not None
         and income is not None
@@ -219,7 +249,7 @@ def refresh_derived_market_cap(
     if price is None:
         _drop_derived()
         return {"status": "unavailable", "reason": "no_fresh_price"}
-    if _vendor_market_cap_fresh(db, company, price.date):
+    if _vendor_market_cap_fresh(db, company, price.date, today=today):
         _drop_derived()
         return {"status": "skipped", "reason": "vendor_market_cap_fresh"}
     events = split_events_by_company(db, [company.id]).get(company.id, [])
@@ -230,7 +260,7 @@ def refresh_derived_market_cap(
     if split_after_price(events, price.date, today):
         _drop_derived()
         return {"status": "unavailable", "reason": "price_basis_unknown_after_split"}
-    shares = _shares_outstanding(db, company, events=events, cutoff=price.date)
+    shares = _shares_outstanding(db, company, events=events, cutoff=price.date, today=today)
     if shares is None:
         _drop_derived()
         return {"status": "unavailable", "reason": "no_shares"}
@@ -336,7 +366,11 @@ def select_canonical_cap_fact(
     ficha/watchlist/screener para la misma empresa) y el screener real en
     lote (que duplicaba la regla a mano).
     """
-    usable = [row for row in rows if row.value is not None and float(row.value) > 0]
+    today = today or datetime.now(UTC).date()
+    usable = [
+        row for row in rows
+        if row.value is not None and float(row.value) > 0 and _available_cap_row(row, today)
+    ]
     if not usable:
         return None
     usable.sort(key=lambda f: (bool(f.is_reported), str(f.period or "")), reverse=True)
@@ -346,7 +380,7 @@ def select_canonical_cap_fact(
             period_date = date.fromisoformat(str(chosen.period)[:10])
         except ValueError:
             period_date = None
-        if period_date is not None and (today or datetime.now(UTC).date()) - period_date > timedelta(days=30):
+        if period_date is not None and today - period_date > timedelta(days=30):
             derived = [f for f in usable if f.source_type == DERIVED_SOURCE]
             if derived and str(derived[0].period or "") > str(chosen.period or ""):
                 # ``usable`` ya va ordenado reportado-primero: el derivado de
@@ -385,11 +419,13 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
     from sqlalchemy import desc
     from sqlalchemy.exc import SQLAlchemyError
 
+    today = datetime.now(UTC).date()
+
     def _cap_row() -> FinancialFact | None:
         return db.execute(
             select(FinancialFact)
             .where(FinancialFact.company_id == company.id,
-                   FinancialFact.metric == "market_cap")
+                   FinancialFact.metric == "market_cap", *_available_on(today))
             .order_by(desc(FinancialFact.is_reported), desc(FinancialFact.period))
             .limit(1)
         ).scalar_one_or_none()
@@ -411,7 +447,7 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
     stale_reported = (
         cap_row is not None and cap_row.is_reported
         and (period_date := _period_date(cap_row)) is not None
-        and (datetime.now(UTC).date() - period_date).days > 30
+        and (today - period_date).days > 30
     )
     if cap_row is None or stale_reported or (
         not cap_row.is_reported and cap_row.source_type == DERIVED_SOURCE
@@ -419,7 +455,7 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
         # Un derivado es un respaldo calculado, no un dato: se REFRESCA en
         # cada lectura (un derivado antiguo erróneo se serviría
         # indefinidamente). Idempotente; nunca pisa un cap de proveedor.
-        refresh_derived_market_cap(db, company)
+        refresh_derived_market_cap(db, company, today=today)
         # get_db cierra la request con rollback: sin commit el derivado
         # recalculado no se persistiría jamás. Si el commit falla, rollback
         # y se sirve el estado anterior: degradación honesta.
@@ -433,7 +469,7 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
                 select(FinancialFact)
                 .where(FinancialFact.company_id == company.id,
                        FinancialFact.metric == "market_cap",
-                       FinancialFact.source_type == DERIVED_SOURCE)
+                       FinancialFact.source_type == DERIVED_SOURCE, *_available_on(today))
                 .order_by(desc(FinancialFact.period))
                 .limit(1)
             ).scalar_one_or_none()
@@ -465,7 +501,7 @@ def canonical_market_cap(db: Session, company: Company) -> dict[str, Any] | None
     if derived:
         found = _shares_outstanding(
             db, company,
-            cutoff=date.fromisoformat(as_of) if as_of else None,
+            cutoff=date.fromisoformat(as_of) if as_of else None, today=today,
         )
         if found is not None:
             shares = float(found[0])
