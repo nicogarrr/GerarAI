@@ -268,7 +268,10 @@ export default function ServiceStatus({
     // sigue contando cada comprobación, incluidas las caídas breves.
     const latestTransition = initialHistory?.transitions[0] ?? null;
     const currentSince = latestTransition?.status === effectiveStatus ? latestTransition : null;
-    const splitChecks = initialHistory?.splitChecks ?? 0;
+    // Mínimo de comprobaciones en la ventana para pintar un porcentaje:
+    // con menos, una sola caída sería «50 % caído» y no diría nada.
+    const minWindowChecks = 20;
+    const windowChecks = initialHistory?.windowChecks ?? 0;
 
     return (
         <div>
@@ -355,41 +358,29 @@ export default function ServiceStatus({
             ) : null}
             {initialHistory ? (
                 <div className="mt-6 border-t border-gray-700/50 pt-5">
-                    <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">{t('help.status.historyTitle')}<InfoTip label={t('help.status.historyTitle')}>{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote')}</InfoTip></h2>
-                    {initialHistory.checks > 0 && initialHistory.since ? (
+                    <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">{t('help.status.historyTitle')}<InfoTip label={t('help.status.historyTitle')}>{t(initialHistory.persistent ? 'help.status.uptimeNotePersistent' : 'help.status.uptimeNote', { days: initialHistory.windowDays })}</InfoTip></h2>
+                    {initialHistory.checks > 0 ? (
                         <p className="mt-2 text-sm leading-6 text-gray-400">
-                            {splitChecks >= 20
-                                ? (() => {
-                                    // Tres cuotas excluyentes sobre el MISMO
-                                    // denominador (splitChecks) y su ventana
-                                    // real (splitSince): antes «93,8 % sin
-                                    // caída y 93,8 % con limitaciones» mezclaba
-                                    // dos lecturas solapadas sobre checks/since,
-                                    // que pueden ser una ventana mayor que la
-                                    // del desglose. Operativo se deriva del
-                                    // desglose, no de okChecks (ventana total).
-                                    const degradedChecks = initialHistory.degradedChecks ?? 0;
-                                    const downChecks = initialHistory.downChecks ?? 0;
-                                    const okChecks = Math.max(splitChecks - degradedChecks - downChecks, 0);
-                                    const shares = {
-                                        checks: splitChecks,
-                                        ok: percent(okChecks / splitChecks),
-                                        okChecks,
-                                        degraded: percent(degradedChecks / splitChecks),
-                                        degradedChecks,
-                                        down: percent(downChecks / splitChecks),
-                                        downChecks,
-                                    };
-                                    return initialHistory.splitSince
-                                        ? t('help.status.historySummary', {
-                                            ...shares,
-                                            since: formatWhen(initialHistory.splitSince),
-                                        })
-                                        : t('help.status.historySummaryUnknownStart', shares);
-                                })()
+                            {windowChecks >= minWindowChecks
+                                // Tres cuotas excluyentes sobre el MISMO
+                                // denominador: las comprobaciones de la
+                                // ventana móvil (windowDays), no el total
+                                // acumulado desde `since`, que crecía sin
+                                // límite y diluía cualquier incidente.
+                                ? t('help.status.historySummary', {
+                                    days: initialHistory.windowDays,
+                                    checks: windowChecks,
+                                    ok: percent(initialHistory.windowOkChecks / windowChecks),
+                                    okChecks: initialHistory.windowOkChecks,
+                                    degraded: percent(initialHistory.windowDegradedChecks / windowChecks),
+                                    degradedChecks: initialHistory.windowDegradedChecks,
+                                    down: percent(initialHistory.windowDownChecks / windowChecks),
+                                    downChecks: initialHistory.windowDownChecks,
+                                })
                                 : t('help.status.historyNoSplit', {
-                                    checks: initialHistory.checks,
-                                    since: formatWhen(initialHistory.since),
+                                    days: initialHistory.windowDays,
+                                    checks: windowChecks,
+                                    min: minWindowChecks,
                                 })}
                         </p>
                     ) : null}

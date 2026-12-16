@@ -1,8 +1,21 @@
 /**
  * Historial del estado público (/estado): transiciones y proporción de
- * comprobaciones operativas. Solo se anota cuando la sonda se ejecuta de
- * verdad (la caché de 5 s coalesce consultas) y la página declara la ventana
- * y el número de comprobaciones, para que el porcentaje no se lea como un SLA.
+ * comprobaciones operativas en una ventana móvil de 30 días. Solo se anota
+ * cuando la sonda se ejecuta de verdad (la caché de 5 s coalesce consultas).
+ *
+ * Definición del porcentaje (la página la declara tal cual): es la cuota de
+ * comprobaciones reales de los últimos 30 días que dijeron operativo /
+ * con limitaciones / caído. Cada comprobación cuenta igual: NO es un
+ * porcentaje del tiempo ni un compromiso de disponibilidad (SLA), porque la
+ * cadencia de la sonda depende de visitas y monitores, no de un reloj fijo.
+ * Antes los contadores eran acumulativos desde el arranque o el primer
+ * registro guardado: la ventana crecía sin límite, un incidente reciente se
+ * diluía entre meses de comprobaciones y el porcentaje no era interpretable
+ * ni comparable entre visitas.
+ *
+ * La ventana se guarda en cubos horarios (máx. ~721): basta para una ventana
+ * de 30 días sin guardar cada comprobación. Un cubo cuenta entero si su hora
+ * cae dentro de la ventana, así que el borde tiene una precisión de una hora.
  *
  * Persistencia sin migración: si el operador define
  * GERARAI_STATUS_HISTORY_FILE apuntando a un volumen que sobreviva al
@@ -11,6 +24,11 @@
  * un despliegue no reinicie la ventana a «1 comprobación». Sin esa variable
  * —o si el fichero no se puede leer/escribir— el registro vive en memoria
  * del proceso y la página lo dice tal cual (`persistent: false`).
+ * Un fichero guardado por una versión anterior (contadores acumulativos sin
+ * cubos) conserva total, ventana declarada y transiciones, pero su desglose
+ * NO se reparte en la ventana de 30 días: no consta cuándo fue cada
+ * comprobación y repartirlo sería inventar el pasado. El porcentaje vuelve
+ * cuando se acumulan comprobaciones nuevas suficientes.
  */
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -20,28 +38,27 @@ export type BackendStatusValue = 'ok' | 'degraded' | 'down';
 
 export type StatusTransition = { status: BackendStatusValue; at: string };
 
+/** Ventana móvil del porcentaje público de /estado, en días. */
+export const STATUS_HISTORY_WINDOW_DAYS = 30;
+
 export type BackendStatusHistorySnapshot = {
     /** Primera comprobación registrada (ISO) o null. */
     since: string | null;
     /** Última comprobación registrada (ISO) o null. */
     checkedAt: string | null;
-    /** Comprobaciones reales de la sonda (sin contar aciertos de caché). */
+    /** Comprobaciones reales de la sonda desde `since` (sin aciertos de caché). */
     checks: number;
     /** De ellas, cuántas dijeron operativo. */
     okChecks: number;
-    /** Desglose degradado/caído de las comprobaciones con desglose conocido.
-     *  Opcional: historiales guardados antes del desglose no lo traen y la
-     *  página no inventa el reparto. Un degradado conocido (p. ej. cuota IA)
-     *  no es una caída: el porcentaje útil es «sin caída», no «operativo». */
-    degradedChecks?: number;
-    downChecks?: number;
-    /** Comprobaciones incluidas en el desglose (<= checks). */
-    splitChecks?: number;
-    /** Primera comprobación incluida en el desglose (ISO) o null si el
-     *  historial guardado es anterior a este campo: los porcentajes del
-     *  desglose son de ESA ventana (splitChecks desde splitSince), no de
-     *  checks desde since. Sin splitSince no se inventa el inicio. */
-    splitSince?: string | null;
+    /** Días de la ventana móvil del desglose (STATUS_HISTORY_WINDOW_DAYS). */
+    windowDays: number;
+    /** Comprobaciones dentro de la ventana: el denominador del porcentaje. */
+    windowChecks: number;
+    /** Desglose de la ventana; las tres cuotas suman windowChecks. Un
+     *  degradado conocido (p. ej. cuota IA) no es una caída. */
+    windowOkChecks: number;
+    windowDegradedChecks: number;
+    windowDownChecks: number;
     /** Cambios de estado, del más reciente al más antiguo. */
     transitions: StatusTransition[];
     /** true solo si el registro se está guardando en disco (volumen). */
@@ -54,6 +71,13 @@ const MAX_TRANSITIONS = 20;
 // parpadeo (timeout transitorio) y el historial alternaba
 // degradado/caído/degradado sin que hubiera cambiado nada real.
 const TRANSITION_CONFIRM_MS = 60_000;
+const HOUR_MS = 60 * 60 * 1_000;
+const WINDOW_MS = STATUS_HISTORY_WINDOW_DAYS * 24 * HOUR_MS;
+// Cubos horarios de la ventana más el margen de poda: un fichero con más
+// cubos no es de esta versión y no se carga como ventana.
+const MAX_BUCKETS = STATUS_HISTORY_WINDOW_DAYS * 24 + 2;
+
+type HourBucket = { hour: string; ok: number; degraded: number; down: number };
 
 /**
  * Transiciones para pintar: sin duplicados consecutivos del mismo
@@ -83,15 +107,20 @@ function isIso(value: unknown): value is string {
     return typeof value === 'string' && !Number.isNaN(Date.parse(value));
 }
 
+function isCount(value: unknown): value is number {
+    return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
+function hourStartMs(atMs: number): number {
+    return Math.floor(atMs / HOUR_MS) * HOUR_MS;
+}
+
 export class BackendStatusHistory {
     private since: string | null = null;
     private checkedAt: string | null = null;
     private checks = 0;
     private okChecks = 0;
-    private degradedChecks = 0;
-    private downChecks = 0;
-    private splitChecks = 0;
-    private splitSince: string | null = null;
+    private buckets: HourBucket[] = [];
     // Histéresis de transiciones: un solo sondeo caído entre degradados
     // (timeout transitorio) hacía alternar caído/degradado en el historial.
     // La transición se anota al segundo sondeo seguido en el nuevo estado;
@@ -115,8 +144,8 @@ export class BackendStatusHistory {
             const checks = data.checks;
             const okChecks = data.okChecks;
             if (!isIso(data.since) || !isIso(data.checkedAt)) return;
-            if (typeof checks !== 'number' || !Number.isInteger(checks) || checks < 0) return;
-            if (typeof okChecks !== 'number' || !Number.isInteger(okChecks) || okChecks < 0 || okChecks > checks) return;
+            if (!isCount(checks)) return;
+            if (!isCount(okChecks) || okChecks > checks) return;
             if (!Array.isArray(data.transitions)) return;
             const transitions: StatusTransition[] = [];
             for (const entry of data.transitions.slice(0, MAX_TRANSITIONS)) {
@@ -129,21 +158,45 @@ export class BackendStatusHistory {
             this.checkedAt = data.checkedAt;
             this.checks = checks;
             this.okChecks = okChecks;
-            const split = [data.degradedChecks, data.downChecks, data.splitChecks];
-            if (split.every((v) => typeof v === 'number' && Number.isInteger(v) && v >= 0)
-                && (data.splitChecks as number) <= checks
-                && (data.degradedChecks as number) + (data.downChecks as number) <= (data.splitChecks as number)) {
-                this.degradedChecks = data.degradedChecks as number;
-                this.downChecks = data.downChecks as number;
-                this.splitChecks = data.splitChecks as number;
-                this.splitSince = isIso(data.splitSince) ? data.splitSince : null;
-            }
+            this.buckets = this.parseBuckets(data.buckets);
             this.transitions = transitions;
             this.persistent = true;
         } catch {
             // Sin fichero todavía (primer arranque) o ilegible: se parte de
             // memoria y el primer guardado dirá si el volumen es escribible.
         }
+    }
+
+    /** Cubos guardados válidos; cualquier otra cosa se descarta entera. */
+    private parseBuckets(raw: unknown): HourBucket[] {
+        if (!Array.isArray(raw) || raw.length > MAX_BUCKETS) return [];
+        const buckets: HourBucket[] = [];
+        for (const entry of raw) {
+            if (typeof entry !== 'object' || entry === null) return [];
+            const { hour, ok, degraded, down } = entry as Record<string, unknown>;
+            if (!isIso(hour) || Date.parse(hour) % HOUR_MS !== 0) return [];
+            if (!isCount(ok) || !isCount(degraded) || !isCount(down)) return [];
+            buckets.push({ hour, ok, degraded, down });
+        }
+        return buckets;
+    }
+
+    private pruneBuckets(nowMs: number): void {
+        const oldestKept = nowMs - WINDOW_MS - HOUR_MS;
+        this.buckets = this.buckets.filter((bucket) => Date.parse(bucket.hour) > oldestKept);
+    }
+
+    private windowSums(nowMs: number): { ok: number; degraded: number; down: number } {
+        const sums = { ok: 0, degraded: 0, down: 0 };
+        for (const bucket of this.buckets) {
+            const hourMs = Date.parse(bucket.hour);
+            if (hourMs > nowMs - WINDOW_MS && hourMs <= nowMs) {
+                sums.ok += bucket.ok;
+                sums.degraded += bucket.degraded;
+                sums.down += bucket.down;
+            }
+        }
+        return sums;
     }
 
     private persist(nowMs: number, force: boolean): void {
@@ -157,10 +210,7 @@ export class BackendStatusHistory {
                 checkedAt: this.checkedAt,
                 checks: this.checks,
                 okChecks: this.okChecks,
-                degradedChecks: this.degradedChecks,
-                downChecks: this.downChecks,
-                splitChecks: this.splitChecks,
-                splitSince: this.splitSince,
+                buckets: this.buckets,
                 transitions: this.transitions,
             }));
             renameSync(tmp, this.filePath);
@@ -179,11 +229,15 @@ export class BackendStatusHistory {
         this.since ??= iso;
         this.checkedAt = iso;
         this.checks += 1;
-        if (this.splitChecks === 0) this.splitSince = iso;
-        this.splitChecks += 1;
         if (status === 'ok') this.okChecks += 1;
-        else if (status === 'degraded') this.degradedChecks += 1;
-        else this.downChecks += 1;
+        const hour = new Date(hourStartMs(at.getTime())).toISOString();
+        let bucket = this.buckets.find((entry) => entry.hour === hour);
+        if (!bucket) {
+            bucket = { hour, ok: 0, degraded: 0, down: 0 };
+            this.buckets.push(bucket);
+        }
+        bucket[status] += 1;
+        this.pruneBuckets(at.getTime());
         const current = this.transitions[0]?.status;
         let transitioned = false;
         if (current === status) {
@@ -209,17 +263,19 @@ export class BackendStatusHistory {
         this.persist(at.getTime(), transitioned);
     }
 
-    snapshot(): BackendStatusHistorySnapshot {
+    snapshot(now: Date = new Date()): BackendStatusHistorySnapshot {
         this.load();
+        const sums = this.windowSums(now.getTime());
         return {
             since: this.since,
             checkedAt: this.checkedAt,
             checks: this.checks,
             okChecks: this.okChecks,
-            degradedChecks: this.degradedChecks,
-            downChecks: this.downChecks,
-            splitChecks: this.splitChecks,
-            splitSince: this.splitSince,
+            windowDays: STATUS_HISTORY_WINDOW_DAYS,
+            windowChecks: sums.ok + sums.degraded + sums.down,
+            windowOkChecks: sums.ok,
+            windowDegradedChecks: sums.degraded,
+            windowDownChecks: sums.down,
             transitions: collapseStatusTransitions(this.transitions),
             persistent: this.persistent,
         };
