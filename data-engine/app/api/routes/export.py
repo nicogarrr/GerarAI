@@ -11,11 +11,12 @@ import io
 import json
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.download_responses import download_responses
 from app.api.routes.portfolio import _trade_price_fallbacks
 from app.core.config import get_settings
 from app.core.csv_safe import csv_safe_cell as _csv_cell
@@ -62,7 +63,16 @@ def _num(value) -> float | None:
     return float(value) if value is not None else None
 
 
-@router.get("/{year}")
+@router.get(
+    "/{year}",
+    response_class=Response,
+    responses=download_responses(
+        "application/json",
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/zip",
+    ),
+)
 def export_year(
     year: int,
     format: str = Query(default="json", pattern="^(json|csv|xlsx|zip)$"),
