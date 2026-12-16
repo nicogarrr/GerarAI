@@ -69,3 +69,23 @@ def test_fallo_de_herramienta_no_filtra_detalle(monkeypatch):
     respuesta = despachar(registro, _mensaje("tools/call", {"name": "consultar_roto"}))
     assert respuesta["error"]["code"] == -32603
     assert "secreto" not in respuesta["error"]["message"]
+
+
+def test_params_no_dict_es_menos_32602_no_500(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    for params in ([1, 2], "texto", 42):
+        respuesta = despachar(
+            _registro(),
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params},
+        )
+        assert respuesta["error"]["code"] == -32602
+
+
+def test_resultado_no_serializable_es_menos_32603(monkeypatch):
+    monkeypatch.setenv("MCP_SOLO_LECTURA_ENABLED", "1")
+    registro = RegistroMCP()
+    registro.registrar(
+        Herramienta("consultar_roto", "x", lambda args: {"valor": object()})
+    )
+    respuesta = despachar(registro, _mensaje("tools/call", {"name": "consultar_roto"}))
+    assert respuesta["error"]["code"] == -32603

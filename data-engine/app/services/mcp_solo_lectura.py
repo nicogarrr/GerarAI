@@ -145,6 +145,8 @@ def despachar(
         return {"jsonrpc": "2.0", "id": id_, "result": {"tools": registro.listar()}}
     if metodo == "tools/call":
         params = mensaje.get("params") or {}
+        if not isinstance(params, dict):
+            return _error(id_, -32602, "params de tools/call no válidos")
         nombre = params.get("name")
         argumentos = params.get("arguments") or {}
         if not isinstance(nombre, str) or not isinstance(argumentos, dict):
@@ -161,11 +163,16 @@ def despachar(
             return _error(id_, error.codigo, error.mensaje)
         except Exception:  # el detalle interno no sale por el cable
             return _error(id_, -32603, "la herramienta falló al consultar")
-        texto = (
-            json.dumps(resultado, ensure_ascii=False)
-            if isinstance(resultado, (dict, list))
-            else str(resultado)
-        )
+        try:
+            texto = (
+                json.dumps(resultado, ensure_ascii=False)
+                if isinstance(resultado, (dict, list))
+                else str(resultado)
+            )
+        except (TypeError, ValueError):
+            # Resultado no serializable (Decimal, datetime...): mismo
+            # -32603 sin detalle que un fallo de la herramienta, no un 500.
+            return _error(id_, -32603, "la herramienta falló al consultar")
         respuesta = {
             "content": [{"type": "text", "text": texto}],
             "isError": False,
