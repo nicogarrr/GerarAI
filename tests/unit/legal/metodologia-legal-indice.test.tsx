@@ -34,19 +34,23 @@ describe('Frente C: metodología y legales con índice y resumen', () => {
     expect(html).toContain('href="/sign-up"');
   });
 
-  it('/metodologia: selector móvil «Ir a una sección» con las 10 anclas y CTA de índices a Mercados', async () => {
+  it('/metodologia: selector móvil «Ir a una sección» con las 9 anclas, sin costes internos ni CTA al espacio de trabajo', async () => {
     const html = await renderHtml(await MetodologiaPage());
-    // QA real 2026-12-15: a 320px la fila desplazable solo mostraba 1 de 10
+    // QA real 2026-12-15: a 320px la fila desplazable solo mostraba 1 de 9
     // secciones sin señal de scroll; el selector plegable las lista todas.
     expect(html).toContain('Ir a una sección');
     expect(html).toContain('aria-expanded="false"');
-    for (const anchor of ['#capas', '#fuentes', '#motores', '#propicks', '#valoracion', '#foso', '#limites', '#costes', '#ejemplo', '#anexo']) {
+    for (const anchor of ['#capas', '#fuentes', '#motores', '#propicks', '#valoracion', '#foso', '#limites', '#ejemplo', '#anexo']) {
       expect(html).toContain(`href="${anchor}"`);
     }
-    // «Ver índices» ya no lleva a la portada sin índices: destino verificado
-    // es Mercados, cuya pestaña inicial es Índices.
-    expect(html).toContain('Ver índices en Mercados');
-    expect(html).toContain('href="/mercados"');
+    // Sin ruido interno ni navegación duplicada: ni la sección de costes
+    // del dueño (proveedor LLM, servidor, Caddy) ni botones al espacio de
+    // trabajo que solo piden iniciar sesión; la única CTA es la del final.
+    expect(html).not.toContain('id="costes"');
+    expect(html).not.toContain('OpenCode');
+    expect(html).not.toContain('href="/mercados"');
+    expect(html).not.toContain('href="/research"');
+    expect(html).not.toContain('href="/knowledge"');
   });
 
   it('/privacidad: resumen de tres líneas e índice con anclas a cada sección', async () => {
