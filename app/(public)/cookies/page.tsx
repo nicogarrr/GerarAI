@@ -32,6 +32,7 @@ export default async function CookiesPage() {
         { name: 'gerarai_experience_mode', purpose: t('landing.cookies.table.experiencePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: TEXT_SIZE_COOKIE, purpose: t('landing.cookies.table.textSizePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'cavaai-sidebar-collapsed', purpose: t('landing.cookies.table.sidebarPurpose'), duration: t('landing.cookies.table.yearDuration') },
+        { name: 'gerarai-watchlist-cols', purpose: t('landing.cookies.table.watchlistColsPurpose'), duration: t('landing.cookies.table.yearDuration') },
     ];
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl px-4 py-12">

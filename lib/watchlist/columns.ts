@@ -35,3 +35,24 @@ export function watchlistColumnsCss(visible: ReadonlyArray<WatchlistColumn>): st
     const selectors = hidden.map((column) => `#watchlist-detalles [data-col="${column}"]`).join(',');
     return `${selectors}{display:none!important}`;
 }
+
+/** Cookie de continuidad (legible también en servidor si hiciera falta):
+ * respaldo de localStorage para que la elección sobreviva a ordenar/paginar
+ * incluso con el storage no disponible. Un año, SameSite=Lax. */
+export const WATCHLIST_COLUMNS_COOKIE = 'gerarai-watchlist-cols';
+
+export function writeWatchlistColumnsCookie(columns: WatchlistColumn[] | null): void {
+    try {
+        const value = columns ? encodeURIComponent(serializeWatchlistColumns(columns)) : '';
+        document.cookie = `${WATCHLIST_COLUMNS_COOKIE}=${value}; path=/; max-age=${columns ? 31536000 : 0}; samesite=lax`;
+    } catch { /* sin cookies: localStorage y la URL conservan la elección */ }
+}
+
+export function readWatchlistColumnsCookie(): WatchlistColumn[] | null {
+    try {
+        const match = document.cookie.match(new RegExp(`(?:^|; )${WATCHLIST_COLUMNS_COOKIE}=([^;]*)`));
+        return match && match[1] ? parseWatchlistColumns(decodeURIComponent(match[1])) : null;
+    } catch { /* storage/cookies no disponibles */
+        return null;
+    }
+}

@@ -648,6 +648,7 @@
       "experiencePurpose": "Recordar el modo de experiencia elegido",
       "textSizePurpose": "Recordar el tamaño de letra elegido",
       "sidebarPurpose": "Recordar si el menú lateral está plegado",
+      "watchlistColsPurpose": "Recordar las columnas elegidas en tu lista de seguimiento (SameSite=Lax)",
       "yearDuration": "1 año"
     },
     "s2": {

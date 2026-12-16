@@ -12,7 +12,8 @@ import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import {
     WATCHLIST_COLUMNS, WATCHLIST_COLUMNS_STORAGE_KEY, parseWatchlistColumns,
-    serializeWatchlistColumns, watchlistColumnsCss, type WatchlistColumn,
+    readWatchlistColumnsCookie, serializeWatchlistColumns, watchlistColumnsCss,
+    writeWatchlistColumnsCookie, type WatchlistColumn,
 } from '@/lib/watchlist/columns';
 
 const LABEL_KEYS: Record<WatchlistColumn, TranslationKey> = {
@@ -38,18 +39,26 @@ export default function WatchlistColumnsPicker() {
         try {
             stored = parseWatchlistColumns(window.localStorage.getItem(WATCHLIST_COLUMNS_STORAGE_KEY));
         } catch { /* storage no disponible */ }
-        const initial = fromUrl ?? stored;
-        if (initial) setVisible(initial);
+        const initial = fromUrl ?? stored ?? readWatchlistColumnsCookie();
+        if (!initial) return;
+        setVisible(initial);
+        // Una vista guardada/compartida (?cols=) se adopta como elección
+        // propia: así sobrevive a ordenar/paginar (los enlaces no llevan cols
+        // a propósito) aunque el storage no esté disponible (IAW-14).
+        if (fromUrl) apply(initial);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
     const apply = (next: WatchlistColumn[]) => {
         setVisible(next);
+        const full = next.length === WATCHLIST_COLUMNS.length;
         try {
-            if (next.length === WATCHLIST_COLUMNS.length) window.localStorage.removeItem(WATCHLIST_COLUMNS_STORAGE_KEY);
+            if (full) window.localStorage.removeItem(WATCHLIST_COLUMNS_STORAGE_KEY);
             else window.localStorage.setItem(WATCHLIST_COLUMNS_STORAGE_KEY, serializeWatchlistColumns(next));
-        } catch { /* storage no disponible: la URL conserva la elección */ }
+        } catch { /* storage no disponible: la cookie y la URL conservan la elección */ }
+        writeWatchlistColumnsCookie(full ? null : next);
         const url = new URL(window.location.href);
-        if (next.length === WATCHLIST_COLUMNS.length) url.searchParams.delete('cols');
+        if (full) url.searchParams.delete('cols');
         else url.searchParams.set('cols', serializeWatchlistColumns(next));
         window.history.replaceState(null, '', url);
     };
