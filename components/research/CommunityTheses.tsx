@@ -25,6 +25,7 @@ import {
 } from '@/lib/actions/community-theses.actions';
 import { getFormat, getT } from '@/lib/i18n/server';
 import { InfoTip } from '@/components/ui/info-tip';
+import { ResearchRetryButton } from '@/components/research/sections/ResearchRetryButton';
 import { investorProfileHref } from '@/lib/research/investor-profile-href';
 
 const INPUT = 'h-11 w-full rounded-lg border border-gray-700/80 bg-surface-1/90 px-3 text-base text-gray-200 focus-visible:border-teal-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:text-sm';
@@ -130,6 +131,10 @@ export async function CommunityTheses(
         <InfoTip label={t('research.communityTheses.title')}><p>{t('research.communityTheses.description')}</p></InfoTip>
       </h2>
 
+      {/* Sin tesis (o sin lectura) no hay nada que buscar: el buscador
+          era una fila de ruido sobre el vacío en la primera pantalla
+          móvil. Con búsqueda activa se queda, para poder limpiarla. */}
+      {(query.trim() || (theses !== null && theses.length > 0)) ? (
       <form action="/comunidad#community-theses-title" className="mt-3 flex flex-wrap gap-2" method="get">
         <label className="sr-only" htmlFor="community-theses-search">
           {t('research.documentsList.searchAria')}
@@ -145,6 +150,7 @@ export async function CommunityTheses(
         />
         <button className={QUIET} type="submit">{t('common.actions.search')}</button>
       </form>
+      ) : null}
 
       {notifications && notifications.items.length > 0 ? (
         <div className="mt-4 rounded-xl border border-gray-800 bg-surface-2/40 p-4">
@@ -226,13 +232,21 @@ export async function CommunityTheses(
       </details>
 
       {theses === null ? (
-        <p className="mt-4 text-sm text-gray-400" role="status">
-          {t('research.communityTheses.unavailable')}
-        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <p className="min-w-0 text-sm text-gray-400" role="status">
+            {t('research.communityTheses.unavailable')}
+          </p>
+          <ResearchRetryButton className={QUIET} label={t('common.actions.retry')} />
+        </div>
       ) : selectedId && !selected ? (
-        <p className="mt-4 text-sm text-gray-400" role="status">
-          {t('ui.sectionError.generic')}
-        </p>
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <p className="min-w-0 text-sm text-gray-400" role="status">
+            {t('ui.sectionError.generic')}
+          </p>
+          <Link className={QUIET} href="/comunidad#community-theses-title">
+            {t('common.actions.back')}
+          </Link>
+        </div>
       ) : !theses.length && query.trim() ? (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <p className="min-w-0 text-sm text-gray-400 [overflow-wrap:anywhere]" role="status">
