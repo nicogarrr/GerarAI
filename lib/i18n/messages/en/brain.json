@@ -83,6 +83,7 @@
     "whatIDontKnow": "What I don't know",
     "textOnlyNote": "Text search. Try terms in the original language too.",
     "partialSearchNote": "Partial search: the verified index returned no passages, so library matches are shown instead.",
+    "partialIndexNote": "Partial search: part of the verified index did not respond, so a relevant passage may be missing.",
     "probabilityNote": "Model estimate, not a data point.",
     "disclaimer": "Not financial advice. Library doctrine, not current company data.",
     "messages": {
