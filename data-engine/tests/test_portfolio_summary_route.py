@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 import main
 from app.core import auth as auth_module
 from app.core.database import SessionLocal, init_db
-from app.models import Company, Portfolio, Position, Tenant
+from app.models import CashBalance, Company, Portfolio, Position, Tenant
 from app.schemas.api import PortfolioSummaryOut
 from tests.auth_helpers import auth_settings, signed_request
 
@@ -115,3 +115,53 @@ def test_summary_stamps_computed_at_on_the_wire(monkeypatch) -> None:
     stamped = datetime.fromisoformat(payload["computed_at"])
     assert stamped.tzinfo is not None
     assert before <= stamped.astimezone(UTC) <= after
+
+
+def test_summary_gross_exposure_counts_shorts_in_absolute(monkeypatch) -> None:
+    """Largo 150 + corto −50 + deuda de margen 50: equity firmado 100,
+    neto 50, pero la exposición bruta es Σ|posición| = 200 (400 % del
+    neto, la cifra del panel de riesgo). Sin este campo en el resumen,
+    Cartera derivaba el bruto del equity firmado y pintaba 200 % para
+    la misma cartera (regresión 2026-12-16)."""
+    client, tenant, user = _client(monkeypatch)
+    db = SessionLocal()
+    tenant_row = db.query(Tenant).filter(Tenant.external_id == tenant).one()
+    db.info["tenant_id"] = tenant_row.id
+    db.add(Portfolio(name="Main", base_currency="EUR", is_default=True))
+    companies = []
+    for ticker in ("LNG", "SHT"):
+        company = Company(
+            ticker=ticker, name=ticker, exchange="BME", currency="EUR",
+            sector="Tech", industry="I", company_type="holding",
+            valuation_model="unassigned", special_sources=[], special_risks=[],
+            factor_tags=[],
+        )
+        db.add(company)
+        companies.append(company)
+    db.commit()
+    db.add(Position(
+        company_id=companies[0].id, quantity=Decimal("15"), currency="EUR",
+        market_value=Decimal("150"), market_value_base=Decimal("150"),
+        as_of=date(2026, 10, 30),
+    ))
+    db.add(Position(
+        company_id=companies[1].id, quantity=Decimal("-5"), currency="EUR",
+        market_value=Decimal("-50"), market_value_base=Decimal("-50"),
+        as_of=date(2026, 10, 30),
+    ))
+    db.add(CashBalance(
+        currency="EUR", balance=Decimal("-50"), settled_cash=Decimal("-50"),
+        source="ibkr", as_of=date(2026, 10, 30),
+    ))
+    db.commit()
+    db.close()
+
+    res = signed_request(client, SECRET, tenant, user, "GET", "/api/portfolio/summary")
+
+    assert res.status_code == 200, res.text
+    payload = res.json()
+    PortfolioSummaryOut.model_validate(payload)
+    assert payload["equity_value"] == 100.0
+    assert payload["margin_debt_base"] == 50.0
+    assert payload["total_value"] == 50.0
+    assert payload["gross_exposure_value"] == 200.0
