@@ -167,6 +167,38 @@ def test_proposal_lifecycle_only_owner_decides_and_both_notified(engine):
     assert exc.value.status_code == 409
 
 
+def test_proposal_page_applies_reader_scope_before_its_limit(engine):
+    from sqlalchemy import event
+
+    version_id = _publish(engine)
+    mine = ts.create_proposal(_s(engine, 2, "ana"), "PLTR", "Costes", "Analizar el margen.")
+    # El mismo usuario en otro espacio y otros usuarios en el mío no son yo.
+    for tenant, users in ((3, ["ana"]), (2, [f"otro-{i}" for i in range(50)])):
+        with _s(engine, tenant) as db:
+            db.add_all(ts.ThesisImprovementProposal(
+                user_id=user, author_username=f"autor_{tenant}_{i}", company_id=1,
+                thesis_version_id=version_id, target_tenant_id=1, title=user, body="Otra propuesta.",
+            ) for i, user in enumerate(users))
+            db.commit()
+
+    with _s(engine, 2, "ana") as reader:
+        hydrated = []
+
+        @event.listens_for(reader, "loaded_as_persistent")
+        def collect(_session, row):
+            if isinstance(row, ts.ThesisImprovementProposal):
+                hydrated.append(row.id)
+
+        visible = ts.social_state(reader, "PLTR")["proposals"]
+        assert [p["id"] for p in visible] == [mine["id"]]
+        assert hydrated == [mine["id"]]
+        assert visible[0]["mine"] and not visible[0]["can_decide"]
+    assert ts.social_state(_s(engine, 4, "ana"), "PLTR")["proposals"] == []
+    received = ts.social_state(_s(engine, 1, "dueño"), "PLTR")["proposals"]
+    assert len(received) == 50 and all(p["can_decide"] for p in received)
+    assert [p["title"] for p in received] == [f"otro-{i}" for i in reversed(range(50))]
+
+
 def test_proposal_requires_username_and_rejects_personal_data(engine):
     _publish(engine)
     with pytest.raises(ts.SocialError) as exc:
