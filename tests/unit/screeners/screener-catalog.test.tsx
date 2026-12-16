@@ -67,7 +67,8 @@ describe('SaveFilterForm', () => {
     it('envía un criterio con el nombre y la dirección de ranking', () => {
         const { container, getByRole } = render(<LocaleProvider locale="es"><SaveFilterForm label="Guardar este filtro" successMessage="ok" values={{ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', rankingFormula: 'roic', rankingDirection: 'asc' }} /></LocaleProvider>);
         fireEvent.click(getByRole('button', { name: 'Guardar este filtro' }));
-        expect(fields(container)).toEqual({ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roic', ranking_direction: 'asc' });
+        // CBR-05 (#9573): el criterio lleva su universo (hidden input all/watchlist).
+        expect(fields(container)).toEqual({ name: 'ROIC ≥ 15 %', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roic', ranking_direction: 'asc', universe: 'all' });
         expect(getByRole('button', { name: 'Guardar filtro' })).toBeTruthy();
     });
 
@@ -126,7 +127,7 @@ describe('SaveFilterForm', () => {
         click(submit);
         expect(await screen.findByText(on)).toHaveAttribute('role', 'status');
         expect(toastMock.success.mock.calls).toEqual([[off], [on]]);
-        const defaultPayload = { name: 'ROIC', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roe', ranking_direction: 'asc' };
+        const defaultPayload = { name: 'ROIC', left: 'roic', operator: '>=', right: '0.15', ranking_formula: 'roe', ranking_direction: 'asc', universe: 'all' };
         expect(vi.mocked(createSavedScreenResult).mock.calls.map(([payload]) => Object.fromEntries(payload))).toEqual([
             defaultPayload,
             { ...defaultPayload, alerts_enabled: 'on' },
