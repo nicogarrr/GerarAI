@@ -296,6 +296,35 @@ describe('displaySeverity: crítica sin titular verificable no encabeza', () => 
     expect(hasVerifiableHeadline(item)).toBe(true);
     expect(displaySeverity(item)).toBe('high');
   });
+  it.each([
+    'Is Rocket Lab Stock a Buy Now?',
+    'Should You Buy AST SpaceMobile Stock Before Earnings?',
+    'Lyft Stock: Buy, Sell, or Hold?',
+    'Better Buy: Hims & Hers vs. Novo Nordisk',
+    'Prediction: MicroStrategy Stock Will Double by 2030',
+    '3 Reasons to Buy Bank of America Stock',
+    'Why Hims & Hers Stock Is Plunging Today',
+    'Top 5 Dividend Stocks to Buy This Month',
+  ])('opinión/lista no pinta crítica/alta en la vista (espejo del servidor): %s', (eventHeadline) => {
+    const item = news({ eventHeadline, sourceUrl: 'https://example.com/noticia', impactDirection: 'negative' });
+    expect(displaySeverity(item)).toBe('low');
+    expect(displaySeverity({ ...item, severity: 'high' })).toBe('low');
+    expect(countActionableTriggered([{ ...item, status: 'open' }])).toBe(0);
+  });
+  it('rumor como mucho alta y filing corrobora en la vista', () => {
+    const url = 'https://example.com/noticia';
+    expect(displaySeverity(news({
+      eventHeadline: 'Novo Nordisk reportedly considering a large acquisition',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('high');
+    expect(displaySeverity(news({
+      eventHeadline: 'Is Rocket Lab Stock a Buy Now?', sourceUrl: url, eventForm: '8-K',
+    }))).toBe('critical');
+    expect(displaySeverity(news({
+      eventHeadline: 'Rocket Lab cuts guidance and warns on profit',
+      sourceUrl: url, impactDirection: 'negative',
+    }))).toBe('critical');
+  });
   it('no degrada alertas que no son de noticia ni severidades bajas', () => {
     expect(displaySeverity(alert(2, 'critical', 'NVDA', 'price'))).toBe('critical');
     expect(displaySeverity(news({ severity: 'low' }))).toBe('low');

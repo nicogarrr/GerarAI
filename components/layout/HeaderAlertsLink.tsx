@@ -41,6 +41,10 @@ export default function HeaderAlertsLink({ label }: { label: string }) {
             if (!res.ok) throw new Error(`alert badge http ${res.status}`);
             const body = (await res.json()) as { data?: unknown; error?: string | null };
             if (version !== readVersion.current) return;
+            // 429 transitorio: conservar el último badge conocido; el
+            // sondeo del minuto siguiente lo refresca tras la ventana.
+            // Borrarlo hacía desaparecer la campana en la primera carga.
+            if (body.error === 'ui.sectionError.rateLimit') return;
             setCount(body.error ? null : parseOpenAlertsCount(body.data));
         } catch {
             // Fuera de la bandeja no hay filas ni aviso de copia guardada

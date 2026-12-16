@@ -95,6 +95,23 @@ _COMMUNITY_PROCESSING_PATH = re.compile(
 
 EXEMPT_PATHS = {"/", "/health", "/health/live", "/health/ready"}
 
+# Lecturas de montaje de /alerts (bandeja, campana, reglas, canales):
+# cubo propio como el de mercado. Compartían el estándar (300/min) con
+# toda la navegación previa y la primera carga de /alerts recibía 429
+# «Demasiadas peticiones» con el badge en blanco aunque ella solo pide
+# unas pocas lecturas (auditoría 2026-12-16 12:08); tras 60 s el badge
+# volvía coherente. Solo GET/HEAD exactos: mutaciones y análisis siguen
+# en su tier, y el cubo propio sigue acotado (120/min por defecto).
+ALERT_READ_PATHS = frozenset({
+    "/api/alerts",
+    "/api/alerts/inbox",
+    "/api/alerts/open-count",
+    "/api/alerts/rules",
+    "/api/alerts/telegram-status",
+    "/api/alerts/telegram-subscriptions",
+    "/api/alerts/backlog/summary",
+})
+
 
 def is_exempt_path(path: str) -> bool:
     """Health/readiness probes are never rate limited.
@@ -152,6 +169,8 @@ def _tier_for(path: str, method: str | None = None) -> str:
     # (ExpertTeamThesisWorkflow, GenerateThesisWorkflow, ...).
     if "/workflows/" in path and path.rstrip("/").endswith("/run"):
         return "expensive"
+    if method in {"GET", "HEAD"} and path.rstrip("/") in ALERT_READ_PATHS:
+        return "alerts_read"
     if path.startswith("/api/market/"):
         return "market"
     return "standard"
@@ -172,6 +191,8 @@ def _limit_for(settings, path: str, method: str | None = None) -> int:
     tier = _tier_for(path, method)
     if tier in {"expensive", "community_processing"}:
         limit = settings.rate_limit_expensive_requests_per_minute
+    elif tier == "alerts_read":
+        limit = getattr(settings, "rate_limit_alerts_requests_per_minute", 120)
     elif tier == "market":
         limit = getattr(
             settings, "rate_limit_market_requests_per_minute", 900

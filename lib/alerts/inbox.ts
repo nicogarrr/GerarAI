@@ -3,6 +3,13 @@ import { actionableCount, parseOpenAlertsCount, type OpenAlertsCount } from '@/l
 
 export const INBOX_PAGE_SIZE = 15;
 
+/** Espera antes del único reintento automático tras un 429 en /alerts.
+ *  La ventana del motor es de 60 s y los rechazos también cuentan en
+ *  ella: reintentar antes alarga el bloqueo. 61 s deja salir la ventana
+ *  sin que el usuario tenga que recargar (auditoría 2026-12-16: a los
+ *  60 s el badge volvía coherente, pero solo tras recargar a mano). */
+export const ALERTS_RATE_RETRY_MS = 61_000;
+
 /** Metadatos de la misma lectura que las filas. No estimarlos desde la página. */
 export type AlertInboxMeta = {
     total: number;

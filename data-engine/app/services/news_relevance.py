@@ -288,6 +288,28 @@ _GENRE_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
         r"|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b"
         r"|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b",
         re.IGNORECASE)),
+    ("opinion", "buy_question_verdict", re.compile(
+    # Formas editoriales habituales que escapaban (auditoría 2026-12-16
+    # 12:08, opinión/lista crítica/alta en RKLB/ASTS/LYFT/MITK/DOX/HIMS/
+    # BAC/MSTR/NVO): pregunta de compra, comparativa, predicción, lista
+    # de razones y explicador de movimiento sin hecho nuevo.
+        r"\b(?:is|are)\s+[^.?!]{0,60}\b(?:a\s+)?(?:buy|sell|hold)\b[^.?!]{0,30}\?"
+        r"|\bshould\s+(?:you|investors)\s+(?:buy|sell|own|avoid)\b"
+        r"|\bbuy,?\s*sell,?\s*or\s+hold\b|\bbetter\s+buy\b"
+        r"|\bwhich\s+(?:stock\s+)?is\s+(?:the\s+)?(?:better|best)\b"
+        r"|\bprediction\s*[:\-]|\bpredicci[oó]n\s*[:\-]"
+        r"|\b\d{1,2}\s+reasons?\s+to\s+(?:buy|sell|own|avoid)\b"
+        r"|\breasons?\s+to\s+(?:buy|sell)\b[^.?!]{0,40}\bstock\b"
+        r"|\bforget\s+[^.?!]{0,40},\s*buy\b"
+        r"|\bif\s+you(?:'d| had)\s+invested\b"
+        r"|\b(?:smartest|best|top)\b[^.?!]{0,50}\bstocks?\s+to\s+buy\b"
+        r"|\bstocks?\s+to\s+buy\s+(?:right\s+now|now|today|this\s+(?:month|week|year))\b"
+        r"|\btoo\s+late\s+to\s+buy\b|\bworth\s+buying\b"
+        r"|\bwhy\s+[^.?!]{0,60}\bstock\s+is\s+(?:plunging|soaring|surging|sinking|jumping|tumbling)\b"
+        r"|\b(?:top|best)\s+\d{1,2}\s+(?:\w+\s+){0,2}?(?:stocks|shares)\b"
+        r"|\bmejor\s+compra\b|\brazones\s+para\s+(?:comprar|vender)\b"
+        r"|\bqu[eé]\s+acciones\s+comprar\b|\bes\s+momento\s+de\s+comprar\b",
+        re.IGNORECASE)),
     ("list", "numbered_stock_list", re.compile(
         r"^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"
         r"|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b"
