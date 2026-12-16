@@ -1101,7 +1101,7 @@ def _maybe_spawn_projection_refresh(key, tenant_id, cache_scope) -> None:
             _projection_retry_after[key] = time.monotonic() + _PROJECTION_RETRY_S
 
 
-def _projection_note_user_action(db, alert_id: int, action: str) -> None:
+def _projection_note_user_action(db, affected_ids: set[int], action: str) -> None:
     """La acción del usuario se refleja ya en la copia, sin re-triar todo.
 
     Reconocer/resolver/silenciar retira el representante de la copia
@@ -1120,7 +1120,9 @@ def _projection_note_user_action(db, alert_id: int, action: str) -> None:
         _projection_generations[key] = generation
         entry = _projection_cache.get(key)
         if entry is not None and action in ("acknowledge", "resolve", "snooze"):
-            representatives = [row for row in entry[2] if row.id != alert_id]
+            # La muestra de Inicio puede haber elegido otra copia del hecho
+            # antes del refresco: retirar también el representante anterior.
+            representatives = [row for row in entry[2] if row.id not in affected_ids]
             _projection_cache[key] = (
                 entry[0], entry[1], representatives, entry[3], generation,
             )
@@ -2012,7 +2014,7 @@ def action_alert(
     db.commit()
     db.refresh(alert)
     _OPEN_COUNT_CACHE.invalidate(db.info.get("tenant_id"))
-    _projection_note_user_action(db, alert_id, payload.action)
+    _projection_note_user_action(db, {alert_id, *copy_ids}, payload.action)
     return alert
 
 
