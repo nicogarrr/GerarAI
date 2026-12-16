@@ -67,7 +67,10 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
   const zone = card?.available ? card.current : undefined;
   const sections = thesis ? readingSections(thesis) : [];
   const risks = thesisRisks(thesis, sections);
-  const mine = userEstimates(sotp);
+  // Solo el desglose PROPIO (origin 'saved') se presenta como «tus
+  // estimaciones»: el ejemplo horneado y la propuesta de los agentes no son
+  // del visitante y ya se muestran en Valoración con su etiqueta correcta.
+  const ownEstimates = sotp?.origin === 'saved' ? userEstimates(sotp) : null;
   const enc = encodeURIComponent(ticker);
   const r52 = keyStats?.range_52w ?? null;
   const shortRatio = shorts?.data?.short_volume_ratio ?? null;
@@ -171,7 +174,7 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
             action={shortRatio == null && shortsNeedsLookup(shorts) ? <Link className="inline-flex min-h-[44px] items-center text-xs text-teal-300 print:hidden sm:min-h-0" href={`/research/${enc}/shorts`} data-testid="informe-short-volume-link">{t('research.informe.shortVolumeLookup')}</Link> : undefined} />
           <Item label={t('research.informe.ev')} value={big(market?.enterprise_value, market?.enterprise_value_currency)} note={market?.enterprise_value == null ? evReason(t, market?.enterprise_value_reason) : t('research.informe.evNote')} />
           <Item label={t('research.informe.sharesOut')} value={count(market?.shares_outstanding?.value)} note={market?.shares_outstanding?.period_end ? fmt.formatMarketDate(market.shares_outstanding.period_end) : undefined} />
-          <Item label={t('research.informe.sharesDiluted')} value={count(market?.shares_diluted?.value)} note={sotp?.result?.shares_diluted ? t('research.informe.sharesSotp', { n: fmt.formatNumber(sotp.result.shares_diluted, { maximumFractionDigits: 1 }) }) : undefined} />
+          <Item label={t('research.informe.sharesDiluted')} value={count(market?.shares_diluted?.value)} note={ownEstimates && sotp?.result?.shares_diluted ? t('research.informe.sharesSotp', { n: fmt.formatNumber(sotp.result.shares_diluted, { maximumFractionDigits: 1 }) }) : undefined} />
           <Item label={t('research.informe.cash')} value={big(market?.cash?.value, market?.cash?.unit)} />
           <Item label={t('research.informe.debt')} value={big(market?.total_debt?.value, market?.total_debt?.unit)} />
           <AnalystReportNav nav={publishedNav(report)} t={t} fmt={fmt} />
@@ -184,13 +187,13 @@ export function AnalystReportView({ data, t, fmt, locale }: { data: ReportInputs
         <PeriodTable t={t} fmt={fmt} big={big} title={t('research.informe.quarterly')} rows={report?.estimates.quarterly ?? []} kind="Q" />
         <p className="mt-2 text-xs text-gray-500">{t('research.informe.actualsNote')}</p>
         <ConsensusTable t={t} fmt={fmt} big={big} rows={consensusRows(data.consensus)} unit={report?.estimates.annual.at(-1)?.revenue?.unit ?? market?.currency ?? null} />
-        <div className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/30 p-3 text-sm" data-testid="informe-user-estimates">
-          <p className="text-xs font-semibold text-gray-300">{mine?.author ? t('research.informe.userEstimatesBy', { author: mine.author }) : t('research.informe.userEstimates')}</p>
-          {mine ? (
-            <p className="mt-1 text-gray-200">{t('research.informe.userEstimatesLine', { year: String(mine.year), revenue: mine.revenue === null ? na : `${fmt.formatNumber(mine.revenue, { maximumFractionDigits: 0 })} M`, ebitda: mine.ebitda === null ? na : `${fmt.formatNumber(mine.ebitda, { maximumFractionDigits: 0 })} M` })}</p>
-          ) : <p className="mt-1 text-gray-400">{t('research.informe.userEstimatesNone')}</p>}
-          {mine ? <p className="mt-1 text-xs text-gray-300/80">{t('research.informe.userEstimatesLabel')}</p> : null}
-        </div>
+        {ownEstimates ? (
+          <div className="mt-3 rounded-lg border border-gray-700/60 bg-gray-800/30 p-3 text-sm" data-testid="informe-user-estimates">
+            <p className="text-xs font-semibold text-gray-300">{t('research.informe.userEstimates')}</p>
+            <p className="mt-1 text-gray-200">{t('research.informe.userEstimatesLine', { year: String(ownEstimates.year), revenue: ownEstimates.revenue === null ? na : `${fmt.formatNumber(ownEstimates.revenue, { maximumFractionDigits: 0 })} M`, ebitda: ownEstimates.ebitda === null ? na : `${fmt.formatNumber(ownEstimates.ebitda, { maximumFractionDigits: 0 })} M` })}</p>
+            <p className="mt-1 text-xs text-gray-300/80">{t('research.informe.userEstimatesLabel')}</p>
+          </div>
+        ) : null}
       </section>
 
       {sections.length ? (
