@@ -3757,5 +3757,13 @@
     "byDate": "para el {date}",
     "unavailable": "Los objetivos no están disponibles ahora."
   },
-  "fichaMoatStrength": "fortaleza {value}/100"
+  "fichaMoatStrength": "fortaleza {value}/100",
+  "factAuditNotice": {
+    "marketCapCurrency": "Capitalización pendiente de auditoría: unidad monetaria no verificada",
+    "epsUnit": "BPA pendiente de auditoría: unidad no verificada",
+    "epsLineage": "BPA pendiente de auditoría: valor sin linaje de filing verificable",
+    "epsShareCount": "BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado",
+    "balanceMismatch": "El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un {pct} %",
+    "staleFigure": "Último dato disponible: {year}, sin refresco posterior"
+  }
 }

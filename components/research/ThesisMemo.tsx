@@ -56,11 +56,6 @@ const CATALYST_TIME_KEYS: Record<string, TranslationKey> = {
   'before-market': 'research.memo.beforeOpen', 'after-market': 'research.memo.afterClose',
 };
 
-const PROVENANCE_GROUP_KEYS: Record<string, TranslationKey> = {
-  reportado: 'research.memo.provReported', sin_verificar: 'research.memo.provUnverified',
-  calculado: 'research.memo.provCalculated', supuesto: 'research.memo.provAssumption',
-};
-
 /** Etiqueta traducida de un enum conocido; los desconocidos siguen por enumFallback. */
 function keyedLabel(t: TranslateFn, keys: Record<string, TranslationKey>, value: string | null | undefined): string | null {
   return value && Object.hasOwn(keys, value) ? t(keys[value]) : null;
@@ -479,7 +474,7 @@ export default function ThesisMemo({
               if (rows.length === 0) return null;
               return (
                 <div key={group.key}>
-                  <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{keyedLabel(t, PROVENANCE_GROUP_KEYS, group.key) ?? group.title}</h4>
+                  <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500">{t(group.titleKey)}</h4>
                   <dl className="mt-1 divide-y divide-gray-800/70">
                     {rows.map((item) => {
                       const urls = provenanceUrls(item);

@@ -1,8 +1,14 @@
+// @ts-expect-error TS5097: la extensión .ts explícita la exige node --experimental-strip-types.
+import { createTranslator } from '../i18n/translate.ts';
+
+const t = createTranslator('es');
+
 /**
  * Validadores ProPicks: anti-datos-futuros y anti-alucinación.
  *
- * Módulo puro (sin imports, sin I/O): puede ejecutarse tanto en el servidor
- * como en el test `scripts/propicks-guard.test.ts` con node --experimental-strip-types.
+ * Módulo puro (sin I/O): puede ejecutarse tanto en el servidor como en el
+ * test `scripts/propicks-guard.test.ts` con node --experimental-strip-types.
+ * Los textos de diagnóstico viven en los diccionarios i18n (ratchet de copy).
  *
  * Reglas:
  *  - R1 (as_of): todo pick declara `asOf` (ISO) <= ahora. Ningún cálculo puede
@@ -162,19 +168,19 @@ function sameValue(fact: number | string, value: number | string): boolean {
 export function validateNoFutureData(pick: PickLike, now: Date = new Date()): PickIssue[] {
     const issues: PickIssue[] = [];
     if (!pick.asOf) {
-        issues.push({ symbol: pick.symbol, rule: 'R1-as_of', message: 'falta asOf: el pick no declara su corte temporal' });
+        issues.push({ symbol: pick.symbol, rule: 'R1-as_of', message: t('propicks.validation.missingAsOf') });
         return issues;
     }
     const asOf = new Date(pick.asOf);
     if (Number.isNaN(asOf.getTime())) {
-        issues.push({ symbol: pick.symbol, rule: 'R1-as_of', message: `asOf inválido: ${pick.asOf}` });
+        issues.push({ symbol: pick.symbol, rule: 'R1-as_of', message: t('propicks.validation.invalidAsOf', { asOf: pick.asOf }) });
         return issues;
     }
     if (asOf.getTime() > now.getTime() + SKEW_MS) {
         issues.push({
             symbol: pick.symbol,
             rule: 'R1-as_of',
-            message: `asOf (${pick.asOf}) posterior a ahora: posible uso de datos futuros`,
+            message: t('propicks.validation.futureAsOf', { asOf: pick.asOf }),
         });
     }
     return issues;
@@ -187,7 +193,7 @@ export function validateReasonsTraceable(pick: PickLike): PickIssue[] {
         issues.push({
             symbol: pick.symbol,
             rule: 'R2-trazabilidad',
-            message: 'se exigen al menos 2 motivos de confianza trazables por pick',
+            message: t('propicks.validation.minReasons'),
         });
         return issues;
     }
@@ -196,7 +202,7 @@ export function validateReasonsTraceable(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R2-trazabilidad',
-                message: `motivo "${reason.text}" referencia "${reason.metric}", ausente en facts: número no verificable`,
+                message: t('propicks.validation.reasonMetricMissing', { text: reason.text, metric: reason.metric }),
             });
             continue;
         }
@@ -204,14 +210,14 @@ export function validateReasonsTraceable(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R2-trazabilidad',
-                message: `motivo "${reason.text}": valor ${reason.value} ≠ facts.${reason.metric} (${pick.facts[reason.metric]})`,
+                message: t('propicks.validation.reasonValueMismatch', { text: reason.text, value: reason.value, metric: reason.metric, factValue: String(pick.facts[reason.metric]) }),
             });
         }
         if (!valueTextVariants(reason.value).some((variant) => reason.text.includes(variant))) {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R2-trazabilidad',
-                message: `motivo "${reason.text}" no muestra su valor (${reason.value}): no es verificable en UI`,
+                message: t('propicks.validation.reasonValueHidden', { text: reason.text, value: reason.value }),
             });
         }
     }
@@ -227,7 +233,7 @@ export function validateNumbersTraceable(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R3-numeros',
-                message: `currentPrice (${pick.currentPrice}) no coincide con facts.price (${price})`,
+                message: t('propicks.validation.priceMismatch', { currentPrice: pick.currentPrice, price }),
             });
         }
     }
@@ -237,7 +243,7 @@ export function validateNumbersTraceable(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R3-numeros',
-                message: `targetPrice (${pick.targetPrice}) no coincide con facts.targetMean (${target})`,
+                message: t('propicks.validation.targetMismatch', { targetPrice: pick.targetPrice, target }),
             });
         }
     }
@@ -269,7 +275,7 @@ export function validateScoreFormula(pick: PickLike): PickIssue[] {
     const keys = Object.keys(PROPICKS_SCORING_WEIGHTS) as ScoreCategoryKey[];
     for (const key of keys) {
         if (typeof c[key] !== 'number' || !Number.isFinite(c[key])) {
-            return [{ symbol: pick.symbol, rule: 'R4-score', message: `categoría "${key}" sin puntuación numérica` }];
+            return [{ symbol: pick.symbol, rule: 'R4-score', message: t('propicks.validation.categoryNotNumeric', { key }) }];
         }
     }
     const result = renormalizedCategoryScore(
@@ -281,14 +287,14 @@ export function validateScoreFormula(pick: PickLike): PickIssue[] {
         issues.push({
             symbol: pick.symbol,
             rule: 'R4-score',
-            message: `score (${pick.score}) ≠ fórmula renormalizada documentada (${result.score}, cobertura ${result.coveredWeight}): pesos o cálculo divergentes`,
+            message: t('propicks.validation.scoreMismatch', { score: pick.score, expected: result.score, coverage: result.coveredWeight }),
         });
     }
     if (!result.sufficient && pick.facts['cobertura_score_insuficiente'] !== 'si') {
         issues.push({
             symbol: pick.symbol,
             rule: 'R4-score',
-            message: `cobertura del score (${result.coveredWeight}) por debajo del mínimo ${MIN_SCORE_COVERAGE_RATIO} sin declarar cobertura_score_insuficiente en facts`,
+            message: t('propicks.validation.coverageBelowMin', { coverage: result.coveredWeight, min: MIN_SCORE_COVERAGE_RATIO }),
         });
     }
     return issues;
@@ -302,7 +308,7 @@ export function validateOverlays(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R5-overlays',
-                message: 'overlay sin metric: no se puede trazar a facts',
+                message: t('propicks.validation.overlayNoMetric'),
             });
             continue;
         }
@@ -312,20 +318,20 @@ export function validateOverlays(pick: PickLike): PickIssue[] {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R5-overlays',
-                message: `overlay "${overlay.metric}": falta facts.${key} (valor ${String(overlay.value)}): número no verificable`,
+                message: t('propicks.validation.overlayFactMissing', { metric: overlay.metric, key, value: String(overlay.value) }),
             });
         } else if (!sameValue(pick.facts[key], overlay.value)) {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R5-overlays',
-                message: `overlay "${overlay.metric}": valor ${String(overlay.value)} ≠ facts.${key} (${String(pick.facts[key])})`,
+                message: t('propicks.validation.overlayValueMismatch', { metric: overlay.metric, value: String(overlay.value), key, factValue: String(pick.facts[key]) }),
             });
         }
         if (typeof overlay.detail !== 'string' || !overlay.detail.includes(String(overlay.value))) {
             issues.push({
                 symbol: pick.symbol,
                 rule: 'R5-overlays',
-                message: `overlay "${overlay.metric}": detail no muestra su valor (${String(overlay.value)}): no es verificable en UI`,
+                message: t('propicks.validation.overlayDetailHidden', { metric: overlay.metric, value: String(overlay.value) }),
             });
         }
     }

@@ -777,5 +777,23 @@
       "momentum": "sin la serie de precios de 12 meses",
       "debtLiquidity": "sin deuda neta sobre EBITDA (no aplica a bancos)"
     }
+  },
+  "validation": {
+    "missingAsOf": "falta asOf: el pick no declara su corte temporal",
+    "invalidAsOf": "asOf inválido: {asOf}",
+    "futureAsOf": "asOf ({asOf}) posterior a ahora: posible uso de datos futuros",
+    "minReasons": "se exigen al menos 2 motivos de confianza trazables por pick",
+    "reasonMetricMissing": "motivo \"{text}\" referencia \"{metric}\", ausente en facts: número no verificable",
+    "reasonValueMismatch": "motivo \"{text}\": valor {value} ≠ facts.{metric} ({factValue})",
+    "reasonValueHidden": "motivo \"{text}\" no muestra su valor ({value}): no es verificable en UI",
+    "priceMismatch": "currentPrice ({currentPrice}) no coincide con facts.price ({price})",
+    "targetMismatch": "targetPrice ({targetPrice}) no coincide con facts.targetMean ({target})",
+    "categoryNotNumeric": "categoría \"{key}\" sin puntuación numérica",
+    "scoreMismatch": "score ({score}) ≠ fórmula renormalizada documentada ({expected}, cobertura {coverage}): pesos o cálculo divergentes",
+    "coverageBelowMin": "cobertura del score ({coverage}) por debajo del mínimo {min} sin declarar cobertura_score_insuficiente en facts",
+    "overlayNoMetric": "overlay sin metric: no se puede trazar a facts",
+    "overlayFactMissing": "overlay \"{metric}\": falta facts.{key} (valor {value}): número no verificable",
+    "overlayValueMismatch": "overlay \"{metric}\": valor {value} ≠ facts.{key} ({factValue}): número no verificable",
+    "overlayDetailHidden": "overlay \"{metric}\": detail no muestra su valor ({value}): no es verificable en UI"
   }
 }

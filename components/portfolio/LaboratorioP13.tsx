@@ -137,8 +137,8 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
         [props.holdings, estado.objetivos],
     );
     const gemelo = useMemo(
-        () => gemeloFinanciero(posiciones, escenariosGemelo(posiciones)),
-        [posiciones],
+        () => gemeloFinanciero(posiciones, escenariosGemelo(posiciones, locale)),
+        [posiciones, locale],
     );
     const informeActual = useMemo(
         () => informeMensual(props.mesActual, props.movimientos, null, props.valorTotal),
@@ -169,9 +169,9 @@ export default function LaboratorioP13(props: LaboratorioP13Props) {
 
     const radar = props.empresa ? radarFundamentales(props.empresa.fundamentales) : null;
     const expectativas = props.empresa?.expectativas
-        ? detectorExpectativas({ ...props.empresa.expectativas, tasaDescuento: tasa / 100 })
+        ? detectorExpectativas({ ...props.empresa.expectativas, tasaDescuento: tasa / 100 }, locale)
         : null;
-    const critica = props.empresa?.critica ? analistaCritico(props.empresa.critica, props.hoy) : null;
+    const critica = props.empresa?.critica ? analistaCritico(props.empresa.critica, props.hoy, locale) : null;
     const coincidenciasBiblioteca = useMemo(
         () => (consulta.trim() ? buscarEnBiblioteca(props.documentos, consulta) : []),
         [props.documentos, consulta],

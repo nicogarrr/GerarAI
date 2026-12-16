@@ -1,28 +1,18 @@
-/** Read-time quarantine. The persisted fact is preserved for source repair. */
-const AUDIT_EN: Record<string, string> = {
-  'Capitalización pendiente de auditoría: unidad monetaria no verificada': 'Market cap pending audit: currency unit not verified',
-  'BPA pendiente de auditoría: unidad no verificada': 'EPS pending audit: unit not verified',
-  'BPA pendiente de auditoría: valor sin linaje de filing verificable': 'EPS pending audit: value without a verifiable filing lineage',
-};
+// @ts-expect-error Explicit extension for node strip-types guards.
+import { createTranslator } from '../i18n/translate.ts';
 
 /** Motivo de cuarentena en el idioma elegido (español por defecto). */
-export function factDisplayAudit(ticker: string, fact: {
+export function factDisplayAudit(_ticker: string, fact: {
   metric: string; unit: string; period: string; value: string;
 }, locale: 'es' | 'en' = 'es'): string | null {
-  const reason = factDisplayAuditEs(ticker, fact);
-  return reason && locale === 'en' ? AUDIT_EN[reason] ?? reason : reason;
-}
-
-function factDisplayAuditEs(_ticker: string, fact: {
-  metric: string; unit: string; period: string; value: string;
-}): string | null {
+  const t = createTranslator(locale);
   if (fact.metric === 'market_cap' && !/^[A-Z]{3}$/.test(fact.unit)) {
-    return 'Capitalización pendiente de auditoría: unidad monetaria no verificada';
+    return t('research.factAuditNotice.marketCapCurrency');
   }
   if (fact.metric !== 'eps_diluted' && fact.metric !== 'eps') return null;
   // EPS is currency per share. A currency total or a share count is not EPS.
   if (!/^[A-Z]{3}\/(?:share|shares)$/.test(fact.unit)) {
-    return 'BPA pendiente de auditoría: unidad no verificada';
+    return t('research.factAuditNotice.epsUnit');
   }
   // Regla general (antes un caso concreto por ticker, generalizado el
   // 15-dic-2026): un BPA de más de un millón de divisa por acción no es
@@ -30,7 +20,7 @@ function factDisplayAuditEs(_ticker: string, fact: {
   // cualquier empresa. No se divide por millones ni se sustituye por
   // un BPA inferido.
   if (Math.abs(Number(fact.value)) > 1_000_000) {
-    return 'BPA pendiente de auditoría: valor sin linaje de filing verificable';
+    return t('research.factAuditNotice.epsLineage');
   }
   return null;
 }
@@ -82,9 +72,7 @@ export function factCrossAudit(
   if (!latestShares) return null;
   const ratio = impliedShares / latestShares;
   if (ratio >= 0.25 && ratio <= 4) return null;
-  return locale === 'en'
-    ? 'EPS pending audit: implied share count is far from the latest reported count'
-    : 'BPA pendiente de auditoría: las acciones que implica quedan muy lejos del último recuento reportado';
+  return createTranslator(locale)('research.factAuditNotice.epsShareCount');
 }
 
 /**
@@ -110,9 +98,7 @@ export function factBalanceNotice(
   const gap = Math.abs(assets - (liabValue + equityValue));
   if (gap <= Math.abs(assets) * 0.02) return null;
   const pct = Math.round((gap / Math.abs(assets)) * 100);
-  return locale === 'en'
-    ? `Balance does not balance this period: assets differ from liabilities + equity by ${pct}%`
-    : `El balance no cuadra en este periodo: el activo difiere del pasivo + patrimonio en un ${pct} %`;
+  return createTranslator(locale)('research.factAuditNotice.balanceMismatch', { pct });
 }
 
 /** Métricas de «foto» de balance: su último dato disponible se lee como
@@ -147,7 +133,5 @@ export function factStalenessNotice(
   const currentYear = context.currentYear ?? new Date().getFullYear();
   const sheetStale = currentYear - fact.fiscal_year > 1;
   if (!behindCompany && !sheetStale) return null;
-  return locale === 'en'
-    ? `Latest available figure: ${fact.fiscal_year}, not refreshed since`
-    : `Último dato disponible: ${fact.fiscal_year}, sin refresco posterior`;
+  return createTranslator(locale)('research.factAuditNotice.staleFigure', { year: fact.fiscal_year });
 }

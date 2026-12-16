@@ -1,3 +1,4 @@
+import { createTranslator } from '@/lib/i18n/translate';
 /**
  * Diferenciadores P13 de empresa: mapa de dependencias, radar de
  * fundamentales, biblioteca y directivos.
@@ -219,7 +220,8 @@ export interface EvaluacionDirectivos {
  * beneficio). No puntúa personas sin datos: con menos de dos señales
  * observables devuelve `sin_datos`.
  */
-export function evaluarDirectivos(directivos: Directivo[]): EvaluacionDirectivos {
+export function evaluarDirectivos(directivos: Directivo[], locale: 'es' | 'en' = 'es'): EvaluacionDirectivos {
+    const t = createTranslator(locale);
     const senales: string[] = [];
     const factores: number[] = [];
     let conDato = 0;
@@ -228,25 +230,25 @@ export function evaluarDirectivos(directivos: Directivo[]): EvaluacionDirectivos
         if (d.participacion !== undefined) {
             tieneDato = true;
             factores.push(acotar(d.participacion * 5000, 0, 100));
-            if (d.participacion >= 0.01) senales.push(`${d.nombre}: participación relevante`);
+            if (d.participacion >= 0.01) senales.push(t('portfolio.laboratorio.directivos.participacion', { name: d.nombre }));
         }
         if (d.comprasNetasAnio !== undefined && d.comprasNetasAnio !== 0) {
             tieneDato = true;
             factores.push(d.comprasNetasAnio > 0 ? 85 : 25);
-            senales.push(d.comprasNetasAnio > 0
-                ? `${d.nombre}: compra acciones propias`
-                : `${d.nombre}: vende acciones propias`);
+            senales.push(t(d.comprasNetasAnio > 0
+                ? 'portfolio.laboratorio.directivos.compra'
+                : 'portfolio.laboratorio.directivos.vende', { name: d.nombre }));
         }
         if (d.antiguedadAnios !== undefined) {
             tieneDato = true;
             factores.push(acotar(d.antiguedadAnios * 12, 0, 100));
-            if (d.antiguedadAnios < 1) senales.push(`${d.nombre}: recién llegado al cargo`);
+            if (d.antiguedadAnios < 1) senales.push(t('portfolio.laboratorio.directivos.recien', { name: d.nombre }));
         }
         if (d.retribucion !== undefined && d.beneficioNetoEmpresa !== undefined && d.beneficioNetoEmpresa > 0) {
             tieneDato = true;
             const ratio = d.retribucion / d.beneficioNetoEmpresa;
             factores.push(acotar(100 - ratio * 5000, 0, 100));
-            if (ratio > 0.01) senales.push(`${d.nombre}: retribución alta frente al beneficio`);
+            if (ratio > 0.01) senales.push(t('portfolio.laboratorio.directivos.retribucion', { name: d.nombre }));
         }
         if (tieneDato) conDato += 1;
     }
