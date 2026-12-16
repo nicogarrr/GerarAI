@@ -557,9 +557,14 @@ function ScopePartialNote({
                 read: fmt.formatNumber(read),
                 total: fmt.formatNumber(total),
             })}{' '}
-            <Link className="font-medium text-teal-300 hover:text-teal-200" href={retryHref} prefetch={false}>
+            {/* Ancla nativa, no <Link>: el destino es la MISMA URL y un Link
+                del App Router a la misma ruta es un no-op / refresco suave
+                que no re-ejecuta limpio las lecturas del servidor (mismo
+                motivo que el reintento de BackendOffline); la carga completa
+                sí re-lee la clasificación degradada, que no se cachea. */}
+            <a className="font-medium text-teal-300 hover:text-teal-200" href={retryHref}>
                 {t('research.scopePartialRetry')}
-            </Link>
+            </a>
         </p>
     );
 }
