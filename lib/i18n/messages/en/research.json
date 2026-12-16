@@ -165,7 +165,9 @@
     "notificationsChannels": "Beyond this inbox, email or push only goes out if you enable “Comments, likes and forks” in your alerts.",
     "shareConfirm": "I confirm the chosen visibility and price: public can be read and adopted in Community; paid only shows the summary and price, with nothing charged yet.",
     "debateTicker": "Discuss {ticker} in its forum",
-    "viewAuthorProfile": "View @{author}'s profile and follow them",
+    "viewAuthorProfile": "View @{author}'s profile",
+    "followAuthor": "Follow @{author}",
+    "unfollowAuthor": "Unfollow @{author}",
     "manageThesis": "Manage your thesis",
     "adoptForkHelp": "Adopting follows the author's versions and corrections in your Brain. Creating your own copy gives you a private thesis of yours to edit, without following the author's changes."
   },

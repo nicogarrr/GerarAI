@@ -12326,6 +12326,10 @@ export interface components {
         CommunityThesisCommentOut: {
             /** Author */
             author: string | null;
+            /** Author Following */
+            author_following?: boolean;
+            /** Author Profile Public */
+            author_profile_public?: boolean;
             /** Body */
             body: string;
             /** Can Delete */
@@ -12369,6 +12373,10 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
+            /** Author Following */
+            author_following?: boolean;
+            /** Author Profile Public */
+            author_profile_public?: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Chunks */
@@ -12433,6 +12441,10 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
+            /** Author Following */
+            author_following?: boolean;
+            /** Author Profile Public */
+            author_profile_public?: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Chunks */
@@ -12500,6 +12512,10 @@ export interface components {
             adopted_version: number | null;
             /** Author */
             author: string | null;
+            /** Author Following */
+            author_following?: boolean;
+            /** Author Profile Public */
+            author_profile_public?: boolean;
             /** Can Read Full */
             can_read_full: boolean;
             /** Comment Count */

@@ -244,6 +244,26 @@ export async function updateCommunityThesisVisibility(
   });
 }
 
+/** Seguir/dejar de seguir al autor desde su tarjeta o comentario.
+ * Antes solo se podía desde su perfil inversor, y si no lo había
+ * abierto el enlace @autor caía en el 404 de perfil privado. El
+ * backend sigue mandando: seguir exige perfil público (404 si lo
+ * cerró) y dejar de seguir es idempotente aunque lo haya cerrado. */
+export async function toggleCommunityAuthorFollow(
+  username: string,
+  following: boolean,
+): Promise<CommunityThesisActionResult> {
+  return run(async () => {
+    const name = String(username ?? '').trim().toLowerCase().replace(/^@/, '');
+    if (!name) throw new AppError('Autor no disponible.', 'INPUT', 422);
+    await researchRequest(
+      `/api/community/profiles/${encodeURIComponent(name)}/follow`,
+      { method: following ? 'DELETE' : 'POST', retryOnRateLimit: false },
+    );
+    return undefined;
+  });
+}
+
 export async function toggleCommunityThesisLike(
   id: number,
 ): Promise<CommunityThesisActionResult> {

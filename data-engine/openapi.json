@@ -3841,6 +3841,16 @@
             ],
             "title": "Author"
           },
+          "author_following": {
+            "default": false,
+            "title": "Author Following",
+            "type": "boolean"
+          },
+          "author_profile_public": {
+            "default": false,
+            "title": "Author Profile Public",
+            "type": "boolean"
+          },
           "body": {
             "title": "Body",
             "type": "string"
@@ -3974,6 +3984,16 @@
               }
             ],
             "title": "Author"
+          },
+          "author_following": {
+            "default": false,
+            "title": "Author Following",
+            "type": "boolean"
+          },
+          "author_profile_public": {
+            "default": false,
+            "title": "Author Profile Public",
+            "type": "boolean"
           },
           "can_read_full": {
             "title": "Can Read Full",
@@ -4197,6 +4217,16 @@
               }
             ],
             "title": "Author"
+          },
+          "author_following": {
+            "default": false,
+            "title": "Author Following",
+            "type": "boolean"
+          },
+          "author_profile_public": {
+            "default": false,
+            "title": "Author Profile Public",
+            "type": "boolean"
           },
           "can_read_full": {
             "title": "Can Read Full",
@@ -4431,6 +4461,16 @@
               }
             ],
             "title": "Author"
+          },
+          "author_following": {
+            "default": false,
+            "title": "Author Following",
+            "type": "boolean"
+          },
+          "author_profile_public": {
+            "default": false,
+            "title": "Author Profile Public",
+            "type": "boolean"
           },
           "can_read_full": {
             "title": "Can Read Full",
