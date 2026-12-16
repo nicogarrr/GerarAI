@@ -132,7 +132,7 @@
       "coverageCached": "Last available reading: {covered} of {total} with a publishable fair value not marked stale ({pct})",
       "expired": "{count} with an expired figure",
       "noResponse": "{count} with no monitor response",
-      "unratedLast": "those without valuation come last",
+      "unratedLast": "those without a completed analysis come last",
       "valuedNoSide": "{count} with fair value but no over/under call (no comparable price or outside the band)",
       "barLabel": "Overvalued: {over}. Undervalued: {under}. With inferred indicative value: {indicative}. With fair value but no over/under call: {valuedNoSide}. Without valuation: {unrated}. Expired figure: {expired}. No response: {noResponse}.",
       "sourceNote": "Over/undervalued only with publishable, current fair value inside the 0.2x–5x sanity band. Source of the {covered} with a figure ({labels}): {source}. The sky segment is inferred indicative value or fair value with no over/under call (outside the band or stale it is guidance only, no margin); grey means no valuation.",
