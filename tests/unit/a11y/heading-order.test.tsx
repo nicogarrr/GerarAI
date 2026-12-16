@@ -23,7 +23,7 @@ vi.mock('@/components/portfolio/PortfolioDataNotice', () => ({ default: () => nu
 vi.mock('@/components/portfolio/PortfolioSummary', () => ({ default: () => <div>summary</div> }));
 vi.mock('@/components/portfolio/PortfolioHoldings', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/AddTransactionButton', () => ({ default: () => <button type="button">add-tx</button> }));
-vi.mock('@/components/portfolio/PortfolioTransactions', () => ({ default: () => null }));
+vi.mock('@/components/portfolio/PortfolioHistory', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioAllocation', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioScores', () => ({ default: () => null }));
 vi.mock('@/components/portfolio/PortfolioTearsheet', () => ({ default: () => null }));
@@ -51,7 +51,7 @@ describe('a11y: titulares sin saltos de nivel (heading-order)', () => {
         let container!: HTMLElement;
         await act(async () => {
             ({ container } = render(
-                <PortfolioTabs summary={summary as never} transactions={stream({ items: [], total: 0, offset: 0 })} scores={stream({} as never)} tearsheet={stream(null)}
+                <PortfolioTabs summary={summary as never} history={stream({ items: [], total: 0, hasMore: false, nextOffset: null, kind: 'all', offset: 0, limit: 50 } as never)} scores={stream({} as never)} tearsheet={stream(null)}
                     forecast={stream(null)} moves={stream(null)} dividends={stream(null)} userId="u" />,
             ));
         });
