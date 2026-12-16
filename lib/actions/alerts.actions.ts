@@ -641,6 +641,7 @@ export interface AlertBacklogSummary {
     actionRequired: number;
     requiresAction: boolean;
     groupedCopies: number;
+    acknowledgedFacts: number;
     archiveCandidates: number;
     archiveMinAgeDays: number;
     oldestOpenDays: number | null;
@@ -659,6 +660,7 @@ interface AlertBacklogSummaryRow {
     action_required: number;
     requires_action: boolean;
     grouped_copies: number;
+    acknowledged_facts?: number;
     archive_candidates: number;
     archive_min_age_days: number;
     oldest_open_days: number | null;
@@ -686,6 +688,7 @@ export async function getAlertBacklogSummary(scope: 'full' | 'home' = 'full'): P
         actionRequired: row.action_required,
         requiresAction: row.requires_action,
         groupedCopies: row.grouped_copies,
+        acknowledgedFacts: row.acknowledged_facts ?? 0,
         archiveCandidates: row.archive_candidates,
         archiveMinAgeDays: row.archive_min_age_days,
         oldestOpenDays: row.oldest_open_days,
