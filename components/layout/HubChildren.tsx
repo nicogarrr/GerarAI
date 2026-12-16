@@ -74,7 +74,7 @@ export function HubChildren({
           <li key={href} className="min-w-0">
             <Link
               href={href}
-              className="surface-card group flex h-full min-h-11 w-full min-w-0 flex-col rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-all hover:border-teal-500/40 hover:bg-surface-2/60"
+              className="surface-card group flex h-full min-h-11 w-full min-w-0 flex-col rounded-xl border border-gray-700/60 bg-surface-1 p-4 transition-colors hover:border-teal-500/40 hover:bg-surface-2/60"
             >
               <span className="flex items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-teal-500/20 bg-teal-500/10">
