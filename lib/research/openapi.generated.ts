@@ -4421,6 +4421,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/knowledge-rag/completeness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Completeness
+         * @description CBR-03: completitud del índice v2 del tenant, verificable con sesión.
+         *
+         *     /status es público y solo dice flag/gates/puntos: con eso no se puede
+         *     saber si el drenaje de Biblioteca terminó (documentos ready sin fuente
+         *     v2 indexada, o fuentes queued/processing/failed). Aquí, solo para el
+         *     tenant de la sesión: documentos vigentes ready, cuántos tienen
+         *     fragmentos, cuántos tienen fuente v2 indexada (source_uri legacy del
+         *     documento, el mismo que escriben la migración y queue_library_document)
+         *     y el reparto de fuentes por estado. ``complete`` exige que todo
+         *     documento ready con fragmentos esté indexado y que no quede ninguna
+         *     fuente de Biblioteca en cola, en proceso o fallida.
+         */
+        get: operations["completeness_api_knowledge_rag_completeness_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/knowledge-rag/query": {
         parameters: {
             query?: never;
@@ -34077,6 +34107,50 @@ export interface operations {
         };
     };
     sync_knowledge_graph_api_knowledge_graph_sync_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-cavaai-user"?: string | null;
+                "x-cavaai-tenant"?: string | null;
+                "x-cavaai-timestamp"?: string | null;
+                "x-cavaai-signature"?: string | null;
+                "x-cavaai-nonce"?: string | null;
+                "x-cavaai-method"?: string | null;
+                "x-cavaai-path"?: string | null;
+                "x-cavaai-body-hash"?: string | null;
+                "x-cavaai-email"?: string | null;
+                "x-cavaai-email-signature"?: string | null;
+                "x-cavaai-username"?: string | null;
+                "x-cavaai-username-signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    completeness_api_knowledge_rag_completeness_get: {
         parameters: {
             query?: never;
             header?: {
