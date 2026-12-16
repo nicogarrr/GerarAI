@@ -23,6 +23,15 @@ describe('formato de escenarios', () => {
     assert.match(out ?? '', /€/);
     assert.doesNotMatch(out ?? '', /\$/);
   });
+  it('en inglés formatea en en-US, no en es-ES (FICHA-07)', () => {
+    const usd = scenarioCurrency('USD', null);
+    assert.equal(formatScenarioMoney(2.5, usd, 2, 'en'), '$2.50');
+    const big = formatScenarioMoney(4.87e9, usd, 2, 'en');
+    assert.match(big ?? '', /4\.87/);
+    assert.doesNotMatch(big ?? '', /mil M/);
+    // El defecto sigue siendo español.
+    assert.equal(formatScenarioMoney(2.5, usd, 2), '2,50\u00a0US$');
+  });
   it('con ADR o divisa inválida no hay cifra', () => {
     assert.equal(scenarioCurrency('USD', 8), null);
     assert.equal(scenarioCurrency('', null), null);

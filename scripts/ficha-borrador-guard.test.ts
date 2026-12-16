@@ -32,4 +32,11 @@ describe('ficha: borrador sin veredicto ni cifras en «Última tesis»', () => {
         assert.match(summary, /canShowThesisFigures/);
         assert.match(summary, /draftPlain/);
     });
+    it('aprobada sin publicar y borrador sin auditoría también se leen (FICHA-02)', () => {
+        const summary = readFileSync('components/research/ThesisSummary.tsx', 'utf8');
+        // El cuerpo no se esconde en los estados en los que toca decidir;
+        // las cifras siguen tras la puerta publicable.
+        assert.match(summary, /'approved', 'draft_failed_audit'/);
+        assert.match(summary, /canShowThesisFigures\(thesis, model\)/);
+    });
 });

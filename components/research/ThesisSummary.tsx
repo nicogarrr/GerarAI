@@ -37,8 +37,18 @@ export function canShowThesisFigures(thesis: ThesisTextVersion, model: ThesisMod
   return false;
 }
 
-/** Borrador legible: útil para revisar, sin publicar nada automáticamente. */
-const READABLE_DRAFT_STATUSES = new Set(['draft', 'review', 'changes_requested', 'insufficient_data']);
+/**
+ * Borrador legible: útil para revisar, sin publicar nada automáticamente.
+ * Incluye `approved` (aprobada pero aún no publicada) y
+ * `draft_failed_audit` (borrador que no pasó la auditoría de generación):
+ * ambos escondían el cuerpo entero en la ficha (FICHA-02), justo los
+ * estados en los que hay que leerla para decidir. Sus cifras siguen tras
+ * canShowThesisFigures.
+ */
+const READABLE_DRAFT_STATUSES = new Set([
+  'draft', 'review', 'changes_requested', 'insufficient_data',
+  'approved', 'draft_failed_audit',
+]);
 
 export function isReadableDraftThesis(thesis: ThesisTextVersion): boolean {
   return READABLE_DRAFT_STATUSES.has((thesis.status ?? '').trim().toLowerCase());
