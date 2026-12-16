@@ -81,7 +81,7 @@ describe('pintado de respuestas del Cerebro', () => {
 
     it('un enlace interno dentro del diálogo lo cierra al navegar', async () => {
         const close = vi.fn();
-        render(<dialog ref={(node) => { if (node) node.close = close; }}><BrainAnswerMarkdown content="[Ver ASTS](/research/ASTS)" /></dialog>);
+        render(<dialog open ref={(node) => { if (node) node.close = close; }}><BrainAnswerMarkdown content="[Ver ASTS](/research/ASTS)" /></dialog>);
         const link = await screen.findByRole('link', { name: 'Ver ASTS' });
         fireEvent.click(link);
         expect(close).toHaveBeenCalledTimes(1);

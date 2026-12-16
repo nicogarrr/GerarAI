@@ -30,10 +30,12 @@ describe('ExpertTeamRunButton (R34: puerta de disponibilidad)', () => {
         expect(startExpertTeamJob).not.toHaveBeenCalled();
     });
 
-    it('degradado con cuota agotada conocida: fail-fast, pausa con fecha y no encola', async () => {
+    it('pausa por cuota con renovación conocida: fail-fast, pausa con fecha y no encola', async () => {
+        // Tras #9343 «degradado» (can_start=true) tiene respaldo y NO bloquea;
+        // el fail-fast con fecha corresponde a la pausa sin respaldo.
         fetchAiAvailability.mockResolvedValue({
-            feature: 'thesis', state: 'degraded', can_start: true,
-            reason: 'fallback', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z',
+            feature: 'thesis', state: 'paused', can_start: false,
+            reason: 'quota', retry_after_seconds: null, resets_at: '2999-12-25T00:00:00Z',
         });
         render(<ExpertTeamRunButton ticker="NVDA" hasRun={false} />);
         const button = await screen.findByRole('button', { name: /generar con expertos/i });

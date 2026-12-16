@@ -10,7 +10,7 @@ import { isEngineExpectedValueLabel, valuationSummaryText } from '@/lib/research
 import { metricLabel } from '@/lib/research/metric-labels';
 import { fairValueLabelText } from '@/lib/portfolio/holding-signals';
 import { sameTargetUnit } from '@/lib/analyst-target-currency';
-import { boundedSafetyMargin, safetyMargin } from '@/lib/research/valuation-summary';
+import { assessSafetyMargin, boundedSafetyMargin } from '@/lib/research/valuation-summary';
 import { assessFairValueCoherence, coherenceText } from '@/lib/research/model-coherence';
 import type { Locale } from '@/lib/i18n/locale';
 import { createTranslator } from '@/lib/i18n/translate';
@@ -103,16 +103,21 @@ export function FairValueCard({
   // Margen con la MISMA definición y el MISMO redondeo (1 decimal) que el
   // resumen de valoración y la tesis: entero aquí daba «+19 %» junto al
   // «18,6 %» del bloque vecino para la misma cifra (auditoría 5ab72dc7).
-  // Misma banda 0,2x-5x que la tarjeta compacta (safetyMargin): fuera de
-  // ella el margen no se publica (AMD -779,5 % en la ficha, PRM +96 %);
-  // dentro, por debajo de -100 % se acota a «≤ -100 %» (CRM -128 %).
+  // Usa el motivo de la misma guarda que calcula el margen. Estar dentro
+  // de la banda general no basta si el valor es como mucho la mitad del precio.
   const marginComparable = hasValue && livePrice !== null && Number.isFinite(livePrice) && livePrice > 0
     && sameTargetUnit(reading.currency, liveCurrency);
-  const margin = marginComparable
-    ? safetyMargin(livePrice, liveCurrency, {
+  const marginAssessment = marginComparable
+    ? assessSafetyMargin(livePrice, liveCurrency, {
         value: reading.value, currency: reading.currency ?? null, label: reading.label,
         as_of: reading.as_of, publishable: reading.publishable, stale: reading.stale,
       })
+    : null;
+  const margin = marginAssessment?.value ?? null;
+  const marginReason = marginAssessment?.reason;
+  const marginNotice = marginReason === 'outside-band' ? 'researchShared.valuationSummary.marginOutOfBand'
+    : marginReason === 'below-signal-floor' ? 'researchShared.valuationSummary.marginBelowSignalFloor'
+    : marginReason === 'not-publishable' ? 'researchShared.valuationSummary.marginNotPublishable'
     : null;
   // Frescura en días junto a la fecha: «20 nov» no dice si es de ayer o de
   // hace medio año sin hacer la cuenta.
@@ -168,9 +173,10 @@ export function FairValueCard({
           {!hasValue ? <>{' · '}<span className="font-medium text-gray-300">{t('researchShared.canonicalFairValue.provInferred')}</span></> : null}
         </p>
       ) : null}
-      {marginComparable && margin === null && !reading.stale ? (
-        <p className="mt-1 text-sm leading-6 text-gray-400" data-testid="fair-value-margin-out-of-band">
-          {t(reading.publishable ? 'researchShared.valuationSummary.marginOutOfBand' : 'researchShared.valuationSummary.marginNotPublishable')}
+      {marginNotice ? (
+        <p className="mt-1 text-sm leading-6 text-gray-400"
+          data-testid={marginReason === 'below-signal-floor' ? 'fair-value-margin-below-signal-floor' : 'fair-value-margin-out-of-band'}>
+          {t(marginNotice)}
         </p>
       ) : null}
       {margin !== null && livePrice !== null ? (

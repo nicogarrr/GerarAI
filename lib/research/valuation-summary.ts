@@ -67,23 +67,30 @@ export function baseRateText(rate: ValuationSummary['base_rate'], locale: string
  * from it does not. One publishable flag (the canonical reading) gates
  * every derived percentage.
  */
-export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
+export function assessSafetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']):
+  | { value: number; reason: null }
+  | { value: null; reason: 'stale' | 'not-publishable' | 'not-comparable' | 'outside-band' | 'below-signal-floor' } {
   // Publicable pero antiguo (stale) tampoco da margen «actual»: la misma
   // puerta en Vistazo, tarjeta de valor justo y decisión, para que una
   // superficie no calcule lo que otra declara N/D (MSFT 15-dic-2026).
-  if (!fair.publishable || fair.stale) return null;
-  if (!fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return null;
+  if (fair.stale) return { value: null, reason: 'stale' };
+  if (!fair.publishable) return { value: null, reason: 'not-publishable' };
+  if (!fair.value || !Number.isFinite(fair.value) || fair.value <= 0 || price == null || !Number.isFinite(price) || price <= 0) return { value: null, reason: 'not-comparable' };
   // Unidad, no solo divisa: «GBp» (peniques) no es «GBP». Comparar en
   // mayúsculas igualaba 1.500 p con un valor justo de 15 £ (margen −9.900 %).
   // El precio se pasa a la unidad mayor; el valor justo debe venir ya en ella.
   const quoteUnit = chartPriceUnit(currency);
   const fairUnit = chartPriceUnit(fair.currency);
-  if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return null;
+  if (!quoteUnit || !fairUnit || fairUnit.divisor !== 1 || quoteUnit.currency !== fairUnit.currency) return { value: null, reason: 'not-comparable' };
   const major = price / quoteUnit.divisor;
   const ratio = fair.value / major;
-  if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) return null;
-  if (ratio <= 0.5) return null;
-  return (fair.value - major) / fair.value;
+  if (ratio < FAIR_VALUE_RATIO_BAND.min * (1 - 1e-9) || ratio > FAIR_VALUE_RATIO_BAND.max * (1 + 1e-9)) return { value: null, reason: 'outside-band' };
+  if (ratio <= 0.5) return { value: null, reason: 'below-signal-floor' };
+  return { value: (fair.value - major) / fair.value, reason: null };
+}
+
+export function safetyMargin(price: number | null, currency: string | null, fair: ValuationSummary['fair_value']): number | null {
+  return assessSafetyMargin(price, currency, fair).value;
 }
 
 /** Margen ya calculado (tesis, ProPicks, histórico): solo es señal dentro

@@ -30,9 +30,22 @@ describe('BrainGuideAnswer: fuentes comprobables y mensajes sin motivos inventad
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
         expect(screen.getByText(/El asistente no ha adjuntado fuentes/)).toBeInTheDocument();
     });
-    it('no presenta como citada una sección que no tiene referencias', () => {
+    it('no presenta como citada una sección que no tiene referencias', async () => {
         render(<BrainGuideAnswer result={response({ sections: [{ key: 'hypotheses', body: 'Hipótesis de prueba.', citation_ids: [] }] })} />);
-        expect(screen.getByText(/Sin citas para esta sección: comprueba/)).toBeInTheDocument();
+        // El aviso por sección se quitó a propósito (el bloque de fuentes del
+        // final lo dice una vez). Se afirma en POSITIVO que la sección existe
+        // y muestra su texto, y que abierta no atribuye fuentes que no tiene:
+        // sin esto las negativas pasarían aunque la sección desapareciera.
+        const summary = screen.getByText('Hipótesis', { selector: 'summary' });
+        const section = summary.closest('details') as HTMLDetailsElement;
+        expect(section).not.toBeNull();
+        fireEvent.click(summary);
+        section.open = true;
+        expect(await within(section).findByText('Hipótesis de prueba.')).toBeVisible();
+        expect(within(section).queryByRole('list', { name: 'Fuentes de esta sección' })).not.toBeInTheDocument();
+        expect(within(section).queryByRole('link')).not.toBeInTheDocument();
+        expect(within(section).queryByText(/Referencia sin fuente disponible/)).not.toBeInTheDocument();
+        expect(within(section).queryByText(/Sin citas para esta sección/)).not.toBeInTheDocument();
     });
     it('no deduce por qué una sección llegó vacía ni promete una lista inexistente', () => {
         render(<BrainGuideAnswer result={response({ status: 'insufficient_data', answer: '  ', sections: [{ key: 'facts', body: '', citation_ids: [] }] })} />);

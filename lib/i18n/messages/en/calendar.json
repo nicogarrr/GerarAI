@@ -213,7 +213,6 @@
     "feedName": "GerarAI · Earnings"
   },
   "macro": {
-    "offlineFeature": "The macro calendar",
     "kicker": "Events",
     "headerTitle": "Macro and 8-K calendar",
     "macroTitle": "Upcoming macro events",
