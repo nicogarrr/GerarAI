@@ -244,15 +244,38 @@ function hasValidDate(item: TriggeredGroupable, nowMs: number): boolean {
   return Number.isFinite(at) && at <= nowMs;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function capInfo(severity: string): string {
+  return severity === 'info' ? severity : 'info';
+}
+
+/** Decaimiento por edad, espejo de alert_triage.effective_severity.
+ *  Sin esto la copia que pinta Inicio/Alertas resucitaba como
+ *  crítica/alta un hecho que la campana ya contaba como seguimiento:
+ *  accionable solo en la última quincena; >30 días baja y >90 info.
+ *  Sin fecha afirmable o con fecha futura tampoco hay urgencia. */
+function ageCap(severity: string, item: TriggeredGroupable, nowMs: number): string {
+  const raw = item.eventDate ?? item.triggeredAt ?? item.createdAt;
+  const at = Date.parse(raw ?? '');
+  if (!Number.isFinite(at) || at > nowMs) return capLow(severity);
+  const ageMs = nowMs - at;
+  if (ageMs > 90 * DAY_MS) return capInfo(severity);
+  if (ageMs > 30 * DAY_MS) return capLow(severity);
+  if (ageMs > 14 * DAY_MS) return capMedium(severity);
+  return severity;
+}
+
 export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.now()): string {
   // Ya triada (reconocida, silenciada o descartada) no encabeza ni
   // etiqueta su grupo como crítica: el trabajo pendiente es lo abierto.
-  if (item.status === 'acknowledged' || item.status === 'snoozed' || item.status === 'resolved') {
-    return capMedium(item.severity);
+  if (item.status === 'resolved') return capMedium(item.severity);
+  if (item.status === 'acknowledged' || item.status === 'snoozed') {
+    return ageCap(capMedium(item.severity), item, nowMs);
   }
   const kind = item.alert_type.toLowerCase();
   if (OPPORTUNITY_PREFIXES.some((prefix) => kind.startsWith(prefix))) {
-    return capMedium(item.severity);
+    return ageCap(capMedium(item.severity), item, nowMs);
   }
   const headlineText = alertSourceHeadline(item) ?? item.eventHeadline ?? item.publicSourceHeadline ?? item.title ?? '';
   const cap = directionCap(item, headlineText);
@@ -270,7 +293,7 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   const selfEvidencing = family !== 'news' || kind === 'thesis_invalidation';
   if (!selfEvidencing
     && (isGenericNews(headlineText) || isRoutineNews(headlineText))) {
-    return capMedium(capped);
+    return ageCap(capMedium(capped), item, nowMs);
   }
   // Crítica/alta genérica de cualquier tipo (revisión de tesis, etc.) sin
   // titular verificable tampoco encabeza: misma regla que alert_triage.
@@ -278,20 +301,20 @@ export function displaySeverity(item: TriggeredGroupable, nowMs: number = Date.n
   // el triaje del servidor que alimenta la campana.
   const dated = hasValidDate(item, nowMs);
   if (selfEvidencing) {
-    if ((capped === 'critical' || capped === 'high') && !dated) return 'medium';
+    if ((capped === 'critical' || capped === 'high') && !dated) return ageCap('medium', item, nowMs);
     if ((capped === 'critical' || capped === 'high')
       && GENERIC_TITLE.test((item.title ?? '').trim())
-      && !hasVerifiableHeadline(item)) return 'medium';
-    return capped;
+      && !hasVerifiableHeadline(item)) return ageCap('medium', item, nowMs);
+    return ageCap(capped, item, nowMs);
   }
   const headline = hasVerifiableHeadline(item);
   const declared = Boolean(item.sourceUrl?.trim() || item.sourceName?.trim());
   if (capped === 'critical') {
-    if (headline && dated && isArticleUrl(item.sourceUrl)) return 'critical';
-    return headline && declared && dated ? 'high' : 'medium';
+    if (headline && dated && isArticleUrl(item.sourceUrl)) return ageCap('critical', item, nowMs);
+    return ageCap(headline && declared && dated ? 'high' : 'medium', item, nowMs);
   }
-  if (capped === 'high' && !(headline && declared && dated)) return 'medium';
-  return capped;
+  if (capped === 'high' && !(headline && declared && dated)) return ageCap('medium', item, nowMs);
+  return ageCap(capped, item, nowMs);
 }
 
 /**
