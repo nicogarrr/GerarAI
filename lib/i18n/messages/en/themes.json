@@ -50,7 +50,7 @@
     }
   },
   "flow": {
-    "unavailable": "Money flow: N/A.",
+    "unavailable": "Money flow N/A: the backend declares this flow but has not returned it. No amounts are shown.",
     "ariaLabel": "Money flow: {name}",
     "title": "Money flow · {name}",
     "spenders": "Who spends · reported",
