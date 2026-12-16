@@ -481,3 +481,31 @@ def test_adopcion_sobrevive_al_rollback_del_upsert(monkeypatch) -> None:
     with SessionLocal() as db:
         assert db.get(Tenant, tid).metadata_["created_by"] == "owner-race"
         assert provider_svc.stored_api_key(db, tid, "fmp", _crypto_settings()) == API_KEY
+
+
+def test_dos_espacios_solo_ven_su_configuracion(client: TestClient) -> None:
+    """Aislamiento entre espacios: ni ver, ni borrar la clave del otro."""
+    tenant_a = f"pg-iso-a-{uuid4().hex[:8]}"
+    tenant_b = f"pg-iso-b-{uuid4().hex[:8]}"
+    saved = signed_request(
+        client, SECRET, tenant_a, "owner-a", "PUT",
+        "/api/settings/providers/fmp", json_body={"api_key": API_KEY},
+    )
+    assert saved.status_code == 200, saved.text
+
+    listing_b = signed_request(client, SECRET, tenant_b, "owner-b", "GET", "/api/settings/providers")
+    assert listing_b.status_code == 200
+    fmp_b = next(p for p in listing_b.json()["providers"] if p["provider_id"] == "fmp")
+    assert fmp_b["api_key_configured"] is False
+    assert fmp_b["api_key_last4"] is None
+    assert API_KEY not in listing_b.text
+
+    # Borrar desde B (idempotente, sin fila propia) no toca la clave de A.
+    deleted_b = signed_request(
+        client, SECRET, tenant_b, "owner-b", "DELETE", "/api/settings/providers/fmp"
+    )
+    assert deleted_b.status_code == 200
+    listing_a = signed_request(client, SECRET, tenant_a, "owner-a", "GET", "/api/settings/providers")
+    fmp_a = next(p for p in listing_a.json()["providers"] if p["provider_id"] == "fmp")
+    assert fmp_a["api_key_configured"] is True
+    assert fmp_a["api_key_last4"] == "0001"
