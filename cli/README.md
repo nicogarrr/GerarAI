@@ -26,7 +26,7 @@ repo como arriba. Cuando se publique será `npm install -g @gerarai/cli` /
 
 ```bash
 gerarai doctor                          # salud del servidor y de tu clave/sesión
-gerarai key set gerar_live_…            # clave de Ajustes → Conexiones → API pública
+gerarai key set                         # pide la clave oculta (Ajustes → Conexiones → API pública)
 gerarai whoami                          # clave y scopes (o sesión)
 gerarai portfolio
 gerarai watchlist --limit 10
@@ -45,7 +45,10 @@ gerarai community nvidia --limit 10     # feed de tesis (clave con community:rea
 gerarai search nvidia
 ```
 
-Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`). Con API v1, `valuation` y
+Toda salida admite `--json` para scripts (`gerarai valuation NVDA --json | jq`; también vale
+`gerarai --json valuation NVDA`). Una opción desconocida o sin valor es error de uso (salida 2):
+no se ignora en silencio. `valuation`/`compare` admiten hasta 20 tickers por comando (cada uno
+es una petición contra el límite de tu clave). Con API v1, `valuation` y
 `compare` conservan los resultados y errores por ticker; salen con código `1`
 si alguna consulta falla.
 
@@ -55,7 +58,7 @@ Crea una clave en la web, en **Ajustes → Conexiones → API pública** (se
 enseña una sola vez; en el servidor solo vive su hash). Elige los scopes que
 necesites: `research:read`, `valuation:read`, `thesis:read`,
 `watchlist:read`, `screener:read` y, solo si los quieres, `community:read`
-(comunidad) y `portfolio:read` (cartera). Guárdala con `gerarai key set <clave>` (o la variable
+(comunidad) y `portfolio:read` (cartera). Guárdala con `gerarai key set` (la pide oculta, sin dejarla en el historial; o la variable
 `GERARAI_API_KEY`): los comandos compatibles usan la API pública v1
 (`/api/v1/*`, solo lectura, límite por clave). `gerarai whoami` comprueba
 la clave y muestra sus permisos, no el secreto. Revocarla en Ajustes la apaga

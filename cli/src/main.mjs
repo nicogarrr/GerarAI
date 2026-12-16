@@ -13,7 +13,8 @@ Cuenta y configuración
   login [--email <correo>]      Inicia sesión (contraseña por terminal oculta)
   logout                        Cierra sesión y borra la cookie guardada
   whoami                        Sesión activa o, con API key, clave y scopes
-  key set <clave>|show|clear    API key de Ajustes → Conexiones → API pública
+  key set [clave]|show|clear    API key de Ajustes → Conexiones → API pública
+                                (sin clave la pide oculta; o GERARAI_API_KEY)
   config show                   Configuración efectiva (~/.config/gerarai)
   config set base-url <url>     Cambia la URL base (defecto https://gerarai.es)
   doctor                        Salud del servidor, backend y sesión
@@ -47,6 +48,20 @@ Ejemplos:
   gerarai screens && gerarai screen 1 --limit 20
   gerarai propicks --limit 10`
 
+// Flags sin valor: nunca consumen el siguiente argumento. Sin esta lista,
+// «gerarai --json doctor» se comía «doctor» como valor de --json e imprimía
+// la ayuda con salida 0, y «valuation --json NVDA» perdía el ticker.
+const BOOLEAN_FLAGS = new Set(['json', 'help', 'version', 'csv', 'content']);
+
+// Flags conocidas (globales + de comando). Una desconocida es error de uso
+// (salida 2), no se ignora: un agente que escribe --jsoon debe enterarse,
+// no recibir la tabla humana creyendo que pidió JSON.
+const KNOWN_FLAGS = new Set([
+    ...BOOLEAN_FLAGS,
+    'base-url', 'timeout', 'email', 'limit', 'offset', 'sector',
+    'min-confidence', 'min-score', 'sort', 'days', 'out',
+]);
+
 /** Separa argumentos posicionales y flags --nombre [valor]. */
 export function parseArgs(argv) {
     const args = [];
@@ -54,8 +69,12 @@ export function parseArgs(argv) {
     for (let i = 0; i < argv.length; i += 1) {
         const token = argv[i];
         if (token.startsWith('--')) {
-            const [name, inline] = token.slice(2).split('=', 2);
-            if (inline !== undefined) flags[name] = inline;
+            const eq = token.indexOf('=');
+            const name = eq === -1 ? token.slice(2) : token.slice(2, eq);
+            const inline = eq === -1 ? undefined : token.slice(eq + 1);
+            if (BOOLEAN_FLAGS.has(name)) {
+                flags[name] = inline === undefined ? true : inline !== 'false';
+            } else if (inline !== undefined) flags[name] = inline;
             else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) flags[name] = argv[++i];
             else flags[name] = true;
         } else {
@@ -117,6 +136,18 @@ export async function run(argv, { env = process.env, out = console.log, err = co
     const handler = COMMANDS[command];
     if (!handler) {
         err(`Comando desconocido: ${command}\n\n${HELP}`);
+        return 2;
+    }
+    const unknownFlag = Object.keys(flags).find((name) => !KNOWN_FLAGS.has(name));
+    if (unknownFlag) {
+        err(`Opción desconocida: --${unknownFlag}\n\n${HELP}`);
+        return 2;
+    }
+    const missingValue = Object.entries(flags).find(
+        ([name, value]) => value === true && !BOOLEAN_FLAGS.has(name),
+    );
+    if (missingValue) {
+        err(`La opción --${missingValue[0]} necesita un valor.\n\n${HELP}`);
         return 2;
     }
     try {

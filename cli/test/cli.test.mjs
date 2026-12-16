@@ -110,6 +110,36 @@ test('parseArgs: flags con = y con valor, booleanas', () => {
     const { args, flags } = parseArgs(['valuation', 'NVDA', '--json', '--limit=5', '--sector', 'Tech']);
     assert.deepEqual(args, ['valuation', 'NVDA']);
     assert.deepEqual(flags, { json: true, limit: '5', sector: 'Tech' });
+    // Una booleana no consume el siguiente argumento (antes «--json doctor»
+    // imprimía la ayuda y «valuation --json NVDA» perdía el ticker).
+    assert.deepEqual(parseArgs(['--json', 'doctor']), { args: ['doctor'], flags: { json: true } });
+    assert.deepEqual(
+        parseArgs(['valuation', '--json', 'NVDA']),
+        { args: ['valuation', 'NVDA'], flags: { json: true } },
+    );
+    // El valor puede llevar «=» sin truncarse.
+    assert.equal(parseArgs(['search', '--sector=A=B']).flags.sector, 'A=B');
+});
+
+test('run: opción desconocida o sin valor es error de uso (2), no se ignora', async () => {
+    const env = tempEnv();
+    const out = () => {};
+    const err = () => {};
+    assert.equal(await run(['doctor', '--jsoon'], { env, out, err }), 2);
+    assert.equal(await run(['search', 'NVDA', '--limit'], { env, out, err }), 2);
+    assert.equal(await run(['valuation', ...Array.from({ length: 21 }, (_, i) => `T${i}`)], { env, out, err }), 1);
+});
+
+test('run: company sin sesión sale 1 aunque el error viaje incrustado', async () => {
+    const env = tempEnv();
+    const lines = [];
+    const fetchImpl = async () =>
+        new Response(JSON.stringify({ error: 'No autenticado' }), { status: 401 });
+    const code = await run(['company', 'NVDA', '--json'], {
+        env, fetchImpl, out: (line) => lines.push(String(line)), err: () => {},
+    });
+    assert.equal(code, 1);
+    assert.match(lines.join('\n'), /No autenticado \(401\)/);
 });
 
 test('run: help, comando desconocido y valuation --json con fetch falso', async () => {
