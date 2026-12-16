@@ -106,3 +106,13 @@ def test_invalidacion_de_tesis_expone_titular_y_fuente():
     assert row.headline == HEADLINE
     assert row.source_name == "Reuters"
     assert row.source_url == "https://example.com/asts-guidance"
+
+
+def test_republisher_mention_is_not_a_new_filing():
+    alert = SimpleNamespace(alert_type="news_material_update", metadata_={})
+    headline = "A September 8-K gives context for the quarterly report"
+    url = "https://www.fool.com/investing/article"
+    event = SimpleNamespace(title=headline, url=url, metadata_={
+        "source_headline": headline, "public": True, "headline_from_source": True,
+    })
+    assert _source_evidence(alert, event, url) == (headline, headline, None)

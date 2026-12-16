@@ -550,9 +550,15 @@ def _source_evidence(alert, event, source_url):
         # las ~38.000 abiertas de otras familias era regex tirada.
         return None, None, None
     form = None
-    if isinstance(source_headline, str):
-        match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", source_headline, re.IGNORECASE)
-        form = match.group(1).upper() if match else None
+    # Una noticia de un tercero puede citar un formulario antiguo. La
+    # fecha de publicación del artículo no es la de presentación del
+    # filing: solo usar la tarjeta de formulario si el enlace de la
+    # alerta abre el propio documento SEC referenciado por el evento.
+    if event and source_url and source_url == _safe_http_url(event.url) and isinstance(source_headline, str):
+        host = (urlparse(source_url).hostname or "").lower()
+        if host == "sec.gov" or host.endswith(".sec.gov"):
+            match = re.search(r"\b(10-K|10-Q|8-K|20-F|6-K)\b", source_headline, re.IGNORECASE)
+            form = match.group(1).upper() if match else None
     candidates = (
         event.title if event else None,
         metadata.get("event_headline"),
