@@ -28,11 +28,11 @@
     "metaDescription": "GerarAI, at gerarai.es, turns company research into traceable, versioned theses, with a thesis community, a public API and a no-account demo.",
     "ogTitle": "GerarAI: company research with traceable sources and versioned theses",
     "ogDescription": "Every claim keeps its source, every thesis has a version and every outcome checks your forecast. Public methodology.",
-    "kicker": "Evidence-led investing, whatever your horizon",
-    "titlePre": "",
-    "titleHighlight": "Traceable",
-    "titlePost": " theses that get checked against reality",
-    "subtitle": "Every claim keeps its document and its date, and every thesis has a version. Thesis community, public API and a no-account demo, at gerarai.es.",
+    "kicker": "Understand a company before you invest in it",
+    "titlePre": "Only invest in companies you ",
+    "titleHighlight": "understand",
+    "titlePost": "",
+    "subtitle": "GerarAI gathers each company’s official accounts and helps you write your thesis: your idea of why a company may do well or badly, with the source and date of every figure. You can start without an account, with a guided example.",
     "ctaStart": "Create my account",
     "ctaAccess": "Request access",
     "ctaMethodology": "See the methodology",
@@ -47,7 +47,22 @@
     "deviceTablet": "View on tablet",
     "deviceMobile": "View on phone",
     "notBroker": "Not a broker and not financial advice: it places no orders; it organises and checks your decisions against sources; it does not promise returns.",
-    "accessNote": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required."
+    "accessNote": "Accounts are approved manually, in batches and with no guaranteed timeframe: we email you when your account is ready. No card required.",
+    "paths": {
+      "beginner": {
+        "title": "I have never invested",
+        "body": "Start with a guided example and no account: what to look at in a company and what each figure means, step by step.",
+        "cta": "See the guided example"
+      },
+      "investor": {
+        "title": "I already invest",
+        "body": "Create your account and follow your companies and your portfolio with the source of every figure, at your level of detail."
+      }
+    },
+    "prefs": {
+      "title": "Read your way, no account needed",
+      "body": "Choose how much detail you want to see and the text size. It is saved in this browser and, if you create an account, your account inherits it."
+    }
   },
   "product": {
     "kicker": "The full investment loop",
@@ -64,7 +79,7 @@
       },
       "plan": {
         "title": "Monthly contribution plan",
-        "body": "How much to add each month (that is DCA), how to split it and how far you drift from your target. No automatic buying."
+        "body": "Putting in the same amount every month (that is DCA): how much to add, how to split it and how far you are from your goal. No automatic purchases."
       },
       "alerts": {
         "title": "Alerts you understand",
@@ -113,7 +128,7 @@
       },
       "levels": {
         "title": "Your level, your text size",
-        "body": "Choose Simple, Intermediate or Expert in your profile: the same data at a different density. Text size is adjustable too, and it is saved."
+        "body": "Choose Simple, Intermediate or Expert on the home page, without an account, or in your profile: the same data at a different density. Text size can be adjusted there too and stays saved."
       },
       "brain": {
         "title": "Brain with sources",
@@ -711,7 +726,7 @@
       },
       "thesis": {
         "title": "Investment thesis",
-        "body": "This example does not include an investment thesis."
+        "body": "A thesis is your written idea of why a company may do well or badly, with its sources. This sample does not include one."
       }
     },
     "sourcesTitle": "Sources",
