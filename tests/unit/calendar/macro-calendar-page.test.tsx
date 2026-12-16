@@ -1,6 +1,8 @@
 import { renderToReadableStream } from 'react-dom/server';
 import { t } from '@/lib/i18n/t';
 import { getT } from '@/lib/i18n/server';
+import { AppError } from '@/lib/types/errors';
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // La página es un server component traducido con getT(): lib/i18n/server lee
 // la cookie de locale y, si falta, negocia el idioma con Accept-Language.
 const request = vi.hoisted(() => ({ locale: '' }));
@@ -306,9 +308,56 @@ describe('página de calendario macro y 8-K', () => {
         expect(rows[1]).toHaveTextContent('Sin hora sintético');
     });
 
-    it('no oculta errores ajenos a la disponibilidad', async () => {
-        getMacroEvents.mockRejectedValue(new Error('permiso denegado'));
-        await expect(MacroCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toThrow('permiso denegado');
+    it('un 429 definitivo de 8-K conserva la agenda y bloquea el reintento durante Retry-After', async () => {
+        getMacroEvents.mockResolvedValue(macroOk({ events: [{
+            kind: 'jolts', date: '2026-11-03', title: 'Evento sintético visible',
+            source_url: 'https://www.bls.gov/jlt/', label: 'OFICIAL',
+        }] }));
+        getEightKDigest.mockRejectedValue(new AppError('private upstream detail', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 75 }));
+        await renderPage({ macro: '2', k8: '3' });
+        expect(screen.getByText('Evento sintético visible')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reintentar en 75 s/ })).toBeDisabled();
+        expect(screen.queryByText('private upstream detail')).not.toBeInTheDocument();
+        expect(getMacroEvents).toHaveBeenCalledExactlyOnceWith(2);
+        expect(getEightKDigest).toHaveBeenCalledExactlyOnceWith(3);
+    });
+
+    it('un 429 definitivo de agenda conserva los extractos de 8-K', async () => {
+        getMacroEvents.mockRejectedValue(new AppError('private upstream detail', 'RESEARCH_API_ERROR', 429));
+        getEightKDigest.mockResolvedValue(digestOk({ items: [entry([excerptItem])] }));
+        await renderPage();
+        expect(screen.getByText('Net income rose.')).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reintentar en 60 s/ })).toBeDisabled();
+        expect(screen.queryByText(/Sin eventos oficiales/)).not.toBeInTheDocument();
+    });
+
+    it('dos 429 conservan el calendario y muestran una sola espera con el mayor plazo', async () => {
+        getMacroEvents.mockRejectedValue(new AppError('limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 80 }));
+        getEightKDigest.mockRejectedValue(new AppError('limited', 'RESEARCH_API_ERROR', 429, { retryAfterSeconds: 140 }));
+        await renderPage();
+        expect(screen.getByRole('region', { name: 'Próximos eventos macro' })).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reintentar en 140 s/ })).toBeDisabled();
+        expect(screen.queryByText('backend caído')).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
+    it('el vacío del feed sano no ofrece otro reintento antes de terminar la espera', async () => {
+        getEightKDigest.mockRejectedValue(new AppError('limited', 'RESEARCH_API_ERROR', 429));
+        await renderPage();
+        expect(screen.getByText(/Sin eventos oficiales/)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: /Reintentar en 60 s/ })).toBeDisabled();
+        expect(screen.queryByRole('link', { name: 'Reintentar' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+        new AppError('sesión no válida', 'RESEARCH_API_ERROR', 401),
+        new AppError('permiso denegado', 'RESEARCH_API_ERROR', 403),
+        new AppError('consulta no válida', 'RESEARCH_API_ERROR', 422),
+        new TypeError('unexpected bug'),
+    ])('no oculta errores ajenos a la disponibilidad: %s', async (unexpected) => {
+        getMacroEvents.mockRejectedValue(unexpected);
+        getEightKDigest.mockRejectedValue(new AppError('limited', 'RESEARCH_API_ERROR', 429));
+        await expect(MacroCalendarPage({ searchParams: Promise.resolve({}) })).rejects.toBe(unexpected);
     });
 
     it('parámetros de página basura o fuera de rango caen a 1', async () => {

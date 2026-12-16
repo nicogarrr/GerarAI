@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Suspense, type ReactNode } from 'react';
 import { ResearchSectionContent } from '@/components/research/DeferredResearchSection';
+import ResearchRateLimited from '@/components/research/ResearchRateLimited';
 import { Skeleton } from '@/components/ui/skeleton';
 import BackendOffline from '@/components/system/BackendOffline';
 import { BeaSection } from '@/components/calendar/BeaIndicators';
@@ -40,6 +42,7 @@ import {
     getMacroEvents,
 } from '@/lib/actions/macro-calendar.actions';
 import { isBackendUnavailableError } from '@/lib/backend-offline';
+import { researchRateLimitWaitSeconds } from '@/lib/research/rate-limit';
 import { eightKExcerptCoverage, eightKItemTitle, eightKMatchingLabel, eightKReason } from '@/lib/calendar/eight-k-text';
 import { formatClockTime } from '@/lib/format';
 import { getT, getFormat } from '@/lib/i18n/server';
@@ -102,9 +105,15 @@ function Indicator({ build }: { build: () => Promise<ReactNode> }) {
     );
 }
 
-function unavailableAsNull(error: unknown): null {
-    if (isBackendUnavailableError(error)) return null;
-    throw error;
+async function readPrimary<T>(read: Promise<T>): Promise<{ data: T | null; waitSeconds: number }> {
+    try {
+        return { data: await read, waitSeconds: 0 };
+    } catch (error) {
+        const waitSeconds = researchRateLimitWaitSeconds(error);
+        if (waitSeconds !== null) return { data: null, waitSeconds };
+        if (isBackendUnavailableError(error)) return { data: null, waitSeconds: 0 };
+        throw error;
+    }
 }
 
 // El backend devuelve el total real pero no corrige el offset de un
@@ -113,13 +122,15 @@ function pageExpired({ total, page, page_size }: { total: number; page: number; 
     return total > 0 && (page - 1) * page_size >= total;
 }
 
-function SectionOffline({ title, href, ti }: { title: string; href: string; ti: TFunction }) {
+function SectionOffline({ title, href, ti }: { title: string; href?: string; ti: TFunction }) {
     return (
         <div role="status" className="mt-3 rounded-lg border border-gray-800 bg-surface-1 p-4 text-sm text-gray-300">
             <p>{ti('ui.system.unavailable', { feature: title })}</p>
-            <a href={href} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
-                {ti('common.actions.retry')}
-            </a>
+            {href ? (
+                <a href={href} className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-teal-400/10 px-3 font-medium text-teal-300 hover:bg-teal-400/20">
+                    {ti('common.actions.retry')}
+                </a>
+            ) : null}
         </div>
     );
 }
@@ -136,8 +147,8 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
         ? '/macro-calendar'
         : `/macro-calendar?${new URLSearchParams({ macro: String(macroPage), k8: String(k8Page) })}`;
     const primaryRead = Promise.all([
-        getMacroEvents(macroPage).catch(unavailableAsNull),
-        getEightKDigest(k8Page).catch(unavailableAsNull),
+        readPrimary(getMacroEvents(macroPage)),
+        readPrimary(getEightKDigest(k8Page)),
     ]);
     const eurostatRead = getEurostatIndicators().catch(() => null);
     const ecbRead = getEcbIndicators().catch(() => null);
@@ -154,8 +165,13 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
     const cpiEffectsRead = getCpiEffectsIndicators().catch(() => null);
     const treasuryAuctionsRead = getTreasuryAuctionsIndicators().catch(() => null);
 
-    const [macro, digest] = await primaryRead;
-    if (!macro && !digest) {
+    const [macroResult, digestResult] = await primaryRead;
+    const macro = macroResult.data;
+    const digest = digestResult.data;
+    // Reintentar recarga ambos feeds. Durante un 429 solo hay un botón y
+    // espera el mayor plazo, para no volver a disparar el feed aún limitado.
+    const waitSeconds = Math.max(macroResult.waitSeconds, digestResult.waitSeconds);
+    if (!macro && !digest && !waitSeconds) {
         return <BackendOffline feature={ti('calendar.macro.offlineFeature')} retryHref={retryHref} />;
     }
     const sources = macro?.sources ?? [];
@@ -191,6 +207,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                 <p className="text-sm font-semibold uppercase text-teal-300">{ti('calendar.macro.kicker')}</p>
                 <h1 className="mt-1 text-2xl font-bold tracking-tight text-gray-100 sm:text-3xl sm:tracking-normal">{ti('calendar.macro.headerTitle')}</h1>
             </header>
+            {waitSeconds > 0 ? <ResearchRateLimited key={randomUUID()} waitSeconds={waitSeconds} inline /> : null}
 
             <section aria-labelledby="macro-title">
                 <CalendarSectionHeading
@@ -230,12 +247,12 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     ) : null}
                 </CalendarSectionHeading>
                 {!macro ? (
-                    <SectionOffline title={ti('calendar.macro.macroTitle')} href={retryHref} ti={ti} />
+                    <SectionOffline title={ti('calendar.macro.macroTitle')} href={waitSeconds ? undefined : retryHref} ti={ti} />
                 ) : macroEvents.length === 0 && pageExpired(macro) ? (
                     <CalendarEmptyState
                         message={ti('calendar.macro.pageExpired')}
                         retryLabel={ti('calendar.macro.firstPage')}
-                        retryHref={`/macro-calendar?macro=1&k8=${k8Page}#macro-title`}
+                        retryHref={waitSeconds ? null : `/macro-calendar?macro=1&k8=${k8Page}#macro-title`}
                     />
                 ) : macroEvents.length === 0 ? (
                     // Nunca en blanco ni «sin eventos» inventado: con cobertura
@@ -251,7 +268,7 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                             ].filter(Boolean).join(' ') || ti('calendar.macro.emptyMacroUnavailable')
                             : ti('calendar.macro.emptyMacro')}
                         retryLabel={ti('common.actions.retry')}
-                        retryHref={retryHref}
+                        retryHref={waitSeconds ? null : retryHref}
                     />
                 ) : (
                     <>
@@ -284,18 +301,18 @@ export default async function MacroCalendarPage({ searchParams }: PageProps) {
                     ) : null}
                 </CalendarSectionHeading>
                 {!digest ? (
-                    <SectionOffline title={ti('calendar.macro.k8Title')} href={retryHref} ti={ti} />
+                    <SectionOffline title={ti('calendar.macro.k8Title')} href={waitSeconds ? undefined : retryHref} ti={ti} />
                 ) : digestItems.length === 0 && pageExpired(digest) ? (
                     <CalendarEmptyState
                         message={ti('calendar.macro.pageExpired')}
                         retryLabel={ti('calendar.macro.firstPage')}
-                        retryHref={`/macro-calendar?macro=${macroPage}&k8=1#k8-title`}
+                        retryHref={waitSeconds ? null : `/macro-calendar?macro=${macroPage}&k8=1#k8-title`}
                     />
                 ) : digestItems.length === 0 ? (
                     <CalendarEmptyState
                         message={eightKReason(digest.reason, f.locale) ?? ti('calendar.macro.k8EmptyDefault')}
                         retryLabel={ti('common.actions.retry')}
-                        retryHref={retryHref}
+                        retryHref={waitSeconds ? null : retryHref}
                     />
                 ) : (
                     <>
