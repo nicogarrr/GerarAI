@@ -78,7 +78,11 @@ it('si falla la biblioteca, la lista propia sigue disponible y permite reintenta
   expect(await screen.findByText('Favoritas')).toBeVisible();
   expect(screen.getByText(label('unavailable'))).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'common.actions.retry' }));
-  expect(await screen.findByText(label('libraryEmpty'))).toBeVisible();
+  // Biblioteca vacía junto a tus listas: la subsección no se anuncia
+  // (vacío sin siguiente paso) y tu lista aparece una sola vez.
+  await waitFor(() => expect(screen.queryByText(label('unavailable'))).toBeNull());
+  expect(screen.queryByText(label('libraryEmpty'))).toBeNull();
+  expect(screen.getAllByText('Favoritas')).toHaveLength(1);
   expect(api.createSharedList).not.toHaveBeenCalled();
   expect(api.revokeSharedList).not.toHaveBeenCalled();
 });
