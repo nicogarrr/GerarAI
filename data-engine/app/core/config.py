@@ -838,6 +838,12 @@ class Settings(BaseSettings):
     # que no compila no se publica. Independiente del sello y apagado por
     # defecto. Env: THESIS_LEAN_GATE_ENABLED.
     thesis_lean_gate_enabled: bool = False
+    # Presupuesto TOTAL del sello (sonda + compilación) en el camino de
+    # aprobación: al vencer, se publica sin sello (salvo puerta encendida).
+    # Techo duro 30 s en el núcleo aunque el env pida más, para que el
+    # sello opcional nunca retenga una publicación en la VM ARM64.
+    # Env: THESIS_LEAN_TIMEOUT_SECONDS.
+    thesis_lean_timeout_seconds: float = Field(default=15.0, gt=0, le=30)
     # Cableado total equipo 2: el What-If agrega filas Position duplicadas
     # del mismo ticker (sin unicidad portfolio+company) para que su caso
     # base cuadre con el total de Cartera/Inicio. Encendido por defecto
