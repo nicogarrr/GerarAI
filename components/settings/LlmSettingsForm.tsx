@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { lazyToast as toast } from '@/lib/lazy-toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import { useLocale, useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
 import { createTranslator, type TranslateFn } from '@/lib/i18n/translate';
 import { classifyError, getFriendlyErrorMessage } from '@/lib/types/errors';
+import { LLM_PROVIDER_KEY_URLS, detectLlmProviderFromKey } from '@/lib/settings/llm-key-detect';
 
 /** Español por defecto (tests y llamadas sin hook). */
 const esT: TranslateFn = createTranslator('es');
@@ -129,6 +130,16 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
     const spec = status.providers.find((entry) => entry.id === provider);
     const isCustom = spec?.requires_custom_url === true;
     const canStoreKey = status.encryption_available;
+    const detection = detectLlmProviderFromKey(apiKey);
+    const rejectedKey = detection?.kind === 'rejected';
+    const detectedSpec = detection?.kind === 'provider'
+        ? status.providers.find((entry) => entry.id === detection.provider)
+        : undefined;
+    const createKeyUrl = LLM_PROVIDER_KEY_URLS[provider];
+    const probeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (probeTimer.current) clearTimeout(probeTimer.current);
+    }, []);
     // The tenant test cannot use platform credentials. A saved key is bound
     // to its provider and URL; changing either requires a new key.
     const hasTestKey = Boolean(apiKey.trim()) || Boolean(
@@ -149,8 +160,36 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
         setTestResult(null);
     }
 
+    /** Pegado único: el prefijo manda. Cambia proveedor (y el modelo solo si
+     *  seguía siendo el por defecto anterior) sin tocar un modelo elegido. */
+    function handleApiKey(value: string, pasted = false) {
+        setApiKey(value);
+        if (value) setClearApiKey(false);
+        const found = detectLlmProviderFromKey(value);
+        if (found?.kind !== 'provider') return;
+        const nextSpec = status.providers.find((entry) => entry.id === found.provider);
+        if (!nextSpec) return;
+        const nextModel = !model.trim() || model === spec?.default_model
+            ? nextSpec.default_model
+            : model;
+        if (found.provider !== provider) {
+            setProvider(found.provider);
+            setBaseUrl(nextSpec.base_url);
+            setModel(nextModel);
+            setTestResult(null);
+        }
+        // Tras pegar una clave completa se prueba sola (debounce); teclear
+        // a mano no, para no probar claves a medias.
+        if (pasted && value.trim()) {
+            if (probeTimer.current) clearTimeout(probeTimer.current);
+            const probe = { provider: found.provider, model: nextModel, apiKey: value.trim() };
+            probeTimer.current = setTimeout(() => void testConnection(probe), 700);
+        }
+    }
+
     async function submit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        if (rejectedKey) return;
         setBusy(true);
         setSaveError(null);
         try {
@@ -176,16 +215,19 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
         }
     }
 
-    async function testConnection() {
-        if (!hasTestKey) return;
+    async function testConnection(override?: { provider: string; model: string; apiKey: string }) {
+        if (!override && (!hasTestKey || rejectedKey)) return;
+        const probeProvider = override?.provider ?? provider;
+        const probeModel = (override?.model ?? model).trim();
+        const probeKey = (override?.apiKey ?? apiKey).trim();
         setTesting(true);
         setTestResult(null);
         try {
             const result = await testLlmConnection({
-                provider,
-                model: model.trim(),
-                base_url: isCustom ? baseUrl.trim() : null,
-                ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}),
+                provider: probeProvider,
+                model: probeModel,
+                base_url: !override && isCustom ? baseUrl.trim() : null,
+                ...(probeKey ? { api_key: probeKey } : {}),
             });
             const message = testResultMessage(result, t);
             setTestResult({ ...result, message });
@@ -198,7 +240,7 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
             // Never reflect an upstream URL/key. Keep recovery in the form,
             // including production Server Action errors whose text is masked.
             const message = t('settings.llm.testFailed');
-            setTestResult({ ok: false, status_code: null, provider, base_url: '', model, message });
+            setTestResult({ ok: false, status_code: null, provider: probeProvider, base_url: '', model: probeModel, message });
             toast.error(message);
         } finally {
             setTesting(false);
@@ -324,9 +366,15 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                         autoComplete="new-password"
                         disabled={busy || !canStoreKey}
                         id="llm-api-key"
-                        onChange={(event) => {
-                            setApiKey(event.target.value);
-                            if (event.target.value) setClearApiKey(false);
+                        onChange={(event) => handleApiKey(event.target.value)}
+                        onPaste={(event) => {
+                            const input = event.currentTarget;
+                            const start = input.selectionStart ?? input.value.length;
+                            const end = input.selectionEnd ?? input.value.length;
+                            handleApiKey(
+                                input.value.slice(0, start) + event.clipboardData.getData('text') + input.value.slice(end),
+                                true,
+                            );
                         }}
                         placeholder={
                             status.source === 'tenant' && status.api_key_configured && status.api_key_last4
@@ -340,6 +388,40 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                         {t('settings.llm.apiKeyHint')}
                     </span>
                 </label>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm md:col-span-2">
+                    {detection?.kind === 'provider' && detectedSpec ? (
+                        <span role="status" className="text-teal-300">
+                            {t('settings.llm.detectedProvider', { provider: providerLabel(detectedSpec, t) })}
+                        </span>
+                    ) : detection?.kind === 'ambiguous' ? (
+                        <span role="status" className="text-gray-400">{t('settings.llm.ambiguousKey')}</span>
+                    ) : detection?.kind === 'rejected' ? (
+                        <span role="alert" className="text-red-300">
+                            {t(detection.reason === 'anthropic-admin'
+                                ? 'settings.llm.rejectedAnthropicAdmin'
+                                : 'settings.llm.rejectedAnthropicOauth')}
+                        </span>
+                    ) : null}
+                    {createKeyUrl && spec ? (
+                        <a
+                            className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                            href={createKeyUrl}
+                            rel="noopener noreferrer"
+                            target="_blank"
+                        >
+                            {t('settings.llm.createKey', { provider: providerLabel(spec, t) })}
+                        </a>
+                    ) : null}
+                    {canStoreKey && !storedOnly ? (
+                        <a
+                            className="inline-flex min-h-11 items-center text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                            href="/api/settings/llm/openrouter/start"
+                        >
+                            {t('settings.llm.connectOpenrouter')}
+                        </a>
+                    ) : null}
+                </div>
             </div>
 
             {status.source === 'tenant' && status.api_key_configured ? (
@@ -404,12 +486,12 @@ export default function LlmSettingsForm({ initial, storedOnly = false }: { initi
                 </div>
             ) : null}
             <div className="flex flex-wrap gap-2">
-                <Button disabled={!hydrated || busy || !model.trim()} type="submit">
+                <Button disabled={!hydrated || busy || rejectedKey || !model.trim()} type="submit">
                     {busy ? t('settings.llm.saving') : t('settings.common.save')}
                 </Button>
                 <Button
                     aria-describedby="llm-test-help"
-                    disabled={busy || testing || !model.trim() || !hasTestKey}
+                    disabled={busy || testing || rejectedKey || !model.trim() || !hasTestKey}
                     onClick={() => void testConnection()}
                     type="button"
                     variant="outline"
