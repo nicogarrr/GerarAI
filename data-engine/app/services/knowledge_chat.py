@@ -583,7 +583,7 @@ async def ask_library(db: Session, question: str, *, scope: str = "letters",
                 drop("texto_longitud")
                 continue
             # Cifras nuevas se rechazan en vez de presentarlas como verificadas.
-            if not set(re.findall(r"\d+(?:[.,]\d+)*", text)) <= set(re.findall(r"\d+(?:[.,]\d+)*", quote)):
+            if not knowledge_analysis.quoted_figures_supported(text, quote):
                 drop("cifras_fuera_de_la_cita")
                 continue
             if inspect_text(text, expected_language=current_language()):
