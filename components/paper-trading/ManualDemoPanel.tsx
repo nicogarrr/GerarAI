@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { useCallback, useEffect, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useTransition } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Pagination } from '@/components/ui/pagination';
@@ -202,6 +202,12 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
     // cargarse con el botón) para no mezclar filas de la foto anterior.
     // Ajuste DURANTE el render (patrón oficial de React para resetear estado
     // cuando cambia una prop), no un efecto: así nunca se pinta la mezcla.
+    // Una petición de «Siguiente» puede terminar después de este reset.
+    // Invalidar también sus errores y su cursor, incluso al volver de A a B a A.
+    const historyGeneration = useRef(0);
+    useLayoutEffect(() => {
+        historyGeneration.current += 1;
+    }, [ledger]);
     const [prevLedger, setPrevLedger] = useState(ledger);
     if (prevLedger !== ledger) {
         setPrevLedger(ledger);
@@ -225,21 +231,22 @@ export function ManualDemoPanel({ account, ledger, loadError = null, submitFill,
     const onLoadMoreHistory = (onLoaded?: () => void) => {
         if (!loadMoreHistory || !historyCursor) return;
         const before = historyCursor;
+        const generation = historyGeneration.current;
         startLoadMore(async () => {
             setLoadMoreError(null);
             let result: HistoryPageResult;
             try {
                 result = await loadMoreHistory(before);
             } catch {
-                setLoadMoreError(ti('paperTrading.panel.loadMoreNetwork'));
+                if (generation === historyGeneration.current) setLoadMoreError(ti('paperTrading.panel.loadMoreNetwork'));
                 return;
             }
+            if (generation !== historyGeneration.current) return;
             if (!result.ok) {
                 setLoadMoreError(paperTradingMessage(result.message, locale));
                 return;
             }
-            // Dedupe por clientOrderId (único por cuenta): si entre página y
-            // página hubo refresh, una fila no puede aparecer dos veces.
+            // Una misma orden puede estar en dos bloques del mismo historial.
             setExtraRows((prev) => {
                 const seen = new Set([...ledger, ...prev].map((r) => r.clientOrderId));
                 return [...prev, ...result.orders.filter((r) => !seen.has(r.clientOrderId))];

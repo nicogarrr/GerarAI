@@ -135,6 +135,73 @@ describe.each(['es', 'en'] as const)('demo read failures (%s)', locale => {
     });
 });
 
+describe('cursor history: competing first page', () => {
+    it.each(['rows', 'failure', 'transport'] as const)('ignores stale %s after the server refreshes the ledger', async outcome => {
+        let resolve!: (value: HistoryPageResult) => void;
+        let reject!: (error: Error) => void;
+        const load = vi.fn().mockImplementationOnce(() => new Promise<HistoryPageResult>((ok, fail) => {
+            resolve = ok;
+            reject = fail;
+        })).mockResolvedValueOnce({ ok: true, orders: [row(210)], hasMore: false, nextBefore: null });
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        const next = () => screen.getByRole('button', { name: /next/i });
+        fireEvent.click(next());
+        expect(load).toHaveBeenCalledWith('old');
+        ui.rerender({ ledger: Array.from({ length: 10 }, (_, i) => row(200 + i)), historyHasMore: true, historyNextBefore: 'fresh' });
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => {
+            if (outcome === 'rows') resolve({ ok: true, orders: [row(10)], hasMore: false, nextBefore: null });
+            else if (outcome === 'failure') resolve({ ok: false, message: 'Old error' });
+            else reject(new Error('offline'));
+        });
+        expect(screen.queryByText('T10')).toBeNull();
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => { fireEvent.click(next()); });
+        expect(load.mock.calls).toEqual([['old'], ['fresh']]);
+        expect(screen.getByText('T210')).toBeVisible();
+    });
+
+    it('keeps the refreshed read error, then accepts an error from the new cursor and retries that cursor', async () => {
+        let reject!: (error: Error) => void;
+        const load = vi.fn().mockImplementationOnce(() => new Promise<HistoryPageResult>((_, fail) => { reject = fail; }))
+            .mockResolvedValueOnce({ ok: false, message: 'Current cursor error' })
+            .mockResolvedValueOnce({ ok: true, orders: [row(210)], hasMore: false, nextBefore: null });
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        const next = () => screen.getByRole('button', { name: /next/i });
+        fireEvent.click(next());
+        const failedPage: HistoryRow[] = [];
+        ui.rerender({ ledger: failedPage, historyHasMore: false, historyNextBefore: null, loadError: 'Current read error' });
+        await act(async () => { reject(new Error('old network failure')); });
+        expect(screen.getByRole('alert')).toHaveTextContent('Current read error');
+        expect(screen.queryByRole('navigation')).toBeNull();
+        ui.rerender({ ledger: Array.from({ length: 10 }, (_, i) => row(200 + i)), historyHasMore: true, historyNextBefore: 'fresh', loadError: null });
+        await act(async () => { fireEvent.click(next()); });
+        expect(screen.getByRole('alert')).toHaveTextContent('Current cursor error');
+        expect(screen.getByText('T200')).toBeVisible();
+        await act(async () => { fireEvent.click(next()); });
+        expect(load.mock.calls).toEqual([['old'], ['fresh'], ['fresh']]);
+        expect(screen.queryByRole('alert')).toBeNull();
+        expect(screen.getByText('T210')).toBeVisible();
+    });
+
+    it('does not resurrect a stale page even when returning to the original first-page object', async () => {
+        let resolve!: (value: HistoryPageResult) => void;
+        const load = vi.fn(() => new Promise<HistoryPageResult>(ok => { resolve = ok; }));
+        const ui = setup({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'old', loadMoreHistory: load });
+        await ui.tab('History');
+        fireEvent.click(screen.getByRole('button', { name: /next/i }));
+        ui.rerender({ ledger: [row(100)], historyHasMore: false, historyNextBefore: null });
+        ui.rerender({ ledger: initialRows, historyHasMore: true, historyNextBefore: 'new' });
+        await act(async () => { resolve({ ok: true, orders: [row(10)], hasMore: false, nextBefore: null }); });
+        expect(screen.getByText('T0')).toBeVisible();
+        expect(screen.queryByText('T10')).toBeNull();
+        expect(screen.getByRole('button', { name: /next/i })).toBeEnabled();
+    });
+});
+
 describe('cursor history', () => {
     it.each(['es', 'en'] as const)('keeps rows on transport failure and retries only on Next (%s)', async locale => {
         const load = vi.fn().mockRejectedValueOnce(new Error('raw transport details'))
