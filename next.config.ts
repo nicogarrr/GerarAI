@@ -80,11 +80,12 @@ const nextConfig: NextConfig = {
     experimental: {
         optimizePackageImports: ['lucide-react', 'recharts'], // Tree-shake large dependencies
         serverActions: {
-            // 4mb: Vercel Hobby corta el body de las server actions en ~4.5 MB;
-            // un límite mayor solo cambia el error local por un fallo silencioso
-            // en producción. La UI avisa al elegir archivos > 4 MB
-            // (components/forms/FileUploadInput.tsx).
-            bodySizeLimit: '4mb',
+            // 16mb: producción propia (gerarai.es), sin el corte de ~4,5 MB
+            // de Vercel Hobby. El backend acepta documentos de hasta 15 MB
+            // (MAX_DOCUMENT_BYTES); 16 MB deja margen al multipart para que
+            // un archivo de 15 MB llegue y sea el backend quien decida. La
+            // UI avisa al elegir archivos > 15 MB (FileUploadInput.tsx).
+            bodySizeLimit: '16mb',
         },
     },
     
