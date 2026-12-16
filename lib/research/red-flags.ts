@@ -1,4 +1,4 @@
-import { formatNumber } from '@/lib/format';
+import { formatNumber, visibleIntlSpaces } from '@/lib/format';
 import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale';
 import type { TranslationKey } from '@/lib/i18n/t';
 
@@ -47,6 +47,37 @@ export type RedFlagsResponse = {
  */
 export function formatPlain(value: number | null, locale: Locale = DEFAULT_LOCALE): string {
   return formatNumber(value, {}, undefined, locale);
+}
+
+// Solo los resultados y umbrales de _bank_flags llegan normalizados a
+// fracción. No inferir la escala de una entrada por su magnitud ni por sector.
+const BANK_RATIOS = new Set([
+  'cet1_ratio', 'nonperforming_loan_ratio', 'return_on_tangible_equity',
+  'efficiency_ratio', 'net_interest_margin',
+]);
+
+export function formatFlagInput(metric: string, value: number, locale: Locale): string {
+  // El dato original no incluye unidad en este contrato. Conservar su
+  // escala y los seis decimales posibles del fact, sin añadir un «%».
+  return BANK_RATIOS.has(metric)
+    ? formatNumber(value, { maximumFractionDigits: 6 }, undefined, locale)
+    : formatPlain(value, locale);
+}
+
+export function formatFlagComparison(flag: RedFlag, locale: Locale) {
+  const ratio = BANK_RATIOS.has(flag.key);
+  const display = (n: number | null) => ratio
+    ? visibleIntlSpaces(formatNumber(n, { style: 'percent', maximumFractionDigits: 6 }, undefined, locale))
+    : formatPlain(n, locale);
+  const value = display(flag.value);
+  const threshold = flag.threshold === null ? null : display(flag.threshold);
+  // Un ROE o una eficiencia calculados pueden tener más precisión que los
+  // datos reportados. No mostrar un empate si el valor ha cruzado el límite.
+  if (ratio && value === threshold && flag.value !== null && flag.threshold !== null
+    && Number.isFinite(flag.value) && Number.isFinite(flag.threshold) && flag.value !== flag.threshold) {
+    return { value: `${flag.value < flag.threshold ? '<' : '>'} ${threshold}`, threshold };
+  }
+  return { value, threshold };
 }
 
 const STATUS_KEY: Record<RedFlagStatus, TranslationKey> = {
