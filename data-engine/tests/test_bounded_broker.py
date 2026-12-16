@@ -218,3 +218,17 @@ def test_retry_is_not_rejected_at_full_capacity(monkeypatch, redis_client):
         assert workers.kpi_queue_depth(redis_client) == 2
     with pytest.raises(QueueCapacityError):
         broker.enqueue(message())
+
+
+def test_maintenance_en_cada_comando_por_defecto(redis_client):
+    """Sin mantenimiento frecuente, los mensajes sin ack de un consumidor
+    muerto no vuelven a su cola: en colas lentas (knowledge, un fetch por
+    documento) el 0,1 % por defecto de Dramatiq son ~1.000 fetches y las
+    fuentes quedan huerfanas en processing tras cada despliegue."""
+    broker = BoundedRedisBroker(client=redis_client)
+    assert broker.maintenance_chance == 1_000_000
+    assert broker._should_do_maintenance("fetch") == 1
+    assert broker._should_do_maintenance("ack") == 0
+    # Un valor explicito del llamador se respeta.
+    custom = BoundedRedisBroker(client=redis_client, maintenance_chance=1000)
+    assert custom.maintenance_chance == 1000
