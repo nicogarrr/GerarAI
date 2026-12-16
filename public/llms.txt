@@ -42,6 +42,8 @@ prices are never presented as real-time without a licence for it.
   theses and knowledge library; bring your own key.
 - Spanish IRPF tax draft (FIFO, two-month rule, ECB rates). Drafts, not
   filings.
+- Read-only public API, MCP server and CLI over your own account data,
+  with per-block scopes and your own API key (see For agents below).
 
 ## For agents and directories
 
@@ -49,6 +51,11 @@ prices are never presented as real-time without a licence for it.
   description for agents and listings.
 - [agent-tools.json](https://gerarai.es/agent-tools.json): the same
   description as structured data.
+- [Developers](https://gerarai.es/developers): read-only public API v1
+  (your own key, per-block scopes), MCP server with 37 read-only tools
+  announced per your permissions, and a terminal CLI installed from the
+  repository. Importable contract:
+  [OpenAPI 3.1](https://gerarai.es/api/v1/openapi.json?format=raw).
 - [Source code (AGPL-3.0)](https://github.com/nicogarrr/GerarAI)
 - [Status](https://gerarai.es/estado)
 - [Help](https://gerarai.es/help)
