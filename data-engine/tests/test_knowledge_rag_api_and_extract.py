@@ -240,3 +240,46 @@ def test_operator_only_reads_its_staging(db, monkeypatch, tmp_path) -> None:
     (own / "fixture.txt").symlink_to(fixture)
     client = _client(db, monkeypatch, tmp_path)
     assert client.post("/api/knowledge-rag/sources", json={**PAYLOAD, "path": "fixture.txt"}).status_code == 400
+
+
+def test_completeness_counts_ready_docs_against_indexed_library_sources(db, monkeypatch, tmp_path) -> None:
+    # CBR-03: el drenaje de Biblioteca se verifica con conteos del tenant,
+    # no con el flag ni con los puntos de la colección.
+    from app.models import KnowledgeChunk, KnowledgeDocument
+    from app.models.knowledge_rag import KnowledgeRagSource
+
+    client = _client(db, monkeypatch, tmp_path, enabled=True)
+    docs = []
+    for title in ("Indexado", "En cola", "Sin fragmentos"):
+        doc = KnowledgeDocument(tenant_id=1, title=title, author="Autor",
+                                document_type="book", status="ready")
+        db.add(doc)
+        db.flush()
+        docs.append(doc)
+    for doc in docs[:2]:
+        db.add(KnowledgeChunk(tenant_id=1, knowledge_document_id=doc.id,
+                              chunk_index=0, content="Texto.", page_number=1))
+    for doc, status_ in ((docs[0], "indexed"), (docs[1], "queued")):
+        db.add(KnowledgeRagSource(
+            tenant_id=1, sha256=f"{doc.id:064d}", title=doc.title,
+            source_uri=f"legacy://knowledge/{doc.id}", filename=f"doc-{doc.id}",
+            language="es", doc_type="book", corpus="evergreen",
+            rights="private_use", status=status_,
+        ))
+    # Otro tenant no entra en los conteos.
+    db.info.pop("tenant_id", None)
+    other = KnowledgeDocument(tenant_id=2, title="Ajeno", author="Autor",
+                              document_type="book", status="ready")
+    db.add(other)
+    db.commit()
+    db.info["tenant_id"] = 1
+
+    body = client.get("/api/knowledge-rag/completeness").json()
+    assert body["ready_documents"] == 3
+    assert body["ready_documents_with_chunks"] == 2
+    assert body["ready_documents_without_chunks"] == 1
+    assert body["indexed_library_documents"] == 1
+    assert body["missing_document_ids"] == [docs[1].id]
+    assert body["library_sources_pending"] == 1
+    assert body["sources_by_status"] == {"indexed": 1, "queued": 1}
+    assert body["complete"] is False
