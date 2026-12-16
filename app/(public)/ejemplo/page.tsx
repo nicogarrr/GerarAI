@@ -152,7 +152,7 @@ export default async function PublicExamplePage() {
                         </Badge>
                         <span
                             className={cn(
-                                'inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                'inline-flex items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                 OFFICIAL_CHIP,
                             )}
                         >
@@ -200,7 +200,7 @@ export default async function PublicExamplePage() {
                             capex: perHundred((figureByKey('capex')?.value ?? 0) / revenueValue),
                         })}
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                    <p className="mt-2 text-base leading-7 text-gray-400">
                         {t('landing.demoExample.simple.freshness', { end: fyEnd, filed: filed10k })}
                     </p>
 
@@ -223,10 +223,10 @@ export default async function PublicExamplePage() {
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">{t('landing.demoExample.simple.chartNote')}</p>
+                    <p className="mt-2 text-base leading-7 text-gray-400">{t('landing.demoExample.simple.chartNote')}</p>
 
                     <h3 className="mt-8 text-base font-semibold text-gray-100">{t('landing.demoExample.simple.scenarioTitle')}</h3>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.demoExample.simple.scenarioIntro')}</p>
+                    <p className="mt-2 max-w-2xl text-base leading-7 text-gray-400">{t('landing.demoExample.simple.scenarioIntro')}</p>
                     <ul className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
                         {scenarios.map((scenario) => (
                             <li className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-demo-scenario={scenario.key} key={scenario.key}>
@@ -267,7 +267,7 @@ export default async function PublicExamplePage() {
                                         </p>
                                         <span
                                             className={cn(
-                                                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                                'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                                 OFFICIAL_CHIP,
                                             )}
                                         >
@@ -311,7 +311,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                         OFFICIAL_CHIP,
                                     )}
                                 >
@@ -355,7 +355,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                         OFFICIAL_CHIP,
                                     )}
                                 >
@@ -399,7 +399,7 @@ export default async function PublicExamplePage() {
                     <h2 className="text-xl font-semibold text-gray-100">
                         {t('landing.demoExample.derivedTitle')}
                     </h2>
-                    <p className="mt-2 max-w-2xl text-sm leading-6 text-gray-400">
+                    <p className="mt-2 max-w-2xl text-base leading-7 text-gray-400">
                         {t('landing.demoExample.derivedIntro')}
                     </p>
                     <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -410,7 +410,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                         CALCULATED_CHIP,
                                     )}
                                 >
@@ -436,7 +436,7 @@ export default async function PublicExamplePage() {
                                 </p>
                                 <span
                                     className={cn(
-                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-semibold uppercase tracking-wide',
+                                        'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-sm font-semibold',
                                         CALCULATED_CHIP,
                                     )}
                                 >
@@ -468,19 +468,22 @@ export default async function PublicExamplePage() {
                             </li>
                         ))}
                     </ul>
-                    <p className="mt-3 text-sm leading-6 text-gray-400">
+                    <p className="mt-3 text-base leading-7 text-gray-400">
                         {t('landing.demoExample.marginsNote')}
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-gray-400">
+                    <p className="mt-2 text-base leading-7 text-gray-400">
                         {t('landing.demoExample.dcfNote')}
                     </p>
                 </section>
 
-                {/* Lo que el ejemplo no incluye, tras la (i): tres tarjetas
-                    «Sin datos» ocupaban una sección entera sin aportar cifra. */}
-                <section aria-label={t('landing.demoExample.unavailableTitle')} className="mt-10">
+                <section aria-label={t('landing.demoExample.sourcesTitle')} className="mt-10">
                     <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
-                        {t('landing.demoExample.unavailableTitle')}
+                        {t('landing.demoExample.sourcesTitle')}
+                        <InfoTip label={t('landing.demoExample.sourcesTitle')}>
+                            <p>{t('landing.demoExample.disclaimer')}</p>
+                        </InfoTip>
+                        {/* Lo que el ejemplo no muestra vive en esta (i), no en
+                            una sección propia con solo el título visible. */}
                         <InfoTip label={t('landing.demoExample.unavailableTitle')}>
                             {unavailable.map((item) => (
                                 <div data-demo-unavailable={item.key} key={item.key}>
@@ -492,17 +495,8 @@ export default async function PublicExamplePage() {
                             ))}
                         </InfoTip>
                     </h2>
-                </section>
-
-                <section aria-label={t('landing.demoExample.sourcesTitle')} className="mt-10">
-                    <h2 className="flex items-center gap-1 text-xl font-semibold text-gray-100">
-                        {t('landing.demoExample.sourcesTitle')}
-                        <InfoTip label={t('landing.demoExample.sourcesTitle')}>
-                            <p>{t('landing.demoExample.disclaimer')}</p>
-                        </InfoTip>
-                    </h2>
-                    <ul className="mt-4 space-y-3">
-                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                    <ul className="mt-2 divide-y divide-gray-800">
+                        <li className="flex items-start gap-3 py-3">
                             <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
                             <div>
                                 <p className="text-sm text-gray-200">
@@ -519,7 +513,7 @@ export default async function PublicExamplePage() {
                                 </a>
                             </div>
                         </li>
-                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                        <li className="flex items-start gap-3 py-3">
                             <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
                             <div>
                                 <p className="text-sm text-gray-200">
@@ -538,7 +532,7 @@ export default async function PublicExamplePage() {
                                 </a>
                             </div>
                         </li>
-                        <li className="flex items-start gap-3 rounded-xl border border-gray-800 bg-surface-1 p-4">
+                        <li className="flex items-start gap-3 py-3">
                             <FileText aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-teal-300" />
                             <div>
                                 <p className="text-sm text-gray-200">{t('landing.demoExample.sourcesIndex')}</p>
