@@ -63,28 +63,40 @@ function NotificationTitle({ item }: { item: ThesisSocialNotification }) {
   );
 }
 
+type InboxChanges = {
+  source: ThesisSocialOverview;
+  readAll: boolean;
+  removed: number[];
+};
+
 function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
   const t = useT();
   const fmt = useFormat();
-  const [notifications, setNotifications] = useState(overview.notifications);
-  const [unread, setUnread] = useState(overview.unread);
-  const [collections, setCollections] = useState<ThesisCollection[]>(overview.collections);
+  // Una navegación de App Router puede refrescar las props sin desmontar
+  // el panel. No conservar como estado la primera copia del contenido.
+  const [changes, setChanges] = useState<InboxChanges>();
+  const current: InboxChanges = changes?.source === overview
+    ? changes : { source: overview, readAll: false, removed: [] };
+  const unread = current.readAll ? 0 : overview.unread;
+  const notifications = overview.notifications;
+  const collections = overview.collections.filter((row) => !current.removed.includes(row.id));
   const { pending, error, setError, run } = useThesisMutation();
 
   const markRead = () => run(async () => {
+    setChanges(current);
     const result = await markThesisNotificationsRead();
     if (result.ok) {
-      setNotifications((prev) => prev.map((row) => ({ ...row, read: true })));
-      setUnread(0);
+      setChanges({ ...current, readAll: true });
     } else {
       setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
     }
   });
 
   const removeCollection = (id: number) => run(async () => {
+    setChanges(current);
     const result = await deleteThesisCollection(id);
     if (result.ok) {
-      setCollections((prev) => prev.filter((row) => row.id !== id));
+      setChanges({ ...current, removed: [...current.removed, id] });
     } else {
       setError(result.status === 401 ? t('ui.thesisSocial.signIn') : result.message);
     }
@@ -159,14 +171,14 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
           </button>
         ) : null}
       </div>
-      {error ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
+      {error && changes?.source === overview ? <p className="mt-2 text-sm text-red-300" role="alert">{error}</p> : null}
       {notifications.length === 0 ? (
         <p className="mt-3 text-sm text-gray-400">{t('ui.thesisSocial.noNotifications')}</p>
       ) : (
         <ul className="mt-3 flex flex-col gap-3">
           {notifications.map((notification) => (
             <li key={notification.id} className="rounded-xl border border-gray-800 bg-surface-1 p-4" data-testid={`thesis-notification-${notification.id}`}>
-              <p className={`text-sm [overflow-wrap:anywhere] ${notification.read ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
+              <p className={`text-sm [overflow-wrap:anywhere] ${notification.read || current.readAll ? 'text-gray-400' : 'font-medium text-gray-100'}`}>
                 <NotificationTitle item={notification} />
                 <span className="ml-2 text-sm text-gray-400">
                   {fmt.formatUserDateTime(notification.created_at)}
