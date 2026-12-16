@@ -12,6 +12,8 @@ import IBKRConnectionForm from '@/components/settings/IBKRConnectionForm';
 import TelegramLinkPanel from '@/components/settings/TelegramLinkPanel';
 import DataSourcesHealthPanel from '@/components/settings/DataSourcesHealthPanel';
 import ApiKeysForm from '@/components/settings/ApiKeysForm';
+import DataProvidersForm from '@/components/settings/DataProvidersForm';
+import { getDataProviders } from '@/lib/actions/data-providers.actions';
 import { ibkrSyncStatus } from '@/lib/settings/ibkr-sync-status';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +39,7 @@ export default async function SettingsConnectionsPage() {
   // SectionRetry; el estado de Telegram ya tiene su propio timeout de 15 s
   // en el cliente (TelegramLinkPanel).
   const ibkr = await withSettingsTimeout(getIBKRConnection().catch(() => null));
+  const dataProviders = await withSettingsTimeout(getDataProviders().catch(() => null));
   const sync = ibkrSyncStatus(ibkr);
   // La fecha se pinta en zona Europe/Madrid (formatUserDateTime): la misma
   // cadena en servidor y cliente, sin el desfase UTC que tenía antes.
@@ -67,6 +70,9 @@ export default async function SettingsConnectionsPage() {
       </Panel>
       <Panel id="api" tabIndex={-1} aria-label={t('settings.apiKeys.title')} title={t('settings.apiKeys.title')} className={targetClass}>
         <ApiKeysForm />
+      </Panel>
+      <Panel id="fuentes-personales" tabIndex={-1} aria-label={t('settings.dataProviders.title')} title={t('settings.dataProviders.title')} className={targetClass}>
+        {dataProviders ? <DataProvidersForm initial={dataProviders.providers} /> : <SectionRetry />}
       </Panel>
       <Panel id="fuentes" tabIndex={-1} aria-label={t('settings.sourcesHealth.title')} title={t('settings.sourcesHealth.title')} className={targetClass}>
         <DataSourcesHealthPanel />
