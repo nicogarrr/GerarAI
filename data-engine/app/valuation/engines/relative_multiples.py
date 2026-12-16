@@ -31,7 +31,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -56,7 +56,12 @@ from app.valuation.engines.base import (
     insufficient_from_context as _insufficient,
 )
 from app.valuation.engines.standard_dcf import StandardDCFEngine
-from app.valuation.fact_reference import SourcedFact, latest_facts, latest_facts_multi
+from app.valuation.fact_reference import (
+    SourcedFact,
+    latest_facts,
+    latest_facts_multi,
+    usable_fact,
+)
 from app.valuation.moat_framework import empty_moat_framework
 from app.valuation.relative_multiples import (
     MIN_PEER_SET_SIZE,
@@ -115,6 +120,15 @@ UNDECLARED_SOURCE = "N/D"
 
 PEER_LIMIT = 8
 DIVERGENCE_THRESHOLD = 0.40
+
+#: Un múltiplo de comparables es una foto de UNA fecha: el cierre del par
+#: (o el múltiplo guardado por el proveedor) debe ser de la misma ventana
+#: que el precio valorado. Seis semanas sin cierre ya no es un festivo ni
+#: un fin de semana largo: es un par suspendido, excluido o sin refresco,
+#: y su numerador viejo escala el múltiplo en silencio. Sin corte
+#: conocido (``price_as_of``/``as_of``) no se inventa una fecha de
+#: referencia y se conserva la selección vigente.
+PEER_PRICE_MAX_AGE_DAYS = 45
 
 
 def _as_sourced(row: FinancialFact) -> SourcedFact | None:
@@ -184,6 +198,7 @@ class _PeerBundle:
     price_as_of: str | None
     fundamentals: dict[str, float]
     provider_multiples: dict[str, SourcedFact]
+    price_rejection: str | None = None
 
 
 def _latest_price(
@@ -211,7 +226,7 @@ def _latest_price(
     # Ficha en subunidad («GBX» / «GBp»): el cierre queda en peniques y los
     # hechos (EPS, ventas por accion) van en libras; a la divisa principal.
     price = float(converted / Decimal(normalize_currency(company.currency)[1]))
-    if price <= 0:
+    if not math.isfinite(price) or price <= 0:
         return None, None
     return price, row.date.isoformat()
 
@@ -687,6 +702,12 @@ class RelativeMultiplesEngine(ValuationEngine):
         ]
         if context.as_of is not None:
             provider_conditions.append(FinancialFact.filed <= context.as_of)
+        # Corte de la foto: la fecha del precio valorado (o el as_of). El
+        # cierre del par y el múltiplo guardado deben ser de esa ventana;
+        # un múltiplo publicado en el futuro no entra ni sin as_of, igual
+        # que el cierre futuro del par ya se excluía en _latest_price.
+        cutoff = context.price_as_of or context.as_of
+        filed_limit = context.as_of or local_today()
         provider_rows: dict[str, FinancialFact] = {}
         for row in context.db.scalars(
             select(FinancialFact)
@@ -696,12 +717,40 @@ class RelativeMultiplesEngine(ValuationEngine):
                 FinancialFact.created_at.desc(),
             )
         ).all():
-            provider_rows.setdefault(row.metric, row)
+            if row.metric in provider_rows or not usable_fact(row):
+                continue
+            if row.filed is not None and row.filed > filed_limit:
+                continue
+            period_end = _iso_date(row.period)
+            if cutoff is not None and period_end is not None and not (
+                cutoff - timedelta(days=PEER_PRICE_MAX_AGE_DAYS)
+                <= period_end
+                <= cutoff
+            ):
+                # Foto de otra fecha: se deriva con el cierre del corte
+                # en vez de preferir el múltiplo guardado caducado/futuro.
+                continue
+            provider_rows[row.metric] = row
         bundles: dict[str, _PeerBundle] = {}
         for peer in peers:
             price, price_as_of = prices.get(peer.id, (None, None))
             # Un par ADR se mide igual que la propia: precio por ordinaria. Un
             # par marcado ADR sin ratio no tiene precio comparable (rechazado).
+            price_rejection = None
+            peer_price_day = _iso_date(price_as_of)
+            if (
+                price is not None
+                and cutoff is not None
+                and peer_price_day is not None
+                and peer_price_day < cutoff - timedelta(days=PEER_PRICE_MAX_AGE_DAYS)
+            ):
+                price_rejection = (
+                    f"stale peer close {price_as_of}: more than "
+                    f"{PEER_PRICE_MAX_AGE_DAYS} days before the valuation "
+                    f"price date {cutoff.isoformat()}; not the same-date "
+                    "numerator a comparable multiple needs"
+                )
+                price = None
             if is_adr_without_ratio(peer):
                 price = None
             else:
@@ -720,6 +769,7 @@ class RelativeMultiplesEngine(ValuationEngine):
                 price_as_of=price_as_of,
                 fundamentals=fundamentals.get(peer.id, {}),
                 provider_multiples=stored,
+                price_rejection=price_rejection,
             )
         return bundles
 
@@ -736,17 +786,7 @@ class RelativeMultiplesEngine(ValuationEngine):
         rejected: list[dict] = []
         for ticker, bundle in sorted(bundles.items()):
             stored = bundle.provider_multiples.get(kind)
-            if stored is not None:
-                if stored.value <= 0:
-                    rejected.append(
-                        {
-                            "ticker": ticker,
-                            "multiple": kind,
-                            "reason": "stored provider multiple is not positive",
-                            "stored_value": stored.value,
-                        }
-                    )
-                    continue
+            if stored is not None and stored.value > 0:
                 usable.append(
                     PeerMultiple(
                         ticker=ticker,
@@ -759,12 +799,18 @@ class RelativeMultiplesEngine(ValuationEngine):
                 )
                 continue
             price = bundle.price
-            if price is None or bundle.fundamentals.get("shares_diluted") in (None, 0):
+            shares = bundle.fundamentals.get("shares_diluted")
+            if price is None or shares is None or not math.isfinite(shares) or shares <= 0:
+                # Acciones no positivas: el lado equity daba un múltiplo
+                # negativo «baratísimo» y el lado EV lanzaba
+                # RelativeMultipleError sin capturar, tumbando la
+                # valoración entera por un solo par con el dato roto.
                 rejected.append(
                     {
                         "ticker": ticker,
                         "multiple": kind,
-                        "reason": "no stored market price or no diluted shares",
+                        "reason": bundle.price_rejection
+                        or "no stored market price or no positive diluted shares",
                     }
                 )
                 continue
