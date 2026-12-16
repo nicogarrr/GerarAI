@@ -869,6 +869,33 @@ def get_cash(db: Session, tenant_id: int) -> dict:
         for r in rows]}
 
 
+
+def get_community_feed(db: Session, arguments: dict) -> dict:
+    from app.services import public_api
+
+    query = _text(arguments, "query", maximum=120, required=False) or ""
+    try:
+        return public_api.community_feed_payload(
+            db, limit=_limit(arguments, default=20, maximum=100), query=query)
+    except public_api.PublicApiError as exc:
+        raise ErrorHerramienta(-32602, exc.message) from exc
+
+
+def get_community_thesis(db: Session, arguments: dict) -> dict:
+    from app.services import public_api
+
+    pub_id = arguments.get("publication_id")
+    if isinstance(pub_id, bool) or not isinstance(pub_id, int) or pub_id < 1:
+        raise _invalid("Argumento 'publication_id' no valido: entero positivo del feed")
+    include = arguments.get("include_content", False)
+    if not isinstance(include, bool):
+        raise _invalid("Argumento 'include_content' no valido: booleano")
+    try:
+        return public_api.community_detail_payload(db, pub_id, include_content=include)
+    except public_api.PublicApiError as exc:
+        raise ErrorHerramienta(-32602, exc.message) from exc
+
+
 def _schema(properties: dict, required: list[str]) -> dict:
     return {"type": "object", "properties": properties, "required": required,
             "additionalProperties": False}
@@ -901,6 +928,8 @@ TOOL_SCOPES = {
     "consultar_cartera": "portfolio:read",
     "consultar_efectivo": "portfolio:read",
     "consultar_plan_inversion": "portfolio:read",
+    "consultar_comunidad": "community:read",
+    "consultar_tesis_comunidad": "community:read",
 }
 
 
@@ -911,7 +940,7 @@ def build_registry(
     account_tenant_id: int | None = None,
     scopes: set[str] | None = None,
 ) -> RegistroMCP:
-    """37 herramientas con maestro + cuenta + cartera habilitados.
+    """39 herramientas con maestro + cuenta + cartera habilitados.
 
     Sin permiso de cuenta solo se anuncian las 11 del maestro; sin permiso
     de cartera no existen consultar_cartera ni consultar_efectivo. Con
@@ -1041,6 +1070,20 @@ def build_registry(
                                "default": 20}}, []))
         add("consultar_plan_inversion", "Plan de inversion activo y asignacion objetivo. Solo lectura.",
             lambda args: get_investment_plan(db, tenant, args), _NO_ARGS_SCHEMA)
+        add("consultar_comunidad",
+            "Feed de tesis de la comunidad visible para tu cuenta (publicas y tuyas; "
+            "nunca privadas ajenas). Busca por titulo, ticker o autor. Solo lectura.",
+            lambda args: get_community_feed(db, args),
+            _schema({"query": {"type": "string", "maxLength": 120},
+                     "limit": {"type": "integer", "minimum": 1, "maximum": 100,
+                               "default": 20}}, []))
+        add("consultar_tesis_comunidad",
+            "Detalle de una tesis de la comunidad por id del feed; include_content "
+            "adjunta el texto acotado solo si puedes leerla entera. Solo lectura.",
+            lambda args: get_community_thesis(db, args),
+            _schema({"publication_id": {"type": "integer", "minimum": 1},
+                     "include_content": {"type": "boolean", "default": False}},
+                    ["publication_id"]))
 
     if portfolio_tenant_id is not None:
         def cartera(args: dict) -> dict:
