@@ -30,7 +30,6 @@ vi.mock('@/lib/actions/community-theses.actions', () => ({
   adoptCommunityThesis: vi.fn(),
   checkCommunityThesisCorrections: vi.fn(),
   commentCommunityThesis: vi.fn(),
-  checkoutCommunityThesis: vi.fn(),
 }));
 
 const thesis = {
@@ -81,7 +80,10 @@ it('la fila de detalle sustituye la del listado y no revela texto de pago', asyn
   expect(screen.getByText(/19,30/)).toBeInTheDocument();
   expect(screen.queryByText('Texto de la tesis')).toBeNull();
   expect(screen.queryByText('research.fichaReadFullThesis')).toBeNull();
-  expect(screen.getByText('research.communityTheses.checkout')).toBeInTheDocument();
+  // Sin botón de compra que no compra ni aviso en línea: el precio va
+  // en la meta y el porqué de no poder leerla, en la (i).
+  expect(screen.queryByText('research.communityTheses.checkout')).toBeNull();
+  expect(screen.queryByText('research.communityTheses.paidPrepared')).toBeNull();
 });
 
 it('conserva la cita, con fechas e importes localizados, si fallan los comentarios', async () => {
