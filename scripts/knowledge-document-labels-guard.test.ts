@@ -2,8 +2,9 @@
  * La tabla de /knowledge pintaba las claves internas en inglés
  * («book» en Tipo, «native_text» en Extractor) y el visor de fragmentos
  * volcaba el markdown crudo (almohadillas de encabezado visibles).
- * Ahora: tipo y extractor con etiqueta en español (mismo vocabulario que
- * el select de subida) y fragmentos renderizados como markdown.
+ * Ahora: tipo con etiqueta en español (mismo vocabulario que el select
+ * de subida), sin columna de extractor —qué librería leyó el archivo es
+ * detalle interno sin acción para el usuario— y fragmentos como markdown.
  *
  * Ejecucion: node --experimental-strip-types --test scripts/knowledge-document-labels-guard.test.ts
  */
@@ -25,13 +26,11 @@ describe('knowledge document labels guard', () => {
     }
   });
 
-  it('la tabla no pinta la clave cruda de tipo ni de extractor', () => {
+  it('la tabla no pinta la clave cruda de tipo ni el extractor interno', () => {
     assert.ok(!page.includes('{document.document_type}</td>'), 'tipo crudo en tabla');
     assert.ok(!page.includes('{document.document_type}</Badge>'), 'tipo crudo en tarjeta');
-    assert.ok(!page.includes("String(document.metadata.parser ?? 'desconocido')"), 'extractor crudo');
-    for (const parser of ['native_text', 'native_html', 'pypdf', 'python_docx', 'openpyxl']) {
-      assert.match(page, new RegExp(`PARSER_LABELS[\\s\\S]*?\\n  ${parser}: '`), `etiqueta para ${parser}`);
-    }
+    assert.ok(!/parser/i.test(page), 'sin columna ni línea de extractor');
+    assert.ok(!page.includes('knowledge.jobTask'), 'sin id interno de tarea en curso');
   });
 
   it('los fragmentos se renderizan como markdown, no como texto crudo', () => {
