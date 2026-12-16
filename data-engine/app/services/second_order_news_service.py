@@ -21,7 +21,8 @@ from sqlalchemy import String, cast, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.llm import LLMRequest, Message, ResponseFormat, create_llm_provider, parse_json_response
+from app.llm import LLMRequest, Message, ResponseFormat, parse_json_response
+from app.llm.chat_provider import create_background_llm_provider
 from app.llm.factory import GEMINI_ONLY_MODELS, is_confirmed_free_gemini_route
 from app.llm.model_aliases import is_owner_approved_model
 from app.models import Company, NewsEvent, PeerRelationship
@@ -108,7 +109,7 @@ _SCHEMA = Extraction.model_json_schema()
 
 
 async def _extract_with_llm(text: str, context: str = "", before_retry=None) -> tuple[Extraction, object]:
-    provider = create_llm_provider()
+    provider = create_background_llm_provider()
     if provider.name == "disabled":
         raise RuntimeError("LLM not configured")
     settings = get_settings()
@@ -135,11 +136,19 @@ async def _extract_with_llm(text: str, context: str = "", before_retry=None) -> 
         metadata=_prompt().trace_metadata(),
     )
     # Pin an approved model: task overrides may route to paid models.
-    approved = (
-        is_confirmed_free_gemini_route(provider, request, settings)
-        if settings.gemini_only
-        else is_owner_approved_model(provider.model_router.resolve(request), settings)
-    )
+    if getattr(provider, "name", None) == "background-sequential-fallback":
+        # Cadena Go -> free -> Gemini: el router compuesto resuelve a
+        # «cascade[...]»; la guardia comun verifica cada miembro con la
+        # peticion real (Gemini solo con plan gratuito confirmado).
+        from app.services.llm_proposal_runner import paid_model_risk
+
+        approved = paid_model_risk(provider, request=request, settings=settings) is None
+    else:
+        approved = (
+            is_confirmed_free_gemini_route(provider, request, settings)
+            if settings.gemini_only
+            else is_owner_approved_model(provider.model_router.resolve(request), settings)
+        )
     if not approved:
         raise RuntimeError("Second-order model is not owner-approved")
     # Salida con CJK, ingles mezclado o tokens corruptos: un reintento y, si falla, el
