@@ -1,0 +1,341 @@
+"""Backfill acotado del sello Lean 4 para tesis ya publicadas.
+
+El sello solo se emitía al publicar (``thesis_approval_service``), así que
+las tesis publicadas antes de encenderlo quedan sin insignia para siempre
+aunque su aritmética compile. Este módulo las sella a posteriori sin
+republicar nada: no toca estado, versión, cifras ni ``updated_at``; solo
+añade ``valuation_basis["lean_seal"]`` cuando la prueba compila, con el
+mismo payload y la misma etiqueta que al publicar.
+
+Seguridad e idempotencia:
+
+- Solo ``status == "published"``, en tandas acotadas por ``limit`` y con
+  cursor ``after_id``; cada tesis se confirma en su propia transacción,
+  así que interrumpir la tanda no pierde lo sellado ni deja medias filas.
+- Una tesis con sello válido (``lean_seal_of``) se salta sin compilar:
+  re-ejecutar la tanda entera es inocuo.
+- Presupuesto por tesis: el de siempre (``thesis_lean_timeout_seconds``,
+  defecto 15 s, techo duro 30 s en el núcleo). Nada bloquea publicación
+  ni lectura: esto corre solo cuando un operador lanza el script
+  ``scripts/backfill_thesis_lean_seals.py``.
+- Si no compila por la aritmética (fallo determinista para esa
+  evidencia), queda sin sello y registrado en ``audit_logs``
+  (``thesis.lean_backfill_not_sealed`` con la identidad de la evidencia);
+  las siguientes tandas lo saltan sin recompilar mientras las cifras no
+  cambien. Si el fallo es del entorno (sin binario, timeout), no se
+  registra como definitivo: se reintenta en la siguiente pasada y, si
+  falta el compilador, la tanda se detiene en vez de fallar 729 veces.
+- Antes de escribir se relee la fila: si dejó de estar publicada, si las
+  cifras cambiaron durante la compilación o si otro proceso ya la selló,
+  no se escribe nada (nunca se adjunta un sello a datos que ya no son
+  los compilados).
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.models import AuditLog, Company, ThesisVersion
+from app.services.audit_service import record_audit_event
+from app.services.thesis_lean_seal import LEAN_SEAL_KEY, lean_seal_of
+
+logger = logging.getLogger(__name__)
+
+AUDIT_SEALED = "thesis.lean_backfill_sealed"
+AUDIT_NOT_SEALED = "thesis.lean_backfill_not_sealed"
+
+DEFAULT_LIMIT = 50
+MAX_LIMIT = 200
+
+# Motivos del núcleo (thesis_lean.verify_lean_source) que son del entorno,
+# no de la tesis: reintentar cuando el entorno se arregle puede sellar.
+_ENVIRONMENT_PREFIXES = (
+    "Lean no instalado",
+    "No se pudo identificar el compilador",
+    "No se pudo ejecutar Lean",
+)
+_TIMEOUT_PREFIX = "Lean supero"
+
+
+def _classify_failure(reason: str | None) -> str:
+    """``environment`` | ``timeout`` | ``deterministic`` para un no-compila."""
+    text = reason or ""
+    if text.startswith(_ENVIRONMENT_PREFIXES):
+        return "environment"
+    if text.startswith(_TIMEOUT_PREFIX):
+        return "timeout"
+    return "deterministic"
+
+
+def _identity_of(core: Any, inp: Any) -> str:
+    """Identidad de la evidencia; el núcleo real ya la trae en el input."""
+    fn = getattr(core, "evidence_identity", None)
+    if callable(fn):
+        try:
+            return str(fn(inp) or "")
+        except Exception:  # noqa: BLE001 - sin identidad no se sella a ciegas
+            return ""
+    return ""
+
+
+def _known_deterministic_failures(db: Session, thesis_ids: list[int]) -> set[tuple[str, str]]:
+    """(thesis_id, evidence_identity) ya registrados como no compilables."""
+    if not thesis_ids:
+        return set()
+    rows = db.scalars(
+        select(AuditLog).where(
+            AuditLog.action == AUDIT_NOT_SEALED,
+            AuditLog.resource_type == "thesis_version",
+            AuditLog.resource_id.in_([str(i) for i in thesis_ids]),
+        )
+    ).all()
+    known: set[tuple[str, str]] = set()
+    for row in rows:
+        state = row.after_state if isinstance(row.after_state, dict) else {}
+        identity = state.get("evidence_identity")
+        if row.resource_id and isinstance(identity, str) and identity:
+            known.add((row.resource_id, identity))
+    return known
+
+
+def _result(thesis: ThesisVersion, ticker: str, status: str, reason: str | None = None) -> dict[str, Any]:
+    out: dict[str, Any] = {
+        "thesis_id": thesis.id,
+        "ticker": ticker,
+        "version": thesis.version,
+        "status": status,
+    }
+    if reason:
+        out["reason"] = reason[:500]
+    return out
+
+
+def backfill_published_lean_seals(
+    db: Session,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    after_id: int = 0,
+    timeout_seconds: float | None = None,
+    dry_run: bool = False,
+    core: Any = None,
+    settings: Any = None,
+) -> dict[str, Any]:
+    """Sella una tanda de tesis publicadas sin sello. Devuelve el parte.
+
+    ``dry_run`` inventaría sin compilar ni escribir. ``core`` y
+    ``settings`` son inyectables para tests; en producción son
+    ``app.services.thesis_lean`` y la configuración real. Respeta el
+    interruptor del sello: con ``THESIS_LEAN_SEAL_ENABLED=false`` no
+    escribe (el backfill no resucita un sello apagado a propósito).
+    """
+    settings = settings if settings is not None else get_settings()
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    report: dict[str, Any] = {
+        "dry_run": dry_run,
+        "limit": limit,
+        "after_id": after_id,
+        "scanned": 0,
+        "sealed": 0,
+        "would_seal_attempt": 0,
+        "already_sealed": 0,
+        "not_formalizable": 0,
+        "not_sealed_deterministic": 0,
+        "not_sealed_transient": 0,
+        "skipped_known_failure": 0,
+        "stale_skipped": 0,
+        "environment_unavailable": False,
+        "seal_disabled": False,
+        "next_after_id": after_id,
+        "results": [],
+    }
+    if not dry_run and not bool(getattr(settings, "thesis_lean_seal_enabled", False)):
+        report["seal_disabled"] = True
+        return report
+
+    if core is None:
+        from app.services import thesis_lean as core  # noqa: PLC0415 - import perezoso, como en aprobación
+
+    timeout = timeout_seconds
+    if timeout is None:
+        timeout = getattr(settings, "thesis_lean_timeout_seconds", 15.0)
+    bounded = getattr(core, "bounded_timeout", None)
+    if callable(bounded):
+        timeout = bounded(timeout)
+    else:
+        timeout = max(0.1, min(float(timeout), 30.0))
+
+    candidates = db.scalars(
+        select(ThesisVersion)
+        .where(ThesisVersion.status == "published", ThesisVersion.id > after_id)
+        .order_by(ThesisVersion.id.asc())
+        .limit(limit)
+    ).all()
+    known_failures = _known_deterministic_failures(db, [t.id for t in candidates])
+
+    last_completed_id = after_id
+    for thesis in candidates:
+        company = db.get(Company, thesis.company_id)
+        ticker = company.ticker if company is not None else ""
+        report["scanned"] += 1
+
+        if lean_seal_of(thesis) is not None:
+            report["already_sealed"] += 1
+            report["results"].append(_result(thesis, ticker, "already_sealed"))
+            last_completed_id = thesis.id
+            continue
+
+        try:
+            inp = core.from_thesis_version(thesis, ticker)
+        except Exception as exc:  # noqa: BLE001 - una tesis rara no tumba la tanda
+            logger.warning("backfill Lean: tesis id=%s no formalizable (%s)", thesis.id, type(exc).__name__)
+            inp = None
+        if inp is None:
+            # Barato de re-comprobar (sin compilar): no se registra como
+            # definitivo; si mañana hay escenarios, la siguiente pasada sella.
+            report["not_formalizable"] += 1
+            report["results"].append(
+                _result(thesis, ticker, "not_formalizable", "la tesis no tiene datos formalizables en Lean")
+            )
+            last_completed_id = thesis.id
+            continue
+
+        identity = getattr(inp, "evidence_identity", "") or _identity_of(core, inp)
+        if identity and (str(thesis.id), identity) in known_failures:
+            report["skipped_known_failure"] += 1
+            report["results"].append(
+                _result(thesis, ticker, "skipped_known_failure", "ya registrado: no compila con estas cifras")
+            )
+            last_completed_id = thesis.id
+            continue
+
+        if dry_run:
+            report["would_seal_attempt"] += 1
+            report["results"].append(_result(thesis, ticker, "would_seal_attempt"))
+            last_completed_id = thesis.id
+            continue
+
+        try:
+            source = core.generate_lean_source(inp)
+            verification = core.verify_lean_source(source, timeout=timeout)
+            seal = core.seal_payload(inp, verification)
+        except Exception as exc:  # noqa: BLE001 - transitorio: se reintenta en otra pasada
+            logger.warning("backfill Lean: verificación no disponible para id=%s: %s", thesis.id, exc)
+            report["not_sealed_transient"] += 1
+            report["results"].append(
+                _result(
+                    thesis, ticker, "not_sealed_transient",
+                    f"verificación no disponible: {type(exc).__name__}",
+                )
+            )
+            last_completed_id = thesis.id
+            continue
+
+        if not seal:
+            reason = getattr(verification, "error", None) or "el fichero Lean no compiló"
+            kind = _classify_failure(reason)
+            if kind == "environment":
+                # Sin compilador fallaría toda la tanda igual: parar aquí
+                # y no avanzar el cursor sobre esta tesis, para reintentarla
+                # cuando el entorno esté arreglado.
+                report["environment_unavailable"] = True
+                report["not_sealed_transient"] += 1
+                report["results"].append(_result(thesis, ticker, "not_sealed_transient", reason))
+                logger.warning("backfill Lean detenido: %s", reason)
+                break
+            if kind == "timeout":
+                report["not_sealed_transient"] += 1
+                report["results"].append(_result(thesis, ticker, "not_sealed_transient", reason))
+                last_completed_id = thesis.id
+                continue
+            # Determinista: sin sello, registrado con la identidad de la
+            # evidencia para no recompilar lo mismo en cada pasada.
+            record_audit_event(
+                db,
+                action=AUDIT_NOT_SEALED,
+                resource_type="thesis_version",
+                resource_id=str(thesis.id),
+                tenant_id=thesis.tenant_id,
+                after_state={
+                    "ticker": ticker,
+                    "version": thesis.version,
+                    "evidence_identity": identity,
+                    "reason": str(reason)[:500],
+                    "via": "lean_backfill",
+                },
+            )
+            db.commit()
+            report["not_sealed_deterministic"] += 1
+            report["results"].append(_result(thesis, ticker, "not_sealed_deterministic", str(reason)))
+            last_completed_id = thesis.id
+            continue
+
+        # Relectura antes de escribir: el sello solo vale para los datos
+        # compilados. Si la fila cambió mientras Lean compilaba, no se
+        # adjunta a otra cosa; la siguiente pasada lo intentará de nuevo.
+        updated_at_before = thesis.updated_at
+        db.refresh(thesis)
+        fresh_inp = core.from_thesis_version(thesis, ticker) if thesis.status == "published" else None
+        fresh_identity = (
+            (getattr(fresh_inp, "evidence_identity", "") or _identity_of(core, fresh_inp))
+            if fresh_inp is not None
+            else ""
+        )
+        if thesis.status != "published" or not identity or fresh_identity != identity:
+            db.rollback()
+            report["stale_skipped"] += 1
+            report["results"].append(
+                _result(thesis, ticker, "stale_skipped", "la tesis cambió durante la compilación")
+            )
+            last_completed_id = thesis.id
+            continue
+        if lean_seal_of(thesis) is not None:
+            db.rollback()
+            report["already_sealed"] += 1
+            report["results"].append(_result(thesis, ticker, "already_sealed"))
+            last_completed_id = thesis.id
+            continue
+
+        basis = thesis.valuation_basis if isinstance(thesis.valuation_basis, dict) else {}
+        # UPDATE acotado a la fila publicada y sin tocar updated_at: el
+        # contenido de la tesis no cambia, solo se añade el sello (cuya
+        # fecha de compilación viaja dentro del propio sello).
+        written = db.execute(
+            update(ThesisVersion)
+            .where(ThesisVersion.id == thesis.id, ThesisVersion.status == "published")
+            .values(valuation_basis={**basis, LEAN_SEAL_KEY: seal}, updated_at=updated_at_before)
+        ).rowcount
+        if not written:
+            db.rollback()
+            report["stale_skipped"] += 1
+            report["results"].append(
+                _result(thesis, ticker, "stale_skipped", "la tesis dejó de estar publicada al escribir")
+            )
+            last_completed_id = thesis.id
+            continue
+        record_audit_event(
+            db,
+            action=AUDIT_SEALED,
+            resource_type="thesis_version",
+            resource_id=str(thesis.id),
+            tenant_id=thesis.tenant_id,
+            after_state={
+                "ticker": ticker,
+                "version": thesis.version,
+                "evidence_identity": identity,
+                "sha256": seal.get("sha256"),
+                "via": "lean_backfill",
+            },
+        )
+        db.commit()
+        db.expire(thesis)
+        report["sealed"] += 1
+        report["results"].append(_result(thesis, ticker, "sealed"))
+        last_completed_id = thesis.id
+
+    report["next_after_id"] = last_completed_id
+    return report
