@@ -1,0 +1,130 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import DataProvidersForm from '@/components/settings/DataProvidersForm';
+import type { DataProviderView } from '@/lib/actions/data-providers.actions';
+import { LocaleProvider } from '@/lib/i18n/client';
+
+const actions = vi.hoisted(() => ({
+    save: vi.fn(),
+    remove: vi.fn(),
+}));
+
+vi.mock('@/lib/actions/data-providers.actions', () => ({
+    saveDataProviderKey: actions.save,
+    deleteDataProviderKey: actions.remove,
+}));
+
+function view(provider_id: string, name: string, configured = false): DataProviderView {
+    return {
+        provider_id,
+        name,
+        auth_location: 'query',
+        license_note: null,
+        api_key_configured: configured,
+        api_key_last4: configured ? 'wxyz' : null,
+    };
+}
+
+const INITIAL: DataProviderView[] = [
+    view('fred', 'FRED'),
+    view('fmp', 'Financial Modeling Prep'),
+    view('finnhub', 'Finnhub', true),
+];
+
+function renderForm() {
+    return render(
+        <LocaleProvider locale="es">
+            <DataProvidersForm initial={INITIAL} />
+        </LocaleProvider>,
+    );
+}
+
+describe('DataProvidersForm', () => {
+    beforeEach(() => {
+        actions.save.mockReset();
+        actions.remove.mockReset();
+    });
+
+    it('estado honesto: guardada sin verificar y FRED solo se guarda', () => {
+        renderForm();
+        expect(screen.getByText(/Guardada sin verificar ····wxyz/)).toBeInTheDocument();
+        expect(screen.getByText(/ninguna consulta usa todavía la clave/)).toBeInTheDocument();
+        expect(screen.getByText(/CSV público de FRED/)).toBeInTheDocument();
+        expect(screen.getAllByRole('link', { name: 'Crear mi clave' })).toHaveLength(3);
+    });
+
+    it('revisa antes de guardar y envía cada clave por separado', async () => {
+        actions.save.mockImplementation(async (id: string) =>
+            view(id, INITIAL.find((p) => p.provider_id === id)?.name ?? id, true),
+        );
+        renderForm();
+        fireEvent.change(screen.getByLabelText('Clave de FRED'), {
+            target: { value: 'clave-fred-123456' },
+        });
+        fireEvent.change(screen.getByLabelText('Clave de Financial Modeling Prep'), {
+            target: { value: 'clave-fmp-123456' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Revisar y guardar \(2\)/ }));
+        expect(screen.getByText('Revisa antes de guardar')).toBeInTheDocument();
+        expect(actions.save).not.toHaveBeenCalled();
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar estas claves' }));
+        await waitFor(() => expect(actions.save).toHaveBeenCalledTimes(2));
+        expect(actions.save).toHaveBeenCalledWith('fred', 'clave-fred-123456');
+        expect(actions.save).toHaveBeenCalledWith('fmp', 'clave-fmp-123456');
+        expect(await screen.findByText(/2 clave\(s\) guardada\(s\) sin verificar/)).toBeInTheDocument();
+    });
+
+    it('un fallo parcial deja esa clave pendiente y guarda la otra', async () => {
+        actions.save.mockImplementation(async (id: string) => {
+            if (id === 'fred') throw new Error('503');
+            return view(id, INITIAL.find((p) => p.provider_id === id)?.name ?? id, true);
+        });
+        renderForm();
+        fireEvent.change(screen.getByLabelText('Clave de FRED'), {
+            target: { value: 'clave-fred-123456' },
+        });
+        fireEvent.change(screen.getByLabelText('Clave de Financial Modeling Prep'), {
+            target: { value: 'clave-fmp-123456' },
+        });
+        fireEvent.click(screen.getByRole('button', { name: /Revisar y guardar \(2\)/ }));
+        fireEvent.click(screen.getByRole('button', { name: 'Guardar estas claves' }));
+        expect(await screen.findByText(/quedan pendientes/)).toBeInTheDocument();
+        expect(screen.getByLabelText('Clave de FRED')).toHaveValue('clave-fred-123456');
+        expect(screen.getByLabelText('Clave de Financial Modeling Prep')).toHaveValue('');
+    });
+
+    it('importa pegando líneas en campo vacío y rechaza las ajenas', () => {
+        renderForm();
+        const fred = screen.getByLabelText('Clave de FRED');
+        fireEvent.paste(fred, {
+            clipboardData: {
+                getData: () =>
+                    'FMP_API_KEY=clave-fmp-123456\nDATABASE_URL=postgres://secreto\nFINNHUB_API_KEY=clave-fin-123456',
+            },
+        });
+        expect(screen.getByLabelText('Clave de Financial Modeling Prep')).toHaveValue('clave-fmp-123456');
+        expect(screen.getByLabelText('Clave de Finnhub')).toHaveValue('clave-fin-123456');
+        expect(screen.getByText(/rechazada\(s\)/)).toBeInTheDocument();
+        expect(document.body.textContent).not.toContain('postgres://secreto');
+    });
+
+    it('pegar una clave que encaja avanza al siguiente campo vacío', () => {
+        renderForm();
+        const fred = screen.getByLabelText('Clave de FRED');
+        fireEvent.paste(fred, {
+            clipboardData: { getData: () => 'clave-fred-123456' },
+        });
+        expect(fred).toHaveValue('clave-fred-123456');
+        expect(document.activeElement).toBe(screen.getByLabelText('Clave de Financial Modeling Prep'));
+    });
+
+    it('eliminar avisa de que no revoca en el proveedor', async () => {
+        actions.remove.mockResolvedValue(view('finnhub', 'Finnhub'));
+        renderForm();
+        fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+        expect(screen.getByText(/sigue existiendo en el proveedor/)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+        await waitFor(() => expect(actions.remove).toHaveBeenCalledWith('finnhub'));
+    });
+});
