@@ -61,7 +61,9 @@ describe('hora y cobertura por mercado', () => {
         expect(fresh.queryByText(older)).toBeNull();
         const old = row(indices[1].symbol);
         expect(old.getByText(older)).toBeInTheDocument();
-        expect(old.getByText('23:55:00')).toBeInTheDocument();
+        // La hora del proveedor siempre va junto a su fecha de sesión:
+        // «14/07/2026 · 23:55:00», nunca una hora suelta.
+        expect(old.getByText(/14\/07\/2026 · 23:55:00/)).toBeInTheDocument();
         expect(row(indices[2].symbol).getByText(unknown)).toBeInTheDocument();
         expect(row(indices[3].symbol).getByText(missing)).toBeInTheDocument();
         expect(screen.getByRole('tabpanel')).not.toHaveTextContent(/mercado cerrado|market closed|delayed|retrasado/i);
@@ -113,14 +115,18 @@ describe('hora y cobertura por mercado', () => {
             vi.advanceTimersByTime(30_000);
         });
         expect(old.getByText('Dato del 14/07/2026')).toBeInTheDocument();
-        expect(screen.getByRole('status')).toHaveTextContent('23:59:00 (hora de Madrid) · 14/07/2026');
+        expect(screen.getByRole('status')).toHaveTextContent('Actualizado a las 23:59:00 (hora de Madrid) · Yahoo Finance · 14/07/2026');
     });
 
     it.each([0, -1, NaN, Infinity, 1e16, now / 1000 + 90])('no fecha ni inventa edad para %s', (timestamp) => {
         render(<LiveMarketsPanel initial={snapshot(quote(0, timestamp))} />);
         const result = row(indices[0].symbol);
-        expect(result.getByText('123,45')).toBeInTheDocument();
+        // Sin timestamp del proveedor (o en el futuro) no hay as-of: el
+        // precio se declara N/D con su motivo, nunca como precio actual,
+        // y no se inventa edad ni fecha.
         expect(result.getByText('sin hora')).toBeInTheDocument();
+        expect(result.getByText('Sin fecha del proveedor: no se muestra como precio actual')).toBeInTheDocument();
+        expect(result.queryByText('123,45')).toBeNull();
         expect(result.queryByText(/hace |1970/)).toBeNull();
     });
 

@@ -33,6 +33,10 @@ describe('estados del panel de mercados en directo', () => {
     beforeEach(() => {
         mocks.getLiveMarketGroup.mockReset();
         mocks.getLiveMarketGroup.mockResolvedValue(null);
+        // El hash sobrevive entre pruebas (jsdom comparte window): un
+        // '#accion' de la anterior montaba el panel ya en Acciones y
+        // disparaba su lectura al montar, rompiendo los contadores de red.
+        window.history.replaceState(null, '', '/mercados');
     });
 
     it('el refresco manual con exito sustituye los datos', async () => {
@@ -99,17 +103,22 @@ describe('estados del panel de mercados en directo', () => {
         expect(mocks.getLiveMarketGroup).toHaveBeenCalledTimes(1);
     });
 
-    it('la fila pinta sesion, mercado, tipo, «sin hora» y N/D en el cambio', () => {
+    it('la fila pinta sesion, mercado, tipo, «sin hora» y N/D en el cambio', async () => {
+        // Foto FRESCA: con la antigua (fetchedAt fijo de 2026-06) el panel
+        // la descartaba como vieja y se quedaba en «Cargando…».
         const { container } = render(
             <LiveMarketsPanel
-                initial={panel([
+                initial={{ ...panel([
                     quote('^GSPC', { session: 'pre', exchangeName: 'NYSE', instrumentType: 'EQUITY' }),
-                    quote('^IXIC', { session: 'post', timestamp: null, change: null, changePercent: null }),
-                ])}
+                    // pre/post solo se imprimen con timestamp del proveedor
+                    // (regularMarketTime no acredita cierre regular).
+                    quote('^IXIC', { session: 'post', timestamp: 1_762_000_000 }),
+                    quote('^DJI', { timestamp: null, change: null, changePercent: null }),
+                ]), fetchedAt: Date.now() }}
             />,
         );
 
-        expect(container.textContent).toContain('premercado');
+        expect(await screen.findByText(/premercado/)).toBeInTheDocument();
         expect(container.textContent).toContain('postmercado');
         expect(container.textContent).toContain('sin hora');
         expect(container.textContent).toContain('NYSE');
