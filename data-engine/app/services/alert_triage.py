@@ -66,6 +66,13 @@ usuario):
   mismo titular trae el hecho grave (dimisión/despido, investigación
   o acusación contra la empresa, retraso/cancelación/retirada del
   lanzamiento, resultados, fusión, quiebra…).
+- Género editorial (auditoría 2026-12-16, alertas 4,5/10): opinión o
+  lista nunca es crítica/alta —como mucho «low»— y un rumor sin
+  confirmar como mucho «high», aunque traigan titular, URL y dirección
+  negativa declarada: la materialidad por keywords del productor
+  (earnings+dividend+contract) no es evidencia de un hecho. Solo lo
+  corrobora una fuente primaria enlazada (``event_form`` de filing);
+  sin ella, «crítica» exige hecho material, no un veredicto editorial.
 - La identidad de empresa para dedup y para el cupo accionable ignora
   el sufijo de bolsa (SAN y SAN.MC son la misma empresa): dos copias
   del mismo hecho con distinto sufijo contaban dos veces en la
@@ -397,6 +404,70 @@ def _routine_news(row: TriageRow) -> bool:
     return not _ROUTINE_OVERRIDE.search(text)
 
 
+# Género editorial: mismo criterio que
+# news_relevance.opinion_list_rumor_reason, duplicado mínimo para que
+# este módulo siga sin dependencias (igual que genérica/rutinaria) y la
+# campana cuadre sobre filas ya guardadas con severidad inflada.
+_OPINION_LIST = re.compile(
+    r"^\s*(?:opinion|commentary|opini[oó]n|comentario)\s*[:|\u2013-]"
+    r"|\b(?:i|we)\s+(?:think|believe|expect|would\s+(?:buy|sell|avoid|own))\b"
+    r"|\bwhy\s+(?:i|we)\s+(?:am\s+|are\s+)?(?:buying|selling|avoiding|bullish|bearish)\b"
+    r"|\bwhy\s+i\s+(?:sold|bought)\b|\bmy\s+take\b"
+    r"|\bin\s+my\s+(?:view|opinion)\b|\bcreo\s+que\b"
+    r"|\bpor\s+qu[eé]\s+(?:vender[ií]a|comprar[ií]a|evitar[ií]a)\b"
+    r"|\ben\s+mi\s+opini[oó]n\b"
+    r"|\b(?:is|looks|seems|remains)\s+(?:still\s+)?(?:overvalued|undervalued)\b"
+    r"|\b(?:overvalued|undervalued)\s+stock\b"
+    r"|\b(?:est[aá]|sigue)\s+(?:sobrevalorad[oa]|infravalorad[oa])\b"
+    r"|\btime\s+to\s+(?:sell|buy|trim|exit)\b"
+    r"|\b(?:is|remains)\s+a\s+(?:sell|buy|hold)\b"
+    r"|\bes\s+momento\s+de\s+vender\b"
+    r"|\bwhat\s+investors\s+(?:should|need\s+to)\s+(?:know|do)\b"
+    r"|\bqu[eé]\s+deben\s+saber\s+los\s+inversores\b"
+    r"|\bhere'?s\s+why\b[^.?!]{0,60}\b(?:could|might|may|should)\b"
+    r"|^\s*(?:these\s+)?\d{1,2}\s+(?:\w+\s+){0,3}?(?:stocks|shares|etfs?)\b"
+    r"|\b\d{1,2}\s+(?:stocks|shares)\s+(?:that|with|paying|for)\b"
+    r"|\band\s+\d{1,2}\s+other\s+(?:stocks|shares)\b"
+    r"|^\s*(?:estas\s+|los\s+|las\s+)?\d{1,2}\s+(?:\w+\s+){0,2}?(?:acciones|valores|etfs?)\b"
+    r"|\b\d{1,2}\s+(?:acciones|valores)\s+(?:que|con|para|de)\b",
+    re.IGNORECASE,
+)
+_RUMOR = re.compile(
+    r"\breportedly\b|\brumou?red\b|\brumou?rs?\b"
+    r"|\bspeculat(?:ion|ive)\b|\bse\s+rumorea\b|\brumores\s+de\b"
+    r"|\bespeculaci[oó]n\b"
+    r"|\baccording\s+to\s+(?:sources|people\s+familiar)\b"
+    r"|\bsources\s+(?:say|said|tell)\b|\bpeople\s+familiar\s+with\b"
+    r"|\bseg[uú]n\s+fuentes\b|\bis\s+said\s+to\s+be\b"
+    r"|\b(?:may|might|could)\s+(?:be\s+)?(?:considering|explore|weigh)\b"
+    r"|\bpodr[ií]a\s+estar\s+considerando\b",
+    re.IGNORECASE,
+)
+
+
+def _genre_cap(row: TriageRow) -> str | None:
+    """Techo por género editorial del titular, o None si no capa.
+
+    Opinión/lista: «low» (visible, archivable a los 30 días, nunca
+    encabeza la bandeja). Rumor: «high» (se lee hoy, no alarma como
+    crítica hasta confirmación). Un filing enlazado (``event_form``)
+    corrobora el hecho y exime; la regla explícita de precio del
+    usuario no es noticia y no pasa por aquí (familia no-noticia).
+    """
+    if _family(row.alert_type) != "news" and "news" not in (row.alert_type or "").lower():
+        return None
+    if row.event_form:
+        return None
+    text = _evidence_headline(row)
+    if not text:
+        return None
+    if _OPINION_LIST.search(text):
+        return "low"
+    if _RUMOR.search(text):
+        return "high"
+    return None
+
+
 # Sufijos de bolsa frecuentes: SAN.MC y SAN son la misma empresa a
 # efectos de hecho y de cupo. No se toca la clase de acción (BRK.B:
 # «B» no es sufijo de bolsa de esta lista).
@@ -609,6 +680,9 @@ def effective_severity(row: TriageRow, now: datetime) -> str:
     direction_cap = _direction_cap(row)
     if direction_cap is not None:
         severity = _cap(severity, direction_cap)
+    genre_cap = _genre_cap(row)
+    if genre_cap is not None:
+        severity = _cap(severity, genre_cap)
     # La regla de tesis se auto-evidencia (como precio/cartera): la
     # condición disparada es la evidencia. Espejo de displaySeverity; sin
     # el espejo la campana y la bandeja pintarían severidades distintas.
