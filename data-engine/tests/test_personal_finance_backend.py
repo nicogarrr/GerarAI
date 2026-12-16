@@ -311,7 +311,7 @@ def _seed_history(db: Session) -> None:
         Transaction(
             company_id=with_isin.id, trade_date=date(2026, 2, 1), action="buy",
             quantity=Decimal("10"), price=Decimal("100"), fees=Decimal("2"),
-            currency="EUR", raw_payload={},
+            currency="EUR", raw_payload={"notes": "Compra mensual", "notes_author": "user"},
         ),
         Transaction(
             company_id=with_isin.id, trade_date=date(2026, 2, 20), action="sell",
@@ -350,6 +350,7 @@ def test_history_merges_kinds_filters_and_isin(engine):
     assert buy["gross"] == 1000.0 and buy["net"] == 1002.0
     assert buy["amount"] == -1002.0  # sale caja de la cuenta del bróker
     assert buy["fx_rate"] == 1.0
+    assert buy["notes"] == "Compra mensual"  # la edición no las borra
     sell = by_kind_date[("sell", "2026-02-20")]
     assert sell["gross"] == 480.0 and sell["net"] == 478.0
     assert sell["amount"] == 478.0
@@ -559,7 +560,7 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
     assert history["total"] == 1
     assert set(history["items"][0]) == {
         "id", "kind", "date", "symbol", "name", "isin", "quantity", "price",
-        "gross", "net", "fees", "currency", "fx_rate", "amount",
+        "gross", "net", "fees", "currency", "fx_rate", "amount", "notes",
     }
     assert history["items"][0]["amount"] == -100.0
 
@@ -577,3 +578,21 @@ def test_routes_contract_and_cross_tenant(monkeypatch):
     assert res.status_code == 200, res.text
     assert res.json()["entries"] == []
     assert res.json()["settings"] is None
+
+
+def test_settings_upsert_is_atomic_one_row_per_tenant(engine):
+    db, _ = _tenant_session(engine, "pf-upsert")
+    pf = PersonalFinanceService()
+    for balance in ("1000", "2000"):
+        settings = pf.upsert_settings(
+            db,
+            outside_broker_balance=Decimal(balance),
+            currency="EUR",
+            balance_date=date(2026, 4, 1),
+            essential_monthly=Decimal("500"),
+            cushion_months=6,
+        )
+    assert settings.outside_broker_balance == Decimal("2000.00")
+    rows = db.execute(text("SELECT COUNT(*) FROM personal_finance_settings")).scalar()
+    assert rows == 1
+    db.close()
