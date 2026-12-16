@@ -304,3 +304,50 @@ def test_compilacion_vencida_no_sella_y_no_hereda_secretos(monkeypatch):
             "LEAN_PATH", "LEAN_SRC_PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH",
         }
     thesis_lean._VERSION_CACHE.clear()
+
+
+def test_pesos_recuperados_de_la_traza_esquema3():
+    """Histórico 2026-12-16: valores/esperado del motor, pesos persistidos
+    de otro modelo. Con los pesos de la traza cuadra a medio céntimo sin
+    relajar la proposición, y el fichero/sello declaran la procedencia."""
+    import hashlib
+
+    from app.services.thesis_lean import (
+        LeanVerification,
+        expected_foots,
+        regenerate_sealed_source,
+    )
+
+    thesis = _inditex(
+        bear_value="95.1682", base_value="205.2477", bull_value="385.1303",
+        expected_value="235.9206", current_price="121.3200",
+        scenario_probabilities={
+            "bear": 0.1428547029812883, "base": 0.635, "bull": 0.2221452970187117,
+        },
+    )
+    persisted = from_thesis_version(thesis, "NEM")
+    assert persisted is not None and not expected_foots(persisted)
+
+    recovered = from_thesis_version(
+        thesis, "NEM",
+        probabilities={"bear": 0.13094939808, "base": 0.6184000000000001,
+                       "bull": 0.25065060191999994},
+        probability_source="valuation_trace", valuation_model_id=123,
+    )
+    assert recovered is not None and expected_foots(recovered)
+    assert recovered.evidence_identity != persisted.evidence_identity
+
+    source = generate_lean_source(recovered)
+    assert "Pesos recuperados de la traza del motor" in source
+    assert "NO son los pesos probados" in source
+    verification = LeanVerification(
+        True, hashlib.sha256(source.encode()).hexdigest(), None, 1, "Lean (version 4.36.0)"
+    )
+    seal = seal_payload(recovered, verification)
+    assert seal["proof_schema"] == 3
+    assert seal["probability_source"] == "valuation_trace"
+    assert seal["valuation_model_id"] == 123
+    # Regenerar desde el sello reproduce los mismos bytes (descarga).
+    assert regenerate_sealed_source(thesis, "NEM", seal) == source
+    # Sin pesos en el sello no hay regeneración v3.
+    assert regenerate_sealed_source(thesis, "NEM", {**seal, "probabilities": None}) is None
