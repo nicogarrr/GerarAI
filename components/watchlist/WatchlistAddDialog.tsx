@@ -75,19 +75,22 @@ export default function WatchlistAddDialog({ followedSymbols, open, requestedSym
         setAdding(stock.symbol);
         try {
             const res = await addToWatchlistCanonical(stock.symbol, stock.name || undefined);
-            if (res.success) {
-                setAdded((current) => new Set(current).add(stock.symbol.toUpperCase()));
-                toast.success(t('watchlist.add.added', { symbol: stock.symbol }));
+            if (res.success || res.code === 'duplicate') {
+                // El buscador puede devolver SAN.MC y el motor guardar SAN.
+                // Bloquear ambos antes del refresco y confirmar el que figura
+                // en la lista. El código de duplicado no depende del idioma.
+                const requested = stock.symbol.trim().toUpperCase();
+                const symbol = res.canonicalSymbol ?? requested;
+                setAdded((current) => new Set(current).add(requested).add(symbol));
+                if (res.success) toast.success(t('watchlist.add.added', { symbol }));
+                else toast.info(t('watchlist.add.alreadyFollowed', { symbol }));
                 router.refresh();
-            } else {
-                if (res.code === 'duplicate') {
-                    setAdded((current) => new Set(current).add(stock.symbol.toUpperCase()));
-                }
-                showErrorToast(res.message ?? t('watchlist.add.failed'), {
-                    duplicateMessage: t('watchlist.add.alreadyFollowed', { symbol: stock.symbol }),
-                    onRetry: () => handleAdd(stock),
-                });
+                return;
             }
+            showErrorToast(res.message ?? t('watchlist.add.failed'), {
+                duplicateMessage: t('watchlist.add.alreadyFollowed', { symbol: stock.symbol }),
+                onRetry: () => handleAdd(stock),
+            });
         } catch (error) {
             showErrorToast(error, { onRetry: () => handleAdd(stock) });
         } finally {
