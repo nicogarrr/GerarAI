@@ -65,6 +65,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     const legalLinks = [
         { href: '/precios', label: t('landing.nav.pricing') },
         { href: '/metodologia', label: t('landing.nav.methodology') },
+        { href: '/comunidad-de-tesis', label: t('landing.nav.community') },
         { href: '/help', label: t('landing.nav.help') },
         { href: '/privacidad', label: t('landing.nav.privacy') },
         { href: '/terminos', label: t('landing.nav.terms') },
