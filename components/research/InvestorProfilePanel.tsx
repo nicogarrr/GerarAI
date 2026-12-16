@@ -387,10 +387,17 @@ export function InvestorProfileActions({ username, initialFollowing, canCopy }: 
       setError(failureText(t, result));
       return;
     }
-    setNotice(t('research.investorProfile.copied', {
+    const copied = t('research.investorProfile.copied', {
       added: f.formatNumber(result.data.added),
       already: f.formatNumber(result.data.already),
-    }));
+    });
+    setNotice(result.data.truncated
+      ? `${copied} ${t('research.investorProfile.copiedTruncated', {
+        shown: f.formatNumber(result.data.items.length),
+        total: f.formatNumber(result.data.items_total ?? result.data.items.length),
+        omitted: f.formatNumber(result.data.omitted ?? 0),
+      })}`
+      : copied);
   });
 
   return (
