@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
 import { AnalystReportView } from '@/components/research/AnalystReportView';
+import { valuationSummaryText } from '@/lib/research/valuation-copy';
 import { createFormatters } from '@/lib/format';
 import { createTranslator } from '@/lib/i18n/translate';
 import { engineRangeFrom, fairValueRange, thesisRisks, userEstimates, vsPrice, reportVsPrice, type ReportInputs } from '@/lib/research/analyst-report';
@@ -49,6 +50,22 @@ describe('AnalystReportView (ASTS)', () => {
     expect(screen.getByTestId('analyst-report').querySelector('header')?.textContent).toMatch(/valor justo [−-]24,5\s?% vs precio/);
     expect(screen.getByText(/no es una recomendación de compra o venta/)).toBeTruthy();
     expect(screen.getByTestId('informe-range').textContent).toBe('N/D');
+  });
+
+  it.each([
+    ['Motor de valoración', 'Valuation engine'],
+    ['Motor de valoración (orientativo)', 'Valuation engine (indicative)'],
+  ])('mantiene el rótulo del motor %s en inglés en el helper y en el informe', (label, expected) => {
+    expect(valuationSummaryText(label, 'en')).toBe(expected);
+    view('en', { fair: { ...data.fair!, label, value: 24.4, publishable: true } });
+    expect(screen.getByTestId('informe-fair').parentElement).toHaveTextContent(expected);
+  });
+
+  it('localiza los metadatos del motor en el informe sin tocar nombres ni valores', () => {
+    view('en', { fair: { ...data.fair!, label: 'Motor de valoración · valor esperado · estimado, capex normalizado · Modelo ACME 3.2', value: 24.4, publishable: true } });
+    const fair = screen.getByTestId('informe-fair');
+    expect(fair).toHaveTextContent('$24.40');
+    expect(fair.parentElement).toHaveTextContent('Valuation engine · expected value · estimated, normalized capex · Modelo ACME 3.2');
   });
 
   it('datos de mercado y cifras reales, con el Q4 derivado marcado y sin mezclar estimaciones', () => {

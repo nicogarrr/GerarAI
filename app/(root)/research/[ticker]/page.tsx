@@ -129,6 +129,7 @@ import { ChatIntentLinks } from '@/components/research/ChatIntentLinks';
 import { NextStepLink } from '@/components/research/NextStepLink';
 import { missingLayerAction, missingLayerLabel } from '@/lib/research/missing-layer-guidance';
 import { metricLabel } from '@/lib/research/metric-labels';
+import { valuationMethodLabelText } from '@/lib/research/valuation-copy';
 import { methodLabel } from '@/lib/research/framework-terms';
 import { lookupResearchLabel } from '@/lib/research/label-lookup';
 import { MoatPanel, MoatClassificationPanel, MoatChecklistPanel, MoatMethodPanel } from '@/components/research/MoatPanel';
@@ -601,13 +602,13 @@ async function ValuationView({ valuation, ticker }: { valuation: ResearchValuati
       ) : null}
       {methodView ? (
         <div className="space-y-1 rounded-lg border border-gray-800 bg-surface-1 p-3 text-sm leading-6 text-gray-300">
-          {methodView.label ? <p className="font-semibold">{t('research.ficha.methodLabel', { label: methodView.label })}</p> : null}
+          {methodView.label ? <p className="font-semibold">{t('research.ficha.methodLabel', { label: valuationMethodLabelText(methodView.label, locale) })}</p> : null}
           {methodView.notes.map((note) => <p key={note}>{note}</p>)}
           {methodView.warning ? <p className="font-medium text-gray-100">{t('research.ficha.methodWarning', { text: methodView.warning })}</p> : null}
           {comparableRange?.currency ? (
             <p>
               {t('research.ficha.methodRange', { low: fmt.formatMoney(comparableRange.low, comparableRange.currency), high: fmt.formatMoney(comparableRange.high, comparableRange.currency) })}{' '}
-              {comparableRange.components.map((item) => `${item.label}: ${fmt.formatMoney(item.value, comparableRange.currency ?? undefined)}`).join(' · ')}
+              {comparableRange.components.map((item) => `${valuationMethodLabelText(item.label, locale)}: ${fmt.formatMoney(item.value, comparableRange.currency ?? undefined)}`).join(' · ')}
             </p>
           ) : null}
           {methodView.priceImplies ? <p className="text-gray-400">{t('research.ficha.methodPriceImplies', { text: methodView.priceImplies })}</p> : null}

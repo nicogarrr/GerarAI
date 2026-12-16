@@ -50,6 +50,18 @@ describe('FairValueCard', () => {
         expect(card).toHaveTextContent('Orientativo, no publicable');
     });
 
+    it.each([
+        ['es', 'Motor de valoración · expected value · estimado, capex normalizado · estimado, DCF multietapa', 'Motor de valoración · valor esperado · estimado, capex normalizado · estimado, DCF multietapa', '171,22 US$'],
+        ['en', 'Motor de valoración · valor esperado · estimado, capex normalizado · estimado, DCF multietapa', 'Valuation engine · expected value · estimated, normalized capex · estimated, multistage DCF', '$171.22'],
+    ] as const)('localiza la procedencia del motor en %s sin alterar cifras ni nombres', (locale, label, localized, value) => {
+        render(<FairValueCard reading={{ ...base, label: `${label} · Modelo ACME 3.2`, source: 'motor' }} ticker="ACME" locale={locale} />);
+        const card = screen.getByTestId('fair-value-card');
+        expect(card).toHaveTextContent(`${localized} · Modelo ACME 3.2`);
+        expect(card).toHaveTextContent(value);
+        fireEvent.click(screen.getByRole('button', { name: /Más información|More information/ }));
+        expect(screen.getByTestId('fair-value-expected-note')).toBeInTheDocument();
+    });
+
     it('cuarentena: extremo no publicable sin cifra ni rango, con motivo visible', () => {
         render(<FairValueCard reading={{
             ...base,

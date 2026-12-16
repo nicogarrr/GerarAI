@@ -59,6 +59,12 @@
     "altmanZoneSafe": "safe zone by the author's reference points (above 2.60)",
     "altmanZoneGrey": "grey zone by the author's reference points (between 1.10 and 2.60)",
     "altmanZoneDistress": "distress zone by the author's reference points (below 1.10)",
+    "engineMetadata": {
+      "expectedValue": "expected value",
+      "normalizedCapex": "estimated, normalized capex",
+      "multistageDcf": "estimated, multistage DCF",
+      "combined": "estimated, normalized capex, multistage DCF"
+    },
     "backendReasons": {
       "missingScore": "Verifiable points are missing; a partial F-score is not published",
       "noVerifiedPoints": "No verifiable point with the available data",

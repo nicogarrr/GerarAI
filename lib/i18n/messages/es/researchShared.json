@@ -59,6 +59,12 @@
     "altmanZoneSafe": "zona segura según las referencias del autor (por encima de 2,60)",
     "altmanZoneGrey": "zona gris según las referencias del autor (entre 1,10 y 2,60)",
     "altmanZoneDistress": "zona de riesgo según las referencias del autor (por debajo de 1,10)",
+    "engineMetadata": {
+      "expectedValue": "valor esperado",
+      "normalizedCapex": "estimado, capex normalizado",
+      "multistageDcf": "estimado, DCF multietapa",
+      "combined": "estimado, capex normalizado, DCF multietapa"
+    },
     "backendReasons": {
       "missingScore": "Faltan puntos verificables; no se publica un F-score parcial",
       "noVerifiedPoints": "Ningún punto verificable con los datos disponibles",
