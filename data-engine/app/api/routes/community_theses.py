@@ -52,6 +52,10 @@ class CommunityThesisOut(BaseModel):
     ticker: str | None
     summary: str
     author: str | None
+    # Default False: clientes y fixtures anteriores no se rompen; el
+    # servicio siempre los rellena (seguir desde la tarjeta/comentario).
+    author_following: bool = False
+    author_profile_public: bool = False
     visibility: str
     price_cents: int | None
     currency: str
@@ -103,6 +107,8 @@ class CommunityThesisAdoptedOut(BaseModel):
 class CommunityThesisCommentOut(BaseModel):
     id: int
     author: str | None
+    author_following: bool = False
+    author_profile_public: bool = False
     body: str
     mine: bool
     can_delete: bool
