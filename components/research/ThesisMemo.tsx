@@ -1,4 +1,3 @@
-import { splitNarrativeLinks } from '@/lib/research/narrative-links';
 import Link from 'next/link';
 
 import { canShowThesisFigures, canShowThesisText } from '@/components/research/ThesisSummary';
@@ -23,6 +22,8 @@ import WaccRefreshButton from '@/components/research/WaccRefreshButton';
 import InferInputsButton from '@/components/research/InferInputsButton';
 import ScenarioAssumptions from '@/components/research/ScenarioAssumptions';
 import ThesisMarkdownPager from '@/components/research/ThesisMarkdownPager';
+import ThesisNarrativePager from '@/components/research/ThesisNarrativePager';
+import { demoteEvidenceGaps } from '@/lib/research/thesis-reading-sections';
 import { coerceInvalidationRules } from '@/lib/research/thesis-invalidation-rules';
 
 import { splitMemoPages } from '@/lib/research/memo-pages';
@@ -82,12 +83,6 @@ function money(
   if (parsed === null || parsed === undefined || Number.isNaN(parsed)) return naFor(locale);
   if (!isValidCurrencyCode(currency)) return naFor(locale);
   return thesisMoney(parsed, currency, locale);
-}
-
-function NarrativeText({ text, sourceLabel }: { text: string; sourceLabel: string }) {
-  return <>{splitNarrativeLinks(text, sourceLabel).map((segment, index) => segment.kind === 'link'
-    ? <a key={index} href={segment.href} target="_blank" rel="noopener noreferrer" className="relative whitespace-nowrap text-teal-400 underline before:absolute before:-inset-x-2 before:-inset-y-4 before:content-['']">{segment.label}</a>
-    : <span key={index}>{cleanThesisText(segment.value)}</span>)}</>;
 }
 
 function ScoreBar({ label, value, scale = 'quality', legend }: { label: string; value: number | null | undefined; scale?: 'quality' | 'risk'; legend: string }) {
@@ -274,6 +269,15 @@ export default function ThesisMemo({
     : liveQuote && Number.isFinite(liveQuote.price) && liveQuote.price > 0 ? liveQuote.price : thesis.current_price;
   const ratingBadge = cashBurn ? t('researchShared.cashBurn.badge') : modelBlocked ? t('research.memo.insufficientData') : keyedLabel(t, RATING_KEYS, thesis.rating) ?? enumFallback(thesis.rating);
   const statusBadge = keyedLabel(t, STATUS_KEYS, thesis.status) ?? enumFallback(thesis.status);
+  // Capítulos de lectura: títulos/párrafos normalizados y huecos «sin
+  // evidencia» degradados fuera del núcleo (nota única de evidencia
+  // parcial arriba, sin inventar el dato que falta).
+  const narrative = demoteEvidenceGaps(
+    (thesis.narrative_sections ?? []).map((section) => ({
+      titulo: narrativeTitle(section.titulo),
+      parrafos: section.parrafos.map(narrativeParagraph),
+    })),
+  );
 
   return (
     <div className="min-w-0 max-w-full space-y-5 [overflow-wrap:anywhere]">
@@ -289,17 +293,17 @@ export default function ThesisMemo({
         {statusBadge !== ratingBadge ? <Badge variant="outline">{statusBadge}</Badge> : null}
         <Badge variant="outline">v{thesis.version}</Badge>
         {generatedLabel ? (
-          <span className="text-xs text-gray-500">{t('research.memo.generatedOn', { date: generatedLabel })}</span>
+          <span className="text-sm text-gray-400">{t('research.memo.generatedOn', { date: generatedLabel })}</span>
         ) : null}
         {thesis.stale ? (
-          <span className="rounded-full border border-gray-700/60 bg-gray-800/40 px-2.5 py-0.5 text-xs font-medium text-gray-400">
+          <span className="rounded-full border border-gray-700/60 bg-gray-800/40 px-2.5 py-1 text-sm font-medium text-gray-300">
             {t('research.memo.staleData')}
           </span>
         ) : null}
       </div>
 
 
-      {thesis.valuation_basis?.evidence_degraded === true ? (
+      {thesis.valuation_basis?.evidence_degraded === true || (!hideText && narrative.gapCount > 0) ? (
         <p role="status" className="rounded-lg border border-gray-700/60 bg-gray-800/20 px-3 py-2 text-sm text-gray-300">
           {t('research.memo.evidenceDegraded')}
         </p>
@@ -368,7 +372,7 @@ export default function ThesisMemo({
           {generatedLabel ? t('research.memo.withheldArchivedDated', { version: thesis.version, date: generatedLabel, reason: withheldReason }) : t('research.memo.withheldArchivedUndated', { version: thesis.version, reason: withheldReason })}
           {' '}{t('research.memo.withheldArchivedNote')}
         </aside>
-      ) : <p className="text-sm leading-6 text-gray-300">{cleanThesisText(thesis.executive_summary)}</p>}
+      ) : <p className="text-base leading-7 text-gray-200">{cleanThesisText(thesis.executive_summary)}</p>}
 
       {cashBurn ? null : (
       <section>
@@ -430,31 +434,84 @@ export default function ThesisMemo({
       </section>
       )}
 
-      {!hideText && thesis.narrative_sections && thesis.narrative_sections.length > 0 ? (
+      {/* Decisión y riesgos arriba: catalizadores e invalidación justo
+          tras resumen y escenarios, antes de la narrativa larga. En
+          móvil quedaban tras procedencia, scores y capítulos. */}
+      {!hideText ? <div className="grid gap-4 lg:grid-cols-2">
+        <section className="rounded-lg border border-gray-800 p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
+            {t('research.memo.catalysts')}
+          </h3>
+          {/* Misma verdad de fecha que la tarjeta de decisión: un
+              catalizador pasado es historia, no un próximo catalizador
+              (MSFT, auditoría 15-dic-2026). Sin próximos, se dice. */}
+          {upcomingCatalysts(thesis.catalysts).length > 0 ? (
+            <ul className="mt-2 space-y-2 text-base leading-7 text-gray-200">
+              {upcomingCatalysts(thesis.catalysts).map((catalyst, index) => (
+                <li key={index} className="flex flex-wrap items-baseline gap-x-2">
+                  <span className="font-medium text-gray-200">{catalyst.label ? thesisCatalystLabel(catalyst.label, locale, t) : t('research.memo.catalyst')}</span>
+                  {catalyst.date ? (
+                    <span className="text-gray-400">
+                      · {catalyst.date}
+                      {catalyst.time && Object.hasOwn(CATALYST_TIME_KEYS, catalyst.time) ? ` ${t(CATALYST_TIME_KEYS[catalyst.time])}` : ''}
+                      {(catalyst as { estimated?: boolean }).estimated === true ? ` · ${t('research.memo.estimated')}` : ''}
+                    </span>
+                  ) : null}
+                  {catalyst.eps_forecast !== undefined ? (
+                    <span className="text-gray-500">· {t('research.memo.epsEstimate')} {thesisEps(catalyst.eps_forecast, locale)}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-base leading-7 text-gray-400">
+              {t('research.memo.noCatalysts')}
+            </p>
+          )}
+        </section>
+
+        <section className="rounded-lg border border-red-900/50 bg-red-950/10 p-4">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-red-300">
+            {t('research.memo.invalidation')}
+          </h3>
+          {thesis.invalidation_criteria && thesis.invalidation_criteria.length > 0 ? (
+            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-base leading-7 text-gray-200">
+              {thesis.invalidation_criteria.map((criterion, index) => (
+                <li key={index}>{criterion}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 text-base leading-7 text-gray-400">
+              {t('research.memo.invalidationPending')}
+            </p>
+          )}
+          {ticker ? (
+            <ThesisInvalidationRulesForm
+              ticker={ticker}
+              initialRules={coerceInvalidationRules(thesis.invalidation_rules)}
+            />
+          ) : null}
+        </section>
+      </div> : null}
+
+      {!hideText && narrative.sections.length > 0 ? (
         <section
           aria-label={t('research.memo.narrative')}
-          className="space-y-4 rounded-lg border border-gray-800 bg-gray-900/40 p-4"
+          className="rounded-lg border border-gray-800 bg-gray-900/40 p-4"
         >
           <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
             {t('research.memo.narrative')}
           </h3>
-          {thesis.narrative_sections.map((section, index) => (
-            <div key={`${section.titulo}-${index}`} className="space-y-2">
-              <h4 className="text-sm font-semibold text-gray-200">{narrativeTitle(section.titulo)}</h4>
-              {section.parrafos.map((parrafo, pIndex) => (
-                <p key={pIndex} className="text-sm leading-6 text-gray-300">
-                  <NarrativeText text={narrativeParagraph(parrafo)} sourceLabel={t('research.memo.source')} />
-                </p>
-              ))}
-            </div>
-          ))}
+          <div className="mt-2">
+            <ThesisNarrativePager sections={narrative.sections} />
+          </div>
         </section>
       ) : null}
 
       {hideText || hypothesisRepeatsSummary(thesis.hypothesis, thesis.executive_summary) ? null : (
   <section className="rounded-lg border border-teal-900/60 bg-teal-950/10 p-4">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-teal-300">{t('research.memo.hypothesis')}</h3>
-          <p className="mt-2 text-sm leading-6 text-gray-200">
+          <p className="mt-2 text-base leading-7 text-gray-200">
             {cleanThesisText(thesis.hypothesis) ||
               t('research.memo.hypothesisPending')}
           </p>
@@ -480,10 +537,10 @@ export default function ThesisMemo({
                       const urls = provenanceUrls(item);
                       const basis = provenanceBasis(item.base_inferencia ?? item.method, locale);
                       return (
-                        <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm">
+                        <div key={item.key} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-base">
                           <dt className="text-gray-300">{capitalizeLabel(metricLabel(item.key, locale))}{item.key === 'fcf_margin' ? (item.label === 'derivado' ? ` ${t('research.memo.fcfNormalized')}` : item.label === 'dato' ? ` ${t('research.memo.fcfReported')}` : '') : ''}</dt>
                           <dd className="ml-auto font-medium tabular-nums text-gray-100">{formatProvenanceValue(item.value, item.unit)}</dd>
-                          <dd className="basis-full text-xs text-gray-500">
+                          <dd className="basis-full text-sm leading-6 text-gray-400">
                             {basis ?? t('research.memo.basisUndocumented')}
                             {urls.map((url, index) => (
                               <a
@@ -523,63 +580,6 @@ export default function ThesisMemo({
           <ScoreBar label={t('research.memo.valuationRisk')} value={thesis.valuation_risk_score} scale="risk" legend={t('research.memo.scaleHigherWorse')} />
         </div>
       </section>
-
-      {!hideText ? <div className="grid gap-4 lg:grid-cols-2">
-        <section className="rounded-lg border border-gray-800 p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-            {t('research.memo.catalysts')}
-          </h3>
-          {/* Misma verdad de fecha que la tarjeta de decisión: un
-              catalizador pasado es historia, no un próximo catalizador
-              (MSFT, auditoría 15-dic-2026). Sin próximos, se dice. */}
-          {upcomingCatalysts(thesis.catalysts).length > 0 ? (
-            <ul className="mt-2 space-y-2 text-sm text-gray-300">
-              {upcomingCatalysts(thesis.catalysts).map((catalyst, index) => (
-                <li key={index} className="flex flex-wrap items-baseline gap-x-2">
-                  <span className="font-medium text-gray-200">{catalyst.label ? thesisCatalystLabel(catalyst.label, locale, t) : t('research.memo.catalyst')}</span>
-                  {catalyst.date ? (
-                    <span className="text-gray-400">
-                      · {catalyst.date}
-                      {catalyst.time && Object.hasOwn(CATALYST_TIME_KEYS, catalyst.time) ? ` ${t(CATALYST_TIME_KEYS[catalyst.time])}` : ''}
-                      {(catalyst as { estimated?: boolean }).estimated === true ? ` · ${t('research.memo.estimated')}` : ''}
-                    </span>
-                  ) : null}
-                  {catalyst.eps_forecast !== undefined ? (
-                    <span className="text-gray-500">· {t('research.memo.epsEstimate')} {thesisEps(catalyst.eps_forecast, locale)}</span>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-gray-500">
-              {t('research.memo.noCatalysts')}
-            </p>
-          )}
-        </section>
-
-        <section className="rounded-lg border border-red-900/50 bg-red-950/10 p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-red-300">
-            {t('research.memo.invalidation')}
-          </h3>
-          {thesis.invalidation_criteria && thesis.invalidation_criteria.length > 0 ? (
-            <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm leading-6 text-gray-300">
-              {thesis.invalidation_criteria.map((criterion, index) => (
-                <li key={index}>{criterion}</li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-gray-500">
-              {t('research.memo.invalidationPending')}
-            </p>
-          )}
-          {ticker ? (
-            <ThesisInvalidationRulesForm
-              ticker={ticker}
-              initialRules={coerceInvalidationRules(thesis.invalidation_rules)}
-            />
-          ) : null}
-        </section>
-      </div> : null}
 
       {!hideText && ticker ? <ThesisArgumentChecks ticker={ticker} /> : null}
 
