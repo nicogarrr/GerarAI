@@ -135,7 +135,7 @@ export default async function EstrategiasPage() {
         </div>
     ) : null;
     return (
-        <main className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
+        <main id="content" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-4xl space-y-4">
             <h1 className="flex items-center gap-1 text-xl font-semibold">{t('propicks.audit.title')}<InfoTip label={t('propicks.audit.title')}><p>{t('propicks.audit.intro')}</p></InfoTip></h1>
             {/* Índice del hub: Plan y Oportunidades DCA, los hijos de
                 Estrategia del lateral. Sin nota interna de cobertura:

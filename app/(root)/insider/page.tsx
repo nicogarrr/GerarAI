@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Card } from '@/components/ui/card';
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { EXPERIENCE_MODE_COOKIE, resolveExperienceMode } from '@/lib/ui/experience-mode';
+import { firstSearchParam } from '@/lib/research/index-filter';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -41,7 +42,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 type PageProps = {
-    searchParams: Promise<{ ticker?: string; lado?: string; dias?: string; vista?: string } & PoliticiansSearchParams>;
+    // RM-12: claves repetidas llegan como array; se toma el primer valor.
+    searchParams: Promise<{ ticker?: string | string[]; lado?: string | string[]; dias?: string | string[]; vista?: string | string[] } & PoliticiansSearchParams>;
 };
 
 /** Un 4xx (ticker sin CIK, sin filings) es "no hay datos de este ticker", no
@@ -67,12 +69,15 @@ export default async function InsiderPage({ searchParams }: PageProps) {
     const t = await getT();
     const locale = await getLocale();
     const query = await searchParams;
-    const { ticker: rawTicker, lado, dias, vista } = query;
+    const rawTicker = firstSearchParam(query.ticker);
+    const lado = firstSearchParam(query.lado);
+    const dias = firstSearchParam(query.dias);
+    const vista = firstSearchParam(query.vista);
     const politiciansTab = !rawTicker && (vista === 'politicos'
         || ['camara', 'partido', 'orden', 'q', 'n', 'pagina'].some((key) => query[key as keyof PoliticiansSearchParams]));
     const side = lado === 'buy' || lado === 'sell' ? lado : 'all';
     const days = [30, 365].includes(Number(dias)) ? Number(dias) : 90;
-    const ticker = rawTicker?.trim().toUpperCase() || null;
+    const ticker = rawTicker.trim().toUpperCase() || null;
     const params = new URLSearchParams();
     if (ticker) params.set('ticker', ticker);
     if (lado) params.set('lado', lado);
