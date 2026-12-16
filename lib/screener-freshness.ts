@@ -126,14 +126,18 @@ export function summarizeScreenerFreshness(
  */
 export type ScreenDataDates = {
   total: number;
-  /** Dato más viejo conocido entre todas las filas (YYYY-MM-DD). */
+  /** Dato más viejo declarado entre todas las filas (YYYY-MM-DD). Solo
+   * cuenta filas que declaran oldest_data_at; nunca se rellena con la
+   * fecha reciente, para no mostrar un rango de un día falso. */
   oldest: string | null;
-  /** Dato más reciente conocido entre todas las filas (YYYY-MM-DD). */
+  /** Dato más reciente declarado entre todas las filas (YYYY-MM-DD). */
   latest: string | null;
   /** Filas sin ninguna fecha declarada. */
   undated: number;
   /** Filas con fecha reciente pero sin la del dato más viejo. */
   partial: number;
+  /** Filas con fecha del dato más viejo pero sin la reciente. */
+  missingLatest: number;
 };
 
 const dayOf = (value: string | null | undefined): string | null => {
@@ -149,6 +153,7 @@ export function summarizeScreenDataDates(
   let latest: string | null = null;
   let undated = 0;
   let partial = 0;
+  let missingLatest = 0;
   for (const row of rows) {
     const rowLatest = dayOf(row.latest_data_at);
     const rowOldest = dayOf(row.oldest_data_at);
@@ -157,10 +162,9 @@ export function summarizeScreenDataDates(
       continue;
     }
     if (rowLatest && !rowOldest) partial += 1;
-    const low = rowOldest ?? rowLatest;
-    const high = rowLatest ?? rowOldest;
-    if (low && (!oldest || low < oldest)) oldest = low;
-    if (high && (!latest || high > latest)) latest = high;
+    if (rowOldest && !rowLatest) missingLatest += 1;
+    if (rowOldest && (!oldest || rowOldest < oldest)) oldest = rowOldest;
+    if (rowLatest && (!latest || rowLatest > latest)) latest = rowLatest;
   }
-  return { total: rows.length, oldest, latest, undated, partial };
+  return { total: rows.length, oldest, latest, undated, partial, missingLatest };
 }

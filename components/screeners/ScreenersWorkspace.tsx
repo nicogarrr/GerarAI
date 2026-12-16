@@ -90,6 +90,10 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   // con hechos de años distintos según la empresa (cada fila declara su
   // rango, pero sin resumen la mezcla no se veía).
   const dataDates = summarizeScreenDataDates(matchedRows);
+  // Filas a las que les falta uno de los dos extremos declarados: con
+  // cualquiera > 0 el rango visible no es completo aunque haya oldest y
+  // latest conocidos, y se avisa en lugar de darlo por cerrado.
+  const missingExtremes = dataDates.partial + dataDates.missingLatest;
   // Paginación (preferencia del usuario) en vez de una tabla sin fin: el
   // móvil nunca ve una página de 980 px con scroll oculto.
   const totalPages = Math.max(1, Math.ceil(matchedRows.length / RESULTS_PAGE_SIZE));
@@ -125,14 +129,42 @@ function Results({ result, page, pageHref, t, fmt }: { result: ScreenResult; pag
   ]);
   return (
     <section className="rounded-xl border border-gray-800 bg-surface-1 p-5">
-      <div className="mb-4 flex flex-col gap-2 md:flex-row md:items-center"><div><h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2><p className="text-sm text-gray-500">{result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })} {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}{result.universe === 'watchlist' ? ` · ${t('screener.screens.universeWatchlist')}` : ''}</p></div>{result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction, universe: result.universe }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportTableButtons title={t('screener.screens.resultsTitle')} headers={exportHeaders} rows={exportRows} filename="screener-results" labels={{ csv: t('screener.screens.exportCsv'), excel: t('screener.screens.exportExcel'), pdf: t('screener.screens.exportPdf') }} /></div> : null}</div>
+      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-start">
+        <div className="min-w-0">
+          <h2 className="text-lg font-semibold text-gray-100">{t('screener.screens.resultsTitle')}</h2>
+          <p className="text-sm font-medium tabular-nums text-gray-200">
+            {result.match_count === 1 ? t('screener.screens.matchesOne', { count: count(1) }) : t('screener.screens.matchesMany', { count: count(result.match_count) })}{' '}
+            {result.company_count === 1 ? t('screener.screens.inCompaniesOne', { count: count(1) }) : t('screener.screens.inCompaniesMany', { count: count(result.company_count) })}
+            {result.universe === 'watchlist' ? ` · ${t('screener.screens.resultsUniverseWatchlist')}` : result.universe === 'all' ? ` · ${t('screener.screens.resultsUniverseEngine')}` : ''}
+          </p>
+          {dataDates.oldest && dataDates.latest ? (
+            <p className="mt-1 text-sm text-gray-300">
+              {t('screener.screens.dataDatesRange', { from: formatDate(dataDates.oldest), to: formatDate(dataDates.latest) })}
+              {missingExtremes > 0 ? ` ${missingExtremes === 1 ? t('screener.screens.dataDatesIncompleteOne') : t('screener.screens.dataDatesIncompleteMany', { count: count(missingExtremes) })}` : ''}
+              {dataDates.undated > 0 ? ` ${dataDates.undated === 1 ? t('screener.screens.dataDatesUndatedOne') : t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}` : ''}
+            </p>
+          ) : dataDates.latest ? (
+            <p className="mt-1 text-sm text-gray-300">
+              {t('screener.screens.dataDatesLatestOnly', { date: formatDate(dataDates.latest) })}
+              {dataDates.undated > 0 ? ` ${dataDates.undated === 1 ? t('screener.screens.dataDatesUndatedOne') : t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}` : ''}
+            </p>
+          ) : dataDates.oldest ? (
+            <p className="mt-1 text-sm text-gray-300">
+              {t('screener.screens.dataDatesOldestOnly', { date: formatDate(dataDates.oldest) })}
+              {dataDates.undated > 0 ? ` ${dataDates.undated === 1 ? t('screener.screens.dataDatesUndatedOne') : t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}` : ''}
+            </p>
+          ) : dataDates.undated > 0 ? (
+            <p className="mt-1 text-sm text-gray-300">{dataDates.undated === 1 ? t('screener.screens.dataDatesUndatedOne') : t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}</p>
+          ) : null}
+        </div>
+        {result.criteria.length === 1 ? <div className="md:ml-auto md:text-right"><SaveFilterForm label={t('screener.screens.saveThisFilter')} successMessage={t('screener.screens.savedOk')} values={{ name: `${screenCriterionMetricLabel(result.criteria[0].left, fmt.locale)} ${formatScreenOperator(result.criteria[0].operator)} ${formatScreenCriterionRight(result.criteria[0].right, result.criteria[0].left, fmt.locale)}`, left: result.criteria[0].left, operator: result.criteria[0].operator, right: result.criteria[0].right, rankingFormula: result.ranking_formula, rankingDirection: result.ranking_direction, universe: result.universe }} /><p className="mt-1 text-xs text-gray-500">{t('screener.screens.saveHelp')}</p></div> : null}{result.ranking_formula ? <Badge className="md:ml-2" variant="outline">{t('screener.rankingBadge', { formula: screenRankingFormulaLabel(result.ranking_formula, fmt.locale), direction: rankingDirectionLabel(result.ranking_direction, t) })}</Badge> : null}{matchedRows.length > 0 ? <div className="md:ml-auto"><ExportTableButtons title={t('screener.screens.resultsTitle')} headers={exportHeaders} rows={exportRows} filename="screener-results" labels={{ csv: t('screener.screens.exportCsv'), excel: t('screener.screens.exportExcel'), pdf: t('screener.screens.exportPdf') }} /></div> : null}
+      </div>
       <p className="mb-3 max-w-prose text-sm text-gray-400">{t('screener.screens.scoreExplain')}</p>
       {matchedRows.length > 0 ? (
         <div className="mb-3">
           <EmptyLink href="/screener?tab=filtros">{t('screener.screens.noMatchesAction')}</EmptyLink>
         </div>
       ) : null}
-      {dataDates.oldest && dataDates.latest ? <p className="mb-3 text-sm text-gray-400">{t('screener.screens.dataDatesRange', { from: formatDate(dataDates.oldest), to: formatDate(dataDates.latest) })}{dataDates.undated > 0 ? ` ${t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}` : ''}</p> : dataDates.undated > 0 ? <p className="mb-3 text-sm text-gray-400">{t('screener.screens.dataDatesUndated', { count: count(dataDates.undated) })}</p> : null}
       {result.metrics_without_data && result.metrics_without_data.length > 0 ? <p className="mb-3 rounded-md border border-gray-700 bg-gray-800/30 p-3 text-sm text-gray-300" role="alert">{t('screener.screens.noDataFor', { fields: screenMissingFieldsLabel(result.metrics_without_data, fmt.locale) })}</p> : null}
       {/*
         Misma <table> en el DOM en todos los viewports (accesibilidad): en <md

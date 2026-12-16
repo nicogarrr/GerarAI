@@ -396,16 +396,14 @@ async function EmpresasStream({ exploreSort, params, sector, tableQuery }: {
   if (unknownSources > 0) priceSources.push(sourceCount(t('ui.dataState.sourceUnknown'), unknownSources));
   const sourceSummary = tablePriceSource ?? (sourceCounts.size > 0 ? priceSources.join(' · ') : null);
   const knownUniverse = universeSize !== null && Number.isSafeInteger(universeSize) && universeSize > 0;
-  // The legacy EN string describes this denominator as sector-specific. Until
-  // it can be revised, show only the count of results in EN, not that denominator.
   const shown = fmt.formatNumber(visibleRows.length);
   const coverage = backendDown
     ? `${t('screener.coverage')}: ${naFor(locale)}`
     : tableQuery
-      ? t('screener.tableSearchResults', { shown, total: fmt.formatNumber(rows.length), query: tableQuery })
+      ? `${t('screener.tableSearchResults', { shown, total: fmt.formatNumber(rows.length), query: tableQuery })}${knownUniverse ? ` · ${t('screener.basicUniverse', { count: fmt.formatNumber(universeSize) })}` : ''}`
       : rows.length === 0 && screenerRefreshing
         ? `${t('screener.coverage')}: ${t('common.states.loading')}`
-        : knownUniverse && locale === 'es'
+        : knownUniverse
         ? t('screener.shownOfUniverse', { shown, count: fmt.formatNumber(universeSize) })
         : `${t('screener.resultsTitle')}: ${shown}${knownUniverse ? '' : ` · ${t('screener.coverage')}: ${naFor(locale)}`}`;
   const oldestPriceDate = freshness.oldestDate;

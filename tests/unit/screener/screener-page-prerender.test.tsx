@@ -218,12 +218,12 @@ describe('/screener: prerender y cobertura de ramas', () => {
     expect(html).toContain('Calidad');
     expect(html).toContain('Momentum');
     // El denominador representa el universo global, no el sector seleccionado.
-    expect(html).toContain('1.200 empresas en el universo total del screener');
+    expect(html).toContain('1.200 empresas en la selección básica');
   });
 
   it.each([
-    ['es', 'Resultados visibles: 3 · 1.200 empresas en el universo total del screener', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Fuente no declarada (1/3)'],
-    ['en', 'Filter results: 3', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Source not declared (1/3)'],
+    ['es', 'Resultados visibles: 3 · 1.200 empresas en la selección básica', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Fuente no declarada (1/3)'],
+    ['en', 'Visible results: 3 · 1,200 companies in the basic selection', 'Finnhub (1/3)', 'Yahoo Finance (1/3)', 'Source not declared (1/3)'],
   ])('declara universo global y el reparto de fuentes, no solo la moda (%s)', async (locale, coverage, ...sources) => {
     mocks.locale = locale;
     mocks.getScreenerStocksRealWithStatus.mockResolvedValueOnce(screenerOk([
@@ -233,7 +233,6 @@ describe('/screener: prerender y cobertura de ramas', () => {
     ]));
     const doc = new DOMParser().parseFromString(await renderHtml(), 'text/html');
     expect(doc.body.textContent).toContain(coverage);
-    if (locale === 'en') expect(doc.body.textContent).not.toContain('1,200');
     const summary = doc.querySelector('[data-testid="screener-quote-provenance"]');
     for (const source of sources) expect(summary?.textContent).toContain(source);
     expect(doc.body.textContent).not.toContain('unknown_internal');
