@@ -35,6 +35,11 @@ provider; it must not fall through to platform credentials.
 
 - OpenCode free (`deepseek-v4.1-flash-free` on `/zen/v1`, same platform
   key, zero spend): first backup after Go in chat, background and debate.
+  Background includes bottleneck discovery, second-order news, inferred
+  valuation inputs, LLM proposals, proPicks review and KPI extraction
+  (all via `create_background_llm_provider`); the long thesis writer
+  (`thesis_v2`) deliberately has no backup and stops honestly on
+  quota/402 instead of switching model mid-thesis.
 - Gemini AI Studio (`gemini-3.5-flash-lite` -> `gemini-3.8-flash`):
   backup after OpenCode free; requires confirming the key's project has
   no billing. Never runs before Go fails, never in a race.
