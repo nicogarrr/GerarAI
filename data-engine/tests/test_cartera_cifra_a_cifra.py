@@ -55,6 +55,28 @@ def test_twrr_xirr_tramo_alineado_cuadra():
     assert abs(result["timing_effect"]) < 0.02
 
 
+def test_xirr_act365_misma_cifra_que_inteligencia():
+    # Convención canónica ACT/365 (solve_xirr/pyxirr en inteligencia):
+    # -1.000 -> +1.100 en 365 días es 10,00 % exacto. Con 365,25 el
+    # tearsheet pintaba 10,0072 % (10,01 % a dos decimales) y en bajada
+    # -10,0065 % frente al -10,00 % de la otra superficie.
+    assert abs(xirr([(date(2025, 1, 1), -1000.0),
+                     (date(2026, 1, 1), 1100.0)]) - 0.10) < 1e-9
+    assert abs(xirr([(date(2025, 1, 1), -1000.0),
+                     (date(2026, 1, 1), 900.0)]) + 0.10) < 1e-9
+
+
+def test_twrr_anualizado_y_mwrr_misma_convencion_sin_flujos():
+    # Sin flujos externos MWRR y TWRR anualizado son la misma tasa:
+    # NAV 1.000 -> 1.100 en 365 días, ambos 10,00 % y timing 0 exacto.
+    segment = [_row(0, 1000), _row(365, 1100)]
+    result = performance_from_segment(segment, [0.10])
+    assert result["status"] == "ok"
+    assert abs(result["twrr_annualized"] - 0.10) < 1e-12
+    assert abs(result["mwrr_xirr"] - 0.10) < 1e-9
+    assert abs(result["timing_effect"]) < 1e-9
+
+
 def test_retornos_desalineados_no_comparan_periodos_distintos():
     segment = [_row(0, 1000), _row(40, 1100), _row(80, 1200),
                _row(120, 1300)]
