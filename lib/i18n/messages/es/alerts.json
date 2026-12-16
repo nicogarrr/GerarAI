@@ -441,6 +441,7 @@
     "requiresAction": "{count} por revisar hoy (Crítica ×{critical} · Alta ×{high}): requiere acción.",
     "noAction": "Nada urgente: ninguna crítica ni alta por revisar hoy.",
     "grouped": "{count} copias del mismo hecho ya están agrupadas en un solo aviso.",
+    "acknowledged": "Además hay {count} hechos ya reconocidos, fuera del conteo abierto.",
     "severityBreakdown": "Quedan {total} hechos abiertos: Crítica ×{critical} · Alta ×{high} · Media ×{medium} · Baja ×{low} · Info ×{info}.",
     "archiveButton": "Archivar avisos antiguos",
     "archiveHint": "Solo avisos de más de {days} días ya en baja o informativos. Quedan en el historial; ninguna crítica ni alta se archiva.",

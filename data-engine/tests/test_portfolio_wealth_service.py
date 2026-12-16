@@ -624,3 +624,17 @@ def test_income_uses_each_cash_row_balance_with_its_own_rate(db):
     assert cut["annual_interest_base"] == pytest.approx(10.0)
     assert sorted(item["balance_base"] for item in income["interest_detail"]) == [100.0, 300.0]
     assert [item["balance_base"] for item in income["cash_without_known_rate"]] == [200.0]
+
+
+def test_bcf11_fila_caja_duplicada_exacta_no_duplica_activos_ni_intereses(db):
+    _seed_two_brokers(db)
+    # Copia exacta de la caja ibkr (doble importación): no es otra caja.
+    db.add(CashBalance(currency="EUR", balance=Decimal("500"),
+                       settled_cash=Decimal("500"),
+                       interest_rate=Decimal("0.04"), source="ibkr",
+                       as_of=date.today()))
+    db.commit()
+    out = PortfolioWealthService().build(db)
+    assert out["wealth"]["cash_assets_base"] == 500.0
+    assert out["wealth"]["net_worth_base"] == 2000.0
+    assert out["income_forecast"]["annual_interest_base"] == 20.0

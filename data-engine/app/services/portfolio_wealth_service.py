@@ -290,7 +290,18 @@ class PortfolioWealthService:
         missing_fx: list[dict[str, Any]] = []
         by_source: dict[str, Decimal] = defaultdict(lambda: ZERO)
         by_currency: dict[str, Decimal] = defaultdict(lambda: ZERO)
+        # BCF-11: una fila de caja duplicada exacta (misma divisa, fuente,
+        # saldos, tipo y fecha; p. ej. doble importación) no es dos cajas:
+        # contarla dos veces duplicaba activos e intereses estimados.
+        seen_cash: set[tuple] = set()
         for row in cash_rows:
+            fingerprint = (
+                row.currency, row.source, row.balance, row.settled_cash,
+                row.interest_rate, row.as_of,
+            )
+            if fingerprint in seen_cash:
+                continue
+            seen_cash.add(fingerprint)
             rate = PortfolioFXService.rate_from_table(
                 cash_table,
                 quote_currency=row.currency or "",

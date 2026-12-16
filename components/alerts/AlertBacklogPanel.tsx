@@ -42,7 +42,7 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
         let cancelled = false;
         getAlertBacklogSummary()
             .then((data) => { if (!cancelled) setSummary(data); })
-            .catch(() => { if (!cancelled) setSummary(null); });
+            .catch(() => { if (!cancelled) { setSummary(null); setRefreshFailed(true); } });
         return () => { cancelled = true; };
     }, []);
 
@@ -122,6 +122,9 @@ export function AlertBacklogPanel({ onChanged }: { onChanged?: () => void }) {
                     : ti('alerts.backlog.noAction')}
                 {summary.groupedCopies > 0
                     ? ` ${ti('alerts.backlog.grouped', { count: summary.groupedCopies })}`
+                    : ''}
+                {summary.acknowledgedFacts > 0
+                    ? ` ${ti('alerts.backlog.acknowledged', { count: summary.acknowledgedFacts })}`
                     : ''}
             </p>
             <p className="mt-1 text-sm text-gray-400">
