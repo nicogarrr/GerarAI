@@ -60,3 +60,43 @@ export function readingSections(thesis: ReadingThesis): ReadingSection[] {
     .map((page) => ({ titulo: page.title, parrafos: markdownParagraphs(page.body) }))
     .filter((section) => section.parrafos.length > 0);
 }
+
+/**
+ * Hueco de evidencia en el núcleo narrativo («sin evidencia de…», «no hay
+ * datos disponibles»): un párrafo cuyo contenido ES la ausencia, no una
+ * afirmación sobre la empresa. Solo se degrada si es corto o si la frase de
+ * hueco lo abre; un párrafo largo que menciona un límite dentro de un
+ * análisis sustantivo se conserva entero (quitarlo perdería la afirmación).
+ */
+const EVIDENCE_GAP =
+  /\b(sin evidencia|no hay evidencia|evidencia (insuficiente|no disponible|escasa)|no se (encontr[oó]|hall[oó]|localiz[oó]) evidencia|sin datos (suficientes|disponibles|verificables)|no hay datos (suficientes|disponibles)|no evidence|insufficient evidence|evidence (is )?(missing|unavailable|insufficient)|no (reliable )?data (is )?available)\b/i;
+
+export function isEvidenceGapParagraph(text: string): boolean {
+  const trimmed = text.trim();
+  if (!trimmed || !EVIDENCE_GAP.test(trimmed)) return false;
+  // Con enlace a fuente el párrafo afirma algo comprobable: no es un hueco.
+  if (/https?:\/\//.test(trimmed)) return false;
+  return trimmed.length <= 280 || EVIDENCE_GAP.test(trimmed.slice(0, 120));
+}
+
+/**
+ * Degrada los huecos «sin evidencia» del núcleo: salen del cuerpo de lectura
+ * (no se inventa el dato que falta) y el llamante pinta UNA nota honesta de
+ * evidencia parcial con `gapCount`. Las secciones que quedan vacías se
+ * omiten del índice de capítulos.
+ */
+export function demoteEvidenceGaps(sections: ReadingSection[]): { sections: ReadingSection[]; gapCount: number } {
+  let gapCount = 0;
+  const kept: ReadingSection[] = [];
+  for (const section of sections) {
+    const parrafos = section.parrafos.filter((parrafo) => {
+      if (isEvidenceGapParagraph(parrafo)) {
+        gapCount += 1;
+        return false;
+      }
+      return parrafo.trim().length > 0;
+    });
+    if (parrafos.length > 0) kept.push({ titulo: section.titulo, parrafos });
+  }
+  return { sections: kept, gapCount };
+}
