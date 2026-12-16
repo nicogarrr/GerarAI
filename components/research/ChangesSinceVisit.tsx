@@ -6,6 +6,7 @@ import { metricLabel } from '@/lib/research/metric-labels';
 import { changeHeadlineCopy } from '@/lib/research/change-copy';
 import { markVisitRead, resolveVisitBaseline } from '@/lib/research/visit-baseline';
 import { metricChangeParts, type MetricChange } from '@/lib/research/metric-changes';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 interface ChangesSince {
     since: string;
@@ -59,7 +60,7 @@ function ChangesForTicker({ ticker }: { ticker: string }) {
                             <span key={`${doc.titulo}-${index}`}>
                                 {index > 0 ? ', ' : ''}
                                 {doc.url && /^https:\/\//.test(doc.url) ? (
-                                    <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{doc.titulo}</a>
+                                    <a href={safeHttpUrl(doc.url) ?? undefined} target="_blank" rel="noopener noreferrer" className="text-teal-400 underline">{doc.titulo}</a>
                                 ) : doc.titulo}
                             </span>
                         ))}
