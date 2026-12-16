@@ -2470,13 +2470,14 @@
     "open": "Open",
     "high": "High",
     "low": "Low",
+    "previousSeriesClose": "Previous close in the daily series",
     "previousClose": "Previous close",
     "vsRegularClose": "vs regular close",
     "closeChangeLabel": "Close {date}",
     "metricsSession": "Open, high and low from the {session} session",
-    "metricsChart": "Open, high and low from the chart, {session} session",
-    "metricsChartLag": "Open, high and low from the chart, {session} session; the series runs to {chartDate} and the header is from {quoteDate}",
-    "chartLag": "The chart series runs to {chartDate}; the header is from {quoteDate}"
+    "metricsChart": "Open, high and low from the daily series, {session} session",
+    "metricsChartLag": "Open, high and low from the daily series, {session} session; the daily series runs to {chartDate} and the header is from {quoteDate}",
+    "chartLag": "The daily series runs to {chartDate}; the header is from {quoteDate}"
   },
   "facts": {
     "unknown": "unknown",

@@ -275,7 +275,9 @@ export function CompanyHeaderQuote({
                         ['Cierre anterior', metrics.previousClose],
                     ] as const).map(([metricLabel, value]) => (
                         <div className="min-w-0 py-3 sm:px-3 sm:first:pl-0" key={String(metricLabel)}>
-                            <dt className="text-sm text-gray-400">{t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
+                            <dt className="text-sm text-gray-400">{metricLabel === 'Cierre anterior' && metrics.previousDate && !metrics.previousFromQuote
+                                ? t('research.headerQuote.previousSeriesClose')
+                                : t(METRIC_KEYS[String(metricLabel) as keyof typeof METRIC_KEYS])}</dt>
                             <dd className={`mt-1 break-words text-base font-medium text-gray-100 ${metricLabel === 'Cierre anterior' && !datedPrevious ? 'pb-5' : ''}`}>{loading ? <span aria-hidden="true" className="inline-block h-4 w-16 animate-pulse rounded bg-gray-800 align-middle" /> : value == null || !isValidCurrencyCode(currency) ? NA : headerMoney(fmt, value as number, currency)}</dd>
                             {metricLabel === 'Cierre anterior' && metrics.previousFromQuote && quote?.previous_close_timestamp ? <dd className="break-words text-sm text-gray-400">{`${quoteDate(quote.previous_close_timestamp, locale)} · ${quoteTime(quote.previous_close_timestamp, locale)}`}</dd>
                                 : metricLabel === 'Cierre anterior' && metrics.previousDate ? <dd className="break-words text-sm text-gray-400">{quoteSessionDate(metrics.previousDate, locale)}</dd> : null}
