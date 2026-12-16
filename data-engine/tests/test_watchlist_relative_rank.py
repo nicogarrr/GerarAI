@@ -1,7 +1,9 @@
 """Puesto relativo por valor justo / precio en el monitor de watchlist (sustituye a la etiqueta binaria)."""
 from datetime import date, timedelta
 
+import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.api.routes import watchlist
@@ -76,7 +78,11 @@ def _db_with_peers(n_peers: int) -> Session:
         db.add(company)
         db.flush()
         db.add(ThesisVersion(company_id=company.id, version=1, status="published",
-                             expected_value=thesis_value, thesis_markdown="t", executive_summary="s"))
+                             expected_value=thesis_value, thesis_markdown="t", executive_summary="s",
+                             # Divisa/base verificadas: sin ellas la proyección
+                             # canónica retiene el valor y no hay puesto que medir.
+                             valuation_basis={"value_currency": "USD",
+                                              "value_per_share_basis": "ordinary_share"}))
         db.add(FundamentalModelVersion(
             company_id=company.id, version=1, engine_version="test", algorithm_version="test",
             framework_key="dcf", horizon_years=10, status="ok", publishable=True,
@@ -154,3 +160,38 @@ def test_extreme_ratio_is_served_for_labelling_but_never_a_peer():
     assert value_ratio(1200.0, 100.0) == 12.0
     assert value_ratio(12.0, 100.0) == 0.12
     assert PEER_RATIO_BOUNDS == (0.2, 5.0)
+
+
+def test_peer_read_failure_retries_once_and_keeps_the_rank(monkeypatch):
+    # Fallo transitorio al leer comparables: antes el lote se servía (y se
+    # cacheaba 120 s) fresco pero sin puestos, y la cabecera caía un lote
+    # entero entre refrescos sin cambiar ninguna cifra.
+    db = _db_with_peers(50)
+    real = watchlist.engine_peer_ratios
+    calls = {"n": 0}
+
+    def flaky(session):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise SQLAlchemyError("transient")
+        return real(session)
+
+    monkeypatch.setattr(watchlist, "engine_peer_ratios", flaky)
+    items = watchlist.watchlist_monitor(tickers="CHEAP", db=db)["items"]
+    assert calls["n"] == 2
+    assert items["CHEAP"]["valuation_rank"]["quintile"] == 1
+    db.close()
+
+
+def test_persistent_peer_read_failure_fails_the_chunk_not_a_fresh_no_rank(monkeypatch):
+    # Si persiste, el lote falla: el front rescata la última lectura buena
+    # declarada anterior o declara el hueco; nunca un «sin puesto» fresco.
+    db = _db_with_peers(50)
+
+    def broken(session):
+        raise SQLAlchemyError("down")
+
+    monkeypatch.setattr(watchlist, "engine_peer_ratios", broken)
+    with pytest.raises(SQLAlchemyError):
+        watchlist.watchlist_monitor(tickers="CHEAP", db=db)
+    db.close()
