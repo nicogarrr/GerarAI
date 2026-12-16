@@ -1,17 +1,18 @@
 'use server';
 
+import { z } from 'zod';
+
 import { requireAuthenticatedUser } from '@/lib/auth/require-user';
 import { backendMessageForRequest } from '@/lib/research/backend-error-locale';
 import { jsonBody, researchRequest } from '@/lib/research/client';
 import { AppError } from '@/lib/types/errors';
-import type { SharedList } from '@/lib/actions/shared-lists.actions';
+import { validateUsername } from '@/lib/auth/username-policy';
 
 /**
  * Perfil inversor opt-in: cartera pública (solo símbolos y pesos), seguir
  * inversor y copiar cartera sin órdenes. Las reglas de privacidad las
- * impone el backend (sin opt-in, 404); aquí solo se transporta la llamada.
- * Las lecturas devuelven null si el perfil no existe, es privado o el
- * motor no responde: la página lo muestra como no disponible.
+ * impone el backend (sin opt-in, 404). Un fallo de lectura no es una
+ * confirmación de que el titular haya cerrado su perfil.
  */
 
 export type ProfileSettings = {
@@ -28,29 +29,37 @@ export type PortfolioWeight = {
   weight_pct: number | null;
 };
 
-export type InvestorProfile = {
-  username: string;
-  bio: string;
-  mine: boolean;
-  following: boolean;
-  followers: number;
-  following_count: number;
-  portfolio_public: boolean;
-  portfolio: {
-    items: PortfolioWeight[];
-    note: string;
-    weights_unavailable_reason?: 'mixed_valuation_bases' | null;
-  } | null;
-  theses: {
-    ticker: string;
-    company: string | null;
-    version: number;
-    rating: string;
-    updated_at: string;
-  }[];
-  lists: SharedList[];
-  updated_at: string;
-};
+// Solo los campos que presenta la ficha. Un 200 truncado o de otra cuenta
+// no debe habilitar botones sobre un inversor distinto al de la ruta.
+const weight = z.object({
+  symbol: z.string().trim().min(1),
+  company: z.string().nullish(),
+  weight_pct: z.number().nullish(),
+});
+const investorProfile = z.object({
+  username: z.string(),
+  bio: z.string(),
+  mine: z.boolean(),
+  following: z.boolean(),
+  followers: z.number().int().nonnegative(),
+  following_count: z.number().int().nonnegative(),
+  portfolio_public: z.boolean(),
+  portfolio: z.object({
+    items: z.array(weight),
+    weights_unavailable_reason: z.literal('mixed_valuation_bases').nullish(),
+  }).nullable(),
+  theses: z.array(z.object({
+    ticker: z.string().trim().min(1), company: z.string().nullish(),
+    version: z.number().int(), updated_at: z.string().min(1),
+  })),
+  lists: z.array(z.object({
+    id: z.number().int(), title: z.string(), description: z.string(), items: z.array(weight),
+  })),
+  updated_at: z.string().min(1),
+}).refine((data) => data.portfolio_public === (data.portfolio !== null))
+  .refine((data) => !data.portfolio?.weights_unavailable_reason || data.portfolio.items.length === 0);
+
+export type InvestorProfile = z.infer<typeof investorProfile>;
 
 export type ProfileSummary = {
   username: string;
@@ -123,12 +132,18 @@ export async function updateMyProfileSettings(input: {
   });
 }
 
-export async function getInvestorProfile(
-  username: string,
-): Promise<InvestorProfile | null> {
-  const result = await run(() => researchRequest<InvestorProfile>(
-    profilePath(username), { fast: true, retryOnTimeout: false }));
-  return result.ok ? result.data : null;
+export async function getInvestorProfile(username: string): Promise<Result<InvestorProfile>> {
+  const result = await run(async () => {
+    const name = validateUsername(typeof username === 'string' ? username.trim().replace(/^@/, '') : '');
+    if (!name.ok) throw new AppError('profile', 'NOT_FOUND', 404);
+    const data = investorProfile.parse(await researchRequest<unknown>(
+      profilePath(name.username), { fast: true, retryOnTimeout: false }));
+    if (data.username !== name.username) throw new Error('profile mismatch');
+    return data;
+  });
+  // Un perfil privado y uno que no existe comparten destino y mensaje.
+  if (!result.ok) return { ok: false, status: result.status === 403 ? 404 : result.status };
+  return result;
 }
 
 export async function getDiscoverProfiles() {

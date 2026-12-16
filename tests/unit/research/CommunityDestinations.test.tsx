@@ -25,8 +25,10 @@ vi.mock('@/components/research/InvestorProfilePanel', () => ({
 }));
 vi.mock('@/lib/actions/investor-profile.actions', () => ({
   getInvestorProfile: async () => ({
-    username: 'inversora', mine: false, portfolio: null, lists: [],
-    theses: [{ ticker: 'NVDA', version: 3, updated_at: '2026-10-12' }],
+    ok: true, data: {
+      username: 'inversora', mine: false, portfolio: null, lists: [],
+      theses: [{ ticker: 'NVDA', version: 3, updated_at: '2026-10-12' }],
+    },
   }),
 }));
 
