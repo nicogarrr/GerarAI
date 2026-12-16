@@ -495,3 +495,19 @@ def test_rate_limit_reuses_an_expired_slot_without_growing_the_map(monkeypatch):
     routes._enforce_rate_limit("replacement", 3)
     assert len(hits) == capacity and "bucket-0" not in hits
     assert list(hits["replacement"]) == [now]
+
+
+def test_oversized_body_is_413_before_auth(db, monkeypatch):  # noqa: F811
+    c = client(db, monkeypatch)
+    response = c.post(
+        "/api/mcp",
+        content=b"x" * (routes.MAX_BODY_BYTES + 1),
+        headers={"Authorization": f"Bearer {TOKEN}", "Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+
+
+def test_oversized_presented_key_is_401(db, monkeypatch):  # noqa: F811
+    c = client(db, monkeypatch)
+    response = call(c, "ping", token="k" * (routes._MAX_TOKEN_LENGTH + 1))
+    assert response.status_code == 401

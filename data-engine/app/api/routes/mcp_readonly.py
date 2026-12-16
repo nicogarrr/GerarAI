@@ -40,6 +40,10 @@ router = APIRouter()
 
 MAX_BODY_BYTES = 64 * 1024
 _MIN_TOKEN_LENGTH = 32
+# User keys are ~70 chars; the operator token is free-form but bounded.
+# Anything longer is not a credential we issued: reject before hashing,
+# comparing or reading the body.
+_MAX_TOKEN_LENGTH = 1024
 _WINDOW_SECONDS = 60.0
 
 _rate_lock = threading.Lock()
@@ -71,6 +75,32 @@ def _enforce_rate_limit(key: str, limit: int) -> None:
             raise HTTPException(429, "Limite de peticiones alcanzado; reintenta en un minuto",
                                 headers={"Retry-After": "60"})
         hits.append(now)
+
+
+async def _read_body_capped(request: Request) -> bytes:
+    """Read the JSON-RPC body enforcing the 64 KB cap while streaming.
+
+    ``await request.body()`` buffered the whole payload before the size
+    check, so a direct caller (bypassing the Next relay cap) could force
+    the backend to hold an arbitrarily large body in memory (BPS-05
+    pattern, backend side). Reject on the declared length first, then
+    stop as soon as the streamed total crosses the cap.
+    """
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        try:
+            if int(declared) > MAX_BODY_BYTES:
+                raise HTTPException(413, "Cuerpo demasiado grande")
+        except ValueError:
+            raise HTTPException(400, "Content-Length no válido") from None
+    chunks: list[bytes] = []
+    total = 0
+    async for chunk in request.stream():
+        total += len(chunk)
+        if total > MAX_BODY_BYTES:
+            raise HTTPException(413, "Cuerpo demasiado grande")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 async def _check_budget(settings: Settings, key: str, limit: int) -> None:
@@ -113,10 +143,12 @@ async def mcp_endpoint(request: Request) -> Response:
         raise HTTPException(
             401, "Crea tu clave API en Ajustes y mándala como "
                  "Authorization: Bearer <clave> o X-API-Key: <clave>")
+    if len(presented) > _MAX_TOKEN_LENGTH:
+        raise HTTPException(
+            401, "Clave API no válida: crea la tuya en Ajustes y mándala "
+                 "como Authorization: Bearer <clave> o X-API-Key: <clave>")
 
-    body = await request.body()
-    if len(body) > MAX_BODY_BYTES:
-        raise HTTPException(413, "Cuerpo demasiado grande")
+    body = await _read_body_capped(request)
     try:
         message = json.loads(body) if body else None
     except (ValueError, UnicodeDecodeError):

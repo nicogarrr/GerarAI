@@ -105,3 +105,27 @@ def test_signature_for_another_path_or_stale_does_not_bypass(client):
     assert client.get("/api/portfolio/positions", headers=stale).status_code == 429
     future = _signed_headers(ts=int(time.time()) + 120)
     assert client.get("/api/portfolio/positions", headers=future).status_code == 429
+
+
+def test_mcp_and_public_api_are_not_preempted_by_the_401_bucket(client, monkeypatch):
+    """BPS-08: la clave API/MCP valida no cae por 401 ajenos de su IP.
+
+    /api/v1 ya estaba exento; /api/mcp no, y su 401 propio ademas engordaba
+    el cubo de la sesion firmada. Ambas rutas tienen cuota propia por IP y
+    por clave, asi que el middleware ni las cuenta ni las corta.
+    """
+    app = client.app
+
+    @app.post("/api/mcp")
+    def mcp():
+        return {"ok": True}
+
+    @app.get("/api/v1/me")
+    def me():
+        return {"ok": True}
+
+    _trip_limit(client)
+    assert client.post("/api/mcp").status_code == 200
+    assert client.get("/api/v1/me").status_code == 200
+    # Lo firmado sigue cortado sin firma valida: la exencion es por ruta.
+    assert client.get("/api/portfolio/positions").status_code == 429

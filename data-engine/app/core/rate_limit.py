@@ -643,11 +643,14 @@ class AuthFailureLimitMiddleware:
             return
         settings = get_settings()
         path = str(scope.get("path") or "")
-        # Public v1 authenticates by API key and enforces its own pre-auth IP
-        # quota and post-auth key quota. The signed-session bucket must neither
-        # count nor preempt these requests before that policy runs.
+        # Public v1 and MCP authenticate by API key and enforce their own
+        # pre-auth IP quota and post-auth key quota (BPS-08). The
+        # signed-session bucket must neither count nor preempt these
+        # requests before that policy runs: 30 unrelated 401s from a shared
+        # egress IP must not lock out a valid API/MCP key.
         if (not settings.rate_limit_enabled or is_exempt_path(path)
-                or path.startswith("/api/v1/") or scope.get("method") == "OPTIONS"):
+                or path.startswith("/api/v1/") or path == "/api/mcp"
+                or scope.get("method") == "OPTIONS"):
             await self.app(scope, receive, send)
             return
         # Misma resolucion en ambos limites por IP: XFF solo de un proxy
