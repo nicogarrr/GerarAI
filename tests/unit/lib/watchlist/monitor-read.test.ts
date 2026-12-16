@@ -1,12 +1,53 @@
 import { describe, expect, it } from 'vitest';
-import { chunkSymbols, LastGoodStore } from '@/lib/watchlist/monitor-read';
+import { chunkSymbols, LastGoodStore, mapWithConcurrency, MONITOR_CHUNK_SIZE, Singleflight } from '@/lib/watchlist/monitor-read';
 
-describe('chunkSymbols (tope de 60 del monitor)', () => {
-    it('trocea sin perder símbolos ni duplicar: 121 -> 60+60+1', () => {
-        const symbols = Array.from({ length: 121 }, (_, i) => `S${i}`);
+describe('chunkSymbols (lotes pequeños del monitor)', () => {
+    it('trocea sin perder símbolos ni duplicar: 47 -> 12+12+12+11, nunca todo-o-nada', () => {
+        // 47 en una sola petición era el fallo: un timeout dejaba toda la
+        // lista en N/D. Lotes de una página degradan por lote.
+        expect(MONITOR_CHUNK_SIZE).toBe(12);
+        const symbols = Array.from({ length: 47 }, (_, i) => `S${i}`);
         const chunks = chunkSymbols([...symbols, ' s0 ', '']);
-        expect(chunks.map((c) => c.length)).toEqual([60, 60, 1]);
+        expect(chunks.map((c) => c.length)).toEqual([12, 12, 12, 11]);
         expect(chunks.flat()).toEqual(symbols);
+    });
+});
+
+describe('mapWithConcurrency (concurrencia acotada)', () => {
+    it('nunca supera el límite en vuelo y conserva el orden', async () => {
+        let inFlight = 0;
+        let maxInFlight = 0;
+        const out = await mapWithConcurrency([1, 2, 3, 4, 5, 6, 7], 3, async (n) => {
+            inFlight += 1;
+            maxInFlight = Math.max(maxInFlight, inFlight);
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            inFlight -= 1;
+            return n * 2;
+        });
+        expect(out).toEqual([2, 4, 6, 8, 10, 12, 14]);
+        expect(maxInFlight).toBeLessThanOrEqual(3);
+        expect(maxInFlight).toBeGreaterThan(1);
+    });
+});
+
+describe('Singleflight (una lectura por clave en vuelo)', () => {
+    it('llamadas concurrentes con la misma clave comparten lectura; otra clave no', async () => {
+        const flight = new Singleflight<number>();
+        let calls = 0;
+        const fn = async () => { const mine = (calls += 1); await new Promise((r) => setTimeout(r, 5)); return mine; };
+        const [a, b, c] = await Promise.all([flight.run('A,B', fn), flight.run('A,B', fn), flight.run('C', fn)]);
+        expect(a).toBe(b);
+        expect(c).not.toBe(a);
+        expect(calls).toBe(2);
+        // Resuelta la lectura, la clave se libera: nada viejo como vigente.
+        await flight.run('A,B', fn);
+        expect(calls).toBe(3);
+    });
+
+    it('un rechazo también libera la clave', async () => {
+        const flight = new Singleflight<number>();
+        await expect(flight.run('X', async () => { throw new Error('down'); })).rejects.toThrow('down');
+        await expect(flight.run('X', async () => 7)).resolves.toBe(7);
     });
 });
 

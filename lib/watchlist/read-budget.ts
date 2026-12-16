@@ -35,6 +35,15 @@ export const WATCHLIST_BACKEND_DEADLINE_MS = 2800;
  * lo espera solo 800 ms).
  */
 export const WATCHLIST_MONITOR_TIMEOUT_MS = 7000;
+/**
+ * Tope de CADA intento de lote del monitor (12 símbolos): si un lote no
+ * llega, se reintenta partido en dos mitades dentro del presupuesto total
+ * de arriba, en vez de esperar los 7 s a una lectura todo-o-nada de la
+ * lista entera y resolver todo a N/D. Un lote en caliente (caché del
+ * backend) responde muy por debajo; el reintento partido solo paga cuando
+ * el backend va cargado, y rescata las mitades que sí llegan.
+ */
+export const WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS = 3500;
 
 export type BudgetedRead<T> = { value: T | null; timedOut: boolean };
 

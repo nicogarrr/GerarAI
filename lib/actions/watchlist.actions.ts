@@ -17,8 +17,8 @@ import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { hasPriorClose } from '@/lib/market/session-change';
 import { sessionDateEt } from '@/lib/market/quote-freshness';
 import type { ExtendedQuote } from '@/lib/market/extended-quote';
-import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
-import { chunkSymbols, LastGoodStore } from '@/lib/watchlist/monitor-read';
+import { WATCHLIST_BACKEND_DEADLINE_MS, WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS, WATCHLIST_QUOTE_BUDGET_MS, withinBudget } from '@/lib/watchlist/read-budget';
+import { chunkSymbols, LastGoodStore, mapWithConcurrency, MONITOR_CONCURRENCY, Singleflight } from '@/lib/watchlist/monitor-read';
 
 // Helper para obtener userId (researchRequest añade la identidad firmada
 // vía researchIdentityHeaders usando el usuario autenticado).
@@ -505,9 +505,7 @@ export async function getWatchlistEntryData(
 // Cualquier pieza sin dato llega a null: la UI pinta N/D, nunca inventa.
 export type WatchlistMonitorItem = components['schemas']['WatchlistMonitorItemOut'];
 
-export async function getWatchlistMonitor(
-    symbols: string[],
-): Promise<{
+export type WatchlistMonitorResult = {
     items: Record<string, WatchlistMonitorItem>;
     earningsStatus: string;
     /** true = alguna lectura falló: los huecos NO son «sin valoración». */
@@ -518,32 +516,74 @@ export async function getWatchlistMonitor(
     staleAsOf?: string | null;
     /** Pedidos que el monitor no devolvió ni como último bueno. */
     missing: string[];
-}> {
-    // Troceado a 60 (tope del backend): pedir más dejaba fuera el resto y
-    // la cabecera lo contaba como sin valoración. Una sola fuente para
-    // cabecera, filas, puesto y tarjetas: esta lectura fusionada.
-    const chunks = chunkSymbols(symbols);
-    if (chunks.length === 0) return { items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, staleAsOf: null, missing: [] };
-    const results = await Promise.all(chunks.map(async (chunk) => {
-        try {
-            const data = await researchRequest<{
-                items: Record<string, WatchlistMonitorItem>;
-                earnings_status: string;
-            }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(chunk.join(','))}`, {
-                // Celdas por streaming: tope propio y sin reintento tras timeout
-                // (ver WATCHLIST_MONITOR_TIMEOUT_MS); un monitor lento resuelve
-                // a «unavailable»/N/D, no a ~24 s de celdas cargando.
-                timeoutMs: WATCHLIST_MONITOR_TIMEOUT_MS,
-                retryOnTimeout: false,
-            });
-            if (!data || typeof data.items !== 'object' || data.items === null || Array.isArray(data.items)) {
-                throw new Error('watchlist monitor malformed');
-            }
-            return { chunk, items: data.items, earningsStatus: data.earnings_status ?? 'unavailable', failed: false };
-        } catch {
-            return { chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true };
+};
+
+// Lecturas idénticas en vuelo comparten una sola petición por lote: la
+// página, el refresco y las tarjetas no deben lanzar el mismo monitor
+// varias veces contra el backend a la vez.
+const monitorSingleflight = new Singleflight<WatchlistMonitorResult>();
+
+type MonitorChunkResult = {
+    chunk: string[];
+    items: Record<string, WatchlistMonitorItem>;
+    earningsStatus: string;
+    failed: boolean;
+};
+
+/**
+ * Un lote del monitor con degradación parcial: si el intento agota su tope
+ * (o falla) y el lote es grande, se reintenta partido en dos mitades dentro
+ * del mismo presupuesto total. Antes la lista entera (47) iba en una sola
+ * petición todo-o-nada: un timeout dejaba valor justo, periodos, rango y
+ * resultados de todas las filas en N/D. Ahora un lote lento solo puede
+ * tumbar su mitad, y la otra mitad llega.
+ */
+async function fetchMonitorChunk(chunk: string[], splitRetry: boolean): Promise<MonitorChunkResult[]> {
+    try {
+        const data = await researchRequest<{
+            items: Record<string, WatchlistMonitorItem>;
+            earnings_status: string;
+        }>(`/api/watchlist/monitor?tickers=${encodeURIComponent(chunk.join(','))}`, {
+            // Celdas por streaming: tope por intento y sin reintento tras
+            // timeout del cliente HTTP (ver read-budget); el reintento útil
+            // es el partido de abajo, no repetir la misma lectura entera.
+            timeoutMs: WATCHLIST_MONITOR_ATTEMPT_TIMEOUT_MS,
+            retryOnTimeout: false,
+        });
+        if (!data || typeof data.items !== 'object' || data.items === null || Array.isArray(data.items)) {
+            throw new Error('watchlist monitor malformed');
         }
-    }));
+        return [{ chunk, items: data.items, earningsStatus: data.earnings_status ?? 'unavailable', failed: false }];
+    } catch {
+        if (splitRetry && chunk.length > 1) {
+            const mid = Math.ceil(chunk.length / 2);
+            const halves = await Promise.all([
+                fetchMonitorChunk(chunk.slice(0, mid), false),
+                fetchMonitorChunk(chunk.slice(mid), false),
+            ]);
+            return halves.flat();
+        }
+        return [{ chunk, items: {} as Record<string, WatchlistMonitorItem>, earningsStatus: 'unavailable', failed: true }];
+    }
+}
+
+export async function getWatchlistMonitor(
+    symbols: string[],
+): Promise<WatchlistMonitorResult> {
+    // Ordenados antes de trocear: la composición de cada lote de 12 (y su
+    // clave de caché en el backend) no depende del orden de la lista, así
+    // que reordenar o paginar no invalida los lotes ya calculados.
+    const wanted = [...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean))].sort();
+    if (wanted.length === 0) return { items: {}, earningsStatus: 'skipped', unavailable: false, stale: false, staleAsOf: null, missing: [] };
+    return monitorSingleflight.run(wanted.join(','), () => readWatchlistMonitor(wanted));
+}
+
+async function readWatchlistMonitor(wanted: string[]): Promise<WatchlistMonitorResult> {
+    const chunks = chunkSymbols(wanted);
+    // Concurrencia acotada: todos los lotes a la vez saturaban el
+    // threadpool del backend y arrastraban capitalización/PER (mismos
+    // hilos) a «sin respuesta a tiempo».
+    const results = (await mapWithConcurrency(chunks, MONITOR_CONCURRENCY, (chunk) => fetchMonitorChunk(chunk, true))).flat();
     const items: Record<string, WatchlistMonitorItem> = {};
     let unavailable = false;
     let stale = false;
@@ -576,7 +616,6 @@ export async function getWatchlistMonitor(
             if (!(symbol in items)) { unavailable = true; rescue(symbol); }
         }
     }
-    const wanted = chunks.flat();
     const missing = wanted.filter((symbol) => !(symbol in items));
     const earningsStatus = results.every((r) => r.failed)
         ? 'unavailable'
