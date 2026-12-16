@@ -21904,6 +21904,10 @@
             "title": "Net",
             "type": "number"
           },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
           "price": {
             "anyOf": [
               {
@@ -21952,7 +21956,8 @@
           "fees",
           "currency",
           "fx_rate",
-          "amount"
+          "amount",
+          "notes"
         ],
         "title": "PortfolioHistoryItemOut",
         "type": "object"
