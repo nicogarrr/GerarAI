@@ -135,7 +135,13 @@ la guarda pasaba por 96 MB). Ahora:
   margen real (libre >= BD + 16 GB); si no, difiere a ligera y lo registra
   como `VERIFY_FULL_DEFERRED` en `pg-daily.log`.
 - `check-backup-freshness.sh` vigila ambas edades: dump marcado <=26 h y
-  ultima restauracion estricta <=192 h (`PG_FULL_MAX_AGE_H`).
+  ultima restauracion estricta <=192 h (`PG_FULL_MAX_AGE_H`). Una marca
+  cuyo dump no existe o esta vacio (marcador huerfano) no cuenta en
+  ninguna de las dos, ni un artefacto de 0 bytes en los demas pilares:
+  la frescura nunca da verde sobre un backup inexistente. El propio
+  `pg-daily-backup.sh` poda esos marcadores huerfanos (con su `.sha256`)
+  bajo su lock antes de decidir el modo y rotar, para que tampoco
+  difieran la estricta semanal ni consuman hueco de `BACKUP_KEEP`.
 
 - Exporta esquema y datos de una base, sin propietarios ni ACL (`--no-owner
   --no-privileges`). No sustituye una copia de roles/configuracion del cluster.

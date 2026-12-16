@@ -32,7 +32,8 @@ sys.exit(2)
 
 
 class BackupTests(unittest.TestCase):
-    def run_case(self, mode='ok', keep='1', free='100000', verify='full', seed_retention=False):
+    def run_case(self, mode='ok', keep='1', free='100000', verify='full', seed_retention=False,
+                 seed_orphan=False):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -52,6 +53,13 @@ class BackupTests(unittest.TestCase):
             (backup / name).write_bytes(gzip.compress(b'old'))
             (backup / (name + '.verified')).write_text('strict_restore=ok\n')
         (backup / 'pg-daily-unverified.sql.gz').write_bytes(b'leave me')
+        if seed_orphan:
+            # Marcador huerfano "del futuro": sin dump, con su sha256.
+            # Sin poda seria el newest_strict protegido y la rotacion
+            # con keep=1 borraria el dump bueno recien verificado.
+            (backup / 'pg-daily-99990101T000000-1.sql.gz.verified').write_text(
+                'strict_restore=ok\n')
+            (backup / 'pg-daily-99990101T000000-1.sql.gz.sha256').write_text('x')
         if seed_retention:
             import time
             old = time.time() - 30 * 86400
@@ -131,6 +139,20 @@ class BackupTests(unittest.TestCase):
         self.assertTrue((backup / 'pg-daily.log.1').exists())
         log = backup / 'pg-daily.log'
         self.assertTrue(not log.exists() or log.stat().st_size < 4096)
+
+    def test_orphan_marker_pruned_and_real_dump_survives_rotation(self):
+        result, backup, calls = self.run_case(seed_orphan=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse(
+            (backup / 'pg-daily-99990101T000000-1.sql.gz.verified').exists())
+        self.assertFalse(
+            (backup / 'pg-daily-99990101T000000-1.sql.gz.sha256').exists())
+        # keep=1: queda solo el dump recien verificado, con su marca.
+        verified = list(backup.glob('*.verified'))
+        self.assertEqual(len(verified), 1)
+        self.assertTrue(Path(str(verified[0]).removesuffix('.verified')).exists())
+        self.assertIn('orphan marker removed',
+                      (backup / 'pg-daily.log').read_text())
 
     def test_invalid_retention_stops_early(self):
         result, _, calls = self.run_case(keep='0')

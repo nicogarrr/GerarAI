@@ -44,8 +44,14 @@ class FreshnessTests(unittest.TestCase):
         return subprocess.run(['bash', str(SCRIPT)], env=env,
                               capture_output=True, text=True)
 
+    def _touch_pg(self, marker_name: str, age_hours: float):
+        # Marca valida = marca + dump no vacio al lado.
+        self._touch(self.pg / marker_name.removesuffix('.verified-light')
+                    .removesuffix('.verified'), age_hours)
+        self._touch(self.pg / marker_name, age_hours)
+
     def _fresh_set(self):
-        self._touch(self.pg / 'pg-daily-20261118T020000-1.sql.gz.verified', 5)
+        self._touch_pg('pg-daily-20261118T020000-1.sql.gz.verified', 5)
         self._touch(self.mongo / 'mongo-20261118-040000.archive.gz.age', 4)
         self._touch(self.garage / 'garage-20261118.tar.gz', 3)
         self._touch(self.qdrant / 'knowledge_rag_v2-20261118.snapshot', 2)
@@ -97,8 +103,8 @@ class FreshnessTests(unittest.TestCase):
         # Verificacion ligera diaria fresca, pero la ultima restauracion
         # estricta tiene 9 dias: postgres OK, postgres-full ALERTA.
         self._fresh_set()
-        self._touch(self.pg / 'pg-daily-20261118T020000-1.sql.gz.verified', 216)
-        self._touch(self.pg / 'pg-daily-20261125T020000-1.sql.gz.verified-light', 5)
+        self._touch_pg('pg-daily-20261118T020000-1.sql.gz.verified', 216)
+        self._touch_pg('pg-daily-20261125T020000-1.sql.gz.verified-light', 5)
         r = self.run_case()
         self.assertEqual(r.returncode, 1)
         self.assertIn('OK postgres:', r.stdout)
@@ -113,7 +119,7 @@ class FreshnessTests(unittest.TestCase):
     def test_garage_sin_configurar_alerta(self):
         # El backup de Garage vive solo en la VM: sin GARAGE_DIR queda sin
         # vigilar y eso es exactamente lo que hay que avisar.
-        self._touch(self.pg / 'pg-daily-20261118T020000-1.sql.gz.verified', 5)
+        self._touch_pg('pg-daily-20261118T020000-1.sql.gz.verified', 5)
         self._touch(self.mongo / 'mongo-20261118-040000.archive.gz.age', 4)
         env = dict(os.environ, PG_DIR=str(self.pg), MONGO_DIR=str(self.mongo),
                    QDRANT_DIR=str(self.qdrant))
@@ -164,6 +170,48 @@ class FreshnessTests(unittest.TestCase):
         despues = {p: (p.stat().st_mtime_ns, p.read_bytes()) for d in
                    (self.pg, self.mongo, self.garage, self.qdrant, self.drills) for p in d.iterdir()}
         self.assertEqual(antes, despues)
+
+    def test_marcador_pg_huerfano_no_es_backup(self):
+        # Marca fresca pero dump borrado: antes daba OK postgres y
+        # OK postgres-full sobre un backup inexistente.
+        self._fresh_set()
+        (self.pg / 'pg-daily-20261118T020000-1.sql.gz').unlink()
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA postgres:', r.stdout)
+        self.assertIn('huerfano', r.stdout)
+        self.assertIn('ALERTA postgres-full', r.stdout)
+
+    def test_dump_pg_vacio_no_cuenta_aunque_haya_marca(self):
+        self._fresh_set()
+        dump = self.pg / 'pg-daily-20261118T020000-1.sql.gz'
+        dump.write_bytes(b'')
+        viejo = time.time() - 5 * HORA
+        os.utime(dump, (viejo, viejo))
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA postgres:', r.stdout)
+
+    def test_huerfano_reciente_no_tapa_valido_anterior(self):
+        # El huerfano es el candidato mas nuevo; se salta y cuenta el
+        # valido de hace 5 h, sin falso rojo ni falso verde.
+        self._fresh_set()
+        self._touch(self.pg / 'pg-daily-20261119T020000-1.sql.gz.verified', 1)
+        r = self.run_case()
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn('OK postgres:', r.stdout)
+        self.assertIn('OK postgres-full', r.stdout)
+
+    def test_artefacto_vacio_no_cuenta(self):
+        # Snapshot de Qdrant de 0 bytes recien creado (proceso muerto a
+        # medias): frescura por mtime sola daba OK.
+        self._fresh_set()
+        snap = self.qdrant / 'knowledge_rag_v2-20261118.snapshot'
+        snap.write_bytes(b'')
+        r = self.run_case()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn('ALERTA qdrant', r.stdout)
+        self.assertIn('vacio', r.stdout)
 
     def test_drill_de_restauracion_viejo_alerta(self):
         # Artefacto fresco no basta: sin drill trimestral verificado de
