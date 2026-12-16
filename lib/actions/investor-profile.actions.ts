@@ -46,6 +46,8 @@ const investorProfile = z.object({
   portfolio_public: z.boolean(),
   portfolio: z.object({
     items: z.array(weight),
+    items_total: z.number().int().nonnegative().nullish(),
+    truncated: z.boolean().nullish(),
     weights_unavailable_reason: z.literal('mixed_valuation_bases').nullish(),
   }).nullable(),
   theses: z.array(z.object({
@@ -75,6 +77,9 @@ export type CopyPortfolioResult = {
   already: number;
   author: string;
   items: PortfolioWeight[];
+  items_total?: number;
+  truncated?: boolean;
+  omitted?: number;
   orders_placed: boolean;
 };
 
