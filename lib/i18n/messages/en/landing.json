@@ -728,13 +728,32 @@
     "dilutedSharesValue": "{value} million shares",
     "dilutedSharesNote": "From the income statement in the 10-K filed {date}, fiscal year {start} – {end}. The 10-K reports them in millions; this is the figure that belongs in a per-share value.",
     "sharesValue": "{value} shares",
-    "dcfNote": "Valuing the company would also need assumptions about future growth and the cost of capital. This example does not include them, so it shows no target price."
+    "dcfNote": "Valuing the company would also need assumptions about future growth and the cost of capital. This example does not include them, so it shows no target price.",
+    "simple": {
+      "title": "Microsoft in plain words",
+      "sellsTitle": "What it sells",
+      "sellsBody": "Azure cloud for companies, Microsoft 365 subscriptions (Word, Excel, Teams), Windows and security, LinkedIn, Xbox gaming and Bing advertising.",
+      "earnsTitle": "How it makes money",
+      "earnsBody": "Mostly by charging every month or year: software subscriptions and cloud usage. That makes revenue more repeatable than selling a product once, although the cloud requires heavy investment in data centres.",
+      "freshness": "A fixed snapshot, not today's quote: fiscal year ended {end}, filed with the SEC on {filed}. It teaches you to read the page; today's price is not on this page.",
+      "readingTitle": "How to read these figures",
+      "readingBody": "Of every 100 USD it sold, {net} USD remained as net income and {fcf} USD as free cash after investing {capex} USD in infrastructure. It earns a lot on each sale, but it is also spending heavily to grow in cloud and AI.",
+      "chartTitle": "From what it sells to what it keeps",
+      "chartNote": "Each bar compares the fiscal-year figure with revenue (100%).",
+      "billions": "USD {value}bn",
+      "scenarioTitle": "Free-cash scenarios",
+      "scenarioIntro": "What free cash per share would have been if fiscal-year free cash had been 20% lower or higher, with the same share count. Sensitivity arithmetic, not a forecast and not an estimate of what the share is worth.",
+      "scenarioDown": "20% less free cash",
+      "scenarioBase": "The fiscal year's",
+      "scenarioUp": "20% more free cash",
+      "valuationInfo": "Price and fair value are not shown here: without a quote licensed for redistribution and without growth and cost-of-capital assumptions in plain sight, any figure would be invented. In the signed-in page, scenario valuation shows those assumptions next to the price and its time."
+    }
   },
   "publicCompany": {
     "metaTitle": "{name} ({ticker}): competitive advantage and valuation",
-    "metaDescription": "Public page for {name} ({ticker}) on GerarAI: what the platform analyzes about its competitive advantage, scenario valuation, sources and risks, with no unsourced figures.",
+    "metaDescription": "{name} ({ticker}): {sells} What GerarAI analyzes: competitive advantage, scenario valuation, sources and risks.",
     "badge": "Public page",
-    "intro": "This is the public page for {name} ({ticker}). It summarizes what GerarAI analyzes about the company and where to see it with sources; the full research page, with data and thesis, lives in the signed-in workspace.",
+    "intro": "{sells}",
     "scopeTitle": "What this page does not show",
     "scopeBody": "Without an account we do not publish a real-time quote, valuation or thesis for {ticker}: those need a source, a date and visible assumptions. Rather than an unsupported figure, this page states that limit.",
     "analysisTitle": "What GerarAI analyzes",
@@ -752,6 +771,44 @@
     "exampleCta": "See the public example",
     "othersTitle": "Other public pages",
     "ctaBody": "With an account, the full {ticker} page brings data, valuation, thesis and sources together in one place.",
-    "disclaimer": "Informational page about GerarAI's analysis. This is not investment advice."
+    "disclaimer": "Informational page about GerarAI's analysis. This is not investment advice.",
+    "businessTitle": "What {name} does",
+    "sellsTitle": "What it sells",
+    "earnsTitle": "How it makes money",
+    "watchTitle": "What to watch",
+    "figuresTitle": "Public figures from the example (SEC)",
+    "figuresBody": "Fiscal year ended {end}, filed {filed}. A sourced snapshot, not today's quote.",
+    "figureRevenue": "Revenue",
+    "figureNet": "Net income",
+    "figureFcf": "Free cash after investing",
+    "figureFcfPerShare": "Free cash per share",
+    "billions": "USD {value}bn",
+    "companies": {
+      "MSFT": {
+        "sells": "Azure cloud for companies, Microsoft 365 subscriptions (Word, Excel, Teams), Windows and security, LinkedIn, Xbox gaming and Bing advertising.",
+        "earns": "Mostly by charging every month or year: software subscriptions and cloud usage. Repeatable revenue, in exchange for heavy data-centre investment.",
+        "watch": "Whether data-centre investment turns into Azure and AI revenue and whether margins withstand that spending; also cloud and AI regulation."
+      },
+      "UBER": {
+        "sells": "Rides with a driver, food delivery (Uber Eats) and freight (Uber Freight) across dozens of countries.",
+        "earns": "It does not keep the whole fare: it takes a commission per ride and order and pays incentives to drivers and couriers. It earns when ride volume is high and commission exceeds incentives and platform costs.",
+        "watch": "Driver labour regulation, price competition, insurance costs and whether growth comes with margin or is bought with incentives."
+      },
+      "ASTS": {
+        "sells": "Satellite mobile coverage: an ordinary phone connecting to its satellites where there are no terrestrial masts, together with carriers.",
+        "earns": "A company under construction: the planned model shares revenue with carrier partners for that service. Until the constellation is deployed, financing and schedule matter more than sales.",
+        "watch": "Satellite launches and deployment, carrier agreements, cash and dilution to fund the constellation, and spectrum permits."
+      },
+      "NVDA": {
+        "sells": "Chips and systems for artificial intelligence (GPUs and data-centre networking), graphics cards for gaming and CUDA software.",
+        "earns": "It sells the hardware that trains and runs AI models to the large technology companies; CUDA makes switching supplier costly for customers.",
+        "watch": "Whether its few large customers keep spending on AI, those customers' own chips, supply and export controls."
+      },
+      "BN": {
+        "sells": "A real-asset manager: infrastructure, renewable energy, real estate, credit and private equity, with third-party and its own money.",
+        "earns": "It charges fees for managing fund and investor money and gains from revaluing and selling the assets it controls. Separate recurring fees from gains on asset sales.",
+        "watch": "Interest rates (they affect real estate and infrastructure), fund raising, vehicle debt and the valuation of unlisted assets."
+      }
+    }
   }
 }
