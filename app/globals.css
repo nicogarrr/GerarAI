@@ -552,10 +552,10 @@ html[data-text-size='muy-grande'] { font-size: 125%; }
         @apply w-full lg:w-[45%] lg:h-dvh px-8 lg:px-20 flex flex-col overflow-y-auto;
     }
     .auth-right-section {
-        @apply w-full max-lg:border-t max-lg:border-gray-700/50 lg:w-[55%] lg:h-dvh bg-gray-800/50 px-8 py-6 md:p-8 lg:py-16 lg:px-20 flex flex-col justify-start;
+        @apply w-full max-lg:border-t max-lg:border-gray-700/50 lg:w-[55%] lg:h-dvh bg-gray-800/50 px-8 py-6 md:p-8 lg:py-8 xl:py-10 lg:px-16 xl:px-20 flex flex-col justify-center;
     }
     .auth-blockquote {
-        @apply text-sm md:text-xl lg:text-2xl font-medium text-gray-300 mb-1 md:mb-6 lg:mb-8 leading-relaxed;
+        @apply text-sm md:text-xl lg:text-xl xl:text-2xl font-medium text-gray-300 mb-1 md:mb-4 lg:mb-0 leading-snug;
     }
     .form-title {
         @apply text-3xl font-bold text-gray-100 mb-12 tracking-tight;
