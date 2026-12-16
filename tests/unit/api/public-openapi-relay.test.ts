@@ -1,3 +1,4 @@
+import { NextRequest } from 'next/server';
 import { afterEach, expect, it, vi } from 'vitest';
 
 import { GET, POST } from '@/app/api/v1/[...path]/route';
@@ -61,7 +62,7 @@ it('identifies each local outage without exposing implementation details', async
 });
 
 it('also identifies a local method error without losing Allow', async () => {
-    const response = POST();
+    const response = POST(new Request('https://fixture.invalid/api/v1/companies', { method: 'POST' }));
     const { error } = await response.json();
     expect(response.status).toBe(405);
     expect(response.headers.get('allow')).toBe('GET, HEAD');
@@ -98,4 +99,26 @@ it.each([
         expect(response.headers.get(name)).toBe(value);
     }
     expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+    ['en-US', 'Public API v1 is read-only. Use GET.', 'The API path is invalid.', 'The data engine is not responding. Try again in a few seconds.'],
+    ['es', 'La API pública v1 es de solo lectura: usa GET.', 'La ruta de la API no es válida.', 'El motor de datos no responde. Reinténtalo en unos segundos.'],
+    ['xx', 'La API pública v1 es de solo lectura: usa GET.', 'La ruta de la API no es válida.', 'El motor de datos no responde. Reinténtalo en unos segundos.'],
+])('local errors use the selected language without forwarding it (%s)', async (locale, method, path, unavailable) => {
+    const fetcher = vi.fn(async (_url: string, _init: RequestInit) => { throw new Error('offline'); });
+    vi.stubGlobal('fetch', fetcher);
+    const request = (verb: string) => new NextRequest('https://fixture.invalid/api/v1/companies', {
+        method: verb, headers: { cookie: `gerarai_locale=${locale}`, 'accept-language': 'en' },
+    });
+    const readOnly = POST(request('POST'));
+    const invalid = await GET(request('GET'), { params: Promise.resolve({ path: ['.'] }) });
+    const offline = await GET(request('GET'), { params: Promise.resolve({ path: ['companies'] }) });
+    expect((await readOnly.json()).error.message).toBe(method);
+    expect((await invalid.json()).error.message).toBe(path);
+    expect((await offline.json()).error.message).toBe(unavailable);
+    expect(fetcher).toHaveBeenCalledOnce();
+    const headers = new Headers(fetcher.mock.calls[0][1].headers);
+    expect(headers.has('cookie')).toBe(false);
+    expect(headers.has('accept-language')).toBe(false);
 });

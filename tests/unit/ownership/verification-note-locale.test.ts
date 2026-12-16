@@ -16,5 +16,6 @@ describe('holdingsVerificationNote · idioma del aviso de verificación 13F', ()
         expect(holdingsVerificationNote('ok')).toBeNull();
         expect(holdingsVerificationNote('ok', 'en')).toBeNull();
         expect(holdingsVerificationNote('codigo-nuevo', 'en')).toBeNull();
+        expect(holdingsVerificationNote('constructor', 'en')).toBeNull();
     });
 });

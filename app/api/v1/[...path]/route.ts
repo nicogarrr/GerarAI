@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
+import { LOCALE_COOKIE, parseLocale } from '@/lib/i18n/locale';
+import { createTranslator } from '@/lib/i18n/translate';
 
 const BACKEND_URL = process.env.FMP_BACKEND_URL ?? 'http://localhost:8000';
 const RELAY_TIMEOUT_MS = 15_000;
@@ -13,8 +15,15 @@ function localError(status: number, code: string, message: string, headers: Reco
     );
 }
 
-function methodNotAllowed() {
-    return localError(405, 'method_not_allowed', 'La API pública v1 es de solo lectura: usa GET.', {
+// Local errors use the explicit UI locale when called from the browser.
+// No request language preference, cookie or session is sent to the engine.
+function relayT(request: Request & Partial<Pick<NextRequest, 'cookies'>>) {
+    const locale = request.cookies?.get(LOCALE_COOKIE)?.value;
+    return createTranslator(parseLocale(locale));
+}
+
+function methodNotAllowed(request: Request) {
+    return localError(405, 'method_not_allowed', relayT(request)('errors.relay.publicReadOnly'), {
         Allow: 'GET, HEAD',
     });
 }
@@ -31,7 +40,7 @@ function methodNotAllowed() {
 async function relay(request: Request, path: string[]) {
     // URL parsers normalize exact dot segments, even after encodeURIComponent.
     if (path.some((segment) => segment === '.' || segment === '..')) {
-        return localError(400, 'invalid_path', 'La ruta de la API no es válida.');
+        return localError(400, 'invalid_path', relayT(request)('errors.relay.invalidPublicPath'));
     }
     const safePath = path.map((segment) => encodeURIComponent(segment)).join('/');
     const url = new URL(request.url);
@@ -77,7 +86,7 @@ async function relay(request: Request, path: string[]) {
         });
     } catch {
         return localError(
-            502, 'engine_unavailable', 'El motor de datos no responde. Reinténtalo en unos segundos.',
+            502, 'engine_unavailable', relayT(request)('errors.relay.publicEngineUnavailable'),
         );
     }
 }

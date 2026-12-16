@@ -153,5 +153,22 @@
       "unchanged": "holds",
       "closed": "exits"
     }
+  },
+  "classNames": {
+    "common": "Common shares",
+    "classA": "Class A",
+    "classB": "Class B",
+    "classC": "Class C",
+    "preferred": "Preferred",
+    "redeemablePreferred": "Redeemable preferred",
+    "note": "Note",
+    "notes": "Notes",
+    "bond": "Bond",
+    "bonds": "Bonds",
+    "units": "Units",
+    "warrants": "Warrants",
+    "rights": "Rights",
+    "shares": "Shares",
+    "asFiled": "Class as filed"
   }
 }

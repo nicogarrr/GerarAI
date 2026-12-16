@@ -296,6 +296,9 @@
     "copied": "Copied",
     "copyFailed": "Copy failed",
     "metric": "Metric",
-    "value": "Value"
+    "value": "Value",
+    "source": "Source: {source}",
+    "asOf": "As of {date}",
+    "apiKeyHint": "key in Settings → Connections → Public API"
   }
 }

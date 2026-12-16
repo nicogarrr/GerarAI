@@ -396,5 +396,11 @@
     "alertOpenOne": "{n} alerta abierta",
     "alertOpenMany": "{n} alertas abiertas",
     "adrRatio": "ADR (ratio {ratio})"
+  },
+  "portfolioScope": {
+    "allPositions": "Todas tus posiciones",
+    "defaultPortfolio": "Cartera predeterminada",
+    "cashIncluded": "caja incluida",
+    "cashExcluded": "sin caja"
   }
 }

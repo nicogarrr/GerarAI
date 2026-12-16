@@ -753,12 +753,13 @@ export function etiquetaTemaMacro(value: string, locale: 'es' | 'en' = 'es'): st
 // se pintaban crudos como si fueran un sector real.
 const SECTOR_PLACEHOLDERS = new Set([
     '', 'unknown', 'other', 'otros', 'n/a', 'n/d', 'none', 'null', '-',
-    'sin sector', 'sin industria', 'sin datos',
 ]);
 const cleanSectorPart = (value: unknown): string | null => {
     if (typeof value !== 'string') return null;
     const trimmed = value.trim();
-    return SECTOR_PLACEHOLDERS.has(trimmed.toLowerCase()) ? null : trimmed;
+    // Input sentinels, never copy. Feeds can contain multiple spaces or NBSP.
+    return SECTOR_PLACEHOLDERS.has(trimmed.toLowerCase()) || /^sin\s+(?:sector|industria|datos)$/iu.test(trimmed)
+        ? null : trimmed;
 };
 
 /** Línea «Sector · Industria» de la ficha y las tarjetas de research.

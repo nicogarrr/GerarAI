@@ -153,5 +153,22 @@
       "unchanged": "mantiene",
       "closed": "sale"
     }
+  },
+  "classNames": {
+    "common": "Acciones ordinarias",
+    "classA": "Clase A",
+    "classB": "Clase B",
+    "classC": "Clase C",
+    "preferred": "Preferentes",
+    "redeemablePreferred": "Preferentes rescatables",
+    "note": "Nota",
+    "notes": "Notas",
+    "bond": "Bono",
+    "bonds": "Bonos",
+    "units": "Unidades",
+    "warrants": "Warrants",
+    "rights": "Derechos",
+    "shares": "Acciones",
+    "asFiled": "Clase declarada en el informe"
   }
 }
