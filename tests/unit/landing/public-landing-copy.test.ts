@@ -152,4 +152,40 @@ describe('copy de acceso de la landing', () => {
         expect(enPage).not.toContain('Gemini');
         expect(enPage).not.toContain('yet');
     });
+
+    it('rampa principiante/50 años: dos caminos y selector Simple/letra antes del login', () => {
+        // Auditoría principiante 5,7 / 50 años 5,4: Simple y la letra
+        // llegaban tras el login y API/MCP/CLI competían con empezar.
+        expect(es.hero.paths.beginner.title).toBe('Nunca he invertido');
+        expect(es.hero.paths.investor.title).toBe('Ya invierto');
+        expect(en.hero.paths.beginner.title).toBe('I have never invested');
+        expect(en.hero.paths.investor.title).toBe('I already invest');
+        expect(es.hero.paths.beginner.body).toMatch(/ejemplo guiado y sin cuenta/);
+        // Primer pantallazo sin jerga de desarrollador ni de comunidad.
+        const hero = [es.hero.kicker, es.hero.titlePre, es.hero.titleHighlight, es.hero.subtitle].join(' ');
+        expect(hero).not.toMatch(/API|MCP|CLI|comunidad/i);
+        const heroEn = [en.hero.kicker, en.hero.titlePre, en.hero.titleHighlight, en.hero.subtitle].join(' ');
+        expect(heroEn).not.toMatch(/API|MCP|CLI|community/i);
+        // Tesis definida en su primera mención, en el subtítulo.
+        expect(es.hero.subtitle).toMatch(/tu tesis: tu idea de por qué una empresa puede ir bien o mal/);
+        expect(en.hero.subtitle).toMatch(/your thesis: your idea of why a company may do well or badly/);
+        // DCA definido en su primera mención de la portada.
+        expect(es.product.features.plan.body).toMatch(/misma cantidad cada mes \(eso es el DCA\)/);
+        expect(en.product.features.plan.body).toMatch(/same amount every month \(that is DCA\)/);
+        // El selector público se pinta en portada (antes del mockup) y
+        // al principio del ejemplo, y el camino principiante va al
+        // ejemplo guiado.
+        const landing = readFileSync('components/landing/PublicLanding.tsx', 'utf8');
+        expect(landing).toContain('<PublicReadingPrefs');
+        expect(landing.indexOf('<PublicReadingPrefs')).toBeLessThan(landing.indexOf('<LandingMockup />'));
+        expect(landing).toContain('href="/ejemplo"');
+        expect(landing).toContain("t('landing.hero.paths.beginner.title')");
+        const ejemplo = readFileSync('app/(public)/ejemplo/page.tsx', 'utf8');
+        expect(ejemplo).toContain('<PublicReadingPrefs');
+        expect(ejemplo.indexOf('<PublicReadingPrefs')).toBeLessThan(ejemplo.indexOf('landing.demoExample.figuresTitle'));
+        // La herencia a la cuenta está cableada en el layout de la app.
+        const layout = readFileSync('app/(root)/layout.tsx', 'utf8');
+        expect(layout).toContain('inheritedReadingPrefs');
+        expect(layout).toContain('<InheritReadingPrefs');
+    });
 });
