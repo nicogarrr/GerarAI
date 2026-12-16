@@ -1,7 +1,7 @@
 # GerarAI CLI
 
 Cliente de terminal de [GerarAI](https://gerarai.es): cartera, watchlist,
-valoración, tesis, ProPicks, foso (moat), noticias, screener y alertas sin abrir el
+valoración, tesis, comunidad, ProPicks, foso (moat), noticias, screener y alertas sin abrir el
 navegador. Node ≥ 20, **cero dependencias**.
 
 ## Instalación
@@ -41,6 +41,7 @@ gerarai screens                         # tus screeners guardados
 gerarai screen 1 --limit 20             # resultados del screener 1
 gerarai propicks --limit 10             # selección ProPicks vigente
 gerarai alerts
+gerarai community nvidia --limit 10     # feed de tesis (clave con community:read)
 gerarai search nvidia
 ```
 
