@@ -45,7 +45,7 @@ const CATEGORIES = [
     },
     {
         title: 'Portfolio, watchlist & alerts',
-        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking and alerts inside the app that reopen only on new evidence.',
+        body: 'Broker-statement import with reconciliation, one reconciled figure for what you own and what it is worth, watchlists, DCA tracking, personal finances (expenses and savings with a Sankey cash-flow diagram) and alerts inside the app that reopen only on new evidence.',
     },
     {
         title: 'News & filings, tied to your theses',
@@ -53,7 +53,7 @@ const CATEGORIES = [
     },
     {
         title: 'Brain with citations',
-        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open and check.',
+        body: 'Answers grounded in your portfolio, theses and knowledge library, with citations you can open and check. Optionally connect OpenRouter in one click or store your own data-source keys in Settings; without them the platform configuration is used.',
     },
     {
         title: 'Thesis community',
