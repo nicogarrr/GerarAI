@@ -383,11 +383,11 @@
       "avanzado": "Experto"
     },
     "hints": {
-      "principiante": "Verás un resumen en lenguaje llano y el siguiente paso junto a cada dato, con botones grandes; el detalle técnico quedará plegado tras un toque grande.",
-      "intermedio": "Densidad media: resumen sencillo de cada dato, sin la explicación básica en cada pantalla, y el detalle técnico a un toque grande.",
-      "avanzado": "Todo el detalle técnico de entrada, sin explicaciones básicas."
+      "principiante": "Resumen en lenguaje llano y siguiente paso junto a cada dato; el detalle técnico, a un toque.",
+      "intermedio": "Resumen breve de cada dato, sin la explicación básica; el detalle técnico, a un toque.",
+      "avanzado": "Todo el detalle técnico desde el inicio, sin explicaciones básicas."
     },
-    "note": "Ningún nivel oculta ni cambia módulos, datos ni cifras: son las mismas en los tres y en la misma pantalla. Solo cambia cuánto contexto las acompaña y si el detalle viene abierto o plegado. Tu elección se guarda en tu cuenta.",
+    "note": "Mismos datos y cifras en los tres niveles: solo cambia cuánto se explica cada cosa. Tu elección se guarda en tu cuenta.",
     "applying": "Aplicando…",
     "saved": "Nivel guardado en tu cuenta.",
     "savedBrowserOnly": "Guardado solo en este navegador: no se pudo guardar en tu cuenta. Al entrar desde otro dispositivo tendrás que elegirlo otra vez.",
@@ -472,7 +472,7 @@
       "grande": "Grande",
       "muy-grande": "Muy grande"
     },
-    "note": "Cambia el texto y los botones de toda la aplicación, sin cambiar datos ni cifras. Puedes cambiarlo cuando quieras.",
+    "note": "Cambia el texto y los botones de toda la aplicación, sin cambiar datos ni cifras.",
     "applying": "Aplicando…",
     "saved": "Tamaño de letra guardado en tu cuenta.",
     "savedBrowserOnly": "Guardado solo en este navegador: no se pudo guardar en tu cuenta.",
