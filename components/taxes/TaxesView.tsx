@@ -362,7 +362,10 @@ function csvFullValue(value: unknown, tFn: TFunction, depth = 8): string {
  *  como fórmula. */
 function csvExportCell(value: unknown, tFn: TFunction): string {
     const text = csvFullValue(value, tFn);
-    if (typeof value === 'string' && /^[=+\-@|%]/.test(text)) {
+    // CF-12: un array/objeto serializado también puede empezar por el
+    // carácter de fórmula (['=cmd'] -> '=cmd'); solo un número/booleano
+    // original queda intacto, porque su texto no es una fórmula escrita.
+    if (typeof value !== 'number' && typeof value !== 'boolean' && /^[=+\-@|%]/.test(text)) {
         return csvCell(`'${text}`);
     }
     return csvCell(text);
