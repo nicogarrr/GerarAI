@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
     requireAuthenticatedUser: vi.fn(),
     getPortfolioSummary: vi.fn(),
+    getPortfolioTearsheet: vi.fn(),
     getUserAlerts: vi.fn(),
     getRecentTriggeredAlerts: vi.fn(),
     getAlertBacklogSummary: vi.fn(),
@@ -18,7 +19,7 @@ const h = vi.hoisted(() => ({
     getResearchThesisTickers: vi.fn(),
 }));
 vi.mock('@/lib/auth/require-user', () => ({ requireAuthenticatedUser: h.requireAuthenticatedUser }));
-vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary }));
+vi.mock('@/lib/actions/portfolio.actions', () => ({ getPortfolioSummary: h.getPortfolioSummary, getPortfolioTearsheet: h.getPortfolioTearsheet }));
 vi.mock('@/lib/actions/alerts.actions', () => ({ getUserAlerts: h.getUserAlerts, getRecentTriggeredAlerts: h.getRecentTriggeredAlerts, getAlertBacklogSummary: h.getAlertBacklogSummary }));
 vi.mock('@/lib/actions/telegram.actions', () => ({ getTelegramStatus: h.getTelegramStatus, getTelegramSubscriptions: h.getTelegramSubscriptions }));
 vi.mock('@/lib/actions/email-alerts.actions', () => ({ getEmailAlertStatus: h.getEmailAlertStatus }));
@@ -50,15 +51,25 @@ describe('GET /api/home/portfolio', () => {
     it('devuelve {data, error:null} con el resumen del usuario autenticado', async () => {
         const summary = { totalValue: 5000, holdings: [] };
         h.getPortfolioSummary.mockResolvedValue(summary);
+        h.getPortfolioTearsheet.mockResolvedValue({
+            performance: { mwrr_xirr: 0.1234, start_date: '2025-01-01', end_date: '2026-01-01' },
+        });
         const res = await portfolioGET();
         expect(res.status).toBe(200);
         expect(res.headers.get('Cache-Control')).toBe('no-store');
-        expect(await res.json()).toEqual({ data: summary, error: null });
+        expect(await res.json()).toEqual({
+            data: {
+                ...summary,
+                headlineReturn: { xirr: 0.1234, startDate: '2025-01-01', endDate: '2026-01-01' },
+            },
+            error: null,
+        });
         expect(h.getPortfolioSummary).toHaveBeenCalledWith('u1');
     });
 
     it('lectura caída: fallback null con clave genérica, nunca el error crudo', async () => {
         h.getPortfolioSummary.mockRejectedValue(new Error('ECONNREFUSED postgres://interno:5432'));
+        h.getPortfolioTearsheet.mockResolvedValue(null);
         const res = await portfolioGET();
         const body = await res.json();
         expect(body.data).toBeNull();
