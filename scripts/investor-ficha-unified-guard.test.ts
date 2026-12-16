@@ -19,8 +19,9 @@ test('ficha: selector de inversor y contenido propio sin otra barra', () => {
     const letters = read('app/(root)/inversores/_components/InvestorLetters.tsx');
     assert.match(letters, /paginate\(letters, pagina, 12\)/);
     assert.match(letters, /letter.source_url/);
-    assert.match(letters, /letter.publication_date \?\? na/);
-    assert.match(letters, /publicLetters.map/);
+    // RM-22: la fecha se localiza con formatMarketDate y conserva su na.
+    assert.match(letters, /letter.publication_date \? formatMarketDate\(letter.publication_date\) : na/);
+    assert.match(letters, /publicLetters.flatMap/);
     assert.doesNotMatch(letters, /slice\(0, 4\)/);
 });
 
@@ -72,11 +73,20 @@ test('Munger: enlaces del perfil público no son cartas propias', async () => {
         if (name === 'next/link') return { default: ({ children, ...props }: { children: unknown }) => React.createElement('a', props, children) };
         if (name === './Pagination') return { paginate: (items: unknown[]) => ({ items, page: 1, total: 1 }), Pagination: () => null };
         if (name === '../cartas/investor-letters') return { investorLetters: () => [] };
+        // Espejo de safeHttpUrl (components/research/ClaimEvidenceList.tsx):
+        // solo URL absoluta http(s) con hostname; el resto queda como texto.
+        if (name === '@/components/research/ClaimEvidenceList') return { safeHttpUrl: (value: string | null | undefined) => {
+            if (!value) return null;
+            try {
+                const url = new URL(value);
+                return (url.protocol === 'https:' || url.protocol === 'http:') && url.hostname ? url.toString() : null;
+            } catch { return null; }
+        } };
         if (name === '@/lib/i18n/server') {
             // Textos en español del diccionario real (la ficha por defecto sale en español).
             const es = JSON.parse(read('lib/i18n/messages/es/investors.json'));
             const t = (key: string) => key.split('.').slice(1).reduce((node: unknown, part: string) => (node as Record<string, unknown> | undefined)?.[part], es) ?? key;
-            return { getT: async () => t, getFormat: async () => ({ na: 'N/D' }) };
+            return { getT: async () => t, getFormat: async () => ({ na: 'N/D', formatMarketDate: (value: string) => value }) };
         }
         return require(name);
     } });

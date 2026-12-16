@@ -28,7 +28,12 @@ test('provenance siempre que se muestra una traducción y cero relleno', () => {
 test('la traducción es bajo demanda (botón), no automática al pintar', () => {
     assert.ok(component.includes("method: 'POST'"));
     assert.ok(component.includes('/translation/summary'));
-    assert.ok(!component.includes('useEffect'), 'sin auto-fetch al montar: cuota frugal');
+    // Comportamiento, no sintaxis: el efecto (reconcilia identidad/caché) no
+    // hace POST, y el único POST vive en el manejador del botón.
+    const effect = component.split('useEffect(() => {')[1].split('}, [')[0];
+    assert.ok(!effect.includes('/translation/summary'), 'sin POST al montar: cuota frugal');
+    assert.ok(component.includes('onClick={onTranslate}'), 'el POST se dispara desde el botón');
+    assert.ok(component.split('/translation/summary').length - 1 === 1, 'un solo punto de traducción');
 });
 
 test('el flujo de noticias pinta el resumen en la fila única', () => {

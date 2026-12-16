@@ -9,7 +9,10 @@ import assert from 'node:assert/strict';
 const SRC = readFileSync('components/research/NewsSummary.tsx', 'utf8');
 
 test('estado de fallo declarado y visible con role=status', () => {
-  assert.match(SRC, /const \[failure, setFailure\] = useState<string \| null>\(null\)/);
+  // v5/v6: el estado es una máquina única {key, phase, ...}; el fallo es
+  // phase 'error' con su reason, derivado solo del estado vigente (un error
+  // tardío de otra petición no pisa la traducción correcta).
+  assert.match(SRC, /const failure = current\?\.phase === 'error' \? current\.reason : null/);
   assert.match(SRC, /role="status"/);
   assert.match(SRC, /t\('researchShared\.translate\.genericFailure'\)/);
   assert.match(JSON.parse(readFileSync('lib/i18n/messages/es/researchShared.json', 'utf8')).translate.genericFailure, /^Traducción no disponible ahora mismo/);
@@ -29,10 +32,11 @@ test('el motivo del motor se mapea a texto en español (con genérico de reserva
 });
 
 test('cualquier respuesta sin traducción activa el feedback (nunca no-op)', () => {
-  assert.match(SRC, /setFailure\(typeof data\?\.reason === 'string' \? data\.reason : 'unknown'\)/);
-  assert.match(SRC, /\.catch\(\(\) => setFailure\('unknown'\)\)/);
+  assert.match(SRC, /settle\(\{ key: requestKey, phase: 'error', reason: typeof data\?\.reason === 'string' \? data\.reason : 'unknown' \}\)/);
+  assert.match(SRC, /\.catch\(\(\) => settle\(\{ key: requestKey, phase: 'error', reason: 'unknown' \}\)\)/);
 });
 
 test('el reintento limpia el feedback anterior', () => {
-  assert.match(SRC, /setBusy\(true\);\s*setFailure\(null\);/);
+  // Un estado único: arrancar la petición sustituye el error anterior.
+  assert.match(SRC, /setState\(\{ key: requestKey, phase: 'busy', request \}\)/);
 });
