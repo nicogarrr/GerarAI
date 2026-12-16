@@ -163,7 +163,10 @@ export default async function EstrategiasPage() {
                 (searchAliasKey en el catálogo). */}
             {auditEmpty}
             {/* Rampa para quien llega sin saber de estrategias: tres
-                pasos llanos antes de las cifras, sin jerga. */}
+                pasos llanos antes de las cifras, sin jerga. Solo sin
+                auditorías: con veredictos ya en pantalla era una tarjeta
+                de bienvenida permanente empujando la comparación. */}
+            {!failed && audits.length === 0 ? (
             <section className="rounded-xl border border-zinc-800 p-4" data-testid="strategy-ramp" aria-labelledby="strategy-ramp-title">
                 <h2 className="text-base font-semibold" id="strategy-ramp-title">{t('propicks.audit.rampTitle')}</h2>
                 <ol className="mt-2 grid gap-2 text-sm leading-6 text-zinc-300 sm:grid-cols-3">
@@ -172,6 +175,7 @@ export default async function EstrategiasPage() {
                     ))}
                 </ol>
             </section>
+            ) : null}
             <FinancialGoalsPanel />
             {latest.length > 0 ? (
                 <section className="rounded-xl border border-zinc-800 p-4 sm:p-5" data-testid="strategy-comparison">
