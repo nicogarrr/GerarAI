@@ -281,6 +281,12 @@ describe('Riesgo sobre el patrimonio neto', () => {
         }} />);
         expect(screen.getByText('Riesgo sobre tu patrimonio neto')).toBeInTheDocument();
         expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/654/);
+        // «caen»/«caída del» ya llevan el signo en la copy: magnitud sola,
+        // nunca «caen -20 %» ni «caída uniforme del -58 %».
+        expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/caen 20\s?%/);
+        expect(screen.getByTestId('risk-net-scenarios')).not.toHaveTextContent(/caen -20/);
+        expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/caída uniforme del 58\s?%/);
+        expect(screen.getByTestId('risk-net-scenarios')).not.toHaveTextContent(/del -58/);
         expect(screen.getByTestId('risk-net-scenarios')).toHaveTextContent(/308/);
         expect(screen.getByText(/Distancia a la llamada de margen.*N\/D/)).toBeInTheDocument();
         // El peso bruto va con su peso sobre el neto al lado.
