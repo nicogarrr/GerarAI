@@ -7,6 +7,7 @@ import { paginate } from '@/lib/research/change-events';
 import { Pager } from './Pager';
 import { useT } from '@/lib/i18n/client';
 import type { TranslationKey } from '@/lib/i18n/t';
+import { safeHttpUrl } from '@/lib/safe-http-url';
 
 export type DocumentRow = { id: number | string; title: string; url: string | null; tier: string; tierRank: number; type: string; published: string; publishedTs: string | null };
 
@@ -84,7 +85,7 @@ export function DocumentsList({ documents }: { documents: DocumentRow[] }) {
               <div className="rounded-lg border border-gray-800 p-4" key={d.id}>
                 <div className="flex flex-wrap items-center gap-2">
                   <FileText className="h-4 w-4 text-teal-300" />
-                  {d.url ? <a className="inline-flex min-h-11 items-center font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={d.url} rel="noopener noreferrer" target="_blank">{d.title}</a> : <span className="font-medium text-gray-200">{d.title}</span>}
+                  {d.url ? <a className="inline-flex min-h-11 items-center font-medium text-gray-200 underline decoration-gray-700 underline-offset-4 transition hover:text-teal-200" href={safeHttpUrl(d.url) ?? undefined} rel="noopener noreferrer" target="_blank">{d.title}</a> : <span className="font-medium text-gray-200">{d.title}</span>}
                   <Badge variant="outline">{d.tier}</Badge>
                   {d.url ? null : <Badge variant="outline">{t('research.documentsList.noSourceLink')}</Badge>}
                 </div>
