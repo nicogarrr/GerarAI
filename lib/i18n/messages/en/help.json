@@ -301,6 +301,8 @@
     "subscribeText": "There is no automatic subscription to status alerts. If an outage affects you, write to us from the help centre and we will reply there.",
     "subscribeLink": "Go to Help and contact",
     "historyNoSplit": "No percentage for the last {days} days yet: {checks} of the minimum {min} checks.",
+    "historyWhat": "What does a check count? One pass of the probe over the {total} service components (website, sign-in, data engine, AI…): each pass records the aggregate result. The percentage counts passes, not time.",
+    "historyLimited": "'With limitations' means the service kept working, but some component was not operational or could not be checked on that pass (for example, AI quota exhausted or a rate-limited data provider).",
     "degradedUnknown": "Working with limitations: some component is not operational or could not be checked.",
     "attentionTitle": "Needs attention",
     "affectedSummary": "Limited: {list}.",

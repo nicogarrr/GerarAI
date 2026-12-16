@@ -192,6 +192,49 @@ describe('ServiceStatus: estado por componente en /estado', () => {
         await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     });
 
+    it('historial con datos: contexto visible de las comprobaciones y de «limitaciones» (QA 2026-12-16)', async () => {
+        // Los porcentajes del historial salían sin contexto (la explicación
+        // vivía tras la (i)): qué cuenta una comprobación y qué significa
+        // «con limitaciones» se leen ahora en la propia sección.
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components: ALL_OK }),
+        ));
+        render(
+            <ServiceStatus
+                initialStatus="ok"
+                initialComponents={ALL_OK}
+                initialHistory={{
+                    since: '2026-12-15T06:00:00.000Z',
+                    checkedAt: '2026-12-15T08:19:00.000Z',
+                    checks: 100,
+                    okChecks: 60,
+                    windowDays: 30,
+                    windowChecks: 100,
+                    windowOkChecks: 60,
+                    windowDegradedChecks: 38,
+                    windowDownChecks: 2,
+                    persistent: true,
+                    transitions: [],
+                }}
+            />,
+        );
+        expect(screen.getByText(/Una pasada de la sonda sobre los 16 componentes/)).toBeInTheDocument();
+        expect(screen.getByText(/El porcentaje cuenta pasadas, no tiempo/)).toBeInTheDocument();
+        expect(screen.getByText(/«Con limitaciones» significa que el servicio seguía funcionando/)).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
+    it('avisos de estado: la respuesta va visible, no escondida tras la (i) (QA 2026-12-16)', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () =>
+            Response.json({ status: 'ok', components: ALL_OK }),
+        ));
+        render(<ServiceStatus initialStatus="ok" initialComponents={ALL_OK} />);
+        expect(screen.getByText('Avisos de estado')).toBeInTheDocument();
+        expect(screen.getByText(/No hay suscripción automática a avisos de estado/)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Ir a Ayuda y contacto' })).toBeInTheDocument();
+        await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    });
+
     it('historial sin comprobaciones: título y explicación, sin lista vacía', async () => {
         vi.stubGlobal('fetch', vi.fn(async () =>
             Response.json({ status: 'ok', components: ALL_OK }),

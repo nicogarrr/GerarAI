@@ -384,6 +384,20 @@ export default function ServiceStatus({
                                 })}
                         </p>
                     ) : null}
+                    {/* Contexto visible (QA 2026-12-16): los porcentajes solos
+                        no decían qué cuenta una comprobación ni qué significa
+                        «con limitaciones»; la explicación estaba escondida
+                        tras la (i). Los datos no cambian, se explican. */}
+                    {initialHistory.checks > 0 ? (
+                        <>
+                            <p className="mt-2 text-sm leading-6 text-gray-500">
+                                {t('help.status.historyWhat', { total: COMPONENT_ORDER.length })}
+                            </p>
+                            <p className="mt-1 text-sm leading-6 text-gray-500">
+                                {t('help.status.historyLimited')}
+                            </p>
+                        </>
+                    ) : null}
                     {currentSince ? (
                         <p className="mt-1 flex items-center gap-2 text-sm text-gray-400">
                             <span aria-hidden="true" className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${dotClass(currentSince.status)}`} />
@@ -395,16 +409,19 @@ export default function ServiceStatus({
                     ) : null}
                 </div>
             ) : null}
+            {/* La sección era solo un título con la (i): parecía vacía
+                (QA 2026-12-16). La respuesta (no hay suscripción automática;
+                se atiende desde Ayuda) va visible, no tras un toque. */}
             <div className="mt-6 border-t border-gray-700/50 pt-5">
-                <h2 className="flex items-center gap-1 text-base font-semibold text-gray-200">
+                <h2 className="text-base font-semibold text-gray-200">
                     {t('help.status.subscribeTitle')}
-                    <InfoTip label={t('help.status.subscribeTitle')}>
-                        <p>{t('help.status.subscribeText')}</p>
-                        <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
-                            {t('help.status.subscribeLink')}
-                        </Link>
-                    </InfoTip>
                 </h2>
+                <p className="mt-2 text-sm leading-6 text-gray-400">
+                    {t('help.status.subscribeText')}{' '}
+                    <Link href="/help" className="inline-flex min-h-11 items-center text-teal-400 underline underline-offset-4 hover:text-teal-300">
+                        {t('help.status.subscribeLink')}
+                    </Link>
+                </p>
             </div>
         </div>
     );
