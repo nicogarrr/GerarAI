@@ -183,7 +183,7 @@
     "popular": "Recommended for a real portfolio",
     "perMonth": "/month",
     "priceNote": "+ VAT · nothing is charged today",
-    "priceNoteFree": "No cost · no paid plans",
+    "priceNoteFree": "No cost during the beta",
     "disclaimer": "GerarAI is a research tool, not financial advice: it does not promise returns and investment decisions are yours.",
     "free": {
       "name": "Free",
@@ -237,13 +237,13 @@
     "requestTitle": "Join the beta list",
     "requestBody": "Leave your email and the plan you are interested in. We will write when there is room.",
     "beta": {
-      "metaTitle": "Pricing: free and open source",
-      "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta or when the final app launches, and the final app will be open source.",
+      "metaTitle": "Pricing: free beta",
+      "metaDescription": "GerarAI is in a free beta with manually approved access. We will not charge during the beta. When the final app launches it will not be open source either.",
       "eyebrow": "Free beta",
-      "h1": "Free in beta and when the final app launches",
-      "lead": "We are in beta: GerarAI is free to use. We will not charge during the beta or when the final app launches, and the final app will be open source. Access is approved manually, in batches, and we do not ask for a card.",
-      "noChargeTitle": "We will not charge: not in beta, not in the final app",
-      "noChargeBody": "There are no paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches we will not charge either, and it will be open source.",
+      "h1": "Free beta",
+      "lead": "We are in beta: GerarAI is free to use. We will not charge during the beta. When the final app launches it will not be open source either. Access is approved manually, in batches, and we do not ask for a card.",
+      "noChargeTitle": "We will not charge during the beta",
+      "noChargeBody": "There are no active paid plans, we do not ask for a card, and we will not charge for using the beta. When the final app launches it will not be open source either.",
       "accessTitle": "How to get in",
       "accessBody": "Request access with your email: we approve accounts manually, in batches and with no guaranteed timeframe, and we email you when yours is ready. In the meantime you can open the public demo without an account."
     }
@@ -553,7 +553,7 @@
     "metaTitle": "Terms of use",
     "metaDescription": "Terms of use of the GerarAI service.",
     "h1": "Terms of use",
-    "lastReview": "Last editorial review: October 27, 2026.",
+    "lastReview": "Last editorial review: December 16, 2026.",
     "legalNote": "This document is informative and does not constitute legal advice.",
     "s1": {
       "title": "1. Service owner",
@@ -584,9 +584,9 @@
     },
     "s6": {
       "title": "6. Intellectual property and license",
-      "pPre": "The GerarAI code is distributed under AGPL-3.0 (",
+      "pPre": "The code published today in the repository is distributed under AGPL-3.0 (",
       "pLink": "public repository",
-      "pPost": "). Trademarks, editorial texts and third-party data keep their own licenses and terms. Your data and your theses remain yours; you authorise us to process them only to provide the service to you."
+      "pPost": "). That licence covers that published code; the final app will not be published as open source. Trademarks, editorial texts and third-party data keep their own licenses and terms. Your data and your theses remain yours; you authorise us to process them only to provide the service to you."
     },
     "s7": {
       "title": "7. Availability and liability",
@@ -614,14 +614,14 @@
     },
     "s11": {
       "title": "11. Paid plans (prepared, not yet active)",
-      "p1": "Today GerarAI is a free invitation-only beta and nothing is charged. The planned plans are Free, Core (€9.99/month or €99/year) and Pro (€19.99/month or €199/year), prices excluding VAT. When billing is enabled we will give advance notice and update these terms before charging anyone.",
+      "p1": "GerarAI is in a free invitation-only beta: we will not charge during the beta and there are no active paid plans. The planned plans are Free, Core (€9.99/month or €99/year) and Pro (€19.99/month or €199/year), prices excluding VAT. When billing is enabled we will give advance notice and update these terms before charging anyone.",
       "p2": "Once billing is active: payment will be processed by Stripe, the subscription will renew automatically at the end of each period unless cancelled beforehand from your account, you may cancel at any time and keep the plan until the end of the paid period, and if you are a consumer you will have a 14-day right of withdrawal as provided by law, with the exceptions for digital content and services that you will be asked to accept expressly before paying. None of this makes GerarAI financial advice: it is a research tool and decisions are yours."
     },
     "summaryTitle": "In short",
     "tocAria": "Terms of use index",
     "summary1": "GerarAI is an educational research tool: it is not a broker or financial advice, and decisions are yours.",
     "summary2": "The service is provided as available, with external provider data that may arrive delayed or with gaps.",
-    "summary3": "Today it is a free invite-only beta; paid plans are prepared but not active (section 11)."
+    "summary3": "We will not charge during the beta; paid plans are prepared but not active (section 11) and the final app will not be open source."
   },
   "cookies": {
     "metaTitle": "Cookies",

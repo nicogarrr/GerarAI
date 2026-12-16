@@ -60,10 +60,10 @@ describe('copy de acceso de la landing', () => {
         expect(en.hero.accessNote).toMatch(/account is ready/);
     });
 
-    it('precios sin cobro: gratis y open source, sin planes ni cifras', () => {
+    it('precios sin cobro en beta: app final no open source, sin planes ni cifras', () => {
         // /precios responde la beta gratuita (agent-tools: «Free beta»):
-        // decisión del dueño (16-dic-2026) no cobrar ni durante la beta ni
-        // cuando salga la app final, que será open source; sin planes ni
+        // decisión del dueño (15-dic-2026): no cobrar durante la beta y
+        // la app final tampoco será open source; sin planes ni
         // importes.
         expect(es.precios.beta.eyebrow).toBe('Beta gratuita');
         expect(en.precios.beta.eyebrow).toBe('Free beta');
@@ -71,11 +71,11 @@ describe('copy de acceso de la landing', () => {
             expect(JSON.stringify(beta)).not.toMatch(/€|9,99|19,99|Núcleo|Core plan|Pro plan/);
         }
         expect(es.precios.beta.noChargeBody).toMatch(/no cobraremos por usar la beta/);
-        expect(es.precios.beta.noChargeBody).toMatch(/app final tampoco cobraremos y será open source/);
-        expect(es.precios.beta.noChargeBody).not.toMatch(/no será open source|tampoco será open source/);
+        expect(es.precios.beta.noChargeBody).toMatch(/app final tampoco será open source/);
+        expect(es.precios.beta.noChargeBody).not.toMatch(/tampoco cobraremos|será open source\./);
         expect(en.precios.beta.noChargeBody).toMatch(/will not charge for using the beta/);
-        expect(en.precios.beta.noChargeBody).toMatch(/final app launches we will not charge either, and it will be open source/);
-        expect(en.precios.beta.noChargeBody).not.toMatch(/will not be open source/);
+        expect(en.precios.beta.noChargeBody).toMatch(/final app launches it will not be open source either/);
+        expect(en.precios.beta.noChargeBody).not.toMatch(/will not charge either/);
     });
 
     it('el inglés compacto conserva el CTA y la nota (paridad)', () => {
