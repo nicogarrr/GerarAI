@@ -66,13 +66,13 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
     const showFooterDisclaimer = showPublicFooterDisclaimer(requestedPath);
     // Con la página en inglés (fija /en|/demo, cookie o ?lang=en), los
     // enlaces conservan el idioma por navegación (QA 2026-12-16).
-    const legalLinks = [
+    const navLinks = [
         { href: publicNavHref('/precios', locale), label: t('landing.nav.pricing') },
         { href: publicNavHref('/metodologia', locale), label: t('landing.nav.methodology') },
         { href: publicNavHref('/comunidad-de-tesis', locale), label: t('landing.nav.community') },
         { href: publicNavHref('/help', locale), label: t('landing.nav.help') },
-        { href: publicNavHref('/privacidad', locale), label: t('landing.nav.privacy') },
-        { href: publicNavHref('/terminos', locale), label: t('landing.nav.terms') },
+        // Privacidad/Términos viven solo en el pie: en la cabecera
+        // duplicaban el pie y apretaban la fila en móvil.
     ];
 
     // Pie mínimo (orden de Nicolás 15-dic-2026): fuera Precios/Metodología/
@@ -100,7 +100,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                         <GerarAIWordmark textClassName="hidden min-[360px]:inline" />
                     </LocaleBoundaryLink>
                     <nav aria-label={t('landing.nav.ariaLabel')} className="public-nav">
-                        {legalLinks.map((link) => (
+                        {navLinks.map((link) => (
                             <LocaleBoundaryLink key={link.href} href={link.href} className="public-nav-link">
                                 {link.label}
                             </LocaleBoundaryLink>
@@ -132,7 +132,7 @@ const Layout = async ({ children }: { children: React.ReactNode }) => {
                             </>
                         )}
                         <PublicMobileNav
-                            links={legalLinks}
+                            links={navLinks}
                             cta={signUpOpen ? { href: '/sign-up', label: t('landing.header.signUp') } : undefined}
                             languageSwitch={
                                 <PublicLanguageSwitcher
