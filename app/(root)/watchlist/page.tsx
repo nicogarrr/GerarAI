@@ -27,6 +27,7 @@ import WatchlistRemoveButton from '@/components/watchlist/WatchlistRemoveButton'
 import WatchlistBuyAction from '@/components/watchlist/WatchlistBuyAction';
 import WatchlistAddButton from '@/components/watchlist/WatchlistAddButton';
 import WatchlistRefreshButton from '@/components/watchlist/WatchlistRefreshButton';
+import WatchlistColumnsNavGuard from '@/components/watchlist/WatchlistColumnsNavGuard';
 import WatchlistColumnsPicker from '@/components/watchlist/WatchlistColumnsPicker';
 import SavedViewsBar from '@/components/share/SavedViewsBar';
 import ExportCsvButton from '@/components/ui/ExportCsvButton';
@@ -996,6 +997,7 @@ export default async function WatchlistPage({
                         <WatchlistCount symbols={watchlistItems.map((item) => item.symbol)} page={page} totalPages={totalPages} />
                         {/* Ordenar también sin cabeceras de tabla (móvil/tablet con tarjetas): menú de enlaces, sin JS. */}
                         <WatchlistColumnsPicker />
+                        <WatchlistColumnsNavGuard />
                         <details className="relative xl:hidden">
                             <summary className="flex min-h-[44px] cursor-pointer list-none items-center rounded px-2 py-2 text-sm font-medium text-gray-200 hover:text-gray-100">
                                 {t('watchlist.page.sortBy')}: {SORT_LABELS[sort]}{sort !== 'added' ? <span aria-hidden="true" className="text-teal-400"> {dir === 'asc' ? '▲' : '▼'}</span> : null}
