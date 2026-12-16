@@ -12,18 +12,31 @@
  * quien ya conoce la app y entra desde un navegador nuevo. La guía
  * volverá a ofrecerse en la siguiente entrada sin el parámetro hasta
  * que elija nivel en la guía o en Ajustes > Perfil.
+ *
+ * Elegir nivel NO expulsa a la persona al panel completo: el selector
+ * navega a `/inicio?guia=1`, que mantiene la guía (con el nivel ya
+ * guardado) para que pueda seguir la ruta corta de tres pasos que
+ * viene debajo. Antes, el refresh tras guardar hacía desaparecer la
+ * guía entera y los pasos quedaban inalcanzables justo cuando tocaba
+ * seguirlos: la rampa se cortaba en su primer peldaño. Sin el
+ * parámetro, con nivel elegido Inicio sigue siendo el panel.
  */
 export const FIRST_RUN_PANEL_PARAM = 'panel';
+export const FIRST_RUN_GUIDE_PARAM = 'guia';
 
 export function shouldShowFirstRun(input: {
     /** ¿Ya eligió nivel de detalle en la cuenta o en este navegador? */
     experienceChosen: boolean;
     /** Valor del parámetro `panel` de la URL, si viene. */
     panelParam: string | string[] | undefined;
+    /** Valor del parámetro `guia`: seguir en la guía tras elegir nivel. */
+    guideParam?: string | string[] | undefined;
 }): boolean {
-    if (input.experienceChosen) return false;
     const panel = Array.isArray(input.panelParam) ? input.panelParam[0] : input.panelParam;
-    return panel !== '1';
+    if (panel === '1') return false;
+    const guide = Array.isArray(input.guideParam) ? input.guideParam[0] : input.guideParam;
+    if (guide === '1') return true;
+    return !input.experienceChosen;
 }
 
 /** Ruta corta de la primera entrada: tres pasos, en orden. */
