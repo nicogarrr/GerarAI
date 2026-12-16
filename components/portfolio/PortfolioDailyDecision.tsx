@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import { useT, useFormat } from '@/lib/i18n/client';
-import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { duplicateHoldingSymbols } from '@/lib/portfolio-scope';
 import type { PortfolioSummary as PortfolioSummaryType } from '@/lib/actions/portfolio.actions';
 
@@ -48,19 +47,11 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
                 action: ti('portfolio.decision.positions'),
             });
         }
-        const known = summary.holdings.filter((holding) => !holding.valueMissing && !holding.valuationHold && holding.quantity !== 0);
-        const top = buildAllocationSlices(known)[0] ?? null;
-        if (top && Math.abs(top.percentage) >= 50) {
-            items.push({
-                id: 'concentration',
-                text: ti('portfolio.decision.concentration', {
-                    symbol: top.symbol,
-                    pct: f.formatPercent(Math.abs(top.percentage), { fromRatio: false, digits: 1 }),
-                }),
-                href: `/research/${encodeURIComponent(top.symbol)}`,
-                action: ti('portfolio.decision.review'),
-            });
-        }
+        // La concentración NO se repite aquí: justo encima, la alerta de
+        // PortfolioAtAGlance ya la declara desde el 25 % con las dos
+        // bases (posiciones y patrimonio neto), el impacto de un -20 %
+        // y enlace a Riesgo. Repetirla en «Hoy» desde el 50 % era la
+        // misma métrica dos veces en la primera pantalla de Resumen.
         if (summary.holdings.some((holding) => Boolean(holding.costReviewMessage))) {
             items.push({
                 id: 'cost-review',
@@ -74,7 +65,7 @@ export default function PortfolioDailyDecision({ summary }: { summary: Portfolio
         // la (i) de frescura (PortfolioDataNotice). Repetirla en «Hoy»
         // era la tercera copia del mismo aviso en Resumen.
         return items.slice(0, 3);
-    }, [summary, ti, f]);
+    }, [summary, ti]);
 
     if (summary.holdings.length === 0) return null;
     const change = summary.dailyChange ?? null;
