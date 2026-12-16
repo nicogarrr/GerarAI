@@ -188,33 +188,28 @@ EXCHANGE_COUNTRY = {
 
 # Tolerancia de frescura de las patas del retorno FX del periodo:
 # cubre fin de semana y festivo corto; un dato mas viejo no se reutiliza.
-_FX_LEG_TOLERANCE = timedelta(days=7)
+_FX_LEG_TOLERANCE = timedelta(days=MAX_FX_AGE_DAYS)
 
 
 def _fx_rate_with_date(
-    fx_table: dict[tuple[str, str], list[tuple[date, Decimal]]],
+    fx_table: dict[tuple[str, str], list[tuple]],
     *,
     quote_currency: str,
     base_currency: str,
     as_of: date,
 ) -> tuple[date, Decimal] | None:
-    """Ultimo tipo <= as_of CON su fecha: la frescura se exige, no se asume.
-
-    Misma resolucion que ``PortfolioFXService.rate_from_table`` (directa o
-    inversa) pero devolviendo la fecha del dato usado, imprescindible para
-    no comparar un spot historico contra un corte posterior.
-    """
-    quote = quote_currency.upper()
-    base = base_currency.upper()
-    if quote == base:
-        return (as_of, Decimal("1"))
-    point = PortfolioFXService.latest_point_from_table(
-        fx_table, base=base, quote=quote, as_of=as_of, max_age_days=MAX_FX_AGE_DAYS
+    """Tipo y fecha del dato en las unidades exactas de la posición."""
+    if normalize_currency(quote_currency)[0] is None or normalize_currency(base_currency)[0] is None:
+        return None
+    point = PortfolioFXService.rate_from_table_with_provenance(
+        fx_table, quote_currency=quote_currency, base_currency=base_currency,
+        as_of=as_of, max_age_days=MAX_FX_AGE_DAYS,
     )
     if point is None:
         return None
-    rate_date, rate, inverted = point
-    return (rate_date, Decimal("1") / rate) if inverted else (rate_date, rate)
+    # La equivalencia de dos unidades de la misma divisa no depende de un
+    # dato externo; en ese caso el conversor no devuelve fecha de cotización.
+    return point["rate_date"] or as_of, point["rate"]
 
 
 
@@ -2131,66 +2126,51 @@ class PortfolioIntelligenceService:
 
     @staticmethod
     def _period_fx_return(
-        fx_table: dict[tuple[str, str], list[tuple[date, Decimal]]],
+        fx_table: dict[tuple[str, str], list[tuple]],
         position: Position,
         base_currency: str,
         period_start: date,
         period_end: date,
     ) -> float | None:
-        """Retorno FX del periodo de la divisa de cotizacion, no su nivel.
+        """Variación FX entre las dos fechas reales de la serie de precios.
 
-        ``Position.fx_rate`` es el tipo de cambio SPOT a fecha ``as_of``: un
-        nivel, nunca una variacion. Restarle 1 fabricaba una contribucion
-        permanente (fx_rate 0,92 -> -8% de FX para siempre) y esa misma
-        cifra inventada se restaba del residuo ``multiple``. El componente
-        correcto es el retorno del periodo ``fx_fin / fx_en_corte - 1``.
-
-        Ambas patas se anclan al periodo REAL de la serie de precios:
-        inicio en ``period_start`` (primera barra, no un cutoff generico que
-        puede quedar meses antes) y fin en ``period_end`` (ultima barra).
-        Anclar el inicio al cutoff cuando la primera barra es posterior
-        mediria un tramo de FX fuera del periodo atribuido. El spot de
-        ``Position.fx_rate`` solo sirve como pata final si su ``as_of`` no
-        es anterior al inicio del periodo.
-
-        Frescura exigida en AMBAS patas (tolerancia de fin de semana /
-        festivo corto): una tasa demasiado vieja respecto a su ancla deja
-        el componente en None; nunca se publica un retorno medido con
-        fechas cambiadas ni un cero fabricado reutilizando una sola tasa.
+        El conversor canónico conserva la unidad de cotización (GBp no es
+        GBP). El spot guardado solo sustituye al cierre si está fechado
+        dentro del periodo y se guardó contra la misma unidad de divisa base.
+        Dos lecturas del mismo dato no son una variación observada.
         """
         currency = position.currency or ""
-        if not currency:
+        quote, _ = normalize_currency(currency)
+        base, _ = normalize_currency(base_currency)
+        if quote is None or base is None or period_end < period_start:
             return None
+        if quote == base:
+            return 0.0
+
         start = _fx_rate_with_date(
-            fx_table,
-            quote_currency=currency,
-            base_currency=base_currency,
-            as_of=period_start,
+            fx_table, quote_currency=currency, base_currency=base_currency, as_of=period_start,
         )
+        if start is None:
+            return None
         end = _fx_rate_with_date(
-            fx_table,
-            quote_currency=currency,
-            base_currency=base_currency,
-            as_of=period_end,
+            fx_table, quote_currency=currency, base_currency=base_currency, as_of=period_end,
         )
-        if end is None and position.fx_rate is not None and position.as_of is not None:
-            if position.as_of >= period_start:
-                end = (position.as_of, Decimal(str(position.fx_rate)))
-        if start is None or end is None:
+        if (
+            end is None and position.fx_rate is not None and position.as_of is not None
+            and period_start <= position.as_of <= period_end
+            and currency_key(position.base_currency or "") == currency_key(base_currency)
+        ):
+            end = (position.as_of, position.fx_rate)
+        if end is None:
             return None
         (start_date, start_rate), (end_date, end_rate) = start, end
-        # Tolerancia explicita de frescura en AMBAS patas respecto a su
-        # ancla del periodo: sin ella, con una sola tasa del 1/ene y barra
-        # final en junio la MISMA fila servia de pata inicial y final y
-        # publicaba 0,0% medido (cero fabricado con fx_known=True), y un FX
-        # inicial de 2020 con cutoff 2026 publicaba la variacion de anos
-        # como retorno del periodo. Un hueco mayor que la tolerancia (fin
-        # de semana / festivo corto) deja el componente en None.
-        if end_date < period_end - _FX_LEG_TOLERANCE:
+        if not (
+            period_start - _FX_LEG_TOLERANCE <= start_date <= period_start
+            and period_end - _FX_LEG_TOLERANCE <= end_date <= period_end
+            and end_date >= period_start and start_date < end_date
+        ):
             return None
-        if start_date < period_start - _FX_LEG_TOLERANCE:
-            return None
-        if end_date < period_start or end_date < start_date or not start_rate or not end_rate:
+        if not (start_rate.is_finite() and end_rate.is_finite() and start_rate > 0 and end_rate > 0):
             return None
         return float(end_rate / start_rate - 1)
 
