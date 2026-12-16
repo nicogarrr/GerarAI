@@ -59,13 +59,10 @@ def test_import_commit_encola_cableado_post_import(monkeypatch):
     calls = _spies(monkeypatch)
 
     def fake_commit(self, db, txs, source_filename=None):
-        from app.models import Company
+        from app.services.portfolio_ledger_service import PortfolioLedgerService
 
-        company = Company(
-            ticker="AAPL", name="Apple", exchange="NASDAQ", currency="USD",
-            company_type="stock", valuation_model="dcf",
-        )
-        db.add(company)
+        # El catálogo de empresas es compartido: otra prueba pudo registrar AAPL.
+        company = PortfolioLedgerService().ensure_company(db, "AAPL")
         db.commit()
         return {
             "success": True,

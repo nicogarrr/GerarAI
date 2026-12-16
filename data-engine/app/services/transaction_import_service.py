@@ -1069,14 +1069,26 @@ class TransactionImportService:
                 )
             ) or 0
 
-        def _legs_in_tenant(digest: str) -> int:
-            return db.scalar(
-                select(func.count(Transaction.id)).where(
-                    Transaction.external_id.like(_identity_pattern(digest)),
-                    *tenant_filters(db, Transaction),
-                )
-            ) or 0
+        last_occurrence: dict[str, int] = {}
 
+        def _next_leg_id(digest: str) -> str:
+            # La unicidad es por tenant, no por cartera. Borrar la primera de
+            # dos patas deja vivo el sufijo 2: contar filas + 1 lo repetiría.
+            # Lee una vez por huella y reserva en memoria las altas de este lote.
+            if digest not in last_occurrence:
+                last = 0
+                for external_id in db.scalars(
+                    select(Transaction.external_id).where(
+                        Transaction.external_id.like(_identity_pattern(digest)),
+                        *tenant_filters(db, Transaction),
+                    )
+                ):
+                    suffix = (external_id or "").rsplit("-", 1)[-1]
+                    if suffix.isdecimal():
+                        last = max(last, int(suffix))
+                last_occurrence[digest] = last
+            last_occurrence[digest] += 1
+            return f"csv-{digest}-{last_occurrence[digest]}"
 
         seen_in_file: dict[tuple, int] = {}
         seen_primary: dict[str, int] = {}
@@ -1152,9 +1164,7 @@ class TransactionImportService:
                 ) >= seen_in_file[fp]:
                     duplicates_skipped += 1
                     continue
-                # external_id UNIQUE por tenant: la ocurrencia se numera en el
-                # tenant para no chocar con patas movidas a otra cartera.
-                leg_id = f"csv-{digest}-{_legs_in_tenant(digest) + 1}"
+                leg_id = _next_leg_id(digest)
                 origin = f"Importación masiva ({source_filename}, fila {tx.row_number})" if source_filename else f"Importación masiva (fila {tx.row_number})"
                 service.create_transaction(
                     db,
