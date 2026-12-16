@@ -53,7 +53,7 @@ export function ThesisScenariosPanel({
                   <dl className="mt-2 space-y-3">
                     {KEYS.map((key) => {
                       const cell = data.escenarios[key].proyecciones.find((row) => row.ejercicio === year)?.[metric.key];
-                      const text = formatScenarioMoney(cell?.valor ?? null, money, metric.digits);
+                      const text = formatScenarioMoney(cell?.valor ?? null, money, metric.digits, locale);
                       const reason = cell?.motivo ? scenarioReasonText(cell.motivo, locale) : (cell?.valor != null && !text ? t('research.scenarios.unverifiedCurrency') : null);
                       return (
                         <div className="min-w-0" key={key}>
@@ -88,7 +88,7 @@ export function ThesisScenariosPanel({
                     <th className="py-1 font-normal text-gray-400" scope="row">{year}</th>
                     {KEYS.map((key) => {
                       const cell = data.escenarios[key].proyecciones.find((row) => row.ejercicio === year)?.[metric.key];
-                      const text = formatScenarioMoney(cell?.valor ?? null, money, metric.digits);
+                      const text = formatScenarioMoney(cell?.valor ?? null, money, metric.digits, locale);
                       const reason = cell?.motivo ? scenarioReasonText(cell.motivo, locale) : (cell?.valor != null && !text ? t('research.scenarios.unverifiedCurrency') : null);
                       return (
                         <td className="px-3 py-1 text-right tabular-nums text-gray-200" key={key} title={reason ?? undefined}>
