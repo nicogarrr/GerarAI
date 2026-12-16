@@ -5,6 +5,7 @@ import { getFormat, getT } from '@/lib/i18n/server';
 import { i18nPageMetadata } from '@/lib/i18n/metadata';
 import { isHoyPulsoEnabled } from '@/lib/config/hoy-resumenes';
 import { getLiveMarketGroup } from '@/lib/actions/live-quotes.actions';
+import { conPlazo, RESUMENES_PULSO_PLAZO_MS } from '@/lib/market/resumenes-sesion';
 import { pulsoHoy } from '@/lib/market/pulso-hoy';
 import { LIVE_QUOTE_INSTRUMENT_KEYS } from '@/lib/market/live-quote-instrument-keys.generated';
 import { changeToneClass } from '@/lib/format';
@@ -37,12 +38,25 @@ function FilaExtremo({ quote, nombre, pct }: { quote: LiveQuote; nombre: string;
  */
 export default async function HoyPage() {
     if (!isHoyPulsoEnabled()) notFound();
-    const [t, fmt, snapshot] = await Promise.all([
+    const [t, fmt, lectura] = await Promise.all([
         getT(),
         getFormat(),
-        getLiveMarketGroup('indice').catch(() => null),
+        // Carga fría acotada con el mismo plazo que /resumenes: en caliente la
+        // caché fechada responde al instante; en frío no se espera a las ~40
+        // cotizaciones. Vencido el plazo o en fallo, la página declara el error
+        // con reintento manual — un fallo nunca se presenta como «sin datos»
+        // legítimo (IAW-09). La petición sigue en segundo plano poblando la
+        // caché, así que reintentar ya encuentra la foto buena.
+        conPlazo(
+            getLiveMarketGroup('indice').then(
+                (snapshot) => ({ fallo: false as const, snapshot }),
+                () => ({ fallo: true as const, snapshot: null }),
+            ),
+            RESUMENES_PULSO_PLAZO_MS,
+            { fallo: true as const, snapshot: null },
+        ),
     ]);
-    const pulso = pulsoHoy(snapshot?.groups[0]?.quotes ?? []);
+    const pulso = pulsoHoy(lectura.snapshot?.groups[0]?.quotes ?? []);
     const pct = (value: number | null) =>
         fmt.formatPercent(value, { fromRatio: false, digits: 2, signDisplay: 'always' });
     const nombre = (quote: LiveQuote) => t(LIVE_QUOTE_INSTRUMENT_KEYS[quote.nameKey]);
@@ -50,7 +64,20 @@ export default async function HoyPage() {
     return (
         <main id="content" tabIndex={-1} className="mx-auto w-full max-w-3xl">
             <PageHeader title={t('markets.hoy.metaTitle')} description={t('markets.hoy.description')} />
-            {pulso.tono === 'sin_datos' ? (
+            {lectura.fallo ? (
+                <div className="mt-6">
+                    <p className="text-sm leading-relaxed text-gray-400">{t('markets.hoy.errorCarga')}</p>
+                    {/* Reintento manual acotado: la carga sigue en segundo
+                        plano y esta recarga ya lee la caché fechada; sin
+                        bucle automático. */}
+                    <Link
+                        href="/hoy"
+                        className="mt-1 inline-flex min-h-11 items-center text-sm font-medium text-teal-300 hover:text-teal-200"
+                    >
+                        {t('common.actions.retry')}
+                    </Link>
+                </div>
+            ) : pulso.tono === 'sin_datos' ? (
                 <p className="mt-6 text-sm leading-relaxed text-gray-400">{t('markets.hoy.sinDatos')}</p>
             ) : (
                 <>
