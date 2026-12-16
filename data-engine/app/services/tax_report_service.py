@@ -486,7 +486,10 @@ def find_duplicate_movements(pairs) -> tuple[set[int], list[dict]]:
     Misma cartera, empresa, fecha, acción, cantidad, precio, comisiones,
     divisa y hora de ejecución (si el ledger la trae). Dos ejecuciones del
     bróker con ``external_id`` distinto son operaciones distintas aunque
-    coincidan en todo lo demás, y nunca se marcan. Devuelve los ids de las
+    coincidan en todo lo demás, y nunca se marcan. El ``manual-<uuid>``
+    que el ledger autogenera al alta manual no identifica ninguna
+    ejecución: dos copias manuales exactas sí se marcan (CF-08).
+    Devuelve los ids de las
     copias sobrantes y su lista para revisión manual: la copia no entra en
     el FIFO ni en los agregados (no contamina el coste), pero queda
     señalada hasta que el usuario la borre o confirme que era real.
@@ -511,8 +514,14 @@ def find_duplicate_movements(pairs) -> tuple[set[int], list[dict]]:
         if first is None:
             seen[key] = transaction
             continue
-        first_external = getattr(first, "external_id", None)
-        external = getattr(transaction, "external_id", None)
+        def _broker_external_id(row):
+            value = getattr(row, "external_id", None)
+            if isinstance(value, str) and value.startswith("manual-"):
+                return None  # autogenerado al alta manual, no es del bróker
+            return value
+
+        first_external = _broker_external_id(first)
+        external = _broker_external_id(transaction)
         if first_external and external and first_external != external:
             continue
         if transaction.id is not None:
