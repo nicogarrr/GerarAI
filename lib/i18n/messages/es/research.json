@@ -2470,13 +2470,14 @@
     "open": "Apertura",
     "high": "Máximo",
     "low": "Mínimo",
+    "previousSeriesClose": "Cierre previo de la serie diaria",
     "previousClose": "Cierre anterior",
     "vsRegularClose": "vs cierre regular",
     "closeChangeLabel": "Cierre {date}",
     "metricsSession": "Apertura, máximo y mínimo de la sesión del {session}",
-    "metricsChart": "Apertura, máximo y mínimo del gráfico, sesión del {session}",
-    "metricsChartLag": "Apertura, máximo y mínimo del gráfico, sesión del {session}; la serie llega hasta el {chartDate} y la cabecera es del {quoteDate}",
-    "chartLag": "La serie del gráfico llega hasta el {chartDate}; la cabecera es del {quoteDate}"
+    "metricsChart": "Apertura, máximo y mínimo de la serie diaria, sesión del {session}",
+    "metricsChartLag": "Apertura, máximo y mínimo de la serie diaria, sesión del {session}; la serie diaria llega hasta el {chartDate} y la cabecera es del {quoteDate}",
+    "chartLag": "La serie diaria llega hasta el {chartDate}; la cabecera es del {quoteDate}"
   },
   "facts": {
     "unknown": "desconocido",

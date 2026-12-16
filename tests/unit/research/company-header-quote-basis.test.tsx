@@ -110,3 +110,21 @@ it('uses a timestamped regular reference and preserves a percent-only loss', asy
     expect(status).toHaveTextContent('-2,52 %');
     expect(status).not.toHaveTextContent('-11,09');
 });
+
+
+it('a close from the daily series is not labeled as the previous market close', async () => {
+    const pre = Promise.resolve({ ...post, session: 'pre', price_session: 'pre', trading_date: '2026-12-16',
+        timestamp: Date.parse('2026-12-16T13:00:00Z') / 1000, previous_close: null, previous_close_date: null } satisfies ExtendedQuote);
+    const history = [
+        { date: '2026-12-11', open: 404, high: 406, low: 403, close: 405, volume: null },
+        { date: '2026-12-14', open: 428, high: 431, low: 426, close: 429, volume: null },
+    ];
+    await act(async () => {
+        render(<Suspense fallback="loading"><LocaleProvider locale="es">
+            <CompanyHeaderQuote snapshot={{ ...snapshot, history }} initialQuote={pre} />
+        </LocaleProvider></Suspense>);
+    });
+    expect(screen.getByTestId('company-metric-strip')).toHaveTextContent('Cierre previo de la serie diaria');
+    expect(screen.getByTestId('company-metric-strip')).toHaveTextContent('11 dic 2026');
+    expect(screen.getByTestId('company-header-metrics-session')).toHaveTextContent('la serie diaria llega hasta el 14 dic 2026');
+});
