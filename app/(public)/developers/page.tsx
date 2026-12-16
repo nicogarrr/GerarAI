@@ -28,7 +28,7 @@ const ENDPOINTS: Array<[string, string]> = [
     ['GET /api/v1/propicks?limit=', 'research:read'],
     ['GET /api/v1/watchlist?limit=&offset=', 'watchlist:read'],
     ['GET /api/v1/screener/screens', 'screener:read'],
-    ['GET /api/v1/screener/screens/{id}/matches', 'screener:read'],
+    ['GET /api/v1/screener/screens/{id}/matches?limit=&offset=', 'screener:read'],
     ['GET /api/v1/openapi.json?format=raw', '—'],
 ];
 
