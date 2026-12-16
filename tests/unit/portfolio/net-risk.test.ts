@@ -6,6 +6,7 @@ import { netRisk, weightOnNet } from '@/lib/portfolio/net-risk';
 describe('netRisk: riesgo sobre el patrimonio neto', () => {
     const apalancada = netRisk({
         equityValue: 1730,
+        grossExposureValue: 1730,
         cash: -730,
         marginDebt: 730,
         totalValue: 1000,
@@ -37,20 +38,43 @@ describe('netRisk: riesgo sobre el patrimonio neto', () => {
     });
 
     it('sin split de deuda, la caja neta negativa es la deuda', () => {
-        const risk = netRisk({ equityValue: 1730, cash: -730, totalValue: 1000 });
+        const risk = netRisk({ equityValue: 1730, grossExposureValue: 1730, cash: -730, totalValue: 1000 });
         expect(risk?.marginDebt).toBe(730);
         expect(risk?.leveraged).toBe(true);
     });
 
+    // Regresión 2026-12-16: largo 150 + corto −50 + deuda 50 (equity
+    // firmado 100, neto 50). El bruto del motor es Σ|posición| = 200
+    // (400 % del neto, como Riesgo); derivarlo del equity firmado
+    // pintaba 200 % en Cartera para la misma cartera.
+    it('con cortos el bruto es Σ|posición| del motor, no |equity firmado|', () => {
+        const risk = netRisk({
+            equityValue: 100,
+            grossExposureValue: 200,
+            cash: -50,
+            marginDebt: 50,
+            totalValue: 50,
+        });
+        expect(risk?.grossExposurePctNet).toBeCloseTo(4);
+        expect(risk?.debtPctNet).toBeCloseTo(1);
+        expect(risk?.scenarios[0].netAfter).toBeCloseTo(30);
+    });
+
+    it('sin bruto del motor no se inventa desde el equity firmado', () => {
+        const risk = netRisk({ equityValue: 100, cash: -50, marginDebt: 50, totalValue: 50 });
+        expect(risk?.grossExposurePctNet).toBeNull();
+        expect(risk?.debtPctNet).toBeCloseTo(1);
+    });
+
     it('sin deuda no hay apalancamiento que declarar', () => {
-        const risk = netRisk({ equityValue: 500, cash: 500, totalValue: 1000 });
+        const risk = netRisk({ equityValue: 500, grossExposureValue: 500, cash: 500, totalValue: 1000 });
         expect(risk?.leveraged).toBe(false);
         expect(risk?.grossExposurePctNet).toBeCloseTo(0.5);
         expect(risk?.scenarios[0].netChangePct).toBeCloseTo(-0.1);
     });
 
     it('neto no positivo: ratios null, nunca porcentajes absurdos', () => {
-        const risk = netRisk({ equityValue: 100, cash: -150, totalValue: -50 });
+        const risk = netRisk({ equityValue: 100, grossExposureValue: 100, cash: -150, totalValue: -50 });
         expect(risk?.grossExposurePctNet).toBeNull();
         expect(risk?.debtPctNet).toBeNull();
         expect(risk?.wipeoutShockPct).toBeNull();
