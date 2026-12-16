@@ -119,3 +119,10 @@ def test_http_outbound_routes_serve_and_toggle_price_alert(monkeypatch):
     )
     assert put_tg.status_code == 200, put_tg.text
     assert put_tg.json() == {"event_type": "price_alert", "enabled": True, "chat_id": "123456789"}
+
+    unlink = signed_request(client, SECRET, tenant, user, "DELETE", "/api/alerts/telegram-link")
+    assert unlink.status_code == 200, unlink.text
+    read = signed_request(client, SECRET, tenant, user, "GET", "/api/alerts/telegram-subscriptions")
+    assert read.status_code == 200, read.text
+    assert {row["event_type"] for row in read.json()} == set(EVENT_TYPES)
+    assert all(row["chat_id"] is None and not row["enabled"] for row in read.json())
