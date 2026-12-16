@@ -11,7 +11,8 @@
         "watchlist and alerts",
         "investment thesis tracking",
         "AI research copilot",
-        "Spanish IRPF tax draft"
+        "Spanish IRPF tax draft",
+        "public API, MCP server and CLI"
     ],
     "demo": {
         "account_required": false,
@@ -34,11 +35,13 @@
     "links": {
         "agent_tools_md": "https://gerarai.es/agent-tools.md",
         "demo": "https://gerarai.es/demo",
+        "developers": "https://gerarai.es/developers",
         "english_landing": "https://gerarai.es/en",
         "example": "https://gerarai.es/ejemplo",
         "help": "https://gerarai.es/help",
         "llms_txt": "https://gerarai.es/llms.txt",
         "methodology": "https://gerarai.es/metodologia",
+        "openapi": "https://gerarai.es/api/v1/openapi.json?format=raw",
         "request_access": "https://gerarai.es/sign-up",
         "source_code": "https://github.com/nicogarrr/GerarAI",
         "status": "https://gerarai.es/estado"
