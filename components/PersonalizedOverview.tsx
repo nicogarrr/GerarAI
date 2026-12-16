@@ -479,7 +479,7 @@ function PortfolioCardSkeleton() {
         <div data-testid="portfolio-skeleton">
             <span className="sr-only" role="status">{t('common.states.loading')}</span>
             <div aria-hidden="true" className="space-y-2">
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-x-3 gap-y-2">
                     <Skeleton className="h-10 w-full" />
                     <Skeleton className="h-10 w-full" />
                 </div>
@@ -1206,9 +1206,9 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
     // el error y su reintento, porque es la dueña del dato.
     const portfolioCard = (
         <Card>
-            <CardHeader className="flex flex-row items-center justify-between pb-2 border-b border-gray-700/50">
-                <CardTitle as="h2" className="text-lg text-gray-100 flex items-center gap-2">
-                    <Wallet aria-hidden="true" className="h-5 w-5 text-blue-400" />
+            <CardHeader className="flex flex-row flex-wrap items-center gap-x-3 gap-y-1 space-y-0 border-b border-gray-700/50 pb-2">
+                <CardTitle as="h2" className="flex min-w-0 flex-[1_1_max-content] items-center gap-2 text-lg text-gray-100">
+                    <Wallet aria-hidden="true" className="h-5 w-5 shrink-0 text-blue-400" />
                     {t('home.portfolio.title')}
                 </CardTitle>
                 {portfolioIsEmpty ? (
@@ -1217,7 +1217,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                     // altura de la cabecera (sin salto al terminar de cargar).
                     <span aria-hidden="true" className="min-h-[44px]" />
                 ) : (
-                    <span className="flex items-center gap-1">
+                    <span className="ml-auto flex items-center gap-1">
                         <button
                             type="button"
                             onClick={() => retrySection('portfolio')}
@@ -1253,10 +1253,12 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                             − deuda) en una línea: sin ella, un efectivo
                             negativo bajaba el total sin decir por qué y
                             la cifra no cuadraba con las posiciones. */}
-                        <div className="grid grid-cols-2 items-end gap-3">
+                        {/* Por ancho de la tarjeta y tamaño de letra: una fila por cifra
+                            cuando ya no caben dos columnas legibles. */}
+                        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] items-end gap-x-3 gap-y-2">
                             <span className="min-w-0">
                                 <span className="block text-sm text-gray-400">{t('portfolio.summary.totalValue')}{portfolioSummary.status === 'incomplete_fx' ? t('portfolio.breakdown.partialSuffix') : ''}</span>
-                                <span data-private-amount className="block text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
+                                <span data-private-amount className="block wrap-anywhere text-xl font-bold tabular-nums text-gray-50 sm:text-2xl">{formatMoney(portfolioSummary.totalValue, portfolioSummary.baseCurrency)}</span>
                             </span>
                             {/* G/P comparte fila con el total: dos filas de
                                 cifra grande hacían la tarjeta enorme sin
@@ -1275,7 +1277,7 @@ function PersonalizedOverviewForUser({ userId, afterAlerts, afterToday, earnings
                                     nunca el precalculado del snapshot: un resumen viejo en
                                     localStorage traía el agregado con la estimación de
                                     última venta ya sumada, IAW-06). */}
-                                <span className={`block text-lg font-bold tabular-nums ${changeToneClass(insight.kind === 'movement' ? insight.totalPercent : null)}`}>
+                                <span className={`block wrap-anywhere text-lg font-bold tabular-nums ${changeToneClass(insight.kind === 'movement' ? insight.totalPercent : null)}`}>
                                     {insight.kind !== 'movement' ? '—' : formatPercent(insight.totalPercent, { fromRatio: false, digits: 2, signDisplay: 'always' })}
                                 </span>
                             </span>
