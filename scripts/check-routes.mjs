@@ -103,6 +103,16 @@ const apiPatterns = apiRouteFiles.map((file) =>
       .filter(Boolean)],
 );
 
+// Una interpolación que ocupa un segmento entero ('/research/${ticker}/${route}')
+// es un comodín de segmento, igual que un [param]: se colapsa a '*' antes de
+// comparar. Sin colapsar, el segmento quedaba '*route' y solo casaba con un
+// [param], así que un href válido a /research/<ticker>/tesis o /foro (route
+// vale 'tesis' o 'foro') rompía el check. Una interpolación parcial sobre
+// un segmento literal ('/research/${ticker}/tesis-${suffix}') queda
+// 'tesis-*' y sigue sin casar con la página 'tesis'.
+const normalizeDynamic = (path) =>
+  path.replace(/\$\{[^}]*\}/g, '*').replace(/\{[^}]*\}/g, '*');
+
 const apiHrefPattern = /href=[{]?[`'"]([/]api[^`'"]+)[`'"][}]?/g;
 let apiHrefCount = 0;
 for (const [file, content] of sources) {
@@ -111,7 +121,7 @@ for (const [file, content] of sources) {
     // match any [param] segment of the proxy route.
     // La query/hash no forma parte de la ruta ('/pdf?draft=1' -> '/pdf').
     const pathOnly = match[1].split(/[?#]/)[0];
-    const normalized = pathOnly.split('${').join('*').split('}').join('');
+    const normalized = normalizeDynamic(pathOnly);
     apiHrefCount += 1;
     const segments = normalized.split('/').filter(Boolean);
     const matches = apiPatterns.some((pattern) => {
@@ -175,7 +185,7 @@ function pageRouteExists(rawPath) {
 
 let pageHrefCount = 0;
 function checkPageHref(file, raw) {
-  const normalized = raw.split('${').join('*').split('}').join('').split('{').join('*');
+  const normalized = normalizeDynamic(raw);
   const pathOnly = normalized.split(/[?#]/)[0];
   if (pathOnly.startsWith('/api/')) return;
   // Static files (icons, downloads) are not page routes.
