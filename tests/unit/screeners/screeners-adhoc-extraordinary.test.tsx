@@ -105,6 +105,84 @@ describe('/screener?tab=filtros ad-hoc: marca «valor extraordinario»', () => {
 });
 
 
+describe('universo y fechas junto al resultado', () => {
+  it.each([
+    ['es', 'all', 'Universo del motor', 'Fechas de datos de las coincidencias:'],
+    ['en', 'all', 'Engine universe', 'Data dates for matching companies:'],
+    ['es', 'watchlist', 'Solo Seguimiento en el motor', 'Fechas de datos de las coincidencias:'],
+  ] as const)('junto al recuento conserva alcance, fechas y faltantes (%s, %s)', async (locale, universe, scope, dates) => {
+    mocks.locale = locale;
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      universe, company_count: 2139, match_count: 2, results: [
+        rowOf({ latest_data_at: '2026-10-03', oldest_data_at: '2009-09-25' }),
+        rowOf({ company_id: 12, latest_data_at: null, oldest_data_at: null }),
+        rowOf({ company_id: 13, matched: false, latest_data_at: '2026-12-16' }),
+      ],
+    }));
+    const parsed = new DOMParser().parseFromString(await renderPage({ left: 'roic', operator: '>=', right: '0.15', universo: universe }), 'text/html');
+    const title = [...parsed.querySelectorAll('h2')].find((h) => h.textContent === (locale === 'en' ? 'Filter results' : 'Resultados del filtro'));
+    const introduction = title?.parentElement;
+    expect(introduction?.textContent).toContain(scope);
+    expect(introduction?.textContent).toContain(dates);
+    expect(introduction?.textContent).toMatch(/2009.*2026/);
+    expect(introduction?.textContent).not.toMatch(/16 dic|Dec 16/);
+    expect(introduction?.textContent).toMatch(/1 empresa sin fecha|1 company with no declared data date/);
+  });
+
+  it.each([
+    ['es', 'Último dato conocido entre las coincidencias', 'Rango incompleto'],
+    ['en', 'Latest known data date among matches', 'Incomplete range'],
+  ] as const)('con solo fecha reciente no inventa el extremo antiguo (%s)', async (locale, onlyLatest) => {
+    mocks.locale = locale;
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      universe: 'all', company_count: 2139, match_count: 2, results: [
+        rowOf({ latest_data_at: '2026-11-29', oldest_data_at: null }),
+        rowOf({ company_id: 12, latest_data_at: '2026-11-20', oldest_data_at: null }),
+      ],
+    }));
+    const parsed = new DOMParser().parseFromString(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }), 'text/html');
+    const title = [...parsed.querySelectorAll('h2')].find((h) => h.textContent === (locale === 'en' ? 'Filter results' : 'Resultados del filtro'));
+    const introduction = title?.parentElement;
+    expect(introduction?.textContent).toContain(onlyLatest);
+    expect(introduction?.textContent).toMatch(/29 nov 2026|Nov 29, 2026/);
+    // No «del 29 nov 2026 al 29 nov 2026»: un solo extremo conocido no es un rango.
+    expect(introduction?.textContent).not.toMatch(/del .+ al |from .+ to /);
+  });
+
+  it.each([
+    ['es', 'Rango incompleto: 1 empresa no declara una de las dos fechas.'],
+    ['en', 'Incomplete range: 1 company does not declare one of the two dates.'],
+  ] as const)('con un extremo ausente en parte de las filas avisa de rango incompleto (%s)', async (locale, warning) => {
+    mocks.locale = locale;
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      match_count: 2, results: [
+        rowOf({ latest_data_at: '2026-10-03', oldest_data_at: '2009-09-25' }),
+        rowOf({ company_id: 12, latest_data_at: '2026-11-29', oldest_data_at: null }),
+      ],
+    }));
+    const parsed = new DOMParser().parseFromString(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }), 'text/html');
+    const title = [...parsed.querySelectorAll('h2')].find((h) => h.textContent === (locale === 'en' ? 'Filter results' : 'Resultados del filtro'));
+    const introduction = title?.parentElement;
+    expect(introduction?.textContent).toMatch(/2009.*2026/);
+    expect(introduction?.textContent).toContain(warning);
+  });
+
+  it('con solo fecha antigua declara ese extremo y no la reciente', async () => {
+    mocks.runAdHocScreen.mockResolvedValueOnce(resultOf({
+      match_count: 2, results: [
+        rowOf({ latest_data_at: null, oldest_data_at: '2018-03-01' }),
+        rowOf({ company_id: 12, latest_data_at: null, oldest_data_at: '2020-07-01' }),
+      ],
+    }));
+    const parsed = new DOMParser().parseFromString(await renderPage({ left: 'roic', operator: '>=', right: '0.15' }), 'text/html');
+    const title = [...parsed.querySelectorAll('h2')].find((h) => h.textContent === 'Resultados del filtro');
+    const introduction = title?.parentElement;
+    expect(introduction?.textContent).toContain('Dato más antiguo conocido entre las coincidencias');
+    expect(introduction?.textContent).toMatch(/2018/);
+    expect(introduction?.textContent).not.toMatch(/del .+ al /);
+  });
+});
+
 describe('/screeners: recuperación del workspace', () => {
   const workspaceFailure = 'No se pudo cargar el constructor de filtros.';
 

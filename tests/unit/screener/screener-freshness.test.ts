@@ -102,12 +102,33 @@ describe('summarizeScreenDataDates', () => {
       latest: '2026-02-01',
       undated: 1,
       partial: 1,
+      missingLatest: 0,
     });
   });
 
   it('sin filas no inventa rango', () => {
     expect(summarizeScreenDataDates([])).toEqual({
-      total: 0, oldest: null, latest: null, undated: 0, partial: 0,
+      total: 0, oldest: null, latest: null, undated: 0, partial: 0, missingLatest: 0,
+    });
+  });
+
+  it('si nadie declara la fecha más vieja no la rellena con la reciente', () => {
+    const summary = summarizeScreenDataDates([
+      { latest_data_at: '2026-11-29', oldest_data_at: null },
+      { latest_data_at: '2026-11-20', oldest_data_at: null },
+    ]);
+    expect(summary).toEqual({
+      total: 2, oldest: null, latest: '2026-11-29', undated: 0, partial: 2, missingLatest: 0,
+    });
+  });
+
+  it('si nadie declara la fecha reciente no la rellena con la vieja', () => {
+    const summary = summarizeScreenDataDates([
+      { latest_data_at: null, oldest_data_at: '2020-01-01' },
+      { latest_data_at: '2026-01-01', oldest_data_at: '2021-06-01' },
+    ]);
+    expect(summary).toEqual({
+      total: 2, oldest: '2020-01-01', latest: '2026-01-01', undated: 0, partial: 0, missingLatest: 1,
     });
   });
 });
