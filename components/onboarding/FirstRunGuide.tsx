@@ -37,6 +37,16 @@ export default function FirstRunGuide({ username = null }: { username?: string |
             </h1>
             <p className="mt-3 text-base leading-7 text-gray-300">{t('home.firstRun.summary')}</p>
 
+            <p className="mt-2 text-base leading-7 text-gray-400">
+                {t('home.firstRun.skipBody')}{' '}
+                <Link
+                    href="/inicio?panel=1"
+                    className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+                >
+                    {t('home.firstRun.skipCta')}
+                </Link>
+            </p>
+
             <div className="mt-6 rounded-lg border border-gray-700/60 bg-surface-2 p-4">
                 <h2 className="text-base font-semibold leading-7 text-gray-100">
                     {t('home.firstRun.riskTitle')}
@@ -95,15 +105,6 @@ export default function FirstRunGuide({ username = null }: { username?: string |
                 ))}
             </ol>
 
-            <p className="mt-6 text-base leading-7 text-gray-400">
-                {t('home.firstRun.skipBody')}{' '}
-                <Link
-                    href="/inicio?panel=1"
-                    className="inline-flex min-h-[44px] items-center font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
-                >
-                    {t('home.firstRun.skipCta')}
-                </Link>
-            </p>
         </section>
     );
 }
