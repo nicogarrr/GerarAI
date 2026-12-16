@@ -136,7 +136,7 @@
       },
       "brain": {
         "title": "Cerebro con fuentes",
-        "body": "Pregunta sobre tu cartera, tus tesis y tu biblioteca y recibe la respuesta con las fuentes que la respaldan, para abrirlas y comprobarlas."
+        "body": "Pregunta sobre tu cartera, tus tesis y tu biblioteca y recibe la respuesta con las fuentes que la respaldan, para abrirlas y comprobarlas. Si quieres, conecta OpenRouter con un clic o guarda tus claves de fuentes de datos en Ajustes → Conexiones; es opcional y sin ellas se usa la configuración de la plataforma."
       },
       "developers": {
         "title": "API, MCP y CLI",
