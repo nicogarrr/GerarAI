@@ -37,7 +37,10 @@ Tipo Substack/GitHub dentro de Comunidad (`/comunidad`):
   sin opt-in no sale nada externo ni se usa el destino global de alertas.
 - **Perfil inversor**: decisión de privacidad vigente — solo para miembros
   con sesión, `noindex`, y solo existe con opt-in explícito del titular.
-  No hay perfil SEO público por defecto.
+  No hay perfil SEO público por defecto. El perfil lista las tesis
+  generadas publicadas y las subidas a Comunidad públicas/de pago del
+  titular (metadatos y enlace de lectura; una subida privada no sale
+  ni en el perfil propio).
 
 API: `/api/community-theses` (feed, upload, detalle, visibilidad, nueva
 versión, adopt/sync/unadopt, checkout preparado, corrections/check,
