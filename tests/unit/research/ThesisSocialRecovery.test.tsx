@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { ThesisSocialInbox } from '@/components/research/ThesisSocialInbox';
@@ -131,4 +131,51 @@ it('nunca trata una referencia de tesis como comentario del foro de la cotizada'
       forum_post_id: 99, thesis_version_id: 100, read: true, created_at: '2026-12-15T10:30:00Z' },
   ] }} />);
   expect(screen.getByRole('link', { name: 'Comentario en una tesis' })).toHaveAttribute('href', '/research/NVDA/tesis');
+});
+
+it('al recibir una bandeja nueva retira el contenido moderado y actualiza las listas y el contador', () => {
+  const post = {
+    id: 21, kind: 'forum_reply', title: 'Mensaje del foro', body: 'Opinión anterior', ticker: 'NVDA',
+    forum_post_id: 803, thesis_version_id: null, read: false, created_at: '2026-12-15T10:30:00Z',
+  };
+  const { rerender } = render(<ThesisSocialInbox overview={{ ...overview, notifications: [post] }} />);
+  expect(screen.getByText('Opinión anterior')).toBeVisible();
+  rerender(<ThesisSocialInbox overview={{ ...overview, unread: 0, collections: [],
+    notifications: [{ ...post, title: 'Mensaje retirado', body: '', read: true, forum_post_id: null }],
+  }} />);
+  expect(screen.queryByText('Opinión anterior')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Mensaje del foro' })).toBeNull();
+  expect(screen.getByText('Mensaje retirado')).toBeVisible();
+  expect(screen.queryByText('Favoritas')).toBeNull();
+  expect(screen.queryByTestId('thesis-notifications-mark-read')).toBeNull();
+});
+
+it.each(['read', 'delete', 'failure'])('una respuesta tardía (%s) no altera la bandeja nueva', async (action) => {
+  let finish!: (value: unknown) => void;
+  const response = new Promise((resolve) => { finish = resolve; });
+  const apiCall = action === 'delete' ? api.deleteThesisCollection : api.markThesisNotificationsRead;
+  apiCall.mockReturnValueOnce(response);
+  const { rerender } = render(<ThesisSocialInbox overview={overview} />);
+  fireEvent.click(screen.getByTestId(action === 'delete' ? 'thesis-collection-delete-8' : 'thesis-notifications-mark-read'));
+  rerender(<ThesisSocialInbox overview={{ ...overview, unread: 2,
+    collections: [{ ...overview.collections[0], name: 'Actualizada' }] }} />);
+  await act(async () => {
+    finish(action === 'failure' ? { ok: false, message: 'Respuesta anterior' } : { ok: true });
+    await response;
+  });
+  expect(screen.getByTestId('thesis-notifications-mark-read')).toBeEnabled();
+  expect(screen.getByText('Actualizada')).toBeVisible();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(apiCall).toHaveBeenCalledTimes(1);
+});
+
+it('las dos acciones confirmadas sobre la misma vista se conservan juntas', async () => {
+  api.markThesisNotificationsRead.mockResolvedValueOnce({ ok: true });
+  api.deleteThesisCollection.mockResolvedValueOnce({ ok: true });
+  render(<ThesisSocialInbox overview={overview} />);
+  fireEvent.click(screen.getByTestId('thesis-notifications-mark-read'));
+  await waitFor(() => expect(screen.queryByTestId('thesis-notifications-mark-read')).toBeNull());
+  fireEvent.click(screen.getByTestId('thesis-collection-delete-8'));
+  await waitFor(() => expect(screen.queryByText('Favoritas')).toBeNull());
+  expect(screen.queryByTestId('thesis-notifications-mark-read')).toBeNull();
 });
