@@ -47,6 +47,7 @@ from app.schemas.api import (
     PortfolioDividendSyncOut,
     PortfolioDividendYieldsOut,
     PortfolioForecastOut,
+    PortfolioHistoryOut,
     PortfolioIbkrCsvImportOut,
     PortfolioIbkrImportOut,
     PortfolioIbkrXmlImportOut,
@@ -86,6 +87,7 @@ from app.services.holding_period import current_holding_starts
 from app.services.ibkr_import_service import IBKRImportError, IBKRImportService, IBKRPnlNotReadyError
 from app.services.market_refresh_service import MarketRefreshService
 from app.services.portfolio_fx_service import TAX_CURRENCY, PortfolioFXService
+from app.services.portfolio_history_service import PortfolioHistoryService
 from app.services.portfolio_intelligence_service import PortfolioIntelligenceService
 from app.services.portfolio_ledger_service import (
     PortfolioLedgerService,
@@ -1594,6 +1596,22 @@ def transactions_page(
         "items": _list_trades(db, limit, offset, ticker, action),
         "total": total,
     }
+
+
+@router.get("/history", response_model=PortfolioHistoryOut)
+def portfolio_history(
+    kind: Annotated[
+        Literal["all", "buy", "sell", "contribution", "withdrawal"], Query()
+    ] = "all",
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Historial único: compras, ventas, aportaciones y retiradas mezclados
+    en servidor con orden estable y paginación limit/offset."""
+    return PortfolioHistoryService().history(
+        db, kind=kind, limit=limit, offset=offset
+    )
 
 
 def _manual_attempt(
