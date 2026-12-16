@@ -710,6 +710,9 @@ class HealthReadyOut(BaseModel):
 
     status: str
     checks: dict[str, str]
+    # Build desplegado (main-<sha>): el frontend lo cruza con su propio
+    # SHA en /api/readiness; un swap a medias no puede salir «ready».
+    version: str | None = None
 
 
 @app.get("/", response_model=RootOut)
@@ -766,6 +769,56 @@ def _probe_database(_settings) -> str:
         if conn.dialect.name == "postgresql":
             conn.execute(text("SET LOCAL statement_timeout = '1s'"))
         conn.execute(text("SELECT 1"))
+    return "ok"
+
+
+_ALEMBIC_HEADS: "frozenset[str] | None" = None
+
+
+def _alembic_heads() -> "frozenset[str]":
+    """Revisiones head del código desplegado, cacheadas por proceso."""
+    global _ALEMBIC_HEADS
+    if _ALEMBIC_HEADS is None:
+        from pathlib import Path
+
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+
+        root = Path(__file__).resolve().parent
+        config = Config(str(root / "alembic.ini"))
+        config.set_main_option("script_location", str(root / "alembic"))
+        _ALEMBIC_HEADS = frozenset(ScriptDirectory.from_config(config).get_heads())
+    return _ALEMBIC_HEADS
+
+
+def _probe_schema(_settings) -> str:
+    """Alembic en head: la BD está en la revisión que el código espera.
+
+    El entrypoint corre ``alembic upgrade head`` antes de uvicorn, pero
+    readiness no lo verificaba: una BD restaurada a una revisión vieja, un
+    worker con código nuevo contra esquema viejo o un upgrade a medias se
+    veían como errores de usuario con readiness verde. También degradan
+    los issues de migración registrados por init_db (schema_migration_issues),
+    que /api/health ya exponía pero readiness ignoraba.
+    """
+    from sqlalchemy import text
+
+    from app.core.database import health_engine, schema_migration_issues
+
+    if schema_migration_issues():
+        return "error:migration_issues"
+    heads = _alembic_heads()
+    if not heads:
+        return "error:no_heads"
+    with health_engine().connect() as conn:
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("SET LOCAL statement_timeout = '1s'"))
+        rows = conn.execute(text("SELECT version_num FROM alembic_version")).fetchall()
+    current = {str(row[0]) for row in rows}
+    if not current:
+        return "error:no_alembic_version"
+    if current != set(heads):
+        return "error:alembic_not_head"
     return "ok"
 
 
@@ -1311,6 +1364,7 @@ async def _health_ready_once() -> tuple[int, dict]:
                 ("queues", _probe_queues),
                 ("embeddings", _probe_embeddings),
                 ("scheduler", _probe_scheduler),
+                ("schema", _probe_schema),
             )
         ),
         _run_health_probe("llm", _probe_llm, settings, _HEALTH_LLM_EXECUTOR),
@@ -1332,7 +1386,10 @@ async def _health_ready_once() -> tuple[int, dict]:
     # si las hard-required responden (ver docstring).
     all_ok = all(value == "ok" for value in checks.values())
 
+    from app.api.routes.health import _git_version
+
     return 200 if ready else 503, {
         "status": "ready" if ready and all_ok else "degraded",
         "checks": checks,
+        "version": _git_version(),
     }
