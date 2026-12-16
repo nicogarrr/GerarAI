@@ -263,14 +263,24 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                 ) : null}
                                 {provider.api_key_configured ? (
                                     confirmDeleteId === provider.provider_id ? (
-                                        <button
-                                            type="button"
-                                            disabled={deletingId === provider.provider_id}
-                                            onClick={() => void remove(provider.provider_id)}
-                                            className="min-h-11 rounded-lg border border-red-400/60 px-3 text-sm font-medium text-red-200 disabled:opacity-50"
-                                        >
-                                            {t('settings.dataProviders.deleteConfirm')}
-                                        </button>
+                                        <>
+                                            <button
+                                                type="button"
+                                                disabled={deletingId === provider.provider_id}
+                                                onClick={() => void remove(provider.provider_id)}
+                                                className="min-h-11 rounded-lg border border-red-400/60 px-3 text-sm font-medium text-red-200 disabled:opacity-50"
+                                            >
+                                                {t('settings.dataProviders.deleteConfirm')}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                disabled={deletingId === provider.provider_id}
+                                                onClick={() => setConfirmDeleteId(null)}
+                                                className="min-h-11 rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 disabled:opacity-50"
+                                            >
+                                                {t('settings.dataProviders.deleteCancel')}
+                                            </button>
+                                        </>
                                     ) : (
                                         <button
                                             type="button"
@@ -331,6 +341,11 @@ export default function DataProvidersForm({ initial }: { initial: DataProviderVi
                                         ? t('settings.dataProviders.reviewReplace')
                                         : t('settings.dataProviders.reviewNew')}{' '}
                                     <code className="text-sm text-gray-300">····{draft.slice(-4)}</code>
+                                    {provider.api_key_configured ? (
+                                        <span className="block text-sm leading-relaxed text-gray-400">
+                                            {t('settings.dataProviders.replaceNote')}
+                                        </span>
+                                    ) : null}
                                     {provider.license_note ? (
                                         <span className="block text-sm leading-relaxed text-gray-400">
                                             {licenseKey ? t(licenseKey) : provider.license_note}
