@@ -9,7 +9,13 @@ import {
     PUBLIC_COMPANIES,
     publicCompanyPath,
 } from '@/lib/public/public-companies';
-import { publicPageMetadata, showPublicFooterDisclaimer } from '@/lib/public/public-pages';
+import en from '@/lib/i18n/messages/en/landing.json';
+import es from '@/lib/i18n/messages/es/landing.json';
+import {
+    publicDemoPath,
+    publicPageMetadata,
+    showPublicFooterDisclaimer,
+} from '@/lib/public/public-pages';
 import { isKnownRoute } from '@/lib/routing/known-routes';
 
 /**
@@ -76,6 +82,38 @@ describe('fichas públicas de empresa (/empresa/[ticker])', () => {
         const og = meta.openGraph as { url?: string; title?: string };
         expect(og.url).toBe('/empresa/MSFT');
         expect(og.title).toContain('MSFT');
+    });
+
+    it('cada ficha tiene sustancia específica, no la plantilla con el nombre cambiado', () => {
+        for (const messages of [es, en]) {
+            const companies = messages.publicCompany.companies as Record<
+                string,
+                { sells: string; earns: string; watch: string }
+            >;
+            const sells = PUBLIC_COMPANIES.map((company) => companies[company.ticker]?.sells);
+            // Las cinco existen, son largas de verdad y ninguna repite otra.
+            for (const company of PUBLIC_COMPANIES) {
+                const copy = companies[company.ticker];
+                expect(copy, company.ticker).toBeDefined();
+                expect(copy.sells.length, company.ticker).toBeGreaterThan(60);
+                expect(copy.earns.length, company.ticker).toBeGreaterThan(60);
+                expect(copy.watch.length, company.ticker).toBeGreaterThan(60);
+                // Sin promesas de rentabilidad en la ficha pública.
+                expect(`${copy.sells} ${copy.earns} ${copy.watch}`).not.toMatch(
+                    /rentabilidad garantizada|guaranteed return|precio objetivo|price target/i,
+                );
+            }
+            expect(new Set(sells).size).toBe(PUBLIC_COMPANIES.length);
+        }
+        // La descripción social lleva lo específico, no solo el nombre.
+        expect(es.publicCompany.metaDescription).toContain('{sells}');
+        expect(en.publicCompany.metaDescription).toContain('{sells}');
+    });
+
+    it('la demo se enlaza en el idioma de quien lee', () => {
+        expect(publicDemoPath('es')).toBe('/ejemplo');
+        expect(publicDemoPath('es-ES')).toBe('/ejemplo');
+        expect(publicDemoPath('en')).toBe('/demo');
     });
 
     it('el aviso legal va en la ficha y no se repite en el pie', () => {
