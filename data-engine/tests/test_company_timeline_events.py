@@ -195,14 +195,21 @@ def test_timeline_annotates_published_thesis_material_change_and_saved_decision(
     with _memory_db() as db:
         company = _company(db, "TVD")
         when = datetime(2026, 8, 15, 12, tzinfo=UTC)
-        db.add(ThesisVersion(company_id=company.id, version=3, status="published",
-                             thesis_markdown="x", executive_summary="Foso y caja.",
-                             created_at=when, updated_at=when))
-        db.add(ThesisVersion(company_id=company.id, version=4, status="draft",
-                             thesis_markdown="x", executive_summary="Borrador.",
-                             created_at=when, updated_at=when))
-        db.add(ThesisChange(company_id=company.id, summary="Márgenes bajo presión",
-                            affected_metrics=["gross_margin"], materiality_score=8,
+        published = ThesisVersion(company_id=company.id, version=3, status="published",
+                                  thesis_markdown="x", executive_summary="Foso y caja.",
+                                  created_at=when, updated_at=when)
+        draft = ThesisVersion(company_id=company.id, version=4, status="draft",
+                              thesis_markdown="x", executive_summary="Borrador.",
+                              created_at=when, updated_at=when)
+        db.add_all([published, draft])
+        db.flush()
+        db.add(ThesisChange(company_id=company.id, from_version_id=published.id, to_version_id=published.id,
+                            summary="Márgenes bajo presión", affected_metrics=["gross_margin"], materiality_score=8,
+                            requires_review=True, created_at=when, updated_at=when))
+        db.add(ThesisChange(company_id=company.id, from_version_id=published.id, to_version_id=draft.id,
+                            summary="Cambios de borrador", materiality_score=9,
+                            requires_review=False, created_at=when, updated_at=when))
+        db.add(ThesisChange(company_id=company.id, summary="Cambio sin tesis asociada", materiality_score=8,
                             requires_review=True, created_at=when, updated_at=when))
         db.add(ThesisChange(company_id=company.id, summary="Ruido menor",
                             materiality_score=2, requires_review=False,

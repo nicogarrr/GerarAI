@@ -828,6 +828,14 @@ def stored_timeline_events(db: Session, company: Company, desde: date, hasta: da
             ThesisChange.created_at >= start_dt,
             ThesisChange.created_at < end_dt,
             *tenant_filters(db, ThesisChange),
+            # La versión de destino manda. No promocionar un borrador ni
+            # un análisis sin versión a evento de la tesis publicada.
+            select(ThesisVersion.id).where(
+                ThesisVersion.id == func.coalesce(ThesisChange.to_version_id, ThesisChange.from_version_id),
+                ThesisVersion.company_id == ThesisChange.company_id,
+                ThesisVersion.status == "published",
+                *tenant_filters(db, ThesisVersion),
+            ).exists(),
         ).execution_options(yield_per=128)
     ):
         if not row.requires_review and (row.materiality_score or 0) < 7:
