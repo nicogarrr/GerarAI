@@ -30,10 +30,24 @@ test('la nota parcial declara leídas/total y ofrece reintento', () => {
     assert.match(page, /total=\{thesisCompanies\.length\}/);
 });
 
-test('un lote grande fallido se reintenta en mitades; ante presión, no', () => {
+test('un lote grande fallido se reintenta en mitades; ante presión, no se parte', () => {
     assert.match(loadSnapshots, /SNAPSHOT_SPLIT_MIN_TICKERS = 26/);
     assert.match(loadSnapshots, /batch\.slice\(0, mid\)/);
-    assert.match(loadSnapshots, /if \(pressure \|\| batch\.length < SNAPSHOT_SPLIT_MIN_TICKERS\) return null;/);
+    assert.match(loadSnapshots, /const found = snapshotPressure\(error\);/);
+});
+
+test('presión corta en frío no abandona la cola ni el reintento es un Link a la misma URL', () => {
+    // Frío 16-dic-2026 (prod main-7ebad7b9): parcial 1.500/2.136 y
+    // Valorables 400* frente a 560 en caliente; «Reintentar» acabó en
+    // error boundary persistente. La cola presionada se re-lee tras el
+    // Retry-After en rondas acotadas y el reintento manual recarga de
+    // verdad (ancla nativa, como BackendOffline).
+    assert.match(loadSnapshots, /SNAPSHOT_PRESSURE_MAX_ROUNDS = 2/);
+    assert.match(loadSnapshots, /SNAPSHOT_PRESSURE_MAX_WAIT_MS = 5_000/);
+    assert.match(loadSnapshots, /await sleep\(retryAfterMs\);/);
+    const note = page.slice(page.indexOf('function ScopePartialNote'), page.indexOf('async function ValuableCount'));
+    assert.match(note, /<a className=/);
+    assert.ok(!note.includes('<Link '), 'Link a la misma URL: no-op/refresco suave del App Router');
 });
 
 test('sesiones mezcladas con conteo por sesión y variación declarada', () => {
