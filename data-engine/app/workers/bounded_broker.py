@@ -35,6 +35,21 @@ return 1
 
 
 class BoundedRedisBroker(RedisBroker):
+    def __init__(self, *args, **kwargs):
+        # Mantenimiento en cada comando (no el 0,1 % por defecto de
+        # Dramatiq): el mantenimiento es lo unico que devuelve a su cola
+        # los mensajes sin ack de un consumidor muerto, y solo corre
+        # sobre la cola del comando que lo dispara. En colas lentas
+        # (knowledge: un fetch por documento, ~2 min) el 0,1 % esperado
+        # son ~1.000 fetches: medido el 16-dic-2026, 5 fuentes de
+        # biblioteca quedaron huerfanas en ``processing`` entre 24 min y
+        # 2 h tras reinicios del worker en despliegues, sin volver a la
+        # cola. El coste por comando es un zrangebyscore sobre los
+        # heartbeats (decenas) dentro del mismo Lua de dispatch; las
+        # claves de ack solo se escanean si hay consumidores muertos.
+        kwargs.setdefault("maintenance_chance", 1_000_000)
+        super().__init__(*args, **kwargs)
+
     def consume(self, queue_name, **kwargs):
         # Todo consumidor renueva el lease de su cola (consumer_health):
         # healthcheck por servicio y "sin consumidor" medible en el
