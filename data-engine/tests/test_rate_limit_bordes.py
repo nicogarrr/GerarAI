@@ -187,10 +187,20 @@ def test_lecturas_alertas_cubo_propio_no_compiten_con_navegacion():
     # propio acotado; mutaciones y rutas vecinas no entran.
     for path in ("/api/alerts", "/api/alerts/inbox", "/api/alerts/open-count",
                  "/api/alerts/rules", "/api/alerts/telegram-status",
-                 "/api/alerts/telegram-subscriptions", "/api/alerts/backlog/summary"):
+                 "/api/alerts/telegram-subscriptions", "/api/alerts/backlog/summary",
+                 # Paneles Briefings/Canales que montan con /alerts: fuera
+                 # del cubo en #10054, salían en error en la primera carga.
+                 "/api/alerts/session-briefings", "/api/alerts/email-preferences",
+                 "/api/alerts/push/status"):
         assert _tier_for(path, "GET") == "alerts_read", path
         assert _tier_for(path + "/", "GET") == "alerts_read", path
+        assert _tier_for(path, "HEAD") == "alerts_read", path
     assert _tier_for("/api/alerts/inbox", "POST") == "standard"
+    # Las mutaciones de esos paneles no heredan el cubo de lectura.
+    assert _tier_for("/api/alerts/session-briefings", "PUT") == "standard"
+    assert _tier_for("/api/alerts/email-preferences", "PUT") == "standard"
+    assert _tier_for("/api/alerts/email-preferences/price", "PUT") == "standard"
+    assert _tier_for("/api/alerts/push/status", "POST") == "standard"
     assert _tier_for("/api/alerts/123/action", "POST") == "standard"
     assert _tier_for("/api/alerts/123/analysis", "GET") == "standard"
     settings = SimpleNamespace(
