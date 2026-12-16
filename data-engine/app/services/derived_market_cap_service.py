@@ -170,6 +170,44 @@ def _split_note(factor: Decimal) -> str:
     return "" if factor == 1 else f", acciones ajustadas por split x{factor.normalize():f}"
 
 
+def _flow_period(row: FinancialFact) -> tuple[str, str] | None:
+    end, _, label = (row.period or "").strip().upper().partition(":")
+    quarter = (row.fiscal_quarter or "").strip().upper()
+    label = "FY" if label == "ANNUAL" else label
+    quarter = "FY" if quarter == "ANNUAL" else quarter
+    if not end or (quarter and label and quarter != label):
+        return None
+    return end, quarter or label or "FY"
+
+
+def _implied_shares(income: FinancialFact, eps: FinancialFact) -> Decimal | None:
+    """Beneficio y BPA deben corresponder al mismo periodo y moneda."""
+    from app.valuation.currency import monetary_amount_scale
+
+    if eps.fiscal_year is None or eps.fiscal_year != income.fiscal_year:
+        return None
+    period = _flow_period(eps)
+    if period is None or period != _flow_period(income):
+        return None
+    # Hay BPA históricos con la moneda sola, además de EUR/share(s).
+    # No aceptar como importe por acción un ratio o un importe por bono.
+    raw, separator, denominator = (eps.unit or "").partition("/")
+    if separator and denominator.strip().lower() not in {"share", "shares"}:
+        return None
+    per_share = monetary_amount_scale(raw)
+    total = monetary_amount_scale(income.unit)
+    if not per_share or not total or per_share[0] != total[0]:
+        return None
+    if eps.value is None or income.value is None:
+        return None
+    amount, per = Decimal(income.value), Decimal(eps.value)
+    if not amount.is_finite() or not per.is_finite() or amount <= 0 or per <= 0:
+        return None
+    # GBP / (GBp por acción), por ejemplo, requiere dividir cada magnitud
+    # por su escala. No hay conversión FX ni se redondean importes antes.
+    return (amount * per_share[1]) / (per * total[1])
+
+
 def _shares_outstanding(
     db: Session,
     company: Company,
@@ -202,20 +240,14 @@ def _shares_outstanding(
     if (
         eps is not None
         and income is not None
-        and eps.value
-        and Decimal(eps.value) > 0
-        and income.value
-        and Decimal(income.value) > 0
-        # Mismo ejercicio: mezclar anos seria inventar el cruce.
-        and eps.fiscal_year is not None
-        and eps.fiscal_year == income.fiscal_year
+        and (count := _implied_shares(income, eps)) is not None
     ):
         # El periodo del EPS ancla el factor (mismo ejercicio que el
         # net_income por la guarda de arriba).
         factor = fact_split_factor(
             events, period=eps.period, filed=eps.filed, cutoff=cutoff
         )
-        return Decimal(income.value) / Decimal(eps.value) * factor, (
+        return count * factor, (
             f"derived_net_income_over_eps FY{eps.fiscal_year}" + _split_note(factor)
         ), factor
     return None
