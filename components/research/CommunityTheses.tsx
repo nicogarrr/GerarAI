@@ -66,6 +66,20 @@ export async function CommunityTheses(
   const per = (value: number) => fmt.formatNumber(value, {
     minimumFractionDigits: 1, maximumFractionDigits: 4,
   });
+  // Seed demo etiquetado: prefijo demo_* / título [DEMO]. Se ve para
+  // probar la comunidad, nunca como actividad real.
+  const isDemoAuthor = (author?: string | null) => Boolean(author?.startsWith('demo_'));
+  const isDemoThesis = (thesis: CommunityThesis) =>
+    isDemoAuthor(thesis.author) || thesis.title.startsWith('[DEMO]');
+  const hasDemo = rows.some(isDemoThesis);
+  const demoBadge = (
+    <span
+      className="inline-flex min-h-6 items-center rounded-full border border-teal-500/40 px-2 text-xs font-semibold uppercase tracking-wide text-teal-300"
+      data-testid="community-demo-badge"
+    >
+      {t('research.communityTheses.demoBadge')}
+    </span>
+  );
 
   const readingView = selected && selected.can_read_full ? (
     <article className="mt-3 rounded-lg border border-gray-800 bg-surface-1/60 p-4">
@@ -130,6 +144,16 @@ export async function CommunityTheses(
         {t('research.communityTheses.title')}
         <InfoTip label={t('research.communityTheses.title')}><p>{t('research.communityTheses.description')}</p></InfoTip>
       </h2>
+
+      {hasDemo ? (
+        <p
+          className="mt-3 rounded-lg border border-teal-500/30 bg-teal-500/5 px-3 py-2 text-sm text-gray-300"
+          data-testid="community-demo-notice"
+          role="status"
+        >
+          {t('research.communityTheses.demoNotice')}
+        </p>
+      ) : null}
 
       {/* Sin tesis (o sin lectura) no hay nada que buscar: el buscador
           era una fila de ruido sobre el vacío en la primera pantalla
@@ -280,6 +304,7 @@ export async function CommunityTheses(
             >
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <h3 className="min-w-0 text-base font-semibold text-gray-100 [overflow-wrap:anywhere]">{thesis.title}</h3>
+                {isDemoThesis(thesis) ? demoBadge : null}
                 {thesis.ticker ? (
                   <Link
                     aria-label={t('research.communityTheses.debateTicker', { ticker: thesis.ticker })}
@@ -485,6 +510,7 @@ export async function CommunityTheses(
                           </MutationForm>
                         ) : null}
                         <span className="min-w-0 text-gray-300 [overflow-wrap:anywhere]">{comment.body}</span>
+                        {isDemoAuthor(comment.author) ? demoBadge : null}
                         {comment.mine === false && (
                           <CommunityCommentReport publicationId={thesis.id} commentId={comment.id} author={comment.author} />
                         )}

@@ -170,7 +170,9 @@
     "followAuthor": "Follow @{author}",
     "unfollowAuthor": "Unfollow @{author}",
     "manageThesis": "Manage your thesis",
-    "adoptForkHelp": "Adopting follows the author's versions and corrections in your Brain. Creating your own copy gives you a private thesis of yours to edit, without following the author's changes."
+    "adoptForkHelp": "Adopting follows the author's versions and corrections in your Brain. Creating your own copy gives you a private thesis of yours to edit, without following the author's changes.",
+    "demoBadge": "Demo",
+    "demoNotice": "Labelled demo content for testing Community: it is not real activity and does not count in public figures."
   },
   "fichaTerminalEmpty": "No financial terminal data yet: it loads with the company's financials.",
   "fichaDirectivaEmpty": "No management commitments recorded yet.",

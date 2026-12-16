@@ -170,7 +170,9 @@
     "followAuthor": "Seguir a @{author}",
     "unfollowAuthor": "Dejar de seguir a @{author}",
     "manageThesis": "Gestionar tu tesis",
-    "adoptForkHelp": "Adoptar sigue las versiones y correcciones del autor en tu Cerebro. Crear copia propia te da una tesis privada tuya para editarla, sin seguir los cambios del autor."
+    "adoptForkHelp": "Adoptar sigue las versiones y correcciones del autor en tu Cerebro. Crear copia propia te da una tesis privada tuya para editarla, sin seguir los cambios del autor.",
+    "demoBadge": "Demo",
+    "demoNotice": "Contenido demo etiquetado para probar Comunidad: no es actividad real ni cuenta en las cifras públicas."
   },
   "labels": {
     "final": "generada · pendiente de aprobación",

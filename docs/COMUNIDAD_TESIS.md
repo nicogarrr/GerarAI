@@ -43,11 +43,17 @@ API: `/api/community-theses` (feed, upload, detalle, visibilidad, nueva
 versión, adopt/sync/unadopt, checkout preparado, corrections/check,
 `{id}/comments`, `{id}/like`, `{id}/fork`, `notifications`).
 Migraciones `0189_comunidad_tesis` y `0192_comunidad_social`.
-- **Comunidad no vacía sin fingir actividad**: no se siembra contenido ni
-  se publica en nombre de nadie. El foro sin comentarios ofrece plantillas
-  que rellenan el borrador editable de quien entra; el feed de tesis enlaza
-  autor → perfil (seguir), ticker → foro (debatir) y «Comentar» desde la
-  lista; los vacíos llevan a subir la primera tesis (nace privada, pública
-  solo con opt-in) o a buscar una empresa; y con la comunidad tranquila se
-  ofrece lectura real ya existente (cartas de inversores, conceptos e
-  inversores referentes).
+- **Comunidad no vacía sin fingir actividad**: no se publica en nombre de
+  nadie ni se presenta actividad sembrada como real. El foro sin comentarios
+  ofrece plantillas que rellenan el borrador editable de quien entra; el feed
+  de tesis enlaza autor → perfil (seguir), ticker → foro (debatir) y
+  «Comentar» desde la lista; los vacíos llevan a subir la primera tesis
+  (nace privada, pública solo con opt-in) o a buscar una empresa; y con la
+  comunidad tranquila se ofrece lectura real ya existente (cartas de
+  inversores, conceptos e inversores referentes).
+- **Seed demo etiquetado** (`data-engine/scripts/seed_community_demo.py`):
+  solo para probar la comunidad con varios autores antes de que exista
+  actividad real. Perfiles `demo_*`, tesis `[DEMO]`, aviso e insignia Demo
+  en la UI, sin cuentas de acceso ni cartera pública, y excluido de los
+  conteos de `/comunidad-de-tesis`. Es idempotente y se retira entero con
+  `--cleanup --apply`.
