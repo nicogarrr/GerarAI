@@ -169,8 +169,6 @@
     "notificationFork": "@{actor} forked “{title}”",
     "notificationsChannels": "Beyond this inbox, email or push only goes out if you enable “Comments, likes and forks” in your alerts.",
     "shareConfirm": "I confirm the chosen visibility and price: public can be read and adopted in Community; paid only shows the summary and price, with nothing charged yet.",
-    "emptyHint": "The first thesis can be yours: upload a document you already have, or find a company, generate its thesis on its page and share it here only if you want to (it starts private).",
-    "emptyFindCompany": "Find a company",
     "debateTicker": "Discuss {ticker} in its forum",
     "viewAuthorProfile": "View @{author}'s profile and follow them"
   },
