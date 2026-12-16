@@ -81,8 +81,8 @@
         "body": "Tus posiciones, los impuestos de cada venta, el dinero en cada divisa, el riesgo y los dividendos en una sola vista."
       },
       "plan": {
-        "title": "Plan de aportación mensual",
-        "body": "Aportar la misma cantidad cada mes (eso es el DCA): cuánto aportar, en qué repartirlo y cuánto te desvías de tu objetivo. Sin compras automáticas."
+        "title": "Plan y finanzas personales",
+        "body": "Aportar la misma cantidad cada mes (eso es el DCA): cuánto aportar, en qué repartirlo y cuánto te desvías de tu objetivo. Y tus gastos y tu ahorro, con el flujo de caja en un diagrama Sankey. Sin compras automáticas."
       },
       "alerts": {
         "title": "Alertas que entiendes",
@@ -100,7 +100,7 @@
     "transparency": {
       "kicker": "Transparencia",
       "title": "Procedencia de cada cifra",
-      "body": "Cada cifra declara su origen. Si falta un dato, la app dice «sin datos» en lugar de rellenarlo con una estimación.",
+      "body": "Cada cifra declara su origen: oficial, calculada o inferida desde datos reales, y así se rotula donde decide. Sin dato verificable, el campo se declara no disponible.",
       "tagOfficial": "Oficial",
       "tagEstimated": "Estimado",
       "tagMissing": "Sin datos",
@@ -119,7 +119,7 @@
   "whatsNew": {
     "kicker": "Novedades",
     "title": "Lo nuevo en GerarAI",
-    "subtitle": "Comunidad de tesis, cartera pública opcional, niveles de detalle y acceso para desarrolladores, sobre la misma evidencia con fuente.",
+    "subtitle": "Comunidad de tesis, cartera pública opcional, finanzas personales, niveles de detalle y acceso para desarrolladores, sobre la misma evidencia con fuente.",
     "features": {
       "community": {
         "title": "Comunidad de tesis",
@@ -145,7 +145,7 @@
       },
       "demo": {
         "title": "Demo pública en gerarai.es",
-        "body": "Consulta una ficha de empresa con datos públicos sin crear cuenta y decide después si pides acceso.",
+        "body": "Consulta la ficha de ejemplo de Microsoft (MSFT) con datos públicos de la SEC, sin crear cuenta, y decide después si pides acceso.",
         "cta": "Abrir la demo"
       }
     }
@@ -240,10 +240,10 @@
       "name": "Gratis",
       "price": "0 €",
       "annualPrice": "",
-      "tagline": "Para probar la metodología y la biblioteca pública.",
+      "tagline": "Para probar la metodología y la biblioteca de la comunidad.",
       "features": {
         "f1": "Fichas con la procedencia de cada cifra: oficial, estimada o sin datos",
-        "f2": "Biblioteca pública de tesis y cartas",
+        "f2": "Biblioteca de tesis y cartas de la comunidad",
         "f3": "Cartera demo, watchlist y alertas in-app",
         "f4": "Resumen diario de tu cartera en la app"
       },
@@ -259,7 +259,7 @@
         "f2": "Tesis viva: cada resultado revisa tu supuesto con la frase exacta de la fuente",
         "f3": "Cartera reconciliada: importa tu extracto y cuadra posiciones y efectivo",
         "f4": "Informe fiscal IRPF, Modelo 720 y pack asesor",
-        "f5": "Alertas por email y Telegram y hasta 3 carteras"
+        "f5": "Alertas dentro de la app y hasta 3 carteras"
       },
       "cta": "Quiero el plan Núcleo"
     },
