@@ -84,6 +84,13 @@ class WatchItemCreate(BaseModel):
         return value
 
 
+# Cache del monitor: 2 min por (tenant, lote ordenado, dia). El payload ya
+# declara la fecha de cada cifra (last_close_date, fair_value_as_of), asi que
+# servirlo 2 min no finge frescura; sin cache, un timeout del front tiraba
+# el calculo entero y la siguiente carga recomputaba las mismas decenas de
+# empresas hasta volver a agotar el tope (todo N/D en bucle).
+WATCHLIST_MONITOR_CACHE_TTL = 120
+
 # Sondas LATERAL del monitor (solo PG): una por empresa contra el indice
 # unico (company_id, date), en vez de ventanas/escaneos sobre toda la
 # historia. company_ids son ints leidos de la base, ligados como array.
@@ -268,9 +275,38 @@ def watchlist_monitor(
     # All monitor reads are synchronous ORM/valuation work. A sync endpoint
     # keeps them in FastAPI's worker pool instead of freezing the event loop.
     wanted = list(dict.fromkeys(t.strip().upper() for t in tickers.split(",") if t.strip()))[:60]
+    if not wanted:
+        return {"items": {}, "earnings_status": "stored"}
     # Hoy en Madrid (no el dia UTC del servidor): la ventana de 52 semanas y
-    # la frescura de fechas se deciden con el dia del usuario.
-    today = local_today()
+    # la frescura de fechas se deciden con el dia del usuario. El dia va en
+    # la clave de cache: al cambiar de dia se recalcula, nunca se sirve la
+    # ventana de ayer como si fuera la de hoy. Lote ordenado: el mismo
+    # conjunto en otro orden es la misma lectura y comparte cache.
+    return _watchlist_monitor_payload(db, ",".join(sorted(wanted)), local_today().isoformat())
+
+
+@cached(
+    prefix=f"{MARKET_DATA_PREFIX}:watchlist_monitor",
+    ttl=WATCHLIST_MONITOR_CACHE_TTL,
+    category="market_data",
+    extract_tenant=tenant_from_first_db_arg,
+)
+def _watchlist_monitor_payload(db: Session, tickers_csv: str, today_iso: str) -> dict:
+    """Payload del monitor, cacheado en Redis con singleflight.
+
+    Antes cada carga recalculaba el lote entero (ventanas de precios, valor
+    justo y comparables) sin cache: con ~47 empresas y el backend cargado
+    pasaba del tope del front, el cliente abortaba, el resultado se tiraba
+    y la siguiente carga repetia el mismo calculo hasta el mismo timeout.
+    Con cache, el calculo que termina en el backend —aunque el cliente ya
+    haya abortado— queda guardado y la siguiente lectura lo sirve al
+    instante; las peticiones concurrentes del mismo lote comparten un solo
+    calculo (singleflight del decorador). Sin Redis o sin tenant conocido,
+    fail-open: se calcula como antes y nunca se comparte clave entre
+    tenants (el valor justo de tesis es por tenant).
+    """
+    wanted = tickers_csv.split(",") if tickers_csv else []
+    today = date.fromisoformat(today_iso)
     cutoff = today - timedelta(days=365)
 
     companies = db.scalars(select(Company).where(Company.ticker.in_(wanted))).all()
