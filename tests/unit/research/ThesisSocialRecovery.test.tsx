@@ -179,3 +179,34 @@ it('las dos acciones confirmadas sobre la misma vista se conservan juntas', asyn
   await waitFor(() => expect(screen.queryByText('Favoritas')).toBeNull());
   expect(screen.queryByTestId('thesis-notifications-mark-read')).toBeNull();
 });
+
+it('no presenta como enlaces a la edición original el aviso de otro autor ni la versión de referencia', () => {
+  const snapshot = { body: '', ticker: 'NVDA', thesis_version_id: 730, read: true, created_at: '2026-12-15T10:30:00Z' };
+  render(<ThesisSocialInbox overview={{ ...overview, notifications: [
+    { ...snapshot, id: 21, kind: 'author_thesis', title: '@ana publicó la tesis de NVDA (v3)' },
+    { ...snapshot, id: 22, kind: 'thesis_update', title: 'Nueva versión de la tesis de NVDA (v4)' },
+    { ...snapshot, id: 23, kind: 'thesis_update', title: 'Tesis no disponible', thesis_version_id: null },
+  ] }} />);
+  for (const label of ['@ana publicó la tesis de NVDA (v3)', 'Nueva versión de la tesis de NVDA (v4)', 'Tesis no disponible']) {
+    expect(screen.getByText(label).closest('a')).toBeNull();
+  }
+  expect(screen.getByRole('link', { name: 'research.forum.hubOpenCompany NVDA' })).toHaveAttribute('href', '/research/NVDA');
+  expect(screen.getByRole('link', { name: 'research.fichaCurrentThesis NVDA' })).toHaveAttribute('href', '/research/NVDA/tesis');
+  expect(screen.getAllByRole('link')).toHaveLength(2);
+});
+
+it('separa la versión guardada o seguida del destino actual de la ficha', () => {
+  const item = { ticker: 'PLTR', company_id: 9, saved_version: 4, thesis_version_id: 7, created_at: '2026-03-01' };
+  render(<ThesisSocialInbox overview={{ ...overview,
+    subscriptions: [{ ticker: 'NVDA', company_id: 8, baseline_version: 3, created_at: item.created_at }],
+    collections: [{ ...overview.collections[0], items: [item] }],
+    public_collections: [{ ...overview.collections[0], mine: false, id: 11,
+      items: [{ ...item, ticker: 'MSFT', thesis_version_id: null }] }],
+  }} />);
+  for (const label of ['NVDA · v3', 'PLTR · v4', 'MSFT · v4']) {
+    expect(screen.getByText(label).closest('a')).toBeNull();
+  }
+  expect(screen.getByRole('link', { name: 'research.fichaCurrentThesis NVDA' })).toHaveAttribute('href', '/research/NVDA/tesis');
+  expect(screen.getByRole('link', { name: 'research.fichaCurrentThesis PLTR' })).toHaveAttribute('href', '/research/PLTR/tesis');
+  expect(screen.getByRole('link', { name: 'research.forum.hubOpenCompany MSFT' })).toHaveAttribute('href', '/research/MSFT');
+});

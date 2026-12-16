@@ -42,8 +42,47 @@ export function ThesisSocialInbox({ overview }: { overview: ThesisSocialOverview
   return <SocialInboxContent overview={overview} />;
 }
 
+/** Una edición guardada no es una URL de lectura. La ruta /tesis siempre
+ * abre la actual del visitante, no necesariamente la del autor citado. */
+function ThesisDestination({ ticker, company }: { ticker: string; company: boolean }) {
+  const t = useT();
+  if (!ticker) return null;
+  const base = `/research/${encodeURIComponent(ticker)}`;
+  const label = company ? t('research.forum.hubOpenCompany') : t('research.fichaCurrentThesis');
+  return (
+    <Link
+      href={company ? base : `${base}/tesis`}
+      prefetch={false}
+      aria-label={`${label} ${ticker}`}
+      title={company ? undefined : t('ui.thesisSocial.openThesis', { ticker })}
+      className="inline-flex min-h-11 items-center text-sm font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200"
+    >
+      {label}
+    </Link>
+  );
+}
+
+function VersionReference({ ticker, version, company }: { ticker: string; version: number; company: boolean }) {
+  return (
+    <span className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-x-2 rounded-lg border border-gray-700 px-3 text-sm text-gray-200">
+      <span className="[overflow-wrap:anywhere]">{ticker}{version > 0 ? ` · v${version}` : ''}</span>
+      <ThesisDestination ticker={ticker} company={company} />
+    </span>
+  );
+}
+
 function NotificationTitle({ item }: { item: ThesisSocialNotification }) {
   if (!item.ticker) return item.title;
+  if (item.kind === 'author_thesis' || item.kind === 'thesis_update') {
+    return (
+      <span className="inline-flex max-w-full flex-wrap items-center gap-x-2">
+        <span>{item.title}</span>
+        {item.thesis_version_id != null ? (
+          <ThesisDestination ticker={item.ticker} company={item.kind === 'author_thesis'} />
+        ) : null}
+      </span>
+    );
+  }
   const forum = item.kind === 'forum_reply' || item.kind === 'author_forum_post';
   // Sin el campo: motor anterior, aún se puede abrir el foro. Un null
   // explícito indica que el mensaje se retiró o ya no está disponible.
@@ -132,15 +171,10 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
       ) : (
         <div className="mt-2 flex flex-wrap gap-2">
           {collection.items.map((item) => (
-            <Link
-              key={item.company_id}
-              href={`/research/${encodeURIComponent(item.ticker)}/tesis`}
-              prefetch={false}
-              aria-label={t('ui.thesisSocial.openThesis', { ticker: item.ticker })}
-              className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-200 hover:border-teal-500/40 hover:text-teal-200"
-            >
-              {item.ticker} · v{item.saved_version}
-            </Link>
+            <VersionReference
+              key={item.company_id} ticker={item.ticker}
+              version={item.saved_version} company={!collection.mine}
+            />
           ))}
         </div>
       )}
@@ -197,15 +231,10 @@ function SocialInboxContent({ overview }: { overview: ThesisSocialOverview }) {
           <h3 className="mt-5 text-base font-semibold text-gray-100">{t('ui.thesisSocial.followedTheses')}</h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {overview.subscriptions.map((subscription) => (
-              <Link
-                key={subscription.company_id}
-                href={`/research/${encodeURIComponent(subscription.ticker)}/tesis`}
-                prefetch={false}
-                aria-label={t('ui.thesisSocial.openThesis', { ticker: subscription.ticker })}
-                className="inline-flex min-h-11 items-center rounded-lg border border-teal-600 bg-teal-950/40 px-3 text-sm font-medium text-teal-200 hover:border-teal-400"
-              >
-                {subscription.ticker} · v{subscription.baseline_version}
-              </Link>
+              <VersionReference
+                key={subscription.company_id} ticker={subscription.ticker}
+                version={subscription.baseline_version} company={false}
+              />
             ))}
           </div>
         </>
