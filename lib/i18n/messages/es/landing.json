@@ -642,6 +642,8 @@
       "technical": "Técnica necesaria",
       "sessionPurpose": "Mantener tu sesión iniciada de forma segura",
       "sessionDuration": "Hasta que caduca la sesión o cierras sesión",
+      "twoFactorPurpose": "Desafío temporal de doble factor (TOTP) al iniciar sesión; en HTTPS se llama __Secure-better-auth.two_factor y mientras dura el desafío no hay session_token activo",
+      "twoFactorDuration": "10 minutos (600 s)",
       "localePurpose": "Recordar el idioma elegido",
       "experiencePurpose": "Recordar el modo de experiencia elegido",
       "textSizePurpose": "Recordar el tamaño de letra elegido",

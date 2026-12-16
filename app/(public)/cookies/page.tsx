@@ -27,6 +27,7 @@ export default async function CookiesPage() {
     // añade una cookie, entra aquí en el mismo cambio.
     const rows = [
         { name: 'better-auth.session_token', purpose: t('landing.cookies.table.sessionPurpose'), duration: t('landing.cookies.table.sessionDuration') },
+        { name: 'better-auth.two_factor', purpose: t('landing.cookies.table.twoFactorPurpose'), duration: t('landing.cookies.table.twoFactorDuration') },
         { name: 'gerarai_locale', purpose: t('landing.cookies.table.localePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: 'gerarai_experience_mode', purpose: t('landing.cookies.table.experiencePurpose'), duration: t('landing.cookies.table.yearDuration') },
         { name: TEXT_SIZE_COOKIE, purpose: t('landing.cookies.table.textSizePurpose'), duration: t('landing.cookies.table.yearDuration') },
