@@ -1286,6 +1286,14 @@ services:
     # Memoria medida por el Piloto (16-nov-2026): e5-large carga con
     # ru_maxrss 1,60 GiB y memory.peak 2,74 GiB; con 512M y con 1,5G el
     # kernel mataba el worker (CONSTRAINT_MEMCG). 4G ya aplicado en runtime.
+    # CPU 0,50 -> 1,50 (16-dic-2026, drenaje biblioteca): con 969 fuentes
+    # encoladas el cgroup throttlaba 6.011/6.449 periodos (340 s throttled
+    # frente a 304 s de uso) y el lote de 5 hijos tardaba ~35 s
+    # (8,5 chunks/min). docker update --cpus=1.5 en vivo, sin reiniciar:
+    # lote ~18 s (16,6 chunks/min, uso ~1,2 CPU), readiness 9/9 intacta
+    # (providers/llm incluidos) y backend al 0,3 % CPU. El techo es eso, un
+    # techo: la suma de caps del stack ya supera el host y el resto de
+    # carriles son I/O-bound; memoria sin cambio (anon medido 2,09 GiB).
     command: ["dramatiq", "app.workers.dramatiq_app", "--processes", "1", "--threads", "1", "-Q", "knowledge"]
     environment:
       <<: [*app-env, *worker-db-env, *llm-env]
@@ -1334,7 +1342,7 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "0.50"
+          cpus: "1.50"
           memory: 4G
 
   # Carril "documents" (process_document / process_document_structured):
