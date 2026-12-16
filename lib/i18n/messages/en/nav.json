@@ -76,7 +76,12 @@
     "estresHistorico": "What a crisis would do",
     "calendarioMacro": "Key economy dates",
     "temas": "Market trends",
-    "cripto": "Cryptocurrencies"
+    "cripto": "Cryptocurrencies",
+    "inteligencia": "How your portfolio is doing",
+    "laboratorio": "Your portfolio tools",
+    "cuellos": "What's in short supply",
+    "resumenes": "Market summary",
+    "export": "Download your journal"
   },
   "descriptions": {
     "hoy": "Today's market pulse: index breadth, session median and extremes.",
@@ -106,7 +111,13 @@
     "temas": "How the market's big trends are doing this year and this month.",
     "calendarioMacro": "Dates for interest rates, inflation and jobs, with summaries of your companies' reports.",
     "recomendaciones": "What to study today from your portfolio and the companies you follow, and why.",
-    "comunidad": "Talk about each company with other members and follow activity in the ones you care about."
+    "comunidad": "Talk about each company with other members and follow activity in the ones you care about.",
+    "hoy": "How the market is doing today: how many indices are up, how many are down and which move the most.",
+    "resumenes": "The market explained before the open, at midday, at the close and every week.",
+    "panoramaMercado": "How stock markets, shares, commodities and currencies are doing, with the time of each price.",
+    "cuellos": "What the world is short of — chips, energy, materials — and which companies could supply it.",
+    "cripto": "Cryptocurrency prices and whether the mood is fearful or greedy, with the source and the time.",
+    "comparador": "Put up to four companies side by side and compare their figures without leaving the screen."
   },
   "subroutes": {
     "foro": "Forum",
