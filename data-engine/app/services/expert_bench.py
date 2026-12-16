@@ -587,7 +587,7 @@ def score_forecast(
     record: Mapping[str, Any],
     *,
     horizon_years: int,
-    price_then: float,
+    price_then: float | None,
     dividends_per_share: float = 0.0,
     price_then_currency: str | None = None,
 ) -> dict[str, Any]:
@@ -604,7 +604,8 @@ def score_forecast(
         reason = "N/D: observación sin previsión validable a fecha de corte"
     elif then_ccy and rec_ccy and then_ccy != rec_ccy:
         reason = f"N/D: el registro está en {rec_ccy} y el cierre en {then_ccy}; sin la misma divisa no se puntúa"
-    if reason is not None:
+    p0 = _num(record.get("price"))
+    if reason is not None or price_then is None or p0 is None or p0 <= 0:
         return {
             "ticker": record["ticker"],
             "as_of": record["as_of"],
@@ -614,9 +615,8 @@ def score_forecast(
             "error_vs_base": None,
             "inside_bear_bull": None,
             "compared_with": "TIR a 5 años como ritmo anual",
-            "reason": reason,
+            "reason": reason or "N/D: retorno incompleto o precio inicial no válido",
         }
-    p0 = float(record["price"])
     total = (price_then + dividends_per_share) / p0
     realized = total ** (1 / horizon_years) - 1 if total > 0 else -1.0
     irr5 = (record.get("irr") or {}).get("5") or {}

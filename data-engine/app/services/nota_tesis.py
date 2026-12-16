@@ -394,7 +394,7 @@ def forecast_record(
 
 
 def score_vs_analysts(
-    record: Mapping[str, Any], *, horizon_years: int, price_then: float, dividends_per_share: float = 0.0
+    record: Mapping[str, Any], *, horizon_years: int, price_then: float | None, dividends_per_share: float = 0.0
 ) -> dict[str, Any]:
     """Puntúa nuestro valor base y el objetivo medio de los analistas contra el precio real a 1 o 3 años.
 
@@ -403,22 +403,38 @@ def score_vs_analysts(
     El objetivo de analistas es a 12 meses; nuestro valor no tiene plazo. Se dice así en el informe.
     """
     p0 = _f(record.get("price"))
-    pt = price_then + dividends_per_share
     out: dict[str, Any] = {
         "ticker": record.get("ticker"),
         "as_of": record.get("as_of"),
         "horizon_years": horizon_years,
         "price_then": price_then,
     }
-    if not p0 or pt <= 0:
-        return {**out, "ok": False}
+    if price_then is None or p0 is None or p0 <= 0:
+        return {**out, "ok": False, "realized_total": None}
+    pt = price_then + dividends_per_share
+    if not math.isfinite(pt) or pt <= 0:
+        return {**out, "ok": False, "realized_total": None}
     out["ok"] = True
     out["realized_total"] = pt / p0 - 1
     realized_up = pt > p0
     ours = _f((record.get("value_per_share") or {}).get("base"))
     a = record.get("analyst") or {}
     a = a.get("converted") or a  # el objetivo en nuestra divisa cuando se convirtió (tipo anotado)
-    target, _ccy = to_major(_f(a.get("mean")), a.get("currency"))
+    # El objetivo solo es comparable si se guardó en la unidad de la previsión
+    # (o con una conversión entonces); nunca se convierte con el FX de hoy.
+    from app.valuation.currency import monetary_amount_scale
+
+    unit = monetary_amount_scale(record.get("currency"))
+    analyst_unit = monetary_amount_scale(a.get("currency"))
+    target = _f(a.get("mean"))
+    if (
+        target is None or not unit or not analyst_unit or unit[0] != analyst_unit[0]
+        or a.get("status", "available") != "available"
+        or ((record.get("analyst") or {}).get("converted") and not a.get("fx"))
+    ):
+        target = None
+    else:
+        target = target * unit[1] / analyst_unit[1]
     for name, v in (("nuestro", ours), ("analistas", target)):
         if v is None or v <= 0:
             out[f"error_{name}"] = None

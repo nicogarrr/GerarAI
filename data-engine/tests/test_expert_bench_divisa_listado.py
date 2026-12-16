@@ -106,7 +106,8 @@ def test_cierre_en_la_divisa_del_listado_aunque_la_fila_diga_usd(db, row_currenc
                        close=Decimal("2700"), quote_currency="CAD", source="yfinance"))
     db.flush()
     got = _script()._close_on_or_before(db, company, day)
-    assert got == (pytest.approx(2700.0), "CAD")
+    assert got.value == pytest.approx(2700.0) and got.currency == "CAD"
+    assert got.as_of == day - timedelta(days=1)
 
 
 def test_cierre_viejo_de_mas_de_una_semana_no_vale(db):
@@ -118,7 +119,7 @@ def test_cierre_viejo_de_mas_de_una_semana_no_vale(db):
     assert _script()._close_on_or_before(db, company, day) is None
 
 
-def test_forecast_score_pasa_el_cierre_a_la_divisa_de_un_registro_antiguo(monkeypatch, tmp_path, capsys):
+def test_forecast_score_pasa_el_cierre_a_la_divisa_de_un_registro_antiguo(db, monkeypatch, tmp_path, capsys):
     """Un registro antiguo en USD (precio de la valuación) se puntúa con el cierre en CAD pasado a USD."""
     import json
 
@@ -128,20 +129,24 @@ def test_forecast_score_pasa_el_cierre_a_la_divisa_de_un_registro_antiguo(monkey
     rec["score_at"] = {"1y": "2000-01-01", "3y": "2002-01-01"}
     log = tmp_path / "log.jsonl"
     log.write_text(json.dumps(rec) + "\n")
-    monkeypatch.setattr(mod, "_session", lambda: SimpleNamespace())
-    monkeypatch.setattr(mod, "_company", lambda db, t: SimpleNamespace(id=1, ticker=t))
-    monkeypatch.setattr(mod, "_close_on_or_before", lambda db, c, d: (2700.0, "CAD"))
-    monkeypatch.setattr(mod, "_dividends_between", lambda db, c, a, b: 0.0)
-    import app.services.user_sotp_service as us
+    from app.models.entities import FXRate
 
-    monkeypatch.setattr(us, "convert_amount", lambda db, amount, src, dst, as_of=None: (amount * 0.7, "CAD→USD"))
+    company = _company(db, "FFH.TO", "USD")
+    friday = date(1999, 12, 31)
+    db.add(MarketPrice(company_id=company.id, date=friday, close=2700, quote_currency="CAD", source="yfinance"))
+    rate = FXRate(tenant_id=1, rate_date=friday, quote_currency="CAD", base_currency="USD",
+                  rate=Decimal("0.7"), source="ecb")
+    db.add(rate)
+    db.flush()
+    monkeypatch.setattr(mod, "_session", lambda: db)
     mod.cmd_forecast_score(SimpleNamespace(log=str(log), horizon=1))
     out = json.loads(capsys.readouterr().out)
     (s,) = out["scores"]
     assert s["realized_annual"] == pytest.approx(2700.0 * 0.7 / 1900.39 - 1)
 
     # sin tipo de cambio: N/D con su motivo, no una rentabilidad con divisas mezcladas
-    monkeypatch.setattr(us, "convert_amount", lambda db, amount, src, dst, as_of=None: None)
+    db.delete(rate)
+    db.flush()
     mod.cmd_forecast_score(SimpleNamespace(log=str(log), horizon=1))
     (s,) = json.loads(capsys.readouterr().out)["scores"]
     assert s["realized_annual"] is None and "CAD" in s["reason"]

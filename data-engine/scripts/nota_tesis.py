@@ -477,10 +477,9 @@ def cmd_forecast_log(args) -> None:
 def cmd_forecast_score(args) -> None:
     import expert_bench as xb
 
-    from app.core.database import SessionLocal
     from app.core.local_date import calendar_anniversary, local_today
 
-    db = SessionLocal()
+    db = xb._session()  # mismo ámbito de dividendos y tipos de cambio que el registro del equipo
     today = local_today()
     scores = []
     for line in Path(args.log).read_text().splitlines():
@@ -492,20 +491,15 @@ def cmd_forecast_score(args) -> None:
             end = max(end, date.fromisoformat(scheduled))
         if end > today:
             continue  # todavía no: nunca se puntúa antes de la fecha
-        company = xb._company(db, rec["ticker"])
-        price = xb._close_on_or_before(db, company, end) if company else None
-        if price is None:
-            continue
-        divs = xb._dividends_between(db, company, start, end)
-        scores.append(
-            nt.score_vs_analysts(rec, horizon_years=args.horizon, price_then=price, dividends_per_share=divs)
-        )
+        score = xb._score_at_maturity(db, rec, args.horizon, end, nt.score_vs_analysts)
+        if score is not None:
+            scores.append(score)
     print(
         json.dumps(
             {"horizon": args.horizon, "summary": nt.summarize_vs(scores), "scores": scores},
             ensure_ascii=False,
             default=str,
-        )[:4000]
+        )
     )
 
 

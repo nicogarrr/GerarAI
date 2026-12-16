@@ -21,11 +21,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import math
 import os
 import subprocess
 import sys
 import time
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -551,9 +553,8 @@ def _latest_sotp_values(db, company) -> dict[str, float]:
     return out
 
 
-def _starting_close(db, company, day: date):
+def _close_on_or_before(db, company, day: date):
     """Último cierre de la semana hasta el corte, sin mark de cartera ni divisa inferida."""
-    import math
     from datetime import timedelta
 
     from app.services.valuation_service import resolve_model_price
@@ -613,8 +614,8 @@ def cmd_forecast_log(args) -> None:
         company = _company(db, ticker)
         if company is None:
             continue
-        listed = _starting_close(db, company, today)
-        if listed is None:
+        listed = _close_on_or_before(db, company, today)
+        if listed is None or listed.as_of is None:
             db.rollback()
             continue
         # build_context consume datos vivos (precio, fundamentales, comparables). Sin snapshot
@@ -623,7 +624,7 @@ def cmd_forecast_log(args) -> None:
         meta = (row.metadata_ or {}) if row is not None else {}
         doc = meta.get("thesis") or {}
         ctx = None if historical else build_context(db, company, today=today, tenant_id=1)
-        val = ctx.valuation if ctx is not None else {"status": "historical_price_only"}
+        val: dict[str, Any] = ctx.valuation if ctx is not None else {"status": "historical_price_only"}
         sp = val.get("starting_point") or {}
         citation = (val.get("citations") or {}).get("price") or {}
         if val.get("scenarios") and citation.get("as_of") != listed.as_of.isoformat():
@@ -670,32 +671,80 @@ def cmd_forecast_log(args) -> None:
     print("forecast-log", len(lines), args.out)
 
 
-def _close_on_or_before(db, company, day: date) -> tuple[float, str] | None:
-    """Cierre del listado en la semana hasta ``day``, en su divisa principal (la del listado, no la de
-    los informes ni un USD por defecto): GBX → GBP, FFH.TO → CAD."""
-    from datetime import timedelta
+def _event_in_currency(
+    db, amount: Decimal, src: str, dst: str, day: date, kind: str, traces: list[dict],
+) -> Decimal | None:
+    """Convierte a la unidad del precio inicial. Solo el cambio de escala es exacto y no requiere FX."""
+    from app.valuation.currency import FX_MAX_AGE_DAYS, monetary_amount_scale, resolve_fx
 
-    from app.services.valuation_service import resolve_model_price
-
-    listed = resolve_model_price(db, company.id, as_of=day)
-    if listed is None or listed.as_of is None or listed.as_of < day - timedelta(days=7) or not listed.currency:
+    origin = monetary_amount_scale(src)
+    target = monetary_amount_scale(dst)
+    if not origin or not target or not amount.is_finite():
         return None
-    return float(listed.value), listed.currency.upper()
+    if origin[0] == target[0]:
+        return amount * target[1] / origin[1]
+    quote = resolve_fx(db, src, dst, day)
+    if (
+        quote is None or quote.rate_date is None or not 0 <= (day - quote.rate_date).days <= FX_MAX_AGE_DAYS
+        or not math.isfinite(quote.rate) or quote.rate <= 0
+        or any(part.strip().lower() in {"", "-", "n/d", "unknown", "none", "null"}
+               for part in (quote.source or "").split("+"))
+    ):
+        return None
+    traces.append({"kind": kind, "event_date": day.isoformat(), **quote.as_trace()})
+    return amount * Decimal(str(quote.rate))
 
 
-def _dividends_between(db, company, start: date, end: date) -> float:
-    from sqlalchemy import func, select
+def _score_at_maturity(db, rec: dict, horizon: int, due: date, scorer) -> dict | None:
+    """Misma liquidación para expertos y analistas. Sin tipo en una sola pata, no hay retorno parcial."""
+    from sqlalchemy import select
 
     from app.models.entities import DividendRecord
+    from app.valuation.currency import canonical_currency_code
 
-    total = db.scalar(
-        select(func.coalesce(func.sum(DividendRecord.amount), 0)).where(
-            DividendRecord.company_id == company.id,
-            DividendRecord.ex_date > start,
-            DividendRecord.ex_date <= end,
+    company = _company(db, rec["ticker"])
+    if company is None:
+        return None
+    close = _close_on_or_before(db, company, due)
+    if close is None or close.as_of is None:
+        return None
+    target = canonical_currency_code(rec.get("currency") or "")
+    traces: list[dict] = []
+    price = _event_in_currency(db, Decimal(str(close.value)), close.currency, target, close.as_of, "close", traces)
+    reason = None
+    dividends = Decimal(0)
+    if price is None:
+        reason = f"N/D: cierre del {close.as_of} sin FX trazable ({close.currency} → {target or '?'})."
+    else:
+        # Cierre sin ajustar + distribuciones devengadas hasta esa sesión, no las posteriores.
+        events = db.execute(
+            select(DividendRecord.ex_date, DividendRecord.amount, DividendRecord.currency)
+            .where(
+                DividendRecord.company_id == company.id,
+                DividendRecord.ex_date > date.fromisoformat(rec["as_of"]),
+                DividendRecord.ex_date <= close.as_of,
+            )
+            .order_by(DividendRecord.ex_date, DividendRecord.id)
         )
+        for day, amount, unit in events:
+            if not amount:
+                continue
+            value = _event_in_currency(db, amount, unit, target, day, "dividend", traces)
+            if value is None:
+                reason = f"N/D: dividendo del {day} sin FX trazable ({unit or '?'} → {target})."
+                break
+            dividends += value
+    score = scorer(
+        rec, horizon_years=horizon, price_then=float(price) if price is not None and not reason else None,
+        dividends_per_share=0.0 if reason else float(dividends),
     )
-    return float(total or 0.0)
+    score["close_date"] = close.as_of.isoformat()
+    score["currency"] = target or None
+    if reason:
+        score["reason"] = reason
+    if traces:
+        score["fx_events"] = traces
+    return score
 
 
 def cmd_forecast_score(args) -> None:
@@ -718,26 +767,9 @@ def cmd_forecast_score(args) -> None:
         if due > today:
             pending += 1
             continue
-        company = _company(db, rec["ticker"])
-        close = _close_on_or_before(db, company, due) if company is not None else None
-        if close is None:
-            continue
-        price, ccy = close
-        rec_ccy = str(rec.get("currency") or "").upper()
-        if rec_ccy and ccy != rec_ccy:
-            # Registros antiguos llevan el precio pasado a la divisa de los informes: el cierre se pasa a
-            # esa divisa con el tipo guardado de esa fecha; sin tipo, score_forecast lo deja N/D.
-            from app.services.user_sotp_service import convert_amount
-
-            conv = convert_amount(db, price, ccy, rec_ccy, due)
-            if conv is not None:
-                price, ccy = conv[0], rec_ccy
-        divs = _dividends_between(db, company, date.fromisoformat(rec["as_of"]), due)
-        scores.append(
-            eb.score_forecast(
-                rec, horizon_years=args.horizon, price_then=price, dividends_per_share=divs, price_then_currency=ccy
-            )
-        )
+        score = _score_at_maturity(db, rec, args.horizon, due, eb.score_forecast)
+        if score is not None:
+            scores.append(score)
     print(
         json.dumps(
             {
