@@ -22,6 +22,7 @@ import { transactionCurrencyCode } from '@/lib/portfolio/transaction-currency';
 import { chartPriceUnit } from '@/lib/market/chart-price-units';
 import { ledgerRejection } from '@/lib/portfolio/ledger-rejection';
 import { unverifiedCostBasis, type UnverifiedCostBasis } from '@/lib/portfolio/cartera-canonical';
+import { buildAllocationSlices } from '@/lib/portfolio-allocation';
 import { requestLocale } from '@/lib/research/backend-error-locale';
 import { transactionFiltersQuery, type TransactionFilters } from '@/lib/portfolio/transaction-filters';
 
@@ -590,19 +591,24 @@ export async function getCompanyHolding(ticker: string): Promise<CompanyHoldingC
                 ? rows.reduce((sum, item) => sum + (item.avgPriceUnverified as number) * item.quantity, 0) / holding.quantity
                 : null;
         }
-        // Misma regla que el donut de cartera: el coste pendiente de
-        // conciliación no excluye del peso; la valoración suspendida sí.
-        // Peso agregado del simbolo sobre el mismo denominador conocido.
+        // Misma regla que el donut de cartera y el badge de la watchlist:
+        // el coste pendiente de conciliación no excluye del peso; la
+        // valoración suspendida sí. El denominador es la exposición bruta
+        // Σ|posición| de buildAllocationSlices (la fuente canónica del
+        // reparto), no el neto firmado: con un largo de 150 y un corto de
+        // −50, Cartera/watchlist pintan 75 %/−25 % y la ficha dividía por
+        // el neto (100) y pintaba 150 %/−50 %; con neto ≤ 0 ni pintaba
+        // peso. Se suma el porcentaje de las filas del símbolo tal cual
+        // lo reparte la función canónica, sin re-derivar la cifra.
         const known = summary.holdings.filter(
-            (item): item is PortfolioHolding & { value: number } =>
-                !item.valueMissing && !item.valuationHold && item.value !== null,
+            (item) => !item.valueMissing && !item.valuationHold,
         );
-        const knownTotal = known.reduce((sum, item) => sum + item.value, 0);
-        const knownSymbol = known
-            .filter((item) => item.symbol.toUpperCase() === symbol)
-            .reduce((sum, item) => sum + item.value, 0);
-        const weightPercent = !holding.valueMissing && !holding.valuationHold && knownTotal > 0
-            ? (knownSymbol / knownTotal) * 100
+        const slices = buildAllocationSlices(known);
+        const grossKnown = slices.reduce((sum, slice) => sum + Math.abs(slice.value), 0);
+        const weightPercent = !holding.valueMissing && !holding.valuationHold && grossKnown > 0
+            ? slices
+                .filter((slice) => slice.symbol.toUpperCase() === symbol)
+                .reduce((sum, slice) => sum + slice.percentage, 0)
             : null;
         return { status: 'held', holding, weightPercent, positionsAsOf: holding.asOf ?? summary.positionsAsOf ?? null };
     } catch (error) {

@@ -579,6 +579,29 @@ describe('getCompanyHolding: posición de la ficha con las cifras de Cartera', (
         // 1350 / (1350 + 2050): NOFX sin valor no entra en el reparto.
         expect(context.weightPercent).toBeCloseTo(39.705882, 5);
     });
+    it('con cortos el peso de la ficha es el del donut/watchlist (bruto Σ|posición|), no el del neto', async () => {
+        // Largo 150 + corto −50: el reparto canónico (buildAllocationSlices)
+        // divide por el bruto 200 → 75 %/−25 %. La ficha dividía por el neto
+        // firmado (100) y pintaba 150 %/−50 % para la misma cartera.
+        seedSummary([
+            position({ market_value_base: 150 }),
+            position({ ticker: 'CORTO', quantity: -5, market_value_base: -50, cost_basis_base: -40, unrealized_pnl_base: -10 }),
+        ]);
+        const largo = await getCompanyHolding('AAPL');
+        expect(largo.status === 'held' && largo.weightPercent).toBeCloseTo(75, 10);
+        const corto = await getCompanyHolding('CORTO');
+        expect(corto.status === 'held' && corto.weightPercent).toBeCloseTo(-25, 10);
+        // Neto negativo (50 − 100): antes la ficha no pintaba peso (neto ≤ 0)
+        // mientras Cartera repartía 33,3 %/−66,7 % sobre el bruto 150.
+        seedSummary([
+            position({ market_value_base: 50 }),
+            position({ ticker: 'CORTO', quantity: -5, market_value_base: -100, cost_basis_base: -80, unrealized_pnl_base: -20 }),
+        ]);
+        const largoNetoNegativo = await getCompanyHolding('AAPL');
+        expect(largoNetoNegativo.status === 'held' && largoNetoNegativo.weightPercent).toBeCloseTo(100 / 3, 10);
+        const cortoNetoNegativo = await getCompanyHolding('CORTO');
+        expect(cortoNetoNegativo.status === 'held' && cortoNetoNegativo.weightPercent).toBeCloseTo(-200 / 3, 10);
+    });
     it('una posición sin valor no tiene peso inventado', async () => {
         seedSummary([position({ market_value_base: null, cost_basis_base: null }), position({ ticker: 'MSFT' })]);
         const context = await getCompanyHolding('AAPL');
