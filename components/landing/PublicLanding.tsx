@@ -8,6 +8,7 @@ import LandingResearchPreview from '@/components/landing/LandingResearchPreview'
 import { LandingGlassBadge, LandingGlassButton, LandingGlassCard } from '@/components/landing/LandingGlass';
 import { isPublicSignUpOpen } from '@/lib/config/product';
 import { getLocale, getT } from '@/lib/i18n/server';
+import { publicDemoPath } from '@/lib/public/public-pages';
 
 /**
  * Metadatos de la landing.
@@ -53,7 +54,10 @@ export async function generateMetadata(): Promise<Metadata> {
  * ese CSS plano y el motor WebGL (66,3 KB gzip) ya no viaja en la portada.
  */
 export default async function PublicLanding() {
-    const t = await getT();
+    const [t, locale] = await Promise.all([getT(), getLocale()]);
+    // La demo en el idioma de la portada: en español, /ejemplo; /demo es
+    // la versión inglesa de idioma fijo y no debe recibir al visitante es.
+    const demoPath = publicDemoPath(locale);
     const signUpOpen = isPublicSignUpOpen();
     const features = [
         { icon: FileSearch, title: t('landing.product.features.research.title'), body: t('landing.product.features.research.body') },
@@ -69,7 +73,7 @@ export default async function PublicLanding() {
         { icon: SlidersHorizontal, title: t('landing.whatsNew.features.levels.title'), body: t('landing.whatsNew.features.levels.body') },
         { icon: Brain, title: t('landing.whatsNew.features.brain.title'), body: t('landing.whatsNew.features.brain.body') },
         { icon: Terminal, title: t('landing.whatsNew.features.developers.title'), body: t('landing.whatsNew.features.developers.body'), href: '/developers', cta: t('landing.whatsNew.features.developers.cta') },
-        { icon: Eye, title: t('landing.whatsNew.features.demo.title'), body: t('landing.whatsNew.features.demo.body'), href: '/demo', cta: t('landing.whatsNew.features.demo.cta') },
+        { icon: Eye, title: t('landing.whatsNew.features.demo.title'), body: t('landing.whatsNew.features.demo.body'), href: demoPath, cta: t('landing.whatsNew.features.demo.cta') },
     ];
     const journeySteps = [
         { title: t('landing.journey.steps.s1.title'), body: t('landing.journey.steps.s1.body') },
@@ -101,7 +105,7 @@ export default async function PublicLanding() {
                         <Link href="/sign-up">{ctaLabel}</Link>
                     </LandingGlassButton>
                     <Link className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/metodologia">{t('landing.hero.ctaMethodology')}</Link>
-                    <LocaleBoundaryLink className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href="/demo">{t('landing.hero.ctaDemo')}</LocaleBoundaryLink>
+                    <LocaleBoundaryLink className="inline-flex min-h-11 items-center justify-center px-2 text-base font-medium text-teal-300 underline underline-offset-4 hover:text-teal-200" href={demoPath}>{t('landing.hero.ctaDemo')}</LocaleBoundaryLink>
                 </div>
                 <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-gray-400">{t('landing.hero.accessNote')}</p>
                 {/* En el primer pantallazo, no solo en el pie: qué NO es esto
