@@ -20,6 +20,14 @@ Contratos de honestidad:
 - El efectivo por divisa es una fila más de la atribución (antes quedaba
   fuera y la cobertura podía decir «completa» ignorando caja en divisa
   extranjera, justo la exposición que el choque de divisa debe explicar).
+- La cobertura es una cuota de exposición, no un ratio sobre el neto:
+  se mide sobre la base bruta Σ|valor| (la misma del reparto entre
+  posiciones y de la concentración), así que vive en [0, 100 %] también
+  con cortos y deuda de margen. Sobre el total firmado salía −100 %
+  con deuda (largo 150, corto −50, caja −50 en tipos), 80 % cuando lo
+  estimable era el 26,7 % del bruto, y N/D con cobertura completa si
+  el neto era negativo. El impacto y su % siguen sobre el neto firmado:
+  eso sí es variación del patrimonio.
 - Investigación, no asesoramiento financiero: un choque es un supuesto
   del usuario, no una predicción.
 """
@@ -109,6 +117,12 @@ def build_scenario(
 
     known = [p for p in positions if p.value_base is not None]
     base_total = sum((_cents(p.value_base) for p in known if p.value_base is not None), Decimal("0"))
+    # Base bruta de la cobertura: Σ|valor conocido|. Con cortos o deuda
+    # el firmado se cancela y la cuota estimable dejaba de ser una cuota.
+    known_gross = sum(
+        (abs(_cents(p.value_base)) for p in known if p.value_base is not None),
+        Decimal("0"),
+    )
     subject: str | None = None
     subject_index: int | None = None
     if kind == "concentration" and known:
@@ -129,6 +143,7 @@ def build_scenario(
 
     contributions: list[dict[str, Any]] = []
     estimable_value = Decimal("0")
+    estimable_gross = Decimal("0")
     total_impact_decimal = Decimal("0")
     has_estimable = False
     for index, position in enumerate(positions):
@@ -162,6 +177,7 @@ def build_scenario(
             # cuadre al centimo no depende de la repr de un float grande.
             has_estimable = True
             estimable_value += value
+            estimable_gross += abs(value)
             total_impact_decimal += impact
         contributions.append(
             {
@@ -234,8 +250,11 @@ def build_scenario(
         "coverage": {
             "estimable_value_base": float(estimable_value),
             "known_value_base": float(base_total),
+            # Cuota sobre el bruto conocido (Σ|valor|), en [0, 1] siempre:
+            # sobre el firmado, deuda/cortos la sacaban de ese rango o la
+            # dejaban N/D con la cobertura completa (neto negativo).
             "pct_of_known_value": (
-                float(estimable_value / base_total) if base_total > 0 else None
+                float(estimable_gross / known_gross) if known_gross > 0 else None
             ),
             "estimable_positions": len(estimable),
             "total_positions": len(positions),
