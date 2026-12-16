@@ -94,6 +94,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'app/(root)/temas/_components/ThemeOrderToggle.tsx': 'useRouter · useTransition · useState · useEffect · jsx-onClick · importa cliente: lib/i18n/client.tsx.',
   'app/(root)/track-record/TrackRecordMain.tsx': 'browser:HTMLElement · browser:window · useRef · useEffect · browser:document · jsx-onClickCapture.',
   'app/global-error.tsx': 'browser:document · useEffect · jsx-onClick.',
+  'components/errors/NotFoundMarker.tsx': 'useEffect · importa cliente: lib/ui/not-found-signal.ts.',
   'components/ai/AiAvailabilityNotice.tsx': 'useState · useRef · useEffect · useSyncExternalStore · jsx-onClick · importa cliente: lib/i18n/client.tsx.',
   'components/alerts/AlertBacklogPanel.tsx': 'useState · useEffect · jsx-onClick · jsx-onOpenChange · jsx-onConfirm · importa cliente: components/ui/confirm-dialog.tsx · importa cliente: lib/i18n/client.tsx.',
   'components/alerts/AlertChannelSummary.tsx': 'jsx-onClick · importa cliente: lib/i18n/client.tsx.',
@@ -480,6 +481,7 @@ const JUSTIFIED_USE_CLIENT: Record<string, string> = {
   'hooks/useReducedMotion.ts': 'useSyncExternalStore · browser:window.',
   'lib/charts/chart-colors.ts': 'useState · useEffect · browser:document · browser:MutationObserver · browser:matchMedia.',
   'lib/home/use-home-sections.ts': 'useState · useRef · useEffect · browser:window.',
+  'lib/ui/not-found-signal.ts': 'useSyncExternalStore (señal reactiva 404 compartida con el banner PWA).',
   'lib/i18n/client.tsx': 'createContext · useEffect · browser:window · useContext · useSyncExternalStore.',
   'lib/utils/scroll-anchor.ts': 'browser:window · browser:cancelAnimationFrame · browser:requestAnimationFrame · browser:document.',
 };

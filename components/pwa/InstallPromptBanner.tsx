@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 import { useT } from '@/lib/i18n/client';
 import { isStandalone } from '@/lib/pwa/platform';
+import { useIsNotFound } from '@/lib/ui/not-found-signal';
 
 // Evento no estandarizado de Chromium (Chrome, Edge, Android). Safari/iOS y
 // Firefox no lo emiten: allí la instalación se explica en Ajustes > Seguridad
@@ -58,6 +59,11 @@ export default function InstallPromptBanner() {
     const t = useT();
     const pathname = usePathname();
     const suppressed = isInstallBannerSuppressedPath(pathname);
+    // La 404 publica su señal reactiva (NotFoundMarker): usePathname informa
+    // de la ruta desconocida, que no está en SUPPRESSED_PATHS, y el aviso
+    // salía sobre la página de error; con un atributo leído en render el
+    // banner YA VISIBLE no se enteraba al llegar a la 404 (revisión QA).
+    const notFound = useIsNotFound();
     const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
     const [visible, setVisible] = useState(false);
 
@@ -71,7 +77,7 @@ export default function InstallPromptBanner() {
         if (typeof ResizeObserver === 'undefined' || isStandalone() || dismissedRecently(Date.now())) return;
         const onPrompt = (event: Event) => {
             event.preventDefault();
-            if (dismissedThisSession.current) return;
+            if (dismissedThisSession.current || notFound) return;
             setDeferred(event as BeforeInstallPromptEvent);
             setVisible(true);
         };
@@ -87,7 +93,7 @@ export default function InstallPromptBanner() {
             window.removeEventListener('beforeinstallprompt', onPrompt);
             window.removeEventListener('appinstalled', onInstalled);
         };
-    }, [suppressed]);
+    }, [suppressed, notFound]);
 
     useLayoutEffect(() => {
         const banner = bannerRef.current;
@@ -136,7 +142,7 @@ export default function InstallPromptBanner() {
             document.removeEventListener('focusin', checkFocus);
             root.style.removeProperty('--pwa-install-clearance');
         };
-    }, [suppressed, visible]);
+    }, [suppressed, visible, notFound]);
 
     function dismiss(event: MouseEvent<HTMLButtonElement>) {
         dismissedThisSession.current = true;
@@ -153,13 +159,24 @@ export default function InstallPromptBanner() {
     async function install() {
         if (!deferred) return;
         await deferred.prompt();
-        await deferred.userChoice;
+        const choice = await deferred.userChoice;
+        // Cerrar el diálogo nativo sin instalar cuenta como «Ahora no»:
+        // sin esta memoria el banner reaparecía en la siguiente carga
+        // aunque el usuario ya lo hubiera cerrado (QA 2026-12-16).
+        if (choice.outcome === 'dismissed') {
+            dismissedThisSession.current = true;
+            try {
+                window.localStorage.setItem(DISMISS_KEY, String(Date.now()));
+            } catch {
+                // Sin storage no se puede recordar: se oculta solo en esta sesión.
+            }
+        }
         // El navegador solo deja usar el evento una vez.
         setDeferred(null);
         setVisible(false);
     }
 
-    if (suppressed || !visible) return null;
+    if (suppressed || !visible || notFound) return null;
 
     return (
         <div

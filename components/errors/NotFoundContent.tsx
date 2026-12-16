@@ -1,10 +1,13 @@
 import Link from 'next/link';
+
+import NotFoundMarker from '@/components/errors/NotFoundMarker';
 import { getT } from '@/lib/i18n/server';
 
 export default async function NotFoundContent() {
   const t = await getT();
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex min-h-[60vh] w-full max-w-2xl flex-col items-center justify-center gap-4 px-4 py-16 text-center">
+      <NotFoundMarker />
       <p className="text-sm font-semibold tracking-widest text-teal-300 uppercase">Error 404</p>
       <h1 className="text-3xl font-bold text-gray-100">{t('errors.notFound.title')}</h1>
       <p className="max-w-md text-sm leading-6 text-gray-400">

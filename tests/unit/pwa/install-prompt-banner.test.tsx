@@ -2,6 +2,7 @@ import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import InstallPromptBanner, { isInstallBannerSuppressedPath } from '@/components/pwa/InstallPromptBanner';
+import { markNotFound } from '@/lib/ui/not-found-signal';
 import { requiresSession } from '@/lib/auth/session-gate';
 import { KNOWN_ROUTE_PATTERNS } from '@/lib/routing/known-routes';
 
@@ -84,6 +85,65 @@ describe('InstallPromptBanner', () => {
         expect(page.queryByRole('region')).toBeNull();
         dispatchInstallPrompt();
         expect(page.queryByRole('region')).toBeNull();
+    });
+
+    it('cerrar el diálogo nativo sin instalar cuenta como «Ahora no» (QA 2026-12-16)', async () => {
+        // Desktop: el usuario cerraba el prompt nativo de Chrome y el
+        // banner reaparecía en la siguiente carga, porque el descarte
+        // solo se recordaba al pulsar «Ahora no».
+        const first = render(<InstallPromptBanner />);
+        const prompt = vi.fn(() => Promise.resolve());
+        const userChoice = Promise.resolve({ outcome: 'dismissed' as const });
+        const event = Object.assign(new Event('beforeinstallprompt'), { prompt, userChoice });
+        act(() => window.dispatchEvent(event));
+        await act(async () => {
+            fireEvent.click(first.getByRole('button', { name: 'ui.pwa.bannerInstall' }));
+            await userChoice;
+        });
+        expect(first.queryByRole('region')).toBeNull();
+        expect(window.localStorage.getItem('pwa-install-dismissed-at')).not.toBeNull();
+        first.unmount();
+        const second = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(second.queryByRole('region')).toBeNull();
+    });
+
+    it('en la 404 no sale y la oferta ya visible se oculta de forma reactiva (QA 2026-12-16)', () => {
+        // usePathname informa de la ruta desconocida, que no está en la
+        // lista de suprimidas: sin la señal el aviso cubría la página de
+        // error, y un atributo leído en render no era reactivo (el banner
+        // visible al llegar a la 404 se quedaba pintado).
+        pathname.value = '/esta-pagina-no-existe';
+        act(() => markNotFound(true));
+        try {
+            const page = render(<InstallPromptBanner />);
+            dispatchInstallPrompt();
+            expect(page.container).toBeEmptyDOMElement();
+        } finally {
+            act(() => markNotFound(false));
+        }
+    });
+
+    it('ida y vuelta válida→404→válida con oferta abierta: se oculta, vuelve y el botón sigue pulsable', async () => {
+        // La señal es reactiva: el banner visible al entrar en la 404 se
+        // oculta (y el efecto de medición se entera), y al volver se
+        // recupera la misma oferta con su botón operativo.
+        const page = render(<InstallPromptBanner />);
+        dispatchInstallPrompt();
+        expect(page.getByRole('region')).toBeTruthy();
+        act(() => markNotFound(true));
+        expect(page.queryByRole('region')).toBeNull();
+        pathname.value = '/esta-pagina-no-existe';
+        page.rerender(<InstallPromptBanner />);
+        expect(page.queryByRole('region')).toBeNull();
+        pathname.value = '/inicio';
+        act(() => markNotFound(false));
+        page.rerender(<InstallPromptBanner />);
+        const install = page.getByRole('button', { name: 'ui.pwa.bannerInstall' });
+        const promptEvent = dispatchInstallPrompt();
+        fireEvent.click(install);
+        await act(async () => promptEvent.userChoice);
+        expect(promptEvent.prompt).toHaveBeenCalledTimes(1);
     });
 
     it('pasados 14 días vuelve a ofrecerse', () => {
