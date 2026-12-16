@@ -153,9 +153,8 @@ export default async function PublicCompanyPage({ params }: PageProps) {
                     <h2 className="text-xl font-semibold text-gray-100">
                         {t('landing.publicCompany.businessTitle', { name: company.name })}
                     </h2>
-                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         {[
-                            { key: 'sells', title: t('landing.publicCompany.sellsTitle'), body: t(copy.sells) },
                             { key: 'earns', title: t('landing.publicCompany.earnsTitle'), body: t(copy.earns) },
                             { key: 'watch', title: t('landing.publicCompany.watchTitle'), body: t(copy.watch) },
                         ].map((item) => (
