@@ -179,6 +179,20 @@ def test_ficha_empresa_agrupa_misma_historia():
     assert body[0]["coverage_count"] == 2
 
 
+def test_ficha_editorial_keeps_primary_and_attributed_media_not_aggregators_or_unknown():
+    events = [("JPM", "JPMorgan Chase & Co", [
+        _event(None, "JPMorgan releases fourth-quarter results", "https://www.sec.gov/Archives/report", source="SEC"),
+        _event(None, "JPMorgan plans to hire in Asia", "https://www.reuters.com/story/hiring", source="Reuters"),
+        _event(None, "JPMorgan expands lending presence in Europe", "https://tradingview.com/news/post", source="TradingView"),
+        _event(None, "JPMorgan launches savings product", "https://shattered.io/finance/jpm", source="shattered.io"),
+        _event(None, "JPMorgan private note", None, source="manual", metadata_={"public": False}),
+    ])]
+    client = _client(events)
+    filtered = client.get("/api/news?ticker=JPM&editorial_only=true").json()
+    assert {row["source"] for row in filtered} == {"SEC", "Reuters", "manual"}
+    assert any(row["source"] == "TradingView" for row in client.get("/api/news?ticker=JPM").json())
+
+
 def _client_untagged(events):
     engine = create_engine(
         "sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool

@@ -354,6 +354,7 @@ export async function NewsEventsFlow({
           <AlertTriangle aria-hidden="true" className="h-5 w-5 text-teal-300" />
           <h2 className="text-lg font-semibold text-gray-100">{t('research.flow.title')}</h2>
         </div>
+        {inFicha ? <p className="mb-3 text-sm text-gray-400">{t('research.fichaNewsEditorial')}</p> : null}
         {/* En la ficha el paginador va solo al final y sin conteo: arriba
             duplicaba título, paginación y «N eventos» antes del primer
             titular (ruido/longitud). Fuera de la ficha se conserva. */}
