@@ -64,6 +64,18 @@ export default async function InvestorProfilePage({
   }
 
   const profile = result.data;
+  const portfolioEmpty = profile.portfolio === null || profile.portfolio.items.length === 0;
+  const portfolioEmptyText = profile.portfolio === null
+    ? t('research.investorProfile.portfolioPrivate')
+    : profile.portfolio.weights_unavailable_reason === 'mixed_valuation_bases'
+      ? t('research.investorProfile.portfolioMixedBases')
+      : t('research.investorProfile.portfolioEmpty');
+  const thesesEmpty = profile.theses.length === 0;
+  // Cartera y tesis vacías a la vez: una fila compacta con el siguiente
+  // paso, no dos tarjetas grandes diciendo «nada» (en tu propio perfil,
+  // además, sin forma de llegar a compartir o subir desde aquí).
+  const bothEmpty = portfolioEmpty && thesesEmpty && profile.lists.length === 0;
+  const emptyCta = 'inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-teal-500/40 px-4 text-sm font-medium text-teal-300 hover:border-teal-400 hover:text-teal-200';
   return (
     <main id="content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-4xl flex-col gap-4 sm:gap-6">
       <PageHeader
@@ -92,20 +104,43 @@ export default async function InvestorProfilePage({
         />
       )}
 
+      {bothEmpty ? (
+        <section
+          aria-label={t('research.investorProfile.portfolioTitle')}
+          className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-gray-800 bg-surface-1 px-4 py-3"
+          data-testid="investor-profile-both-empty"
+        >
+          <p className="min-w-0 flex-1 text-sm text-gray-400 [overflow-wrap:anywhere]">
+            <span>{portfolioEmptyText}</span>{' '}
+            <span>{t('research.investorProfile.thesesEmpty')}</span>
+          </p>
+          {profile.mine ? (
+            <Link className={emptyCta} href="/settings/perfil#perfil-inversor" prefetch={false}>
+              {t('research.investorProfile.shareCta')}
+            </Link>
+          ) : (
+            <Link className={emptyCta} href="/comunidad" prefetch={false}>
+              {t('nav.items.comunidad')}
+            </Link>
+          )}
+        </section>
+      ) : (
+      <>
       <section aria-labelledby="investor-portfolio-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
         <h2 id="investor-portfolio-title" className="text-base font-semibold text-gray-100">
           {t('research.investorProfile.portfolioTitle')}
         </h2>
-        {profile.portfolio === null ? (
-          <p className="mt-2 text-sm text-gray-400">
-            {t('research.investorProfile.portfolioPrivate')}
-          </p>
-        ) : profile.portfolio.items.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-400">
-            {profile.portfolio.weights_unavailable_reason === 'mixed_valuation_bases'
-              ? t('research.investorProfile.portfolioMixedBases')
-              : t('research.investorProfile.portfolioEmpty')}
-          </p>
+        {!profile.portfolio || profile.portfolio.items.length === 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {portfolioEmptyText}
+            </p>
+            {profile.mine ? (
+              <Link className={emptyCta} href="/settings/perfil#perfil-inversor" prefetch={false}>
+                {t('research.investorProfile.shareCta')}
+              </Link>
+            ) : null}
+          </div>
         ) : (
           <>
             <ul className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -144,10 +179,17 @@ export default async function InvestorProfilePage({
         <h2 id="investor-theses-title" className="text-base font-semibold text-gray-100">
           {t('research.investorProfile.thesesTitle')}
         </h2>
-        {profile.theses.length === 0 ? (
-          <p className="mt-2 text-sm text-gray-400">
-            {t('research.investorProfile.thesesEmpty')}
-          </p>
+        {thesesEmpty ? (
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <p className="min-w-0 flex-1 text-sm text-gray-400">
+              {t('research.investorProfile.thesesEmpty')}
+            </p>
+            {profile.mine ? (
+              <Link className={emptyCta} href="/comunidad#community-theses-upload" prefetch={false}>
+                {t('research.communityTheses.upload')}
+              </Link>
+            ) : null}
+          </div>
         ) : (
           <ul className="mt-3 grid gap-2 sm:grid-cols-2">
             {profile.theses.map((thesis) => (
@@ -176,6 +218,8 @@ export default async function InvestorProfilePage({
           </ul>
         )}
       </section>
+      </>
+      )}
 
       {profile.lists.length > 0 && (
         <section aria-labelledby="investor-lists-title" className="rounded-xl border border-gray-800 bg-surface-1 p-4">
