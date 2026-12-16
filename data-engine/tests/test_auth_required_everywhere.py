@@ -48,6 +48,10 @@ PUBLIC = (
     # flag abierta exige su token X-Memory-Diagnostics-Token). Su cobertura
     # vive en tests/test_memory_diagnostics.py.
     re.compile(r"^/api/admin/memory-diagnostics$"),
+    # Puerta publica de comunidad (#10002): solo conteos agregados (tesis,
+    # autores, comentarios, perfiles), sin titulos ni texto, con limite de
+    # ritmo propio. Su cobertura vive en tests/test_community_public_summary.py.
+    re.compile(r"^/api/community-theses/public-summary$"),
 )
 
 
