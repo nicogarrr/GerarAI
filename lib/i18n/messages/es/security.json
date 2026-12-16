@@ -137,5 +137,12 @@
     "text": "Contadores diarios por sección, sin cookies de seguimiento ni datos personales. Puedes excluir este navegador.",
     "optedIn": "Este navegador cuenta (pulsa para excluirlo)",
     "optedOut": "Este navegador está excluido (pulsa para incluirlo)"
+  },
+  "mcpDiscovery": {
+    "title": "GerarAI (solo lectura)",
+    "description": "Servidor MCP de solo lectura de GerarAI: empresas, valoración, tesis, watchlist, screener, comunidad y cartera de la cuenta dueña de la clave. Investigación, no asesoramiento financiero.",
+    "transportNote": "JSON-RPC 2.0 sin lote ni SSE: initialize, ping, tools/list y tools/call. Cuerpo máximo 64 KB.",
+    "authenticationNote": "La misma clave de la API pública v1; sus scopes deciden qué herramientas se anuncian. Sin clave válida: 401 JSON-RPC (-32001).",
+    "corsNote": "Sin CORS: conecta desde tu cliente MCP o tu servidor, nunca con la clave en código de navegador."
   }
 }
