@@ -414,29 +414,9 @@ export default async function CommunityHubPage({ searchParams }: { searchParams:
               </ul>
             </>
           )}
-          {/* Lectura real mientras no hay debate: cartas, conceptos e
-              inversores referentes ya existen en GerarAI; no se siembra
-              actividad falsa ni contenido en nombre de nadie. */}
-          <h3 className="mt-4 text-sm font-semibold text-gray-100">
-            {t('research.forum.hubQuietReadingTitle')}
-          </h3>
-          <ul className="mt-2 flex flex-wrap gap-2" data-testid="community-quiet-reading">
-            {([
-              ['/inversores/cartas', 'research.forum.hubQuietReadingLetters'],
-              ['/inversores/aprender', 'research.forum.hubQuietReadingConcepts'],
-              ['/inversores', 'research.forum.hubQuietReadingInvestors'],
-            ] as const).map(([href, label]) => (
-              <li key={href}>
-                <Link
-                  className="inline-flex min-h-11 items-center rounded-lg border border-gray-700 px-3 text-sm font-medium text-gray-100 transition-colors hover:border-teal-500/40 hover:text-teal-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400"
-                  href={href}
-                  prefetch={false}
-                >
-                  {t(label)}
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {/* Sin chips de lectura aquí: Cartas, Aprender e Inversores ya
+              van en el índice del hub (HubChildren) arriba; repetirlos
+              en la sección tranquila era navegación duplicada. */}
           {tickers.length === 0 && ownedTickers.length === 0 && (
             <div className="mt-3 grid gap-2 sm:flex sm:flex-wrap" data-testid="community-quiet-actions">
               <Link className={ACTION_CHIP} href="/screener" prefetch={false}>
