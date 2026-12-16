@@ -31,6 +31,11 @@ async function getHandler(_req: Request, { params }: { params: Promise<{ year: s
         console.error('[tax-report-pdf] report failed', error);
         return NextResponse.json({ error: t('taxes.pdf.unavailable') }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
+    // BCF-10: el GET del informe ya no calcula al vuelo; sin informe
+    // generado (summary ausente) no hay PDF con cifras que entregar.
+    if (!report || typeof report.summary !== 'object' || report.summary === null) {
+        return NextResponse.json({ error: t('taxes.pdf.unavailable') }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const locale = await getLocale();
     const pdf = await buildMemoPdf(buildTaxReportMarkdown(report, year, locale), { locale });
     return new NextResponse(new Uint8Array(pdf), {
