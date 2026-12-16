@@ -18,6 +18,14 @@ const METRICS = [
 ];
 
 /** Decimal sin separadores de miles: 1.234 podría ser 1,234 o 1234. */
+/** Entero de recuento dentro de rango; texto o fuera de rango = inválido. */
+function parseBacktestCount(input: string, min: number, max: number): number | null {
+    const value = input.trim();
+    if (!/^\d+$/.test(value)) return null;
+    const n = Number(value);
+    return Number.isSafeInteger(n) && n >= min && n <= max ? n : null;
+}
+
 function parseBacktestDecimal(input: string, locale: string): number | null {
     const value = input.trim();
     if (!/^-?(?:\d+|\d*[.,]\d+)$/.test(value) || /^-?[1-9]\d*[.,]\d{3}$/.test(value)) return null;
@@ -25,38 +33,68 @@ function parseBacktestDecimal(input: string, locale: string): number | null {
 }
 
 function Sparkline({ result }: { result: ScreenerBacktestResult }) {
+    const t = useT();
     const points = result.curva;
     if (points.length < 2) return null;
     const values = points.flatMap((p) => [p.neto, p.benchmark ?? p.neto]);
     const min = Math.min(...values);
     const max = Math.max(...values);
     const span = max - min || 1;
-    const path = (pick: (p: (typeof points)[number]) => number | null) =>
-        points
-            .map((p, i) => {
-                const v = pick(p);
-                if (v === null) return null;
-                const x = (i / (points.length - 1)) * 100;
-                const y = 36 - ((v - min) / span) * 32;
-                return `${x.toFixed(2)},${y.toFixed(2)}`;
-            })
-            .filter(Boolean)
-            .join(' ');
+    // Un hueco de dato NO se une: cada tramo contiguo es su polilínea y un
+    // punto aislado es un punto; unir sobre el hueco inventaba continuidad.
+    const segments = (pick: (p: (typeof points)[number]) => number | null) => {
+        const out: string[][] = [];
+        let current: string[] = [];
+        points.forEach((p, i) => {
+            const v = pick(p);
+            if (v === null) {
+                if (current.length > 0) out.push(current);
+                current = [];
+                return;
+            }
+            const x = (i / (points.length - 1)) * 100;
+            const y = 36 - ((v - min) / span) * 32;
+            current.push(`${x.toFixed(2)},${y.toFixed(2)}`);
+        });
+        if (current.length > 0) out.push(current);
+        return out;
+    };
+    const series = (pick: (p: (typeof points)[number]) => number | null, stroke: string, width: number) =>
+        segments(pick).map((segment, index) =>
+            segment.length === 1
+                ? <circle key={index} cx={segment[0].split(',')[0]} cy={segment[0].split(',')[1]} r="1.2" fill={stroke} />
+                : <polyline key={index} points={segment.join(' ')} fill="none" stroke={stroke} strokeWidth={width} />,
+        );
     return (
-        <svg viewBox="0 0 100 40" className="h-28 w-full" role="img" aria-label={result.supuestos.benchmark}>
-            <polyline points={path((p) => p.benchmark)} fill="none" stroke="#9ca3af" strokeWidth="0.7" />
-            <polyline points={path((p) => p.neto)} fill="none" stroke="#2dd4bf" strokeWidth="0.9" />
-        </svg>
+        <figure className="m-0">
+            <svg viewBox="0 0 100 40" className="h-28 w-full" role="img"
+                aria-label={t('screener.backtest.chartAria', { benchmark: result.supuestos.benchmark })}>
+                {series((p) => p.benchmark, '#9ca3af', 0.7)}
+                {series((p) => p.neto, '#2dd4bf', 0.9)}
+            </svg>
+            <figcaption className="flex flex-wrap items-center gap-x-4 text-xs text-gray-500">
+                <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-[#2dd4bf]" />
+                    {t('screener.backtest.net')}
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                    <span aria-hidden="true" className="inline-block h-0.5 w-4 rounded bg-[#9ca3af]" />
+                    {result.supuestos.benchmark}
+                </span>
+            </figcaption>
+        </figure>
     );
 }
 
 export default function ScreenerBacktestPanel() {
     const t = useT();
     const locale = useLocale();
-    const { formatNumberForInput } = useFormat();
+    const { formatNumberForInput, formatNumber, formatPercent, formatUserDate } = useFormat();
     const validationId = useId();
     const thresholdInput = useRef<HTMLInputElement>(null);
     const costInput = useRef<HTMLInputElement>(null);
+    const topNInput = useRef<HTMLInputElement>(null);
+    const yearsInput = useRef<HTMLInputElement>(null);
     const [metricKey, setMetricKey] = useState('roic');
     const [threshold, setThreshold] = useState(() => formatNumberForInput(METRICS[0].threshold));
     const [topN, setTopN] = useState('10');
@@ -65,21 +103,20 @@ export default function ScreenerBacktestPanel() {
     const [years, setYears] = useState('10');
     const [pending, setPending] = useState(false);
     const [error, setError] = useState(false);
-    const [invalidInput, setInvalidInput] = useState<'threshold' | 'cost' | null>(null);
+    const [invalidInput, setInvalidInput] = useState<'threshold' | 'cost' | 'topN' | 'years' | null>(null);
     const [result, setResult] = useState<ScreenerBacktestResult | null>(null);
 
     const metric = METRICS.find((m) => m.key === metricKey) ?? METRICS[0];
-    const pct = (v: number | null | undefined) =>
+    // El signo explícito es solo para rentabilidades: en volatilidad o
+    // drawdown un «+» forzado mentía (el drawdown ya trae su «−» propio).
+    const pct = (v: number | null | undefined, signed = true) =>
         v === null || v === undefined
             ? '—'
-            : new Intl.NumberFormat(locale === 'en' ? 'en-US' : 'es-ES', {
-                  style: 'percent',
-                  maximumFractionDigits: 1,
-                  minimumFractionDigits: 1,
-                  signDisplay: 'always',
-              }).format(v);
+            : formatPercent(v, { fromRatio: true, digits: 1, signDisplay: signed ? 'always' : 'auto' });
     const num = (v: number | null | undefined) =>
-        v === null || v === undefined ? '—' : v.toFixed(2);
+        v === null || v === undefined
+            ? '—'
+            : formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
     async function run() {
         setError(false);
@@ -97,6 +134,20 @@ export default function ScreenerBacktestPanel() {
             costInput.current?.focus();
             return;
         }
+        // topN/años: entero dentro de rango o aviso; un «abc» convertido a
+        // 10 en silencio corría un backtest distinto del pedido.
+        const topNValue = parseBacktestCount(topN, 1, 50);
+        if (topNValue === null) {
+            setInvalidInput('topN');
+            topNInput.current?.focus();
+            return;
+        }
+        const yearsValue = parseBacktestCount(years, 1, 15);
+        if (yearsValue === null) {
+            setInvalidInput('years');
+            yearsInput.current?.focus();
+            return;
+        }
         setPending(true);
         try {
             setResult(
@@ -105,11 +156,11 @@ export default function ScreenerBacktestPanel() {
                     operator: metric.operator,
                     threshold: thresholdValue,
                     rankingDirection: metric.direction,
-                    topN: Math.min(50, Math.max(1, Number(topN) || 10)),
+                    topN: topNValue,
                     rebalance,
                     commissionBps: cost / 3,
                     slippageBps: (cost * 2) / 3,
-                    years: Math.min(15, Math.max(1, Number(years) || 10)),
+                    years: yearsValue,
                 }),
             );
         } catch {
@@ -122,9 +173,9 @@ export default function ScreenerBacktestPanel() {
     const rows: Array<[string, (m: ScreenerBacktestMetrics) => string]> = [
         [t('screener.backtest.cagr'), (m) => pct(m.cagr)],
         [t('screener.backtest.totalReturn'), (m) => pct(m.retorno_total)],
-        [t('screener.backtest.volatility'), (m) => pct(m.volatilidad_anual)],
+        [t('screener.backtest.volatility'), (m) => pct(m.volatilidad_anual, false)],
         [t('screener.backtest.sharpe'), (m) => num(m.sharpe)],
-        [t('screener.backtest.maxDrawdown'), (m) => pct(m.max_drawdown)],
+        [t('screener.backtest.maxDrawdown'), (m) => pct(m.max_drawdown, false)],
     ];
     const inputClass =
         'min-h-11 w-full rounded-lg border border-gray-700 bg-surface-2 px-3 text-sm text-gray-100';
@@ -169,10 +220,13 @@ export default function ScreenerBacktestPanel() {
                     </label>
                     {invalidInput === 'threshold' ? validationNotice : null}
                 </div>
-                <label className={labelClass}>
-                    {t('screener.backtest.topN')}
-                    <input className={inputClass} inputMode="numeric" value={topN} onChange={(e) => setTopN(e.target.value)} />
-                </label>
+                <div>
+                    <label className={labelClass}>
+                        {t('screener.backtest.topN')}
+                        <input ref={topNInput} className={inputClass} inputMode="numeric" aria-invalid={invalidInput === 'topN' || undefined} aria-describedby={invalidInput === 'topN' ? validationId : undefined} value={topN} onChange={(e) => setTopN(e.target.value)} />
+                    </label>
+                    {invalidInput === 'topN' ? validationNotice : null}
+                </div>
                 <label className={labelClass}>
                     {t('screener.backtest.rebalance')}
                     <select className={inputClass} value={rebalance} onChange={(e) => setRebalance(e.target.value as 'monthly' | 'quarterly')}>
@@ -187,10 +241,13 @@ export default function ScreenerBacktestPanel() {
                     </label>
                     {invalidInput === 'cost' ? validationNotice : null}
                 </div>
-                <label className={labelClass}>
-                    {t('screener.backtest.years')}
-                    <input className={inputClass} inputMode="numeric" value={years} onChange={(e) => setYears(e.target.value)} />
-                </label>
+                <div>
+                    <label className={labelClass}>
+                        {t('screener.backtest.years')}
+                        <input ref={yearsInput} className={inputClass} inputMode="numeric" aria-invalid={invalidInput === 'years' || undefined} aria-describedby={invalidInput === 'years' ? validationId : undefined} value={years} onChange={(e) => setYears(e.target.value)} />
+                    </label>
+                    {invalidInput === 'years' ? validationNotice : null}
+                </div>
             </fieldset>
             <button
                 type="button"
@@ -255,9 +312,9 @@ export default function ScreenerBacktestPanel() {
                         <ul className="mt-2 space-y-1 text-sm text-gray-400">
                             {result.rebalanceos.slice(-4).map((row) => (
                                 <li key={row.decision}>
-                                    {row.decision} → {row.ejecucion}:{' '}
+                                    {formatUserDate(row.decision)} → {formatUserDate(row.ejecucion)}:{' '}
                                     {row.seleccionadas.map((s) => s.ticker).join(', ') || '—'} ·{' '}
-                                    {t('screener.backtest.knownSince', { date: row.max_conocido_desde ?? '—' })}
+                                    {t('screener.backtest.knownSince', { date: row.max_conocido_desde ? formatUserDate(row.max_conocido_desde) : '—' })}
                                 </li>
                             ))}
                         </ul>
